@@ -181,7 +181,6 @@ fn a_grant_that_was_killed_before_it_changed_anything_leaves_nothing_to_undo() {
         version: 1,
         folder: folder.to_string_lossy().into_owned(),
         found: before.clone(),
-        left: None,
     };
 
     // The program makes the folder for the record itself (a folder anyone else made would be refused), so a grant and its removal come

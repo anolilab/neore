@@ -555,14 +555,9 @@ fn windows_confinement(data_dir: Option<&str>, roots: &[std::path::PathBuf]) -> 
         eprintln!("neore-host agent: confinement recovery: {line}");
     }
 
-    // Said when the folders are approved, not only when the first command in one fails: a folder the sandbox cannot be given access to
-    // for this account (Tier B, a folder above it that only an administrator may change).
-    let notice = crate::winconfine::notice(&recovery).map(|notice| {
-        match crate::winconfine::roots_note(roots) {
-            Some(note) => format!("{notice} {note}."),
-            None => notice,
-        }
-    });
+    // Which of the approved folders the sandbox cannot reach is said here, when they are approved, not only when the first command in
+    // one fails.
+    let notice = crate::winconfine::notice(&recovery, roots);
 
     if let Some(notice) = &notice {
         eprintln!("neore-host agent: {notice}");

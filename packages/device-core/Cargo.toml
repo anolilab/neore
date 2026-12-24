@@ -211,7 +211,8 @@ keyring = { version = "3", features = ["apple-native"], optional = true }
 keyring = { version = "3", features = ["windows-native"], optional = true }
 # Job Objects (`shell.rs`, `agent/winproc.rs`), the agent's own process security descriptor, console stop events and the
 # file handle checks of `fs.rs`; and the confinement of the agent's tools (`winconfine/`): AppContainer profiles, descriptors,
-# the process container's library and the build number in the registry.
+# the process container's library and the build number in the registry, and the system's own folders from the profile list in the
+# registry and the kernel's Windows folder (`winconfine/win.rs`: never an environment variable, which a process of the same user can set).
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -227,5 +228,6 @@ windows-sys = { version = "0.101", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Pipes",
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
 ] }

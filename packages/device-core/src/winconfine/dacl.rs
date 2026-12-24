@@ -118,6 +118,17 @@ pub fn mask_of(entry: &str) -> Option<u32> {
             b"RC" => 0x0002_0000,
             b"WD" => 0x0004_0000,
             b"WO" => 0x0008_0000,
+            // The names the system writes some file rights with, from the directory service's list (`DCLCRPCR` on `ProgramData`):
+            // add file, add folder, read extended attributes, write attributes, and the rest of the low bits.
+            b"CC" => 0x1,
+            b"DC" => 0x2,
+            b"LC" => 0x4,
+            b"SW" => 0x8,
+            b"RP" => 0x10,
+            b"WP" => 0x20,
+            b"DT" => 0x40,
+            b"LO" => 0x80,
+            b"CR" => 0x100,
             _ => return None,
         };
 
@@ -169,12 +180,65 @@ pub fn without_exact(text: &str, trustees: &[&str], mask: u32) -> Option<String>
     Some(join(header, &kept))
 }
 
-/// How many entries name one of `trustees`.
-pub fn count_naming(text: &str, trustees: &[&str]) -> usize {
+/// The system and the administrators, as the descriptor text writes them and as SIDs: the only trustees whose write access to a folder
+/// keeps a file in it out of an ordinary user's reach.
+const TRUSTED: [&str; 4] = ["SY", "BA", "S-1-5-18", "S-1-5-32-544"];
+
+/// Whether an owner as [`crate::winsys`]'s text gives it (`O:BA`) is the system or the administrators.
+pub fn trusted_owner(text: &str) -> bool {
+    text.strip_prefix("O:")
+        .is_some_and(|owner| TRUSTED.contains(&owner))
+}
+
+/// Whether `text` gives nobody but the system and the administrators any access that is **not a denial**, and does not inherit from the
+/// folder above (protected). Every kind of entry that is not a plain or conditional denial counts as access (an allow, a conditional
+/// allow, an object entry), so the one parser of an entry's trustee ([`trustee_of`]) decides for all of them; text that does not parse
+/// is not trusted.
+pub fn only_trusted_access(text: &str) -> bool {
+    let Some((header, entries)) = split(text) else {
+        return false;
+    };
+
+    header.contains('P')
+        && entries.iter().all(|entry| {
+            matches!(entry.split(';').next(), Some("D" | "OD" | "XD"))
+                || TRUSTED.contains(&trustee_of(entry))
+        })
+}
+
+/// Whether someone other than the system and the administrators holds a right on the folder itself with which they could replace it or
+/// its permissions (delete it or a child, change its permissions or owner, or everything). The right to create things in it is not
+/// one. A rights field that cannot be read counts as a yes.
+pub fn others_can_replace(text: &str) -> bool {
+    const REPLACE: u32 =
+        0x0000_0040 | 0x0001_0000 | 0x0004_0000 | 0x0008_0000 | 0x1000_0000 | 0x4000_0000;
+
+    let Some((_, entries)) = split(text) else {
+        return true;
+    };
+
+    entries.iter().any(|entry| {
+        allows_here(entry)
+            && !TRUSTED.contains(&trustee_of(entry))
+            && mask_of(entry).is_none_or(|rights| rights & REPLACE != 0)
+    })
+}
+
+/// How many entries are the one [`with_ace`] writes for a single object (no flags, exactly `mask`) for a trustee that is an
+/// AppContainer's own SID (a profile: `S-1-15-2-` and seven more numbers, which `ALL APPLICATION PACKAGES` is not). A folder that
+/// has one is held by a live Tier B session, or by one that crashed and is not yet recovered.
+pub fn profile_entries(text: &str, mask: u32) -> usize {
     split(text).map_or(0, |(_, entries)| {
         entries
             .iter()
-            .filter(|entry| trustees.contains(&trustee_of(entry)))
+            .filter(|entry| {
+                entry.split(';').next() == Some("A")
+                    && flags_of(entry).is_empty()
+                    && mask_of(entry) == Some(mask)
+                    && trustee_of(entry)
+                        .strip_prefix("S-1-15-2-")
+                        .is_some_and(|rest| rest.split('-').count() >= 7)
+            })
             .count()
     })
 }
@@ -275,6 +339,11 @@ mod tests {
         assert_eq!(mask_of("A;;0X1000A0;;;AC"), Some(0x0010_00a0));
         assert_eq!(mask_of("A;;FA;;;SY"), Some(0x001f_01ff));
         assert_eq!(mask_of("A;;FRFX;;;AC"), Some(0x0012_00a9));
+        // `ProgramData`'s own entry for users: add a file, add a folder, read and write attributes; nothing that deletes.
+        assert_eq!(
+            mask_of("A;CI;DCLCRPCR;;;BU"),
+            Some(0x2 | 0x4 | 0x10 | 0x100)
+        );
         assert_eq!(mask_of("A;;GR;;;AC"), None);
         assert_eq!(mask_of("A;;0xzz;;;AC"), None);
         assert_eq!(mask_of("A;;FRF;;;AC"), None);
@@ -334,5 +403,75 @@ mod tests {
         let text = format!("D:(A;;FA;;;{SID})(A;;FA;;;SY)(D;;FW;;;{SID})");
 
         assert_eq!(without_ace(&text, SID).as_deref(), Some("D:(A;;FA;;;SY)"));
+    }
+
+    /// How many entries name one of `trustees`.
+    fn count_naming(text: &str, trustees: &[&str]) -> usize {
+        split(text).map_or(0, |(_, entries)| {
+            entries
+                .iter()
+                .filter(|entry| trustees.contains(&trustee_of(entry)))
+                .count()
+        })
+    }
+
+    #[test]
+    fn a_folder_is_trusted_only_when_nobody_but_the_system_and_administrators_have_access_and_it_is_protected(
+    ) {
+        assert!(only_trusted_access("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"));
+        assert!(only_trusted_access(
+            "D:PAI(A;OICI;FA;;;SY)(D;;FW;;;BU)(A;;FA;;;S-1-5-32-544)"
+        ));
+        // Inheriting from the folder above, or text that does not parse.
+        assert!(!only_trusted_access("D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"));
+        assert!(!only_trusted_access("D:"));
+        // Anyone else's access, of any kind of entry.
+        for other in [
+            "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BU)",
+            "D:P(A;OICI;FA;;;SY)(A;;FA;;;S-1-5-21-1-2-3-1001)",
+            "D:P(A;OICI;FA;;;SY)(XA;;FA;;;S-1-1-0;(@User.Title==\"PM\"))",
+            "D:P(A;OICI;FA;;;SY)(OA;;CC;bf967aba-0de6-11d0-a285-00aa003049e2;;BU)",
+        ] {
+            assert!(!only_trusted_access(other), "{other}");
+        }
+        assert!(trusted_owner("O:BA") && trusted_owner("O:SY") && trusted_owner("O:S-1-5-32-544"));
+        assert!(
+            !trusted_owner("O:BU") && !trusted_owner("O:S-1-5-21-1-2-3-1001") && !trusted_owner("")
+        );
+    }
+
+    #[test]
+    fn what_lets_others_replace_a_folder_is_deleting_it_or_changing_its_permissions_and_not_making_things_in_it(
+    ) {
+        // `ProgramData` as the system makes it: users may create things in it, which is not replacing it.
+        assert!(!others_can_replace("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;GA;;;CO)(A;;0x1200a9;;;BU)(A;CI;0x4;;;BU)"));
+        // The real one, read from a Windows 11 25H2 and a Windows 10 22H2 guest.
+        assert!(!others_can_replace(
+            "D:PAI(A;OICIIO;GA;;;CO)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;CI;DCLCRPCR;;;BU)"
+        ));
+        for risky in [
+            "D:P(A;;0x1301bf;;;BU)",
+            "D:P(A;;FA;;;AU)",
+            "D:P(A;;0x40;;;BU)",
+            "D:P(A;;GA;;;WD)",
+            "D:P(A;;0x40000;;;S-1-5-21-1-2-3-1001)",
+            "D:P(A;;GX;;;BU)",
+            "D:",
+        ] {
+            assert!(others_can_replace(risky), "{risky}");
+        }
+        // Only for the children: not the folder itself.
+        assert!(!others_can_replace("D:P(A;OICIIO;FA;;;BU)"));
+    }
+
+    #[test]
+    fn a_live_sessions_own_entry_is_told_from_the_machine_entry_and_from_a_hand_made_one() {
+        let session = "S-1-15-2-11-22-33-44-55-66-77";
+        let text = format!(
+            "D:PAI(A;;FA;;;SY)(A;;0x1000a0;;;AC)(A;;0x1000a0;;;S-1-15-2-1)(A;;0x1000a0;;;{session})(A;OICI;0x1000a0;;;S-1-15-2-9-9-9-9-9-9-9)(A;;0x80;;;S-1-15-2-9-9-9-9-9-9-9)"
+        );
+
+        assert_eq!(profile_entries(&text, 0x0010_00a0), 1);
+        assert_eq!(profile_entries("D:P(A;;FA;;;SY)", 0x0010_00a0), 0);
     }
 }

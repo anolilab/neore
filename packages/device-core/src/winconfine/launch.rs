@@ -188,10 +188,19 @@ pub(super) fn wrap(target: &Command, policy: &Policy, cwd: &Path) -> Result<Wrap
 
             Mechanism::Container { spec: path }
         }
-        Tier::AppContainer => Mechanism::AppContainer {
-            sid: session::ensure(policy)?,
-            internet,
-        },
+        Tier::AppContainer => {
+            let sid = session::ensure(policy)?;
+
+            // A folder out of the container's reach is refused here, once the session has done what it can for it and before the shell is
+            // started into one that would only fail to enter it: judged from the descriptors as they are **now**.
+            if super::preflight() {
+                if let Some(why) = session::entry_problem(cwd) {
+                    return Err(why);
+                }
+            }
+
+            Mechanism::AppContainer { sid, internet }
+        }
         Tier::Refused => return Err(super::decision().summary()),
     };
     let launch = LaunchFile {

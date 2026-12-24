@@ -1,15 +1,19 @@
 //! The one machine-wide entry an administrator may add so a standard user's project in a home folder can be entered (an opt-in for
 //! managed machines, never part of a session): `ALL APPLICATION PACKAGES` gets [`ancestors::RIGHTS`] on the folder that holds the
-//! home folders (`C:\Users`), that folder only, not inherited. Measured (`docs/agents/windows-confinement.md`, option C): with it the
-//! shell enters the home folder, and taking it out again gave the descriptor back identical as text.
+//! home folders (`C:\Users`), that folder only, not inherited. Measured (`docs/agents/windows-confinement-measurements.md`, option C):
+//! with it the shell enters the home folder, and taking it out again gave the descriptor back identical as text.
 //!
 //! The entry is standing: every container on the computer sees it, it outlives any session, and no session journal holds it (the
 //! journal's entries are for one profile's SID, which is new each time). So it has its own two actions, [`allow`] and [`deny`], and
-//! its own record: the descriptor found before the change, and the one the change left. The record is **never trusted for what it
-//! writes**: a removal puts the original back only when the folder's present descriptor is that original plus exactly our entry, which
-//! it works out itself; a file that says anything else changes nothing it did not make (the folder's descriptor is ours to write only
-//! as far as the entry we added). Everything here runs on a [`Store`], so its tests run on every platform; `machine_cli.rs` is the
-//! Windows arm (elevation, the machine's folders, the two subcommands).
+//! its own record: the descriptor found before the change. The record is **never trusted for what it writes**: a removal puts the
+//! original back only when the folder's present descriptor is that original plus exactly our entry (or the original without the list's
+//! auto-inherited flag, which an interrupted restore leaves), which it works out itself; a file that says anything else changes
+//! nothing it did not make. Everything here runs on a [`Store`], so its tests run on every platform; `machine_cli.rs` is the Windows
+//! arm (elevation, the machine's folders, the two subcommands).
+//!
+//! **While a Tier B session holds the folder, neither action runs.** A session's entry on `C:\Users` is there in the descriptor (a
+//! profile's own entry, exactly [`ancestors::RIGHTS`]); a grant or a removal then would record or restore a descriptor that includes it
+//! and could not give the baseline back. The two commands say so and change nothing, which is the smaller of the two ways out.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use super::ancestors::RIGHTS;
 use super::dacl;
 use super::journal::{Edit, Store};
+use super::jsonfile::{read_versioned, write_synced, Versioned, Words};
 use super::reach::ALL_APPLICATION_PACKAGES;
+use crate::winpath;
 
 /// How `ALL APPLICATION PACKAGES` is written when the entry is made (the descriptor reads back with its short name).
 const SID: &str = "S-1-15-2-1";
@@ -32,7 +38,17 @@ pub const MANUAL_REMOVAL: &str = r#"icacls "<folder>" /remove "*S-1-15-2-1""#;
 
 const VERSION: u32 = 1;
 
-/// What was on the folder before the entry was added, and what it held after.
+const CHANGED: &str = "the folder's permissions changed while they were being read";
+
+const HELD: &str = "an agent session on this computer holds its own entry on this folder (it is running, or it ended without being recovered): end it, start the agent once more so it recovers, and run this again";
+
+const WORDS: Words = Words {
+    cannot_read: "the record of the grant cannot be read",
+    unreadable: "the record of the grant is not one this program wrote",
+    unknown_format: "the record of the grant has a format this build does not know",
+};
+
+/// What was on the folder before the entry was added.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub version: u32,
@@ -40,15 +56,19 @@ pub struct Record {
     pub folder: String,
     /// The descriptor as the system gave it before the change, read raw.
     pub found: String,
-    /// What the folder held right after the change. `None` until it is known (a crash between the change and the note).
-    pub left: Option<String>,
+}
+
+impl Versioned for Record {
+    fn version(&self) -> u32 {
+        self.version
+    }
 }
 
 /// What [`allow`] did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Allowed {
     /// The entry was added.
-    Added { left: String },
+    Added,
     /// An entry that gives the same rights was already there (ours, or made by hand): nothing was changed and no record was made.
     AlreadyThere,
 }
@@ -56,7 +76,7 @@ pub enum Allowed {
 /// What [`deny`] did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Denied {
-    /// The descriptor was as it was found plus our entry: it is back exactly as it was found.
+    /// The descriptor is back exactly as it was found.
     Restored,
     /// The folder had been changed since: only our entry was taken out and everything else stays.
     EntryRemoved,
@@ -69,11 +89,6 @@ pub enum Denied {
 
 fn gives_rights(descriptor: &str) -> Option<bool> {
     dacl::allows(descriptor, &ALL_APPLICATION_PACKAGES, RIGHTS)
-}
-
-/// `found` with our entry added: the descriptor the folder holds once the entry is in.
-fn with_entry(found: &str) -> Option<String> {
-    dacl::with_ace(found, SID, RIGHTS, false)
 }
 
 /// `current` without our entry, if it is exactly one of ours.
@@ -95,37 +110,14 @@ fn same_list(a: &str, b: &str) -> bool {
 }
 
 fn read_record(path: &Path) -> Result<Option<Record>, String> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("the record of the grant cannot be read: {error}")),
-    };
-    let record: Record = serde_json::from_slice(&bytes)
-        .map_err(|_| "the record of the grant is not one this program wrote".to_owned())?;
-
-    if record.version != VERSION {
-        return Err("the record of the grant has a format this build does not know".into());
-    }
-
-    Ok(Some(record))
+    read_versioned(path, VERSION, &WORDS)
 }
 
-/// Written beside itself, synced, then renamed into place: a crash leaves the old record or the new one.
 fn write_record(path: &Path, record: &Record) -> Result<(), String> {
-    use std::io::Write;
-
-    let temporary = path.with_extension("tmp");
     let bytes = serde_json::to_vec_pretty(record).map_err(|error| error.to_string())?;
-    let write = || -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&temporary)?;
 
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-
-        std::fs::rename(&temporary, path)
-    };
-
-    write().map_err(|error| format!("the record of the grant cannot be written: {error}"))
+    write_synced(path, &bytes)
+        .map_err(|error| format!("the record of the grant cannot be written: {error}"))
 }
 
 fn remove_record(path: &Path) -> Result<(), String> {
@@ -136,6 +128,24 @@ fn remove_record(path: &Path) -> Result<(), String> {
             "the record of the grant cannot be removed: {error}"
         )),
     }
+}
+
+/// Makes the folder read back as `text`, exactly, **if it still holds `expected`** (a folder that changed in between is an error, not a
+/// write). The store puts the list's auto-inherited flag back when asked, which is what a restore is. Returns what the folder reads
+/// as afterwards.
+fn replace(
+    store: &dyn Store,
+    folder: &Path,
+    expected: &str,
+    text: &str,
+) -> Result<Option<String>, String> {
+    store.edit(folder, &mut |now| {
+        if now.dacl != expected {
+            return Err(CHANGED.into());
+        }
+
+        Ok(Edit::Restore(text.to_owned()))
+    })
 }
 
 /// Adds the entry to `folder`, after writing down what it holds. A folder that already gives the container those rights is left
@@ -150,59 +160,44 @@ pub fn allow(store: &dyn Store, folder: &Path, record_path: &Path) -> Result<All
         ));
     }
 
+    if dacl::profile_entries(&seen.dacl, RIGHTS) > 0 {
+        return Err(HELD.into());
+    }
+
     if gives_rights(&seen.dacl) == Some(true) {
         return Ok(Allowed::AlreadyThere);
     }
 
-    let wanted = with_entry(&seen.dacl)
+    let wanted = dacl::with_ace(&seen.dacl, SID, RIGHTS, false)
         .ok_or_else(|| "the folder's permissions have no list of entries to add to".to_owned())?;
-    let found = seen.dacl.clone();
-    let mut record = Record {
-        version: VERSION,
-        folder: folder.to_string_lossy().into_owned(),
-        found: found.clone(),
-        left: None,
-    };
+    let found = seen.dacl;
 
-    write_record(record_path, &record)?;
+    write_record(
+        record_path,
+        &Record {
+            version: VERSION,
+            folder: folder.to_string_lossy().into_owned(),
+            found: found.clone(),
+        },
+    )?;
 
-    let changed = store.edit(folder, &mut |now| {
-        if now.dacl != found {
-            return Err("the folder's permissions changed while they were being read".into());
-        }
-
-        // `Restore`, not `Set`: a plain set makes the system drop the list's auto-inherited flag, and the grant must change that one entry
-        // and nothing else about the folder.
-        Ok(Edit::Restore(wanted.clone()))
-    });
-
-    let left = match changed {
-        Ok(Some(left)) => left,
-        Ok(None) => {
-            let _ = remove_record(record_path);
-
-            return Err("the folder's permissions were left as they were".into());
-        }
-        Err(error) => {
+    match replace(store, folder, &found, &wanted) {
+        Ok(Some(_)) => Ok(Allowed::Added),
+        other => {
             // Not changed: a record of a grant that did not happen would only confuse the removal.
             if store.seen(folder).is_ok_and(|seen| seen.dacl == found) {
                 let _ = remove_record(record_path);
             }
 
-            return Err(error);
+            other.and(Err("the folder's permissions were left as they were".into()))
         }
-    };
-
-    record.left = Some(left.clone());
-
-    // A record that cannot be completed still has `found`, which is all a removal needs.
-    let _ = write_record(record_path, &record);
-
-    Ok(Allowed::Added { left })
+    }
 }
 
 /// Takes the entry out of `folder` again, exactly. The record says what the folder held before; it is used only to confirm what the
-/// folder holds now is that plus our entry, never as text to write on its own.
+/// folder holds now is that plus our entry, never as text to write on its own. An earlier removal that stopped between its two writes
+/// (the first drops the auto-inherited flag, the second asks for it again) is finished here, and the record stays until the folder
+/// reads back as it was found.
 pub fn deny(store: &dyn Store, folder: &Path, record_path: &Path) -> Result<Denied, String> {
     let Some(record) = read_record(record_path)? else {
         let seen = store.seen(folder)?;
@@ -212,7 +207,7 @@ pub fn deny(store: &dyn Store, folder: &Path, record_path: &Path) -> Result<Deni
         });
     };
 
-    if !super::reach::same_folder(&record.folder, &folder.to_string_lossy()) {
+    if !winpath::same(Path::new(&record.folder), folder) {
         return Err(format!(
             "the record is for {}, not for {}: nothing was changed",
             record.folder,
@@ -220,26 +215,25 @@ pub fn deny(store: &dyn Store, folder: &Path, record_path: &Path) -> Result<Deni
         ));
     }
 
-    let seen = store.seen(folder)?;
+    let current = store.seen(folder)?.dacl;
 
-    if seen.dacl == record.found {
+    if dacl::profile_entries(&current, RIGHTS) > 0 {
+        return Err(HELD.into());
+    }
+
+    if current == record.found {
         remove_record(record_path)?;
 
         return Ok(Denied::NothingToRemove);
     }
 
-    // The original plus our entry (and nothing but the auto-inherited flag may differ): put the original back as it was read, flags and
-    // all, and check it reads back as it was found.
-    if without_entry(&seen.dacl).is_some_and(|rest| same_list(&rest, &record.found)) {
-        let found = record.found.clone();
-        let current = seen.dacl.clone();
-        let now = store.edit(folder, &mut |now| {
-            if now.dacl != current {
-                return Err("the folder's permissions changed while they were being read".into());
-            }
+    let without = without_entry(&current);
+    let as_found = |text: &str| same_list(text, &record.found);
 
-            Ok(Edit::Restore(found.clone()))
-        })?;
+    // The original plus our entry, or the original with the flag an interrupted restore left off: put the original back as it was read,
+    // flags and all, and check it reads back as it was found. The record goes only then.
+    if without.as_deref().is_some_and(as_found) || (without.is_none() && as_found(&current)) {
+        let now = replace(store, folder, &current, &record.found)?;
 
         if now.as_deref() != Some(record.found.as_str()) {
             return Err("the entry was taken out, but the folder's permissions do not read back exactly as they were found (the record is kept)".into());
@@ -251,20 +245,13 @@ pub fn deny(store: &dyn Store, folder: &Path, record_path: &Path) -> Result<Deni
     }
 
     // Someone changed the folder's permissions since: take out only what we added, and leave the rest as it is now.
-    let Some(without) = without_entry(&seen.dacl) else {
+    let Some(without) = without else {
         remove_record(record_path)?;
 
         return Ok(Denied::NothingToRemove);
     };
-    let current = seen.dacl.clone();
 
-    store.edit(folder, &mut |now| {
-        if now.dacl != current {
-            return Err("the folder's permissions changed while they were being read".into());
-        }
-
-        Ok(Edit::Restore(without.clone()))
-    })?;
+    replace(store, folder, &current, &without)?;
     remove_record(record_path)?;
 
     Ok(Denied::EntryRemoved)
@@ -277,16 +264,11 @@ pub fn is_in_place(store: &dyn Store, folder: &Path) -> bool {
         .is_ok_and(|seen| gives_rights(&seen.dacl) == Some(true))
 }
 
-/// The folder that holds the home folders: the parent of the public profile, else `<system drive>\Users`. `None` where neither
-/// variable is set (off Windows, mostly).
+/// The folder that holds the home folders, from the system's own settings (never an environment variable): where profiles live,
+/// relocated ones too.
+#[cfg(windows)]
 pub fn users_folder() -> Option<PathBuf> {
-    std::env::var_os("PUBLIC")
-        .and_then(|public| Path::new(&public).parent().map(Path::to_path_buf))
-        .filter(|parent| parent.parent().is_some())
-        .or_else(|| {
-            std::env::var_os("SystemDrive")
-                .map(|drive| PathBuf::from(format!(r"{}\Users", drive.to_string_lossy())))
-        })
+    super::win::profiles_folder().ok()
 }
 
 /// The record's path in a program data folder.
@@ -303,12 +285,17 @@ mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    /// One folder with a descriptor, and the unit of "the system" a restore is asked of: setting a descriptor reads back as set, but
-    /// a plain `Set` loses the auto-inherited flag the way the real store does, unless it is a `Restore`.
+    /// One folder with a descriptor, and the system's way of setting it: a plain set drops the auto-inherited flag, and a restore sets
+    /// it in **two writes** (the first drops the flag, the second asks for it again), either of which a test may make fail, as a kill
+    /// between them does.
     struct One {
         dacl: RefCell<String>,
         sets: RefCell<usize>,
         refuse: bool,
+        /// The second write of a restore fails (the process was killed, or the system refused).
+        second_write_fails: RefCell<bool>,
+        /// The second write of a restore is accepted and changes nothing: the flag never comes back.
+        flag_never_comes_back: RefCell<bool>,
     }
 
     impl One {
@@ -317,6 +304,8 @@ mod tests {
                 dacl: RefCell::new(dacl.to_owned()),
                 sets: RefCell::new(0),
                 refuse: false,
+                second_write_fails: RefCell::new(false),
+                flag_never_comes_back: RefCell::new(false),
             }
         }
 
@@ -328,11 +317,10 @@ mod tests {
                 identity: (1, 1),
             }
         }
-    }
 
-    enum Kind {
-        Set,
-        Restore,
+        fn lose_the_flag(text: &str) -> String {
+            text.replacen("D:PAI", "D:P", 1)
+        }
     }
 
     impl Tree for One {
@@ -359,34 +347,33 @@ mod tests {
             decide: &mut dyn FnMut(&Seen) -> Result<Edit, String>,
         ) -> Result<Option<String>, String> {
             let seen = self.seen(path)?;
-
-            let edit = decide(&seen)?;
-            let edit_kind = match &edit {
-                Edit::Set(_) => Kind::Set,
-                _ => Kind::Restore,
+            let (text, exact) = match decide(&seen)? {
+                Edit::Leave => return Ok(None),
+                Edit::Set(text) => (text, false),
+                Edit::Restore(text) => (text, true),
             };
 
-            match edit {
-                Edit::Leave => Ok(None),
-                Edit::Set(text) | Edit::Restore(text) => {
-                    if self.refuse {
-                        return Err("access denied".into());
-                    }
-
-                    *self.sets.borrow_mut() += 1;
-
-                    // As the real store does: a plain set drops the auto-inherited flag; a restore asks for it again.
-                    let stored = if matches!(edit_kind, Kind::Set) {
-                        text.replacen("D:PAI", "D:P", 1)
-                    } else {
-                        text
-                    };
-
-                    *self.dacl.borrow_mut() = stored.clone();
-
-                    Ok(Some(stored))
-                }
+            if self.refuse {
+                return Err("access denied".into());
             }
+
+            *self.sets.borrow_mut() += 1;
+            *self.dacl.borrow_mut() = One::lose_the_flag(&text);
+
+            if exact && *self.dacl.borrow() != text {
+                if *self.second_write_fails.borrow() {
+                    return Err("the second write was refused".into());
+                }
+
+                if *self.flag_never_comes_back.borrow() {
+                    return Ok(Some(self.dacl.borrow().clone()));
+                }
+
+                *self.sets.borrow_mut() += 1;
+                *self.dacl.borrow_mut() = text;
+            }
+
+            Ok(Some(self.dacl.borrow().clone()))
         }
 
         fn exists(&self, _: &Path) -> bool {
@@ -398,6 +385,8 @@ mod tests {
     const USERS: &str = "D:PAI(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;FA;;;BA)(A;OICIIO;GA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;WD)";
     // The same with the entry as the system reads it back (the short name of the trustee).
     const USERS_WITH: &str = "D:PAI(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;FA;;;BA)(A;OICIIO;GA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;WD)(A;;0x1000a0;;;AC)";
+    // A running agent's own entry, for a profile of its own.
+    const SESSION_ENTRY: &str = "(A;;0x1000a0;;;S-1-15-2-11-22-33-44-55-66-77)";
 
     fn folder() -> PathBuf {
         PathBuf::from(r"C:\Users")
@@ -408,27 +397,21 @@ mod tests {
         let dir = TestDir::new("winconfine-machine-allow");
         let record = record_path(dir.path());
         let store = One::new(USERS);
-        let done = allow(&store, &folder(), &record).unwrap();
 
-        match done {
-            Allowed::Added { left } => assert_eq!(left, store.dacl.borrow().clone()),
-            other => panic!("{other:?}"),
-        }
+        assert_eq!(allow(&store, &folder(), &record).unwrap(), Allowed::Added);
 
-        // This folder only (no inheritance flags), and exactly SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_TRAVERSE for the containers.
+        // This folder only (no inheritance flags), and exactly SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_TRAVERSE for the containers,
+        // and nothing else about the folder changed, the auto-inherited flag included.
         let now = store.dacl.borrow().clone();
         let entry = now.rsplit('(').next().unwrap().trim_end_matches(')');
 
         assert_eq!(entry, "A;;0x1000a0;;;S-1-15-2-1");
-        assert_eq!(dacl::count_naming(&now, &ALL_APPLICATION_PACKAGES), 1);
+        assert!(now.starts_with("D:PAI("), "{now}");
         assert_eq!(dacl::without_ace(&now, SID).as_deref(), Some(USERS));
 
         let saved = read_record(&record).unwrap().unwrap();
 
-        assert_eq!(
-            (saved.found.as_str(), saved.left.as_deref()),
-            (USERS, Some(now.as_str()))
-        );
+        assert_eq!(saved.found, USERS);
         assert_eq!(saved.folder, r"C:\Users");
     }
 
@@ -503,7 +486,79 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_changed_since_loses_only_our_entry() {
+    fn a_removal_that_stopped_between_its_two_writes_is_finished_by_the_next_one_and_the_record_stays_until_then(
+    ) {
+        let dir = TestDir::new("winconfine-machine-halfway");
+        let record = record_path(dir.path());
+        let store = One::new(USERS);
+
+        allow(&store, &folder(), &record).unwrap();
+
+        // The first write took the entry out and dropped the flag; the second never happened.
+        *store.second_write_fails.borrow_mut() = true;
+
+        assert!(deny(&store, &folder(), &record).is_err());
+        assert_eq!(store.dacl.borrow().as_str(), One::lose_the_flag(USERS));
+        assert!(
+            record.exists(),
+            "the record must stay until the folder reads back as found"
+        );
+
+        // The retry finds the entry gone and the flag off: not "nothing to remove".
+        *store.second_write_fails.borrow_mut() = false;
+
+        assert_eq!(deny(&store, &folder(), &record).unwrap(), Denied::Restored);
+        assert_eq!(store.dacl.borrow().as_str(), USERS);
+        assert!(!record.exists());
+    }
+
+    #[test]
+    fn a_removal_that_does_not_read_back_as_found_keeps_the_record_and_says_so() {
+        let dir = TestDir::new("winconfine-machine-readback");
+        let record = record_path(dir.path());
+        let store = One::new(USERS);
+
+        allow(&store, &folder(), &record).unwrap();
+        *store.flag_never_comes_back.borrow_mut() = true;
+
+        let refused = deny(&store, &folder(), &record).unwrap_err();
+
+        assert!(refused.contains("do not read back exactly"), "{refused}");
+        assert!(record.exists());
+    }
+
+    #[test]
+    fn an_entry_taken_out_by_hand_leaves_no_entry_and_no_record_and_a_folder_with_other_changes_keeps_its_path(
+    ) {
+        let dir = TestDir::new("winconfine-machine-gone");
+        let record = record_path(dir.path());
+        let store = One::new(USERS);
+
+        allow(&store, &folder(), &record).unwrap();
+
+        // Removed by hand, the flag intact: the descriptor is the original again.
+        *store.dacl.borrow_mut() = USERS.to_owned();
+
+        assert_eq!(
+            deny(&store, &folder(), &record).unwrap(),
+            Denied::NothingToRemove
+        );
+        assert!(!record.exists());
+
+        // Removed by hand and the folder changed after that: there is no entry of ours to take out either, and the change stays.
+        allow(&store, &folder(), &record).unwrap();
+        *store.dacl.borrow_mut() = format!("{USERS}(A;;FA;;;S-1-5-21-1-2-3-1001)");
+
+        assert_eq!(
+            deny(&store, &folder(), &record).unwrap(),
+            Denied::NothingToRemove
+        );
+        assert!(store.dacl.borrow().contains("S-1-5-21-1-2-3-1001"));
+        assert!(!record.exists());
+    }
+
+    #[test]
+    fn a_folder_changed_since_loses_only_our_entry_and_keeps_its_header() {
         let dir = TestDir::new("winconfine-machine-edited");
         let record = record_path(dir.path());
         let store = One::new(USERS);
@@ -513,10 +568,10 @@ mod tests {
         // An administrator added another entry meanwhile, and one of their own for the same trustee that must stay.
         let edited = format!(
             "{}(A;;FA;;;S-1-5-21-1-2-3-1001)(A;OICI;0x1200a9;;;AC)",
-            store.dacl.borrow().clone()
+            store.dacl.borrow()
         );
 
-        *store.dacl.borrow_mut() = edited.clone();
+        *store.dacl.borrow_mut() = edited;
 
         assert_eq!(
             deny(&store, &folder(), &record).unwrap(),
@@ -525,40 +580,13 @@ mod tests {
 
         let now = store.dacl.borrow().clone();
 
+        assert!(now.starts_with("D:PAI("), "{now}");
         assert!(
             now.contains("S-1-5-21-1-2-3-1001") && now.contains("(A;OICI;0x1200a9;;;AC)"),
             "{now}"
         );
-        assert!(!now.contains("(A;;0x1000a0;;;AC)"), "{now}");
+        assert!(!now.contains("0x1000a0"), "{now}");
         assert!(!record.exists());
-    }
-
-    #[test]
-    fn a_folder_already_back_as_found_or_without_our_entry_has_nothing_to_remove() {
-        let dir = TestDir::new("winconfine-machine-gone");
-        let record = record_path(dir.path());
-        let store = One::new(USERS);
-
-        allow(&store, &folder(), &record).unwrap();
-
-        // Removed by hand: the descriptor is the original again.
-        *store.dacl.borrow_mut() = USERS.to_owned();
-
-        assert_eq!(
-            deny(&store, &folder(), &record).unwrap(),
-            Denied::NothingToRemove
-        );
-        assert!(!record.exists());
-
-        // Removed by hand and the folder changed after that: there is no entry of ours to take out either.
-        allow(&store, &folder(), &record).unwrap();
-        *store.dacl.borrow_mut() = format!("{USERS}(A;;FA;;;S-1-5-21-1-2-3-1001)");
-
-        assert_eq!(
-            deny(&store, &folder(), &record).unwrap(),
-            Denied::NothingToRemove
-        );
-        assert!(store.dacl.borrow().contains("S-1-5-21-1-2-3-1001"));
     }
 
     #[test]
@@ -570,14 +598,15 @@ mod tests {
         allow(&store, &folder(), &record).unwrap();
 
         // A file written by someone else: `found` is a descriptor that gives Everyone full control.
-        let forged = Record {
-            version: VERSION,
-            folder: r"C:\Users".into(),
-            found: "D:P(A;OICI;FA;;;WD)".into(),
-            left: None,
-        };
-
-        write_record(&record, &forged).unwrap();
+        write_record(
+            &record,
+            &Record {
+                version: VERSION,
+                folder: r"C:\Users".into(),
+                found: "D:P(A;OICI;FA;;;WD)".into(),
+            },
+        )
+        .unwrap();
 
         // What is on the folder is the real original plus our entry, which is not what the forged file says, so only our entry goes.
         assert_eq!(
@@ -600,7 +629,6 @@ mod tests {
                 version: VERSION,
                 folder: r"D:\Elsewhere".into(),
                 found: USERS.into(),
-                left: None,
             },
         )
         .unwrap();
@@ -634,66 +662,66 @@ mod tests {
     }
 
     #[test]
-    fn a_removal_puts_the_auto_inherited_flag_back_when_the_folder_lost_it() {
-        let dir = TestDir::new("winconfine-machine-flag");
+    fn a_record_left_by_a_grant_killed_before_the_change_is_removed_by_the_removal() {
+        let dir = TestDir::new("winconfine-machine-crash");
         let record = record_path(dir.path());
         let store = One::new(USERS);
 
-        allow(&store, &folder(), &record).unwrap();
+        write_record(
+            &record,
+            &Record {
+                version: VERSION,
+                folder: r"C:\Users".into(),
+                found: USERS.into(),
+            },
+        )
+        .unwrap();
 
-        // The grant itself keeps the list's flags (only the one entry is new).
-        assert!(
-            store.dacl.borrow().starts_with("D:PAI("),
-            "{}",
-            store.dacl.borrow()
+        assert_eq!(
+            deny(&store, &folder(), &record).unwrap(),
+            Denied::NothingToRemove
         );
-
-        // A grant made by an older build, or by hand, with a plain set: the flag is gone from the folder.
-        let lost = store.dacl.borrow().replacen("D:PAI", "D:P", 1);
-
-        *store.dacl.borrow_mut() = lost;
-
-        assert_eq!(deny(&store, &folder(), &record).unwrap(), Denied::Restored);
         assert_eq!(store.dacl.borrow().as_str(), USERS);
         assert!(!record.exists());
     }
 
     #[test]
-    fn what_is_taken_out_when_the_folder_changed_keeps_the_header_the_folder_has() {
-        let dir = TestDir::new("winconfine-machine-header");
+    fn neither_action_runs_while_a_session_holds_its_own_entry_on_the_folder() {
+        let dir = TestDir::new("winconfine-machine-held");
         let record = record_path(dir.path());
+
+        // A grant: the descriptor it would record includes the session's entry, which the session's end takes out again.
+        let held = format!("{USERS}{SESSION_ENTRY}");
+        let store = One::new(&held);
+
+        assert!(allow(&store, &folder(), &record)
+            .unwrap_err()
+            .contains("holds its own entry"));
+        assert_eq!(*store.sets.borrow(), 0);
+        assert!(!record.exists());
+
+        // A removal: the same, and the record stays for when the session is gone.
         let store = One::new(USERS);
 
         allow(&store, &folder(), &record).unwrap();
 
-        let edited = format!("{}(A;;FA;;;S-1-5-21-1-2-3-1001)", store.dacl.borrow());
+        let with_session = format!("{}{SESSION_ENTRY}", store.dacl.borrow());
 
-        *store.dacl.borrow_mut() = edited;
+        *store.dacl.borrow_mut() = with_session.clone();
 
+        let sets = *store.sets.borrow();
+
+        assert!(deny(&store, &folder(), &record)
+            .unwrap_err()
+            .contains("holds its own entry"));
         assert_eq!(
-            deny(&store, &folder(), &record).unwrap(),
-            Denied::EntryRemoved
+            (store.dacl.borrow().clone(), *store.sets.borrow()),
+            (with_session, sets)
         );
-        assert!(
-            store.dacl.borrow().starts_with("D:PAI("),
-            "{}",
-            store.dacl.borrow()
-        );
-    }
+        assert!(record.exists());
 
-    #[test]
-    fn a_crash_between_the_change_and_the_note_still_restores() {
-        let dir = TestDir::new("winconfine-machine-crash");
-        let record = record_path(dir.path());
-        let store = One::new(USERS);
-
-        allow(&store, &folder(), &record).unwrap();
-
-        // The note after the change never reached the disk.
-        let mut saved = read_record(&record).unwrap().unwrap();
-
-        saved.left = None;
-        write_record(&record, &saved).unwrap();
+        // The session ended: its entry is gone, and the removal goes through.
+        *store.dacl.borrow_mut() = USERS_WITH.to_owned();
 
         assert_eq!(deny(&store, &folder(), &record).unwrap(), Denied::Restored);
         assert_eq!(store.dacl.borrow().as_str(), USERS);
@@ -725,17 +753,15 @@ mod tests {
 
         let before = Disk.dacl(&folder).unwrap();
 
-        match allow(&Disk, &folder, &record).unwrap() {
-            Allowed::Added { left } => {
-                assert!(
-                    dacl::names(&left, "AC") || dacl::names(&left, SID),
-                    "{left}"
-                );
-                assert!(left.contains("0x1000a0"), "{left}");
-            }
-            other => panic!("{other:?}"),
-        }
+        assert_eq!(allow(&Disk, &folder, &record).unwrap(), Allowed::Added);
 
+        let during = Disk.dacl(&folder).unwrap();
+
+        assert!(
+            during.contains("0x1000a0")
+                && (dacl::names(&during, "AC") || dacl::names(&during, SID)),
+            "{during}"
+        );
         assert!(is_in_place(&Disk, &folder));
         assert_eq!(
             allow(&Disk, &folder, &record).unwrap(),
@@ -761,7 +787,6 @@ mod tests {
             version: VERSION,
             folder: r"C:\Users".into(),
             found: USERS.into(),
-            left: Some(USERS_WITH.into()),
         };
 
         write_record(&path, &record).unwrap();

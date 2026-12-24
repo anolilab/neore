@@ -487,13 +487,18 @@ impl RunClock {
 /// What the shell's module asks to be done with a run's result.
 struct Post {
     clean: fn(&str) -> String,
-    why_not_run: fn(Option<i32>, &str) -> Option<String>,
+    why_not_run: fn(Option<i32>, &str) -> Option<crate::powershell::NotRun>,
 }
 
 impl Post {
     /// Why the command was not run, for a shell that exited with `exit` writing `written`: only when it never signalled that it was
     /// up. (A command's own `exit` of one of the shell's codes, after the signal, is its own.)
-    fn not_run(&self, signalled: bool, exit: Option<i32>, written: &str) -> Option<String> {
+    fn not_run(
+        &self,
+        signalled: bool,
+        exit: Option<i32>,
+        written: &str,
+    ) -> Option<crate::powershell::NotRun> {
         if signalled {
             return None;
         }
@@ -563,32 +568,21 @@ fn not_run_note(
             status.and_then(|status| status.code()),
             written,
         )
-        .map(|note| with_confinement_report(note, cwd))
+        .map(|reason| match reason {
+            crate::powershell::NotRun::Folder(note) => entering_note(note, cwd),
+            crate::powershell::NotRun::Signal(note) => note,
+        })
 }
 
-/// A refusal to enter the working folder, with the cause when the confinement knows it (Windows, Tier B: a folder above the approved
-/// one that this account cannot open up for the sandbox, said in words and without naming the folders above), else what it did for
-/// the folders above it.
+/// The note of a shell that could not enter its working folder, finished: with the cause when the confinement knows it (Windows,
+/// Tier B), else as the shell said it.
 #[cfg(windows)]
-fn with_confinement_report(note: String, cwd: &Path) -> String {
-    if !note.contains("working folder") {
-        return note;
-    }
-
-    if let Some(cause) = crate::winconfine::entry_words(cwd) {
-        return format!(
-            "the shell could not enter the working folder, so the command was not run: {cause}"
-        );
-    }
-
-    match crate::winconfine::above_report() {
-        Some(report) => format!("{note} [{report}]"),
-        None => note,
-    }
+fn entering_note(note: String, cwd: &Path) -> String {
+    crate::winconfine::entering_note(note, cwd)
 }
 
 #[cfg(not(windows))]
-fn with_confinement_report(note: String, _cwd: &Path) -> String {
+fn entering_note(note: String, _cwd: &Path) -> String {
     note
 }
 
@@ -2132,8 +2126,8 @@ mod tests {
         assert_eq!(late.poll(at(300), false), None);
     }
 
-    fn the_shells_words(exit: Option<i32>, written: &str) -> Option<String> {
-        (exit == Some(7)).then(|| format!("seven: {written}"))
+    fn the_shells_words(exit: Option<i32>, written: &str) -> Option<crate::powershell::NotRun> {
+        (exit == Some(7)).then(|| crate::powershell::NotRun::Folder(format!("seven: {written}")))
     }
 
     #[test]
@@ -2144,7 +2138,9 @@ mod tests {
         };
 
         assert_eq!(
-            post.not_run(false, Some(7), "text").as_deref(),
+            post.not_run(false, Some(7), "text")
+                .as_ref()
+                .map(crate::powershell::NotRun::text),
             Some("seven: text")
         );
         // After the signal an exit of that number is the command's own.

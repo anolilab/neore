@@ -4,19 +4,18 @@
 //! record is in the machine's own program data folder, in a folder only an administrator may write.
 
 use std::path::{Path, PathBuf};
-use std::{io, mem, ptr};
+use std::{io, mem};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::Security::{
-    GetTokenInformation, TokenElevation, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY,
-};
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 use super::dacl;
+use super::journal::Store;
 use super::machine::{self, Allowed, Denied};
 use super::win::{self, Disk};
 use crate::winsys::{wide_os, Descriptor};
+
+pub use crate::winsys::is_elevated;
 
 /// The exit codes: what a script that installs or removes the entry can tell apart.
 pub const EXIT_OK: i32 = 0;
@@ -28,74 +27,21 @@ pub const EXIT_NOT_ELEVATED: i32 = 3;
 /// lets every user make files and folders there).
 const PRIVATE_FOLDER: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 
-/// Whether this process runs with an elevated token (an administrator who answered the prompt, or an account that is never asked).
-pub fn is_elevated() -> bool {
-    let mut token: HANDLE = ptr::null_mut();
-
-    // SAFETY: the pseudo handle of this process and an out-parameter for the token.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-        return false;
-    }
-
-    let mut elevation: TOKEN_ELEVATION = unsafe { mem::zeroed() };
-    let mut length = 0u32;
-
-    // SAFETY: a zeroed `TOKEN_ELEVATION` the call fills, with its size.
-    let read = unsafe {
-        GetTokenInformation(
-            token,
-            TokenElevation,
-            ptr::addr_of_mut!(elevation).cast(),
-            mem::size_of::<TOKEN_ELEVATION>() as u32,
-            &mut length,
-        )
-    };
-
-    // SAFETY: the token opened above, closed once.
-    unsafe { CloseHandle(token) };
-
-    read != 0 && elevation.TokenIsElevated != 0
-}
-
-/// The machine's program data folder, from the environment the system gave this process.
-fn program_data() -> Option<PathBuf> {
-    std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-}
-
-/// Whether an owner (`O:BA`) is the administrators or the system.
-fn trusted_owner(text: &str) -> bool {
-    matches!(
-        text.strip_prefix("O:"),
-        Some("BA" | "SY" | "S-1-5-32-544" | "S-1-5-18")
-    )
-}
-
-/// Whether every allow entry of a folder's permissions is for the system or the administrators, and none is inherited into it: a
-/// user who can write there could swap what an elevated removal reads.
-fn only_administrators(descriptor: &str) -> bool {
-    let Some((header, entries)) = dacl::split(descriptor) else {
-        return false;
-    };
-
-    header.contains('P')
-        && entries.iter().all(|entry| {
-            let mut parts = entry.split(';');
-            let kind = parts.next().unwrap_or("");
-            let trustee = entry.rsplit(';').next().unwrap_or("");
-
-            kind != "A" || matches!(trustee, "SY" | "BA" | "S-1-5-18" | "S-1-5-32-544")
-        })
-}
-
-/// The folder the record lives in: made with [`PRIVATE_FOLDER`] if it is not there, and **refused** if it is there and was not made
-/// by an administrator (a standard user may create a folder in `ProgramData`, and an elevated command must not read or write a
-/// file in a folder such a user can change).
+/// The folder the record lives in, under the machine's program data folder **as the system's settings name it** (`win::program_data_folder`,
+/// never the `ProgramData` variable, which a process of the same user can set for itself).
+///
+/// The program data folder must be one nobody but the system and the administrators can replace the record's folder in (its default
+/// lets users create things in it, which is not that). The record's folder is made atomically with [`PRIVATE_FOLDER`] if it is not
+/// there, and **refused** if it is there and was not made by an administrator or does not hold only administrators' access (a
+/// standard user may create a folder in `ProgramData` first, and an elevated command must not read or write a file in a folder such a
+/// user can change).
 fn private_folder() -> Result<PathBuf, String> {
-    let folder = program_data()
-        .ok_or("the program data folder is not known")?
-        .join("Neore");
+    let parent = win::program_data_folder()?;
+    let folder = parent.join("Neore");
+
+    if dacl::others_can_replace(&Disk.dacl(&parent)?) {
+        return Err("the program data folder lets users replace what is in it, so the record was not put there and nothing was changed".into());
+    }
 
     if !folder.exists() {
         let descriptor = Descriptor::from_sddl(PRIVATE_FOLDER)?;
@@ -120,14 +66,9 @@ fn private_folder() -> Result<PathBuf, String> {
         }
     }
 
-    let owner = win::owner_text(&folder)?;
-    let permissions = {
-        use super::journal::Store;
-
-        Disk.dacl(&folder)?
-    };
-
-    if !trusted_owner(&owner) || !only_administrators(&permissions) {
+    if !dacl::trusted_owner(&win::owner_text(&folder)?)
+        || !dacl::only_trusted_access(&Disk.dacl(&folder)?)
+    {
         return Err(
             "the folder for the record is not one only an administrator can write, so it was not used and nothing was changed (remove it from an administrator prompt and run this again)"
                 .into(),
@@ -188,7 +129,7 @@ pub fn main(command: &str, rest: &[String]) -> i32 {
 
 fn allow(folder: &Path, record: &Path) -> Result<String, String> {
     Ok(match machine::allow(&Disk, folder, record)? {
-        Allowed::Added { .. } => format!(
+        Allowed::Added => format!(
             "Added one entry to the permissions of {folder}: ALL APPLICATION PACKAGES may read attributes of the folder and pass through it. That is all: not its contents, and not inherited by anything below it. The permissions it had are saved in {record}. To undo it exactly: neore-host windows-deny-home-folders.",
             folder = folder.display(),
             record = record.display()
@@ -232,29 +173,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_system_and_the_administrators_may_own_or_write_the_records_folder() {
-        assert!(trusted_owner("O:BA") && trusted_owner("O:SY"));
-        assert!(
-            !trusted_owner("O:BU") && !trusted_owner("O:S-1-5-21-1-2-3-1001") && !trusted_owner("")
-        );
-
-        assert!(only_administrators("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"));
-        // Inheriting from ProgramData would let every user create files in it.
-        assert!(!only_administrators("D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"));
-        assert!(!only_administrators(
-            "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;BU)"
-        ));
-        assert!(!only_administrators(
-            "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;S-1-5-21-1-2-3-1001)"
-        ));
-        assert!(!only_administrators("D:"));
-        // A deny entry gives nothing.
-        assert!(only_administrators("D:P(D;;FW;;;BU)(A;OICI;FA;;;SY)"));
-    }
-
-    #[test]
-    fn the_private_folders_own_text_passes_its_own_check() {
-        assert!(only_administrators(PRIVATE_FOLDER));
+    fn the_private_folders_own_text_passes_the_check_it_is_held_to() {
+        assert!(dacl::only_trusted_access(PRIVATE_FOLDER));
     }
 
     #[test]

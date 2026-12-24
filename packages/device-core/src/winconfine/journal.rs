@@ -31,12 +31,12 @@ mod plan;
 mod tests;
 
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::dacl;
+use super::jsonfile::{read_versioned, write_synced, Versioned, Words};
 use super::tree::{Facts, Identity, Reason, Tree};
 use judge::{still_as_planned, undo, Undo};
 
@@ -129,6 +129,19 @@ pub struct Record {
 
 const VERSION: u32 = 2;
 
+impl Versioned for Record {
+    fn version(&self) -> u32 {
+        self.version
+    }
+}
+
+/// What an unreadable journal says: it means changes nobody can undo, and a session must not start on top of them.
+const WORDS: Words = Words {
+    cannot_read: "the journal cannot be read",
+    unreadable: "the journal of an earlier session is unreadable",
+    unknown_format: "the journal of an earlier session has a format this build does not know",
+};
+
 #[derive(Debug)]
 pub struct Journal {
     path: PathBuf,
@@ -165,26 +178,10 @@ impl Journal {
     /// The journal at `path`: what a crashed session left, or an empty one. A file that cannot be read is an error, never an
     /// empty journal (an unreadable journal means changes nobody can undo, and a session must not start on top of them).
     pub fn open(path: &Path) -> Result<Journal, String> {
-        let record = match std::fs::read(path) {
-            Ok(bytes) => {
-                let record: Record = serde_json::from_slice(&bytes)
-                    .map_err(|_| "the journal of an earlier session is unreadable".to_owned())?;
-
-                if record.version != VERSION {
-                    return Err(
-                        "the journal of an earlier session has a format this build does not know"
-                            .into(),
-                    );
-                }
-
-                record
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record {
-                version: VERSION,
-                ..Record::default()
-            },
-            Err(error) => return Err(format!("the journal cannot be read: {error}")),
-        };
+        let record = read_versioned::<Record>(path, VERSION, &WORDS)?.unwrap_or(Record {
+            version: VERSION,
+            ..Record::default()
+        });
 
         Ok(Journal {
             path: path.to_path_buf(),
@@ -198,21 +195,12 @@ impl Journal {
             && self.record.scratch.is_none()
     }
 
-    /// Writes the whole journal beside itself, syncs it, and renames it into place: a crash leaves the old one or the new one.
-    /// (The file is synced; the directory entry is not, which Windows has no call for.)
+    /// Writes the whole journal: a crash leaves the old one or the new one.
     fn save(&self) -> Result<(), String> {
-        let temporary = self.path.with_extension("tmp");
         let bytes = serde_json::to_vec(&self.record).map_err(|error| error.to_string())?;
-        let write = || -> std::io::Result<()> {
-            let mut file = std::fs::File::create(&temporary)?;
 
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-
-            std::fs::rename(&temporary, &self.path)
-        };
-
-        write().map_err(|error| format!("the journal cannot be written: {error}"))
+        write_synced(&self.path, &bytes)
+            .map_err(|error| format!("the journal cannot be written: {error}"))
     }
 
     /// Notes the profile created for this session, so recovery deletes it.

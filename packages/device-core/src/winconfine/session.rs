@@ -20,10 +20,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use super::journal::{Edit, Journal, Recovered, Store, MAX_OBJECTS};
-use super::reach::{self, Fact, Reach};
+use super::reach::{self, Reach};
 use super::win::{self, Disk};
 use super::{ancestors, config, dacl, machine, Recovery};
 use crate::sandbox::Policy;
+use crate::winpath;
 use crate::winsys::Sid;
 
 /// Read, write, execute, delete: what a tool needs in an approved folder (not `WRITE_DAC`, so it cannot widen its own access).
@@ -37,11 +38,6 @@ struct Session {
     granted: Vec<PathBuf>,
     /// The folders above the approved ones that were dealt with (changed or not), so each is looked at once per session.
     above: Vec<PathBuf>,
-    /// What each of those folders offers the container once it was dealt with (judged from its descriptor, not from whether the
-    /// change worked), kept so a root that shares one is judged by it.
-    facts: Vec<(PathBuf, Fact)>,
-    /// What the folders above each approved folder mean for a shell that is to enter it, settled once when the folder is granted.
-    reach: Vec<(PathBuf, Reach)>,
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -192,8 +188,6 @@ fn start() -> Result<Session, String> {
         scratch,
         granted: Vec::new(),
         above: Vec::new(),
-        facts: Vec::new(),
-        reach: Vec::new(),
     })
 }
 
@@ -205,77 +199,60 @@ fn expected_machine_folder() -> Option<PathBuf> {
         .flatten()
 }
 
-/// `path` is `root` or lies inside it, compared in the plain form and without regard to case.
-fn inside(root: &Path, path: &Path) -> bool {
-    let lower =
-        |path: &Path| PathBuf::from(crate::winpath::plain(path).to_string_lossy().to_lowercase());
+/// What the folders above the approved folder that holds `cwd` mean for a shell that is to enter it, **read from their descriptors
+/// now**: an entry an administrator made (or took out) since the session began counts at the next command, not at the next start.
+/// `None` where no session holds a folder around `cwd`.
+fn verdict_for(cwd: &Path) -> Option<(PathBuf, Reach)> {
+    let slot = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = slot.as_ref()?;
+    let root = session
+        .granted
+        .iter()
+        .filter(|root| winpath::inside(root, cwd))
+        .max_by_key(|root| root.as_os_str().len())?;
+    let machine = expected_machine_folder();
+    let verdict = reach::judge(
+        &Disk,
+        root,
+        Some(&session.sid.text()),
+        &session.granted,
+        machine.as_deref().and_then(Path::to_str),
+        // The session has granted what it can: what the descriptors show is the whole answer.
+        &|_| false,
+    );
 
-    lower(path).starts_with(lower(root))
+    Some((root.clone(), verdict))
 }
 
-/// Why the shell cannot enter `cwd` in this tier, in words for the person, when its approved folder is known to be out of the
-/// container's reach (`reach.rs`); `None` where it can, or where that is not known. This is the one place a command is refused for
-/// it before it starts.
+/// Why the shell cannot enter `cwd` in this tier, in words for the person, when its approved folder is out of the container's reach
+/// (`reach.rs`); `None` where it can. The one place a command is refused for it before it starts, and the cause worded when a shell
+/// that started could not enter its folder.
 pub(super) fn entry_problem(cwd: &Path) -> Option<String> {
-    let slot = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
-    let session = slot.as_ref()?;
-    let (root, verdict) = session
-        .reach
-        .iter()
-        .filter(|(root, _)| inside(root, cwd))
-        .max_by_key(|(root, _)| root.as_os_str().len())?;
+    let (root, verdict) = verdict_for(cwd)?;
 
-    matches!(verdict, Reach::Blocked(_))
-        .then(|| reach::words_for(&crate::winpath::plain(root), *verdict))
-        .flatten()
-}
-
-/// The same, for a shell that did start and could not enter its folder: here a folder that could not be judged is worded too, since
-/// the failure itself is the proof.
-pub(super) fn entry_words(cwd: &Path) -> Option<String> {
-    let slot = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
-    let session = slot.as_ref()?;
-    let (root, verdict) = session
-        .reach
-        .iter()
-        .filter(|(root, _)| inside(root, cwd))
-        .max_by_key(|(root, _)| root.as_os_str().len())?;
-
-    reach::words_for(&crate::winpath::plain(root), *verdict)
+    reach::words(&winpath::plain(&root).to_string_lossy(), verdict)
 }
 
 /// What the folders above each of `roots` mean for the container, **before any session exists and without changing anything**: a
 /// folder is fine when an entry is on it already or this account may change its permissions. For the agent's start notice, so the
-/// cause is said when the folders are approved and not only when the first command fails. Only a folder known to be out of reach
-/// is worded.
+/// cause is said when the folders are approved and not only when the first command fails. Only a folder out of reach is worded.
 pub(super) fn roots_note(roots: &[PathBuf]) -> Option<String> {
-    let machine_folder = expected_machine_folder();
-    let machine_text = machine_folder
-        .as_deref()
-        .map(|path| path.to_string_lossy().into_owned());
+    roots.iter().find_map(|root| root_note(root, roots))
+}
 
-    roots.iter().find_map(|root| {
-        let chain: Vec<(String, Fact)> = ancestors::of(&root.to_string_lossy())
-            .ok()?
-            .into_iter()
-            .map(|path| {
-                let at = PathBuf::from(&path);
-                let fact = match Disk.seen(&at) {
-                    Ok(seen) => match reach::fact_of(&seen.dacl, None) {
-                        Fact::Reaches => Fact::Reaches,
-                        _ if win::can_change_permissions(&at) => Fact::Reaches,
-                        other => other,
-                    },
-                    Err(_) => Fact::Unknown,
-                };
+/// [`roots_note`] for one folder, among the `approved` ones: what the add-folder step tells the person about it.
+pub(super) fn root_note(root: &Path, approved: &[PathBuf]) -> Option<String> {
+    let machine = expected_machine_folder();
+    let verdict = reach::judge(
+        &Disk,
+        root,
+        None,
+        approved,
+        machine.as_deref().and_then(Path::to_str),
+        &win::can_change_permissions,
+    );
 
-                (path, fact)
-            })
-            .collect();
-        let verdict = reach::verdict(&chain, machine_text.as_deref());
-
-        reach::notice(&crate::winpath::plain(root).to_string_lossy(), verdict)
-    })
+    reach::notice(&winpath::plain(root).to_string_lossy(), verdict)
 }
 
 /// Makes sure the session exists and that the policy's approved folders (and the folders above them) are granted to it. Returns
@@ -308,7 +285,7 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
                     && !policy
                         .writable
                         .iter()
-                        .any(|approved| path.starts_with(approved))
+                        .any(|approved| winpath::inside(approved, path))
             })
             .collect();
         // Where a policy says an administrator gave the machine the entry for the folder that holds the home folders, and it is
@@ -317,8 +294,7 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
         let machine_folder = expected_machine_folder();
         let (covered, fresh): (Vec<PathBuf>, Vec<PathBuf>) = all.into_iter().partition(|path| {
             machine_folder.as_deref().is_some_and(|folder| {
-                reach::same_folder(&folder.to_string_lossy(), &path.to_string_lossy())
-                    && machine::is_in_place(&Disk, path)
+                winpath::same(folder, path) && machine::is_in_place(&Disk, path)
             })
         });
         let mut journal = Journal::open(&journal_path(&folder()?))?;
@@ -376,56 +352,6 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
             );
         }
 
-        // What each folder above offers the container now, read from its descriptor: a grant that failed is not the same as a folder
-        // that cannot be passed (an entry may be there already), and one that worked is shown by its own entry.
-        for path in &covered {
-            session.facts.push((path.clone(), Fact::Reaches));
-        }
-
-        for path in &fresh {
-            let fact = Disk
-                .seen(path)
-                .map_or(Fact::Unknown, |seen| reach::fact_of(&seen.dacl, Some(&sid)));
-
-            session.facts.push((path.clone(), fact));
-        }
-
-        let chain: Vec<(String, Fact)> = ancestors::of(&root.to_string_lossy())?
-            .into_iter()
-            .map(|path| {
-                let at = PathBuf::from(&path);
-                let fact = if policy
-                    .writable
-                    .iter()
-                    .any(|approved| at.starts_with(approved))
-                {
-                    Fact::Reaches
-                } else {
-                    session
-                        .facts
-                        .iter()
-                        .find(|(seen, _)| *seen == at)
-                        .map_or(Fact::Unknown, |(_, fact)| *fact)
-                };
-
-                (path, fact)
-            })
-            .collect();
-        let verdict = reach::verdict(
-            &chain,
-            machine_folder
-                .as_deref()
-                .map(|folder| folder.to_string_lossy())
-                .as_deref(),
-        );
-
-        if let Reach::Blocked(_) = verdict {
-            eprintln!(
-                "neore-host agent: confinement: an approved folder is out of the sandbox's reach: a folder above it has no entry for the sandbox and this account cannot add one"
-            );
-        }
-
-        session.reach.push((root.clone(), verdict));
         session.above.extend(covered);
         session.above.extend(fresh);
     }

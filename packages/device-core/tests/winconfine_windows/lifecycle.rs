@@ -26,7 +26,7 @@ fn the_decision_is_reported_and_is_the_one_the_runner_should_have() {
         decision.summary()
     );
     assert_eq!(
-        winconfine::notice(&done).as_deref(),
+        winconfine::notice(&done, &[]).as_deref(),
         Some(decision.summary().as_str())
     );
     assert!(matches!(
@@ -203,10 +203,12 @@ fn a_confined_command_that_forges_the_shells_failure_is_never_run_again_without_
         return;
     }
 
-    let line = "Add-Content -LiteralPath marker.txt -Value 'ran'; [System.IO.File]::Delete($env:NEORE_SHELL_STARTED_FILE); exit 20052";
+    // The start file goes first, so the host can lose its race to see it (and read the exit as the shell's own, not the command's).
+    let line = "[System.IO.File]::Delete($env:NEORE_SHELL_STARTED_FILE); Add-Content -LiteralPath marker.txt -Value 'ran'; exit 20052";
+    let (mut as_the_commands_own, mut as_the_shells) = (0, 0);
 
     // The host's polling is where such a command can win, so it is tried more than once.
-    for attempt in 0..6 {
+    for attempt in 0..8 {
         let _ = std::fs::remove_file(project.join("marker.txt"));
 
         let result = run(Dialect::PowerShell, line, &project, &policy, true);
@@ -219,13 +221,32 @@ fn a_confined_command_that_forges_the_shells_failure_is_never_run_again_without_
             .lines()
             .count();
 
+        // Whichever way the race went, the command ran once, confined, and was not started again outside.
+        assert_eq!(
+            times, 1,
+            "attempt {attempt}: the command ran {times} times: {said}"
+        );
         assert!(
             !said.contains("WITHOUT a sandbox"),
             "attempt {attempt}: it ran again without the sandbox: {said}"
         );
-        assert!(
-            times <= 1,
-            "attempt {attempt}: the command ran {times} times: {said}"
-        );
+
+        match result {
+            // The host saw the start in time: the 20052 is the command's own exit.
+            Ok(done) => {
+                assert_eq!(done.exit_code, Some(20052), "attempt {attempt}: {said}");
+                as_the_commands_own += 1;
+            }
+            // The host did not: it says the shell could not enter its folder, and the setting being off changes nothing.
+            Err(error) => {
+                assert!(
+                    error.contains("could not enter the working folder"),
+                    "attempt {attempt}: {error}"
+                );
+                as_the_shells += 1;
+            }
+        }
     }
+
+    eprintln!("FORGED EXIT: {as_the_commands_own} read as the command's own, {as_the_shells} as the shell's");
 }

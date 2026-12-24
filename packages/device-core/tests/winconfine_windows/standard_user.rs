@@ -13,7 +13,7 @@ use device_core::shell::Dialect;
 use device_core::winconfine::journal::Store;
 use device_core::winconfine::machine_cli::is_elevated;
 use device_core::winconfine::reach::{self, Fact};
-use device_core::winconfine::{self, Disk, Tier};
+use device_core::winconfine::{self, Disk, Recovery, Tier};
 
 use crate::{policy, run, setup};
 
@@ -51,6 +51,16 @@ impl Drop for Project {
 
 fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("USERPROFILE").expect("USERPROFILE"))
+}
+
+/// The agent's start notice for a project folder, as the desktop would show it (Tier B forced).
+fn start_notice(project: &Path) -> String {
+    let done = Recovery {
+        lines: Vec::new(),
+        complete: true,
+    };
+
+    winconfine::notice(&done, &[project.to_path_buf()]).expect("a start notice on Windows")
 }
 
 /// The descriptors of the folders above a project, as text: nothing may differ after a run.
@@ -136,7 +146,15 @@ fn refused_then_runs_without_the_sandbox(parent: &Path, name: &str) {
     assert!(!done.output.contains("must not run"));
 
     // The start notice says the same, in the short form, when the folder is approved.
-    let notice = winconfine::roots_note(&[project.path().to_path_buf()]).expect("a start notice");
+    let notice = start_notice(project.path());
+
+    // And the add-folder step, which has no session and has not set the confinement up (the desktop's own process): the same cause.
+    let added = winconfine::root_note(project.path()).expect("a note for the add-folder step");
+
+    assert!(
+        added.contains("top of a drive") && added.contains("cannot make reachable"),
+        "{added}"
+    );
 
     eprintln!("NOTICE {notice}");
 
@@ -255,10 +273,8 @@ fn with_the_machine_wide_entry_a_standard_users_home_folder_project_works_in_tie
     let policy = policy(&[project.path().to_path_buf()], NetworkTier::Off);
     let before = above(project.path());
 
-    assert_eq!(
-        winconfine::roots_note(&[project.path().to_path_buf()]),
-        None
-    );
+    assert!(!start_notice(project.path()).contains("top of a drive"));
+    assert_eq!(winconfine::root_note(project.path()), None);
 
     let done = run(
         Dialect::PowerShell,
@@ -286,4 +302,80 @@ fn with_the_machine_wide_entry_a_standard_users_home_folder_project_works_in_tie
         before,
         "a folder above the project was left changed"
     );
+}
+
+/// An entry made **while the agent runs** is seen at its next command: the verdict is read from the descriptors each time, not kept
+/// from the first. Needs an administrator in another window to run `neore-host windows-allow-home-folders` between the two commands, so
+/// it runs only where `NEORE_TEST_WAIT_FOR_ENTRY` names the file it writes when it is waiting (the guest script does the rest).
+#[test]
+fn an_entry_made_while_the_agent_runs_is_seen_at_the_next_command() {
+    let _serial = setup();
+    let Some(marker) = std::env::var_os("NEORE_TEST_WAIT_FOR_ENTRY").map(PathBuf::from) else {
+        eprintln!("SKIPPED: NEORE_TEST_WAIT_FOR_ENTRY is not set (this one needs a second window)");
+
+        return;
+    };
+
+    if !standard_user_without_the_entry() {
+        return;
+    }
+
+    winconfine::force_tier(Some(Tier::AppContainer));
+
+    let project = Project::new(&home(), "neore-standard-user-live");
+    let policy = policy(&[project.path().to_path_buf()], NetworkTier::Off);
+    let line = "'live: ' + (Get-ChildItem -Name | Measure-Object).Count";
+
+    let refused = run(Dialect::PowerShell, line, project.path(), &policy, false).unwrap_err();
+
+    eprintln!("FIRST {refused}");
+    assert!(
+        refused.contains("cannot make reachable for the sandbox"),
+        "{refused}"
+    );
+
+    // Waiting: the other window grants now, and this one looks again (bounded).
+    std::fs::write(&marker, "waiting").unwrap();
+
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(180);
+
+    while users_fact() != Fact::Reaches {
+        assert!(
+            std::time::Instant::now() < until,
+            "no entry appeared within 180 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+
+    // Same agent, same session, no restart: the next command is judged from what is on the folders now.
+    let done = run(Dialect::PowerShell, line, project.path(), &policy, false).unwrap();
+
+    eprintln!("SECOND {}", done.output);
+    assert_eq!(done.exit_code, Some(0), "{}", done.output);
+    assert!(done.output.contains("live: "), "{}", done.output);
+    assert!(
+        !done.output.contains("WITHOUT a sandbox"),
+        "{}",
+        done.output
+    );
+
+    // And once the entry is taken out again, the same folder is refused again.
+    std::fs::write(&marker, "remove").unwrap();
+
+    while users_fact() == Fact::Reaches {
+        assert!(
+            std::time::Instant::now() < until,
+            "the entry stayed for 180 s"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+
+    let refused_again = run(Dialect::PowerShell, line, project.path(), &policy, false).unwrap_err();
+
+    assert!(
+        refused_again.contains("cannot make reachable for the sandbox"),
+        "{refused_again}"
+    );
+
+    winconfine::end_session();
 }

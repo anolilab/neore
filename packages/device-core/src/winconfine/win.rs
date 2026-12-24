@@ -27,8 +27,10 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
 use windows_sys::Win32::System::Registry::{
-    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
+    RRF_RT_REG_SZ,
 };
+use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 
 use super::journal::{Edit, Seen, Store};
 use super::tree::{Facts, Tree};
@@ -205,6 +207,70 @@ fn registry_number_in(key: &str, name: &str) -> Option<u32> {
     };
 
     (status == 0).then_some(value)
+}
+
+/// Where the system keeps the folders every profile hangs from, as the setting it expands at run time.
+const PROFILE_LIST_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+
+/// The drive the system is on (`C:`), from the kernel's own record of the Windows folder: `%SystemDrive%` is a variable of the
+/// process, which a process of the same user can set.
+fn system_drive() -> Result<String> {
+    let mut buffer = vec![0u16; 260];
+
+    // SAFETY: a buffer and its length in characters.
+    let length =
+        unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+
+    if length == 0 || length >= buffer.len() {
+        return Err("the Windows folder is not known".into());
+    }
+
+    String::from_utf16_lossy(&buffer[..length])
+        .get(..2)
+        .filter(|drive| drive.ends_with(':'))
+        .map(str::to_owned)
+        .ok_or_else(|| "the Windows folder is not on a drive".to_owned())
+}
+
+/// A folder of the profile list (`ProfilesDirectory`, `ProgramData`), read **unexpanded** from the machine hive and expanded here with
+/// the real system drive only (`winpath::expand_system_drive`): the system's own expansion takes `%SystemDrive%` from the process's
+/// environment, which a process of the same user can set (measured: with it set to another drive the system's call failed).
+fn profile_list_folder(name: &str) -> Result<PathBuf> {
+    let mut buffer = vec![0u16; 520];
+    let mut size = (buffer.len() * 2) as u32;
+
+    // SAFETY: NUL-terminated names and a buffer with its size in bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            wide_str(PROFILE_LIST_KEY).as_ptr(),
+            wide_str(name).as_ptr(),
+            RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_SZ | RRF_NOEXPAND,
+            ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+
+    if status != 0 {
+        return Err(format!(
+            "the system's setting {name} could not be read ({status})"
+        ));
+    }
+
+    let raw = String::from_utf16_lossy(&buffer[..(size as usize / 2).saturating_sub(1)]);
+
+    crate::winpath::expand_system_drive(&raw, &system_drive()?).map(PathBuf::from)
+}
+
+/// The folder that holds the home folders (`C:\Users`, or where profiles were relocated to).
+pub fn profiles_folder() -> Result<PathBuf> {
+    profile_list_folder("ProfilesDirectory")
+}
+
+/// The machine's program data folder (`C:\ProgramData`).
+pub fn program_data_folder() -> Result<PathBuf> {
+    profile_list_folder("ProgramData")
 }
 
 /// Where an administrator's policy for the agent lives: the machine's own policy hive, which only an administrator writes (a
