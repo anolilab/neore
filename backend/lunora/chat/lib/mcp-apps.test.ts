@@ -20,6 +20,10 @@ const state = vi.hoisted(() => {
         /** Whether one of the caller's bots has a tool selection (`bots_functions:hasBotWithToolSelection`); `"fail"` throws. */
         botWithSelection: false as "fail" | boolean,
         cap: "auto" as "auto" | "ask" | "off",
+        /** The organization's ceiling on a chat's mode (`getThreadModeCeilingQuery`); `"fail"` throws. */
+        ceiling: null as "auto" | "fail" | "supervised" | null,
+        /** How many times the ceiling was read. */
+        ceilingReads: 0,
         config: null as MCPServerConfig | null,
         connects: 0,
         crossed: [] as string[],
@@ -32,6 +36,8 @@ const state = vi.hoisted(() => {
         overrides: {} as Record<string, string>,
         /** The caller's own choice per project (`projects_tool_choice:getProjectToolKeys`): absent = none; `"fail"` throws. */
         projectChoices: {} as Record<string, "fail" | string[]>,
+        /** The organization the caller's session is in; none is the personal space. */
+        requestOrganizationId: null as string | null,
         /** The caller's saved servers by name and address (`projects_tool_choice:getSavedServerList`); `"fail"` throws. */
         savedList: [] as "fail" | { name: string; url: string }[],
         /** The caller's own saved servers (`bots_functions:getSavedMcpServerUrls`); `"fail"` throws. */
@@ -66,7 +72,11 @@ vi.mock("./run-permission-cap", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./run-permission-cap")>()),
         readRequestPermissionCap: async () => {
-            return { cap: state.cap, ...(state.unresolved && { unresolved: state.unresolved }) };
+            return {
+                cap: state.cap,
+                ...(state.requestOrganizationId && { organizationId: state.requestOrganizationId }),
+                ...(state.unresolved && { unresolved: state.unresolved }),
+            };
         },
     };
 });
@@ -174,6 +184,16 @@ const context = {
             return state.threadCap;
         }
 
+        if (ref.__lunoraRef === "auth_organization_policy:getThreadModeCeilingQuery") {
+            state.ceilingReads += 1;
+
+            if (state.ceiling === "fail") {
+                throw new Error("policy unavailable");
+            }
+
+            return state.ceiling;
+        }
+
         if (ref.__lunoraRef === "bots_functions:getSavedMcpServerUrls") {
             if (state.savedServers === "fail") {
                 throw new Error("preferences unavailable");
@@ -261,6 +281,9 @@ const oauthConfig = (refreshTo: string | null) => {
 beforeEach(() => {
     state.acceptedToken = "fresh";
     state.cap = "auto";
+    state.ceiling = null;
+    state.ceilingReads = 0;
+    state.requestOrganizationId = null;
     state.unresolved = undefined;
     state.config = null;
     state.connects = 0;
@@ -279,6 +302,13 @@ beforeEach(() => {
     state.lastKeep = undefined;
     state.grants = [{ name: "Notion", slug: "notion" }];
 });
+
+/** The status the proxy answered a request with. */
+const proxyStatus = async (request: Request): Promise<number> => {
+    const response = await callMCPToolFromAppHttpAction(context, request);
+
+    return response.status;
+};
 
 describe("MCP Apps proxy with an OAuth grant", () => {
     it("reads a ui:// resource with the grant's token, refreshed once on 401, without returning it", async () => {
@@ -590,6 +620,63 @@ describe("MCP Apps proxy with an OAuth grant", () => {
 
         expect(lookup.status).toBe(403);
         expect(allowed.status).toBe(200);
+    });
+
+    describe("the organization's ceiling on a chat's mode", () => {
+        it("holds a call that names no chat to supervised in an organization whose ceiling is supervised: a read-only hint asks, so it is refused", async () => {
+            oauthConfig("fresh");
+            state.requestOrganizationId = "org-1";
+            state.ceiling = "supervised";
+
+            const response = await callMCPToolFromAppHttpAction(context, bare("search"));
+
+            expect(response.status).toBe(403);
+            expect(JSON.stringify(await response.json())).toContain("needs your approval");
+        });
+
+        it("runs the same call when the organization sets no ceiling, and when its ceiling is auto", async () => {
+            oauthConfig("fresh");
+            state.requestOrganizationId = "org-1";
+
+            expect(await proxyStatus(bare("search"))).toBe(200);
+
+            state.ceiling = "auto";
+
+            expect(await proxyStatus(bare("search"))).toBe(200);
+        });
+
+        it("holds a chat with no stored mode to the session's ceiling too, as the cap is held", async () => {
+            oauthConfig("fresh");
+            state.requestOrganizationId = "org-1";
+            state.ceiling = "supervised";
+
+            expect(await proxyStatus(post({ arguments: {}, serverName: "Notion", toolName: "search" }))).toBe(403);
+        });
+
+        it("fails closed: a ceiling that cannot be read is supervised", async () => {
+            oauthConfig("fresh");
+            state.requestOrganizationId = "org-1";
+            state.ceiling = "fail";
+
+            expect(await proxyStatus(bare("search"))).toBe(403);
+        });
+
+        it("reads nothing for the personal space", async () => {
+            oauthConfig("fresh");
+            state.ceiling = "supervised";
+
+            expect(await proxyStatus(bare("search"))).toBe(200);
+            expect(state.ceilingReads).toBe(0);
+        });
+
+        it("reads no ceiling for a call an ask cap refuses before the server is reached", async () => {
+            oauthConfig("fresh");
+            state.requestOrganizationId = "org-1";
+            state.cap = "ask";
+
+            expect(await proxyStatus(bare("search"))).toBe(403);
+            expect(state.ceilingReads).toBe(0);
+        });
     });
 
     it("refuses every call on a connection the teammate set to none, even a tool the user allowed, before connecting", async () => {

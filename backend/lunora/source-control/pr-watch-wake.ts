@@ -41,7 +41,7 @@ import { threadIsShared } from "../agent/live-grant";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { deleteMessage, getMaxMessage } from "../agent/messages";
 import { isThreadLocked } from "../lib/thread-lock";
-import { readOrganizationPermissionCap } from "../auth/lib/permission-cap-read";
+import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds, taskAccessProblem } from "../tasks/account";
 import { wakeLeaseHeld } from "./pr-watch-wake-lease";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -549,13 +549,13 @@ export const beginWatchWake = internalMutation
             return { status: "wait" as const };
         }
 
-        // An organization that caps its runs below `auto` leaves a headless run no tool it may use (an `ask` tool is removed where nobody can
-        // answer), and the wake needs its read tools to see the pull request: no round is charged for a turn that cannot do its job. The cap is
+        // An organization that caps its runs below `auto`, or holds its chats at a `supervised` thread mode ceiling, leaves a headless run no tool
+        // it may use (an `ask` tool is removed where nobody can answer), and the wake needs its read tools to see the pull request: no round is charged for a turn that cannot do its job. The cap is
         // read as a run reads it (the chat's organization, else the one a temporary chat started in); a policy that cannot be read caps at `ask`.
         // Handled like an unavailable model: nothing charged or counted, the lease released, the reasons kept, the owner told once.
         const capOrganizationId = wakeThread?.organizationId ?? wakeThread?.capOrganizationId;
 
-        if (capOrganizationId && (await readOrganizationPermissionCap(ctx, capOrganizationId)) !== "auto") {
+        if (capOrganizationId && !(await organizationAllowsUnattendedRuns(ctx, capOrganizationId))) {
             if (link.watchWakeFailure?.kind !== "unavailable") {
                 await ctx.db.patch("pullRequestThreads", link._id, {
                     watchWakeFailure: { at: ctx.now, attempts: link.watchWakeFailure?.attempts ?? 0, kind: "unavailable", retryAt: 0 },

@@ -246,7 +246,7 @@ describe("buildAgentTools under an organization's policy", () => {
 
             // The thread holds no permission mode of its own, so each tool keeps its default.
             if (reference === internal.chat.tool_permissions.getThreadPermissionMode) {
-                return null;
+                return { ceiling: null, mode: null };
             }
 
             // Time grants, the quick check's eligibility and its trusted servers: none.

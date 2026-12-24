@@ -1330,10 +1330,10 @@ describe("the model of the turn", () => {
 });
 
 describe("an organization that caps runs below auto", () => {
-    const policy = async (cap: "ask" | "auto" | "off") =>
+    const policy = async (cap: "ask" | "auto" | "off", maxThreadMode?: "auto" | "supervised") =>
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("organizationPolicies", {
-                document: JSON.stringify({ permissionCap: cap, schemaVersion: 1 }),
+                document: JSON.stringify({ ...(maxThreadMode && { maxThreadMode }), permissionCap: cap, schemaVersion: 1 }),
                 organizationId: "org-1",
                 revision: 1,
                 schemaVersion: 1,
@@ -1360,6 +1360,37 @@ describe("an organization that caps runs below auto", () => {
         expect(row.watch.wakes).toBeUndefined();
         expect(row.watchWakeCompleted).toBeUndefined();
         expect(row.watchWakeFailure).toMatchObject({ attempts: 0, kind: "unavailable", retryAt: 0 });
+    });
+
+    it("charges nothing and runs no turn under a supervised thread mode ceiling, where its tools would only ask", async () => {
+        const { linkId, threadId } = await seed();
+
+        await start(linkId);
+        await policy("auto", "supervised");
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: "org-1" });
+        });
+        await runJob(enqueued[0]!);
+
+        const row = await rowOf(linkId);
+
+        expect(runs).toHaveLength(0);
+        expect(probe.charges).toBe(0);
+        expect(row.watchPending).toEqual(["checks"]);
+        expect(row.watchWakeFailure).toMatchObject({ attempts: 0, kind: "unavailable", retryAt: 0 });
+    });
+
+    it("runs the turn under an auto thread mode ceiling", async () => {
+        const { linkId, threadId } = await seed();
+
+        await start(linkId);
+        await policy("auto", "auto");
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { organizationId: "org-1" });
+        });
+        await runJob(enqueued[0]!);
+
+        expect(runs).toHaveLength(1);
     });
 
     it("runs the turn under an auto cap", async () => {

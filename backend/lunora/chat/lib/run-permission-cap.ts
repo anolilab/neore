@@ -13,6 +13,7 @@ import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { toolsLogger } from "../../lib/logger";
+import type { MaxThreadMode } from "../../auth/lib/organization-policy";
 import type { ToolPermissionMode } from "./tool-permissions";
 
 /** The cap an organization's policy sets, `auto` for personal space (no organization). */
@@ -30,16 +31,23 @@ export const readPermissionCap = async (ctx: Pick<ActionCtx, "runQuery">, organi
     }
 };
 
+/** A run's cap and the space it was read in, so the run's other organization reads need not look the thread up again. */
+export interface RunPermissionSpace {
+    cap: ToolPermissionMode;
+    /** The organization the cap came from, `null` for the personal space, `undefined` when the run's space could not be told (its thread could not be read). */
+    organizationId: string | null | undefined;
+}
+
 /**
- * The cap for a run. A run with a thread takes its thread's organization; a run without one (headless, group turns)
- * takes the organization its caller names. A thread that cannot be read caps the run at `ask`.
+ * The cap for a run, with its space. A run with a thread takes its thread's organization; a run without one (headless, group turns)
+ * takes the organization its caller names. A thread that cannot be read caps the run at `ask` and has no known space.
  */
-export const readRunPermissionCap = async (
+export const readRunPermissionSpace = async (
     ctx: Pick<ActionCtx, "runQuery">,
     { organizationId, threadId }: { organizationId: string | null | undefined; threadId: string | undefined },
-): Promise<ToolPermissionMode> => {
+): Promise<RunPermissionSpace> => {
     if (threadId === undefined) {
-        return await readPermissionCap(ctx, organizationId);
+        return { cap: await readPermissionCap(ctx, organizationId), organizationId: organizationId || null };
     }
 
     try {
@@ -49,18 +57,57 @@ export const readRunPermissionCap = async (
         if (!thread) {
             toolsLogger.warn("[TOOLS] Run thread not found for its permission cap; capping at ask.");
 
-            return "ask";
+            return { cap: "ask", organizationId: undefined };
         }
 
         // A thread's stored organization wins, then the one a temporary chat was started in (kept for the cap alone, as
         // the chat is not filed under it), so a later turn from another space cannot lift it. A thread with neither
         // (created before the stamp, or by a path that does not write one) takes the organization its run was started
         // from, so it is never uncapped by default.
-        return await readPermissionCap(ctx, policyOrganizationOf(thread, organizationId));
+        const space = policyOrganizationOf(thread, organizationId);
+
+        return { cap: await readPermissionCap(ctx, space), organizationId: space };
     } catch (error: unknown) {
         toolsLogger.warn("[TOOLS] Run thread unavailable for its permission cap; capping at ask:", error);
 
-        return "ask";
+        return { cap: "ask", organizationId: undefined };
+    }
+};
+
+/** The cap alone: {@link readRunPermissionSpace}'s. */
+export const readRunPermissionCap = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: { organizationId: string | null | undefined; threadId: string | undefined },
+): Promise<ToolPermissionMode> => {
+    const { cap } = await readRunPermissionSpace(ctx, run);
+
+    return cap;
+};
+
+/**
+ * The organization's ceiling on the thread mode for a run in `space` (as {@link readRunPermissionSpace} names it), for a run that reads
+ * no thread mode of its own: a headless run, or one with no chat. `undefined` is no ceiling. The personal space reads nothing; a space
+ * that could not be told, or a read that fails, is the lowest ceiling, `supervised`.
+ */
+export const readRunCeiling = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    space: string | null | undefined,
+    userId: string,
+): Promise<MaxThreadMode | undefined> => {
+    if (space === undefined) {
+        return "supervised";
+    }
+
+    if (!space) {
+        return undefined;
+    }
+
+    try {
+        return (await ctx.runQuery(internal.auth.organization_policy.getThreadModeCeilingQuery, { organizationId: space, userId })) ?? undefined;
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Organization thread mode ceiling unavailable; using supervised:", error);
+
+        return "supervised";
     }
 };
 
@@ -70,6 +117,8 @@ export const readRunPermissionCap = async (
  */
 export interface RequestPermissionCap {
     cap: ToolPermissionMode;
+    /** The space the session is in, set only for an organization: the ceiling on a thread-less call's mode is read for it. */
+    organizationId?: string;
     /** `session`: the sign-in names no session, or one that is gone, expired or another user's. `unavailable`: the read failed. */
     unresolved?: "session" | "unavailable";
 }
@@ -109,11 +158,12 @@ export const readRequestPermissionCap = async (ctx: Pick<HttpActionCtx, "auth" |
 
         // Read here, not through `readPermissionCap`, so a failed policy read reaches the catch below as `unavailable`
         // instead of reading as the organization's own `ask`.
-        return {
-            cap: session.organizationId
-                ? await ctx.runQuery(internal.auth.organization_policy.getPermissionCapQuery, { organizationId: session.organizationId })
-                : "auto",
-        };
+        return session.organizationId
+            ? {
+                  cap: await ctx.runQuery(internal.auth.organization_policy.getPermissionCapQuery, { organizationId: session.organizationId }),
+                  organizationId: session.organizationId,
+              }
+            : { cap: "auto" };
     } catch (error: unknown) {
         toolsLogger.warn("[TOOLS] Request organization unavailable; capping at ask:", error);
 
