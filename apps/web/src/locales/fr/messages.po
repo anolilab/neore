@@ -6320,6 +6320,10 @@ msgstr "Créer une branche à partir d’ici"
 msgid "Branch Title"
 msgstr "Titre de la branche"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Branched from {title}"
+msgstr "Branche de {title}"
+
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "Branches"
 msgstr "Branches"
@@ -9531,6 +9535,10 @@ msgstr "Continuer avec l’application d’authentification"
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 msgid "Continue with Google"
 msgstr "Continuer avec Google"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Continued from {title}"
+msgstr "Suite de {title}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Continued improvement over the V3.1 line"
@@ -17244,6 +17252,10 @@ msgstr "Ven"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "From"
 msgstr "De"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "From {title}"
+msgstr "Depuis {title}"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
@@ -27891,7 +27903,7 @@ msgstr "Parallèle signifie indépendant, pas simultané : les réponses arriven
 msgid "Parallel replies"
 msgstr "Réponses parallèles"
 
-#: src/features/chat/thread/sub-agent-parent-breadcrumb.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Parent chat"
 msgstr "Chat parent"
 
@@ -34392,6 +34404,10 @@ msgstr "réduire"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Conversation parallèle"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Side chat of {title}"
+msgstr "Conversation parallèle de {title}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"

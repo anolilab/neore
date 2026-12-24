@@ -6320,6 +6320,10 @@ msgstr "Crea un ramo da qui"
 msgid "Branch Title"
 msgstr "Titolo del ramo"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Branched from {title}"
+msgstr "Ramo di {title}"
+
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "Branches"
 msgstr "Rami"
@@ -9531,6 +9535,10 @@ msgstr "Continua con l'app di autenticazione"
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 msgid "Continue with Google"
 msgstr "Continua con Google"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Continued from {title}"
+msgstr "Continuazione di {title}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Continued improvement over the V3.1 line"
@@ -17244,6 +17252,10 @@ msgstr "Ven"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "From"
 msgstr "Da"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "From {title}"
+msgstr "Da {title}"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
@@ -27891,7 +27903,7 @@ msgstr "Parallelo significa indipendente, non simultaneo: le risposte arrivano a
 msgid "Parallel replies"
 msgstr "Risposte parallele"
 
-#: src/features/chat/thread/sub-agent-parent-breadcrumb.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Parent chat"
 msgstr "Chat principale"
 
@@ -34392,6 +34404,10 @@ msgstr "riduci"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Chat laterale"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Side chat of {title}"
+msgstr "Chat laterale di {title}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"
