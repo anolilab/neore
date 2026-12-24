@@ -41,6 +41,9 @@ import {
 } from "@/chat/chat-history";
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
+import type { ChatFile } from "@/chat/files/chat-files";
+import { filesOf, isFilePart } from "@/chat/files/chat-files";
+import { forgetChatFiles, openThreadFile } from "@/chat/files/file-tools";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -171,15 +174,18 @@ const toRow = (
     threadId: string,
     syncedAt: number,
 ): Row => {
+    const files = filesOf(message.parts, loadConfig().lunoraUrl);
+
     return {
         createdAt: message._creationTime,
+        ...files.length > 0 && { files },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
         id: message.id,
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
         syncedAt,
-        text: withFailure(displayTextOf(message.parts), message),
+        text: withFailure(displayTextOf(message.parts, isFilePart), message),
         threadId,
         updatedAt: message._creationTime,
     };
@@ -451,6 +457,7 @@ const Chat = () => {
             }
 
             clearRefusedScreen();
+            forgetChatFiles([refusedThreadId]);
 
             // Its returned prompts may be saved messages of it: none stays to read or resend. Once per refusal: a read's refusal was
             // published (and its prompts forgotten) when it arrived, before the saved copy was dropped, and a repeat of it now would
@@ -1336,7 +1343,9 @@ const Chat = () => {
         }
     }, []);
     const shownRows = useRestoredOwnText(rows, restoreOwnTexts);
-    const renderRow = useCallback((info: { item: Row }) => <MessageRowView onShare={shareRow} row={info.item} />, [shareRow]);
+    // Stable, so a memoised row is not re-rendered for a new handler.
+    const openFile = useCallback(async (file: ChatFile) => await openThreadFile(threadId ?? routeThreadId, file, () => isFocusedRef.current && !isRefused.current), [routeThreadId, threadId]);
+    const renderRow = useCallback((info: { item: Row }) => <MessageRowView onOpenFile={openFile} onShare={shareRow} row={info.item} />, [openFile, shareRow]);
 
     // The home indicator's inset, which the open keyboard already covers.
     const safeBottom = keyboardShown ? 0 : insets.bottom;
