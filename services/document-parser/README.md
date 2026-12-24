@@ -33,6 +33,14 @@ ingestion.
   256 diagram parts and decodes at most 2 MB of them compressed and 4 MB
   inflated; text past that is dropped. It is skipped for a package whose zip
   entries share bytes, or with more entries than xberg accepts (10,000).
+- A presentation is checked before xberg sees it (`src/slides.rs`), because
+  xberg reads a chart or SmartArt part again for every frame that shows it. It
+  is refused like any other unreadable document (a 500) with more than 256 such
+  frames, with frames that together read more than 48 MB of parts (compressed
+  plus inflated size from the zip directory), with slide XML that declares more
+  than 48 MB, with a slide listed twice, or with zip entries that share bytes.
+  The check does not look inside a deck embedded in another document or in an
+  archive.
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).

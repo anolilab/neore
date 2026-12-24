@@ -11,6 +11,7 @@
 
 mod diagrams;
 mod shape;
+mod slides;
 #[cfg(test)]
 mod test_fixtures;
 
@@ -25,8 +26,8 @@ use xberg::{
 use crate::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
     append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
-    is_paged, is_slides, normalize_mime, parse_format, prune_nulls, retry_as_plain_text,
-    strip_heading_attributes, too_large,
+    is_paged, is_slides, may_be_slides, normalize_mime, parse_format, prune_nulls,
+    retry_as_plain_text, strip_heading_attributes, too_large,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
@@ -99,6 +100,8 @@ pub enum ExtractFailure {
     /// xberg returned no document; the item is its first per-input error.
     Empty(Option<ExtractionErrorItem>),
     Xberg(xberg::XbergError),
+    /// The package was not handed to xberg, for this reason.
+    Refused(&'static str),
 }
 
 impl ExtractFailure {
@@ -109,6 +112,7 @@ impl ExtractFailure {
                 .as_ref()
                 .is_some_and(|item| item.error_type == "unsupported_format"),
             Self::Xberg(error) => matches!(error, xberg::XbergError::UnsupportedFormat(_)),
+            Self::Refused(_) => false,
         };
 
         if unsupported {
@@ -122,6 +126,7 @@ impl ExtractFailure {
         match self {
             Self::Empty(item) => item.as_ref().map(|item| format!("{item:?}")),
             Self::Xberg(error) => Some(error.to_string()),
+            Self::Refused(reason) => Some((*reason).to_owned()),
         }
     }
 }
@@ -163,6 +168,10 @@ pub async fn extract_document(
     } else {
         None
     };
+    if may_be_slides(&mime_type) {
+        slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
+    }
+
     let result = run_xberg(body, mime_type.clone(), format)
         .await
         .map_err(ExtractFailure::Xberg)?;
@@ -692,5 +701,108 @@ mod tests {
     fn read_capped_counts_many_small_chunks_across_the_cap() {
         assert_eq!(read_chunks(vec![vec![0]; 11], 10), None);
         assert_eq!(read_chunks(vec![vec![0]; 10], 10), Some(vec![0; 10]));
+    }
+
+    /// A one-slide deck with `frames` frames on one diagram part, whose
+    /// compressed data ends in `empty_blocks` that yield nothing.
+    fn deck_rereading_a_diagram(frames: usize, empty_blocks: usize) -> Vec<u8> {
+        let diagram = data_part(&[&[], &["Draft"]]);
+        let slide = test_fixtures::diagram_frame("rId2").repeat(frames);
+
+        test_fixtures::with_deflated_entry(
+            test_fixtures::deck(&[1], &[slide], &[]),
+            "ppt/diagrams/data1.xml",
+            diagram.as_bytes(),
+            empty_blocks,
+            diagram.len(),
+        )
+    }
+
+    fn refusal(body: Vec<u8>, mime: &str) -> Option<String> {
+        let failure = block_on(extract_document(
+            body,
+            mime.to_owned(),
+            ContentFormat::Plain,
+        ))
+        .unwrap_err();
+
+        assert_eq!(failure.message(), "Could not parse this document");
+        failure.details()
+    }
+
+    #[test]
+    fn refuses_a_deck_with_too_many_frames_on_one_part() {
+        for mime in [PPTX, "application/octet-stream"] {
+            assert_eq!(
+                refusal(deck_rereading_a_diagram(2_300, 0), mime).as_deref(),
+                Some("presentation holds too many chart and diagram frames")
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_deck_whose_frames_reread_a_costly_part() {
+        // 200,000 empty blocks are 1 MB to decode, 200 times over.
+        assert_eq!(
+            refusal(deck_rereading_a_diagram(200, 200_000), PPTX).as_deref(),
+            Some("presentation frames read too much chart and diagram data")
+        );
+    }
+
+    #[test]
+    fn extracts_a_deck_at_the_frame_cap() {
+        let body = deck_rereading_a_diagram(diagrams::MAX_DIAGRAM_PARTS, 0);
+        let response = extract_bytes(body, PPTX, ContentFormat::Plain);
+
+        assert_eq!(
+            response.content.matches("Draft").count(),
+            diagrams::MAX_DIAGRAM_PARTS
+        );
+    }
+
+    #[test]
+    fn refuses_a_pptx_whose_entries_share_data() {
+        let mut package = test_fixtures::deck(&[1], &[String::new()], &[]);
+
+        package
+            .shallow_copy_file("ppt/slides/slide1.xml", "ppt/slides/slide2.xml")
+            .unwrap();
+
+        assert_eq!(
+            refusal(package.finish().unwrap().into_inner(), PPTX).as_deref(),
+            Some("presentation entries share data")
+        );
+    }
+
+    /// The check reads a deck and changes nothing in it: these are the bytes the
+    /// two decks read as without it.
+    #[test]
+    fn reads_normal_decks_as_before() {
+        let diagram = data_part(&[&[], &["Gather"], &[""], &["Publish"]]);
+
+        for (body, plain, pages) in [
+            (
+                fixture("sample.pptx"),
+                "  Launch Plan The narwhal milestone ships in spring.",
+                &["Launch Plan The narwhal milestone ships in spring."][..],
+            ),
+            (
+                test_fixtures::pptx_with_diagram_on_slide_2(&diagram),
+                "  Opening slide\n\n  Process slide\nGather\n\nPublish",
+                &["Opening slide", "Process slide\nGather\n\nPublish"][..],
+            ),
+        ] {
+            let response = extract_bytes(body.clone(), PPTX, ContentFormat::Plain);
+
+            assert_eq!(response.content, plain);
+
+            let response = extract_bytes(body, PPTX, ContentFormat::Markdown);
+            let read: Vec<&str> = pages_of(&response)
+                .iter()
+                .map(|page| page.content.as_str())
+                .collect();
+
+            assert_eq!(read, pages);
+        }
     }
 }

@@ -27,7 +27,7 @@ const MAX_DIAGRAM_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DIAGRAM_COMPRESSED_BYTES: u64 = 2 * 1024 * 1024;
 
 /// The most diagram parts opened, lowest part numbers first.
-const MAX_DIAGRAM_PARTS: usize = 256;
+pub(crate) const MAX_DIAGRAM_PARTS: usize = 256;
 
 /// DrawingML, transitional and strict.
 const DRAWINGML: [&str; 2] = [
