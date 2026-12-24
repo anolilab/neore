@@ -2071,6 +2071,10 @@ msgstr "16:9 比例"
 msgid "1970s glass, dreamlike"
 msgstr "1970 年代镜头，梦幻感"
 
+#: src/features/marketing/data/models-data.ts
+msgid "1M-token context and 128K-token output"
+msgstr "100 万 token 上下文和 12.8 万 token 输出"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. 将此提示发送给它"
@@ -4633,41 +4637,46 @@ msgstr "Anthropic API"
 msgid "Anthropic-compatible"
 msgstr "兼容 Anthropic"
 
+#: src/features/marketing/data/models-data.ts
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's best balance of speed and intelligence"
+msgstr "Anthropic 在速度与智能之间平衡最佳的模型"
+
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's flagship for agentic coding and knowledge work"
+msgstr "Anthropic 面向智能体编程和知识工作的旗舰模型"
+
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's latest and greatest LLM with thinking"
 msgstr "Anthropic 支持思考的最新最强 LLM"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest and most capable Opus model"
-msgstr "Anthropic 最新、能力最强的 Opus 模型"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest Opus with full thinking transparency"
-msgstr "Anthropic 最新 Opus，思考过程完全透明"
 
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's latest Sonnet LLM with thinking"
 msgstr "Anthropic 支持思考的最新 Sonnet LLM"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest Sonnet with thinking capability"
-msgstr "Anthropic 最新 Sonnet，具备思考能力"
-
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's most advanced LLM with thinking"
 msgstr "Anthropic 支持思考的最先进 LLM"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's most capable Claude model"
-msgstr "Anthropic 能力最强的 Claude 模型"
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's most capable model for demanding reasoning"
+msgstr "Anthropic 用于高难度推理的最强模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's most capable premium model"
 msgstr "Anthropic 能力最强的高级模型"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Anthropic's most capable widely released model"
+msgstr "Anthropic 面向所有人开放的最强模型"
+
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's previous advanced LLM with thinking"
 msgstr "Anthropic 支持思考的上一代高级 LLM"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Anthropic's recommended starting model for most work"
+msgstr "Anthropic 推荐大多数工作首选的模型"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "Any model"
@@ -6000,10 +6009,6 @@ msgstr "柏林"
 msgid "Best balance of speed and capability in the 4.6 generation"
 msgstr "4.6 代中速度与能力的最佳平衡"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Best balance of speed and intelligence in the Claude 4 family"
-msgstr "Claude 4 系列中速度与智能的最佳平衡"
-
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Best for"
 msgstr "最适合"
@@ -6023,10 +6028,6 @@ msgstr "同类最佳的中国前沿 AI 模型"
 #: src/features/marketing/data/models-data.ts
 msgid "Best-in-class complex reasoning and analysis from Anthropic"
 msgstr "来自 Anthropic 的同类最佳复杂推理与分析"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Best-in-class for complex multi-step problems"
-msgstr "处理复杂多步骤问题的同类最佳之选"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Best-in-class for demanding enterprise use cases"
@@ -6515,6 +6516,10 @@ msgstr "专为<0>真实工作流</0>打造。"
 #: src/features/marketing/data/models-data.ts
 msgid "Built for expert developers and complex systems"
 msgstr "专为资深开发者和复杂系统打造"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Built for long-horizon agentic tasks and deep analysis"
+msgstr "专为长周期智能体任务和深度分析打造"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Built-in Canvas Editor"
@@ -8805,10 +8810,6 @@ msgstr "补全 token"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Completions · Embeddings · Images · Audio · Video"
 msgstr "补全 · 嵌入 · 图像 · 音频 · 视频"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Complex analytical tasks requiring frontier intelligence with deep extended thinking"
-msgstr "需要前沿智能和深度扩展思考的复杂分析任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Complex compositions that require handling multiple reference images and high-intelligence scene generation"
@@ -12138,6 +12139,10 @@ msgid "Demanding applications that require OpenAI's latest frontier model capabi
 msgstr "需要 OpenAI 最新前沿模型能力的高要求应用"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Demanding tasks on the Opus of the 4.6 generation"
+msgstr "使用 4.6 代 Opus 完成高要求任务"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
 msgstr "需要阿里巴巴最先进指令优化模型的高要求任务"
 
@@ -12468,12 +12473,12 @@ msgid "Developers who need an updated, capable Claude model with refined reasoni
 msgstr "需要推理更精细的新版 Claude 模型的开发者"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Developers who need Anthropic's latest updated Sonnet with improved performance"
-msgstr "需要 Anthropic 性能提升的最新版 Sonnet 的开发者"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Developers who need strong coding and general-purpose capabilities from an open-source model"
 msgstr "需要开源模型具备强大编程和通用能力的开发者"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Developers who want the Sonnet of the 4.6 generation"
+msgstr "想使用 4.6 代 Sonnet 的开发者"
 
 #: src/features/settings/connectors/connector-category.ts
 msgid "Development"
@@ -14659,6 +14664,14 @@ msgid "everyday"
 msgstr "日常"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Everyday coding, writing and analysis on the Sonnet model before 5.6"
+msgstr "使用 5.6 之前的 Sonnet 模型进行日常编程、写作和分析"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Everyday coding, writing and analysis that need speed and intelligence in balance"
+msgstr "需要兼顾速度与智能的日常编程、写作和分析"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Everyday photorealistic image generation at an accessible quality and cost level"
 msgstr "以实惠的品质和成本进行日常照片级图像生成"
 
@@ -14725,10 +14738,6 @@ msgid "Excellent dynamic motion quality"
 msgstr "出色的动态运动品质"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Excellent for complex multi-step analysis"
-msgstr "擅长复杂的多步骤分析"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Excellent general instruction following"
 msgstr "出色的通用指令遵循能力"
 
@@ -14751,10 +14760,6 @@ msgstr "卓越的思维链推理品质"
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional long-context handling up to millions of tokens"
 msgstr "卓越的长上下文处理能力，可达数百万 token"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on complex analysis and coding"
-msgstr "在复杂分析和编程上表现卓越"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional performance on complex analytical tasks"
@@ -15114,16 +15119,8 @@ msgid "Extended Thinking"
 msgstr "扩展思考"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended thinking for deep, transparent reasoning chains"
-msgstr "扩展思考，实现深入、透明的推理链"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Extended thinking mode on the largest Qwen model"
 msgstr "最大 Qwen 模型上的扩展思考模式"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Extended thinking on Anthropic's most capable Opus"
-msgstr "Anthropic 能力最强的 Opus 上的扩展思考"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Extra instructions"
@@ -16192,6 +16189,10 @@ msgid "Fast response with improved quality over 2.x Flash"
 msgstr "响应快速，质量优于 2.x Flash"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Fast responses for high-volume tasks"
+msgstr "为高并发任务快速响应"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Fast Seedance 2.0 iterations when speed matters more than maximum quality"
 msgstr "速度比极致质量更重要时的快速 Seedance 2.0 迭代"
 
@@ -16214,6 +16215,10 @@ msgstr "需要 Z.AI 高效 Flash 速度模型的快速视觉推理"
 #: src/features/marketing/data/models-data.ts
 msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
 msgstr "需要阿里巴巴高效 Qwen3.5 Flash 模型的快速视觉任务"
+
+#: src/lib/model-descriptions.ts
+msgid "Fast, affordable Claude model of the 4.5 generation"
+msgstr "4.5 代快速、实惠的 Claude 模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast, affordable video generation from an open-source model"
@@ -16254,6 +16259,10 @@ msgstr "来自字节跳动专业级 Seedance 模型的快速、高品质视频�
 #: src/lib/model-descriptions.ts
 msgid "Fast, inexpensive model with live previews"
 msgstr "带实时预览的快速廉价模型"
+
+#: src/lib/model-descriptions.ts
+msgid "Fast, low-cost Claude model with a 1M-token context"
+msgstr "拥有 100 万 token 上下文的快速、低成本 Claude 模型"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Fast, low-cost models"
@@ -16312,10 +16321,6 @@ msgid "Fastest and most affordable Gemini variant"
 msgstr "最快、最实惠的 Gemini 版本"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fastest Claude response times for high-volume tasks"
-msgstr "Claude 最快的响应速度，适合大规模任务"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Fastest image generation available"
 msgstr "目前最快的图像生成"
 
@@ -16326,6 +16331,10 @@ msgstr "Wan 模型系列中最快的"
 #: src/lib/model-descriptions.ts
 msgid "Fastest low-quality model with video Lora support"
 msgstr "支持视频 LoRA 的最快低质量模型"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Fastest model in the current Claude lineup"
+msgstr "当前 Claude 系列中速度最快的模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Fastest model. Realistic, low diversity"
@@ -17313,10 +17322,6 @@ msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
 msgstr "需要 Arcee 大型开放权重 MoE 模型的前沿推理"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning tasks requiring Anthropic's latest and most advanced thinking capabilities"
-msgstr "需要 Anthropic 最新、最先进思考能力的前沿推理任务"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Frontier reasoning with long-context support"
 msgstr "支持长上下文的前沿推理"
 
@@ -17331,10 +17336,6 @@ msgstr "带原生音频的前沿视频品质"
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level code generation and analysis"
 msgstr "前沿级的代码生成与分析"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Frontier-level intelligence from Anthropic"
-msgstr "来自 Anthropic 的前沿级智能"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level intelligence from Google DeepMind"
@@ -18440,6 +18441,10 @@ msgctxt "height abbreviation"
 msgid "H"
 msgstr "高"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Half the price of Claude Opus 5.6"
+msgstr "价格仅为 Claude Opus 5.6 的一半"
+
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Hand (pan)"
 msgstr "抓手（平移）"
@@ -18777,8 +18782,8 @@ msgid "High-throughput production tasks needing MiniMax's fastest reasoning mode
 msgstr "需要 MiniMax 最快推理模型的高吞吐生产任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput tasks requiring fast responses at the lowest Claude cost"
-msgstr "需要以最低 Claude 成本快速响应的高吞吐任务"
+msgid "High-throughput tasks on a fast, low-cost Claude 4.5 model"
+msgstr "用快速、低成本的 Claude 4.5 模型处理高吞吐任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume automation needing reliable OpenAI quality at maximum speed and minimal cost"
@@ -18791,6 +18796,10 @@ msgstr "生成速度和成本比峰值品质更重要的大规模生成工作流
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume lightweight tasks needing OpenAI's smallest and fastest model"
 msgstr "需要 OpenAI 最小、最快模型的大规模轻量任务"
+
+#: src/features/marketing/data/models-data.ts
+msgid "High-volume tasks such as classification, extraction and routing at the lowest Claude cost"
+msgstr "以最低的 Claude 成本处理分类、提取和路由等大批量任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume, time-sensitive workflows where generation speed is the top priority"
@@ -19605,8 +19614,8 @@ msgid "Improved general-purpose model from DeepSeek"
 msgstr "DeepSeek 改进的通用模型"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Improved instruction following with reasoning transparency"
-msgstr "指令遵循能力提升，推理过程透明"
+msgid "Improved instruction following over Sonnet 4.5"
+msgstr "指令遵循能力优于 Sonnet 4.5"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Improved motion dynamics over Kling 2.x"
@@ -21056,14 +21065,6 @@ msgstr "OpenAI 最新推理模型，具备 GPT-5.2 透明思考能力"
 msgid "Latest result"
 msgstr "最新结果"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Latest Sonnet update with improved instruction following"
-msgstr "最新 Sonnet 更新，指令遵循能力提升"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Latest Sonnet with transparent reasoning for complex analytical tasks"
-msgstr "最新 Sonnet，具备透明推理，适合复杂分析任务"
-
 #: src/lib/model-descriptions.ts
 msgid "Latest updated Sonnet model from Anthropic"
 msgstr "Anthropic 最新更新的 Sonnet 模型"
@@ -22206,6 +22207,14 @@ msgstr "需要 Kling 原生音频、更长时长和最高画质的长视频制�
 msgid "Long-lived channel access token from the Messaging API tab of your LINE channel"
 msgstr "LINE 频道 Messaging API 标签页中的长期 channel access token"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Long-running coding and knowledge work on the Opus model before 5.6"
+msgstr "使用 5.6 之前的 Opus 模型进行长时间编程和知识工作"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Long-running coding and knowledge work that needs Anthropic's flagship Opus"
+msgstr "需要 Anthropic 旗舰 Opus 的长时间编程和知识工作"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Longest the answer may take, in milliseconds"
 msgstr "答案允许的最长耗时，单位为毫秒"
@@ -22291,6 +22300,10 @@ msgstr "降低推理强度"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Lower the composer's reasoning effort by one step. Not bound by default."
 msgstr "将输入框的推理强度降低一档。默认未绑定。"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Lowest price of any current Claude model"
+msgstr "当前所有 Claude 模型中价格最低"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Lowest-cost Gemini 2.5 model"
@@ -23375,10 +23388,6 @@ msgstr "MiniMax 最精良的生产模型"
 msgid "Missing captcha response"
 msgstr "缺少人机验证响应"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Mission-critical AI applications requiring Anthropic's most capable and premium model"
-msgstr "需要 Anthropic 最强高端模型的关键任务 AI 应用"
-
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Mistral"
 msgstr "Mistral"
@@ -23804,10 +23813,6 @@ msgstr "不只是代理——而是介于你的应用与所有 LLM 提供商之�
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "你有不止一个 MCP 服务器名为 {serverName}。请先在设置中重命名其中一个，或拒绝。"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Most advanced extended reasoning in the Claude family"
-msgstr "Claude 系列中最先进的扩展推理"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Most affordable model in the Claude 4.x family"
@@ -27407,6 +27412,18 @@ msgstr "可选。朗读此技能回复所用的声音 — 列表中的声音名�
 msgid "Optional. Used when the skill runs."
 msgstr "可选。在技能运行时使用。"
 
+#: src/lib/model-descriptions.ts
+msgid "Opus model of the 4.5 generation from Anthropic"
+msgstr "Anthropic 的 4.5 代 Opus 模型"
+
+#: src/lib/model-descriptions.ts
+msgid "Opus model of the 4.6 generation from Anthropic"
+msgstr "Anthropic 的 4.6 代 Opus 模型"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Opus of the 4.6 generation with a 1M-token context"
+msgstr "拥有 100 万 token 上下文的 4.6 代 Opus"
+
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/not-found.tsx
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
@@ -28863,16 +28880,16 @@ msgid "Premium visual quality"
 msgstr "高端视觉质量"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Premium work on the Opus of the 4.5 generation"
+msgstr "使用 4.5 代 Opus 完成高端工作"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Premium-tier code generation and analysis"
 msgstr "高端级代码生成与分析"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Premium-tier reasoning and instruction following"
 msgstr "高端级推理与指令遵循"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Premium-tier reasoning transparency"
-msgstr "高端级推理透明度"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Preparing a question…"
@@ -29098,6 +29115,10 @@ msgstr "上一个匹配项"
 msgid "Previous option"
 msgstr "上一个选项"
 
+#: src/lib/model-descriptions.ts
+msgid "Previous Opus for long-running coding and knowledge work"
+msgstr "用于长时间编程和知识工作的上一代 Opus"
+
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
@@ -29108,6 +29129,10 @@ msgstr "上一页"
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Previous slide"
 msgstr "上一张幻灯片"
+
+#: src/lib/model-descriptions.ts
+msgid "Previous Sonnet: speed and capability for everyday work"
+msgstr "上一代 Sonnet：兼顾日常工作的速度与能力"
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 #: src/features/chat/thread/message-branch-switcher.tsx
@@ -35125,6 +35150,10 @@ msgstr "出了点问题。未做任何更改。请重试。"
 msgid "Something went wrong. Try again."
 msgstr "出错了，请重试。"
 
+#: src/lib/model-descriptions.ts
+msgid "Sonnet model of the 4.6 generation from Anthropic"
+msgstr "Anthropic 的 4.6 代 Sonnet 模型"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Sort"
 msgstr "排序"
@@ -35369,6 +35398,10 @@ msgstr "语音转文字"
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Speed"
 msgstr "语速"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Speed and capability for everyday work"
+msgstr "兼顾日常工作的速度与能力"
 
 #: src/lib/model-descriptions.ts
 msgid "Speed tier of Nano Banana 2 for fast text-to-image generation"
@@ -36113,8 +36146,8 @@ msgid "Strong agentic focus for long-horizon coding"
 msgstr "强大的智能体能力，适合长周期编程"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong balance of speed and intelligence"
-msgstr "速度与智能的出色平衡"
+msgid "Strong at agentic coding across large codebases"
+msgstr "擅长在大型代码库中进行智能体式编程"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong character and scene consistency"
@@ -36135,10 +36168,6 @@ msgstr "强烈的电影视觉风格"
 #: src/features/marketing/data/models-data.ts
 msgid "Strong code generation and understanding"
 msgstr "出色的代码生成与理解"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Strong code generation, analysis, and vision capabilities"
-msgstr "出色的代码生成、分析和视觉能力"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong coding capabilities for software development"
@@ -36233,6 +36262,10 @@ msgid "Strong multimodal vision capabilities"
 msgstr "强大的多模态视觉能力"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Strong Opus reasoning of the 4.5 generation"
+msgstr "4.5 代 Opus 的强大推理能力"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Strong performance across diverse task types"
 msgstr "在多种任务类型上表现出色"
 
@@ -36319,10 +36352,6 @@ msgstr "出色的视觉与代码生成"
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and code generation capabilities"
 msgstr "出色的视觉与代码生成能力"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Strong vision and coding with chain-of-thought"
-msgstr "出色的视觉与编程能力，支持思维链"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and multi-step problem solving"
@@ -37176,10 +37205,6 @@ msgid "Tasks for {0}"
 msgstr "{0} 的任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Tasks requiring Anthropic's balanced model with transparent chain-of-thought reasoning"
-msgstr "需要 Anthropic 均衡模型及透明思维链推理的任务"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 msgstr "需要通过 Grok 3 使用 xAI 视觉能力和实时信息获取的任务"
 
@@ -37263,10 +37288,6 @@ msgstr "Teams 应用密码"
 #: src/features/auth/components/team/teams-card.tsx
 msgid "Teams are only available within organizations"
 msgstr "团队仅在组织内可用"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Teams needing a balanced, capable Claude model for everyday production workloads"
-msgstr "适合日常生产工作负载、需要均衡且强大 Claude 模型的团队"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Teams needing MiniMax's latest and most capable multimodal model"
@@ -38575,6 +38596,10 @@ msgid "The guide did not place these files. They are listed so none is missed."
 msgstr "指南未安排这些文件。它们被列出，以免遗漏。"
 
 #: src/features/marketing/data/models-data.ts
+msgid "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
+msgstr "最难的推理和长时间智能体工作，正是 Anthropic 最强模型的用武之地"
+
+#: src/features/marketing/data/models-data.ts
 msgid "The highest-quality AI video model available"
 msgstr "目前质量最高的 AI 视频模型"
 
@@ -38825,20 +38850,12 @@ msgid "The most demanding AI tasks requiring MiniMax's most capable model"
 msgstr "需要 MiniMax 最强模型的最高要求 AI 任务"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most demanding analytical tasks requiring Anthropic's premium reasoning"
-msgstr "需要 Anthropic 高端推理的最高要求分析任务"
-
-#: src/features/marketing/data/models-data.ts
 msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
 msgstr "需要 Z.AI 带思考的前沿模型的最高要求推理任务"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
 msgstr "需要 OpenAI 最强编程能力的最高要求软件工程任务"
-
-#: src/features/marketing/data/models-data.ts
-msgid "The most demanding tasks requiring Anthropic's latest frontier reasoning and capabilities"
-msgstr "需要 Anthropic 最新前沿推理与能力的最高要求任务"
 
 #: src/features/chat/goal/composer-goal.tsx
 msgid "The most review rounds before it stops"
@@ -39127,6 +39144,10 @@ msgstr "规则文件夹中还有 {0, plural, other {# 个}}文件未在此列表
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "运行将按你的选择进行：每次新建聊天、沿用之前的聊天，或沿用同一聊天但使用全新上下文。"
+
+#: src/features/marketing/data/models-data.ts
+msgid "The same price as Claude Opus 5.6"
+msgstr "与 Claude Opus 5.6 价格相同"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The saved state for this turn has expired."
@@ -39469,10 +39490,6 @@ msgstr "DeepSeek 最新聊天模型上的思考模式"
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Google 快速 Flash 模型上的思考模式"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Thinking mode reveals Anthropic's reasoning process"
-msgstr "思考模式展示 Anthropic 的推理过程"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"
@@ -41286,10 +41303,6 @@ msgstr "在编程和 STEM 基准测试中表现顶级"
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier performance on reasoning benchmarks"
 msgstr "在推理基准测试中表现顶级"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance on the hardest AI benchmarks"
-msgstr "在最难的 AI 基准测试中表现顶级"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier reasoning on complex benchmarks"
@@ -44361,10 +44374,6 @@ msgstr "广角，叙事感"
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Wide banner"
 msgstr "宽横幅"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Widely trusted for production workloads"
-msgstr "广泛用于生产工作负载，值得信赖"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"

@@ -31,6 +31,7 @@ import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
 import { COMPLETION_MESSAGE_IDS_MAX, SUB_AGENT_TOOL_NAME } from "../sub-agents/logic";
 import { findSkillCommand, parseSkillCommand, resolveReasoningEffort, resolveSkillModel } from "../skills/slash-command";
+import { effortForRun } from "./lib/reasoning-options";
 import { handOffToGoalReview, noteGoalPaused, otherGoalHoldsThread } from "./goals/execute";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { continueGroupAfterToolApproval, runGroupTurn } from "./group/run";
@@ -707,11 +708,16 @@ export const runStreamingAgent = internalAction
                 const threadObject = threadResult.thread || threadResult;
 
                 // Recorded in the approval snapshot below, so a resumed run keeps it.
-                const threadReasoningEffort = resolveReasoningEffort({
-                    messageEffort: reasoningEffort,
-                    skillEffort: invokedSkill?.config?.reasoningEffort,
-                    threadEffort: appThread?.reasoningEffort,
-                });
+                // A chat saved on a removed thinking variant keeps thinking: the send resolves that id before the run, so the
+                // thread's own saved model is the one that still names it. Any effort the message, skill or thread sets wins.
+                const threadReasoningEffort = effortForRun(
+                    appThread?.model ?? model,
+                    resolveReasoningEffort({
+                        messageEffort: reasoningEffort,
+                        skillEffort: invokedSkill?.config?.reasoningEffort,
+                        threadEffort: appThread?.reasoningEffort,
+                    }),
+                );
                 // A resumed run continues stored rows, so it keeps the stateful mode it registered with: a thread switched to
                 // stateless meanwhile would otherwise send the original prompt alone and restart the reply.
                 // Nor is a latched run: stateless saves its prompt anew as the run user's own, without the guest mark that keeps it latched.

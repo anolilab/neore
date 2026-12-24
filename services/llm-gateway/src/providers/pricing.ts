@@ -7,10 +7,21 @@
 import type { AppEnv } from "../env.js";
 import { isMockLlmEnabled, MOCK_PRICING } from "./mock-model.js";
 
+/** The rates a call pays once its prompt is longer than `abovePromptTokens` (a long-context price). */
+export interface ContextTierPricing {
+    abovePromptTokens: number;
+    cachedInputPerMillion?: number;
+    cacheWritePerMillion?: number;
+    inputPerMillion: number;
+    outputPerMillion: number;
+}
+
 export interface ModelPricing {
     cachedInputPerMillion?: number;
     /** Price of tokens written to the prompt cache. Falls back to the input price when absent. */
     cacheWritePerMillion?: number;
+    /** Long-context rates, smallest threshold first. A prompt past a threshold pays that tier for the whole call. */
+    contextTiers?: ContextTierPricing[];
     contextWindow?: number;
     inputPerMillion: number;
     outputPerMillion: number;
@@ -26,9 +37,17 @@ export interface TokenUsage {
     reasoningTokens?: number;
 }
 
+interface ModelsDevelopmentCost {
+    cache_read?: number;
+    cache_write?: number;
+    input?: number;
+    output?: number;
+    reasoning?: number;
+}
+
 /** The models.dev model fields this module reads. `cost` is USD per million tokens. */
 interface ModelsDevelopmentModel {
-    cost?: { cache_read?: number; cache_write?: number; input?: number; output?: number; reasoning?: number };
+    cost?: ModelsDevelopmentCost & { tiers?: (ModelsDevelopmentCost & { tier?: { size?: number; type?: string } })[] };
     id?: string;
     limit?: { context?: number; output?: number };
 }
@@ -45,10 +64,10 @@ const MODELS_DEV_URL = "https://models.dev/api.json";
 /** The whole models.dev document, provider-keyed (`data[provider].models[model]`). */
 const FULL_CACHE_KEY = "models_dev_full";
 const FULL_CACHE_TTL = 86_400; // 24 hours
-// Keys are `pricing:v3:<providerHint | _>:<modelApiId>`: one model id can be hosted
-// by several providers at different prices. v3 adds the cache-write price, so entries
-// cached under v2 (which lack it) are dropped and refetched.
-const PRICING_KEY_PREFIX = "pricing:v3:";
+// Keys are `pricing:v4:<providerHint | _>:<modelApiId>`: one model id can be hosted
+// by several providers at different prices. v3 added the cache-write price and v4 the
+// long-context tiers, so entries cached under an older version are dropped and refetched.
+const PRICING_KEY_PREFIX = "pricing:v4:";
 const PRICING_TTL = 86_400;
 
 /**
@@ -58,9 +77,12 @@ const PRICING_TTL = 86_400;
  * `promptTokens` covers every input token. Cache reads and cache writes are taken out of it and priced at
  * their own rates, so each input token is charged once. `completionTokens` is the total output, reasoning
  * included (AI SDK `outputTokens.total`), so reasoning is charged once: at its own rate, and the rest of the
- * output at the output rate.
+ * output at the output rate. A prompt past a long-context threshold pays that tier's rates for the whole call, as
+ * the provider bills it.
  */
-export const calculateCost = (pricing: ModelPricing, usage: TokenUsage): number => {
+export const calculateCost = (basePricing: ModelPricing, usage: TokenUsage): number => {
+    // A tier names no reasoning rate, so reasoning pays the tier's output rate below.
+    const pricing: ModelPricing = basePricing.contextTiers?.findLast((tier) => usage.promptTokens > tier.abovePromptTokens) ?? basePricing;
     const cachedTokens = usage.cachedTokens ?? 0;
     const cacheWriteTokens = usage.cacheWriteTokens ?? 0;
     const regularInputTokens = usage.promptTokens - cachedTokens - cacheWriteTokens;
@@ -130,6 +152,27 @@ const stripTrailingSeparators = (value: string): string => {
     return value.slice(0, end);
 };
 
+/** The long-context tiers of a models.dev price, smallest threshold first; a tier without both prices is skipped. */
+const contextTiersOf = (cost: NonNullable<ModelsDevelopmentModel["cost"]>): Pick<ModelPricing, "contextTiers"> => {
+    const tiers = (cost.tiers ?? [])
+        .flatMap((tier): ContextTierPricing[] =>
+            tier.tier?.type === "context" && typeof tier.tier.size === "number" && tier.input !== undefined && tier.output !== undefined
+                ? [
+                      {
+                          abovePromptTokens: tier.tier.size,
+                          ...(tier.cache_read !== undefined && { cachedInputPerMillion: tier.cache_read }),
+                          ...(tier.cache_write !== undefined && { cacheWritePerMillion: tier.cache_write }),
+                          inputPerMillion: tier.input,
+                          outputPerMillion: tier.output,
+                      },
+                  ]
+                : [],
+        )
+        .toSorted((a, b) => a.abovePromptTokens - b.abovePromptTokens);
+
+    return tiers.length > 0 ? { contextTiers: tiers } : {};
+};
+
 /**
  * Maps a models.dev model to our pricing, or `null` when it carries no usable price. `isFreeAllowed` admits an
  * explicit zero price: the hinted provider's own free tier. Fallback tiers never admit it, because resellers
@@ -147,6 +190,7 @@ const toPricing = (model: ModelsDevelopmentModel | undefined, isFreeAllowed = fa
         ...(cost.cache_read !== undefined && { cachedInputPerMillion: cost.cache_read }),
         ...(cost.cache_write !== undefined && { cacheWritePerMillion: cost.cache_write }),
         ...(model.limit?.context !== undefined && { contextWindow: model.limit.context }),
+        ...contextTiersOf(cost),
         inputPerMillion: cost.input ?? 0,
         outputPerMillion: cost.output ?? 0,
         ...(cost.reasoning !== undefined && { reasoningOutputPerMillion: cost.reasoning }),
