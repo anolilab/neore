@@ -45,7 +45,7 @@ export const vPollStatus = v.union(
     v.literal("rate_limited"),
 );
 
-const vFailedStatus = v.union(
+export const vFailedStatus = v.union(
     v.literal("forbidden"),
     v.literal("host_error"),
     v.literal("needs_reconnect"),

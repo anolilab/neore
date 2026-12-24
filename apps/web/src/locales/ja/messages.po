@@ -317,6 +317,11 @@ msgstr "{0, plural, other {# 件のチェックが失敗しています}}"
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, other {# 件のチェックがまだ実行中です}}"
 
+#. placeholder {0}: issue.commentCount
+#: src/features/develop/components/issue-list.tsx
+msgid "{0, plural, one {# comment} other {# comments}}"
+msgstr "{0, plural, other {# 件のコメント}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -834,6 +839,11 @@ msgstr "{MAX_TERMS} 件中 {0} 件"
 msgid "{0} of {maxReferences} selected"
 msgstr "{0} / {maxReferences} 個を選択中"
 
+#. placeholder {0}: rows.length
+#: src/features/develop/components/issue-list.tsx
+msgid "{0} of {total, plural, one {# issue} other {# issues}}"
+msgstr "{total, plural, other {# 件の Issue}}中 {0} 件"
+
 #. placeholder {0}: selection.size
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
@@ -1296,6 +1306,11 @@ msgstr "{hostLabel} に接続されていません。"
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} はこの変更の一部しか一覧に表示していません。{0} 個のファイルはガイドに含まれていません。"
 
+#. placeholder {0}: rows.length.toLocaleString(i18n.locale)
+#: src/features/develop/components/issue-list.tsx
+msgid "{hostLabel} lists only the first {0} matches. Narrow the filters to reach the rest."
+msgstr "{hostLabel} が一覧に表示するのは最初の {0} 件だけです。残りを見るには条件を絞り込んでください。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
 msgstr "{hostLabel}にはこのマージの結果がもうありません。{hostLabel}で{requestNoun}を確認してください。"
@@ -1394,6 +1409,10 @@ msgid "{label} did not answer, so it may have taken this. Check on {label} befor
 msgstr "{label} から応答がなかったため、処理された可能性があります。再試行する前に {label} を確認してください。"
 
 #: src/features/develop/components/failure-notice.tsx
+msgid "{label} is limiting requests for this account until {retryTime}."
+msgstr "{label} は {retryTime} までこのアカウントのリクエストを制限しています。"
+
+#: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} がこのアカウントのリクエストを制限しています。数分後にもう一度お試しください。"
@@ -1426,6 +1445,10 @@ msgstr "{label} をスター付きから削除しました"
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
 msgstr "{label}、{count}"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "{left} more"
+msgstr "他 {left} 件"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1685,6 +1708,14 @@ msgstr "{refusedLabel} はこのリクエストの形式に合っていないた
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 件の名前が、ファイルを ID で指定する id: で始まっていたため、代わりに id- で始まるようにしました}}。"
 
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} does not use issues on {hostLabel}."
+msgstr "{repo} は {hostLabel} で Issue を使用していません。"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} has no issues in this state."
+msgstr "{repo} には、この状態の Issue がありません。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "{requestCount} req"
@@ -1843,6 +1874,14 @@ msgstr "{toolId} の API キーを保存しました"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{toSet, plural, one {# file says nothing about when it applies} other {# files say nothing about when they apply}}: set a description or another mode."
 msgstr "{toSet, plural, other {# 件のファイルは適用するタイミングを指定していません}}。説明を追加するか、別のモードを選んでください。"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "{total, plural, one {# comment} other {# comments}}"
+msgstr "{total, plural, other {# 件のコメント}}"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{total, plural, one {# issue} other {# issues}}"
+msgstr "{total, plural, other {# 件の Issue}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
@@ -2489,6 +2528,10 @@ msgstr "ロックされたチャットにはゲストリンクを作成できま
 #: src/features/vault/components/site-logins.tsx
 msgid "A login can name at most {MAX_TEAMMATES} bots."
 msgstr "1 つのログインに指定できるボットは最大 {MAX_TEAMMATES} 個です。"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "A maintainer hid this comment."
+msgstr "このコメントはメンテナーによって非表示にされました。"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
@@ -4051,6 +4094,7 @@ msgstr "垂直方向に整列（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/marketing/components/tutorials-page.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/connectors/connectors-page.tsx
@@ -5338,6 +5382,17 @@ msgstr "アスペクト比"
 msgid "Assigned to"
 msgstr "担当"
 
+#. placeholder {0}: detail.assignees.join(", ")
+#. placeholder {0}: issue.assignees.join(", ")
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+msgid "Assigned to {0}"
+msgstr "担当者: {0}"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Assignee"
+msgstr "担当者"
+
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
@@ -5516,6 +5571,10 @@ msgstr "認証"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Authentication Required"
 msgstr "認証が必要です"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Author"
+msgstr "作成者"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "auto"
@@ -5786,6 +5845,10 @@ msgstr "ギャラリーに戻る"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "設定セクションに戻る"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Back to the list"
+msgstr "一覧に戻る"
 
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
@@ -7888,6 +7951,10 @@ msgstr "すべてのメモリを消去しますか？"
 msgid "Clear canvas"
 msgstr "キャンバスをクリア"
 
+#: src/features/develop/components/issue-list.tsx
+msgid "Clear filters"
+msgstr "フィルターをクリア"
+
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Clear mask"
 msgstr "マスクをクリア"
@@ -8156,6 +8223,9 @@ msgstr "翻訳を閉じる"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread/widgets/places-widget.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Closed"
 msgstr "クローズ"
@@ -8163,6 +8233,18 @@ msgstr "クローズ"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "終了しました。会話は先に進みました。チャットでもう一度質問してください。"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as a duplicate"
+msgstr "重複としてクローズ"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as completed"
+msgstr "完了としてクローズ"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as not planned"
+msgstr "対応予定なしとしてクローズ"
 
 #: src/features/chat/split/split-layout-store.ts
 msgid "Closed the tab \"{title}\" to make room."
@@ -8546,6 +8628,7 @@ msgstr "{rangeLabel} 行にコメント"
 msgid "Comment on the whole file {0}"
 msgstr "ファイル全体 {0} にコメント"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
 msgid "Comments"
@@ -9212,6 +9295,11 @@ msgstr "WeChat 公式アカウントを接続"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect WhatsApp"
 msgstr "WhatsApp を接続"
+
+#. placeholder {0}: host.label
+#: src/features/develop/components/issues-page.tsx
+msgid "Connect your {0} account to browse the issues of your repositories."
+msgstr "{0} アカウントを接続すると、リポジトリの Issue を閲覧できます。"
 
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect your {label} account to see what needs your review, what is yours, and what is ready to merge."
@@ -12454,10 +12542,14 @@ msgstr "すべての回答が合格すべき決定的なチェック。"
 msgid "Deterministic, consistent"
 msgstr "決定的で一貫性がある"
 
-#: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
 msgstr "開発"
+
+#: src/features/develop/components/develop-header.tsx
+msgid "Develop views"
+msgstr "Develop の表示"
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/marketing/components/tutorials-page.tsx
@@ -13054,6 +13146,7 @@ msgstr "ダウンロードは GitHub のリリースページに移動します�
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Draft"
@@ -16691,6 +16784,10 @@ msgstr "種類で絞り込み"
 msgid "Filter condition"
 msgstr "フィルター条件"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filter issues"
+msgstr "Issue を絞り込む"
+
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Filter memories by type"
 msgstr "種類でメモリを絞り込み"
@@ -16728,9 +16825,14 @@ msgid "Filtering"
 msgstr "絞り込み"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Filters"
 msgstr "フィルター"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
+msgstr "フィルター、{narrowing, plural, other {# 件が有効}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Finalizing..."
@@ -19706,6 +19808,7 @@ msgstr "ディベートでは、賛成と反対の役割が最大 3 ラウンド
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "In progress"
 msgstr "実行中"
 
@@ -20309,8 +20412,18 @@ msgid "Issue tracking and project management"
 msgstr "課題管理とプロジェクト管理"
 
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/develop/components/develop-header.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "Issues"
 msgstr "Issue"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues are turned off"
+msgstr "Issue は無効です"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues of {repo}"
+msgstr "{repo} の Issue"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -20788,6 +20901,10 @@ msgstr "ラベル"
 #: src/features/vault/components/site-logins.tsx
 msgid "Label (optional)"
 msgstr "ラベル（任意）"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Labels"
+msgstr "ラベル"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -21492,6 +21609,10 @@ msgstr "リンクのため開きません"
 msgid "Linked by hand"
 msgstr "手動でリンク"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "Linked changes"
+msgstr "リンクされた変更"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "リンクされたプルリクエスト: {linkedPullRequests}"
@@ -21624,11 +21745,16 @@ msgstr "以前のメッセージを読み込む"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "Load more"
 msgstr "さらに読み込む"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Load more comments"
+msgstr "コメントをさらに読み込む"
 
 #: src/features/develop/components/commits-tab.tsx
 msgid "Load more commits"
@@ -21668,6 +21794,9 @@ msgstr "{1, plural, other {# 個のファイル}}のうち {0} 個を読み込�
 #: ../../packages/ui/src/components/spinner.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Loading"
@@ -22015,6 +22144,9 @@ msgstr "読み込んでいます..."
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -22803,6 +22935,10 @@ msgstr "MCP サーバー"
 msgid "MCP tools"
 msgstr "MCP ツール"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Me"
+msgstr "自分"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Measure more shards"
 msgstr "さらに多くのシャードを測定"
@@ -23095,6 +23231,10 @@ msgstr "マージリクエストがマージされました"
 msgid "Merge request opened"
 msgstr "マージリクエストが作成されました"
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Merge requests"
+msgstr "マージリクエスト"
+
 #. placeholder {0}: String(stackMerge.pullRequests.length)
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Merge these {0} pull requests?"
@@ -23121,6 +23261,7 @@ msgid "Merge when ready?"
 msgstr "準備ができたらマージしますか？"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Merged"
 msgstr "マージ済み"
@@ -23324,6 +23465,11 @@ msgstr "Azure Bot の Microsoft App ID"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "migrate"
 msgstr "移行"
+
+#. placeholder {0}: detail.milestone
+#: src/features/develop/components/issue-view.tsx
+msgid "Milestone: {0}"
+msgstr "マイルストーン: {0}"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Min"
@@ -23944,6 +24090,10 @@ msgstr "キュー内のメッセージ {position} を下へ"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Move queued message {position} up"
 msgstr "キュー内のメッセージ {position} を上へ"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Move through the list"
+msgstr "一覧を移動"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Move to collection"
@@ -25079,6 +25229,7 @@ msgstr "データセットはまだありません"
 msgid "No description"
 msgstr "説明なし"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "No description provided."
 msgstr "説明はありません。"
@@ -25271,6 +25422,10 @@ msgstr "ここまで検索したアーカイブ済みチャットに一致する
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "No matches"
 msgstr "一致なし"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "No matching issues"
+msgstr "一致する Issue はありません"
 
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "No matching nodes"
@@ -25490,6 +25645,10 @@ msgstr "この期間に記録された返信はありません。"
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "No repository setups are approved."
 msgstr "承認されたリポジトリのセットアップはありません。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "No repository to show"
+msgstr "表示できるリポジトリがありません"
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
@@ -25737,6 +25896,10 @@ msgstr "ワークツリーなし"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "いいえ。Neore なら、1 つのアカウントで {0} を含むすべてのモデルに直接 API アクセスできます。サインインもサブスクリプションも 1 つだけ。{1} や他のプロバイダーのアカウントを個別に管理する必要はありません。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Nobody"
+msgstr "なし"
 
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Node content"
@@ -26017,6 +26180,10 @@ msgstr "デバイスではまだ何も実行されていません。"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Nothing here."
 msgstr "ここには何もありません。"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Nothing in {repo} matches these filters."
+msgstr "{repo} には、この条件に一致するものがありません。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -26673,6 +26840,9 @@ msgstr "不透明度"
 #: src/components/command-palette.tsx
 #: src/features/chat/host/host-fork.tsx
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
@@ -26708,6 +26878,10 @@ msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネ�
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "この{requestNoun}のリバートを開きますか？"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Open an issue"
+msgstr "Issue を開く"
 
 #: src/features/pages/components/open-as-page-button.tsx
 msgid "Open as page"
@@ -26842,6 +27016,10 @@ msgstr "新しいチャットを開く"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Open on {0}"
 msgstr "{0} で開く"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Open on {hostLabel}"
+msgstr "{hostLabel} で開く"
 
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Pages"
@@ -27271,6 +27449,12 @@ msgstr "{tabLabel} を開きました: {label}"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "{hostLabel} 上でリバートの{requestNoun}を開きました。"
+
+#. placeholder {0}: detail.authorLogin
+#. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
+#: src/features/develop/components/issue-view.tsx
+msgid "Opened by {0}, {1}"
+msgstr "{0} が作成、{1}"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opened from this thread"
@@ -27764,6 +27948,7 @@ msgstr "自分の内容で上書き"
 msgid "Owner"
 msgstr "オーナー"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "owner/name"
 msgstr "owner/name"
@@ -28396,6 +28581,7 @@ msgstr "評価するモデルを選択してください。"
 msgid "Pick a page on the left, or create one with the + button."
 msgstr "左からページを選ぶか、+ ボタンで作成してください。"
 
+#: src/features/develop/components/issues-page.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Pick a repository"
 msgstr "リポジトリを選択"
@@ -29836,6 +30022,7 @@ msgstr "プルリクエストのタイトル"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Pull requests"
 msgstr "プルリクエスト"
@@ -30648,6 +30835,7 @@ msgstr "下書きを改善しています…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Refresh"
 msgstr "更新"
 
@@ -31368,6 +31556,7 @@ msgstr "リポジトリ、Issue、PR、コード検索"
 msgid "Repositories"
 msgstr "リポジトリ"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -32875,6 +33064,7 @@ msgstr "検索"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Search"
 msgstr "検索"
 
@@ -32965,6 +33155,10 @@ msgstr "GitHub のリポジトリとコードを検索"
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "検索対象"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Search issues"
+msgstr "Issue を検索"
 
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Search languages..."
@@ -33181,6 +33375,7 @@ msgstr "検索しています..."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Searching…"
 msgstr "検索しています…"
@@ -33477,6 +33672,10 @@ msgstr "選択した{requestNoun}"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
 msgstr ""
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Selected issue"
+msgstr "選択した Issue"
 
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Selected line {startLine}"
@@ -34319,6 +34518,10 @@ msgstr "以前のイベントを表示"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Show open"
 msgstr "未解決を表示"
+
+#: ../../packages/ui/src/components/combobox.tsx
+msgid "Show options"
+msgstr "選択肢を表示"
 
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Show output"
@@ -35875,6 +36078,10 @@ msgstr "{prefix} で始まる"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "{prefix} で始まり、{minLength} 文字以上"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "State"
+msgstr "状態"
 
 #: src/features/marketing/data/models-data.ts
 msgid "State-of-the-art code generation quality"
@@ -38394,6 +38601,7 @@ msgstr "コスト上限には正のドル金額を指定してください。"
 msgid "The dataset, its cases and every run of it are removed."
 msgstr "データセット、そのケース、およびすべての実行が削除されます。"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "説明が途中で切れています。"
@@ -38650,6 +38858,7 @@ msgid "The highest-quality AI video model available"
 msgstr "利用可能な最高品質の AI 動画モデル"
 
 #: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "The host"
 msgstr "ホスト"
 
@@ -39875,6 +40084,10 @@ msgstr "このコレクションは組織のメンバーから共有されてい
 msgid "This command name is reserved"
 msgstr "このコマンド名は予約されています"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "This comment is cut short."
+msgstr "このコメントは途中で切れています。"
+
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
 msgstr "このコメントは別のベースブランチに対して書かれたもので、その行は現在の差分にない可能性があり、ここには追加できません。テキストをコピーして、現在の差分で改めてコメントしてください。"
@@ -40113,6 +40326,10 @@ msgstr "このホストはまだ受信トレイを提供していません。"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "This host does not offer any view of a {requestNoun} yet."
 msgstr "このホストはまだ{requestNoun}のビューを提供していません。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "This host does not offer issues yet."
+msgstr "このホストはまだ Issue を提供していません。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This host has an invalid Port in ~/.ssh/config."
@@ -41646,6 +41863,8 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
@@ -41877,6 +42096,18 @@ msgstr "@ を入力すると、接続されたテキストノードの出力を�
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Type @ to refer to a connected text node or image"
 msgstr "@ を入力すると、接続されたテキストノードまたは画像を参照できます"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a label's exact name."
+msgstr "ラベルの正確な名前を入力してください。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a repository as owner/name."
+msgstr "リポジトリを owner/name の形式で入力してください。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type an exact username."
+msgstr "正確なユーザー名を入力してください。"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -45134,6 +45365,10 @@ msgstr "レート制限に達しました。{minutes, plural, other {# 分}}後�
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "スレッドに参加しました。リダイレクトしています..."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
+msgstr "この接続から見える、Issue のあるリポジトリが {hostLabel} アカウントにありません。公開リポジトリも使えます。上に owner/name の形式で入力してください。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

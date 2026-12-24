@@ -26,6 +26,10 @@ export type HostCapabilityGroups = {
         needsMyReview?: Capability;
         readyToMerge?: Capability;
     };
+    issues?: {
+        /** Lists a repository's issues with filters, and reads one with its comments. */
+        read?: Capability;
+    };
     merge?: {
         /** Merge once the host's rules are met. */
         auto?: Capability;

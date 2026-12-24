@@ -53,10 +53,13 @@ import type {
     ViewedState,
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
+import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
+import { githubIssueReader } from "./github-issues";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
 
+export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
+
 export const GITHUB_API_ORIGIN = "https://api.github.com";
-export const GITHUB_WEB_ORIGIN = "https://github.com";
 
 /** Files GitHub lists for one pull request, whatever its size. */
 export const GITHUB_FILE_LIMIT = 3000;
@@ -105,6 +108,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             // Branch protection and required checks are not evaluated: this is "approved and not a draft".
             readyToMerge: { degradation: "synthetic", note: "Approved and not a draft. Branch protection is not checked.", supported: true },
         },
+        issues: { read: NATIVE },
         merge: { auto: NATIVE, now: NATIVE, stack: NATIVE },
         pullRequest: {
             checks: NATIVE,
@@ -134,17 +138,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
     version: 1,
 };
 
-// Enterprise Managed User logins are `handle_shortcode`.
-const OWNER = /^[A-Za-z0-9][\w-]{0,99}$/u;
-const REPO = /^(?!\.{1,2}$)[\w.-]{1,100}$/u;
 const SHA = /^[0-9a-f]{40,64}$/u;
-
-/** `owner/name` split and checked: it becomes two URL path segments. */
-export const splitGithubRepo = (repo: string): { name: string; owner: string } | undefined => {
-    const [owner, name, ...extra] = repo.split("/");
-
-    return extra.length === 0 && owner !== undefined && name !== undefined && OWNER.test(owner) && REPO.test(name) ? { name, owner } : undefined;
-};
 
 const repoPath = (ref: PullRequestRef): string => {
     const parts = splitGithubRepo(ref.repository);
@@ -222,31 +216,6 @@ const SECTION_FILTERS: Record<InboxSection, (login: string) => string> = {
 
 /** The search qualifiers of one section, for the signed-in `login`. */
 export const inboxQuery = (section: InboxSection, login: string): string => `is:pr is:open archived:false ${SECTION_FILTERS[section](login)}`;
-
-const logins = new WeakMap<HostRequest, Promise<string>>();
-
-/**
- * The signed-in login, read once per requester (one per action), since `@me` is not
- * documented for the REST search. A failed read is not kept, so a retry asks again.
- */
-const signedInLogin = (request: HostRequest): Promise<string> => {
-    const known = logins.get(request);
-
-    if (known) {
-        return known;
-    }
-
-    const read = (async () => {
-        const user = parse(z.object({ login: z.string() }), await readJson(await request("/user")));
-
-        return user.login;
-    })();
-
-    logins.set(request, read);
-    read.catch(() => logins.delete(request));
-
-    return read;
-};
 
 const listInbox = async (request: HostRequest, section: InboxSection, page: number): Promise<InboxPage> => {
     const current = clampPage(page, GITHUB_INBOX_MAX_PAGE);
@@ -1972,6 +1941,7 @@ export const githubDriver: HostDriver = {
     getPullRequest,
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },
     isReviewerLogin,
+    issues: githubIssueReader,
     kind: "github",
     listChecks,
     listCommits,

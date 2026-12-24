@@ -24,7 +24,6 @@ import { Route as publicIndexRouteImport } from './routes/(public)/index'
 import { Route as publicDatenschutzRouteImport } from './routes/(public)/datenschutz'
 import { Route as publicGuestRouteImport } from './routes/(public)/guest'
 import { Route as publicImpressumRouteImport } from './routes/(public)/impressum'
-import { Route as ShortcutDevelopRouteImport } from './routes/_shortcut/develop'
 import { Route as ShortcutEvalsRouteImport } from './routes/_shortcut/evals'
 import { Route as ShortcutPagesRouteImport } from './routes/_shortcut/pages'
 import { Route as ShortcutPromptsRouteImport } from './routes/_shortcut/prompts'
@@ -70,6 +69,8 @@ import { Route as publicTutorialsIndexRouteImport } from './routes/(public)/tuto
 import { Route as publicUseCasesIndexRouteImport } from './routes/(public)/use-cases/index'
 import { Route as publicUseCasesUseCaseSlugRouteImport } from './routes/(public)/use-cases/$useCaseSlug'
 import { Route as ShortcutCodeIndexRouteImport } from './routes/_shortcut/code/index'
+import { Route as ShortcutDevelopIndexRouteImport } from './routes/_shortcut/develop/index'
+import { Route as ShortcutDevelopIssuesRouteImport } from './routes/_shortcut/develop/issues'
 import { Route as ShortcutPagesIndexRouteImport } from './routes/_shortcut/pages/index'
 import { Route as ShortcutPagesPageIdRouteImport } from './routes/_shortcut/pages/$pageId'
 import { Route as AdminGatewayIndexRouteImport } from './routes/admin/gateway/index'
@@ -154,11 +155,6 @@ const publicImpressumRoute = publicImpressumRouteImport.update({
   id: '/(public)/impressum',
   path: '/impressum',
   getParentRoute: () => rootRouteImport,
-} as any)
-const ShortcutDevelopRoute = ShortcutDevelopRouteImport.update({
-  id: '/develop',
-  path: '/develop',
-  getParentRoute: () => ShortcutRoute,
 } as any)
 const ShortcutEvalsRoute = ShortcutEvalsRouteImport.update({
   id: '/evals',
@@ -386,6 +382,16 @@ const ShortcutCodeIndexRoute = ShortcutCodeIndexRouteImport.update({
   path: '/code/',
   getParentRoute: () => ShortcutRoute,
 } as any)
+const ShortcutDevelopIndexRoute = ShortcutDevelopIndexRouteImport.update({
+  id: '/develop/',
+  path: '/develop/',
+  getParentRoute: () => ShortcutRoute,
+} as any)
+const ShortcutDevelopIssuesRoute = ShortcutDevelopIssuesRouteImport.update({
+  id: '/develop/issues',
+  path: '/develop/issues',
+  getParentRoute: () => ShortcutRoute,
+} as any)
 const ShortcutPagesIndexRoute = ShortcutPagesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -459,7 +465,6 @@ export interface FileRoutesByFullPath {
   '/datenschutz': typeof publicDatenschutzRoute
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
-  '/develop': typeof ShortcutDevelopRoute
   '/evals': typeof ShortcutEvalsRoute
   '/pages': typeof ShortcutPagesRouteWithChildren
   '/prompts': typeof ShortcutPromptsRoute
@@ -498,6 +503,7 @@ export interface FileRoutesByFullPath {
   '/snapshot/$token': typeof publicSnapshotTokenRoute
   '/thread/$token': typeof publicThreadTokenRoute
   '/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
+  '/develop/issues': typeof ShortcutDevelopIssuesRoute
   '/pages/$pageId': typeof ShortcutPagesPageIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/auth/two-factor/otp': typeof AuthTwoFactorOtpRoute
@@ -509,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/tutorials/': typeof publicTutorialsIndexRoute
   '/use-cases/': typeof publicUseCasesIndexRoute
   '/code/': typeof ShortcutCodeIndexRoute
+  '/develop/': typeof ShortcutDevelopIndexRoute
   '/pages/': typeof ShortcutPagesIndexRoute
   '/admin/gateway/': typeof AdminGatewayIndexRoute
   '/auth/two-factor/': typeof AuthTwoFactorIndexRoute
@@ -527,7 +534,6 @@ export interface FileRoutesByTo {
   '/datenschutz': typeof publicDatenschutzRoute
   '/guest': typeof publicGuestRoute
   '/impressum': typeof publicImpressumRoute
-  '/develop': typeof ShortcutDevelopRoute
   '/evals': typeof ShortcutEvalsRoute
   '/prompts': typeof ShortcutPromptsRoute
   '/skills': typeof ShortcutSkillsRoute
@@ -564,6 +570,7 @@ export interface FileRoutesByTo {
   '/snapshot/$token': typeof publicSnapshotTokenRoute
   '/thread/$token': typeof publicThreadTokenRoute
   '/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
+  '/develop/issues': typeof ShortcutDevelopIssuesRoute
   '/pages/$pageId': typeof ShortcutPagesPageIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/auth/two-factor/otp': typeof AuthTwoFactorOtpRoute
@@ -575,6 +582,7 @@ export interface FileRoutesByTo {
   '/tutorials': typeof publicTutorialsIndexRoute
   '/use-cases': typeof publicUseCasesIndexRoute
   '/code': typeof ShortcutCodeIndexRoute
+  '/develop': typeof ShortcutDevelopIndexRoute
   '/pages': typeof ShortcutPagesIndexRoute
   '/admin/gateway': typeof AdminGatewayIndexRoute
   '/auth/two-factor': typeof AuthTwoFactorIndexRoute
@@ -599,7 +607,6 @@ export interface FileRoutesById {
   '/(public)/datenschutz': typeof publicDatenschutzRoute
   '/(public)/guest': typeof publicGuestRoute
   '/(public)/impressum': typeof publicImpressumRoute
-  '/_shortcut/develop': typeof ShortcutDevelopRoute
   '/_shortcut/evals': typeof ShortcutEvalsRoute
   '/_shortcut/pages': typeof ShortcutPagesRouteWithChildren
   '/_shortcut/prompts': typeof ShortcutPromptsRoute
@@ -639,6 +646,7 @@ export interface FileRoutesById {
   '/(public)/snapshot/$token': typeof publicSnapshotTokenRoute
   '/(public)/thread/$token': typeof publicThreadTokenRoute
   '/(public)/use-cases/$useCaseSlug': typeof publicUseCasesUseCaseSlugRoute
+  '/_shortcut/develop/issues': typeof ShortcutDevelopIssuesRoute
   '/_shortcut/pages/$pageId': typeof ShortcutPagesPageIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/auth/two-factor/otp': typeof AuthTwoFactorOtpRoute
@@ -650,6 +658,7 @@ export interface FileRoutesById {
   '/(public)/tutorials/': typeof publicTutorialsIndexRoute
   '/(public)/use-cases/': typeof publicUseCasesIndexRoute
   '/_shortcut/code/': typeof ShortcutCodeIndexRoute
+  '/_shortcut/develop/': typeof ShortcutDevelopIndexRoute
   '/_shortcut/pages/': typeof ShortcutPagesIndexRoute
   '/admin/gateway/': typeof AdminGatewayIndexRoute
   '/auth/two-factor/': typeof AuthTwoFactorIndexRoute
@@ -674,7 +683,6 @@ export interface FileRouteTypes {
     | '/datenschutz'
     | '/guest'
     | '/impressum'
-    | '/develop'
     | '/evals'
     | '/pages'
     | '/prompts'
@@ -713,6 +721,7 @@ export interface FileRouteTypes {
     | '/snapshot/$token'
     | '/thread/$token'
     | '/use-cases/$useCaseSlug'
+    | '/develop/issues'
     | '/pages/$pageId'
     | '/api/auth/$'
     | '/auth/two-factor/otp'
@@ -724,6 +733,7 @@ export interface FileRouteTypes {
     | '/tutorials/'
     | '/use-cases/'
     | '/code/'
+    | '/develop/'
     | '/pages/'
     | '/admin/gateway/'
     | '/auth/two-factor/'
@@ -742,7 +752,6 @@ export interface FileRouteTypes {
     | '/datenschutz'
     | '/guest'
     | '/impressum'
-    | '/develop'
     | '/evals'
     | '/prompts'
     | '/skills'
@@ -779,6 +788,7 @@ export interface FileRouteTypes {
     | '/snapshot/$token'
     | '/thread/$token'
     | '/use-cases/$useCaseSlug'
+    | '/develop/issues'
     | '/pages/$pageId'
     | '/api/auth/$'
     | '/auth/two-factor/otp'
@@ -790,6 +800,7 @@ export interface FileRouteTypes {
     | '/tutorials'
     | '/use-cases'
     | '/code'
+    | '/develop'
     | '/pages'
     | '/admin/gateway'
     | '/auth/two-factor'
@@ -813,7 +824,6 @@ export interface FileRouteTypes {
     | '/(public)/datenschutz'
     | '/(public)/guest'
     | '/(public)/impressum'
-    | '/_shortcut/develop'
     | '/_shortcut/evals'
     | '/_shortcut/pages'
     | '/_shortcut/prompts'
@@ -853,6 +863,7 @@ export interface FileRouteTypes {
     | '/(public)/snapshot/$token'
     | '/(public)/thread/$token'
     | '/(public)/use-cases/$useCaseSlug'
+    | '/_shortcut/develop/issues'
     | '/_shortcut/pages/$pageId'
     | '/api/auth/$'
     | '/auth/two-factor/otp'
@@ -864,6 +875,7 @@ export interface FileRouteTypes {
     | '/(public)/tutorials/'
     | '/(public)/use-cases/'
     | '/_shortcut/code/'
+    | '/_shortcut/develop/'
     | '/_shortcut/pages/'
     | '/admin/gateway/'
     | '/auth/two-factor/'
@@ -1010,13 +1022,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/impressum'
       preLoaderRoute: typeof publicImpressumRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_shortcut/develop': {
-      id: '/_shortcut/develop'
-      path: '/develop'
-      fullPath: '/develop'
-      preLoaderRoute: typeof ShortcutDevelopRouteImport
-      parentRoute: typeof ShortcutRoute
     }
     '/_shortcut/evals': {
       id: '/_shortcut/evals'
@@ -1333,6 +1338,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShortcutCodeIndexRouteImport
       parentRoute: typeof ShortcutRoute
     }
+    '/_shortcut/develop/': {
+      id: '/_shortcut/develop/'
+      path: '/develop'
+      fullPath: '/develop/'
+      preLoaderRoute: typeof ShortcutDevelopIndexRouteImport
+      parentRoute: typeof ShortcutRoute
+    }
+    '/_shortcut/develop/issues': {
+      id: '/_shortcut/develop/issues'
+      path: '/develop/issues'
+      fullPath: '/develop/issues'
+      preLoaderRoute: typeof ShortcutDevelopIssuesRouteImport
+      parentRoute: typeof ShortcutRoute
+    }
     '/_shortcut/pages/': {
       id: '/_shortcut/pages/'
       path: '/'
@@ -1567,25 +1586,27 @@ const ShortcutPagesRouteWithChildren = ShortcutPagesRoute._addFileChildren(
 )
 
 interface ShortcutRouteChildren {
-  ShortcutDevelopRoute: typeof ShortcutDevelopRoute
   ShortcutEvalsRoute: typeof ShortcutEvalsRoute
   ShortcutPagesRoute: typeof ShortcutPagesRouteWithChildren
   ShortcutPromptsRoute: typeof ShortcutPromptsRoute
   ShortcutSkillsRoute: typeof ShortcutSkillsRoute
   ShortcutTasksRoute: typeof ShortcutTasksRoute
   ShortcutVaultRoute: typeof ShortcutVaultRoute
+  ShortcutDevelopIssuesRoute: typeof ShortcutDevelopIssuesRoute
   ShortcutCodeIndexRoute: typeof ShortcutCodeIndexRoute
+  ShortcutDevelopIndexRoute: typeof ShortcutDevelopIndexRoute
 }
 
 const ShortcutRouteChildren: ShortcutRouteChildren = {
-  ShortcutDevelopRoute: ShortcutDevelopRoute,
   ShortcutEvalsRoute: ShortcutEvalsRoute,
   ShortcutPagesRoute: ShortcutPagesRouteWithChildren,
   ShortcutPromptsRoute: ShortcutPromptsRoute,
   ShortcutSkillsRoute: ShortcutSkillsRoute,
   ShortcutTasksRoute: ShortcutTasksRoute,
   ShortcutVaultRoute: ShortcutVaultRoute,
+  ShortcutDevelopIssuesRoute: ShortcutDevelopIssuesRoute,
   ShortcutCodeIndexRoute: ShortcutCodeIndexRoute,
+  ShortcutDevelopIndexRoute: ShortcutDevelopIndexRoute,
 }
 
 const ShortcutRouteWithChildren = ShortcutRoute._addFileChildren(
@@ -1625,13 +1646,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

@@ -18,12 +18,13 @@ const isDotSegment = (segment: string): boolean => segment === "." || segment ==
 
 const pick = <T extends string>(allowed: ReadonlyArray<T>, value: unknown): T | undefined => allowed.find((candidate) => candidate === value);
 
+/** A repository named in an address, or `undefined` when it does not have the shape of one. */
+export const repoOf = (value: unknown): string | undefined =>
+    typeof value === "string" && REPOSITORY.test(value) && value.split("/").every((segment) => !isDotSegment(segment)) ? value : undefined;
+
 /** Reads the address leniently: a part that does not fit is dropped, never an error. */
 export const validateDevelopSearch = (search: { number?: unknown; repository?: unknown; section?: unknown; tab?: unknown }): DevelopSearch => {
-    const repo =
-        typeof search.repository === "string" && REPOSITORY.test(search.repository) && search.repository.split("/").every((segment) => !isDotSegment(segment))
-            ? search.repository
-            : undefined;
+    const repo = repoOf(search.repository);
     const number = Number(search.number);
     const hasRequest = repo !== undefined && Number.isSafeInteger(number) && number > 0;
 

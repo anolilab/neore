@@ -18,7 +18,7 @@ const DevelopRoute = () => {
     );
 };
 
-export const Route = createFileRoute("/_shortcut/develop")({
+export const Route = createFileRoute("/_shortcut/develop/")({
     component: DevelopRoute,
     validateSearch: validateDevelopSearch,
 });

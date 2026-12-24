@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
-import { Route as DevelopRoute } from "@/routes/_shortcut/develop";
+import { Route as DevelopRoute } from "@/routes/_shortcut/develop/index";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import type { DevelopReviewOptions } from "@/storybook/fixtures/develop-review";
 import { CHECKS_EMPTY, COMMITS, developReviewFixtures, DRAFT, GUIDE, HEAD_SHA, MERGE_BLOCKED, MERGE_STACKED } from "@/storybook/fixtures/develop-review";
@@ -53,7 +53,7 @@ type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
 
 const SHORTCUT = { id: "/_shortcut", route: ShortcutRoute } as const;
 
-const LEVELS = [SHORTCUT, { path: "develop", route: DevelopRoute }];
+const LEVELS = [SHORTCUT, { path: "develop/", route: DevelopRoute }];
 
 const at = (tab: string) => `/develop?repository=acme%2Fstorefront&number=482&tab=${tab}`;
 
