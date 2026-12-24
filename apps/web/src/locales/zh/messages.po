@@ -10250,6 +10250,10 @@ msgstr "无法加载更多项目。"
 msgid "Could not load statistics for this thread."
 msgstr "无法加载此对话的统计数据。"
 
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not load the linked issues."
+msgstr "无法加载关联的 Issue。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked pull requests."
 msgstr "无法加载已关联的拉取请求。"
@@ -10461,6 +10465,10 @@ msgstr "无法移除该设备。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not remove the host. Try again."
 msgstr "无法移除该主机，请重试。"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not remove the issue."
+msgstr "无法移除该 Issue。"
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -20246,6 +20254,11 @@ msgstr "这项更改可以安全发布吗？"
 msgid "Israel"
 msgstr "以色列"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Issue {issue}"
+msgstr "Issue {issue}"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Issue a new secret"
 msgstr "签发新密钥"
@@ -20257,6 +20270,10 @@ msgstr "议题已分配"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Issues"
+msgstr "Issue"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -21449,6 +21466,10 @@ msgstr "手动关联"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "已关联的拉取请求：{linkedPullRequests}"
+
+#: src/components/command-palette.tsx
+msgid "Linked to the issue"
+msgstr "已关联到该 Issue"
 
 #: src/components/command-palette.tsx
 msgid "Linked to the pull request"
@@ -26888,6 +26909,15 @@ msgstr "打开 Developer 标签页并启动服务器。"
 msgid "Open the download"
 msgstr "打开下载"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Open the issue {0} in a new tab"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Open the issue {reference} in a new tab"
+#~ msgstr "在新标签页中打开 Issue {reference}"
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -31033,6 +31063,15 @@ msgstr "移除标签 {tag}"
 msgid "Remove the comment on {0}"
 msgstr "移除对 {0} 的评论"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Remove the issue {0}"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Remove the issue {reference}"
+#~ msgstr "移除 Issue {reference}"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "移除口令后才能与你的组织共享此聊天。"
@@ -31070,6 +31109,10 @@ msgstr "已从收藏中移除"
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Removed server"
 msgstr "已删除的服务器"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Removed the issue {removedIssue}."
+msgstr "已移除 Issue {removedIssue}。"
 
 #: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx

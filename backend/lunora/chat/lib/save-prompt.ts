@@ -19,6 +19,7 @@ export const savePromptInTransaction = async (
         content,
         fileIds,
         fromUser,
+        linkIssues,
         maskOwner,
         model,
         parentId,
@@ -30,6 +31,8 @@ export const savePromptInTransaction = async (
         fileIds?: string[];
         /** A person sent it into an existing thread (`threads.lastUserMessageAt`). */
         fromUser?: boolean;
+        /** As `addMessages.linkIssues`: a new thread's first send, which is no reply. */
+        linkIssues?: boolean;
         /** The person whose terms masked `content` (a shared thread's prompt, `sharedBatchMaskFor`); stamped on the row. */
         maskOwner?: string;
         /** The run's model: the prompt is stamped with the agent name an agent client would give it (`agentNameFor`). */
@@ -50,6 +53,7 @@ export const savePromptInTransaction = async (
     const { messages } = await addMessagesHandler(ctx, {
         agentName: await agentNameFor(model),
         ...(fromUser === true && { fromUser: true }),
+        ...(linkIssues !== undefined && { linkIssues }),
         messages: [parse(vMessageWithMetadata, { message, ...(allFileIds.length > 0 && { fileIds: allFileIds }) }) as never],
         ...(parentId !== undefined && { promptMessageId: parentId as Id<"messages"> }),
         threadId: threadId as Id<"threads">,

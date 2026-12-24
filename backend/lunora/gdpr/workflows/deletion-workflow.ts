@@ -734,6 +734,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
         await drain(
+            "delete-user-thread-issue-links",
+            async (round) =>
+                await context.run(
+                    internal.source_control.gdpr.deleteUserIssueLinks,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-thread-issue-links", round) },
+                ),
+        );
+        await drain(
             "delete-user-pull-request-guides",
             async (round) =>
                 await context.run(

@@ -8,6 +8,7 @@ import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
 import { contentProposalsExportKey } from "../content-proposals/gdpr";
+import { issueLinksExportKey } from "../source-control/gdpr";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
@@ -1070,6 +1071,8 @@ export const generateExportFile = internalAction
         taskSuggestionsCut: v.optional(v.boolean()),
         // The person's collections (`chat/collections/`). Optional for the same in-flight-replay reason as `threadTags`.
         threadCollections: v.optional(v.any()),
+        // The workflow stored the issues pasted into the user's chats under `browserPrefix` (`source-control/gdpr.ts`): read here.
+        threadIssueLinksStored: v.optional(v.boolean()),
         // Optional so an export workflow already in flight when this shipped
         // still replays against the new signature.
         threadTags: v.optional(v.any()),
@@ -1287,6 +1290,16 @@ export const generateExportFile = internalAction
             args.projectNotesStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, projectNotesExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
+
+        // The issues pasted into the user's chats, from the object the workflow stored, never through this action's arguments.
+        if (args.threadIssueLinksStored === true && browserPrefix === undefined) {
+            throw new Error("The issue links were stored without a prefix to read them from");
+        }
+
+        const threadIssueLinks =
+            args.threadIssueLinksStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, issueLinksExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -1399,6 +1412,7 @@ export const generateExportFile = internalAction
             tasks: args.tasks ?? { goals: [], tasks: [] },
             threadCollections: args.threadCollections ?? [],
             threadFollows: threadFollows.section,
+            threadIssueLinks,
             threadTags: args.threadTags ?? [],
             triggers: { triggers: triggers.triggers },
             // An export from before the usage pieces existed carries its rows in `activity`, and no ledger; otherwise the usage JSON is spliced

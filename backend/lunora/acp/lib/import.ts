@@ -127,6 +127,8 @@ const writeTurn = async (ctx: MutationCtx, session: Doc<"acpSessions">, threadId
     if (turn.user.trim() !== "") {
         const { messages } = await addMessagesHandler(ctx, {
             fromUser: true,
+            // An old transcript, not a send: what it pasted is not linked.
+            linkIssues: false,
             messages: [{ message: { content: turn.user, role: "user" }, status: "success" }],
             threadId,
             userId: session.userId,

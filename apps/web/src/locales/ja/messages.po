@@ -10250,6 +10250,10 @@ msgstr "これ以上プロジェクトを読み込めませんでした。"
 msgid "Could not load statistics for this thread."
 msgstr "このスレッドの統計を読み込めませんでした。"
 
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not load the linked issues."
+msgstr "リンクされた Issue を読み込めませんでした。"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked pull requests."
 msgstr "リンクされたプルリクエストを読み込めませんでした。"
@@ -10461,6 +10465,10 @@ msgstr "デバイスを削除できませんでした。"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not remove the host. Try again."
 msgstr "ホストを削除できませんでした。もう一度お試しください。"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not remove the issue."
+msgstr "Issue を削除できませんでした。"
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -20246,6 +20254,11 @@ msgstr "この変更はリリースしても安全ですか？"
 msgid "Israel"
 msgstr "イスラエル"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Issue {issue}"
+msgstr "Issue {issue}"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Issue a new secret"
 msgstr "新しいシークレットを発行"
@@ -20257,6 +20270,10 @@ msgstr "課題が割り当てられました"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "課題管理とプロジェクト管理"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Issues"
+msgstr "Issue"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -21449,6 +21466,10 @@ msgstr "手動でリンク"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "リンクされたプルリクエスト: {linkedPullRequests}"
+
+#: src/components/command-palette.tsx
+msgid "Linked to the issue"
+msgstr "Issue にリンク済み"
 
 #: src/components/command-palette.tsx
 msgid "Linked to the pull request"
@@ -26888,6 +26909,15 @@ msgstr "Developer タブを開いてサーバーを起動してください。"
 msgid "Open the download"
 msgstr "ダウンロードを開く"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Open the issue {0} in a new tab"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Open the issue {reference} in a new tab"
+#~ msgstr "Issue {reference} を新しいタブで開く"
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -31033,6 +31063,15 @@ msgstr "タグ {tag} を削除"
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Remove the issue {0}"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Remove the issue {reference}"
+#~ msgstr "Issue {reference} を削除"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "このチャットを組織と共有するには、パスコードを削除してください。"
@@ -31070,6 +31109,10 @@ msgstr "お気に入りから削除しました"
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Removed server"
 msgstr "削除されたサーバー"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Removed the issue {removedIssue}."
+msgstr "Issue {removedIssue} を外しました。"
 
 #: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx

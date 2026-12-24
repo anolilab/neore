@@ -1109,6 +1109,18 @@ describe("command palette pull request references", () => {
         harness.threads = threads;
     });
 
+    it("says which issue an issue match is linked to", async () => {
+        harness.linked = [{ archived: false, issue: "ENG-12", threadId: "thread-linked", title: "Parser rewrite" }];
+        renderPalette();
+        const input = await openPalette();
+
+        fireEvent.change(input, { target: { value: "ENG-12" } });
+
+        await screen.findByText("Issue ENG-12", undefined, { timeout: 3000 });
+
+        expect(screen.getByText("Linked to the issue")).toBeTruthy();
+    });
+
     it("does not look up a query without a digit", async () => {
         renderPalette();
         const input = await openPalette();

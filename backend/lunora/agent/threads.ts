@@ -51,6 +51,7 @@ import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { leaseLapsed } from "../plugins/held-install";
+import { deleteIssueLinksOfThread } from "../source-control/issue-links";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { recordSharingEvent } from "../sharing-history/record";
@@ -858,6 +859,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
             // The pull requests it was attached to or opened name it; a link to a deleted thread is a dead one.
             await deletePullRequestLinksOfThread(context, thread.userId, args.threadId);
+            await deleteIssueLinksOfThread(context, thread.userId, args.threadId);
 
             // Remove from aggregates before deleting
             await context.db.delete("threads", args.threadId);
