@@ -1,14 +1,18 @@
 import type { ReviewThread } from "@neore/backend/source-control/types";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
 import { COLORS } from "@/lib/colors";
 import { useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
+import { conversationText } from "./conversation-text";
 import type { DraftComment, ReviewDraft } from "./review-api";
 import { reviewText } from "./review-text";
-import { BUTTON, ERROR_TEXT, HEADING, QUIET_BUTTON, SMALL } from "./styles";
+import { ERROR_TEXT, QUIET_BUTTON, SMALL } from "./styles";
+import { TextDialog } from "./text-dialog";
+import type { Conversations } from "./use-conversations";
+import type { HostWrites } from "./use-host-writes";
 import type { ReviewState } from "./use-review";
 
 const CARD = { borderColor: COLORS.line, borderRadius: 8, borderWidth: 1, gap: 8, marginHorizontal: 16, marginVertical: 4, padding: 12 } as const;
@@ -23,8 +27,51 @@ const placeWords = ({ line, path, side }: { line: number | null; path: string; s
     return fill(side === "old" ? text.placeOld : text.place, { line, path });
 };
 
-/** One conversation on the host, to read. Its comments are shown as plain text. */
-export const ThreadCard = ({ thread }: { thread: ReviewThread }) => {
+/** Answers a conversation, and resolves or reopens it, where the host lets this account. */
+const ThreadActions = ({ conversations, thread, writes }: { conversations: Conversations; thread: ReviewThread; writes: HostWrites }) => {
+    const text = conversationText();
+    const control = useWriteControl("manage");
+    const { busyId, notice } = writes;
+    const isOff = control.disabled || busyId !== undefined;
+    const style = { ...QUIET_BUTTON, opacity: isOff ? 0.5 : 1 };
+
+    return (
+        <>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {conversations.canReply(thread)
+                    ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ disabled: isOff }}
+                            disabled={isOff}
+                            onPress={() => conversations.openReply(thread)}
+                            style={style}
+                        >
+                            <Text>{text.reply}</Text>
+                        </Pressable>
+                    )
+                    : null}
+                {conversations.canToggle(thread)
+                    ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ busy: busyId === thread.id, disabled: isOff }}
+                            disabled={isOff}
+                            onPress={() => settleQuietly(conversations.toggle(thread))}
+                            style={style}
+                        >
+                            <Text>{thread.isResolved ? text.reopen : text.resolve}</Text>
+                        </Pressable>
+                    )
+                    : null}
+            </View>
+            {notice?.id === thread.id ? <Text accessibilityRole="alert" style={ERROR_TEXT}>{notice.words}</Text> : null}
+        </>
+    );
+};
+
+/** One conversation on the host. Its comments are shown as plain text. */
+export const ThreadCard = ({ conversations, thread, writes }: { conversations: Conversations; thread: ReviewThread; writes: HostWrites }) => {
     const text = reviewText();
     const isCut = thread.commentsComplete === false || (thread.commentCount ?? 0) > thread.comments.length;
 
@@ -40,6 +87,7 @@ export const ThreadCard = ({ thread }: { thread: ReviewThread }) => {
                 </View>
             ))}
             {isCut ? <Text style={SMALL}>{text.threadCut}</Text> : null}
+            <ThreadActions conversations={conversations} thread={thread} writes={writes} />
         </View>
     );
 };
@@ -81,55 +129,57 @@ export const DraftCard = ({ comment, draft, review }: { comment: DraftComment; d
     );
 };
 
-/** Writing a comment on one line. It goes to the review draft, not to the host; a save that fails keeps the text and says why. */
+/** Writing a comment on one line. It goes to the review draft, not to the host. */
 export const CommentComposer = ({ review }: { review: ReviewState }) => {
     const text = reviewText();
-    const control = useWriteControl("composer");
-    const { closeComposer, composer, discardComposer, isBusy, typeComment } = review;
+    const { closeComposer, composer, discardComposer, isBusy, saveComposer, typeComment } = review;
 
     if (composer === undefined) {
         return null;
     }
 
-    const { body, error, place } = composer;
-    const isOff = control.disabled || isBusy || body.trim() === "";
+    return (
+        <TextDialog
+            body={composer.body}
+            cancelLabel={text.cancel}
+            error={composer.error}
+            isBusy={isBusy}
+            label={text.commentLabel}
+            onCancel={discardComposer}
+            onChange={typeComment}
+            onClose={closeComposer}
+            onSave={() => settleQuietly(saveComposer())}
+            saveLabel={text.save}
+            savingLabel={text.saving}
+            title={placeWords(composer.place)}
+        />
+    );
+};
+
+/** Answering a conversation. The reply is on the host as soon as it is sent. */
+export const ReplyComposer = ({ conversations, host, isBusy }: { conversations: Conversations; host: string; isBusy: boolean }) => {
+    const text = conversationText();
+    const { closeReply, discardReply, reply, sendReply, typeReply } = conversations;
+
+    if (reply === undefined) {
+        return null;
+    }
 
     return (
-        <Modal animationType="fade" onRequestClose={closeComposer} transparent visible>
-            {/* The keyboard is open for as long as the box is: what it covers is taken off the height, and the rest scrolls. */}
-            <KeyboardAvoidingView behavior="padding" style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1 }}>
-                <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} keyboardShouldPersistTaps="handled">
-                <View accessibilityViewIsModal style={{ backgroundColor: COLORS.paper, borderRadius: 12, gap: 12, padding: 16 }}>
-                    <Text accessibilityRole="header" numberOfLines={3} style={{ ...HEADING, color: COLORS.ink }}>
-                        {placeWords(place)}
-                    </Text>
-                    <TextInput
-                        accessibilityLabel={text.commentLabel}
-                        autoFocus
-                        editable={!isBusy}
-                        multiline
-                        onChangeText={typeComment}
-                        placeholder={text.commentLabel}
-                        style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, color: COLORS.ink, maxHeight: 200, minHeight: 88, padding: 12 }}
-                        value={body}
-                    />
-                    {error === undefined ? null : <Text accessibilityRole="alert" style={ERROR_TEXT}>{error}</Text>}
-                    {control.reason === undefined ? null : <Text style={{ color: COLORS.ink }}>{control.reason}</Text>}
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ busy: isBusy, disabled: isOff }}
-                        disabled={isOff}
-                        onPress={() => settleQuietly(review.saveComposer())}
-                        style={{ ...BUTTON, opacity: isOff ? 0.5 : 1 }}
-                    >
-                        <Text style={{ color: COLORS.paper }}>{isBusy ? text.saving : text.save}</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" onPress={discardComposer} style={QUIET_BUTTON}>
-                        <Text style={{ color: COLORS.ink }}>{text.cancel}</Text>
-                    </Pressable>
-                </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
-        </Modal>
+        <TextDialog
+            body={reply.body}
+            cancelLabel={text.cancel}
+            error={reply.error}
+            isBusy={isBusy}
+            label={text.replyLabel}
+            note={fill(text.replyNote, { host })}
+            onCancel={discardReply}
+            onChange={typeReply}
+            onClose={closeReply}
+            onSave={() => settleQuietly(sendReply())}
+            saveLabel={text.send}
+            savingLabel={text.sending}
+            title={placeWords(reply.thread)}
+        />
     );
 };

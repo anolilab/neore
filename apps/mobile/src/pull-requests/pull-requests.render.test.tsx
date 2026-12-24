@@ -150,8 +150,8 @@ describe("the pull request screens", () => {
         });
     });
 
-    const show = async (screen: () => ReactNode, userId = "u1", refreshTick = 0) => {
-        const offline = { cache: undefined, isChecking: false, isOffline: false, refreshTick, reportRead: harness.reportRead };
+    const show = async (screen: () => ReactNode, userId = "u1", refreshTick = 0, isOffline = false) => {
+        const offline = { cache: undefined, isChecking: false, isOffline, refreshTick, reportRead: harness.reportRead };
         const page = createElement(OfflineContext, { value: offline }, createElement(screen));
 
         await act(async () => {
@@ -665,6 +665,139 @@ describe("the pull request screens", () => {
 
             expect(harness.writes.map(({ name }) => name)).toStrictEqual(["setDraftReview"]);
             expect(field("Summary")?.value).toBe("Looks good");
+        });
+    });
+
+    describe("answering conversations and marking files", () => {
+        const comparison = { baseBranch: "main", baseSha: "b1", headSha: "h1" };
+        const supported = { degradation: "none", supported: true };
+        const calls: { args: unknown; name: string }[] = [];
+
+        /** Records what an action was asked, and answers with `answer`. */
+        const take = (name: string, answer: Answer) => {
+            harness.answers[name] = async (args) => {
+                calls.push({ args, name });
+
+                return await answer(args);
+            };
+        };
+
+        beforeEach(() => {
+            const review = { replies: supported, resolveThreads: supported, viewedMarks: supported };
+
+            calls.length = 0;
+            harness.answers["getDevelopHost"] = async () => {
+                return { connected: true, host: { capabilities: { groups: { review }, reportedAt: 0, version: 1 }, label: "Host" } };
+            };
+            harness.answers["getPullRequest"] = async () => pull("Add the thing");
+            harness.answers["getPullRequestFiles"] = async () => {
+                const file = { additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+new", patchState: "full", path: "a.ts", previousPath: null, status: "modified" };
+
+                return { comparison, files: [file], hasMore: false, page: 1, status: "ok" };
+            };
+            harness.answers["getReviewThreads"] = async () => {
+                const comments = [{ authorLogin: "bo", body: "Why this?", createdAt: 0, id: "c1" }];
+                const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
+
+                return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+            };
+            // The marks come on two pages: a file's mark can be on the later one.
+            harness.answers["getViewedFiles"] = async (args) => {
+                if ((args as { after?: string }).after === undefined) {
+                    return { endCursor: "next", files: [], hasMore: true, status: "ok" };
+                }
+
+                return { endCursor: null, files: [{ path: "a.ts", state: "changed" }], hasMore: false, status: "ok" };
+            };
+        });
+
+        const openFile = async () => {
+            await press("Files");
+            await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
+        };
+
+        const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+
+        const typeReply = async (value: string) => {
+            await settle(() => {
+                const input = container.querySelector('[aria-label="Your reply"]');
+
+                // React listens to the native setter, as it does for a person typing.
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
+                input?.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        };
+
+        it("posts a reply once per press, keeps the text when no answer came, and shows the reply without reading the list again", async () => {
+            take("replyToReviewThread", async () => {
+                throw new TransportError("no envelope");
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+            await typeReply("Because of that");
+
+            const send = control("Send reply");
+
+            await settle(() => {
+                send?.click();
+                send?.click();
+            });
+            expect(calls).toStrictEqual([{ args: { body: "Because of that", commentId: "c1", number: 7, repository: "octo/hello" }, name: "replyToReviewThread" }]);
+            expect(container.textContent).toContain("Look there before you try again");
+            expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Your reply"]')?.value).toBe("Because of that");
+
+            take("replyToReviewThread", async () => {
+                return { commentId: "c2", status: "ok" };
+            });
+            harness.answers["getReviewThreads"] = async () => {
+                throw new Error("read again");
+            };
+            await press("Send reply");
+            expect(container.querySelector('[aria-label="Your reply"]')).toBeNull();
+            expect(container.textContent).toContain("Because of that");
+        });
+
+        it("resolves a conversation and offers to reopen it; a refusal shows the host's reason", async () => {
+            take("setReviewThreadResolved", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Resolve");
+            expect(calls).toStrictEqual([{ args: { resolved: true, threadId: "t1" }, name: "setReviewThreadResolved" }]);
+
+            take("setReviewThreadResolved", async () => {
+                return { reason: "Locked by an owner", status: "rejected" };
+            });
+            await press("Reopen");
+            expect(calls.at(-1)?.args).toStrictEqual({ resolved: false, threadId: "t1" });
+            expect(container.textContent).toContain("Host did not accept this: Locked by an owner");
+            expect(control("Reopen")).toBeDefined();
+        });
+
+        it("marks a file as viewed at the comparison on screen, and back", async () => {
+            take("setFileViewed", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("☐ Viewed, but changed since");
+            await press("☑ Viewed");
+
+            expect(calls.map(({ args }) => args)).toStrictEqual([
+                { expected: comparison, number: 7, path: "a.ts", repository: "octo/hello", viewed: true },
+                { expected: comparison, number: 7, path: "a.ts", repository: "octo/hello", viewed: false },
+            ]);
+            expect(control("☐ Viewed")).toBeDefined();
+        });
+
+        it("offers none of these while offline", async () => {
+            await show(PullRequestScreen);
+            await openFile();
+            await show(PullRequestScreen, "u1", 0, true);
+
+            expect(["Reply", "Resolve", "☐ Viewed, but changed since"].map((name) => control(name)?.disabled)).toStrictEqual([true, true, true]);
         });
     });
 });

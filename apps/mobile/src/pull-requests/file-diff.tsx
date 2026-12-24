@@ -1,4 +1,4 @@
-import type { PullRequestFile, ReviewThread } from "@neore/backend/source-control/types";
+import type { PullRequestFile } from "@neore/backend/source-control/types";
 import type { DiffLineKind } from "@neore/client-runtime";
 import { diffLineTarget } from "@neore/client-runtime";
 import type { ReactElement } from "react";
@@ -14,6 +14,8 @@ import type { DiffRow } from "./review-rules";
 import { fileDiff, stepLine } from "./review-rules";
 import { reviewText } from "./review-text";
 import { BUTTON, QUIET_BUTTON, SMALL } from "./styles";
+import type { Conversations } from "./use-conversations";
+import type { HostWrites } from "./use-host-writes";
 import type { ReviewState } from "./use-review";
 
 const LINE_COLOR: Record<DiffLineKind, string | undefined> = { add: "#dcfce7", context: undefined, hunk: COLORS.line, meta: COLORS.line, remove: "#fee2e2" };
@@ -94,29 +96,31 @@ const LineBar = ({ onClose, onComment, onStep, row }: { onClose: () => void; onC
 /** One file's diff, with the conversations and the person's own comments under their lines. */
 export const FileDiffView = ({
     canComment,
+    conversations,
     file,
     header,
     headSha,
     review,
-    threads,
+    writes,
 }: {
     canComment: boolean;
+    conversations: Conversations;
     file: PullRequestFile;
     header: ReactElement;
     headSha: string;
     review: ReviewState;
-    threads: ReadonlyArray<ReviewThread>;
+    writes: HostWrites;
 }) => {
     const text = reviewText();
     const control = useWriteControl("composer");
     const [selected, setSelected] = useState<string | undefined>();
     const { draft } = review;
-    const { apart, rows } = fileDiff(file, threads, draft, headSha);
+    const { apart, rows } = fileDiff(file, conversations.threads, draft, headSha);
     const isOff = control.disabled || !canComment;
     const chosen = isOff || selected === undefined ? undefined : rows.find((row) => row.key === selected);
     const cardsOf = (row: Pick<DiffRow, "drafts" | "threads">) => (
         <>
-            {row.threads.map((thread) => <ThreadCard key={thread.id} thread={thread} />)}
+            {row.threads.map((thread) => <ThreadCard conversations={conversations} key={thread.id} thread={thread} writes={writes} />)}
             {draft ? row.drafts.map((comment) => <DraftCard comment={comment} draft={draft} key={comment.id} review={review} />) : null}
         </>
     );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { LinePlace } from "./pull-request-review";
-import { groupByLine, isApprovalFromEarlier, lineKey, threadLineKey, unplacedThreads, VERDICT_CAPABILITIES } from "./pull-request-review";
+import { countViewed, groupByLine, isApprovalFromEarlier, lineKey, threadLineKey, unplacedThreads, VERDICT_CAPABILITIES } from "./pull-request-review";
 
 const thread = (overrides: Partial<LinePlace & { id: string }> = {}): LinePlace & { id: string } => {
     return { id: "T1", line: 12, side: "new", ...overrides };
@@ -43,5 +43,15 @@ describe("review helpers", () => {
         expect(isApprovalFromEarlier({ comments: [], commitId: "h1", verdict: "approve" }, "h1")).toBe(false);
         expect(isApprovalFromEarlier({ comments: [{}], commitId: "h1", verdict: "approve" }, "h2")).toBe(false);
         expect(isApprovalFromEarlier(null, "h2")).toBe(false);
+    });
+
+    it("counts only the files marked viewed, not those changed since", () => {
+        const states = new Map([
+            ["a", "viewed"],
+            ["b", "changed"],
+            ["c", "unviewed"],
+        ]);
+
+        expect(countViewed(["a", "b", "c", "d"], states)).toBe(1);
     });
 });

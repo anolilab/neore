@@ -1,5 +1,5 @@
 import { api } from "@neore/backend/api";
-import type { PullComparison, PullRequestFile, PullRequestRef, ReviewThread } from "@neore/backend/source-control/types";
+import type { PullComparison, PullRequestFile, PullRequestRef, ReviewThread, ViewedFile } from "@neore/backend/source-control/types";
 
 import type { HostClient, HostResult } from "./ask-host";
 import { askHost } from "./ask-host";
@@ -41,5 +41,22 @@ export const readThreadsPage = async (
 
     return answer.status === "ok"
         ? { status: "ok", value: { items: answer.threads, next: answer.hasMore ? answer.endCursor ?? undefined : undefined } }
+        : answer;
+};
+
+/** The host's viewed marks, a page at a time. */
+export const readViewedPage = async (
+    client: HostClient,
+    address: PullRequestRef,
+    after: string | undefined,
+    context: ReadContext,
+): Promise<HostResult<HostPage<ViewedFile, string>>> => {
+    const answer = await askHost(
+        async (signal) => await client.action(api.source_control.review_functions.getViewedFiles, { ...address, ...after !== undefined && { after } }, { signal }),
+        context,
+    );
+
+    return answer.status === "ok"
+        ? { status: "ok", value: { items: answer.files, next: answer.hasMore ? answer.endCursor ?? undefined : undefined } }
         : answer;
 };

@@ -35,7 +35,7 @@ Everything is re-exported from the package root, `@neore/client-runtime`:
 | `query-client`       | `createQueryClient`, `hydrationConfig`: deterministic client errors are never retried, auth errors get two attempts                                             |
 | `auth-errors`        | `isAuthError`                                                                                                                                                   |
 | `pull-request-diff` | `numberDiffLines`, `parseDiffLines`, `diffLineTarget`: a patch as numbered lines, and which line and side a comment on one goes to |
-| `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`: placing review comments on a diff |
+| `pull-request-review` | `lineKey`, `threadLineKey`, `groupByLine`, `unplacedThreads`, `VERDICT_CAPABILITIES`, `isApprovalFromEarlier`, `countViewed`: placing review comments on a diff |
 | `pull-request-writes` | `methodToUse`, `isPreHostRefusal`, `isValidationRefusal`: which merge method to offer, and which thrown errors prove nothing reached the Git host |
 | `ids`                | `LUNORA_ID_SOURCE`, `isLunoraId`: Lunora row ids are lowercase UUIDs                                                                                            |
 

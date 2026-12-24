@@ -1,8 +1,5 @@
 import type { ViewedState } from "@neore/backend/source-control/types";
 
-export const countViewed = (paths: ReadonlyArray<string>, states: ReadonlyMap<string, ViewedState>): number =>
-    paths.filter((path) => states.get(path) === "viewed").length;
-
 interface ViewedPage {
     files?: ReadonlyArray<{ path: string; state: ViewedState }>;
     status: string;
