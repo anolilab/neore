@@ -14,7 +14,6 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { pausedSendRefusal } from "./lib/pause-gate-http";
-import { CONTEXT_RESET_REFUSED_CODE } from "./lib/context-reset-refused-code";
 import { assertPaidModel } from "./lib/enabled-model";
 import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
 import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
@@ -463,23 +462,6 @@ const startRefusalOf = (error: unknown): Response | undefined => {
 /** The answer to an attach whose safe window closed before its save: a conflict the client can retry, not a server error. */
 const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTACH_WINDOW_EXPIRED_MESSAGE }, { status: 409 });
 
-/** The status of each refusal `clearContextRow` makes: a reply or summary under way, not the owner, a chat with no context to clear. */
-const CONTEXT_RESET_REFUSAL_STATUS: Record<string, 400 | 403 | 409> = { BAD_REQUEST: 400, CONFLICT: 409, FORBIDDEN: 403 };
-
-/** The answer for a refused context reset, or `undefined` for a failure that is not a refusal. */
-const contextResetRefusalOf = (error: unknown): Response | undefined => {
-    const code = (error as { code?: unknown } | null)?.code;
-    const status = typeof code === "string" ? CONTEXT_RESET_REFUSAL_STATUS[code] : undefined;
-
-    if (status === undefined) {
-        return undefined;
-    }
-
-    const message = errorMessageOf(error);
-
-    return Response.json({ code: CONTEXT_RESET_REFUSED_CODE, error: message, message }, { status });
-};
-
 /**
  * What an attach's gate decided: a refusal to answer with, or nothing. `assertWindow` throws before a save that the claim can no
  * longer cover (`attachWindowOpen`). `release` ends the claim once the attach is done.
@@ -740,13 +722,18 @@ export const runChatStart = async (
     context: HttpActionCtx,
     rawBody: ChatStartBody,
     signingSecret: string,
-    /** `outside_agent` for the public API's key callers; the user's own chat when unset. */
-    origin?: "outside_agent",
-    /**
-     * `freshContext`: clear the thread's model context, as `/clear` does, before the prompt is saved. A new thread has none to
-     * clear. Not part of the body, which is the web client's: the app clears through `chat/context-reset.ts#clearContext`.
-     */
-    { freshContext = false }: { freshContext?: boolean } = {},
+    {
+        freshContext = false,
+        origin,
+    }: {
+        /**
+         * Clear the thread's model context, as `/clear` does, as the prompt is saved. A new thread has none to clear. Not part
+         * of the body, which is the web client's: the app clears through `chat/context-reset.ts#clearContext`.
+         */
+        freshContext?: boolean;
+        /** `outside_agent` for the public API's key callers; the user's own chat when unset. */
+        origin?: "outside_agent";
+    } = {},
 ): Promise<Response> => {
     // Characters that render as nothing (tag block, bidi controls) can carry instructions the person never sees. The
     // composer removes them too; this is the check no client can skip, and it covers the public API.
@@ -1697,16 +1684,18 @@ const runChatStartOnShard = async (
     // A text turn whose first send saved its prompt and died before its stream: this request makes the stream and run only.
     const resumed = startOutcome?.outcome === "resume" ? startOutcome : undefined;
 
-    // Never throws, like the guest send's release: kept when the save recorded its ids.
-    const releaseStartClaim = async (): Promise<void> => {
+    // Never throws, like the guest send's release: kept when the save recorded its ids. `false` when a claim was not given back.
+    const releaseStartClaim = async (): Promise<boolean> => {
         if (startClaim === undefined) {
-            return;
+            return true;
         }
 
         try {
-            await context.runMutation(internal.chat.start_claim.releaseChatStart, { claim: startClaim });
+            return await context.runMutation(internal.chat.start_claim.releaseChatStart, { claim: startClaim });
         } catch (releaseError) {
             chatLogger.error("Could not release a chat send's claim:", releaseError);
+
+            return false;
         }
     };
 
@@ -1742,11 +1731,12 @@ const runChatStartOnShard = async (
     const guestSend = guestClaim?.fence;
 
     // Never throws: a failed release must not hide why the send failed. The lease settles the send later.
-    const releaseGuestSend = async (): Promise<void> => {
-        await releaseStartClaim();
+    // Answers as `releaseStartClaim`.
+    const releaseGuestSend = async (): Promise<boolean> => {
+        const released = await releaseStartClaim();
 
         if (guestSend === undefined) {
-            return;
+            return released;
         }
 
         try {
@@ -1757,6 +1747,8 @@ const runChatStartOnShard = async (
         } catch (releaseError) {
             chatLogger.error("[GuestLink] Could not release a guest send:", releaseError);
         }
+
+        return released;
     };
 
     // A resumed send was charged by its first try.
@@ -1872,17 +1864,25 @@ const runChatStartOnShard = async (
         // Save message. `metadata.fileIds` is the attachment channel `saveMessages` reads
         // (see `SaveMessagesArgs.metadata` -> `base?.fileIds`), so it is typed, not `any`.
         const attachmentFileIds = body.fileIds && body.fileIds.length > 0 ? body.fileIds : undefined;
-        // A send with a client id saves in the mutation that checks its claim and records the ids on it.
+        // A send with a client id saves in the mutation that checks its claim and records the ids on it. A fresh send saves there too,
+        // with or without one, so its context reset and its prompt commit together: here, past every refusal and the charge, so a
+        // send that is refused, fails or repeats a saved one never clears.
         const savePrompt = async (): Promise<{ messageId: string }> => {
             // The attachments are saved below: refused rather than saved once the file's claim can no longer hold a lock back.
             assertAttachWindow();
 
-            if (startClaim !== undefined) {
+            if (startClaim !== undefined || freshContext) {
                 // A shared thread's prompt is stored masked with the sender's terms (the mutation cannot read another shard's terms).
                 const shared = await sharedBatchMaskFor(context, validThreadId as Id<"threads">, userId);
 
                 return await context.runMutation(internal.chat.start_claim.saveStartPrompt, {
-                    claim: startClaim,
+                    ...(startClaim !== undefined && { claim: startClaim }),
+                    ...(freshContext && {
+                        clearContext: {
+                            clientId: startClaim?.key ?? crypto.randomUUID(),
+                            ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
+                        },
+                    }),
                     ...(attachmentFileIds && { fileIds: attachmentFileIds }),
                     ...(shared && { maskOwner: shared.owner }),
                     messageContent: shared ? maskContentParts(shared.mask, messageContent) : messageContent,
@@ -1909,36 +1909,31 @@ const runChatStartOnShard = async (
             });
         };
 
-        // A fresh send clears the context by `/clear`'s own write and rules. Here, past every refusal and the charge, so a send
-        // that is refused, or repeats a saved one, never clears; a refused reset saves nothing and gives the charge back.
-        if (freshContext) {
-            try {
-                await context.runMutation(internal.chat.context_reset.clearContextRow, {
-                    clientId: crypto.randomUUID(),
-                    threadId: validThreadId as Id<"threads">,
-                    ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
-                    userId,
-                });
-            } catch (error) {
-                await releaseGuestSend();
-                await charge.refund?.();
+        const result = await savePrompt().catch(async (error: unknown) => {
+            // Released, or marked sent if the save committed after all.
+            const released = await releaseGuestSend();
 
-                const refusal = startRefusalOf(error) ?? contextResetRefusalOf(error);
+            if (freshContext) {
+                // A refused reset or a failed save left nothing behind: the charge goes back. Not when the claim was not given back:
+                // a retry that holds it, or the save itself, relies on the same charge. An expired file window is `runChatStart`'s.
+                if (released && !isAttachWindowExpired(error)) {
+                    await charge.refund?.();
+                }
+
+                // A chat locked or unshared since the gate reads as not found, as for the stream below.
+                const refusal = startRefusalOf(error);
 
                 if (refusal !== undefined) {
                     return refusal;
                 }
-
-                throw error;
             }
-        }
-
-        const result = await savePrompt().catch(async (error: unknown) => {
-            // Released, or marked sent if the save committed after all.
-            await releaseGuestSend();
 
             throw error;
         });
+
+        if (result instanceof Response) {
+            return result;
+        }
 
         threadId = validThreadId;
         messageId = result.messageId;

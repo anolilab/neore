@@ -14,7 +14,7 @@ import type { MutationCtx } from "../_generated/server";
 import { CONTEXT_CLEAR_CONFLICT, isContextResetRow } from "../agent/context-reset-shape";
 import { changeMessageFiles } from "../agent/files";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
-import { clearContextRowHandler } from "../chat/context-reset";
+import { clearContextRowHandler } from "../chat/lib/clear-context-row";
 import { messengerTextPart } from "../chat/lib/attached-text";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { insertMessageRow, insertThread, patchMessage, patchThread } from "../agent/table-writes";

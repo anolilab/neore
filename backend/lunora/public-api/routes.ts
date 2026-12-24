@@ -63,7 +63,6 @@ import { shardContext } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
 import { threadShardFor } from "../lib/thread-shard";
 import { PAUSED_CODE } from "../chat/lib/paused-code";
-import { CONTEXT_RESET_REFUSED_CODE } from "../chat/lib/context-reset-refused-code";
 import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
@@ -86,6 +85,8 @@ export interface McpToolEntry {
     description: string;
     /** Body fields the tool sets itself: the model never sees them as arguments. */
     fixed?: Readonly<Record<string, unknown>>;
+    /** Body fields the tool neither takes nor sends. */
+    hidden?: ReadonlyArray<string>;
     tool: string;
     /** Narrows a body route's input: `threadId` required, or absent. */
     when?: "no-threadId" | "threadId";
@@ -166,9 +167,6 @@ export const resolveChatModel = (requested: string | undefined): string => {
     return fallback.id;
 };
 
-/** The public code of each status a refused context reset answers with (`chat/http.ts`); 409 is `conflict`. */
-const CONTEXT_RESET_ERROR_CODES: Readonly<Record<number, "forbidden" | "invalid_request">> = { 400: "invalid_request", 403: "forbidden" };
-
 /**
  * Translate `runChatStart`'s bespoke error bodies — written for the web client —
  * into the public error shape.
@@ -195,11 +193,6 @@ const chatStartError = (status: number, body: { code?: string; error?: string; m
         return new PublicApiError("conflict", body.message ?? "The owner has a request open in this chat that only they can answer.", {
             code: OWNER_REQUEST_OPEN_CODE,
         });
-    }
-
-    // A `fresh` send whose context reset was refused (`chat/context-reset.ts`): the reason is its message.
-    if (body.code === CONTEXT_RESET_REFUSED_CODE) {
-        return new PublicApiError(CONTEXT_RESET_ERROR_CODES[status] ?? "conflict", body.message ?? "The chat's context could not be cleared.");
     }
 
     // A paused bot, or everything paused (`chat/lib/pause-scope.ts`).
@@ -293,8 +286,7 @@ const startChat = async (
             ...(request.threadId && { threadId: request.threadId }),
         },
         signingSecret,
-        "outside_agent",
-        { freshContext: request.fresh === true },
+        { freshContext: request.fresh === true, origin: "outside_agent" },
     );
     const body = (await response.json()) as {
         code?: string;
@@ -652,8 +644,9 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mcp: [
             {
                 description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                fixed: { stream: false },
                 // A new thread has no context to clear.
-                fixed: { fresh: false, stream: false },
+                hidden: ["fresh"],
                 tool: "create_thread",
                 when: "no-threadId",
             },

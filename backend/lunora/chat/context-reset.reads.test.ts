@@ -8,7 +8,7 @@ import { contextResetOnPath, refreshContextResetPointer, resetForTip } from "../
 import { contextResetRowContent } from "../agent/context-reset-shape";
 import { collectHandoffSource } from "../agent/handoff-source";
 import schema from "../schema";
-import { clearContextRowHandler } from "./context-reset";
+import { clearContextRowHandler } from "./lib/clear-context-row";
 
 const walks = vi.hoisted(() => {
     return { count: 0 };

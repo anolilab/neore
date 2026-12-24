@@ -1,7 +1,7 @@
 /**
  * `POST /chat` with `fresh: true` through the real path: the router, `runChatStart`, the context reset and the database,
- * with only the agent run (the jobs queue) replaced. The reset lands before the prompt, once per send, and a send it
- * refuses saves nothing and costs nothing.
+ * with only the agent run (the jobs queue) replaced. The reset lands before the prompt, once per send, commits with it, and
+ * a send it refuses saves nothing and costs nothing.
  */
 import { lunoraTest } from "@lunora/testing";
 import { Hono } from "hono";
@@ -11,6 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const queue = vi.hoisted(() => {
     return { run: async (_args: Record<string, unknown>) => {} };
+});
+/** The next prompt save throws once it has written, after the context reset of a fresh send. */
+const save = vi.hoisted(() => {
+    return { fails: false };
 });
 
 vi.mock("../_generated/internal", async (importOriginal) => {
@@ -48,6 +52,23 @@ vi.mock("../lib/job-queue", () => {
         },
     };
 });
+vi.mock("../chat/lib/save-prompt", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../chat/lib/save-prompt")>();
+
+    return {
+        savePromptInTransaction: async (...args: Parameters<typeof original.savePromptInTransaction>) => {
+            const messageId = await original.savePromptInTransaction(...args);
+
+            if (save.fails) {
+                save.fails = false;
+
+                throw new Error("the prompt could not be saved");
+            }
+
+            return messageId;
+        },
+    };
+});
 vi.mock("../lib/http-scheduler", () => {
     return {
         httpScheduler: () => {
@@ -72,6 +93,7 @@ registerModule(registry, "chat_daily_charge", await import("../chat/daily-charge
 registerModule(registry, "source_control_pr_watch_wake_lease", await import("../source-control/pr-watch-wake-lease"));
 registerModule(registry, "chat_functions", await import("../chat/functions"));
 registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
+registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
 registerModule(registry, "chat_start_claim", await import("../chat/start-claim"));
 registerModule(registry, "chat_streaming", await import("../chat/streaming"));
 registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
@@ -93,7 +115,7 @@ const dailyRemaining = async (): Promise<number> => {
     return remaining;
 };
 
-const postChat = async (body: Record<string, unknown>) => {
+const postChat = async (body: Record<string, unknown>, runMutation: typeof run = run) => {
     const ctx = {
         auth: {
             getIdentity: async () => {
@@ -104,7 +126,7 @@ const postChat = async (body: Record<string, unknown>) => {
         runAction: async () => {
             throw new Error("no actions here");
         },
-        runMutation: run,
+        runMutation,
         runQuery: read,
     };
     const app = new Hono<LunoraHttpEnv>();
@@ -143,7 +165,15 @@ const startThread = async (): Promise<string> => {
     return started.json.threadId;
 };
 
+const hasContextReset = async (threadId: string): Promise<boolean> =>
+    await harness.run(async (ctx: any) => {
+        const thread = await ctx.db.get("threads", threadId);
+
+        return thread.hasContextReset === true;
+    });
+
 beforeEach(async () => {
+    save.fails = false;
     harness = lunoraTest(schema as never);
     vi.stubEnv("LLM_GATEWAY_SIGNING_SECRET", "secret");
     queue.run = async (args) => {
@@ -166,10 +196,7 @@ describe("POST /chat with fresh: true", () => {
 
         expect(sent.status).toBe(202);
         expect(await transcript(threadId)).toStrictEqual(["first", "reset", "second"]);
-
-        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
-
-        expect(thread.hasContextReset).toBe(true);
+        expect(await hasContextReset(threadId)).toBe(true);
     });
 
     it("clears nothing without it, or when it is false", async () => {
@@ -245,10 +272,60 @@ describe("POST /chat with fresh: true", () => {
             });
         });
 
+        const before = await dailyRemaining();
         const refused = await postChat({ fresh: true, prompt: "second", threadId });
 
         expect(refused.status).toBe(403);
-        expect(refused.json.error).toMatchObject({ code: "forbidden" });
+        expect(refused.json.error).toMatchObject({ code: "forbidden", message: "Only the owner of a chat can clear its context" });
         expect(await transcript(threadId)).toStrictEqual(["first"]);
+        expect(await dailyRemaining()).toBe(before);
+    });
+
+    it.each([[{}], [{ clientMessageId: "fresh-failed" }]])(
+        "clears nothing and charges nothing when the save fails %j, and clears once when sent again",
+        async (id) => {
+            const threadId = await startThread();
+            const before = await dailyRemaining();
+            const body = { ...id, fresh: true, prompt: "second", threadId };
+
+            save.fails = true;
+
+            const failed = await postChat(body);
+
+            expect(failed.status).toBe(500);
+            expect(await transcript(threadId)).toStrictEqual(["first"]);
+            expect(await hasContextReset(threadId)).toBe(false);
+            expect(await dailyRemaining()).toBe(before);
+
+            const again = await postChat(body);
+
+            expect(again.status).toBe(202);
+            expect(await transcript(threadId)).toStrictEqual(["first", "reset", "second"]);
+            expect(await dailyRemaining()).toBe(before - 1);
+        },
+    );
+
+    it("clears nothing when a retry has taken the send's claim over, and keeps the charge that retry relies on", async () => {
+        const threadId = await startThread();
+        const before = await dailyRemaining();
+        const takenOver = async (reference: never, args: never) => {
+            if (reference === registry.get("chat_start_claim:saveStartPrompt")) {
+                await harness.run(async (ctx: any) => {
+                    const claims = await ctx.db.query("idempotencyClaims").collect();
+                    const claim = claims.find((row: { key: string }) => row.key === "owner:fresh-taken");
+
+                    await ctx.db.patch("idempotencyClaims", claim._id, { claimedAt: claim.claimedAt + 1 });
+                });
+            }
+
+            return await run(reference, args);
+        };
+
+        const lost = await postChat({ clientMessageId: "fresh-taken", fresh: true, prompt: "second", threadId }, takenOver);
+
+        expect(lost.status).toBe(409);
+        expect(await transcript(threadId)).toStrictEqual(["first"]);
+        expect(await hasContextReset(threadId)).toBe(false);
+        expect(await dailyRemaining()).toBe(before - 1);
     });
 });
