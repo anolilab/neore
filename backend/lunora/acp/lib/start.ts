@@ -16,11 +16,17 @@ export const offerOf = (device: Pick<Doc<"devices">, "acpOffers"> | null, agentK
 export const webSessionId = async (
     userId: string,
     clientId: string,
-    scope: { kind: "fork"; threadId: string } | { kind: "reopen"; threadId: string } | { kind: "start" } | { kind: "switch"; threadId: string },
+    scope:
+        | { kind: "fork"; threadId: string }
+        | { failedSessionId: string; kind: "reopen"; threadId: string }
+        | { kind: "start" }
+        | { kind: "switch"; threadId: string },
 ): Promise<string> => {
-    // A fork whose start failed is given a session by the send that finds it ended: keyed by that send's request id, in a namespace of its own.
+    // A session that never opened is given a successor by the send that finds it ended: keyed by that send's request id AND the failed session, in a
+    // namespace of its own. The failed session is part of the key so that a successor whose own start failed is not answered "starting" to a retry of
+    // the same request id: that retry reopens the newer failed row under a key of its own.
     if (scope.kind === "reopen") {
-        return `web-reopen-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}`;
+        return `web-reopen-${await sha256Hex(`${userId}:${scope.threadId}:${scope.failedSessionId}:${clientId}`)}`;
     }
 
     // A fork is keyed by the chat it forks and has a namespace of its own: no client id of an ordinary start can be one a fork replays.

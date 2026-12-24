@@ -38297,6 +38297,10 @@ msgstr "エージェントは変更を適用しませんでした"
 msgid "The agent did not change {changeName}: {0}"
 msgstr "エージェントは {changeName} を変更しませんでした: {0}"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent did not start. Your next message starts it again."
+msgstr "エージェントは起動しませんでした。次のメッセージで再び起動します。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "エージェントはその選択肢を提示していません"

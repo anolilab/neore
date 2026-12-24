@@ -16,7 +16,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
-import { resumableFork } from "./lib/sessions";
+import { reopenableSession } from "./lib/sessions";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
@@ -46,8 +46,10 @@ const vHostSessionDetail = v.object({
     agentKey: v.string(),
     agentLabel: v.string(),
     agentState: v.optional(vAcpAgentState),
-    // True for a fork that ended before its agent opened: a message sent now opens a fresh session in the same chat, so the
-    // composer takes one although the session has ended. Absent otherwise.
+    // True for a chat whose newest session ended before its agent opened (a fork, a switch or a start that failed): a message sent now opens a fresh
+    // session in the same chat, so the composer takes one although the session has ended. Absent otherwise.
+    canReopen: v.optional(v.boolean()),
+    // The same fact under its old name, kept so a web client from before `canReopen` still enables its composer. Always equal to `canReopen`.
     canResumeFork: v.optional(v.boolean()),
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
@@ -177,7 +179,7 @@ export const getHostSession = authQuery
                     ...(row.worktreeState !== undefined && { state: row.worktreeState }),
                 },
             }),
-            ...((await resumableFork(ctx, row)) && { canResumeFork: true }),
+            ...((await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),

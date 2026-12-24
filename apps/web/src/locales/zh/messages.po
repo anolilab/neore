@@ -38297,6 +38297,10 @@ msgstr "智能体未应用该更改"
 msgid "The agent did not change {changeName}: {0}"
 msgstr "智能体未更改 {changeName}：{0}"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent did not start. Your next message starts it again."
+msgstr "代理未能启动。你的下一条消息会再次启动它。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "智能体未提供该选项"

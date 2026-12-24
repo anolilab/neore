@@ -1121,6 +1121,42 @@ describe("the coding-agent composer", () => {
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
     });
 
+    it("takes a message in a chat whose session never opened, says the agent starts again, and sends it", async () => {
+        mount(session({ canReopen: true, status: "ended" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(false);
+        expect(await screen.findByText("The agent did not start. Your next message starts it again.")).toBeTruthy();
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+    });
+
+    it("tells a reopenable chat whose agent is signed out to sign in, not that the agent did not start, and keeps the box open", async () => {
+        const devices = [{ _id: "device-1", name: "Studio Mac", updateRequired: false }];
+
+        mount({
+            ...session({ agentLabel: "Claude Code", canReopen: true, deviceId: "device-1", signedOut: "sign_in", status: "ended" }),
+            "devices.functions.listDevices": devices,
+        });
+
+        expect(await screen.findByText("Claude Code is signed out on Studio Mac. Open Neore on that computer and sign in under Devices.")).toBeTruthy();
+        expect(screen.queryByText("The agent did not start. Your next message starts it again.")).toBeNull();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(false);
+    });
+
+    it("keeps an ended session that cannot be reopened shut, whatever the old field says", async () => {
+        mount(session({ canReopen: false, canResumeFork: true, status: "ended" }));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+        expect(screen.queryByText("The agent did not start. Your next message starts it again.")).toBeNull();
+    });
+
     it("takes no prompt for its thread once the session has ended, so a header control is not offered into a box nobody can use", async () => {
         mount(session({ canResumeFork: false, status: "ended" }));
 

@@ -40,11 +40,11 @@ import { editTargetOf } from "./lib/edit-target";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
-import { resumableFork, sessionOfThread } from "./lib/sessions";
+import { reopenableSession, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
-import { reopenFailedFork } from "./lib/fork-reopen";
+import { reopenUnopenedSession } from "./lib/session-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -172,11 +172,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "session_starting" as const };
     }
 
-    // A fork whose start failed before its agent opened ended still waiting on the agent's report: the chat holds none of the copied
-    // history in any session, so this message opens a fresh one that carries it (`reopenFailedFork`). That waits for the turn guards
-    // below, so a send answered `turn_running` or `rate_limited` queues no start and settles nothing.
-    // A fork whose computer was removed is not resumable and is refused below as ended.
-    const reopens = await resumableFork(ctx, session);
+    // A session that ended before its agent opened - a fork still waiting on the agent's report, or any start (a switch, a clear, a first start) that
+    // was refused, failed or lapsed (`openFailed`) - leaves the chat with no live session, so this message opens a fresh one (`reopenUnopenedSession`).
+    // A fork's chat holds none of the copied history in any session, so its new session carries it. That waits for the turn guards below, so a send
+    // answered `turn_running` or `rate_limited` queues no start and settles nothing. A session whose computer was removed is not reopenable and is
+    // refused below as ended.
+    const reopens = await reopenableSession(ctx, session);
 
     if (!session || (session.status === "ended" && !reopens)) {
         return { outcome: "session_ended" as const };
@@ -233,9 +234,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     }
 
     // Every start refusal is judged here, with no write before it; the guards above already held, so a refused reopen costs only the send's
-    // rate-limit slot, as a refused `queueHostTurn` does.
+    // rate-limit slot, as a refused `queueHostTurn` does. A reopen that is accepted but whose turn `queueHostTurn` then refuses (`busy`) keeps the
+    // new session and its queued start: the failed session's id is in the new session's key, so if that start fails too, a retry of the same request
+    // opens another session instead of being told this one is still starting.
     if (reopens) {
-        const reopened = await reopenFailedFork(ctx, { requestId, session, thread }, now);
+        const reopened = await reopenUnopenedSession(ctx, { requestId, session, thread }, now);
 
         if ("outcome" in reopened) {
             return { outcome: reopened.outcome };

@@ -114,8 +114,11 @@ const vExportSession = v.object({
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
     nativeSessionId: v.optional(v.string()),
+    // The session ended before its agent opened (the chat goes on with a new one), and the mark that a reopen runs in the folder, not the worktree.
+    openFailed: v.optional(v.boolean()),
     // The last option change the person made on this session, and how it ended (`acp/lib/calls.ts`).
     optionResult: v.optional(vAcpOptionResult),
+    reopenInFolder: v.optional(v.boolean()),
     status: vAcpSessionStatus,
     threadId: v.string(),
     // The thread's worktree on the computer: its id and branch, where it stands, and the fixed phrase of a failure. No path ever reaches the backend.
@@ -253,7 +256,9 @@ export const collectAcpSessionsForExport = internalQuery
                     importState,
                     lastEventAt,
                     nativeSessionId,
+                    openFailed,
                     optionResult,
+                    reopenInFolder,
                     status,
                     threadId,
                     worktreeBranch,
@@ -279,7 +284,9 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(importState !== undefined && { importState }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
                         ...(nativeSessionId !== undefined && { nativeSessionId }),
+                        ...(openFailed !== undefined && { openFailed }),
                         ...(optionResult !== undefined && { optionResult }),
+                        ...(reopenInFolder !== undefined && { reopenInFolder }),
                         ...(worktreeBranch !== undefined && { worktreeBranch }),
                         ...(worktreeId !== undefined && { worktreeId }),
                         ...(worktreeReason !== undefined && { worktreeReason }),

@@ -406,6 +406,11 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
     // Ended first: a worker run that finishes with its turn starts the next queued message, and must find the session gone.
     await endSessionRow(ctx, session, now);
 
+    // Closed before its agent ever opened it: the chat can go on with a fresh session on the next message (`canReopenSession`).
+    if (session.status === "starting") {
+        await ctx.db.patch("acpSessions", session._id, { openFailed: true });
+    }
+
     // A fork closed before its agent opened never held the source's conversation: the chat is not a branch of it, as a fork that did not fork.
     if (session.awaitingForkResult === true) {
         await dropBranchLinks(ctx, session.threadId);

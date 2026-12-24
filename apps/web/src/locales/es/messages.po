@@ -38297,6 +38297,10 @@ msgstr "el agente no aplicó el cambio"
 msgid "The agent did not change {changeName}: {0}"
 msgstr "El agente no cambió {changeName}: {0}"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "The agent did not start. Your next message starts it again."
+msgstr "El agente no se inició. Tu siguiente mensaje lo inicia de nuevo."
+
 #: src/features/chat/host/host-options.tsx
 msgid "the agent does not offer that choice"
 msgstr "el agente no ofrece esa opción"

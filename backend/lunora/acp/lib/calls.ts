@@ -81,6 +81,8 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
     }
 
     await endSessionRow(ctx, session, now);
+    // The agent never opened: the chat can go on with a fresh session on the next message (`canReopenSession`).
+    await ctx.db.patch("acpSessions", session._id, { openFailed: true });
 
     // A fork whose agent never opened holds none of the source's conversation, so its chat is not a branch of it, as one whose agent
     // reported it did not fork (`settleForkFallback`). Only here, not in `endSessionRow`: a deleted fork keeps its link for a restore.
