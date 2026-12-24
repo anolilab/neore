@@ -5,8 +5,8 @@ import type { ReferenceSelection } from "@/features/chat/components/reference-pi
 import type { ComposerAddition, PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
 import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { fromStoredAttachment, toStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
-import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 import type { StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
+import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 
 import type { ComposerDraft } from "./composer-drafts";
 import {
