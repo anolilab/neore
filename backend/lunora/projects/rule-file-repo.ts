@@ -13,6 +13,7 @@ import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "../source-control/develop-driver";
+import { splitGithubRepo } from "../source-control/drivers/github-address";
 import { readFromHost } from "../source-control/read-host";
 import {
     COMMIT_SHA,
@@ -52,9 +53,10 @@ const addressFor = async (
         throw new LunoraError("NOT_FOUND", "Repository not found");
     }
 
-    const { github } = parseRepoUrl(repo.url);
+    const { host, repository: address = "" } = parseRepoUrl(repo.url);
+    const parts = host === "github.com" ? splitGithubRepo(address) : undefined;
 
-    return github ? { name: github.repo, owner: github.owner, ...(repo.defaultBranch && { ref: repo.defaultBranch }) } : null;
+    return parts ? { ...parts, ...(repo.defaultBranch && { ref: repo.defaultBranch }) } : null;
 };
 
 /**

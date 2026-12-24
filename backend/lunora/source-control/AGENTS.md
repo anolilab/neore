@@ -21,7 +21,8 @@
   out through `plainText`. A manual job is offered to be started only when GitLab says that it deploys to no environment.
 - **A repository's name** (`repo-address.ts`) — `owner/name` on the connector's host, the server's own address and the project's path on any
   other (`gitlab.com/group/project`). Every `repository` argument, row and link holds that one string, and a driver takes and returns it whole:
-  never cut the server off or add a second field for the host.
+  never cut the server off or add a second field for the host. A clone URL becomes that address in `repo-url.ts` only, and
+  the address becomes a clone URL in the driver's `git.cloneUrl`.
 - **Conversation** (`conversation-functions.ts`) — comments on the pull request as a whole, changing one's OWN comment (the driver checks the
   author and that the text is still the one read: a maintainer's token could rewrite anyone's), and letting a held run start, which runs the
   change's code: only one the host still holds for the head the person saw.

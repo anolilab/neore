@@ -28140,8 +28140,12 @@ msgid "Open {modelName} in full thread"
 msgstr "{modelName} をスレッド全体で開く"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
-msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネクタが必要）"
+#~ msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
+#~ msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネクタが必要）"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Open a pull request with the change (needs the repository's host connected)"
+msgstr "変更を含むプルリクエストを作成（リポジトリのホストの接続が必要）"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -33984,8 +33988,12 @@ msgid "Runs for every message you send here, up to {maxRounds} review rounds eac
 msgstr "ここで送るメッセージごとに実行されます。各メッセージのレビューは最大 {maxRounds} ラウンドで、解除するまで続きます。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
-msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開の GitHub リポジトリには GitHub コネクタが必要です。"
+msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
+msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開リポジトリの場合は、そのホストを設定で接続しておく必要があります。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
+#~ msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開の GitHub リポジトリには GitHub コネクタが必要です。"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx

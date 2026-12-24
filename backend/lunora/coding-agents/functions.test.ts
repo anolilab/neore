@@ -102,9 +102,9 @@ describe("appendToLog", () => {
 });
 
 describe("canOpenPullRequest", () => {
-    const run = { diff: "diff --git", diffTruncated: false, prUrl: undefined, repoUrl: "https://github.com/a/b.git", status: "succeeded" as const };
+    const run = { diff: "diff --git", diffTruncated: false, prUrl: undefined, status: "succeeded" as const };
 
-    it("offers a PR for a finished GitHub run with a complete diff", () => {
+    it("offers a PR for a finished run with a complete diff", () => {
         expect(canOpenPullRequest(run)).toBe(true);
     });
 
@@ -113,7 +113,6 @@ describe("canOpenPullRequest", () => {
         ["no change", { diff: "" }],
         ["truncated diff", { diffTruncated: true }],
         ["already opened", { prUrl: "https://github.com/a/b/pull/1" }],
-        ["not GitHub", { repoUrl: "https://gitlab.com/a/b.git" }],
     ])("not when %s", (_label, patch) => {
         expect(canOpenPullRequest({ ...run, ...patch })).toBe(false);
     });
@@ -156,6 +155,27 @@ describe("pull request reaper", () => {
 
     const mutate = async (reference: unknown, args: Record<string, unknown>): Promise<any> =>
         await harness.run(async (ctx: any) => await ctx.runMutation(reference, args));
+
+    it.each([
+        ["https://github.com/a/b.git", true],
+        ["https://git.example.com/a/b.git", true],
+        // Nobody connected this one, and only its owner's connections count.
+        ["https://git.example.org/a/b.git", false],
+        ["https://git.example.net/a/b.git", false],
+    ])("offers a pull request for %s: %s", async (repoUrl, offered) => {
+        await harness.run(async (ctx: any) => {
+            const server = { basePath: "", createdAt: 1, encryptedToken: "x", expiresAt: null, kind: "gitlab", login: "ada", updatedAt: 1 };
+
+            await ctx.db.insert("sourceControlConnections", { ...server, origin: "https://git.example.com", userId: USER });
+            await ctx.db.insert("sourceControlConnections", { ...server, origin: "https://git.example.net", userId: "user-b" });
+        });
+
+        const runId = await insertRun({ repoUrl });
+
+        await expect(harness.withIdentity({ userId: USER } as never).query(getRunView as never, { runId } as never)).resolves.toMatchObject({
+            canOpenPr: offered,
+        });
+    });
 
     it("fails a stuck pending PR, names its branch and frees the run for a retry", async () => {
         const runId = await insertRun({ prFollowUp: true, prSandboxId: "sbx-1", prStartedAt: 100, prStatus: "pending" });
