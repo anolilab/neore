@@ -20,6 +20,7 @@
     "add-run-args-impersonated",
     "add-run-args-system-context",
     "add-steer-text-length",
+    "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
     "add-usage-limit-persistent-chunks",
     "add-worktree-persistent-chunks",
@@ -24754,6 +24755,13 @@
             }
           }
         },
+        "openToTeammates": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "pause": {
           "kind": "object",
           "nullable": false,
@@ -25427,6 +25435,24 @@
             "optional": false,
             "unique": false,
             "fields": {
+              "acceptedAt": {
+                "kind": "number",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
+              "ackedAt": {
+                "kind": "number",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
+              "authorId": {
+                "kind": "string",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
               "id": {
                 "kind": "string",
                 "nullable": false,
@@ -25441,6 +25467,12 @@
               },
               "pendingMessageId": {
                 "kind": "string",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
+              "seenAt": {
+                "kind": "number",
                 "nullable": false,
                 "optional": true,
                 "unique": false
@@ -25469,7 +25501,28 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"held\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"lapsed\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"queued\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"vetoed\""
                   },
                   {
                     "kind": "literal",
@@ -25487,6 +25540,12 @@
                 "unique": false
               },
               "textLength": {
+                "kind": "number",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
+              "windowMs": {
                 "kind": "number",
                 "nullable": false,
                 "optional": true,
@@ -40999,6 +41058,12 @@
         },
         "taskEmailEnabled": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "teammateSteerWindowSeconds": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

@@ -106,7 +106,7 @@ export const steerRun = authMutation
         }
 
         // A repeat of a steer the run already holds (queued or taken) is answered, not queued again.
-        if (requestedId && stream.steers?.some((entry) => entry.id === requestedId)) {
+        if (requestedId && stream.steers?.some((entry) => entry.id === requestedId && entry.authorId === undefined)) {
             return { steerId: requestedId };
         }
 
