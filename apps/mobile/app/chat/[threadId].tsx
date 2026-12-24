@@ -38,6 +38,8 @@ import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
 import { createDraftStore } from "@/chat/draft-store";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
+import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
+import { hostQuestionText } from "@/chat/host-questions/text";
 import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
@@ -48,7 +50,7 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { returnedPrompts, UNSAVED_CHAT_PREFIX, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
 import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
@@ -146,13 +148,16 @@ const withoutRefusal = (current: string | null): string | null => {
     return current;
 };
 
-/** A failed reply says why below what it wrote: a turn that never reached its computer has no words of its own. */
+/** A code for the app (`unreachable`), not a sentence. */
+const ERROR_CODE = /^\w+$/u;
+
+/** A failed reply with no words of its own says why: a turn that never reached its computer, for one. A code is for the app, not to read. */
 const withFailure = (text: string, { error, status }: { error?: string; status: string }): string => {
-    if (status !== "failed" || !error) {
+    if (text !== "" || status !== "failed" || !error || ERROR_CODE.test(error)) {
         return text;
     }
 
-    return text === "" ? error : `${text}\n\n${error}`;
+    return error;
 };
 
 /* eslint-disable no-underscore-dangle -- `_creationTime` is the Lunora document field, not a private one */
@@ -279,6 +284,8 @@ const Chat = () => {
     const isRefused = useRef(false);
     // Whether this chat has had a read land since it opened: the first one also fills older pages after it is painted.
     const hasOpened = useRef(false);
+    // The chat a read of the server last showed: `undefined` once it is refused.
+    const [readChatId, setReadChatId] = useState<string>();
     const readGate = useRef(createMessageReadGate());
     // Which chat a fill reads for: it moves when the screen leaves the chat or the chat is refused, and a fill of the
     // chat before stops. A newest-page read does not move it: the fill goes on from what that read left.
@@ -380,6 +387,7 @@ const Chat = () => {
         hasLiveRows.current = false;
         historyRef.current = { olderCursor: undefined };
         writeRows([]);
+        setReadChatId(undefined);
         setCanLoadOlder(false);
         setError(REFUSED_MESSAGE);
     }, [stopWrites, writeRows]);
@@ -579,6 +587,7 @@ const Chat = () => {
 
                     isRefused.current = false;
                     hasLiveRows.current = true;
+                    setReadChatId(id);
 
                     // Older rows on screen stay (loaded ones, and the saved ones the cache painted); a hole below the
                     // newest page is marked and filled after the paint.
@@ -728,14 +737,22 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(message);
         }
     };
+    const isChatRefused = useIsChatRefused(returnedPrompts, chatKey);
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
     // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
     useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
+
     const hostText = hostRunText();
     // The coding agent behind a chat that runs on a computer.
-    const host = useHostSession({ client: getClient, isTurnRunning: stopping.isHost, text: hostText, threadId: readableThreadId });
+    const host = useHostSession({
+        client: getClient,
+        isShown: !isChatRefused && readChatId === chatKey,
+        isTurnRunning: stopping.isHost,
+        text: hostText,
+        threadId: readableThreadId,
+    });
     // An agent's turn that ended saved its reply, even one too short to be seen running.
     const endedHostStreamId = host.session?.lastEndStreamId;
 
@@ -943,7 +960,8 @@ const Chat = () => {
 
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
-        const typed = returnedPrompts.withPrompt(chatKey, prompt);
+        // The app's own words (Continue) are never one: the same words later ask for another turn.
+        const typed = fixed === undefined ? returnedPrompts.withPrompt(chatKey, prompt) : undefined;
         // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
         // server binds the id to the request it first saw.
         const resent = from ?? typed;
@@ -1301,8 +1319,6 @@ const Chat = () => {
     // The control and its hint say why sending waits, so it is not announced as available while a reply is held.
     const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : undefined);
     const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined;
-    // Nothing of a refused chat stays on screen, its computer and folder included.
-    const shownHost = error === REFUSED_MESSAGE ? undefined : host.session;
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => send(undefined);
 
@@ -1329,6 +1345,8 @@ const Chat = () => {
                                 client={getClient}
                                 isPaused={!isFocused || !isAppActive}
                                 lastRowId={rows.findLast((row) => row.status !== "local")?.id}
+                                session={host.shown}
+                                stage={stopping.hostStage}
                                 streamId={stopping.hostStreamId}
                                 text={hostText}
                             />
@@ -1406,17 +1424,13 @@ const Chat = () => {
                     text={hostPermissionText()}
                     threadId={readableThreadId}
                 />
-                {shownHost
-                    ? (
-                    <HostBar
-                        isContinueDisabled={isSendBlocked}
-                        isStale={sendControl.disabled}
-                        onContinue={() => settleQuietly(send(undefined, hostText.continuePrompt))}
-                        session={shownHost}
-                        text={hostText}
-                    />
-                    )
-                    : null}
+                <HostBar
+                    isContinueDisabled={isSendBlocked}
+                    isStale={sendControl.disabled}
+                    onContinue={() => settleQuietly(send(undefined, hostText.continuePrompt))}
+                    session={host.shown}
+                    text={hostText}
+                />
                 <ChatComposer
                     control={composer}
                     draft={draft}

@@ -33,7 +33,7 @@ const harness = vi.hoisted(() => {
         /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
-        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[] }; hostState: string; text: string } | undefined,
+        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[] }; text: string } | undefined,
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
         /** The screen's live queries, in the order it opened them. */
@@ -1666,7 +1666,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
     };
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
-    const open = async (over: { lastEndReason?: string; status?: string } = {}) => {
+    const open = async (over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; status?: string } = {}) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
@@ -1759,7 +1759,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
     it("says how far the message got, Working only once the agent runs, then shows the saved reply in the turn's place", async () => {
         await open();
-        harness.hostTurn = { hostState: "accepted", text: "" };
+        harness.hostTurn = { text: "" };
         push("getActiveStreamForThread", { hostState: "accepted", streamId: "s9" });
         await until(() => {
             expect(content()).toContain("Sending to your computer");
@@ -1772,9 +1772,9 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
         harness.hostTurn = {
             hostActivity: { tools: [{ status: "in_progress", title: "Run the tests" }] },
-            hostState: "running",
             text: "Looking at it.",
         };
+        push("getActiveStreamForThread", { hostState: "running", streamId: "s9" });
         act(() => {
             vi.advanceTimersByTime(HOST_TURN_POLL_MS);
         });
@@ -1786,6 +1786,7 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
         harness.newerMessages = [{ _creationTime: 3, id: "a2", parts: [{ text: "Looking at it. Done.", type: "text" }], role: "assistant", status: "success" }];
         push("getActiveStreamForThread", null);
+        push("getHostSession", { ...session, lastEndedReason: "finished", lastEndStreamId: "s9" });
         await until(() => {
             expect(content()).toContain("Looking at it. Done.");
         });
@@ -1822,13 +1823,22 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
     });
 
-    it("takes no message in a session that has ended", async () => {
-        await open({ lastEndReason: "timeout", status: "ended" });
+    it.each([
+        ["has ended", { status: "ended" }, "This session has ended. Start a new one to go on."],
+        ["is moving to its worktree", { move: { state: "copying" } }, "This chat is moving to its worktree. You can send in a moment."],
+    ])("takes no message in a session that %s, and says why", async (_case, over, reason) => {
+        await open({ lastEndReason: "timeout", ...over });
         type("Fix the build");
 
         expect(button("Send")?.disabled).toBe(true);
         expect(button("Continue")).toBeUndefined();
-        expect(content()).toContain("This session has ended. Start a new one to go on.");
+        expect(content()).toContain(reason);
+    });
+
+    it("takes a message in a session whose agent never opened: the server opens a new one", async () => {
+        await open({ canReopen: true, status: "ended" });
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
     });
 
     it("shows nothing of the computer once the chat is refused", async () => {
@@ -1842,5 +1852,11 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
         expect(content()).not.toContain("my-app");
         expect(returnedPrompts.list("t1")).toStrictEqual([]);
+
+        // Typing and sending again clears the notice, not the refusal.
+        type("Fix the build");
+        await press("Send", () => expect(content()).toContain("This chat is locked"));
+
+        expect(content()).not.toContain("my-app");
     });
 });

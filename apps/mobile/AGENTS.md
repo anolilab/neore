@@ -75,7 +75,7 @@
   that answer is not in yet, so a message never goes to the wrong runner. It is `postHostMessage` (client-runtime, shared with the web) with the
   `clientMessageId` as request id, in the same send path as a cloud start (retries, returned prompts, sign-out). No relay is followed: `HostTurnView` reads
   `getStreamBody` once a second while the turn is live, the same for a turn sent elsewhere or before the app was closed, and says "Working" only from
-  `hostState: running`. The turn's end (`lastEndStreamId`) reads the saved reply. One message at a time; an ended session takes none unless `canResumeFork`.
+  `hostState: running`. The turn's end (`lastEndStreamId`) reads the saved reply. One message at a time; an ended session takes none unless `canReopen`, and one that moves (`move`) waits.
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no
