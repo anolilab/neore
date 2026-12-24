@@ -20,6 +20,7 @@ import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import type { PermissionGate } from "./permission";
+import type { QuestionGate } from "./question";
 import type { RemoteAgents } from "./remote-process";
 import type { AcpView, SpawnPlan } from "./types";
 
@@ -55,6 +56,8 @@ export interface ServerAgentsOptions {
     onChange: () => void;
     /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
     onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
+    /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
+    questions?: QuestionGate;
     remote: RemoteAgents;
     /** The paired servers. */
     servers: () => ServerRecord[];
@@ -401,6 +404,7 @@ export class ServerAgents {
             folderIsRemote: true,
             gate: options.gate,
             ...gateway !== undefined && { gateway },
+            ...(options.questions !== undefined && { questions: options.questions }),
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
 

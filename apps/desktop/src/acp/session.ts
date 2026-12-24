@@ -12,6 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 
+import type { CreateElicitationResponse } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 
@@ -24,7 +25,8 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
-import type { AgentOption, AgentUsage, TerminalExit, TurnSummary } from "./host-events";
+import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
+import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -35,6 +37,8 @@ import type { ProcessRow } from "./processes";
 import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
 import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
+import type { QuestionGate } from "./question";
+import { mapForm } from "./question";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
@@ -279,6 +283,12 @@ export interface SessionOptions {
     process: AgentProcess;
 
     /**
+     * Where the agent's form questions (`elicitation/create`) are asked (`question.ts`). Without it the session does not offer the capability,
+     * so an agent never sends one.
+     */
+    questions?: QuestionGate;
+
+    /**
      * The agent's own id of a saved session to load instead of opening a new one (harness switch S4), when the backend
      * asked for a reattach (`acp_start`). Loaded only if the agent advertised it; otherwise, or when the load fails, a
      * new session opens and the backend is told why (`reattach` on the session it hears opened).
@@ -405,6 +415,9 @@ export class AgentSession {
     /** Requests the host was told about and has not yet heard the end of, by id. */
     private readonly pendingPermissions = new Map<string, Turn>();
 
+    /** Questions the host was told about and has not yet heard the end of, by the id the backend knows them by, with the id the agent gave the request. */
+    private readonly pendingQuestions = new Map<string, { agentRequestId: number | string; turn: Turn }>();
+
     private readonly toolOwner = new Map<string, Turn>();
 
     private readonly tools = new Map<string, ToolState>();
@@ -481,7 +494,7 @@ export class AgentSession {
                 : new SessionTerminals(options.terminals, (terminalId) => this.onTerminalPrinted(terminalId));
         this.connection = new JsonRpcConnection(options.process.stdout, options.process.stdin, {
             notification: (method, params) => this.onNotification(method, params),
-            request: (method, params) => this.onRequest(method, params),
+            request: (method, params, requestId) => this.onRequest(method, params, requestId),
         });
         this.watchExit();
     }
@@ -498,7 +511,10 @@ export class AgentSession {
     /** Handshakes and opens the session; ends the process when either fails. */
     public async start(): Promise<void> {
         try {
-            this.agent = await initialize(this.connection, this.options.appVersion, this.options.startupTimeoutMs, { terminal: this.terminals !== undefined });
+            this.agent = await initialize(this.connection, this.options.appVersion, this.options.startupTimeoutMs, {
+                elicitationForm: this.options.questions !== undefined,
+                terminal: this.terminals !== undefined,
+            });
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
@@ -787,6 +803,7 @@ export class AgentSession {
 
         // The spec requires pending permission requests to be answered `cancelled`.
         this.options.gate.cancelSession(this.id);
+        this.options.questions?.cancelSession(this.id);
 
         for (const tool of this.tools.values()) {
             if (!(tool.status === "pending" || tool.status === "in_progress")) {
@@ -1503,6 +1520,7 @@ export class AgentSession {
         // A request the agent made during this turn and left unanswered must not stay answerable: an Allow now
         // would authorize something for a turn that is over. A queued turn asks for its own once it starts.
         this.options.gate.cancelSession(this.id);
+        this.options.questions?.cancelSession(this.id);
         clearTimeout(this.cancelTimer);
         this.cancelTimer = undefined;
         this.current = undefined;
@@ -1592,6 +1610,7 @@ export class AgentSession {
         clearTimeout(this.cancelTimer);
         this.connection.close(new Error(said));
         this.options.gate.cancelSession(this.id);
+        this.options.questions?.cancelSession(this.id);
         // An ended session never leaves its process behind, whatever ended it (an error answer, a closed
         // output, a cancel that went unanswered).
         this.stopping = this.stopProcess();
@@ -1766,6 +1785,16 @@ export class AgentSession {
 
             this.pendingPermissions.delete(requestId);
             this.observe((observer) => observer.permissionResolved(this.id, turn.id, requestId, "cancelled"));
+        }
+
+        // The same for the questions: each is closed as cancelled before the turn's end, and its answer that comes later is dropped.
+        for (const [requestId, open] of this.pendingQuestions) {
+            if (open.turn !== turn) {
+                continue;
+            }
+
+            this.pendingQuestions.delete(requestId);
+            this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { kind: "question_resolved", outcome: "cancelled", requestId }));
         }
     }
 
@@ -1979,6 +2008,12 @@ export class AgentSession {
     }
 
     private onNotification(method: string, params: unknown): void {
+        if (method === METHOD.cancelRequest) {
+            this.withdrawQuestion(params);
+
+            return;
+        }
+
         // While the session opens its id is not known yet, and an agent may send its updates before it answers.
         if (method === METHOD.sessionUpdate && this.agentSessionId === "" && this.status === "starting" && isRecord(params) && isRecord(params.update)) {
             this.keepStartupUpdate(params);
@@ -2176,7 +2211,11 @@ export class AgentSession {
         }
     }
 
-    private async onRequest(method: string, params: unknown): Promise<unknown> {
+    private async onRequest(method: string, params: unknown, agentRequestId: number | string): Promise<unknown> {
+        if (method === METHOD.createElicitation) {
+            return await this.onElicitation(params, agentRequestId);
+        }
+
         if (method.startsWith("terminal/") && this.terminals !== undefined) {
             if (!isRecord(params) || params.sessionId !== this.agentSessionId) {
                 throw new RpcError(INVALID_PARAMS, "invalid terminal request");
@@ -2195,6 +2234,111 @@ export class AgentSession {
         }
 
         return { outcome: await this.decide(params) };
+    }
+
+    /**
+     * `elicitation/create`: a form question for this session, asked of the person while a turn runs. The answer is `accept` with the typed
+     * values, `decline`, or `cancel`. What is not a form of this session is `decline` (a link, a request outside a session, a mode this host
+     * does not know), a form while no turn runs is `cancel`, and so is one this host cannot pose as it is; a form that asks for a secret is
+     * `decline`. A refused form is told to the backend (`question_refused`) and never shown. It does not wait for, or hold up, anything else:
+     * permission requests and the agent's other traffic go on beside it.
+     */
+    private async onElicitation(params: unknown, agentRequestId: number | string): Promise<CreateElicitationResponse> {
+        if (!isRecord(params) || (params.sessionId !== undefined && params.sessionId !== this.agentSessionId)) {
+            throw new RpcError(INVALID_PARAMS, "invalid question");
+        }
+
+        const gate = this.options.questions;
+
+        if (gate === undefined || params.mode !== "form" || params.sessionId === undefined) {
+            return { action: "decline" };
+        }
+
+        // Only while a turn the user started is running, as for a permission request: between turns nobody is waiting for the answer.
+        if (this.cancelRequested || this.status !== "busy" || this.current === undefined) {
+            return { action: "cancel" };
+        }
+
+        const turn = this.current;
+        const mapping = mapForm(params, this.options.process.scrub);
+
+        if (mapping.kind === "refused") {
+            this.observe((observer) =>
+                observer.questionRefused?.(this.id, turn.id, {
+                    kind: "question_refused",
+                    message: mapping.message,
+                    reason: mapping.reason,
+                    ...(mapping.reason === "secret" && { labels: mapping.labels }),
+                }),
+            );
+
+            return { action: mapping.reason === "secret" ? "decline" : "cancel" };
+        }
+
+        const requestId = randomUUID();
+        const event = { fields: mapping.fields, kind: "question_request" as const, message: mapping.message, requestId };
+
+        // A form too large for one post cannot be told to the backend, so it is not asked here either.
+        if (!questionFitsOnePost(event)) {
+            this.observe((observer) =>
+                observer.questionRefused?.(this.id, turn.id, { kind: "question_refused", message: mapping.message, reason: "unsupported" }),
+            );
+
+            return { action: "cancel" };
+        }
+
+        const tellEnd = (end: Pick<QuestionResolvedEvent, "answers" | "outcome">): void => {
+            this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { ...end, kind: "question_resolved", requestId }));
+        };
+
+        this.pendingQuestions.set(requestId, { agentRequestId, turn });
+        this.observe((observer) => observer.questionRequested?.(this.id, turn.id, event));
+
+        const outcome = await gate.ask({
+            agentLabel: this.options.agentLabel,
+            fields: mapping.fields,
+            message: mapping.message,
+            requestId,
+            sessionId: this.id,
+        });
+
+        // The turn ended while it waited and the host was told so already.
+        if (!this.pendingQuestions.delete(requestId)) {
+            return { action: "cancel" };
+        }
+
+        // A Stop or a new turn while it waited: the agent is told cancelled and the backend hears how it ended.
+        if (this.current !== turn || this.cancelRequested || this.status !== "busy") {
+            tellEnd({ outcome: "cancelled" });
+
+            return { action: "cancel" };
+        }
+
+        if (outcome.outcome === "answered") {
+            // The record the backend keeps is masked like a typed prompt; the agent gets the answer as it was given.
+            const posted = outcome.answers.map((answer) => (typeof answer.value === "string" ? { ...answer, value: this.options.process.scrub(answer.value) } : answer));
+
+            tellEnd({ answers: posted, outcome: "answered" });
+
+            return { action: "accept", content: mapping.toContent(outcome.answers) };
+        }
+
+        tellEnd({ outcome: outcome.outcome });
+
+        return { action: outcome.outcome === "declined" ? "decline" : "cancel" };
+    }
+
+    /**
+     * The agent withdrew a request of its own (`$/cancel_request`). A question it names is cancelled in the core, which ends its wait; the
+     * question is in the core's queue as soon as `ask` returns its promise, so there is nothing to wait for. Anything else it names is not ours to stop.
+     */
+    private withdrawQuestion(params: unknown): void {
+        const named = isRecord(params) ? params.requestId : undefined;
+        const found = [...this.pendingQuestions].find(([, open]) => open.agentRequestId === named);
+
+        if (found !== undefined) {
+            this.options.questions?.cancel(this.id, found[0]);
+        }
     }
 
     /**

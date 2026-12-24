@@ -271,6 +271,106 @@ select {
     word-break: break-all;
 }
 
+#acp-questions {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border: 2px solid var(--accent);
+    border-radius: 6px;
+}
+
+#acp-questions form.question {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    gap: 8px;
+}
+
+#acp-questions form.question:first-child {
+    border-top: 0;
+}
+
+#acp-questions h3 {
+    margin: 0;
+    font-size: 14px;
+}
+
+#acp-questions .question-message {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+#acp-questions .field {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+#acp-questions .field legend {
+    padding: 0;
+}
+
+#acp-questions .hint {
+    margin: 0;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+#acp-questions .choice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#acp-questions .field-error {
+    margin: 0;
+    color: var(--error);
+    font-size: 12.5px;
+}
+
+#acp-questions .field-error[hidden] {
+    display: none;
+}
+
+#acp-questions select,
+#acp-questions textarea,
+#acp-questions input[type="text"] {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    max-width: 100%;
+}
+
+#acp-questions select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+#acp-questions [aria-invalid="true"],
+#acp-questions input[type="text"][aria-invalid="true"],
+#acp-questions textarea[aria-invalid="true"] {
+    border-color: var(--error);
+}
+
+#acp-questions option {
+    background: var(--bg);
+    color: var(--fg);
+}
+
+#acp-questions form.question .row {
+    gap: 8px;
+}
+
+#acp-questions form.question button {
+    margin-top: 0;
+}
+
 #acp-requests pre {
     max-height: 200px;
 

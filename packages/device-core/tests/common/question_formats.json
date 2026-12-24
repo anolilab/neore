@@ -1,0 +1,162 @@
+[
+  {
+    "format": "email",
+    "value": "a@b.co",
+    "ok": true
+  },
+  {
+    "format": "email",
+    "value": "a@b",
+    "ok": false
+  },
+  {
+    "format": "email",
+    "value": "@b.co",
+    "ok": false
+  },
+  {
+    "format": "email",
+    "value": "a b@c.de",
+    "ok": false
+  },
+  {
+    "format": "email",
+    "value": "a@@b.co",
+    "ok": false
+  },
+  {
+    "format": "email",
+    "value": "a@b.",
+    "ok": false
+  },
+  {
+    "format": "email",
+    "value": "a@.co",
+    "ok": false
+  },
+  {
+    "format": "uri",
+    "value": "https://example.com/x",
+    "ok": true
+  },
+  {
+    "format": "uri",
+    "value": "mailto:a@b.co",
+    "ok": true
+  },
+  {
+    "format": "uri",
+    "value": "example.com",
+    "ok": false
+  },
+  {
+    "format": "uri",
+    "value": "1http://x",
+    "ok": false
+  },
+  {
+    "format": "uri",
+    "value": "http: //x",
+    "ok": false
+  },
+  {
+    "format": "uri",
+    "value": "http:",
+    "ok": false
+  },
+  {
+    "format": "uri",
+    "value": ":x",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "2024-02-29",
+    "ok": true
+  },
+  {
+    "format": "date",
+    "value": "2023-02-29",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "2023-13-01",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "2023-1-01",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "2023-04-31",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "20230401",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "1900-02-29",
+    "ok": false
+  },
+  {
+    "format": "date",
+    "value": "2000-02-29",
+    "ok": true
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09Z",
+    "ok": true
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09.123+02:00",
+    "ok": true
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08Z",
+    "ok": true
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09-05:30",
+    "ok": true
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09",
+    "ok": false
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06 07:08:09Z",
+    "ok": false
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T25:08:09Z",
+    "ok": false
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09+25:00",
+    "ok": false
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08:09.Z",
+    "ok": false
+  },
+  {
+    "format": "date-time",
+    "value": "2024-05-06T07:08.5Z",
+    "ok": false
+  }
+]

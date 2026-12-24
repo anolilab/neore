@@ -19,7 +19,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::acp_permission::{Answered, Outcome, PendingView, PermissionRequest};
+use crate::acp_permission::{
+    Answered, Outcome, PendingView, PermissionRequest, Waiting as PermissionWaiting,
+};
+use crate::acp_question::{
+    Answer as QuestionAnswer, Answered as QuestionAnswered, Outcome as QuestionOutcome,
+    PendingView as QuestionView, QuestionRequest, Waiting as QuestionWaiting,
+};
 use crate::acp_worktree::{consent_for, prune, AcpWorktree, FolderFeatures};
 pub use crate::agent_env::validate_env_var;
 #[cfg(test)]
@@ -968,10 +974,29 @@ impl DeviceState {
     /// Registers a request from a coding agent and blocks until it is answered, cancelled or times out.
     /// Run it on a worker thread. The outcome is exactly what the agent receives.
     pub fn acp_permission_ask(&self, request: PermissionRequest) -> Outcome {
-        let (agent, tool) = (request.agent_label.clone(), request.tool.clone());
+        match self.acp_permission_start(request) {
+            Ok(waiting) => self.acp_permission_wait(waiting),
+            Err(outcome) => outcome,
+        }
+    }
 
-        self.acp_permissions
-            .ask(request, |_| self.emit(Event::AcpPermission { agent, tool }))
+    /// The first half of [`Self::acp_permission_ask`]: the request is in the queue, and visible to a cancel, when this
+    /// returns, so a caller that must not lose a Stop in between runs it on its own thread and only the wait elsewhere.
+    pub fn acp_permission_start(
+        &self,
+        request: PermissionRequest,
+    ) -> Result<PermissionWaiting, Outcome> {
+        let (agent, tool) = (request.agent_label.clone(), request.tool.clone());
+        let waiting = self.acp_permissions.enqueue(request)?;
+
+        self.emit(Event::AcpPermission { agent, tool });
+
+        Ok(waiting)
+    }
+
+    /// The second half: blocks until the request is answered, cancelled or times out.
+    pub fn acp_permission_wait(&self, waiting: PermissionWaiting) -> Outcome {
+        self.acp_permissions.wait(waiting)
     }
 
     pub fn acp_permissions(&self) -> Vec<PendingView> {
@@ -1034,6 +1059,87 @@ impl DeviceState {
         let answers = self.acp_permissions.decline_all();
 
         self.audit_acp_answers(&answers, false);
+
+        let questions = self.acp_questions.decline_all();
+
+        self.audit_acp_questions(&questions, "answered");
+    }
+
+    /// Registers a form question from a coding agent and blocks until it is answered, declined, cancelled or expires.
+    /// Run it on a worker thread. The outcome is what the desktop maps to the agent's `accept`, `decline` or `cancel`.
+    pub fn acp_question_ask(&self, request: QuestionRequest) -> QuestionOutcome {
+        self.acp_question_wait(self.acp_question_start(request))
+    }
+
+    /// The first half of [`Self::acp_question_ask`]: a question the core takes is in the queue, and visible to a cancel
+    /// of its session or request, when this returns. `Err` is the outcome of one it will not ask.
+    pub fn acp_question_start(
+        &self,
+        request: QuestionRequest,
+    ) -> Result<QuestionWaiting, QuestionOutcome> {
+        let agent = request.agent_label.clone();
+        let waiting = self.acp_questions.enqueue(request)?;
+
+        self.emit(Event::AcpQuestion { agent });
+
+        Ok(waiting)
+    }
+
+    /// The second half: blocks until the question ends.
+    pub fn acp_question_wait(
+        &self,
+        started: Result<QuestionWaiting, QuestionOutcome>,
+    ) -> QuestionOutcome {
+        let outcome = match started {
+            Ok(waiting) => self.acp_questions.wait(waiting, crate::acp_question::WAIT),
+            Err(outcome) => outcome,
+        };
+
+        // Whatever ended the wait, the window's list is stale now.
+        self.emit(Event::AcpQuestionsChanged);
+
+        outcome
+    }
+
+    pub fn acp_questions(&self) -> Vec<QuestionView> {
+        self.acp_questions.view()
+    }
+
+    /// The window's answer to one question, checked against the question's own fields.
+    pub fn acp_question_answer(&self, id: u64, answers: Vec<QuestionAnswer>) -> Result<(), String> {
+        let answered = self.acp_questions.answer(id, answers)?;
+
+        self.audit_acp_questions(&[answered], "answered");
+
+        Ok(())
+    }
+
+    pub fn acp_question_decline(&self, id: u64) -> Result<(), String> {
+        let answered = self.acp_questions.decline(id)?;
+
+        self.audit_acp_questions(&[answered], "answered");
+
+        Ok(())
+    }
+
+    /// The host sent `session/cancel` or the agent ended: its waiting questions are answered cancelled.
+    pub fn acp_question_cancel_session(&self, session_id: &str) {
+        self.acp_questions.cancel_session(session_id);
+    }
+
+    /// The agent withdrew one question of a session (its own cancel of the request).
+    pub fn acp_question_cancel(&self, session_id: &str, request_id: &str) -> bool {
+        self.acp_questions.cancel_request(session_id, request_id)
+    }
+
+    /// One line per settled question: the agent's label and the outcome. Never the message, a label or an answer.
+    pub(crate) fn audit_acp_questions(&self, settled: &[QuestionAnswered], status: &str) {
+        for question in settled {
+            self.audit(json!({
+                "at": now_ms(), "decision": question.decision, "detail": "",
+                "status": status, "thread": question.agent_label, "tool": "acp: question",
+            }));
+        }
     }
 
     /// One line per answered request. The tool and its target only: the command may carry a secret.

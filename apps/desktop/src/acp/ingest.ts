@@ -30,8 +30,8 @@ import path from "node:path";
 
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
-import { capExit, capPermissionRequest, capPrompt, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, QuestionRefusedEvent, QuestionRequestEvent, QuestionResolvedEvent, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import { capExit, capPermissionRequest, capPrompt, capQuestionRefused, capQuestionResolved, capRequestId, CHECKPOINT_POSTING, childHostEvents, endReasonOf, jitteredBackoff, sessionOpenInfo, wirePost } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
 import { collectMedia, imageReferences } from "./media";
@@ -567,6 +567,20 @@ export class HostPoster implements SessionObserver {
 
     public permissionResolved(_sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind): void {
         this.channels.get(turnId)?.enqueue({ kind: "permission_resolved", outcome, requestId: capRequestId(requestId) });
+    }
+
+    // A form question's events are posted alone, like a checkpoint, in the order they are queued (after `turn_start`, the request before its end, both
+    // before `turn_end`): a backend that refuses one costs the question's events and not the turn's output (`turn-channel.ts#dropRefusedApart`).
+    public questionRequested(_sessionId: string, turnId: string, event: QuestionRequestEvent): void {
+        this.channels.get(turnId)?.enqueue(event);
+    }
+
+    public questionResolved(_sessionId: string, turnId: string, event: QuestionResolvedEvent): void {
+        this.channels.get(turnId)?.enqueue(capQuestionResolved(event));
+    }
+
+    public questionRefused(_sessionId: string, turnId: string, event: QuestionRefusedEvent): void {
+        this.channels.get(turnId)?.enqueue(capQuestionRefused(event));
     }
 
     public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number): void {

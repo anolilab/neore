@@ -39,7 +39,8 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 8] = [
+const TOOLS: [&str; 9] = [
+    "acp_answer",
     "acp_cancel",
     "acp_clone",
     "acp_commit",
@@ -64,7 +65,7 @@ pub struct CommitWorktree {
     pub path: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 #[serde(
     rename_all = "camelCase",
     rename_all_fields = "camelCase",
@@ -105,6 +106,18 @@ pub enum AcpCommand {
     },
     PermissionAnswer {
         option_id: String,
+        request_id: String,
+        session_id: String,
+    },
+    /// The person's answer to a form question, typed in the web or the phone. Checked against the question's own
+    /// fields when it is taken ([`crate::acp_question`]); here only its shape and size are bounded.
+    QuestionAnswer {
+        answers: Vec<crate::acp_question::Answer>,
+        request_id: String,
+        session_id: String,
+    },
+    /// The person's "decline" to a form question.
+    QuestionDecline {
         request_id: String,
         session_id: String,
     },
@@ -219,6 +232,59 @@ pub(crate) fn id_of(input: &Value, key: &str) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|value| (1..=ID_MAX).contains(&value.len()))
         .map(str::to_owned)
+}
+
+/// `acp_answer`: `accept` with `answers`, or `decline` with none. Nothing else is a command. The answers are parsed into
+/// their closed shape and bounded here (at most one per possible field, a text at most the longest answer, choice indexes
+/// at most the most choices); what they may say is judged against the question when it is taken. No reason repeats a value.
+fn question_answer_command(input: &Value) -> Result<AcpCommand, String> {
+    use crate::acp_question::{
+        Answer, AnswerValue, MAX_CHOICES, MAX_FIELDS, MAX_TEXT_ANSWER_CHARS,
+    };
+
+    let (Some(session_id), Some(request_id)) =
+        (id_of(input, "sessionId"), id_of(input, "requestId"))
+    else {
+        return refusal("an answer names a session and a request");
+    };
+
+    match input.get("action").and_then(Value::as_str) {
+        Some("decline") if input.get("answers").is_none() => Ok(AcpCommand::QuestionDecline {
+            request_id,
+            session_id,
+        }),
+        Some("decline") => refusal("a decline carries no answers"),
+        Some("accept") => {
+            let answers = input
+                .get("answers")
+                .filter(|answers| {
+                    answers
+                        .as_array()
+                        .is_some_and(|list| list.len() <= MAX_FIELDS)
+                })
+                .and_then(|answers| serde_json::from_value::<Vec<Answer>>(answers.clone()).ok());
+            let Some(answers) = answers else {
+                return refusal("the answers are not a short list of id and value");
+            };
+            let fits = answers.iter().all(|answer| match &answer.value {
+                AnswerValue::Text(text) => text.chars().count() <= MAX_TEXT_ANSWER_CHARS,
+                AnswerValue::Picks(picks) => picks.len() <= MAX_CHOICES,
+                AnswerValue::Number(number) => number.is_finite(),
+                AnswerValue::Bool(_) => true,
+            }) && answers.iter().all(|answer| answer.id.len() <= 3);
+
+            if fits {
+                Ok(AcpCommand::QuestionAnswer {
+                    answers,
+                    request_id,
+                    session_id,
+                })
+            } else {
+                refusal("an answer is too long")
+            }
+        }
+        _ => refusal("an answer is accept or decline"),
+    }
 }
 
 /// A refusal reason is a short phrase for the thread to show; it carries nothing the command held.
@@ -447,6 +513,7 @@ impl DeviceState {
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
+            "acp_answer" => question_answer_command(input),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
 
@@ -639,6 +706,42 @@ impl DeviceState {
             "status": "answered from the web", "thread": answer.agent_label, "tool": format!("acp: {}", answer.tool),
         }));
         self.emit(crate::engine::Event::AcpPermissionsChanged);
+
+        Ok(())
+    }
+
+    /// Answers the form question the backend names. `already_answered` when it is gone (answered in the window first,
+    /// cancelled, expired) and a reason naming the field when the answer does not fit, which leaves it waiting.
+    ///
+    /// A tainted or restored session's question is answered like any other, unlike a permission request: an answer is
+    /// the person's own words, as a message is, and authorises nothing, so no mark is read here. The audit line holds the
+    /// agent's label and the outcome, never the question or the answer.
+    pub fn acp_question_answer_remote(
+        &self,
+        session_id: &str,
+        request_id: &str,
+        answers: Vec<crate::acp_question::Answer>,
+    ) -> Result<(), String> {
+        let answered = self
+            .acp_questions
+            .answer_remote(session_id, request_id, answers)?;
+
+        self.audit_acp_questions(&[answered], "answered from the web");
+        self.emit(crate::engine::Event::AcpQuestionsChanged);
+
+        Ok(())
+    }
+
+    /// Declines the form question the backend names. `already_answered` when it is gone.
+    pub fn acp_question_decline_remote(
+        &self,
+        session_id: &str,
+        request_id: &str,
+    ) -> Result<(), String> {
+        let answered = self.acp_questions.decline_remote(session_id, request_id)?;
+
+        self.audit_acp_questions(&[answered], "declined from the web");
+        self.emit(crate::engine::Event::AcpQuestionsChanged);
 
         Ok(())
     }
@@ -2635,5 +2738,312 @@ mod tests {
             // A short phrase that names nothing the call held.
             assert_eq!(error, "the request is malformed");
         }
+    }
+    fn question_fields() -> Vec<crate::acp_question::Field> {
+        use crate::acp_question::{Field, Kind};
+
+        let field = |id: &str, kind, required| Field {
+            id: id.into(),
+            kind,
+            label: id.into(),
+            description: None,
+            required,
+            choices: matches!(kind, Kind::Choice).then(|| vec!["a".into(), "b".into()]),
+            min: None,
+            max: None,
+            format: None,
+            default: None,
+        };
+
+        vec![
+            field("f0", Kind::Text, true),
+            field("f1", Kind::Choice, false),
+        ]
+    }
+
+    fn ask_question(
+        state: &Arc<DeviceState>,
+        session: &str,
+        request_id: &str,
+    ) -> std::thread::JoinHandle<crate::acp_question::Outcome> {
+        let asking = Arc::clone(state);
+        let request = crate::acp_question::QuestionRequest {
+            agent_label: "Claude Code".into(),
+            fields: question_fields(),
+            message: "A question with its own words".into(),
+            request_id: request_id.into(),
+            session_id: session.into(),
+        };
+        let handle = std::thread::spawn(move || asking.acp_question_ask(request));
+
+        while !state
+            .acp_questions()
+            .iter()
+            .any(|view| view.request_id == request_id && view.session_id == session)
+        {
+            std::thread::yield_now();
+        }
+
+        handle
+    }
+
+    #[test]
+    fn an_answer_command_is_accept_with_answers_or_decline_with_none_and_nothing_else() {
+        use crate::acp_question::{Answer, AnswerValue, MAX_FIELDS, MAX_TEXT_ANSWER_CHARS};
+
+        let (state, _dir, _) = state("answer-parse");
+        let prepare = |input: Value| state.acp_prepare(&call("acp_answer", input)).unwrap();
+        let named = |extra: Value| {
+            let mut input = json!({ "sessionId": "s1", "requestId": "q1" });
+
+            input
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            input
+        };
+
+        assert_eq!(
+            prepare(named(json!({ "action": "accept", "answers": [
+                { "id": "f0", "value": "hi" }, { "id": "f1", "value": [1] }, { "id": "f2", "value": 2.5 }, { "id": "f3", "value": true }
+            ] })))
+            .command,
+            Some(AcpCommand::QuestionAnswer {
+                answers: vec![
+                    Answer { id: "f0".into(), value: AnswerValue::Text("hi".into()) },
+                    Answer { id: "f1".into(), value: AnswerValue::Picks(vec![1]) },
+                    Answer { id: "f2".into(), value: AnswerValue::Number(2.5) },
+                    Answer { id: "f3".into(), value: AnswerValue::Bool(true) },
+                ],
+                request_id: "q1".into(),
+                session_id: "s1".into(),
+            })
+        );
+        assert_eq!(
+            prepare(named(json!({ "action": "accept", "answers": [] }))).command,
+            Some(AcpCommand::QuestionAnswer {
+                answers: vec![],
+                request_id: "q1".into(),
+                session_id: "s1".into()
+            })
+        );
+        assert_eq!(
+            prepare(named(json!({ "action": "decline" }))).command,
+            Some(AcpCommand::QuestionDecline {
+                request_id: "q1".into(),
+                session_id: "s1".into()
+            })
+        );
+
+        let many: Vec<Value> = (0..=MAX_FIELDS)
+            .map(|n| json!({ "id": format!("f{n}"), "value": true }))
+            .collect();
+        let long = "x".repeat(MAX_TEXT_ANSWER_CHARS + 1);
+        let refused: Vec<(Value, &str)> = vec![
+            (
+                json!({ "sessionId": "s1", "action": "decline" }),
+                "an answer names a session and a request",
+            ),
+            (
+                json!({ "sessionId": "s1", "requestId": "", "action": "decline" }),
+                "an answer names a session and a request",
+            ),
+            (named(json!({})), "an answer is accept or decline"),
+            (
+                named(json!({ "action": "cancel" })),
+                "an answer is accept or decline",
+            ),
+            (
+                named(json!({ "action": 1 })),
+                "an answer is accept or decline",
+            ),
+            (
+                named(json!({ "action": "decline", "answers": [] })),
+                "a decline carries no answers",
+            ),
+            (
+                named(json!({ "action": "accept" })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": "x" })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": many })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": [{ "id": "f0" }] })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": [{ "id": "f0", "value": null }] })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(
+                    json!({ "action": "accept", "answers": [{ "id": "f0", "value": { "a": 1 } }] }),
+                ),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": [{ "id": "f0", "value": [-1] }] })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": [{ "id": "f0", "value": [1.5] }] })),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(
+                    json!({ "action": "accept", "answers": [{ "id": "f0", "value": "x", "extra": 1 }] }),
+                ),
+                "the answers are not a short list of id and value",
+            ),
+            (
+                named(json!({ "action": "accept", "answers": [{ "id": "f0", "value": long }] })),
+                "an answer is too long",
+            ),
+            (
+                named(
+                    json!({ "action": "accept", "answers": [{ "id": "toolong", "value": "x" }] }),
+                ),
+                "an answer is too long",
+            ),
+        ];
+
+        for (input, reason) in refused {
+            let prepared = prepare(input.clone());
+
+            assert!(prepared.command.is_none(), "{input}");
+            assert_eq!(prepared.refusal.as_deref(), Some(reason), "{input}");
+        }
+    }
+
+    #[test]
+    fn a_remote_answer_is_checked_against_the_question_and_the_first_one_wins() {
+        use crate::acp_question::Outcome as Question;
+        use crate::acp_question::{Answer, AnswerValue, ALREADY_ANSWERED};
+
+        let (state, _dir, events) = state("question-remote");
+        let state = Arc::new(state);
+        let waiting = ask_question(&state, "s1", "q1");
+        let other = ask_question(&state, "s2", "q2");
+        let text = |id: &str, value: &str| Answer {
+            id: id.into(),
+            value: AnswerValue::Text(value.into()),
+        };
+
+        // Wrong session, wrong id: nothing is taken, and the reason is the fixed one.
+        assert_eq!(
+            state
+                .acp_question_answer_remote("s2", "q1", vec![text("f0", "x")])
+                .unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        // A bad value leaves it waiting, and the reason repeats nothing the person typed.
+        let error = state
+            .acp_question_answer_remote(
+                "s1",
+                "q1",
+                vec![text("f0", "secret-words"), text("f1", "no")],
+            )
+            .unwrap_err();
+
+        assert_eq!(error, "f1: wrong kind of value");
+        assert!(state
+            .acp_question_answer_remote("s1", "q1", vec![])
+            .is_err());
+        assert_eq!(state.acp_questions().len(), 2);
+
+        state
+            .acp_question_answer_remote("s1", "q1", vec![text("f0", "fine")])
+            .unwrap();
+        assert_eq!(
+            waiting.join().unwrap(),
+            Question::Answered {
+                answers: vec![text("f0", "fine")]
+            }
+        );
+        // The window answering late, or a second remote answer, finds it gone.
+        assert_eq!(
+            state
+                .acp_question_answer_remote("s1", "q1", vec![text("f0", "again")])
+                .unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        assert_eq!(
+            state.acp_question_decline_remote("s1", "q1").unwrap_err(),
+            ALREADY_ANSWERED
+        );
+
+        state.acp_question_decline_remote("s2", "q2").unwrap();
+        assert_eq!(other.join().unwrap(), Question::Declined);
+        assert!(events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, Event::AcpQuestionsChanged)));
+        assert!(events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, Event::AcpQuestion { .. })));
+    }
+
+    #[test]
+    fn a_tainted_sessions_question_is_answered_remotely_like_any_other_and_the_audit_holds_no_words(
+    ) {
+        use crate::acp_question::{Answer, AnswerValue};
+
+        let (state, dir, _) = state("question-taint");
+        let state = Arc::new(state);
+
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+        // Unlike a permission request of the same session, which a remote allow would get `local_only` for.
+        let waiting = ask_question(&state, "s1", "q1");
+
+        state
+            .acp_question_answer_remote(
+                "s1",
+                "q1",
+                vec![Answer {
+                    id: "f0".into(),
+                    value: AnswerValue::Text("my-typed-answer".into()),
+                }],
+            )
+            .unwrap();
+        waiting.join().unwrap();
+
+        let audit = std::fs::read_to_string(dir.join("device-audit.jsonl")).unwrap();
+
+        assert!(audit.contains("acp: question"));
+        assert!(audit.contains("answered from the web"));
+        assert!(!audit.contains("my-typed-answer"));
+        assert!(!audit.contains("A question with its own words"));
+    }
+
+    #[test]
+    fn closing_the_window_and_cancelling_a_session_settle_waiting_questions() {
+        use crate::acp_question::Outcome as Question;
+
+        let (state, _dir, _) = state("question-close");
+        let state = Arc::new(state);
+        let one = ask_question(&state, "s1", "q1");
+        let two = ask_question(&state, "s2", "q2");
+
+        state.acp_question_cancel_session("s1");
+        assert_eq!(one.join().unwrap(), Question::Cancelled);
+        state.deny_prompts();
+        assert_eq!(two.join().unwrap(), Question::Declined);
+        assert!(state.acp_questions().is_empty());
     }
 }

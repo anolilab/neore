@@ -292,6 +292,33 @@ export declare class DeviceCore {
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
   /**
+   * Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
+   * `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
+   * window or by the backend, the session was cancelled, the window closed, or the wait ran out.
+   */
+  acpQuestionAsk(request: string): Promise<string>
+  /** The form questions waiting for the device window (JSON). */
+  acpQuestions(): string
+  /**
+   * The window's answer to one question (`answers` is JSON `[{ id, value }]`), checked against the question's own
+   * fields. Throws `already_answered` when it is gone and a short reason when an answer does not fit, which leaves
+   * the question waiting.
+   */
+  acpQuestionAnswer(id: number, answers: string): void
+  /** The window's "Decline" for one question. */
+  acpQuestionDecline(id: number): void
+  /** Answers every waiting question of one session cancelled. Call when the session is cancelled or ends. */
+  acpQuestionCancelSession(sessionId: string): void
+  /** The agent withdrew one question of a session: it is answered cancelled. `false` when it is already gone. */
+  acpQuestionCancel(sessionId: string, requestId: string): boolean
+  /**
+   * Answers the question the backend named (`answers` is JSON `[{ id, value }]`). Throws `already_answered` when it
+   * is no longer waiting, and a short reason naming a field when an answer does not fit.
+   */
+  acpQuestionAnswerRemote(sessionId: string, requestId: string, answers: string): void
+  /** Declines the question the backend named. Throws `already_answered` when it is no longer waiting. */
+  acpQuestionDeclineRemote(sessionId: string, requestId: string): void
+  /**
    * Judges a files ticket (`{ payload, signature }`) as a read would and reads nothing: JSON `{ folderId, folderLabel }` of the
    * folder it is for, or an error. The window asks the person about that folder before the first read.
    */

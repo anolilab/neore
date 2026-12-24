@@ -27,6 +27,22 @@ const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
     return events.map((event) => event.kind === "turn_end" ? { ...event, summary: undefined } : event);
 };
 
+/**
+ * The kinds of event that are posted alone, so a receiver that refuses them (one that predates them, or will not take one) costs that event and
+ * not the turn's output: a file checkpoint, and each event of a form question. Order is the queue's: they stay between `turn_start` and `turn_end`.
+ */
+type ApartKind = "checkpoint" | "question";
+
+const QUESTION_KINDS = new Set<string>(["question_refused", "question_request", "question_resolved"]);
+
+const apartOf = (event: HostEvent): ApartKind | undefined => {
+    if (event.kind === "checkpoint") {
+        return "checkpoint";
+    }
+
+    return QUESTION_KINDS.has(event.kind) ? "question" : undefined;
+};
+
 const jsonLength = (event: HostEvent): number => JSON.stringify(event).length;
 
 interface Inflight {
@@ -77,8 +93,8 @@ export class TurnChannel {
     /** Set once `turn_end` is queued; nothing is accepted after it. */
     private sealed = false;
 
-    /** Set once the backend refused a post that held only a checkpoint (a receiver that predates the event): no more are queued, and the turn's output goes on. */
-    private checkpointsRefused = false;
+    /** The kinds of event the backend refused alone in a post (a receiver that predates them): no more are queued, and the turn's output goes on. */
+    private readonly refusedKinds = new Set<ApartKind>();
 
     private sending = false;
 
@@ -124,7 +140,9 @@ export class TurnChannel {
 
     /** Whether the event was taken: a sealed or stopped channel, or one over its cap, takes nothing. */
     public enqueue(event: HostEvent): boolean {
-        if (this.sealed || this.stopped || (event.kind === "checkpoint" && this.checkpointsRefused)) {
+        const apart = apartOf(event);
+
+        if (this.sealed || this.stopped || (apart !== undefined && this.refusedKinds.has(apart))) {
             return false;
         }
 
@@ -303,8 +321,8 @@ export class TurnChannel {
             const [next] = this.pending;
             const length = next === undefined ? 0 : wireBytes(next);
 
-            // A checkpoint is posted apart from the turn's output: a receiver that predates it refuses a whole post that carries one.
-            if (next?.kind === "checkpoint") {
+            // A checkpoint or a question's event is posted apart from the turn's output: a receiver that predates it refuses a whole post that carries one.
+            if (next !== undefined && apartOf(next) !== undefined) {
                 if (batch.length === 0) {
                     batch.push(next);
                     this.pending.shift();
@@ -378,7 +396,7 @@ export class TurnChannel {
                 break;
             }
             case "refused": {
-                if (this.dropRefusedCheckpoints(inflight)) {
+                if (this.dropRefusedApart(inflight)) {
                     break;
                 }
 
@@ -409,19 +427,23 @@ export class TurnChannel {
     }
 
     /**
-     * A post that held only checkpoints was refused (a receiver that predates the event): it is dropped, never the turn, and no more are queued.
-     * False for anything else, including a keepalive with nothing in it, which is the channel's own to give up on.
+     * A post that held only checkpoints, or only a question's events, was refused (a receiver that predates them, or one that will not take this
+     * one): it is dropped, never the turn, and no more of that kind are queued. False for anything else, including a keepalive with nothing in it,
+     * which is the channel's own to give up on.
      */
-    private dropRefusedCheckpoints(inflight: Inflight): boolean {
-        if (inflight.events.length === 0 || inflight.events.some((event) => event.kind !== "checkpoint")) {
+    private dropRefusedApart(inflight: Inflight): boolean {
+        const [first] = inflight.events;
+        const kind = first === undefined ? undefined : apartOf(first);
+
+        if (kind === undefined || inflight.events.some((event) => apartOf(event) !== kind)) {
             return false;
         }
 
-        this.host.log("[acp-host] the backend refused a file checkpoint; no more are posted for this turn");
-        this.checkpointsRefused = true;
+        this.host.log(`[acp-host] the backend refused ${kind === "checkpoint" ? "a file checkpoint" : "a form question's event"}; no more are posted for this turn`);
+        this.refusedKinds.add(kind);
         this.inflight = undefined;
         this.attempts = 0;
-        this.pending = this.pending.filter((event) => event.kind !== "checkpoint");
+        this.pending = this.pending.filter((event) => apartOf(event) !== kind);
         this.pendingJson = this.pending.reduce((sum, event) => sum + jsonLength(event), 0);
         this.afterAck();
 

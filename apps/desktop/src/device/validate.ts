@@ -8,6 +8,8 @@
 import path from "node:path";
 
 import { isProcessId } from "../acp/processes";
+import type { HostAnswer } from "../acp/question";
+import { QUESTION_LIMITS } from "../acp/question";
 import { isWorktreeId } from "../acp/worktree";
 import type { ResumeRequest } from "./checkpoint-resume";
 import type { HostSpec } from "./types";
@@ -358,6 +360,37 @@ export const readRequestId = (value: unknown): number => {
 };
 
 export const readOptionId = (value: unknown): string => text(value, "option", 256);
+
+/**
+ * The answers the local window sends for a form question: a short list of `{ id, value }` of the shapes the core knows. What an answer may say is
+ * the core's to judge against the question; this keeps wrong shapes and oversized values out of the call.
+ */
+export const readQuestionAnswers = (value: unknown): HostAnswer[] => {
+    if (!Array.isArray(value) || value.length > QUESTION_LIMITS.fields) {
+        throw new Error("device: answers are invalid");
+    }
+
+    return (value as unknown[]).map((entry) => {
+        if (!isRecord(entry) || Object.keys(entry).some((key) => key !== "id" && key !== "value") || typeof entry.id !== "string" || entry.id.length > 3) {
+            throw new Error("device: an answer is invalid");
+        }
+
+        const answer = entry.value;
+        const fits =
+            (typeof answer === "string" && answer.length <= QUESTION_LIMITS.textAnswer) ||
+            typeof answer === "boolean" ||
+            (typeof answer === "number" && Number.isFinite(answer)) ||
+            (Array.isArray(answer) &&
+                answer.length <= QUESTION_LIMITS.choices &&
+                (answer as unknown[]).every((pick) => Number.isSafeInteger(pick) && (pick as number) >= 0));
+
+        if (!fits) {
+            throw new Error("device: an answer is invalid");
+        }
+
+        return { id: entry.id, value: answer as HostAnswer["value"] };
+    });
+};
 
 export const readRequestIds = (value: unknown): number[] => {
     if (!Array.isArray(value) || value.length === 0 || value.length > 50) {

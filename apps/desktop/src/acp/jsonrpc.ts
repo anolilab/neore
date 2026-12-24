@@ -12,8 +12,8 @@ const MAX_LINE_BYTES = 32 * 1024 * 1024;
 export interface RpcHandlers {
     /** An agent → host notification. */
     notification: (method: string, params: unknown) => void;
-    /** An agent → host request. Throw an `RpcError` to answer with an error. */
-    request: (method: string, params: unknown) => Promise<unknown>;
+    /** An agent → host request, with the id the agent gave it (a later `$/cancel_request` names it). Throw an `RpcError` to answer with an error. */
+    request: (method: string, params: unknown, requestId: number | string) => Promise<unknown>;
 }
 
 interface Pending {
@@ -169,7 +169,7 @@ export class JsonRpcConnection {
 
     private async answer(id: number | string, method: string, params: unknown): Promise<void> {
         try {
-            const result = await this.handlers.request(method, params);
+            const result = await this.handlers.request(method, params, id);
 
             this.respond({ id, jsonrpc: "2.0", result: result ?? null });
         } catch (error) {

@@ -1,7 +1,7 @@
 /**
  * The protocol this host speaks, and why.
  *
- * - **ACP version 1** (`protocolVersion: 1`), the stable line of `@agentclientprotocol/sdk` 2.0.x. The SDK's
+ * - **ACP version 1** (`protocolVersion: 1`), the stable line of `@agentclientprotocol/sdk` 2.8.0. The SDK's
  * `v2` entrypoints are marked experimental and are not used. `protocol.test.ts` pins this number and every
  * frame the host sends against the SDK's own schemas.
  * - **No SDK at runtime.** The SDK is a devDependency: its types and zod schemas check our frames in tests. The
@@ -16,8 +16,13 @@
  * false: its commands would otherwise run here, not there.
  * - **Neore stores no credential for an agent.** A sign-in stays in the agent's own store on this computer. Whether an
  * agent is signed in is asked by opening a session (`sign-in.ts`), and a sign-out is the agent's own `logout`.
- * - **`authenticate` and URL elicitation only on a sign-in connection.** A session connection never advertises
- * `elicitation`, so an agent has no reason to send it there; only a connection opened to sign in does (`offers`).
+ * - **`authenticate` and URL elicitation only on a sign-in connection.** `elicitation.url` is advertised on a connection opened to
+ * sign in and on no other (`offers.elicitationUrl`), so an agent has no reason to send a link anywhere else.
+ * - **Form questions only on a session connection** (`offers.elicitationForm`, `question.ts`): `elicitation.form` is advertised by
+ * a coding-agent session (new, resumed or forked), and by no sign-in, probe or import connection, which have no turn and no
+ * person to answer. The shape is `elicitation/create` with `mode: "form"` of `@agentclientprotocol/sdk` 2.8.0 (ACP v1): the
+ * agent sends `requestedSchema` and `message`, and the client answers `accept` with `content`, `decline` or `cancel`
+ * (`CreateElicitationResponse`). A secret is never collected by a form; the agent withdraws a request with `$/cancel_request`.
  */
 import type {
     AuthenticateRequest,
@@ -45,6 +50,7 @@ export const PROTOCOL_VERSION = 1;
 export const METHOD = {
     authenticate: "authenticate",
     cancel: "session/cancel",
+    cancelRequest: "$/cancel_request",
     createElicitation: "elicitation/create",
     forkSession: "session/fork",
     initialize: "initialize",
@@ -201,20 +207,27 @@ export const confinementOf = (meta: unknown): string => {
 };
 
 /**
- * `elicitationUrl` is for a connection opened to sign in (`sign-in.ts`) and for no other: an agent then may ask this host to show
- * a link. Without it an agent offers no method that needs one, so a session connection is never asked for a link.
+ * The handshake. What the client offers is `clientCapabilities` of `InitializeRequest` (ACP v1, SDK 2.8.0), and the elicitation part is one of:
+ * - `elicitationUrl` (a connection opened to sign in, `sign-in.ts`, and no other): `elicitation: { url: {} }`, so an agent may ask this host to
+ *   show a link. Without it an agent offers no method that needs one.
+ * - `elicitationForm` (a coding-agent session, `session.ts`, and no other): `elicitation: { form: {} }`, so an agent may send `elicitation/create`
+ *   with `mode: "form"` for this session while a turn runs (`question.ts`). It is answered `accept` with `content`, `decline` or `cancel`
+ *   (`CreateElicitationResponse`), and withdrawn by the agent with `$/cancel_request`.
+ * Neither is offered by a probe or an import.
  */
 export const initialize = async (
     connection: JsonRpcConnection,
     appVersion: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
-    offers: { elicitationUrl?: boolean; terminal?: boolean } = {},
+    offers: { elicitationForm?: boolean; elicitationUrl?: boolean; terminal?: boolean } = {},
 ): Promise<Handshake> => {
     const params: InitializeRequest = {
         clientCapabilities: {
             fs: { readTextFile: false, writeTextFile: false },
             terminal: offers.terminal === true,
-            ...offers.elicitationUrl === true && { elicitation: { url: {} } },
+            ...((offers.elicitationUrl === true || offers.elicitationForm === true) && {
+                elicitation: { ...(offers.elicitationForm === true && { form: {} }), ...(offers.elicitationUrl === true && { url: {} }) },
+            }),
         },
         clientInfo: { name: "neore-desktop", title: "Neore", version: appVersion },
         protocolVersion: PROTOCOL_VERSION,
