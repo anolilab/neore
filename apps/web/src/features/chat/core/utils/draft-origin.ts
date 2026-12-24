@@ -5,7 +5,7 @@ import { useChatUIStore } from "../stores/chat-ui-store";
 /**
  * Text that entered the composer without the person typing it: a prompt link (`?prompt=`, a chat's `?initialMessage=`), the
  * desktop shell (a `neore://new?text=` link, a share, the Quick Composer), a saved prompt whose words someone else wrote,
- * forwarded messages, a suggestion they clicked, the prompt improver's rewrite, a gallery item's stored prompt, or an
+ * forwarded messages, a suggestion they clicked, the prompt improver's rewrite, a gallery item's stored prompt, an
  * organization's value filled into a prompt, or a dismissed question card's answers with the agent's question labels. The draft
  * carries the mark (`composerDraftFrom` in `chat-ui-store.ts`) from then on, through edits, a pane switch, a reload
  * (`split/stored-drafts.ts`), the queue and a failed send handed back, until it is sent or emptied. A send names it
