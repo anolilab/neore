@@ -45175,6 +45175,10 @@ msgid "Your answer in Neore has finished."
 msgstr "Your answer in Neore has finished."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+msgid "Your answer was moved to the message box."
+msgstr "Your answer was moved to the message box."
+
+#: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx
 msgid "Your answer:"
 msgstr "Your answer:"

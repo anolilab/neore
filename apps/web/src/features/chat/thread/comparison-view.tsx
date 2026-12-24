@@ -132,7 +132,14 @@ const ModelColumn: FC<{
     // as the child, so its mode and access are the child's. Its lock state too: the ask-user prompt reads it from the thread.
     const parentThreadContext = use(ChatThreadContext);
     const columnThreadContext = useMemo(() => {
-        return { isNewThread: false, ...parentThreadContext, model: branch.model, thread: branch.thread ?? null, threadId: branch.threadId };
+        return {
+            isNewThread: false,
+            ...parentThreadContext,
+            composerThreadId: parentThreadContext?.threadId,
+            model: branch.model,
+            thread: branch.thread ?? null,
+            threadId: branch.threadId,
+        };
     }, [parentThreadContext, branch.model, branch.thread, branch.threadId]);
 
     return (

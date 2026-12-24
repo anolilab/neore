@@ -19,6 +19,12 @@ const listeners = new Set<(ended: SendEnded) => void>();
 
 const keyOf = (threadId: string | undefined): string => threadId ?? "";
 
+/**
+ * The key a comparison parent's fan-out counts under: its end clears or rewrites the draft, so what would be added there waits,
+ * while what waits on the thread's own sends (queued prompts, prefilled ones) does not.
+ */
+export const fanOutKeyOf = (threadId: string | undefined): string => `fan-out:${keyOf(threadId)}`;
+
 export const markSendStarting = (threadId: string | undefined): void => {
     starting.set(keyOf(threadId), (starting.get(keyOf(threadId)) ?? 0) + 1);
 };
