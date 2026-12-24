@@ -23,8 +23,6 @@ const buttonVariants = cva(
                 "icon-sm": "size-6 [&_svg:not([class*='size-'])]:size-3",
                 "icon-xs": "size-5 rounded-sm [&_svg:not([class*='size-'])]:size-2.5",
                 lg: "h-8 gap-1 px-2.5 text-xs/relaxed has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
-                marketing:
-                    "h-12 gap-1 px-4 py-2 text-md/relaxed has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
                 sm: "h-6 gap-1 px-2 text-xs/relaxed has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
                 // The public pages: 44px high, 16px text.
                 xl: "h-11 gap-2 px-4 text-base has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 [&_svg:not([class*='size-'])]:size-4",
@@ -38,10 +36,6 @@ const buttonVariants = cva(
                     "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
                 ghost: "hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground",
                 link: "text-primary-text decoration-primary-text/40 underline underline-offset-4 hover:decoration-current",
-                marketing:
-                    "z-0 text-white rounded-none relative before:absolute before:bg-white before:[background-size:150%_150%] before:[transition:all_.2s_ease-in-out] before:animate-[16s_ease-in-out_infinite_move-background] before:bg-center before:inset-0 before:-z-2 before:[background-image:url('/images/primary-button-background.jpg')] after:bg-black after:-z-1 after:inset-[4px] after:absolute hover:before:transform-[scaleX(1.0125)scaleY(1.025)] hover:before:filter-[brightness(130%)]",
-                "marketing-ghost":
-                    "z-0 rounded-none relative before:absolute before:[background-size:150%_150%] before:[transition:all_.2s_ease-in-out] before:animate-[16s_ease-in-out_infinite_move-background] before:bg-center before:inset-0 before:-z-2 before:bg-brand-cloud after:bg-black after:-z-1 after:inset-[4px] after:absolute hover:before:transform-[scaleX(1.0125)scaleY(1.025)] hover:before:filter-[brightness(130%)] text-white/60 hover:text-white",
                 outline: "border-border dark:bg-input/30 hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
                 secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
             },
