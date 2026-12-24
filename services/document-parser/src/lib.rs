@@ -9,6 +9,7 @@
 //! `SERVICE_DOCUMENT_PARSER` service binding is the only way in, and there is no
 //! auth here.
 
+mod attributes;
 mod diagrams;
 mod shape;
 mod slides;
@@ -26,7 +27,7 @@ use xberg::{
 use crate::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
     append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
-    is_paged, is_slides, may_be_slides, normalize_mime, parse_format, prune_nulls,
+    is_paged, is_slides, may_be_slides, may_be_xml, normalize_mime, parse_format, prune_nulls,
     retry_as_plain_text, strip_heading_attributes, too_large,
 };
 
@@ -172,6 +173,10 @@ pub async fn extract_document(
     } else {
         None
     };
+
+    if may_be_xml(&mime_type) {
+        attributes::check_document(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
+    }
 
     if may_be_slides(&mime_type) {
         slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
@@ -878,6 +883,152 @@ mod tests {
                 .collect();
 
             assert_eq!(read, pages);
+        }
+    }
+
+    /// One document of each family, with one element of `attributes` attributes in
+    /// a part xberg may read: Word, Excel and PowerPoint (`namespaces` of the
+    /// attributes declaring namespaces), OpenDocument, OPML, XML and SVG.
+    fn documents_with_a_wide_element(
+        attributes: usize,
+        namespaces: usize,
+    ) -> Vec<(&'static str, Vec<u8>, &'static str)> {
+        let wide = test_fixtures::wide_element("w:wide", attributes, namespaces);
+        let wrapped = |root: &str| format!("<{root}>{wide}</{root}>");
+        let sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/>"#;
+        let xlsx = test_fixtures::zip(&[
+            ("xl/workbook.xml", "<workbook/>"),
+            (
+                "xl/worksheets/sheet1.xml",
+                &format!("{sheet}{wide}</worksheet>"),
+            ),
+        ]);
+        let odt = test_fixtures::zip(&[
+            ("mimetype", "application/vnd.oasis.opendocument.text"),
+            ("content.xml", &wrapped("office:document-content")),
+        ]);
+        let slide = test_fixtures::deck(&[1], std::slice::from_ref(&wide), &[])
+            .finish()
+            .unwrap()
+            .into_inner();
+
+        vec![
+            (
+                "docx",
+                test_fixtures::docx(&[("word/styles.xml", &wrapped("w:styles"))]),
+                DOCX,
+            ),
+            (
+                "docx macro",
+                test_fixtures::docx(&[("word/styles.xml", &wrapped("w:styles"))]),
+                "application/vnd.ms-word.document.macroEnabled.12",
+            ),
+            (
+                "xlsx",
+                xlsx.clone(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            (
+                "xlsm",
+                xlsx,
+                "application/vnd.ms-excel.sheet.macroEnabled.12",
+            ),
+            ("pptx", slide.clone(), PPTX),
+            (
+                "potm",
+                slide,
+                "application/vnd.ms-powerpoint.template.macroEnabled.12",
+            ),
+            ("odt", odt, "application/vnd.oasis.opendocument.text"),
+            ("xml", wrapped("root").into_bytes(), "application/xml"),
+            ("svg", wrapped("svg").into_bytes(), "image/svg+xml"),
+            (
+                "sniffed",
+                wrapped("root").into_bytes(),
+                "application/octet-stream",
+            ),
+        ]
+    }
+
+    #[test]
+    fn refuses_an_element_with_too_many_attributes() {
+        let over = attributes::MAX_ELEMENT_ATTRIBUTES + 1;
+
+        for namespaces in [0, over] {
+            for (family, body, mime) in documents_with_a_wide_element(over, namespaces) {
+                assert_eq!(
+                    refusal(body, mime).as_deref(),
+                    Some("document holds an XML element with too many attributes"),
+                    "{family}, {namespaces} namespaces"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reads_an_element_at_the_attribute_cap() {
+        let cap = attributes::MAX_ELEMENT_ATTRIBUTES;
+
+        for namespaces in [0, cap, cap / 2] {
+            for (family, body, mime) in documents_with_a_wide_element(cap, namespaces) {
+                assert_eq!(
+                    attributes::check_document(&body, &security_limits()),
+                    Ok(()),
+                    "{family}, {namespaces} namespaces"
+                );
+
+                // A slide with this many namespaces is refused by the deck check.
+                if namespaces == 0 && matches!(family, "docx" | "pptx" | "xml") {
+                    let _ = extract_bytes(body, mime, ContentFormat::Plain);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn counts_the_attributes_of_each_element_not_of_all() {
+        let narrow = test_fixtures::wide_element("n", 300, 0).repeat(3);
+        let body = format!("<root>{narrow}</root>").into_bytes();
+
+        assert_eq!(
+            attributes::check_document(&body, &security_limits()),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn leaves_what_is_not_xml_alone() {
+        let wide = test_fixtures::wide_element("w", attributes::MAX_ELEMENT_ATTRIBUTES + 1, 0);
+        let zipped = test_fixtures::zip_of(&[("readme.txt", wide.as_bytes())]);
+        let archive = block_on(extract_document(
+            zipped,
+            "application/zip".to_owned(),
+            ContentFormat::Plain,
+        ));
+
+        assert!(archive.is_ok());
+
+        for body in [b"plain text".to_vec(), vec![0xD0, 0xCF, 0x11, 0xE0]] {
+            assert_eq!(
+                attributes::check_document(&body, &security_limits()),
+                Ok(())
+            );
+        }
+
+        // Only a type xberg may read as XML is checked.
+        assert!(!shape::may_be_xml("application/zip"));
+        assert!(!shape::may_be_xml("text/html"));
+        assert!(!shape::may_be_xml("application/pdf"));
+    }
+
+    #[test]
+    fn reads_the_fixtures_as_before() {
+        for name in ["sample.docx", "sample.xlsx", "sample.pptx"] {
+            assert_eq!(
+                attributes::check_document(&fixture(name), &security_limits()),
+                Ok(()),
+                "{name}"
+            );
         }
     }
 }

@@ -28,6 +28,12 @@ diagram or speaker notes so often that reading it would take far more work than
 its size suggests, is not read at all: extraction fails as it does for a corrupt
 file.
 
+No XML element in a document may have more than 512 attributes, namespace
+declarations included. This holds for Word, Excel and PowerPoint files, OpenDocument,
+EPUB, and plain XML and SVG. Real files have a few dozen at most; a file past the
+limit is built to make the reader slow, and it is not read at all: extraction fails
+as it does for a corrupt file.
+
 A file inside another file is not read: not a spreadsheet embedded in a
 presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
 gives its list of files and the text of its plain-text entries.

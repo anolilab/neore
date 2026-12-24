@@ -81,6 +81,24 @@ pub fn may_be_slides(mime: &str) -> bool {
         || mime == "application/octet-stream"
 }
 
+/// Whether xberg may read a document of this type with a reader built on an XML
+/// parser: a Word, Excel or PowerPoint type (macro, template and slide show ones
+/// too), OpenDocument, EPUB, OPML, JATS, DocBook, FictionBook, anything else
+/// named XML (SVG among them), or one it sniffs from the bytes.
+pub fn may_be_xml(mime: &str) -> bool {
+    mime == "application/octet-stream"
+        || ["xml", "epub", "opml", "jats", "docbook", "fictionbook"]
+            .iter()
+            .any(|name| mime.contains(name))
+        || mime.starts_with("application/vnd.openxmlformats-officedocument.")
+        || mime.starts_with("application/vnd.ms-")
+        || mime.starts_with("application/vnd.oasis.opendocument.")
+        || matches!(
+            mime,
+            "application/docx" | "application/xlsx" | "application/pptx"
+        )
+}
+
 /// The MIME type xberg should parse a document as: the `Content-Type` without
 /// parameters, lower-cased, `application/octet-stream` when absent.
 pub fn normalize_mime(header: Option<&str>) -> String {

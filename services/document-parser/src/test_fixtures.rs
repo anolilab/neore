@@ -327,3 +327,16 @@ fn crc32(content: &[u8]) -> u32 {
         .unwrap()
         .crc32()
 }
+
+/// An empty element `<tag/>` with `attributes` attributes, `namespaces` of them
+/// namespace declarations.
+pub fn wide_element(tag: &str, attributes: usize, namespaces: usize) -> String {
+    let declared = (0..namespaces).map(|index| format!(r#" xmlns:n{index}="urn:n{index}""#));
+    let plain = (0..attributes - namespaces).map(|index| format!(r#" a{index}="v""#));
+
+    format!(
+        "<{tag}{}{}/>",
+        declared.collect::<String>(),
+        plain.collect::<String>()
+    )
+}
