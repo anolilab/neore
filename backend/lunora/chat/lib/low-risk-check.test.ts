@@ -21,6 +21,17 @@ vi.mock("@neore/ai/providers", async () => {
 
     return { buildAgents: () => Object.fromEntries(MODEL_REGISTRY.map((model) => [model.id, { chat: { modelId: model.id } }])) };
 });
+vi.mock("./policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("./model-filter-rules", () => {
     return { loadModelFilterRules: async () => state.rules };
 });

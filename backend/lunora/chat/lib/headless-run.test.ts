@@ -13,6 +13,18 @@ import type { MockRunContext } from "../../../test/mock-run-context";
 import { appWrittenPrompt, typedTextOf } from "./attached-text";
 
 // A reference is read as its dispatch key, which the fake ctx below switches on.
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("./policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../../_generated/api", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
 vi.mock("../../_generated/internal", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
 
@@ -32,6 +44,8 @@ const seen = vi.hoisted(() => {
         met: [] as boolean[],
         /** The owner has left the run's organization. */
         notMember: false,
+        /** What the organization's policy answers about models: none, a list, or that it cannot be read (`getOrganizationModelListQuery`). */
+        orgList: { kind: "none" } as { allowed?: string[]; kind: "list" | "none" | "refused" },
         /** The owner holds a paid plan: `getUserRunPlanQuery` answers; unset it is an unexpected query. */
         paidPlan: false,
         prepareSteps: [] as unknown[],
@@ -47,6 +61,7 @@ const seen = vi.hoisted(() => {
         saved: [] as unknown[][],
         system: [] as string[],
         tools: [] as string[][],
+        unattended: [] as string[],
     };
 });
 
@@ -145,6 +160,7 @@ vi.mock("./agent-tools", async () => {
                 // The notes search is set to `ask`, a tool kept for a run that may pause.
                 requiresApproval: ["mcp_notes_search"],
                 tools: { browser: {}, dateTime: {}, imageGeneration: {}, mcp_notes_search: { needsApproval: true }, webSearch, ...instructionRead },
+                unattendedSendOrPay: seen.unattended,
             };
         },
     };
@@ -192,6 +208,10 @@ const fakeCtx = (prefs: typeof PREFS = PREFS) =>
 
             if (reference === "auth_organization_policy:isOrganizationMemberQuery") {
                 return !seen.notMember;
+            }
+
+            if (reference === "auth_organization_policy:getOrganizationModelListQuery") {
+                return seen.orgList;
             }
 
             if (reference === "auth_functions:getUserRunPlanQuery" && seen.paidPlan) {
@@ -353,6 +373,30 @@ describe("runHeadlessAgent personalization", () => {
         const ends = calls.map(([, args]) => args).filter((args) => args.outcome !== undefined);
 
         expect(ends.map((args) => args.outcome)).toStrictEqual(["failed"]);
+    });
+
+    it("tells the caller which tools the run went without, and runs on when recording them fails", async () => {
+        const onToolsUnavailable = vi.fn().mockRejectedValue(new Error("write failed"));
+
+        seen.unattended = ["mail: send_email"];
+
+        const result = await runHeadlessAgent(fakeCtx(), {
+            memory: false,
+            model: "test-model",
+            onToolsUnavailable,
+            organizationId: null,
+            origin: "trigger",
+            personalization: "full",
+            prompt: "Do the thing",
+            thread: { title: "Task" },
+            tools: "headless",
+            userId: "owner",
+        });
+
+        seen.unattended = [];
+
+        expect(onToolsUnavailable).toHaveBeenCalledExactlyOnceWith(["mail: send_email"]);
+        expect(result.threadId).toBe("thread-new");
     });
 
     it("keeps the owner's personalization out of a messenger reply", async () => {
@@ -1471,5 +1515,60 @@ describe("runHeadlessAgent pauseForApproval", () => {
 
         expect(result.paused).toBeUndefined();
         expect(calls(ctx, "chat_tool_permissions:recordPendingToolApprovals")).toHaveLength(0);
+    });
+});
+
+describe("runHeadlessAgent under an organization's model list", () => {
+    const runIn = async (organizationId: string | null, model = "test-model") =>
+        await runHeadlessAgent(fakeCtx() as never, {
+            memory: false,
+            model,
+            organizationId,
+            origin: "lead",
+            personalization: "none",
+            prompt: "hi",
+            thread: { title: "t" },
+            tools: "none",
+            userId: "owner",
+        });
+
+    beforeEach(() => {
+        seen.filters = [];
+        seen.orgList = { kind: "none" };
+    });
+
+    afterEach(() => {
+        seen.orgList = { kind: "none" };
+    });
+
+    it("hands the list to the agent that runs, so the gateway holds the run to it", async () => {
+        seen.orgList = { allowed: ["test-model"], kind: "list" };
+
+        await runIn("org-a");
+
+        expect(seen.filters).toHaveLength(1);
+        expect(seen.filters[0]).toMatchObject({ allowedModels: ["test-model"] });
+    });
+
+    it("adds no list, and reads no policy, for a personal run", async () => {
+        seen.orgList = { allowed: ["some/other-model"], kind: "list" };
+
+        await runIn(null);
+
+        expect(seen.filters[0] ?? {}).not.toHaveProperty("allowedModels");
+    });
+
+    it("builds no agent and makes no model call when the policy cannot be read", async () => {
+        seen.orgList = { kind: "refused" };
+
+        await expect(runIn("org-a")).rejects.toMatchObject({ name: "OrganizationModelPolicyError" });
+        expect(seen.filters).toEqual([]);
+    });
+
+    it("refuses a model of the user's own endpoint while the organization lists its models", async () => {
+        seen.orgList = { allowed: ["test-model"], kind: "list" };
+
+        await expect(runIn("org-a", "custom:endpoint/some-model")).rejects.toMatchObject({ kind: "organization-policy", name: "AgentRunError" });
+        expect(seen.filters).toEqual([]);
     });
 });

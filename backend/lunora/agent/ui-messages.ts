@@ -18,6 +18,11 @@ import type { Infer } from "lunorash/server";
 
 import type { HostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { readUsageLimit } from "../acp/lib/usage-limit";
+import type { MediaTileRun } from "../chat/lib/media-run-stamp";
+import { mediaTileRunOf } from "../chat/lib/media-run-stamp";
+import type { ConnectorStatePart } from "./connector-state-shape";
+import { readConnectorStates, withoutConnectorStates } from "./connector-state-shape";
 import { omit, pick } from "../lib/collections";
 import { agentSwitchForWire, agentSwitchOf } from "./agent-switch-logic";
 import { contextResetOf } from "./context-reset-shape";
@@ -59,6 +64,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     agentName?: string;
     /** Set when this message has alternatives (regenerated / edited) — see `branch-tree.ts`. */
     branch?: MessageBranch;
+    /** Connectors the person signed in to that this reply's run could not use (`connector-state-shape.ts`); the thread offers to sign in again. */
+    connectorStates?: ConnectorStatePart[];
     /** Gateway cost of the whole assistant turn, summed across its steps. */
     cost?: MessageCost;
     error?: string;
@@ -67,6 +74,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     key: string;
     /** The browser streamed this reply from the user's own model server (`local-browser`): the thread shows its cause and Continue. */
     localReply?: true;
+    /** What the media run behind this reply was asked to do (model, references, settings), so a tile of its result can be run again as it was. Never sent to an organization reader. */
+    mediaRun?: MediaTileRun;
     /**
      * Set when memories were injected into this reply's prompt: how many, and the
      * row that records them (`memory_functions.getMessageMemoryUsage` takes its id).
@@ -82,6 +91,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     stepOrder: number;
     text: string;
     usage?: MessageUsage;
+    /** A host reply that stopped on its account's usage limit, with the reset time if the agent gave one. */
+    usageLimit?: { resetAt?: number };
     userId?: string;
 } & AIUIMessage<METADATA, DATA_PARTS, TOOLS>;
 
@@ -321,7 +332,7 @@ const createSystemUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataType
         // `unknown` is not assignable to `JSONValue`. This is the storage/SDK
         // boundary; the cast belongs here rather than at each of the eight part
         // constructors below.
-        ...(message.providerMetadata && { providerMetadata: withoutHostChanges(message.providerMetadata) as ProviderMetadata }),
+        ...(message.providerMetadata && { providerMetadata: withoutReplyNotes(message.providerMetadata) as ProviderMetadata }),
     };
 
     // An agent switch is a system row whose part is the divider, not text (`agent-switch-logic.ts`).
@@ -379,7 +390,7 @@ const createUserUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataTypes 
         // `unknown` is not assignable to `JSONValue`. This is the storage/SDK
         // boundary; the cast belongs here rather than at each of the eight part
         // constructors below.
-        ...(message.providerMetadata && { providerMetadata: withoutHostChanges(message.providerMetadata) as ProviderMetadata }),
+        ...(message.providerMetadata && { providerMetadata: withoutReplyNotes(message.providerMetadata) as ProviderMetadata }),
     };
 
     const parts: UIMessage<METADATA, DATA_PARTS, TOOLS>["parts"] = [];
@@ -433,6 +444,22 @@ const createUserUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataTypes 
     };
 };
 
+/** A row's metadata for the parts of a message: the notes it carries (what a host turn changed, a connector to sign in to) have their own fields. */
+const withoutReplyNotes = <T>(providerMetadata: T): T => withoutConnectorStates(withoutHostChanges(providerMetadata));
+
+/** The connectors the run could not use for this reply, from the row that recorded them (its first, normally). */
+const connectorStatesOf = (group: ReadonlyArray<MessageDoc>): { connectorStates?: ConnectorStatePart[] } => {
+    for (const row of group) {
+        const connectorStates = readConnectorStates(row.providerMetadata);
+
+        if (connectorStates.length > 0) {
+            return { connectorStates };
+        }
+    }
+
+    return {};
+};
+
 /** The group's row that recorded injected memories (its first, normally), as the UI message's `memoryUsage`. */
 const memoryUsageOf = (group: ReadonlyArray<MessageDoc>): { memoryUsage?: { count: number; messageId: string } } => {
     const row = group.find((m) => (m.retrievedMemories?.length ?? 0) > 0);
@@ -447,6 +474,31 @@ const hostChangesOf = (group: ReadonlyArray<MessageDoc>): { hostChanges?: HostCh
 
         if (hostChanges) {
             return { hostChanges };
+        }
+    }
+
+    return {};
+};
+
+const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetAt?: number } } => {
+    for (const row of group) {
+        const usageLimit = readUsageLimit(row.providerMetadata);
+
+        if (usageLimit) {
+            return { usageLimit };
+        }
+    }
+
+    return {};
+};
+
+/** The group's row that carries the media run's record (`chat/lib/media-run-stamp.ts`), as the UI message's `mediaRun`. */
+const mediaRunOf = (group: ReadonlyArray<MessageDoc>): { mediaRun?: MediaTileRun } => {
+    for (const row of group) {
+        const mediaRun = mediaTileRunOf(row.providerMetadata);
+
+        if (mediaRun) {
+            return { mediaRun };
         }
     }
 
@@ -482,7 +534,10 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
         ...hostChangesOf(group),
+        ...usageLimitOf(group),
+        ...connectorStatesOf(group),
         ...localReplyOf(group),
+        ...mediaRunOf(group),
         stepOrder: firstMessage.stepOrder,
         userId: firstMessage.userId,
     };
@@ -544,7 +599,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         const partCommon = {
             state: message.streaming ? ("streaming" as const) : ("done" as const),
             // See the note on the other two `partCommon` blocks — storage/SDK boundary.
-            ...(message.providerMetadata && { providerMetadata: withoutHostChanges(message.providerMetadata) as ProviderMetadata }),
+            ...(message.providerMetadata && { providerMetadata: withoutReplyNotes(message.providerMetadata) as ProviderMetadata }),
         };
 
         // Add reasoning parts
@@ -951,6 +1006,7 @@ export const combineUIMessages = (messages: UIMessage[]): UIMessage[] => {
             ...previous,
             ...pick(message, ["status", "metadata", "agentName", "usage"]),
             ...((message.cost ?? previous.cost) && { cost: message.cost ?? previous.cost }),
+            ...((message.mediaRun ?? previous.mediaRun) && { mediaRun: message.mediaRun ?? previous.mediaRun }),
             parts: newParts,
             text: joinText(newParts),
         });

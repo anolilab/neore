@@ -32,6 +32,7 @@ export const toNotificationView = (row: Doc<"notifications">) => {
         ...(row.body !== undefined && { body: row.body }),
         ...(row.link !== undefined && { link: row.link }),
         ...(row.outcome !== undefined && { outcome: row.outcome }),
+        ...(row.waitsForPerson === true && { waitsForPerson: true }),
     };
 };
 

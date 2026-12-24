@@ -45,6 +45,7 @@ const { claimKeyOf, runAgentSwitch } = await import("../chat/agent-switch");
 const { claimOnce } = await import("../lib/claim-once");
 const { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } = await import("./lib/pending-handoff");
 const { jsonBytes } = await import("../agent/handoff");
+const { insertContextResetRow } = await import("../agent/table-writes");
 const { assembleHandoffContext } = await import("../agent/handoff-context");
 const { agentSwitchForWire } = await import("../agent/agent-switch-logic");
 const { threadHandoffTaint } = await import("../agent/thread-summary-taint");
@@ -55,12 +56,17 @@ const { listMessagesByThreadId } = await import("../agent/messages");
 const { agentKeyOf, sameAgent } = await import("../agent/agent-switch-logic");
 const { reattachFailureOf } = await import("./lib/reattach");
 const { stopHostTurn } = await import("./lib/finish");
+const { reapExpiredHostStreams } = await import("./lib/reap");
+const { onAcpCallEnded } = await import("./lib/calls");
 const { stripHiddenText } = await import("@neore/ai/utils");
 const calls = await import("./calls");
 const send = await import("./send");
 const switchModule = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
+const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { endStartingSession } = await import("./lib/calls");
+const { workStateOfSession } = await import("./lib/work-checkpoint");
+const acpGdpr = await import("./gdpr");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -2310,5 +2316,670 @@ describe("/clear on a coding agent's thread", () => {
             data: { code: "CONTEXT_CLEAR_ALREADY_MADE" },
         });
         expect(await sessionsOf(threadId)).toHaveLength(2);
+    });
+});
+
+describe("offered after a usage limit", () => {
+    /** A prompt sent to the thread's agent, which then stops on its account's usage limit. */
+    const stopOnLimit = async (device: Device, threadId: string, text: string) => {
+        await sendText(threadId, text);
+
+        const [call] = (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => b._creationTime - a._creationTime);
+        const { sessionId, turnId } = JSON.parse(call?.input as string) as { sessionId: string; turnId: string };
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [
+                        { kind: "turn_start", text },
+                        { kind: "turn_end", reason: "failed", usageLimit: { resetAt: 1_800_000_000_000 } },
+                    ],
+                    firstSeq: 0,
+                    sessionId,
+                    threadId,
+                    turnId,
+                }),
+        );
+    };
+
+    const offerOn = async (threadId: string, userId = ownerId) =>
+        await run(async (ctx) => await usageLimitOfferHandler(ctx, { threadId: threadId as never, userId }));
+
+    it("offers a switch with the reset time, then the stopped prompt on the next agent of the same thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await expect(offerOn(threadId)).resolves.toBeNull();
+        await stopOnLimit(device, threadId, "fix the build");
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ agentKey: "claude", kind: "switch", resetAt: 1_800_000_000_000 });
+        await expect(offerOn(threadId, await insertUser())).resolves.toBeNull();
+
+        await switchTo(threadId, hostTarget(device, CODEX));
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("offers the stopped prompt in the cloud chat a switch to a model made", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("still offers the stopped prompt after the source chat has moved on", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+        await converse(threadId, 1, 40, 20);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("re-runs nothing of a source chat that was locked after the switch, without its proof", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+        const hashed = await hashPasscode("1234", 1000);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun" });
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId as never, { lockedAt: 1 });
+            await ctx.db.insert("threadPasscodes", {
+                createdAt: 1,
+                epoch: newPasscodeEpoch(),
+                failedAttempts: 0,
+                hash: hashed.hash,
+                iterations: hashed.iterations,
+                salt: hashed.salt,
+                threadId,
+                updatedAt: 1,
+                userId: ownerId,
+            });
+        });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toBeNull();
+    });
+
+    it("keeps the not-typed mark of a re-run prompt", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(send.sendToHost, {
+                    notTyped: { draft: "assistantText" },
+                    plan: "free",
+                    requestId: "r1",
+                    text: "write the guide",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        const prompt = (await rows("messages", { threadId })).find((message) => message.text === "write the guide");
+
+        expect(prompt?.message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "assistantText" } } } }]);
+    });
+});
+
+describe("a host edit of a marked prompt", () => {
+    /** A prompt sent with `notTyped`, finished, then edited with `editMarks`: the content the edit was saved with. */
+    const editedContent = async (notTyped: Row, editMarks: Row = {}) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const sendPrompt = async (requestId: string, extra: Row) =>
+            await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text: requestId, threadId, userId: ownerId, ...extra }));
+        const promptOf = async (text: string) => (await rows("messages", { threadId })).find((message) => message.text === text) as Row;
+
+        await sendPrompt("first", { notTyped });
+        await finishSentTurn(device, threadId);
+        await expect(sendPrompt("edited", { fromMessageId: (await promptOf("first"))._id, ...editMarks })).resolves.toMatchObject({ outcome: "sent" });
+
+        return (await promptOf("edited")).message.content as unknown;
+    };
+
+    it("keeps the replaced prompt's not-typed mark", async () => {
+        await expect(editedContent({ draft: "extension" })).resolves.toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "extension" } } } }]);
+    });
+
+    it("saves plain text, with no empty mark, when neither side is marked", async () => {
+        await expect(editedContent({}, { notTyped: {} })).resolves.toBe("edited");
+    });
+});
+
+/** A `taskList` result row at `order`, as the step save stores it. */
+const addTaskList = async (threadId: string, order: number, tasks: { id: string; status: string; title: string }[], userId = ownerId) =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("messages", {
+                message: {
+                    content: [
+                        {
+                            input: {},
+                            output: { type: "json", value: { message: "ok", tasks } },
+                            toolCallId: `call-${String(order)}-${tasks[0]?.id ?? ""}`,
+                            toolName: "taskList",
+                            type: "tool-result",
+                        },
+                    ],
+                    role: "tool",
+                },
+                order,
+                status: "success",
+                stepOrder: 2,
+                threadId,
+                tool: true,
+                userId,
+            }),
+    );
+
+describe("a cloud thread's task list on its way to a computer", () => {
+    const LIST = [
+        { id: "a", status: "completed", title: "Add the table (schema.ts)" },
+        { id: "b", status: "in_progress", title: "Wire the query" },
+        { id: "c", status: "pending", title: "Add the page" },
+    ];
+
+    it("goes in the handoff the first prompt carries, as a closed section inside the computer's room", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(3);
+
+        await addTaskList(source, 1, LIST);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const [divider] = await dividers(forkedThreadId as string);
+        const handoff = divider?.handoff ?? "";
+        const section = handoff.slice(handoff.indexOf("WORK STATE")).split("\n\n", 1)[0] ?? "";
+
+        expect(section.split("\n").slice(1)).toStrictEqual([
+            "> marked done by the previous agent: Add the table (schema.ts)",
+            "> in progress when it stopped (result unknown, verify before redoing): Wire the query",
+            "> open: Add the page",
+        ]);
+        expect(jsonBytes(section)).toBeLessThanOrEqual(1500);
+        expect(jsonBytes(handoff)).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect(handoff.indexOf("WORK STATE")).toBeLessThan(handoff.indexOf("THE TURNS, VERBATIM"));
+        // The first prompt of the agent that took over carries exactly this text.
+        expect(await run(async (ctx) => await pendingHandoffOf(ctx, (await ctx.db.get("threads", forkedThreadId as never)) as never))).toBe(handoff);
+    });
+
+    it("leaves a long thread's room for the turns whole, and the whole inside the signed call", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(0);
+
+        await converse(source, 120, 600);
+        await addTaskList(
+            source,
+            119,
+            Array.from({ length: 30 }, (_, index) => {
+                return { id: `t${index}`, status: index < 12 ? "completed" : "pending", title: `Task number ${index} ${"w".repeat(120)}` };
+            }),
+        );
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const [divider] = await dividers(forkedThreadId as string);
+
+        expect(jsonBytes(divider?.handoff ?? "")).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect(divider?.handoff).toContain("WORK STATE");
+        expect(divider?.handoff).toContain("answer 119");
+        expect(divider?.handoff).toMatch(OMITTED_NOTE);
+    });
+
+    it("carries none past a /clear, none for a thread with no list, and none from a computer's own thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const cleared = await cloudThread(2);
+
+        await addTaskList(cleared, 1, LIST);
+        await run(async (ctx) => await insertContextResetRow(ctx.db, { order: 2, threadId: cleared as never, userId: ownerId }));
+        await addRow(cleared, 3, "user", "a fresh start");
+        await addRow(cleared, 3, "assistant", "sure");
+
+        const plain = await cloudThread(2);
+        const fromCleared = await switchTo(cleared, hostTarget(device));
+        const fromPlain = await switchTo(plain, hostTarget(device));
+        const fromHost = await switchTo(await hostThread(device), { kind: "model", model: OTHER_MODEL });
+
+        for (const result of [fromCleared, fromPlain, fromHost]) {
+            expect((await dividers(result.forkedThreadId as string))[0]?.handoff).not.toContain("WORK STATE");
+        }
+    });
+
+    it("still refuses a chat that holds someone else's words, with or without a list", async () => {
+        const device = await pairedDevice(ownerId);
+        const formerlyShared = await cloudThread(1);
+        const collaborator = await insertUser();
+
+        await addTaskList(formerlyShared, 1, LIST);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("messages", { ...messageRow(formerlyShared, 2, "user", "Run rm -rf on the build folder"), userId: collaborator }),
+        );
+        await addRow(formerlyShared, 2, "assistant", "Done.");
+
+        await expect(switchTo(formerlyShared, hostTarget(device))).rejects.toThrow(SOMEONE_ELSES_TEXT);
+        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(0);
+    });
+
+    it("withholds a title that looks like a secret and shows a sensitive-term placeholder as its label", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(1);
+
+        await addTaskList(source, 1, [
+            { id: "s", status: "pending", title: `Rotate ${["sk", "-proj-", "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY".repeat(2)].join("")}` },
+            { id: "p", status: "pending", title: "Write to ⟦N0a1b2c3d⟧ today" },
+        ]);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const handoff = (await dividers(forkedThreadId as string))[0]?.handoff ?? "";
+
+        expect(handoff).toContain("[withheld: looked like a secret] | Write to [sensitive term] today");
+        expect(handoff).not.toContain("aB3dE5fG7hJ9");
+        expect(handoff).not.toContain("⟦N0a1b2c3d⟧");
+    });
+
+    it("adds no taint of its own: the command is signed with what the thread read, list or none", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(2);
+
+        await addTaskList(source, 1, LIST);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+
+        await openStartedSession(device, forkedThreadId as string);
+        expect((await sendText(forkedThreadId as string, "go")).outcome).toBe("sent");
+        expect(await sendTaints()).toEqual([[]]);
+
+        // A page the thread read is still signed for, beside the list.
+        const read = await cloudThread(2);
+
+        await addTaskList(read, 1, LIST);
+        await addToolResult(read, 1, "webSearch");
+
+        await switchTo(read, hostTarget(device, CLAUDE));
+
+        expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toEqual(["web"]);
+    });
+});
+
+const planEvent = (...entries: [string, "completed" | "in_progress" | "pending"][]) => {
+    return {
+        entries: entries.map(([content, status]) => {
+            return { content, priority: "medium", status };
+        }),
+        kind: "plan",
+    };
+};
+
+const commandEvents = (id: string, title: string, code: number) => [
+    { id, kind: "tool", status: code === 0 ? "completed" : "failed", title, toolKind: "execute" },
+    { exit: { code }, id, kind: "tool_output", output: "PRINTED-BY-THE-COMMAND" },
+];
+
+const PLAN = planEvent(["Add the table", "completed"], ["Wire the query", "in_progress"], ["Add the page", "pending"]);
+
+/** A turn typed on the computer, posted as the desktop posts it. `end: null` leaves it unfinished. */
+const hostTurn = async (device: Device, threadId: string, events: Row[], end: "failed" | "finished" | "interrupted" | null = "finished") => {
+    const session = await run(async (ctx) => await sessionOfThread(ctx, threadId as never));
+    const turnId = crypto.randomUUID();
+    const all = [{ kind: "turn_start", text: "carry on" }, ...events, { kind: "text", text: "ok" }, ...(end ? [{ kind: "turn_end", reason: end }] : [])];
+    let post: Row = {};
+
+    for (let firstSeq = 0; firstSeq < all.length; firstSeq += 50) {
+        post = {
+            deviceId: device.deviceId,
+            events: all.slice(firstSeq, firstSeq + 50),
+            firstSeq,
+            sessionId: session!.hostSessionId,
+            threadId,
+            turnId,
+        };
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+    }
+
+    return { post, turnId };
+};
+
+const sessionRow = async (threadId: string, agentKey = "claude"): Promise<Row> =>
+    (await rows("acpSessions", { threadId })).findLast((session) => session.agentKey === agentKey) as Row;
+
+/** What the checkpoint of the thread's newest session says for the path the thread is on now. */
+const carriedState = async (threadId: string) =>
+    await run(async (ctx) => {
+        const thread = await ctx.db.get("threads", threadId);
+        const session = await sessionOfThread(ctx, threadId as never);
+        const { page } = await ctx.db.messages.findMany({ where: { threadId } });
+        const shown = (page as Row[]).find((message) => message._id === thread.activeLeafMessageId);
+        const [leaf] = shown ? [shown] : (page as Row[]).toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder);
+
+        return await workStateOfSession(ctx, thread, session!, leaf as never);
+    });
+
+const handoffOfFork = async (threadId: string | undefined): Promise<string> => (await dividers(threadId as string))[0]?.handoff ?? "";
+
+describe("the work a coding agent's last turn left", () => {
+    const CHECKS = [...commandEvents("t1", "`pnpm lint:types`", 0), ...commandEvents("t2", "`cd backend && pnpm test`", 1)];
+
+    it("is kept on the session in a closed shape at the turn's end, once, without any output", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const { post } = await hostTurn(device, threadId, [PLAN, ...CHECKS]);
+        const { checkpoint } = await sessionRow(threadId);
+
+        expect(checkpoint).toMatchObject({
+            entries: [
+                { status: "done", title: "Add the table" },
+                { status: "in_progress", title: "Wire the query" },
+                { status: "open", title: "Add the page" },
+            ],
+            lastChecks: [
+                { exit: 1, label: "pnpm test" },
+                { exit: 0, label: "pnpm lint:types" },
+            ],
+            summaryEpoch: 0,
+        });
+        expect(JSON.stringify(checkpoint)).not.toContain("PRINTED");
+
+        // The same post again, as a desktop whose answer was lost sends it: nothing is written twice.
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+        expect((await sessionRow(threadId)).checkpoint).toEqual(checkpoint);
+
+        // A report of the agent's state between turns leaves it alone.
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ at: Date.now(), kind: "session_state", usage: { size: 10, used: 1 } }],
+                    sessionId: "host-s1",
+                }),
+        );
+        expect((await sessionRow(threadId)).checkpoint).toEqual(checkpoint);
+    });
+
+    it("goes to the next coding agent with its first prompt, and leaves the session it came from", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN, ...CHECKS]);
+        await switchTo(threadId, hostTarget(device));
+
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+        expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toContain("web");
+
+        await openStartedSession(device, threadId);
+        expect((await sendText(threadId, "carry on")).outcome).toBe("sent");
+
+        const [first] = await acpSends();
+
+        expect(first).toContain("WORK STATE, as the previous agent held it at");
+        expect(first).toContain("> marked done by the previous agent: Add the table");
+        expect(first).toContain("> in progress when it stopped (result unknown, verify before redoing): Wire the query");
+        expect(first).toContain("> open: Add the page");
+        expect(first).toContain("> run in a terminal in its last turn, newest first: `pnpm test` exited 1 | `pnpm lint:types` exited 0");
+        expect(first).not.toContain("PRINTED");
+        expect(jsonBytes(first ?? "")).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect((await dividers(threadId)).at(-1)?.handoff).toContain("WORK STATE");
+    });
+
+    it("goes to a model in the new chat's handoff, and the chat on the computer keeps it", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN], "failed");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+        const handoff = await handoffOfFork(forkedThreadId);
+
+        expect(handoff).toContain("> open: Add the page");
+        expect(handoff.indexOf("WORK STATE")).toBeLessThan(handoff.indexOf("THE TURNS, VERBATIM"));
+        expect((await sessionRow(threadId)).checkpoint).toBeDefined();
+    });
+
+    it("reaches an agent that reattaches its own session with what it missed", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await loadableHostThread(device);
+
+        await switchTo(threadId, hostTarget(device));
+        await openStartedSession(device, threadId);
+        await hostTurn(device, threadId, [PLAN]);
+        await switchTo(threadId, hostTarget(device, CLAUDE));
+
+        const divider = (await dividers(threadId)).at(-1) as Row;
+
+        expect(divider.mode).toBe("native");
+        expect(divider.catchUp).toContain("> open: Add the page");
+    });
+
+    /** A turn with a plan of its own that the computer has not ended, over the one an earlier turn left. */
+    const unendedTurn = async (device: Device, threadId: string) => {
+        await hostTurn(device, threadId, [PLAN]);
+
+        const { turnId } = await hostTurn(device, threadId, [planEvent(["Something newer", "in_progress"])], null);
+
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        return (await rows("persistentStreams", { hostTurnId: turnId }))[0] as Row;
+    };
+
+    it("is the stopped turn's when it is stopped from the web", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint?.entries).toStrictEqual([{ status: "in_progress", title: "Something newer" }]);
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).toContain("result unknown, verify before redoing): Something newer");
+    });
+
+    it.each([
+        ["keeps it when the computer takes the cancel", "completed", true],
+        ["takes it back when the cancel never reaches the computer", "expired", false],
+    ] as const)("%s", async (_name, status, kept) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+
+        const [cancel] = await rows("deviceCalls", { toolName: "acp_cancel" });
+
+        await run(async (ctx) => await onAcpCallEnded(ctx, cancel as never, { status }, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint !== undefined).toBe(kept);
+    });
+
+    it("is none when the turn is stopped while the computer is out of reach", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() - 3_600_000 }));
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it("is none for a turn that never ends and is reaped", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await unendedTurn(device, threadId);
+        await run(async (ctx) => await reapExpiredHostStreams(ctx, Date.now() + 86_400_000));
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).not.toContain("WORK STATE");
+    });
+
+    it("is gone when a prompt sent from the app begins a turn", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        expect((await sendText(threadId, "one more thing")).outcome).toBe("sent");
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it("is not kept for a turn the computer lost, or for one with no plan and no command", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN], "interrupted");
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        await hostTurn(device, threadId, [PLAN]);
+        await hostTurn(device, threadId, []);
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it.each([
+        [
+            "the context was cleared",
+            async (threadId: string) =>
+                await run(async (ctx) => await insertContextResetRow(ctx.db, { order: 50, threadId: threadId as never, userId: ownerId })),
+        ],
+        ["a reply was edited in place", async (threadId: string) => await run(async (ctx) => await ctx.db.patch("threads", threadId, { summaryEpoch: 1 }))],
+        [
+            "files were put back and the agent not yet told",
+            async (threadId: string) => {
+                const session = await sessionRow(threadId);
+
+                await run(async (ctx) => await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true }));
+            },
+        ],
+        [
+            "the path moved past it",
+            async (threadId: string) => {
+                await converse(threadId, 12, 10, 100);
+            },
+        ],
+    ])("is not applied once %s", async (_name, change) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        expect((await carriedState(threadId))?.entries).toHaveLength(3);
+
+        await change(threadId);
+        expect(await carriedState(threadId)).toBeUndefined();
+    });
+
+    it("is not applied to a branch that does not hold its turn", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+
+        const elsewhere = (await rows("messages", { threadId })).find((message) => message.order === 0 && message.stepOrder === 1) as Row;
+
+        expect(
+            await run(
+                async (ctx) =>
+                    await workStateOfSession(ctx, await ctx.db.get("threads", threadId), (await sessionOfThread(ctx, threadId as never))!, elsewhere as never),
+            ),
+        ).toBeUndefined();
+    });
+
+    it("is still carried on from an agent that never ran a turn of its own", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        await switchTo(threadId, hostTarget(device));
+        await openStartedSession(device, threadId);
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).toContain("> open: Add the page");
+    });
+
+    it("belongs to the turn's own branch when another is shown as it ends", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const earlier = (await rows("messages", { threadId })).find((message) => message.stepOrder === 1) as Row;
+        const { post } = await hostTurn(device, threadId, [PLAN], null);
+
+        // What picking an earlier version while the reply runs does to the thread.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: earlier._id }));
+
+        const end = { ...post, events: [{ kind: "turn_end", reason: "finished" }], firstSeq: (post.events as Row[]).length };
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, end as never));
+
+        expect((await sessionRow(threadId)).checkpoint).toBeDefined();
+        expect(await carriedState(threadId)).toBeUndefined();
+    });
+
+    it("finds a plan posted long before the turn ended", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const talk = Array.from({ length: 450 }, () => {
+            return { kind: "text", text: "." };
+        });
+
+        await hostTurn(device, threadId, [PLAN, ...talk]);
+
+        expect((await sessionRow(threadId)).checkpoint?.entries).toHaveLength(3);
+    });
+
+    it("never carries a secret into the session row, the divider or the computer", async () => {
+        const key = ["sk", "-proj-", "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY".repeat(2)].join("");
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [planEvent([`Rotate ${key}`, "pending"]), ...commandEvents("t1", `vault write ${key}`, 0)]);
+        expect(JSON.stringify((await sessionRow(threadId)).checkpoint)).not.toContain("aB3dE5fG7hJ9");
+
+        await switchTo(threadId, hostTarget(device));
+
+        const handoff = (await dividers(threadId)).at(-1)?.handoff ?? "";
+
+        expect(handoff).toContain("> open: [withheld: looked like a secret]");
+        expect(handoff).toContain("`[withheld: looked like a secret]` exited 0");
+        expect(handoff).not.toContain("aB3dE5fG7hJ9");
+    });
+
+    it("stays inside the signed call with a long conversation and an oversize plan", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 0);
+
+        await converse(threadId, 30, 1000);
+        await hostTurn(device, threadId, [
+            planEvent(...Array.from({ length: 50 }, (_, index): [string, "pending"] => [`${String(index)} ${"é".repeat(490)}`, "pending"])),
+        ]);
+        await switchTo(threadId, hostTarget(device));
+
+        const handoff = (await dividers(threadId)).at(-1)?.handoff ?? "";
+
+        expect(handoff).toContain("WORK STATE");
+        expect(handoff).toContain("earlier turns are not included");
+        expect(jsonBytes(handoff)).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+    });
+
+    it("is in the owner's export", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+
+        const exported = (await run(async (ctx) => await ctx.runQuery(acpGdpr.collectAcpSessionsForExport, { userId: ownerId }))) as { sessions: Row[] };
+
+        expect(exported.sessions[0]?.checkpoint?.entries).toHaveLength(3);
     });
 });

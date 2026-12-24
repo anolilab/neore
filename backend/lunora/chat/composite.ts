@@ -1,5 +1,6 @@
 import type { PaginationResult } from "lunorash/server";
 import { signDocsForDisplay } from "../agent/display-media";
+import { rowsForViewer } from "../agent/connector-state-shape";
 import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
@@ -155,7 +156,7 @@ export const getThreadWithData = liteAuthQuery
         // no person's terms.
         const rawMessages = {
             ...listedMessages,
-            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page),
+            page: rowsForViewer(await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page), userId),
         };
 
         // `Doc<"messages">[]` vs the parameter's wire shape: `toUIMessages`

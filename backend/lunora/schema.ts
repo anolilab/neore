@@ -16,6 +16,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 import {
     vAcpAgentState,
     vAcpOptionResult,
+    vAcpWorkCheckpoint,
     vAcpSessionStatus,
     vCheckpointStateRecord,
     vHostEndReason,
@@ -94,6 +95,7 @@ import {
     vTaskSkipReason,
     vTaskSuggestionStatus,
     vTaskStatus,
+    vUnavailableTools,
     vVerdict,
 } from "./tasks/validators";
 import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
@@ -266,6 +268,10 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
+        // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
+        // file checkpoint (`acpCheckpoints`).
+        checkpoint: v.optional(vAcpWorkCheckpoint),
         // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
         // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,
         // so a send that failed before the agent saw it records nothing. `contextStamp` is what the set was read under, `contextSentAt` when it
@@ -425,7 +431,13 @@ export const schema = defineSchema({
             }),
         ),
         modelOverrides: v.optional(v.any()),
+        // The person paused everything of theirs (`chat/pause-scope.ts`). Server-written only: `auth/fields.ts` omits it.
+        pausedAllAt: v.optional(v.number()),
+        // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
+        pauseEndedAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
+        // A release of paused work went on to a queued job and has not finished (`chat/pause-release.ts`).
+        releasePendingAt: v.optional(v.number()),
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
         selectedModel: v.optional(v.string()),
@@ -553,6 +565,8 @@ export const schema = defineSchema({
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
         name: v.string(),
+        // The person paused the bot: nothing new starts for it (`chat/lib/pause-scope.ts`).
+        pausedAt: v.optional(v.number()),
         // The mode a new chat with this bot starts in (`chat/lib/thread-permission-mode.ts`); absent = the default. A run
         // nobody watches takes it only when it asks more (`unattendedMode` in `chat/lib/tool-permissions.ts`).
         permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
@@ -1130,6 +1144,10 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
+        // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
+        jobExpiresAt: v.optional(v.number()),
+        jobId: v.optional(v.string()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1155,6 +1173,8 @@ export const schema = defineSchema({
         .index("by_deviceId_status", ["deviceId", "status"])
         .index("by_userId_toolCallId", ["userId", "toolCallId"])
         .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_threadId_status", ["threadId", "status"])
+        .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
     /**
@@ -1223,6 +1243,10 @@ export const schema = defineSchema({
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),
+        // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
+        // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
+        loadReportedAt: v.optional(v.number()),
+        loadWarnings: v.optional(v.object({ highCpu: v.boolean(), lowDisk: v.boolean(), lowMemory: v.boolean() })),
         manifest: v.optional(v.array(vDeviceManifestTool)),
         manifestIssuedAt: v.optional(v.number()),
         name: v.string(),
@@ -1887,6 +1911,21 @@ export const schema = defineSchema({
         .index("by_user_and_skill", ["userId", "skillId"])
         .index("by_thread", ["threadId"]),
 
+    // A routine run that waits for a pause of its bot or of everything to end (`triggers/held-runs.ts`).
+    heldTriggerRuns: defineTable({
+        // `executeTrigger`'s own arguments, replayed once on release.
+        args: v.any(),
+        createdAt: v.number(),
+        // Hash of the delivery: a repeat is kept once.
+        key: v.string(),
+        triggerId: v.id("triggers"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_createdAt", ["createdAt"])
+        .index("by_triggerId_key", ["triggerId", "key"])
+        .index("by_userId", ["userId"]),
+
     /**
      * Claim-once rows (`lib/claim-once.ts`): one per messenger event, trigger
      * webhook delivery or queue job that must happen at most once. `scope` names
@@ -2439,7 +2478,6 @@ export const schema = defineSchema({
         .index("by_attemptedAt", ["attemptedAt"])
         .index("by_connectionId", ["connectionId"])
         .index("by_userId", ["userId"]),
-
     messengerConnections: defineTable({
         connectedAt: v.number(),
         // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
@@ -2511,6 +2549,7 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
+
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -2523,6 +2562,8 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         flow: v.optional(vOAuthFlow),
         mcpServer: v.optional(v.object({ name: v.string(), url: v.string() })),
+        // Where the callback page sends the browser after sign-in: a chat path judged when the flow began (`connectors/lib/return-to.ts`), never read from the callback request.
+        returnTo: v.optional(v.string()),
         state: v.string(),
         target: v.optional(vOAuthTarget),
         userId: v.string(),
@@ -2837,6 +2878,8 @@ export const schema = defineSchema({
         // waiting on, which keep the reaper off the stream.
         hostEndReason: v.optional(vHostEndReason),
         hostPendingPermissions: v.optional(v.array(v.string())),
+        // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
+        hostPlanSeq: v.optional(v.number()),
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),
@@ -2886,8 +2929,15 @@ export const schema = defineSchema({
         ),
         // The rows a run paused on, one per pause (`rate-limit-pause.ts#planPause`): a step is paused on once, a run three times.
         pausedSteps: v.optional(v.array(v.string())),
+        // The person paused the run (`chat/run-pause.ts`): set and cleared with `pause`, beside `pauseAwaitsPerson`, so no resume is queued.
+        // Sub-agent runs of the chat that have not started, and their results, wait while it stands (`chat/lib/held-run.ts`).
+        pauseHeld: v.optional(v.literal(true)),
+        // The person asked the running reply to pause: the run stops at its next step boundary (`holdRunForPerson`).
+        pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
+        // The pause was made by pausing a bot or everything (`chat/pause-scope.ts`), so resuming that releases it.
+        pauseScoped: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced
         // (absent if none), so lifting it restores the owner's own snooze.
         pauseSnooze: v.optional(v.object({ previousUntil: v.optional(v.number()), until: v.number() })),
@@ -3075,6 +3125,72 @@ export const schema = defineSchema({
     })
         .index("by_projectId", ["projectId"])
         .index("by_knowledgeFileId", ["knowledgeFileId"]),
+
+    // What the owner of an organization project lets one member do with its team notes (`project-notes/grants.ts`). Absent, the
+    // state's `defaultLevel` applies. `memberId` is the organization `member` row's id when the level was set, so a member who left and
+    // came back (a new row) does not get an old level back. `organizationId` and `ownerId` copy the project's: served only while they
+    // match it, and used to erase. Access is decided by `noteAccessOf`, never by these copies.
+    projectNoteGrants: defineTable({
+        level: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        memberId: v.string(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_project_user", ["projectId", "userId"], { unique: true })
+        .index("by_user", ["userId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_project", ["projectId"]),
+
+    // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
+    // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
+    // refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`); readers treat "" as none.
+    projectNotes: defineTable({
+        authorGone: v.optional(v.boolean()),
+        authorId: v.optional(v.string()),
+        body: v.string(),
+        createdAt: v.number(),
+        decidedOn: v.optional(v.string()),
+        kind: v.union(v.literal("decision"), v.literal("note")),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        retiredAt: v.optional(v.number()),
+        retiredById: v.optional(v.string()),
+        retiredReason: v.optional(v.union(v.literal("author"), v.literal("owner"), v.literal("rejected"), v.literal("superseded"))),
+        standing: v.optional(v.boolean()),
+        status: v.union(v.literal("active"), v.literal("retired"), v.literal("suggested")),
+        supersedesId: v.optional(v.id("projectNotes")),
+        title: v.string(),
+        updatedAt: v.number(),
+        updatedById: v.optional(v.string()),
+        why: v.optional(v.string()),
+    })
+        .global()
+        .index("by_project_status", ["projectId", "status", "kind", "updatedAt"])
+        .index("by_author", ["authorId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_supersedes", ["supersedesId"]),
+
+    // The switch and defaults of a project's team notes, one row per project (`project-notes/state.ts`): absent or `enabled: false`
+    // means no member gets notes. `revision` moves on every change to the project's notes, grants or switch, so a cached copy of the
+    // notes can be told stale. `deletingAt` marks a project delete in progress; a sweep finishes one a failure left.
+    projectNoteState: defineTable({
+        defaultLevel: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        deletingAt: v.optional(v.number()),
+        enabled: v.boolean(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        revision: v.number(),
+    })
+        .global()
+        .index("by_project", ["projectId"], { unique: true })
+        .index("by_deleting_at", ["deletingAt"])
+        .index("by_owner", ["ownerId"]),
 
     // The repositories a coding-agent run in a project picks from (`projects/repositories.ts`), one row each, so a
     // change to one never rewrites another or the project. Global, like `projects`: a member reads them from
@@ -3375,12 +3491,19 @@ export const schema = defineSchema({
         // (`source-control/pr-watch-logic.ts`). Absent: no watch. Its keys are the decision's stored keys (`pr-watch-logic.ts#storedWatchOf`); the pending reasons live in `watchPending`.
         watch: v.optional(
             v.object({
+                approvals: v.optional(v.string()),
+                baseHeadSha: v.optional(v.string()),
+                baseKey: v.optional(v.string()),
                 baselined: v.optional(v.boolean()),
                 checksHeadSha: v.optional(v.string()),
                 conflictHeadSha: v.optional(v.string()),
+                extended: v.optional(v.boolean()),
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
+                merged: v.optional(v.boolean()),
+                passedHeadSha: v.optional(v.string()),
                 reviewId: v.optional(v.string()),
+                settledHeadSha: v.optional(v.string()),
                 startedAt: v.number(),
                 // Set when the person stopped the watch, or the pull request ended it. A stopped watch is kept, not removed.
                 stoppedAt: v.optional(v.number()),
@@ -3395,7 +3518,20 @@ export const schema = defineSchema({
         watchLeaseUntil: v.optional(v.number()),
         // Occurrences seen during a cooldown, delivered once the cooldown has passed (`source-control/pr-watch-logic.ts`).
         // Cleared by a fresh start; a stopped watch keeps whatever it had.
-        watchPending: v.optional(v.array(v.union(v.literal("checks"), v.literal("conflict"), v.literal("review")))),
+        watchPending: v.optional(
+            v.array(
+                v.union(
+                    v.literal("approval"),
+                    v.literal("base"),
+                    v.literal("checks"),
+                    v.literal("conflict"),
+                    v.literal("merged"),
+                    v.literal("passed"),
+                    v.literal("review"),
+                    v.literal("settled"),
+                ),
+            ),
+        ),
         // How the poller's host reads are failing, so a watch that cannot be read is not invisible (`source-control/pr-watch-poll.ts`): the last failure's
         // status and time, and how many reads in a row failed. Reset to zero attempts by the next read that lands. Never changes the watch's decision state.
         watchReadFailure: v.optional(
@@ -3423,14 +3559,34 @@ export const schema = defineSchema({
             v.object({
                 claim: v.number(),
                 done: v.boolean(),
-                markers: v.object({ checks: v.optional(v.string()), conflict: v.optional(v.string()), review: v.optional(v.string()) }),
+                markers: v.object({
+                    approval: v.optional(v.string()),
+                    base: v.optional(v.string()),
+                    checks: v.optional(v.string()),
+                    conflict: v.optional(v.string()),
+                    merged: v.optional(v.string()),
+                    passed: v.optional(v.string()),
+                    review: v.optional(v.string()),
+                    settled: v.optional(v.string()),
+                }),
                 // The order of the chat's newest message when the turn started: a turn that fails or is fenced is rolled back to it, so its prompt
                 // and any partial reply leave no trace and a retry does not repeat them in the chat.
                 markOrder: v.optional(v.number()),
                 // Set when the charge is kept, right before the model is asked, and kept through any settlement: the model may have generated
                 // for this occurrence, so no new paid turn is admitted for the same markers.
                 modelReached: v.optional(v.boolean()),
-                reasons: v.array(v.union(v.literal("checks"), v.literal("conflict"), v.literal("review"))),
+                reasons: v.array(
+                    v.union(
+                        v.literal("approval"),
+                        v.literal("base"),
+                        v.literal("checks"),
+                        v.literal("conflict"),
+                        v.literal("merged"),
+                        v.literal("passed"),
+                        v.literal("review"),
+                        v.literal("settled"),
+                    ),
+                ),
                 run: v.optional(v.string()),
                 startedAt: v.number(),
                 state: v.union(v.literal("completed"), v.literal("running")),
@@ -3515,7 +3671,6 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
-
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3540,6 +3695,7 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
+
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -3767,7 +3923,7 @@ export const schema = defineSchema({
      * What was shared, unshared or changed, and by whom (`sharing-history/record.ts`): one small immutable row per effect, fixed fields
      * only. Ids, never names, titles, e-mail addresses, tokens or text. `.global()`: the readers cross users (an owner reads what a
      * member did) and a row on the actor's shard would be out of the owner's reach. Written by `recordSharingEvent` after the effect, read
-     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 24 months.
+     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 12 months.
      * `kind` is spelled out here because codegen reads columns only as written; `sharing-history/events.ts` pins it to its list.
      */
     sharingEvents: defineTable({
@@ -4102,10 +4258,17 @@ export const schema = defineSchema({
         // A one-shot run's reaper deadline once it waited on an approval (`awaiting`): the approval's expiry while it
         // waits, a fresh run window once it resumes. Unset = the window from `createdAt`.
         reapAt: v.optional(v.number()),
+        // When the lead's pause released this queued run (`releaseHeldRuns`): its reaper window starts again from here.
+        releasedAt: v.optional(v.number()),
         result: v.optional(v.string()),
         // When the result was written to the parent thread, in the same transaction as the message.
         // The post waits while the parent is still streaming (`sub-agents/functions.ts:postRunResult`).
         resultPostedAt: v.optional(v.number()),
+        // When the reply that waited for the result ended well, so it is delivered there (`sub-agents/waits.ts`): set instead
+        // of `resultPostedAt`, and nothing is posted.
+        resultTakenAt: v.optional(v.number()),
+        // The reply (`replyKey`) whose saved wait answer holds the result; posted after all if that reply does not end well.
+        resultTakenBy: v.optional(v.string()),
         // The approval id the run last resumed with (`resumeRunForAnswer`): its continuation streams under that key.
         resumedBy: v.optional(v.string()),
         // The role the run launched with, resolved at admission (`sub-agents/roles.ts`).
@@ -4166,6 +4329,8 @@ export const schema = defineSchema({
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
         threadId: v.optional(v.string()),
+        // Tools that send or pay which the run was not offered, as nobody could approve them (`tasks/AGENTS.md`).
+        unavailableTools: v.optional(vUnavailableTools),
         userId: v.string(),
         verdict: v.optional(vVerdict),
     })
@@ -4335,7 +4500,6 @@ export const schema = defineSchema({
         .index("teamId", ["teamId"])
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "teamSettings", AUDIT_TABLES["teamSettings"]!)),
-
     temporaryThreads: defineTable({
         expiresAt: v.number(),
         retentionHours: v.optional(v.number()),
@@ -4358,6 +4522,7 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_userId_expiresAt", ["userId", "expiresAt"]),
+
     threadAccess: defineTable({
         expiresAt: v.optional(v.number()),
         grantedAt: v.number(),
@@ -4402,7 +4567,6 @@ export const schema = defineSchema({
         .index("by_thread_and_user", ["threadId", "userId"], { unique: true })
         .index("by_user_and_owner", ["userId", "ownerId"])
         .index("by_owner", ["ownerId"]),
-
     // A person's named set of their own chats, across projects (`chat/collections/`). Sharded with `threads`: a member holds its id
     // in `threads.collectionId`, and every write here runs on the owner's shard. A collection holds no archive or snooze state of its
     // own; those stay on each member.
@@ -4479,6 +4643,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     threadGoals: defineTable({
         // The highest round whose review has been claimed (`chat/goals/internal.ts#claimGoalRound`):
         // the review job is queued at least once, and only the delivery that claims a round reviews it.
@@ -4492,6 +4657,8 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         // The user row that opened the latest round; the review reads the rows after it.
         promptMessageId: v.string(),
+        // The round whose review waits for a pause of the bot or of everything to end (`chat/pause-release.ts`).
+        reviewHeld: v.optional(v.number()),
         // Reviews recorded so far.
         round: v.number(),
         // The user's own message that started the goal: where the thread shows it.
@@ -5540,6 +5707,10 @@ export const schema = defineSchema({
         // The organization projects this person starts each new coding-agent thread in its own worktree for, keyed by project id; the value is the
         // organization the choice was made in, so it stops applying once the project is in another one (`acp/lib/worktree-option.ts`). At most 200, refused past that, never evicted.
         projectWorktrees: v.optional(v.record(v.string(), v.string())),
+        // Which events push to the phone, the desktop shell and the browser (`notifications/push-events.ts`). Absent = on.
+        pushFailedEnabled: v.optional(v.boolean()),
+        pushFinishedEnabled: v.optional(v.boolean()),
+        pushInputEnabled: v.optional(v.boolean()),
         // A reply paused by a provider's usage limit resumes by itself when the limit resets. Absent = on (`chat/lib/usage-limit-settings.ts`).
         resumeAfterUsageLimit: v.optional(v.boolean()),
         // A run whose worker died resumes from its last saved row, up to 3 times per reply (`chat/streaming/persistent/interrupted.ts`). Absent = on.

@@ -61,18 +61,28 @@ const connection = async (fields: Record<string, unknown> = {}): Promise<string>
 const row = async (id: string): Promise<Record<string, unknown>> => await harness.run(async (ctx: any) => await ctx.db.get("messengerConnections", id));
 
 /** An `HttpActionCtx` stand-in: the gate only runs `pairConnection` and schedules notices. */
-const httpContext = () => {
-    const scheduled: { args: { text: string } }[] = [];
+const httpContext = ({ failMenu = false }: { failMenu?: boolean } = {}) => {
+    const scheduled: { args: Record<string, unknown> }[] = [];
     const context = {
         runMutation: async (_reference: unknown, args: unknown) => await harness.run(async (ctx: any) => await ctx.runMutation(pairConnection, args)),
         scheduler: {
-            runAfter: async (_delay: number, _reference: unknown, args: { text: string }) => {
+            runAfter: async (_delay: number, _reference: unknown, args: Record<string, unknown>) => {
+                // The command menu is the one job with no text to send.
+                if (failMenu && !("text" in args)) {
+                    throw new Error("the scheduler is down");
+                }
+
                 scheduled.push({ args });
             },
         },
     };
+    const sent = (): Record<string, unknown>[] => scheduled.map((entry) => entry.args);
 
-    return { context: context as never, notices: () => scheduled.map((entry) => entry.args.text) };
+    return {
+        context: context as never,
+        menus: () => sent().filter((args) => !("text" in args)),
+        notices: () => sent().flatMap((args) => ("text" in args ? [args.text as string] : [])),
+    };
 };
 
 const pairWith = async (connectionId: string, code: string, extra: { chatId?: string; senderId?: string } = {}) =>
@@ -201,6 +211,47 @@ describe("checkSenderPairing", () => {
         ).resolves.toBe("just_paired");
         expect(await row(id)).toMatchObject({ platformUserId: "owner" });
         expect(notices()).toContain(PAIRED_NOTICE);
+    });
+
+    it("lists the commands in a Telegram chat's menu once the contact is paired, and for no other platform or refusal", async () => {
+        const code = await hashPairingCode("AAAA-BBBB");
+        const telegram = await connection({ pairingCodeExpiresAt: NOW + PAIRING_CODE_TTL_MS, pairingCodeHash: code });
+        const slack = await connection({ pairingCodeExpiresAt: NOW + PAIRING_CODE_TTL_MS, pairingCodeHash: code, platform: "slack" });
+        const { context, menus } = httpContext();
+
+        await checkSenderPairing(context, (await row(telegram)) as never, { chatId: "c", senderId: "guess", text: "/pair ZZZZ-ZZZZ" }, delivery);
+        await checkSenderPairing(
+            context,
+            (await row(slack)) as never,
+            { chatId: "c", senderId: "owner", text: "/pair aaaa-bbbb" },
+            { ...delivery, platform: "slack" },
+        );
+
+        expect(menus()).toStrictEqual([]);
+
+        await checkSenderPairing(context, (await row(telegram)) as never, { chatId: "c", senderId: "owner", text: "/pair aaaa-bbbb" }, delivery);
+
+        expect(menus()).toStrictEqual([{ connectionId: telegram, platform: "telegram", platformChatId: "c", platformUserId: "owner", userId: OWNER }]);
+
+        // A later message from the paired contact does not set it again.
+        await checkSenderPairing(context, (await row(telegram)) as never, { chatId: "c", senderId: "owner", text: "hi" }, delivery);
+
+        expect(menus()).toHaveLength(1);
+    });
+
+    it("pairs anyway when the command menu cannot be scheduled", async () => {
+        const id = await connection({ pairingCodeExpiresAt: NOW + PAIRING_CODE_TTL_MS, pairingCodeHash: await hashPairingCode("AAAA-BBBB") });
+        const { context, notices } = httpContext({ failMenu: true });
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        await expect(
+            checkSenderPairing(context, (await row(id)) as never, { chatId: "c", senderId: "owner", text: "/pair aaaa-bbbb" }, delivery),
+        ).resolves.toBe("just_paired");
+        expect(await row(id)).toMatchObject({ platformUserId: "owner" });
+        expect(notices()).toContain(PAIRED_NOTICE);
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("command menu"), expect.any(Error));
+
+        logged.mockRestore();
     });
 
     it("caps guesses per sender, so one stranger cannot lock the owner out", async () => {

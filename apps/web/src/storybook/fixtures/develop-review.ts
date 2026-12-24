@@ -15,7 +15,7 @@ const HOST = {
             checks: { requiredState: supported, rerun: supported },
             freshness: { conditionalPolling: supported, webhooks: supported },
             inbox: { drafts: supported, mine: supported, needsMyReview: supported, readyToMerge: supported },
-            merge: { auto: supported, now: supported },
+            merge: { auto: supported, now: supported, stack: supported },
             pullRequest: {
                 checks: supported,
                 commits: supported,
@@ -221,9 +221,32 @@ export const COMMITS: Commits = [
 
 const VIEWED: Viewed = { endCursor: null, files: [{ path: "src/hooks/use-thread-list.ts", state: "viewed" }], hasMore: false, status: "ok" };
 
-export const MERGE_CLEAN: Merge = { autoMergeAllowed: true, autoMergeEnabled: false, methods: ["squash", "merge", "rebase"], state: "clean", status: "ok" };
+export const MERGE_CLEAN: Merge = {
+    autoMergeAllowed: true,
+    autoMergeEnabled: false,
+    methods: ["squash", "merge", "rebase"],
+    stack: null,
+    state: "clean",
+    status: "ok",
+};
 
-export const MERGE_BLOCKED: Merge = { autoMergeAllowed: true, autoMergeEnabled: true, methods: ["squash"], state: "blocked", status: "ok" };
+export const MERGE_BLOCKED: Merge = { autoMergeAllowed: true, autoMergeEnabled: true, methods: ["squash"], stack: null, state: "blocked", status: "ok" };
+
+/** #482 on top of a stack of three: merging it lands #480 and #481 too; #479 at the bottom has merged already. */
+export const MERGE_STACKED: Merge = {
+    ...MERGE_CLEAN,
+    stack: {
+        baseBranch: "main",
+        baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+        members: [
+            { draft: false, headSha: "1".repeat(40), number: 479, state: "merged", title: "Move the thread list query into a hook" },
+            { draft: false, headSha: "2".repeat(40), number: 480, state: "open", title: "Cache thread titles by id" },
+            { draft: false, headSha: "3".repeat(40), number: 481, state: "open", title: "Read titles from the cache in the header" },
+            { draft: false, headSha: HEAD_SHA, number: 482, state: "open", title: "Cap the title cache at 500 entries" },
+        ],
+        number: 12,
+    },
+};
 
 export const GUIDE: Guide = {
     freshness: "current",

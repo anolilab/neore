@@ -58,6 +58,8 @@ export const executeTrigger = internalAction
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
         // `claimedAt` fences the release: the run may start after the claim expired and a redelivery took the key.
         claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+        // A run held through a pause with a cut payload: its filters ran on the whole body at the delivery (`held-runs.ts`).
+        filtersChecked: v.optional(v.boolean()),
         // The firing of an event trigger that started this run (`eventState.firedAt`): a moment in time is switched off by its own firing's run only.
         firing: v.optional(v.number()),
         // A manual test run ("Run now") fires a disabled trigger too.
@@ -75,7 +77,9 @@ export const executeTrigger = internalAction
         // A webhook delivery's prompt, rendered in `http.ts` from the Input Template, its headers and its query.
         webhookPrompt: v.optional(v.string().max(MAX_LENGTH.text)),
     })
-    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt }, ctx }) => {
+    .action(async ({ args, ctx }) => {
+        const { claim, filtersChecked, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt } = args;
+
         /**
          * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
          * that fails is NOT dropped: the claim lasts years, so a lost release would refuse every redelivery of
@@ -236,6 +240,22 @@ export const executeTrigger = internalAction
 
         const { userId } = trigger;
 
+        // Paused: a webhook delivery, and a run already queued, are kept and run once when the pause ends (`held-runs.ts`).
+        // Schedule slots and watcher checks that fall inside it are not queued at all (`schedule.ts`, `events.ts`).
+        const held = await beforeRun(
+            async () => await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { ...(trigger.botId && { botId: trigger.botId }), userId }),
+        );
+
+        if (held?.scope !== undefined) {
+            const kept = await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
+
+            if (kept === "dropped") {
+                await releaseFiring("was not kept through a pause");
+            }
+
+            return;
+        }
+
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
         const { botId } = trigger;
         const bot = botId ? await beforeRun(async () => await ctx.runQuery(internal.bots.functions.getBotForRun, { botId, userId })) : null;
@@ -375,7 +395,8 @@ export const executeTrigger = internalAction
                 const admission = {
                     claim,
                     executionId,
-                    filterPayload: triggerType === "webhook" && ignoreDisabled !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    filterPayload:
+                        triggerType === "webhook" && ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
                     releaseUnlessRun,
                     requireEnabled: ignoreDisabled !== true,
                     triggerId,

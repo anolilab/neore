@@ -159,9 +159,9 @@ export class JsonRpcConnection {
         this.pending.delete(id);
 
         if (isRecord(message.error)) {
-            const { code, message: text } = message.error;
+            const { code, data, message: text } = message.error;
 
-            waiter.reject(new RpcError(typeof code === "number" ? code : INTERNAL_ERROR, typeof text === "string" ? text : "the agent reported an error"));
+            waiter.reject(new RpcError(typeof code === "number" ? code : INTERNAL_ERROR, typeof text === "string" ? text : "the agent reported an error", data));
         } else {
             waiter.resolve(message.result);
         }

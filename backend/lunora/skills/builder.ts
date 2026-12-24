@@ -28,10 +28,12 @@ import { internalQuery } from "../_generated/server";
 import { patchTemporaryThread } from "../agent/table-writes";
 import { getEnabledSearchModes } from "../chat/lib/tool-builder";
 import { fetchCachedRegistryPage } from "../chat/mcp-registry";
+import { throwPaused } from "../chat/lib/pause-scope";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import type { ActionCtx } from "../_generated/server";
 import { getUtilityModelForUser } from "../chat/lib/model-filter-rules";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { gatewayFetch } from "../lib/services";
 import type { BuilderDraft, BuilderWhitelist, RawBuilderDraft, RawBuilderResponse } from "./builder-logic";
 import {
@@ -225,7 +227,12 @@ const callModel = async <SCHEMA extends z.ZodType>(
     prompt: { prompt: string; system: string },
 ): Promise<z.infer<SCHEMA>> => {
     // Through the LLM gateway, so the call is metered and attributed like every other.
-    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId }, DEFAULT_PROMPT_IMPROVEMENT_MODEL);
+    const model = await getUtilityModelForUser(
+        ctx,
+        gatewayFetch(ctx),
+        { space: await sessionPolicySpace(ctx, userId), userId },
+        DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+    );
 
     const result = await generateText({
         maxOutputTokens: 6000,
@@ -300,6 +307,12 @@ export const runBuilderTurn = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
+        const pause = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId: ctx.user.userId });
+
+        if (pause?.scope !== undefined) {
+            throwPaused(pause.scope);
+        }
+
         const goal = requireText(args.goal, "The goal", 10, MAX_GOAL_LENGTH);
         const answers = (args.answers ?? []).slice(0, MAX_CLARIFYING_QUESTIONS).map((item) => {
             return { answer: item.answer.trim().slice(0, MAX_ANSWER_LENGTH), question: item.question.trim().slice(0, MAX_ANSWER_LENGTH) };

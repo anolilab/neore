@@ -46,7 +46,10 @@ import MessageItem from "./message-item";
 import type { MessagePosition } from "./message-windowing";
 import { parseMessageHash, parseMessageHashPosition, resolveJumpMessageId, shouldAnimateEntrance, shouldLoadOlderForJump } from "./message-windowing";
 import { RateLimitPauseNotice } from "./rate-limit-pause-notice";
+import { RunPauseControl } from "./run-pause-control";
 import { selectStreamIdToShow, selectStreamTokenFor } from "./stream-to-show";
+import type { StreamedReplyHandle } from "./streamed-reply-announcement";
+import StreamedReplyAnnouncement from "./streamed-reply-announcement";
 import { StreamingPlaceholder, ThinkingPlaceholder } from "./streaming-placeholder";
 
 /**
@@ -115,14 +118,14 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     const maxWidth = maxWidthProp ?? "65ch";
     const { t } = useLingui();
     const { loadMore, messages: threadMessages, messagesReady, messagesStatus } = useChatMessages();
-    const { threadId } = useChatThread();
+    const { thread, threadId } = useChatThread();
     // A goal's own instructions are not the user's messages: each shows as a "Review: …" note after the reply it
     // followed, and the verdicts that note already says sit under the replies they judged.
     const goal = useThreadGoal(threadId);
     const messages = withoutGoalInstructions(threadMessages);
     const reviewNotes = goalReviewNotes(threadMessages);
     const verdictAnchors = goal ? anchorVerdicts(messages, withoutNotedVerdicts(messages, goal.verdicts, reviewNotes)) : null;
-    const { activeStreamId, gatewayUrl, isStreaming, pause, pendingStreamId, streamToken } = useChatIsStreaming();
+    const { activeStreamId, gatewayUrl, isPausable, isStreaming, pause, pauseRequested, pendingStreamId, streamToken } = useChatIsStreaming();
     const editingMessageId = useChatUIStore((state) => state.editingMessageId);
 
     const initialIds = useInitialMessageIds(messages, messagesReady);
@@ -135,6 +138,11 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     });
 
     const listRef = useRef<HTMLDivElement>(null);
+    const announcerRef = useRef<StreamedReplyHandle>(null);
+    // Stable, so the memoized placeholder is not re-rendered by it.
+    const announceStreamedText = useCallback((streamId: string, text: string) => {
+        announcerRef.current?.push(streamId, text);
+    }, []);
 
     // Each jump's generation: a newer request, or unmounting, stops an older jump still re-centring its row.
     const jumpGenerationRef = useRef(0);
@@ -425,6 +433,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 {...(gatewayUrl && streamTokenToShow && { gatewayUrl, streamToken: streamTokenToShow })}
                                 key={streamIdToShow}
                                 maxWidth={maxWidth}
+                                onText={announceStreamedText}
                                 streamId={streamIdToShow}
                             />
                         )}
@@ -437,11 +446,28 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 threadId={threadId}
                             />
                         )}
+                        {activeStreamId && !pause?.byPerson && isPausable !== false && threadId && (
+                            <RunPauseControl
+                                botId={thread?.botId}
+                                className="mx-auto w-full max-w-(--thread-max-width) pb-3"
+                                requested={pauseRequested === true}
+                                streamId={activeStreamId}
+                                threadId={threadId}
+                            />
+                        )}
                         {/* Simple "Thinking..." placeholder when regenerating but no stream yet */}
                         {!streamIdToShow && <ThinkingPlaceholder maxWidth={maxWidth} />}
                     </div>
                 )}
             </div>
+
+            <StreamedReplyAnnouncement
+                active={showPlaceholder}
+                finalText={lastMessage?.role === "assistant" ? lastMessage.text : undefined}
+                key={threadId}
+                ref={announcerRef}
+                threadId={threadId}
+            />
         </>
     );
 });

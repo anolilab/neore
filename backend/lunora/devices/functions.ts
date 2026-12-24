@@ -44,8 +44,10 @@ import {
     MAX_MANIFEST_BYTES,
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
+import { recordJobResult, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
+import { readLoadWarnings } from "./lib/load";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseFilesFolders, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
@@ -58,6 +60,7 @@ import {
     isAcpTool,
     isCheckpointCapable,
     isContextCapable,
+    isDeviceOnline,
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
@@ -222,6 +225,8 @@ export const listDevices = authQuery
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
+                ...(device.loadWarnings !== undefined &&
+                    device.loadReportedAt !== undefined && { load: { ...device.loadWarnings, reportedAt: device.loadReportedAt } }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
                     scopeProjects: device.projectIds.flatMap((id) => {
@@ -387,11 +392,16 @@ const ensureDeviceRoute = async (ctx: Pick<MutationCtx, "db">, deviceId: string,
 
 /**
  * The shell's page beats every 30 s while open. `paired: false` tells it this
- * device is gone (revoked elsewhere), so it offers pairing again.
+ * device is gone (revoked elsewhere), so it offers pairing again. `load` is the
+ * computer's signed warnings (`lib/load.ts`); a beat without one clears them.
  */
 export const heartbeatDevice = authMutation
     .use(rateLimit("devices/heartbeat"))
-    .input({ deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
+    .input({
+        deviceId: v.id("devices"),
+        load: v.optional(v.object({ payload: v.string().max(512), signature: vSignature })),
+        viaDeviceId: vViaDeviceId,
+    })
     .output(v.object({ paired: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId: ctx.user.userId } });
@@ -400,7 +410,24 @@ export const heartbeatDevice = authMutation
             return { paired: false };
         }
 
-        await ctx.db.patch("devices", device._id, { lastSeenAt: ctx.now });
+        const warnings = await readLoadWarnings(args.load, {
+            deviceId: device._id as string,
+            now: ctx.now,
+            secret: async () => await deviceSecret(device),
+            windowMs: DEVICE_SIGNATURE_WINDOW_MS,
+        });
+
+        // Warnings are only ever those of the latest beat. `undefined` removes them, and is passed only when there are
+        // some to remove, so an ordinary beat stays a plain patch.
+        let loadChange = {};
+
+        if (warnings !== undefined) {
+            loadChange = { loadReportedAt: ctx.now, loadWarnings: warnings };
+        } else if (device.loadWarnings !== undefined) {
+            loadChange = { loadReportedAt: undefined, loadWarnings: undefined };
+        }
+
+        await patchRow(ctx.db, "devices", device, { lastSeenAt: ctx.now, ...loadChange });
         await ensureDeviceRoute(ctx, device._id as string, ctx.user.userId, ctx.now);
 
         ctx.log.event("devices.heartbeat_device", { paired: true });
@@ -918,6 +945,7 @@ export const completeDeviceCall = authMutation
             ...(exitCode !== undefined && { exitCode }),
             ...(isAcpTool(call.toolName) && ACP_CLEARED),
         });
+        await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
         await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }), ...(isRestore && output && { output: output.text }) }, now);
 
         ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
@@ -1082,6 +1110,27 @@ export const getDeviceCallByToolCall = authQuery
             deviceName: call.deviceName,
             status: call.status,
             toolName: call.toolName,
+            ...(call.jobExpiresAt !== undefined && call.jobExpiresAt > 0 && { jobExpiresAt: call.jobExpiresAt }),
             ...(call.phase !== undefined && { phase: call.phase }),
         };
+    });
+
+/** The person's stop of a background command, from the chat row of the call that left it running. */
+export const stopDeviceJob = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ toolCallId: v.string().max(MAX_LENGTH.short) })
+    .output(v.object({ requested: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const call = await ctx.db.deviceCalls.findFirst({ where: { toolCallId: args.toolCallId, userId: ctx.user.userId } });
+        const device = call ? await ctx.db.devices.findFirst({ where: { _id: call.deviceId, userId: ctx.user.userId } }) : null;
+
+        if (!call || !device || !isDeviceOnline(device, ctx.now)) {
+            return { requested: false };
+        }
+
+        const requested = await stopJobOfCall(ctx, call, ctx.now);
+
+        ctx.log.event("devices.stop_device_job", { requested });
+
+        return { requested };
     });

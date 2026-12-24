@@ -88,6 +88,16 @@ vi.mock("../auth/lib/helper", () => {
         },
     };
 });
+// The collaborator's own pause check crosses to their shard: the harness is one database, answered by the same handlers.
+vi.mock("../lib/cross-shard", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/cross-shard")>()),
+        callOnShard: vi.fn(async () => {
+            return { ownThread: true };
+        }),
+    };
+});
+
 vi.mock("../lib/thread-shard", () => {
     return { threadShardFor: async () => "shard" };
 });
@@ -212,6 +222,8 @@ const textUnitsLeft = async (): Promise<number> => {
     return remaining;
 };
 
+const { pauseScopeForSend } = await import("./pause-scope");
+
 const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
     "agent_agent_switch:getRunAgentModel": async () => state.agentModel,
     "agent_threads:getThreadInternal": async (args) => await run(async (ctx) => await ctx.db.get("threads", args.threadId)),
@@ -236,6 +248,7 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
 
         return await run(async (ctx) => await (startGoal as any).handler(withoutNestedMutations(ctx), args));
     },
+    "chat_pause_scope:pauseScopeForSend": async (args) => await run(async (ctx) => await ctx.runQuery(pauseScopeForSend, args)),
     "chat_start_claim:claimChatStart": async (args) => await run(async (ctx) => await ctx.runMutation(claimChatStart, args)),
     "chat_start_claim:recordStartTitlesScheduled": async (args) => await run(async (ctx) => await ctx.runMutation(recordStartTitlesScheduled, args)),
     "chat_start_claim:releaseChatStart": async (args) => await run(async (ctx) => await ctx.runMutation(releaseChatStart, args)),
@@ -558,6 +571,36 @@ describe("/chat/start with clientMessageId", () => {
 
         expect(resumed.status).toBe(200);
         expect(await startRecord("late")).toMatchObject({ messageId: resumed.json.messageId, streamId: resumed.json.streamId });
+        expect(await countRows("messages")).toBe(1);
+    });
+
+    it("refuses a resend that would still start its run while the person is paused, and answers a finished one as a duplicate", async () => {
+        const done = await send({ clientMessageId: "done", threadId });
+
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "unstarted", threadId })).rejects.toThrow("the stream could not be made");
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId: OWNER }));
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        const resumed = await send({ clientMessageId: "unstarted", threadId });
+        const duplicate = await send({ clientMessageId: "done", threadId });
+
+        expect(resumed).toMatchObject({ json: { code: "PAUSED" }, status: 409 });
+        expect(duplicate).toMatchObject({ json: { duplicate: true, messageId: done.json.messageId }, status: 200 });
+    });
+
+    it("refuses `regenerate` on a resend before its claim, so it cannot resume a run past the pause check of someone else's chat", async () => {
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "unstarted", threadId })).rejects.toThrow("the stream could not be made");
+        // The chat is now another account's, as to a collaborator, and that owner has paused.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { userId: "someone-else" }));
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId: "someone-else" }));
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        const resumed = await send({ clientMessageId: "unstarted", parentId: "k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r", regenerate: true, threadId });
+
+        expect(resumed).toEqual({ json: { error: "Invalid clientMessageId" }, status: 400 });
+        expect(await countRows("persistentStreams")).toBe(0);
         expect(await countRows("messages")).toBe(1);
     });
 

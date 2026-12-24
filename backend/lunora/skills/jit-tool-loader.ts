@@ -63,7 +63,7 @@ const TOOL_REGISTRY: ToolDescriptor[] = [
     { category: "analysis", description: "Analyze images for AI manipulation", name: "deepfakeDetection" },
     { category: "analysis", description: "Analyze image content", name: "visionAnalysis" },
     { category: "utility", description: "Get weather information", name: "weather" },
-    { category: "utility", description: "Get current date/time", name: "datetime" },
+    { category: "utility", description: "Get current date/time", name: "dateTime" },
     { category: "utility", description: "Convert between currencies", name: "currencyConverter" },
     { category: "utility", description: "Translate text between languages", name: "textTranslate" },
     { category: "utility", description: "Compute with Wolfram Alpha", name: "wolframAlpha" },

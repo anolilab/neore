@@ -83,6 +83,22 @@ msgid "\"{fileName}\" could not be uploaded. Check your connection and try again
 msgstr "「{fileName}」をアップロードできませんでした。接続を確認して、もう一度お試しください。"
 
 #: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "「{fileName}」はそのまま送信するには大きすぎます。画像のリサイズをオフにしている場合、画像の長辺は最大 {maxEdge} ピクセルまでです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "「{fileName}」はそのまま送信するには大きすぎます。画像のリサイズをオフにしている場合、画像は最大 {originalMegabytes} MB までです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "「{fileName}」は大きすぎて送信できません。画像の長辺は最大 {maxEdge} ピクセルまでで、この画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "「{fileName}」は大きすぎて送信できません。画像は最大 {originalMegabytes} MB までで、この画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
+
+#: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" is too large. Documents can be at most {maxMegabytes} MB."
 msgstr "「{fileName}」は大きすぎます。ドキュメントは最大 {maxMegabytes} MB までです。"
 
@@ -245,6 +261,10 @@ msgstr "({path} と同じファイル)"
 msgid "(shared)"
 msgstr "（共有）"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "(this one)"
+msgstr "（これ）"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(too large)"
@@ -281,6 +301,11 @@ msgstr "{0, plural, other {# バイト}}"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, other {# 文字}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, other {# 件のチャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。}}"
 
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
@@ -536,6 +561,11 @@ msgstr "{0, plural, other {さらに # 件の結果を表示}}"
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {さらに # 件の動画を表示}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, other {# 件のチャットのピン留めを解除しますか？}}"
+
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
 #: src/routes/(chat)/chat/$threadId.tsx
@@ -789,7 +819,7 @@ msgstr "{1} 件中 {0} 件のタスクが完了"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "{0} / {MAX_PARALLEL} 個を選択中"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "{0} / {MAX_REFERENCE_IMAGES} 枚の参照画像を選択中"
@@ -820,6 +850,11 @@ msgstr "{2} の {1} 上の {0}"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
+
+#. placeholder {0}: leftOut.count
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "{0} reference(s) of this image are not available here and are left out."
+msgstr "この画像の参照画像 {0} 件はここでは利用できないため、除外されます。"
 
 #. placeholder {0}: String(data.regressed)
 #. placeholder {1}: String(data.improved)
@@ -943,6 +978,10 @@ msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{computer} の {folderLabel} の {agentLabel}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
@@ -950,6 +989,10 @@ msgstr "{repo} の {agentLabel}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} は {computerName} でサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1088,6 +1131,10 @@ msgstr "{days}日"
 msgid "{days}d ago"
 msgstr "{days} 日前"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "{device} に接続できないため、何も停止されませんでした。"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{total} 件中 {done} 件を処理しました"
@@ -1203,9 +1250,26 @@ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません�
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
+msgstr "{hostLabel}がこれらをマージキューに追加しました。まだマージされていません。チェックが通るとキューがマージします。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "{hostLabel} に接続できませんでした。しばらくしてからもう一度お試しください。"
+
+#. placeholder {0}: outcome.reason
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these: {0}"
+msgstr "{hostLabel}はこれらをマージできませんでした: {0}"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these."
+msgstr "{hostLabel}はこれらをマージできませんでした。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
+msgstr "{hostLabel}はこの{requestNoun}をスタックに含めていないため、ここからマージできません。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1219,6 +1283,10 @@ msgstr "{hostLabel} にはまとめてレビューする機能がないため、
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "この{requestNoun}はまだ {hostLabel} のルールを満たしていません。それでも試すことはできます。足りないものは {hostLabel} が表示します。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} is merging these in the background. They are not merged yet."
+msgstr "{hostLabel}がバックグラウンドでこれらをマージしています。まだマージされていません。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "{hostLabel} に接続されていません。"
@@ -1227,6 +1295,10 @@ msgstr "{hostLabel} に接続されていません。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} はこの変更の一部しか一覧に表示していません。{0} 個のファイルはガイドに含まれていません。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
+msgstr "{hostLabel}にはこのマージの結果がもうありません。{hostLabel}で{requestNoun}を確認してください。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -1375,11 +1447,11 @@ msgstr "{metricLabel} > 1 時間あたり {threshold}"
 msgid "{metricLabel} > {threshold} per month"
 msgstr "{metricLabel} > 1 か月あたり {threshold}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m"
 msgstr "{mins} 分"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m {secs}s"
 msgstr "{mins} 分 {secs} 秒"
 
@@ -1407,6 +1479,10 @@ msgstr "{modelCount, plural, other {# 個のモデルに何でも質問...}}"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "{months} か月前"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
@@ -1464,6 +1540,10 @@ msgstr "{name} を接続しました。"
 msgid "{name} connection activated"
 msgstr "{name} の接続を有効化しました"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "{name}に接続できませんでした"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} はファイルを読み込めませんでした。"
@@ -1496,6 +1576,14 @@ msgstr "{name} はオフラインです。そのコンピューターでデス�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} が応答中です"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name}に再度サインインしました"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name}への再サインインが必要です"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -1630,7 +1718,7 @@ msgstr "{rowsNeeded, plural, other {クリップボードの内容をすべて�
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds} 秒"
 
@@ -1752,6 +1840,14 @@ msgstr "{total, plural, other {# 個のツールを使用 · {tail}}}"
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除しました。}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, other {# 件のスレッドのピン留めを解除しました。}} {failedCount} 件は解除できませんでした。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 個のファイルを読み込めませんでした。リポジトリから削除されたか、大きすぎます。}}読み込めなかったファイル：{unreadableNames}。"
@@ -1775,6 +1871,24 @@ msgstr "{years} 年前"
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "// Empty"
 msgstr "// 空"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "/fork cannot be queued. Remove it from the message to save your edit."
+msgstr "/fork はキューに入れられません。変更を保存するには、メッセージから削除してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "/fork cannot be used here. Open the chat itself to fork it."
+msgstr "/fork はここでは使えません。チャット自体を開いてフォークしてください。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork にファイルは付けられません。このチャットをフォークするには、ファイルを削除してください。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "/fork takes no text after it. Remove the text to fork this chat."
+msgstr "/fork の後にテキストは付けられません。このチャットをフォークするには、テキストを削除してください。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "#1 on OpenRouter by token usage"
@@ -2096,9 +2210,21 @@ msgstr "9:16 比率"
 msgid "99.99% SLA"
 msgstr "99.99% の SLA"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} below this one in its stack is closed, so the stack cannot be merged from here."
+msgstr "スタック内でこれより下の{requestNoun}がクローズされているため、ここからスタックをマージできません。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} in the stack has new commits since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてから、スタック内の{requestNoun}に新しいコミットがあるため、何もマージされませんでした。一覧をもう一度確認してください。"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "A {requestNoun} needs a title. Enter one to save."
 msgstr "{requestNoun}にはタイトルが必要です。保存するには入力してください。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} that would be merged with this one is still a draft. Mark it ready on {hostLabel} first."
+msgstr "これと一緒にマージされる{requestNoun}がまだ下書きです。先に{hostLabel}で準備完了にしてください。"
 
 #. placeholder {0}: i18n.number(MAX_TITLE)
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -2347,6 +2473,10 @@ msgstr "Claude、GPT、Gemini などに対応し、ドキュメントキャン�
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "ある時刻になったとき"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "新しいエージェントがチャット所有者の承認を待っています。"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -3700,6 +3830,34 @@ msgstr "アルバニア語"
 msgid "Albanian (Albania)"
 msgstr "アルバニア語（アルバニア）"
 
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat reply, task or run fails."
+msgstr "チャットの返信、タスク、実行が失敗したときに、お使いのデバイスで通知します。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat waits for your answer, your approval or a secret."
+msgstr "チャットがあなたの回答、承認、またはシークレットを待っているときに、お使いのデバイスで通知します。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned off"
+msgstr "通知をオフにしました"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned on"
+msgstr "通知をオンにしました"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something fails"
+msgstr "失敗したときに通知"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something needs you"
+msgstr "対応が必要なときに通知"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when work finishes"
+msgstr "作業が完了したときに通知"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba"
 msgstr "Alibaba"
@@ -4295,7 +4453,7 @@ msgid "anime"
 msgstr "アニメ"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Anime"
 msgstr "アニメ"
 
@@ -4561,6 +4719,10 @@ msgstr "適用"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Applies to"
 msgstr "適用先"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
+msgstr "このアカウントのすべてのデバイスで、プッシュ、スマートフォン、デスクトップの通知に適用されます。ベルにはこれまでどおりすべて表示されます。"
 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
@@ -4948,6 +5110,10 @@ msgstr "選択項目をグリッド状に整列 (G)"
 msgid "Arrive:"
 msgstr "到着:"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "矢印"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "下矢印"
@@ -5069,7 +5235,7 @@ msgstr "ピン留めされたチャットのピン留めを解除する前に確
 msgid "Aspect ratio"
 msgstr "アスペクト比"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Aspect Ratio"
 msgstr "アスペクト比"
@@ -5263,7 +5429,8 @@ msgstr "自動"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -5317,6 +5484,10 @@ msgstr "自動レイアウト"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Auto-layout (L)"
 msgstr "自動レイアウト（L）"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Auto-merge is not available for a {requestNoun} in a stack."
+msgstr "スタック内の{requestNoun}では自動マージを利用できません。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Auto-merge is off."
@@ -6803,6 +6974,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} を {base} に追いつかせる"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -6871,6 +7043,14 @@ msgstr "パスワードを変更"
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Change the pinned goal: {0}"
 msgstr "ピン留めした目標を変更: {0}"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "プロンプトと設定を変更して、実行するか入力欄で使用します"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "プロンプトと設定を変更して、入力欄で使用します"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -7169,6 +7349,10 @@ msgstr "チェック {0} の種類"
 msgid "Check {0} value"
 msgstr "チェック {0} の値"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Check again"
+msgstr "もう一度確認"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
@@ -7292,6 +7476,10 @@ msgstr "1 行に 1 件のメモリを書いた .txt ファイル、またはメ�
 msgid "Choose a .txt or .json file."
 msgstr ".txt または .json ファイルを選んでください。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "クラウドモデルを選択…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "モデルを選択"
@@ -7405,14 +7593,13 @@ msgstr "シネマスタジオ"
 msgid "cinematic"
 msgstr "シネマティック"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Cinematic"
 msgstr "シネマティック"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "シネマティック（ウルトラワイド）"
 
@@ -7876,6 +8063,10 @@ msgstr "コード"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "コードブロック"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "コードブロック。"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -8590,6 +8781,10 @@ msgstr "構図"
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Composition"
 msgstr "構図"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "compress"
+msgstr "圧縮"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Compressed perspective"
@@ -9717,6 +9912,10 @@ msgstr "ボットの権限モードを変更できませんでした。"
 msgid "Could not change the model. Please try again."
 msgstr "モデルを変更できませんでした。もう一度お試しください。"
 
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Could not change the pause. Please try again."
+msgstr "一時停止を変更できませんでした。もう一度お試しください。"
+
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "Could not change the permission mode. Please try again."
 msgstr "権限モードを変更できませんでした。もう一度お試しください。"
@@ -9766,6 +9965,10 @@ msgstr "確認できませんでした。もう一度試す前に {hostLabel} �
 #: src/features/develop/components/merge-panel.tsx
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "自動マージの変更を確認できませんでした。もう一度試す前に {hostLabel} を確認してください。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not confirm whether these were merged. Check on {hostLabel} before you try again."
+msgstr "これらがマージされたか確認できませんでした。もう一度試す前に{hostLabel}で確認してください。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
@@ -9865,6 +10068,10 @@ msgstr "実行できませんでした。もう一度お試しください。"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "ワークフローをエクスポートできませんでした"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Could not fork the chat. Try again."
+msgstr "チャットをフォークできませんでした。もう一度お試しください。"
 
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Could not generate a draft. Try again."
@@ -10037,6 +10244,10 @@ msgstr "プルリクエストを作成できませんでした。"
 msgid "Could not pair this computer. Try again."
 msgstr "このコンピューターをペアリングできませんでした。もう一度お試しください。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "返信を一時停止できませんでした。もう一度お試しください。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "コメントを投稿できませんでした"
@@ -10094,6 +10305,10 @@ msgstr "このスキルの設定を読み込めませんでした。"
 msgid "Could not read what blocks {name}. Try again"
 msgstr "{name} をブロックしている内容を読み取れませんでした。再試行"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
+msgstr "このマージの状況を読み取れませんでした。もう一度確認するか、{hostLabel}で確認してください。"
+
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
 msgstr "デバイスを読み取れなかったため、手順をまだ確認できません。リンクは引き続き使えます。"
@@ -10143,6 +10358,10 @@ msgstr "復元できませんでした。もう一度お試しください。"
 msgid "Could not resume its own session, so the conversation was handed over"
 msgstr "自身のセッションを再開できなかったため、会話を引き継ぎました"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Could not resume. Please try again."
+msgstr "再開できませんでした。もう一度お試しください。"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Could not retry. Please try again."
 msgstr "再試行できませんでした。もう一度お試しください。"
@@ -10151,6 +10370,10 @@ msgstr "再試行できませんでした。もう一度お試しください。
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not save that choice. Try again."
 msgstr "その選択を保存できませんでした。もう一度お試しください。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Could not save the alert setting."
+msgstr "通知の設定を保存できませんでした。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Could not save the bot's skills and home project."
@@ -10221,6 +10444,10 @@ msgstr "変更を送信できませんでした。"
 msgid "Could not send the message."
 msgstr "メッセージを送信できませんでした。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "メッセージを送信できませんでした。もう一度お試しください。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
@@ -10288,6 +10515,10 @@ msgstr "サブエージェントを停止できませんでした。"
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "ワーカーを停止できませんでした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "エージェントを切り替えられませんでした。もう一度お試しください。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -10569,6 +10800,10 @@ msgstr "チームを作成"
 #: src/features/auth/components/team/teams-card.tsx
 msgid "Create teams to organize members into groups"
 msgstr "チームを作成して、メンバーをグループに整理します"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "このエージェントを作成しますか？"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
@@ -10907,8 +11142,8 @@ msgid "Customize"
 msgstr "カスタマイズ"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "カスタマイズして再生成"
+#~ msgid "Customize and regenerate"
+#~ msgstr "カスタマイズして再生成"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -11940,6 +12175,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "ワークフローを説明してください...例：「テキストから画像を生成し、アップスケールしてから背景を除去する」"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -12006,6 +12242,10 @@ msgstr "複数の部分にまたがるシステムや変更を設計します。
 #: src/features/download/components/download-page.tsx
 msgid "Desktop"
 msgstr "デスクトップ"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "デスクトップ (1280 px)"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
@@ -12152,7 +12392,7 @@ msgstr "このホストでは差分を利用できません。"
 msgid "Digital"
 msgstr "デジタル"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Digital Art"
 msgstr "デジタルアート"
 
@@ -12682,6 +12922,20 @@ msgstr "画像を描く"
 msgid "Draw Mask"
 msgstr "マスクを描画"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "{attachmentName} に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "画像に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "描画エリア"
+
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
 msgstr "描画ツール"
@@ -12755,7 +13009,7 @@ msgstr "選択項目を複製（{selectedNonGroupCount}）"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Duration"
 msgstr "長さ"
@@ -13024,6 +13278,10 @@ msgstr "{0} を編集"
 #: src/features/tasks/components/task-card.tsx
 msgid "Edit {title}"
 msgstr "{title} を編集"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "編集して実行"
 
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
@@ -14243,11 +14501,6 @@ msgstr "すべてのリクエストに署名が必要です。<0>X-Neore-Timesta
 msgid "Every Sunday at midnight"
 msgstr "毎週日曜日の午前 0 時"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "回答が必要なものを除き、すべてのツールは確認せずに実行されます"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "日常"
@@ -14277,6 +14530,10 @@ msgstr "Pro のすべての機能"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything in Team"
 msgstr "Team のすべての機能"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Everything is paused. Nothing new starts until you resume."
+msgstr "すべて一時停止中です。再開するまで新しい処理は始まりません。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Everything you need to know about Neore Gateway."
@@ -14717,6 +14974,7 @@ msgstr "追加の指示"
 msgid "Extra Tall"
 msgstr "特大"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "追加ツール"
@@ -15427,6 +15685,7 @@ msgstr "インポートを開始できませんでした"
 msgid "Failed to start test run"
 msgstr "テスト実行を開始できませんでした"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "接続を開始できませんでした"
@@ -15461,6 +15720,10 @@ msgstr "アカウントのリンクを解除できませんでした"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
+msgstr "スレッドのピン留めを解除できませんでした"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
 msgstr "スレッドのピン留めを解除できませんでした"
 
 #: src/features/settings/components/chat/agent-settings.tsx
@@ -16392,6 +16655,10 @@ msgstr "魚眼"
 msgid "Fisheye, extreme distortion"
 msgstr "魚眼、極端な歪み"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "パネルに合わせる"
+
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Fit view"
@@ -16654,6 +16921,11 @@ msgstr "会話をフォーク"
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork here"
 msgstr "ここでフォーク"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
+msgid "Fork this chat from its last reply into a new chat"
+msgstr "このチャットを最後の返信から新しいチャットにフォークする"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork this chat?"
@@ -17124,7 +17396,6 @@ msgstr "創作ストーリーのアイデアを出す"
 msgid "Generate image"
 msgstr "画像を生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "画像を生成"
@@ -17153,7 +17424,6 @@ msgstr "2025 年向けのユニークなビジネスアイデアを考える"
 msgid "Generate video"
 msgstr "動画を生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "動画を生成"
@@ -17236,6 +17506,10 @@ msgstr "生成中…"
 msgid "generation"
 msgstr "生成"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Generation failed"
+msgstr "生成に失敗しました"
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Generation Prompt"
 msgstr "生成プロンプト"
@@ -17244,6 +17518,10 @@ msgstr "生成プロンプト"
 #: src/features/workflow/components/nodes/style-ref-node.tsx
 msgid "Generation Prompt (optional)"
 msgstr "生成プロンプト（任意）"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "生成を停止しました"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
@@ -18146,6 +18424,10 @@ msgstr "メッセージから非表示の文字を削除しました。"
 msgid "Hidden in Model Picker"
 msgstr "モデルピッカーで非表示"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "非表示"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "{fieldLabel}を隠す"
@@ -18645,6 +18927,10 @@ msgstr "待機中"
 msgid "Idle for at least"
 msgstr "非アクティブの期間（以上）"
 
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
+msgstr "承認する前にこれらのいずれかまたはベースブランチが変更されていた場合、何もマージされません。マージの実行中に行われた変更は、一番上のものを除いて確認されません。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "レビューが保留のまま残っている場合は、先にそちらで送信または削除してください。"
@@ -18671,6 +18957,10 @@ msgstr "無視されました（ここでは利用できません）:"
 msgid "illustration"
 msgstr "イラスト"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "image"
+msgstr "画像"
+
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -18681,6 +18971,7 @@ msgstr "イラスト"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -18762,9 +19053,17 @@ msgstr "画像生成"
 msgid "Image Generation"
 msgstr "画像生成"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Image generation failed"
+msgstr "画像の生成に失敗しました"
+
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "画像生成モデル"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "画像の生成を停止しました"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -19099,7 +19398,7 @@ msgstr "改善"
 msgid "Improve layout"
 msgstr "レイアウトを改善"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "AI でプロンプトを改善（{0}）"
@@ -19472,6 +19771,7 @@ msgstr "指示ファイル"
 msgid "instructions"
 msgstr "指示"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -19773,6 +20073,10 @@ msgstr "課題が割り当てられました"
 msgid "Issue tracking and project management"
 msgstr "課題管理とプロジェクト管理"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "送信や支払いができるため、「自動」には設定できません。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "存在しないか、お使いの {hostLabel} アカウントでは表示できません。"
@@ -20033,6 +20337,10 @@ msgstr "ファイルを残す"
 msgid "Keep full history"
 msgstr "履歴をすべて保持"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "続行"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
 msgstr "保持する"
@@ -20254,32 +20562,31 @@ msgstr "着陸済み"
 msgid "Landscape"
 msgstr "横向き"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "横長 (2 倍幅)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "横長 (写真)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (standard)"
 msgstr "横長 (標準)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "横長 (ウルトラワイド)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (wide)"
 msgstr "横長 (ワイド)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "横長 (ワイドスクリーン)"
 
@@ -20322,6 +20629,10 @@ msgstr "大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Large photos are made smaller before sending; each image can be up to {MAX_FEEDBACK_IMAGE_MB} MB."
 msgstr "大きな写真は送信前に縮小されます。各画像は最大 {MAX_FEEDBACK_IMAGE_MB} MB まで添付できます。"
+
+#: src/features/settings/components/account/image-resize-setting.tsx
+msgid "Large photos are shrunk and saved as JPEG before they are attached, which also removes the location and other data embedded in the file. Turn this off to send images exactly as they are. An image over {maxMegabytes} MB or {maxEdge} pixels on its longest side is then refused, because model providers reject it. Saved in this browser only."
+msgstr "大きな写真は、添付する前に縮小され JPEG として保存されます。これにより、位置情報などファイルに埋め込まれたデータも取り除かれます。オフにすると、画像をそのまま送信します。その場合、{maxMegabytes} MB を超える画像、または長辺が {maxEdge} ピクセルを超える画像は、モデルプロバイダーが受け付けないため添付できません。この設定はこのブラウザーにのみ保存されます。"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
@@ -22115,8 +22426,8 @@ msgstr "大規模"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Alibaba の大規模 235B MoE モデル"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "入力に合わせる"
 
@@ -22184,6 +22495,10 @@ msgstr "1 回のクリーンアップで削除するユーザーの最大数で�
 #: src/features/marketing/data/models-data.ts
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "複雑なアーキテクチャ向けの最大の推論深度"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "確認なしで実行される場合があります"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
@@ -22466,6 +22781,11 @@ msgstr "メニュー"
 msgid "Merge"
 msgstr "マージ"
 
+#. placeholder {0}: String(landing.length)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge all {0}"
+msgstr "{0}件すべてマージ"
+
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Merge cells"
 msgstr "セルを結合"
@@ -22473,6 +22793,10 @@ msgstr "セルを結合"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "マージコミット"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge it"
+msgstr "マージ"
 
 #: src/features/develop/lib/use-request-noun.ts
 msgid "merge request"
@@ -22486,9 +22810,22 @@ msgstr "マージリクエストがマージされました"
 msgid "Merge request opened"
 msgstr "マージリクエストが作成されました"
 
+#. placeholder {0}: String(stackMerge.pullRequests.length)
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge these {0} pull requests?"
+msgstr "これら{0}件のプルリクエストをマージしますか？"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge this {requestNoun}?"
 msgstr "この{requestNoun}をマージしますか？"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge this pull request?"
+msgstr "このプルリクエストをマージしますか？"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge this stack?"
+msgstr "このスタックをマージしますか？"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge when ready"
@@ -22515,15 +22852,27 @@ msgstr "マージ済みのチャットはアーカイブされます"
 msgid "Merged into a similar memory"
 msgstr "似たメモリに統合されました"
 
+#. placeholder {0}: shortList(pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merged on {hostLabel}: {0}."
+msgstr "{hostLabel}でマージしました: {0}。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "{hostLabel} 上でマージされました。"
 
+#. placeholder {0}: String(STACK_MERGE_MAX)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merging this would land more than {0} at once. Merge a lower one first."
+msgstr "一度に{0}件を超えてマージすることになります。先に下のものをマージしてください。"
+
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging waits for the latest state of this {requestNoun}."
 msgstr "この {requestNoun} の最新の状態を待っているため、マージはできません。"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging…"
 msgstr "マージ中…"
 
@@ -23510,6 +23859,7 @@ msgstr "名前"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -23620,7 +23970,7 @@ msgid "Native text-to-video at frontier quality"
 msgstr "フロンティア品質のネイティブなテキストから動画生成"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Natural"
 msgstr "ナチュラル"
 
@@ -25205,6 +25555,10 @@ msgstr "このコンピューターでは承認されていません。"
 msgid "Not attached:"
 msgstr "添付されなかったファイル："
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
@@ -25232,6 +25586,10 @@ msgstr "未確認"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Not confirmed in 60 days"
 msgstr "60日間確認されていません"
+
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Not connected: put the login in a header, not in the address"
+msgstr ""
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Not covered by the guide"
@@ -25266,6 +25624,7 @@ msgid "not measured"
 msgstr "未測定"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
 msgstr "未マージ"
 
@@ -25375,6 +25734,14 @@ msgstr "保存を選択するまで、何も保存、インストール、有効
 #: src/features/home/components/home-page.tsx
 msgid "Nothing is waiting on you."
 msgstr "対応待ちのものはありません。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は現在のステップの後で停止し、再開すると続きから実行されます。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は、可能な場合は現在のステップの後で停止します。グループチャットの返信、ツール承認後の返信、途中でメッセージを送った返信、他の人のチャットでのあなたの返信、すでに実行中のタスクやルーティンは最後まで実行されます。デイリーブリーフ、メモリの振り返り、サイドの質問、コンピューター上のコーディングエージェントへのメッセージは一時停止されません。"
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -25910,6 +26277,10 @@ msgstr "ここから追加できるのは、チャットの所有者のみです
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Only the owner of a chat can compact it."
 msgstr "チャットを圧縮できるのは所有者のみです。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Only the owner of a chat can fork it."
+msgstr "チャットをフォークできるのは、そのチャットの所有者だけです。"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Only the owner of a chat can start a new context."
@@ -26609,6 +26980,10 @@ msgstr "ページを開いています。最大 1 分ほどかかることがあ
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "Opening the shared page…"
 msgstr "共有ページを開いています…"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "開いています…"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -27417,10 +27792,22 @@ msgstr "パス"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "一時停止"
 
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause {0}"
+msgstr "{0} を一時停止"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause everything"
+msgstr "すべて一時停止"
+
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Paused"
 msgstr "一時停止中"
@@ -27432,6 +27819,10 @@ msgstr "一時停止中の返信は上限がリセットされると再開しま
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "一時停止中の返信は、あなたが再開するまで待機します"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "現在のステップの後で一時停止します"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -27614,15 +28005,23 @@ msgstr "個人情報を表示しました"
 msgid "Personalization"
 msgstr "パーソナライズ"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "スマートフォン (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup にある Phone number ID"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "photo"
+msgstr "写真"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Photo"
 msgstr "写真"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Photographic"
 msgstr "写真風"
 
@@ -27978,33 +28377,32 @@ msgstr "ポート"
 msgid "Portrait"
 msgstr "縦向き"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "縦長 (2 倍の高さ)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "縦長 (モバイル)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "縦長 (写真)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (standard)"
 msgstr "縦長 (標準)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (tall)"
 msgstr "縦長 (トール)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "縦長 (ウルトラトール)"
 
@@ -28339,6 +28737,10 @@ msgstr "次世代の推論機能のプレビュー"
 msgid "Preview of next-generation capabilities"
 msgstr "次世代機能のプレビュー"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "プレビューの幅"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
 msgstr "プレビュー：{label}"
@@ -28630,7 +29032,7 @@ msgstr "プロフェッショナル"
 msgid "Professional"
 msgstr "プロフェッショナル"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Professional Camera Controls"
 msgstr "プロ向けカメラコントロール"
 
@@ -29128,6 +29530,10 @@ msgstr "{0} を {1} としてプッシュしました。"
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 msgstr "役割の異なる複数のエージェントを 1 つのスレッドに配置できます。レビューパネルはセキュリティとパフォーマンスの観点から変更を確認でき、ディベートでは統合の前に両方の立場を議論できます。"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Put the login in a header, not in the server URL"
+msgstr ""
+
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
 msgstr "このブランチを {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュするのは、サインイン済みの gh でプルリクエストがそのベースのまま開いていると確認できた場合だけです。送信はされません。"
@@ -29137,7 +29543,7 @@ msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a
 msgstr "このフォークのブランチをローカルのコピーで {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュはされません。送信はされません。"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
 msgstr "品質"
 
@@ -30458,6 +30864,10 @@ msgstr "ウェルカムツアーを再生して、Neore の主な機能を確認
 msgid "Replies"
 msgstr "返信"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
+msgstr "グループチャット、ツール承認後、途中でメッセージを送った返信、他の人のチャットで実行中の返信は、そのまま最後まで実行されます。"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
 msgstr "過去53週間の1日あたりの返信数と支出"
@@ -30499,9 +30909,17 @@ msgstr "返信"
 msgid "Reply complete"
 msgstr "返信が完了しました"
 
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "返信を一時停止中"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "返信の準備ができました"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "返信の本文"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
@@ -30717,6 +31135,11 @@ msgstr "ズームをリセット (100%)"
 msgid "Resize {label} column"
 msgstr "{label} 列のサイズを変更"
 
+#: src/features/settings/components/account/image-resize-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Resize attached images"
+msgstr "添付画像をリサイズ"
+
 #: src/features/chat/split/chat-split-view.tsx
 msgid "Resize chats {index} and {next}"
 msgstr "チャット {index} と {next} のサイズを変更"
@@ -30854,11 +31277,18 @@ msgstr "結果は配信されませんでした"
 msgid "Result per server"
 msgstr "サーバーごとの結果"
 
+#: src/features/chat/thread/paused-banner.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Resume"
 msgstr "再開"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Resume {0}"
+msgstr "{0} を再開"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume after a usage limit"
@@ -30932,6 +31362,7 @@ msgstr "再試行"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -31146,6 +31577,10 @@ msgstr "リンクを取り消すと、保留中のゲストのメッセージ {w
 msgid "Revoking..."
 msgstr "取り消しています..."
 
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "画像モデル向けにプロンプトを書き換えます。被写体、場所、光、カメラ、雰囲気、スタイルを整えます。"
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
 msgstr "構造化テンプレート（役割、ルール、ワークフロー）でシステムプロンプトを書き直します。モデルは入力を実行すべきタスクではなく、最適化の対象となる材料として扱います。"
@@ -31346,6 +31781,7 @@ msgstr "「{0}」を実行"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "各ケースに対して、スキル、またはシステムプロンプト付きのモデルを実行します。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "もう一度実行"
@@ -31379,6 +31815,10 @@ msgstr "実行履歴"
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Run History"
 msgstr "実行履歴"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "もう一度実行"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
@@ -31452,6 +31892,10 @@ msgstr "実行しています..."
 msgid "Runs ({0})"
 msgstr "実行（{0}）"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs after the current reply."
+msgstr "現在の返信のあとに実行されます。"
+
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "ここで送るメッセージごとに実行されます。各メッセージのレビューは最大 {maxRounds} ラウンドで、解除するまで続きます。"
@@ -31488,6 +31932,20 @@ msgstr "1 回実行した後、自動的にオフになります。繰り返し�
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "{0} で、Webhook を受信したときに実行します。そのための新しい署名シークレットと URL が発行されます。"
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "{runModelName} と入力欄の参照画像 {0} 件で実行します。"
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from this image."
+msgstr "{runModelName} とこの画像の参照画像 {0} 件で実行します。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "{runModelName} で実行します。"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
@@ -32649,6 +33107,10 @@ msgstr "先にメッセージを送信してください。消去するコンテ
 msgid "Send a message first. There is nothing to compact yet."
 msgstr "先にメッセージを送信してください。圧縮する内容がまだありません。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Send a message first. There is nothing to fork yet."
+msgstr "先にメッセージを送信してください。フォークするものがまだありません。"
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "メッセージを送信して始めましょう"
@@ -33327,6 +33789,10 @@ msgstr "アシスタントのメッセージの後にフォローアップの提
 msgid "Show help dialog ({0})"
 msgstr "ヘルプダイアログを表示（{0}）"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "非表示の警告を表示"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "インストール済みのモデルをモデル選択に表示"
@@ -33469,6 +33935,10 @@ msgstr "スキルをいつ適用するかを判断できるよう、アシスタ
 msgid "Shows what the tools were asked and what they returned, with secrets hidden."
 msgstr "ツールへの依頼内容と返された結果を表示します。機密情報は隠されます。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "shrink"
+msgstr "縮小"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "サイドチャット"
@@ -33505,6 +33975,7 @@ msgstr "サイドバーを右に"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33542,6 +34013,10 @@ msgstr "コマンドラインにサインインしますか？"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "{label} に再度サインイン"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "{name}にサインイン"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."
@@ -33885,6 +34360,10 @@ msgid "Skipped: another server has this name"
 msgstr "スキップ：同じ名前の別のサーバーがあります"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: paused"
+msgstr "スキップ: 一時停止中"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: still running"
 msgstr "スキップ: まだ実行中"
 
@@ -33928,6 +34407,10 @@ msgstr "Slack Signing Secret"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack のスレッドは保持されます。Slack スレッド内の返信は、Neore Chat の同じスレッドに残ります。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "スラッシュコマンド"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
@@ -34485,9 +34968,9 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Square"
 msgstr "正方形"
 
@@ -34554,7 +35037,7 @@ msgid "Stable, consistent frame output"
 msgstr "安定して一貫したフレーム出力"
 
 #: src/features/appearance/components/appearance-controls.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Standard"
 msgstr "標準"
@@ -34934,6 +35417,10 @@ msgstr "まだサーバーに接続中です..."
 msgid "still running"
 msgstr "実行中"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "{device} でバックグラウンド実行中です"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "株価と為替の情報"
@@ -34982,6 +35469,10 @@ msgstr "停止してキューをクリア"
 msgid "Stop browser session"
 msgstr "ブラウザセッションを停止"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "コマンドを停止"
+
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Stop generating"
@@ -35020,6 +35511,7 @@ msgstr "読み上げを停止"
 msgid "Stop watching {0}"
 msgstr "{0} の監視を停止"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -35030,6 +35522,14 @@ msgstr "停止しました"
 #: src/features/evals/components/run-status.tsx
 msgid "Stopped at budget"
 msgstr "予算に達したため停止"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "エージェントの使用量の上限で停止しました。"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "エージェントの使用量の上限で停止しました。{time} にリセットされます。"
 
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
@@ -35066,6 +35566,10 @@ msgstr "停止: 新しいメッセージを送信しました"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "停止しました。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "バックグラウンドのコマンドを停止しています…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -35388,7 +35892,7 @@ msgid "style"
 msgstr "スタイル"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Style"
 msgstr "スタイル"
@@ -35724,6 +36228,10 @@ msgstr "渦巻くボケ、ヴィンテージ"
 msgid "Switch Account"
 msgstr "アカウントを切り替え"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "エージェントを切り替える"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
 msgstr "AI モデルを切り替え"
@@ -35873,9 +36381,14 @@ msgstr "Tab キーでズームボタンに移動し、プラスとマイナス�
 msgid "Table"
 msgstr "テーブル"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "タブレット (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -36336,6 +36849,7 @@ msgstr "テキスト"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36428,6 +36942,10 @@ msgstr "回答に含まれるべきテキスト（大文字と小文字を区別
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "回答に含まれてはいけないテキスト"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "追加するテキストを入力して Enter を押してください"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36786,6 +37304,10 @@ msgstr "エージェントがブラウザー操作を終えるところです。
 msgid "The agent is not available."
 msgstr "エージェントは利用できません。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "このエージェントは自分だけが利用でき、最初は無効になっています。使うには「スキル」で有効にしてください。編集や削除もそこで行えます。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "エージェントはサインアウトしています。デバイス設定を開いてサインインしてください。"
@@ -36928,6 +37450,10 @@ msgstr "アシスタントにシークレットが必要です"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてからベースブランチが進んだため、何もマージされませんでした。一覧をもう一度確認してください。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
 msgstr "この {requestNoun} のベースが確認できていません。ページを再読み込みしてから、もう一度送信してください。レビューは保持されています。"
@@ -37048,6 +37574,10 @@ msgstr "チャットをフォークしました。"
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
+msgstr "チャットの所有者がこのボットを一時停止しました。再開されると再び送信できます。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
@@ -37084,6 +37614,10 @@ msgstr "コーディングエージェントを起動できませんでした。
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "コレクション「{name}」を削除します。チャットは削除されません。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "コマンドを停止できませんでした。もう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
@@ -37220,6 +37754,10 @@ msgstr "デスクトップアプリのメニューが、Neore に届く前にこ
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "デスクトップでその処理を完了できませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "追加ツールの詳細を読み込めませんでした。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -37719,6 +38257,10 @@ msgstr "OS のキーチェーン"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "このチャットにはオーナーだけが答えられる未対応のリクエストがあります。メッセージは入力欄に残っています。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "所有者の返信が実行中です。一時停止できるのは所有者だけです。"
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "オーナーの返信を生成中です。停止できるのはオーナーだけです。"
@@ -37787,6 +38329,10 @@ msgstr "プレビューは {0} 件のレコードと {1} 件の問題のある�
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
 msgstr "以前のシークレットは {0} まで引き続き受け付けられます。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "このコンピューターのプロセッサは、しばらく高負荷の状態が続いています。エージェントの実行が遅くなることがあります。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
@@ -37994,6 +38540,14 @@ msgstr "スキルをインポートできませんでした。"
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてからスタックが変わったため、何もマージされませんでした。一覧をもう一度確認してください。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "停止したメッセージは、このエージェントではまだ実行されていません。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
 msgstr "サブエージェント"
@@ -38143,6 +38697,11 @@ msgstr "表示するアイテムがありません。"
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "There is no finished reply to fork from yet."
+msgstr "フォーク元になる完了した返信がまだありません。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "このターンには保存された状態がありません。"
@@ -38267,6 +38826,18 @@ msgid "Thinking…"
 msgstr "考え中…"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
+msgstr "この{requestNoun}はスタック内にあり、ここからはマージできません。{hostLabel}でマージしてください。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is in a stack. Merging it also merges every open {requestNoun} below it. All of these land, from the bottom up:"
+msgstr "この{requestNoun}はスタック内にあります。マージすると、その下にある開いている{requestNoun}もすべてマージされます。これらすべてが下から順に入ります:"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is not open."
+msgstr "この{requestNoun}は開いていません。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "この{requestNoun}はまだドラフトです。"
 
@@ -38306,9 +38877,17 @@ msgstr "この操作は元に戻せません。チームメンバーは全員削
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "この操作は元に戻せません。組織と関連するすべてのデータが完全に削除されます。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This agent cannot fork a session."
+msgstr "このエージェントはセッションをフォークできません。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "This bot is paused. Nothing new starts for it until you resume."
+msgstr "このボットは一時停止中です。再開するまで、このボットの新しい処理は始まりません。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
@@ -38377,6 +38956,10 @@ msgstr "このチャットはワーカーのものです。ワーカー自身の
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "このチャットは圧縮できません。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "This chat cannot be forked."
+msgstr "このチャットはフォークできません。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "This chat cannot be shared as a snapshot."
@@ -38571,6 +39154,14 @@ msgstr "このコンピュータには、選んだエージェントの設定フ
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "このコンピューターは、あなたが利用できないプロジェクトに限定されています。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "このコンピューターはディスクの空き容量が少なくなっています。エージェントがファイルを書き込むときに失敗することがあります。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "このコンピューターはメモリが不足しています。エージェントの実行が遅くなったり、停止したりすることがあります。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."
@@ -38789,6 +39380,10 @@ msgstr "このプロンプトを開いた後に、このホストが再度承認
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "このホストのプルリクエストはここから開けません。ブランチはプッシュ済みです。"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "この画像を開けませんでした"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "この画像はレビュー対象としてフラグが付けられています"
@@ -38796,6 +39391,10 @@ msgstr "この画像はレビュー対象としてフラグが付けられてい
 #: src/features/canvas/canvas-panel.tsx
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "この画像のホストは編集を許可していません。編集するには、再アップロードするか新しい画像を生成してください。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This image's model is no longer available: the chat's model is used."
+msgstr "この画像のモデルは利用できなくなりました。チャットのモデルを使用します。"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "This invitation has expired"
@@ -38820,6 +39419,10 @@ msgstr "{maxPasteChars} 文字を超えています。複数回に分けて貼�
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This is paused, so nothing new starts. Your message is still in the composer."
+msgstr "一時停止中のため、新しい処理は始まりません。メッセージは入力欄に残っています。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This is the default branch; start a branch for this work first."
@@ -38897,6 +39500,19 @@ msgstr "このメモリを元に戻せませんでした。しばらくしてか
 msgid "This memory has since been deleted."
 msgstr "このメモリはその後削除されました。"
 
+#. placeholder {0}: String(landing.length)
+#. placeholder {1}: stack.baseBranch
+#. placeholder {2}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges {0} {requestNoun}s into {1} with “{methodLabel}” on {hostLabel}, from the bottom up: {2}. If any of them, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "{0}件の{requestNoun}を「{methodLabel}」で{hostLabel}上の{1}に、下から順にマージします: {2}。このページを開いてからいずれか、またはベースブランチが変わっていれば、何もマージされません。"
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges the {requestNoun} into {0} with “{methodLabel}” on {hostLabel}: {1}. If it, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "この{requestNoun}を「{methodLabel}」で{hostLabel}上の{0}にマージします: {1}。このページを開いてから、これまたはベースブランチが変わっていれば、何もマージされません。"
+
 #. placeholder {0}: headSha.slice(0, 7)
 #. placeholder {1}: methodLabels[method]
 #: src/features/develop/components/merge-panel.tsx
@@ -38968,6 +39584,7 @@ msgid "This page is not available"
 msgstr "このページは利用できません"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
 msgstr "このページは古い可能性があるため、何もマージされませんでした。再読み込みしてもう一度お試しください。"
 
@@ -39023,6 +39640,10 @@ msgstr "このプロジェクトは別の組織のものです。そこで始め
 msgid "This project's chats. Anything it does not set uses your default."
 msgstr "このプロジェクトのチャット。プロジェクトで設定されていない項目は既定値を使います。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This prompt looks like it contains a secret. Remove it to run."
+msgstr "このプロンプトには機密情報が含まれているようです。実行するには削除してください。"
+
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This prompt will be used for every message alongside the conversation history."
 msgstr "このプロンプトは、会話履歴とともにすべてのメッセージで使用されます。"
@@ -39039,6 +39660,12 @@ msgstr "このプロンプトで設定される内容："
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "このプルリクエストには、保持できる上限までスレッドがリンクされています。"
 
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: stack.baseSha.slice(0, 7)
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+msgstr "このプルリクエストはスタック内にあります。マージすると、その下にある開いているものもすべてマージされます。これらすべてが下から順に{0}（{1}）に入ります:"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
 msgstr ""
@@ -39046,6 +39673,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "コンピューターからモデルファイルを削除します。後で再度取得できます。"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "この返信は一時停止できません。代わりに停止できます。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."
@@ -39083,6 +39714,10 @@ msgstr "このレビューは長すぎて保持できません。保持できる
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "この実行は利用できなくなりました。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "This runs after the current generation finishes."
+#~ msgstr "現在の生成が終わってから実行されます。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -39712,6 +40347,14 @@ msgstr "大きすぎて添付できません: {0}。ファイルを小さくし�
 msgid "Too large to preview · Click to download"
 msgstr "大きすぎてプレビューできません · クリックしてダウンロード"
 
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send as it is: {names}. With image resizing off, an image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "そのまま送信するには大きすぎます: {names}。画像のリサイズをオフにしている場合、画像は最大 {maxMegabytes} MB、長辺は最大 {maxEdge} ピクセルまでです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send: {names}. An image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them."
+msgstr "大きすぎて送信できません: {names}。画像は最大 {maxMegabytes} MB、長辺は最大 {maxEdge} ピクセルまでで、これらの画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "長すぎるため追加できません。サーバーのアドレスまたはツール名が長すぎます。"
@@ -39744,6 +40387,10 @@ msgstr "変更されたファイルが多すぎてここに表示できません
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "1 回の質問で示すにはファイルが多すぎます。エージェントを減らしてください。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Too many forks in a short while. Try again in a minute."
+msgstr "短時間にフォークが多すぎます。1 分後にもう一度お試しください。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
@@ -39855,6 +40502,11 @@ msgstr "ツールはそれぞれの設定で実行され、簡易チェックで
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "ツールは確認なしで実行されます"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "ツールは確認なしで実行されます。ただし、回答が必要なものと、送信や支払いを行う接続ツールは除きます"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
@@ -40190,6 +40842,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -40715,6 +41368,10 @@ msgstr "これをスレッドに追加するには、このチャットのロッ
 msgid "Unlock this chat to ask a side question."
 msgstr "サイドクエスチョンをするには、このチャットのロックを解除してください。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Unlock this chat to fork it."
+msgstr "このチャットをフォークするには、ロックを解除してください。"
+
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Unlock this chat to restore it."
 msgstr "復元するには、このチャットのロックを解除してください。"
@@ -40737,6 +41394,7 @@ msgstr "比類のない滑らかな動き"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "ピン留めを解除"
@@ -41296,6 +41954,10 @@ msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」�
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "チャットで使用"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "入力欄で使用"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"
@@ -42129,7 +42791,7 @@ msgid "Vitesse"
 msgstr "Vitesse"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Vivid"
 msgstr "ビビッド"
 
@@ -42189,11 +42851,18 @@ msgid "Wait after it fires (minutes)"
 msgstr "実行後の待機時間（分）"
 
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the agent to be ready, then try again."
 msgstr "エージェントの準備ができるまで待ってから、もう一度お試しください。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Wait for the current generation to finish."
+#~ msgstr "現在の生成が終わるまでお待ちください。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the reply to finish, then try again."
 msgstr "返信が終わるまで待ってから、もう一度お試しください。"
 
@@ -42325,6 +42994,10 @@ msgstr "サインインしているかを確認できませんでした。しば
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "セッションを時間内に確認できませんでした。ゲストのメッセージは送信されていません。［ゲスト］タブからもう一度送信してください。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "セッションを時間内に確認できませんでした。実行は開始されていません。もう一度お試しください。"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -42781,6 +43454,10 @@ msgstr "思考が<0/><1>行動に変わる場所。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "コントロールを保てる場面"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "ツールが事前に確認するかどうかは、エージェント実行時の設定とチャットのモードにも左右されます。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."
@@ -43285,6 +43962,10 @@ msgstr "オフラインです。再接続してからもう一度お試しくだ
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "オフラインです。このコメントはページを再読み込みするまでしか保持されません。"
+
+#: src/features/chat/thread/use-tile-run.ts
+msgid "You are offline. Try again once you are back online."
+msgstr "オフラインです。オンラインに戻ったらもう一度お試しください。"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

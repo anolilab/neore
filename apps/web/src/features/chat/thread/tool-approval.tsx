@@ -6,7 +6,8 @@
  * was refused, Always allow runs it and stores `auto` for that tool, and Allow for
  * 1 hour / today runs it and lets that tool run unasked until the time is up (the
  * allow is the backend's, `chat/lib/tool-permission-grants.ts`). A device tool is
- * approved again on the device, so it offers neither.
+ * approved again on the device, so it offers neither. A tool that sends or pays offers no "Always allow"
+ * (`isSendOrPayTool`).
  *
  * Every answer resumes the agent run server-side (`respondToToolApproval`), which
  * opens a fresh stream the thread's streaming placeholder picks up.
@@ -16,6 +17,8 @@
  */
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import type { AgentInput } from "@neore/backend/agent-creation-input";
+import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import { FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "@neore/backend/follow-up-time";
@@ -24,7 +27,7 @@ import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
 import { Button } from "@neore/ui/components/button";
-import { useMutation } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
@@ -35,8 +38,10 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
+import StackMergeDetails, { readStackMergeInput } from "./stack-merge-details";
 
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -50,6 +55,8 @@ export interface ToolApprovalCardProps {
     beforeApprove?: () => boolean;
     /** "Allow for 1 hour" / "for today": not for a device tool (approved again on the device), nor a sub-agent's request (refused). */
     canAllowForAPeriod: boolean;
+    /** False for a tool that is never allowed for good (it sends or pays): no "Always allow". */
+    canAlwaysAllow?: boolean;
     /** Shown in place of the raw input, when the request is better read as a list (the memories `forget` deletes). */
     details?: ReactNode;
     heading: string;
@@ -70,6 +77,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     approveBlocked = false,
     beforeApprove,
     canAllowForAPeriod,
+    canAlwaysAllow = true,
     details,
     heading,
     input,
@@ -157,7 +165,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
                         <X aria-hidden="true" />
                         {t`Deny`}
                     </Button>
-                    {!onceOnly && (
+                    {canAlwaysAllow && !onceOnly && (
                         <Button aria-label={t`Always allow ${tool}`} disabled={isDisabled} onClick={() => respond("always")} size="sm" variant="ghost">
                             <ShieldCheck aria-hidden="true" />
                             {t`Always allow`}
@@ -309,6 +317,67 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     );
 };
 
+interface CreateAgentApprovalProps {
+    agent: AgentInput;
+    approvalId: string | undefined;
+    input: unknown;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/**
+ * The card of a proposed agent. Its extra tools are named as the skill editor names them, and those the person's settings run
+ * without asking are flagged, so Approve waits until both are known. A new agent's text reaches later prompts: all of it is shown,
+ * and it is approved or denied once, never allowed ahead.
+ */
+const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, input, isOwner, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const wantsTools = isOwner && (agent.additionalTools?.length ?? 0) > 0;
+    const registryQuery = useQuery(crpc.skills.functions.getAvailableSkillTools.queryOptions(wantsTools ? {} : skipToken));
+    const permissionsQuery = useQuery(crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions(wantsTools ? {} : skipToken));
+    const { data: registry } = registryQuery;
+    const { data: permissions } = permissionsQuery;
+    const failed = [registryQuery, permissionsQuery].filter((query) => query.isError);
+    const tools = (agent.additionalTools ?? []).map((name) => {
+        const builtIn = permissions?.builtIn.find((candidate) => candidate.name === name);
+
+        return {
+            label: registry?.find((candidate) => candidate.name === name)?.description ?? name,
+            name,
+            // The setting, its default, or a timed allow in force. The organization's cap and the chat's mode are decided at run time.
+            mayRunUnasked:
+                builtIn !== undefined &&
+                ((permissions?.overrides[builtIn.key] ?? builtIn.defaultMode) === "auto" || Object.hasOwn(permissions?.grants ?? {}, builtIn.key)),
+        };
+    });
+    // A chat no longer the owner's alone stores the call without its text (`private-tool-results.ts`): nothing to approve.
+    const approveBlocked = agent.instructions === "" || (wantsTools && (registry === undefined || permissions === undefined));
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={approveBlocked}
+            canAllowForAPeriod={false}
+            details={
+                <CreateAgentDetails
+                    agent={agent}
+                    isOwner={isOwner}
+                    onRetry={failed.length > 0 ? () => failed.forEach((query) => query.refetch()) : undefined}
+                    tools={tools}
+                />
+            }
+            heading={t`Create this agent?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
+};
+
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const { thread, threadId } = useChatThread();
@@ -359,14 +428,43 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
     const followUp = !mcp && tool === "scheduleFollowUp" ? readFollowUpInput(part.input) : null;
 
+    // A merge of a stacked pull request lands every one it lists: the card shows that list, the only one the run may merge, once.
+    const stackMerge = !mcp && tool === "mergePullRequest" ? readStackMergeInput(part.input) : null;
+
+    if (stackMerge !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<StackMergeDetails stack={stackMerge} />}
+                heading={
+                    stackMerge.pullRequests.length === 1 ? t`Merge this pull request?` : t`Merge these ${String(stackMerge.pullRequests.length)} pull requests?`
+                }
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
+    }
+
     if (followUp !== null) {
         return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
+    }
+
+    const agent = !mcp && tool === "createAgent" ? readCreateAgentInput(part.input) : null;
+
+    if (agent !== null) {
+        return <CreateAgentApproval agent={agent} approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
     return (
         <ToolApprovalCard
             approvalId={part.approval?.id}
             canAllowForAPeriod={resolveDeviceToolName(part) === null}
+            // An MCP or connector tool that sends or pays asks every time.
+            canAlwaysAllow={!mcp || !isSendOrPayTool(mcp.toolName)}
             heading={server ? t`Allow "${tool}" from ${server}?` : t`Allow "${tool}"?`}
             input={part.input}
             isOwner={isOwner}

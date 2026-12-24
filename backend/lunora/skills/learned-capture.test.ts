@@ -23,6 +23,22 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });
+// The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+const policySpaceCalls = vi.hoisted(() => [] as unknown[][]);
+
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async (...args: unknown[]) => {
+            policySpaceCalls.push(args.slice(1));
+
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {
@@ -186,6 +202,15 @@ describe("the capture claim", () => {
 });
 
 describe("the capture job", () => {
+    it("holds the drafter's model to the organization the run started in, for a chat with none of its own", async () => {
+        const args = await seed();
+
+        policySpaceCalls.length = 0;
+        await capture({ ...args, organizationId: "org-1" });
+
+        expect(policySpaceCalls).toContainEqual([args.threadId, "org-1"]);
+    });
+
     it("drafts from the typed words and the step kinds alone, and saves the procedure scrubbed in the run's scope", async () => {
         const args = await seed();
 

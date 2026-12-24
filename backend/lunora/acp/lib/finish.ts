@@ -9,6 +9,7 @@ import { addMessagesHandler } from "../../agent/messages";
 import { patchThread } from "../../agent/table-writes";
 import { endHostStream, isLiveStream } from "../../chat/streaming/persistent/host";
 import { createAcpCancelCall } from "../../devices/lib/acp-call";
+import { isDeviceOnline } from "../../devices/lib/state";
 import { streamLogger } from "../../lib/logger";
 import { settleHostGuide } from "../../source-control/guide-host-end";
 import { findRunningHostRun } from "../../sub-agents/host-runs";
@@ -25,10 +26,12 @@ import {
     isChildEvent,
     isTranscriptFull,
     type HostReplyReason,
+    type HostUsageLimit,
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
 import { withdrawPermissionAnswers, withdrawSend } from "./withdraw";
+import { recordWorkCheckpoint } from "./work-checkpoint";
 
 type Stream = Doc<"persistentStreams">;
 
@@ -140,6 +143,7 @@ const saveHostReply = async (
     reason: HostReplyReason,
     error: string | undefined,
     changes: HostChanges | undefined,
+    usageLimit: HostUsageLimit | undefined,
 ): Promise<string> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -158,7 +162,7 @@ const saveHostReply = async (
     }
 
     const session = await sessionOfThread(ctx, threadId);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript });
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript, usageLimit });
 
     if (!reply) {
         return hostResultText(transcript, false);
@@ -231,14 +235,14 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
 export const endHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason },
+    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
 
-    const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes);
+    const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
 
     await withdrawPermissionAnswers(ctx, stream, now);
 
@@ -270,7 +274,7 @@ export const endHostTurn = async (
 export const finishHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; reason: HostReplyReason },
+    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 
@@ -357,6 +361,30 @@ export const sendHostCancel = async (ctx: MutationCtx, stream: Stream, now: numb
     }
 };
 
+/**
+ * What a turn stopped from here leaves of its work, as its `turn_end` would. Only while the computer is online, so the
+ * cancel can reach it; a cancel it never takes drops the state again (`onAcpCallEnded`). Never fails the Stop.
+ */
+const recordStoppedWork = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
+    const threadId = stream.threadId as Id<"threads">;
+
+    try {
+        const [thread, session] = await Promise.all([ctx.db.get("threads", threadId), sessionOfThread(ctx, threadId)]);
+
+        if (!thread || !session || session.status === "ended") {
+            return;
+        }
+
+        const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId } });
+
+        if (device && isDeviceOnline(device, now)) {
+            await recordWorkCheckpoint(ctx, { planSeq: stream.hostPlanSeq, reason: "stopped", session, stream, thread }, now);
+        }
+    } catch (error) {
+        streamLogger.warn("[acp] a stopped turn's work checkpoint was not kept", error);
+    }
+};
+
 /** The sidebar's Stop for a host stream: keep what was written, end the stream, tell the host to cancel. */
 export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number, keepQueue = false): Promise<boolean> => {
     if (!isLiveStream(stream)) {
@@ -373,6 +401,11 @@ export const stopHostTurn = async (ctx: MutationCtx, stream: Stream, now: number
     const delivered = await sendHostCancel(ctx, stream, now, keepQueue);
 
     await finishHostTurn(ctx, stream, { reason: "stopped" }, now);
+
+    // A cancel the computer was not told of leaves its agent running.
+    if (delivered) {
+        await recordStoppedWork(ctx, stream, now);
+    }
 
     return delivered;
 };

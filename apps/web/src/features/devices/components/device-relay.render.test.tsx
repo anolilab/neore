@@ -38,6 +38,7 @@ vi.mock("sonner", () => {
 vi.mock("@/lib/native/device-bridge", () => {
     return {
         disconnectNativeHost: vi.fn(),
+        getNativeDeviceLoad: vi.fn(async () => undefined),
         executeOnNativeDevice: vi.fn(),
         getNativeDeviceManifest: vi.fn(async () => undefined),
         getNativeDeviceStatus: vi.fn(async () => {

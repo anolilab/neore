@@ -165,3 +165,12 @@ export const isAnswer = (document: RestoreDocument | undefined): document is Res
 
 /** Whether this phrase means files were put back, wholly or in part. */
 export const restoredFiles = (phrase: string): boolean => phrase === "restored" || phrase === "partly_restored";
+
+/** Whether a call's signed input asked for a dry run. Input that cannot be read is no dry run, so it keeps nothing. */
+export const isDryRun = (input: string): boolean => {
+    try {
+        return (JSON.parse(input) as { dryRun?: unknown }).dryRun === true;
+    } catch {
+        return false;
+    }
+};

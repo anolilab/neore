@@ -252,4 +252,13 @@ describe("runTaskRound destination", () => {
 
         expect(state.runs[0]).toMatchObject({ chainSource: "task:task-1" });
     });
+
+    it("notes on the round's run which tools it went without", async () => {
+        state.claim = claimWith({});
+
+        await runRound();
+        await (state.runs[0]!.onToolsUnavailable as (tools: string[]) => Promise<void>)(["Mail: send_email"]);
+
+        expect(state.mutations.at(-1)).toMatchObject({ args: { runId: "run-2", tools: ["Mail: send_email"] }, name: "recordUnavailableTools" });
+    });
 });

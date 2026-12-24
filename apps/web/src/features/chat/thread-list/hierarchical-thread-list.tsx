@@ -11,7 +11,7 @@ import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2, Trash2, X } from "lucide-react";
+import { Loader2, PinOff, Trash2, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
@@ -59,7 +59,7 @@ import { selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-
 import { isThreadLocked } from "./thread-lock";
 import type { BranchNode, GroupType, HierarchicalThreadListProperties, MinimalThreadRelationship, ThreadGroup } from "./types";
 import type { ThreadDateRange } from "./utilities";
-import { getGroupType, groupCollapseKey, isDragBlocked, isGroupFullySelected, selectThreadIdsByDate } from "./utilities";
+import { getGroupType, groupCollapseKey, isDragBlocked, isGroupFullySelected, selectedPinnedThreadIds, selectThreadIdsByDate } from "./utilities";
 
 /** The most projects beyond the project list's first page whose titles the list reads by id. */
 const MAX_UNLISTED_PROJECT_LOOKUPS = 20;
@@ -79,117 +79,139 @@ const SelectionToolbar: FC<{
     onDone: () => void;
     onSelectAll: () => void;
     onSelectByDate: (range: ThreadDateRange) => void;
+    onUnpinSelected: () => void;
+    /** How many of the selected chats are pinned: the unpin control shows only for at least one. */
+    pinnedCount: number;
     selectedCount: number;
     selectedThreadIds: ReadonlyArray<string>;
-}> = memo(({ isAllSelected, onClearSelection, onDeleteSelected, onDone, onSelectAll, onSelectByDate, selectedCount, selectedThreadIds }) => {
-    const { t } = useLingui();
-    // An admin acting as the owner may not delete their chats: the server refuses it.
-    const isImpersonating = useImpersonating();
-    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const [isDateRangeOpen, setIsDateRangeOpen] = useState(false);
-    const [dateRange, setDateRange] = useState<ThreadDateRange>({ from: "", to: "" });
-    const hasDateRange = dateRange.from !== "" || dateRange.to !== "";
-    const dateFromId = useId();
-    const dateToId = useId();
+}> = memo(
+    ({
+        isAllSelected,
+        onClearSelection,
+        onDeleteSelected,
+        onDone,
+        onSelectAll,
+        onSelectByDate,
+        onUnpinSelected,
+        pinnedCount,
+        selectedCount,
+        selectedThreadIds,
+    }) => {
+        const { t } = useLingui();
+        // An admin acting as the owner may not delete their chats: the server refuses it.
+        const isImpersonating = useImpersonating();
+        const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+        const [isDateRangeOpen, setIsDateRangeOpen] = useState(false);
+        const [dateRange, setDateRange] = useState<ThreadDateRange>({ from: "", to: "" });
+        const hasDateRange = dateRange.from !== "" || dateRange.to !== "";
+        const dateFromId = useId();
+        const dateToId = useId();
 
-    // Bulk delete always confirms, whatever the single-chat setting says: it can remove many chats at once.
-    const handleDeleteClick = () => setShowDeleteDialog(true);
-    const handleConfirmDelete = () => {
-        onDeleteSelected();
-        setShowDeleteDialog(false);
-    };
+        // Bulk delete always confirms, whatever the single-chat setting says: it can remove many chats at once.
+        const handleDeleteClick = () => setShowDeleteDialog(true);
+        const handleConfirmDelete = () => {
+            onDeleteSelected();
+            setShowDeleteDialog(false);
+        };
 
-    return (
-        <>
-            <div className="bg-sidebar-accent text-brand-black dark:text-brand-white flex items-center justify-between gap-2 rounded-lg px-3 py-2">
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">
-                        <Plural one="# thread selected" other="# threads selected" value={selectedCount} />
-                    </span>
-                    <Button className="h-6 px-2 text-xs" onClick={onSelectAll} size="sm" variant="ghost">
-                        {isAllSelected ? t`Deselect all` : t`Select all`}
-                    </Button>
-                    {selectedCount > 0 && (
-                        <Button className="h-6 px-2 text-xs" onClick={onClearSelection} size="sm" variant="ghost">
-                            {t`Clear`}
+        return (
+            <>
+                <div className="bg-sidebar-accent text-brand-black dark:text-brand-white flex items-center justify-between gap-2 rounded-lg px-3 py-2">
+                    <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium">
+                            <Plural one="# thread selected" other="# threads selected" value={selectedCount} />
+                        </span>
+                        <Button className="h-6 px-2 text-xs" onClick={onSelectAll} size="sm" variant="ghost">
+                            {isAllSelected ? t`Deselect all` : t`Select all`}
                         </Button>
-                    )}
+                        {selectedCount > 0 && (
+                            <Button className="h-6 px-2 text-xs" onClick={onClearSelection} size="sm" variant="ghost">
+                                {t`Clear`}
+                            </Button>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            aria-expanded={isDateRangeOpen}
+                            className="h-6 px-2 text-xs"
+                            onClick={() => setIsDateRangeOpen((open) => !open)}
+                            size="sm"
+                            variant="ghost"
+                        >
+                            {t`Select by date`}
+                        </Button>
+                        {!isImpersonating && <SelectionCollectionMenu disabled={selectedCount === 0} onFiled={onDone} selectedThreadIds={selectedThreadIds} />}
+                        {pinnedCount > 0 && !isImpersonating && (
+                            <Button className="h-6 px-2 text-xs" onClick={onUnpinSelected} size="sm" variant="ghost">
+                                <PinOff aria-hidden="true" className="mr-1 h-3 w-3" />
+                                {t`Unpin`}
+                            </Button>
+                        )}
+                        {selectedCount > 0 && !isImpersonating && (
+                            <Button className="text-destructive hover:bg-destructive/20 h-6 px-2 text-xs" onClick={handleDeleteClick} size="sm" variant="ghost">
+                                <Trash2 className="mr-1 h-3 w-3" />
+                                {t`Delete`}
+                            </Button>
+                        )}
+                        <Button className="h-6 px-2 text-xs" onClick={onDone} size="sm" variant="ghost">
+                            <X className="mr-1 h-3 w-3" />
+                            {t`Done`}
+                        </Button>
+                    </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button
-                        aria-expanded={isDateRangeOpen}
-                        className="h-6 px-2 text-xs"
-                        onClick={() => setIsDateRangeOpen((open) => !open)}
-                        size="sm"
-                        variant="ghost"
+                {isDateRangeOpen && (
+                    <div
+                        aria-label={t`Select threads active in a date range`}
+                        className="bg-sidebar-accent text-brand-black dark:text-brand-white flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
+                        id="select-by-date-range"
+                        role="group"
                     >
-                        {t`Select by date`}
-                    </Button>
-                    {!isImpersonating && <SelectionCollectionMenu disabled={selectedCount === 0} onFiled={onDone} selectedThreadIds={selectedThreadIds} />}
-                    {selectedCount > 0 && !isImpersonating && (
-                        <Button className="text-destructive hover:bg-destructive/20 h-6 px-2 text-xs" onClick={handleDeleteClick} size="sm" variant="ghost">
-                            <Trash2 className="mr-1 h-3 w-3" />
-                            {t`Delete`}
+                        <div className="flex items-center gap-1">
+                            <label htmlFor={dateFromId}>{t`From`}</label>
+                            <input
+                                className="bg-background rounded border px-1.5 py-0.5"
+                                id={dateFromId}
+                                max={dateRange.to || undefined}
+                                onChange={(event) =>
+                                    setDateRange((previous) => {
+                                        return { ...previous, from: event.target.value };
+                                    })
+                                }
+                                type="date"
+                                value={dateRange.from}
+                            />
+                        </div>
+                        <div className="flex items-center gap-1">
+                            <label htmlFor={dateToId}>{t`To`}</label>
+                            <input
+                                className="bg-background rounded border px-1.5 py-0.5"
+                                id={dateToId}
+                                min={dateRange.from || undefined}
+                                onChange={(event) =>
+                                    setDateRange((previous) => {
+                                        return { ...previous, to: event.target.value };
+                                    })
+                                }
+                                type="date"
+                                value={dateRange.to}
+                            />
+                        </div>
+                        <Button className="h-6 px-2 text-xs" disabled={!hasDateRange} onClick={() => onSelectByDate(dateRange)} size="sm" variant="ghost">
+                            {t`Select matching`}
                         </Button>
-                    )}
-                    <Button className="h-6 px-2 text-xs" onClick={onDone} size="sm" variant="ghost">
-                        <X className="mr-1 h-3 w-3" />
-                        {t`Done`}
-                    </Button>
-                </div>
-            </div>
-            {isDateRangeOpen && (
-                <div
-                    aria-label={t`Select threads active in a date range`}
-                    className="bg-sidebar-accent text-brand-black dark:text-brand-white flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
-                    id="select-by-date-range"
-                    role="group"
-                >
-                    <div className="flex items-center gap-1">
-                        <label htmlFor={dateFromId}>{t`From`}</label>
-                        <input
-                            className="bg-background rounded border px-1.5 py-0.5"
-                            id={dateFromId}
-                            max={dateRange.to || undefined}
-                            onChange={(event) =>
-                                setDateRange((previous) => {
-                                    return { ...previous, from: event.target.value };
-                                })
-                            }
-                            type="date"
-                            value={dateRange.from}
-                        />
                     </div>
-                    <div className="flex items-center gap-1">
-                        <label htmlFor={dateToId}>{t`To`}</label>
-                        <input
-                            className="bg-background rounded border px-1.5 py-0.5"
-                            id={dateToId}
-                            min={dateRange.from || undefined}
-                            onChange={(event) =>
-                                setDateRange((previous) => {
-                                    return { ...previous, to: event.target.value };
-                                })
-                            }
-                            type="date"
-                            value={dateRange.to}
-                        />
-                    </div>
-                    <Button className="h-6 px-2 text-xs" disabled={!hasDateRange} onClick={() => onSelectByDate(dateRange)} size="sm" variant="ghost">
-                        {t`Select matching`}
-                    </Button>
-                </div>
-            )}
-            <DeleteConfirmationDialog
-                description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# thread", other: "# threads" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
-                onConfirm={handleConfirmDelete}
-                onOpenChange={setShowDeleteDialog}
-                open={showDeleteDialog}
-                title={t`Delete Threads`}
-            />
-        </>
-    );
-});
+                )}
+                <DeleteConfirmationDialog
+                    description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# thread", other: "# threads" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
+                    onConfirm={handleConfirmDelete}
+                    onOpenChange={setShowDeleteDialog}
+                    open={showDeleteDialog}
+                    title={t`Delete Threads`}
+                />
+            </>
+        );
+    },
+);
 
 // SortableProjectGroup - Wrapper for drag-sortable project groups
 const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projectId: string }> = ({ children, projectId }) => {
@@ -481,7 +503,7 @@ const HierarchicalThreadList: FC<
     const { mutateAsync: updateProjectOrderMutation } = useUpdateProjectOrder();
 
     const threadHandlers = useThreadHandlers(setLoadingStates, currentThreadId);
-    const { handleBulkDeleteThreads } = threadHandlers;
+    const { handleBulkDeleteThreads, handleBulkUnpinThreads } = threadHandlers;
     // Every row gets these: kept stable, so their closures changing (with the open thread, or the thread data) re-renders no row.
     const handleCreateBranch = useStableCallback(threadHandlers.handleCreateBranch);
     const handleDeleteThread = useStableCallback(threadHandlers.handleDeleteThread);
@@ -494,6 +516,7 @@ const HierarchicalThreadList: FC<
         isPlaceholderData,
         threadGroups: allThreadGroups,
         threadsData,
+        pinnedThreads,
     } = useThreadGroups(
         collapsedGroups,
         collapsedProjects,
@@ -960,6 +983,28 @@ const HierarchicalThreadList: FC<
         onExitSelectionMode();
     }, [selectedThreadIds, currentThreadId, visibleThreadIds, handleBulkDeleteThreads, navigate, handleClearSelection, onExitSelectionMode]);
 
+    const selectedPinnedIds = useMemo(
+        () =>
+            selectedPinnedThreadIds(
+                threadGroups,
+                selectedThreadIds,
+                pinnedThreads?.map((pinned: { _id: string }) => pinned._id),
+            ),
+        [threadGroups, selectedThreadIds, pinnedThreads],
+    );
+
+    // One confirmation for the whole batch; the selection is cleared once the unpinning has finished.
+    const handleBulkUnpin = useCallback(() => {
+        const batch = selectedThreadIds;
+
+        handleBulkUnpinThreads(selectedPinnedIds, () => {
+            // A selection made while the batch ran is left alone.
+            if (useThreadListUIStore.getState().selectedThreadIds === batch) {
+                handleClearSelection();
+            }
+        });
+    }, [selectedPinnedIds, selectedThreadIds, handleBulkUnpinThreads, handleClearSelection]);
+
     // Helper to get all thread IDs in a group (including children if expanded)
     const getGroupThreadIds = useCallback(
         (group: ThreadGroup) => {
@@ -1378,6 +1423,8 @@ const HierarchicalThreadList: FC<
                                     onDone={onExitSelectionMode}
                                     onSelectAll={handleSelectAll}
                                     onSelectByDate={handleSelectByDate}
+                                    onUnpinSelected={handleBulkUnpin}
+                                    pinnedCount={selectedPinnedIds.length}
                                     selectedCount={selectedThreadIds.size}
                                     selectedThreadIds={selectedIdList}
                                 />

@@ -37,6 +37,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { getUtilityModel } from "../lib/utility-model";
@@ -918,7 +919,7 @@ export const runMemoryReflection = internalAction
     .action(async ({ args: { userId }, ctx }) => {
         // Read BEFORE the day is claimed: a settings read that fails throws here and leaves the day unclaimed, so the
         // job can run again. Run with no rules instead, the user's filters would be ignored and the day would be spent.
-        const rules = await loadModelFilterRules(ctx, userId);
+        const rules = await loadModelFilterRules(ctx, userId, PERSONAL_SPACE);
         const claim = await ctx.runMutation(internal.memory.reflection.claimReflectionRun, { userId });
 
         if (!claim.claimed) {

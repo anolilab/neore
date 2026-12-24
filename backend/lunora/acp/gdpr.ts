@@ -15,7 +15,16 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
-import { vAcpOptionResult, vAcpSessionStatus, vAgentUsage, vCheckpointStateRecord, vHostEvent, vLastRestore, vWorktreeState } from "./validators";
+import {
+    vAcpOptionResult,
+    vAcpSessionStatus,
+    vAcpWorkCheckpoint,
+    vAgentUsage,
+    vCheckpointStateRecord,
+    vHostEvent,
+    vLastRestore,
+    vWorktreeState,
+} from "./validators";
 
 const BATCH = 200;
 
@@ -96,6 +105,8 @@ const vExportSession = v.object({
     // When the agent's report was observed: the time the stored values are dated by.
     agentStateAt: v.optional(v.number()),
     capabilities: v.optional(vCapabilityReport),
+    // The agent's plan and last commands at the end of the latest turn, as a switch would carry them. Not the file checkpoints below.
+    checkpoint: v.optional(vAcpWorkCheckpoint),
     checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
     folderLabel: v.string(),
@@ -235,6 +246,7 @@ export const collectAcpSessionsForExport = internalQuery
                     agentState,
                     agentStateAt,
                     capabilities,
+                    checkpoint,
                     createdAt,
                     folderLabel,
                     importedTurns,
@@ -258,6 +270,7 @@ export const collectAcpSessionsForExport = internalQuery
                         folderLabel,
                         status,
                         threadId: threadId as string,
+                        ...(checkpoint !== undefined && { checkpoint }),
                         ...(checkpoints !== undefined && checkpoints.length > 0 && { checkpoints }),
                         ...(agentState !== undefined && { agentState: exportedAgentState(agentState) }),
                         ...(agentStateAt !== undefined && { agentStateAt }),

@@ -25,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
+import { connectorSystemLine } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
@@ -66,6 +67,7 @@ import {
     stampSavedToolCalls,
 } from "./lib/agent-run";
 import { buildAgentTools } from "./lib/agent-tools";
+import { offerLoadedToolsEachStep } from "./lib/tool-discovery";
 import { chargeCompactionCall } from "./lib/compaction-quota";
 import { getMaxSteps, getModelContextWindow } from "./lib/auto-continue";
 import { type RepeatedCallGuard, repeatedCallGuard } from "./lib/repeated-call-guard";
@@ -75,7 +77,7 @@ import { createToolRunMarker } from "./lib/mark-tool-runs";
 import { isRunReplaced } from "./lib/run-epoch";
 import { gatewayFetch } from "../lib/services";
 import getAgent from "./lib/get-agent";
-import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
+import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrganizationModelList, withOrganizationModelList } from "./lib/model-filter-rules";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
@@ -91,7 +93,7 @@ import { getToolsForModelAndMode, modelSupportsTools, type SearchMode } from "./
 import { getAgentForUser } from "./lib/thread-helpers";
 import { vToolRunConfig } from "./lib/tool-run-config";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
-import { agentPromptKinds, resumedSystemContext } from "./lib/system-context-kinds";
+import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
@@ -316,6 +318,12 @@ export const runStreamingAgent = internalAction
 
                 // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
                 const policyOrganization = policyOrganizationOf(thread, organizationId);
+                // The user's filters with the organization's model list merged in (read for the thread owner's membership): every
+                // model this run picks, routes to or falls back on is judged by these. A policy that cannot be read ends the run.
+                const runRules = withOrganizationModelList(
+                    agentModulePrefs.modelFilterRules ?? {},
+                    await readOrganizationModelList(ctx, { organizationId: policyOrganization }, thread.userId ?? userId),
+                );
 
                 // Skills: Level 1 metadata for the system prompt, and — for a message
                 // starting `/<slug>` — the invoked skill's instructions, model and tool
@@ -438,7 +446,7 @@ export const runStreamingAgent = internalAction
                         },
                         // The thread's own model is the fallback: a send that names another model must not run on it.
                         fallbackModel: thread?.model ?? preRouteModel,
-                        filterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                        filterRules: runRules,
                         plan: async () => {
                             autoPlan = await readRunPlan(ctx, userId, organizationId);
 
@@ -538,8 +546,12 @@ export const runStreamingAgent = internalAction
                 // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow, with
                 // the plan grant (`loadModelFilterRules`) so a paid user may land on a paid model. Recorded like an Auto route,
                 // so a resume continues on the same model even if the rules changed meanwhile.
-                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(agentModulePrefs.modelFilterRules ?? undefined)) {
-                    const standIn = defaultModelUnderRules(model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools);
+                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(runRules)) {
+                    const standIn = defaultModelUnderRules(
+                        model,
+                        await loadModelFilterRules(ctx, userId, { organizationId: policyOrganization, policyUserId: thread.userId ?? userId }),
+                        readsImagesAndCallsTools,
+                    );
 
                     if (standIn !== model) {
                         model = standIn;
@@ -549,7 +561,7 @@ export const runStreamingAgent = internalAction
 
                 // A custom endpoint gets no tools (built-in or MCP) unless the user
                 // said its models support them.
-                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, autoPlan);
+                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
 
                 // Built-ins + MCP tools, with the user's per-tool permissions applied
                 // (`off` removed, `ask` gated behind a tool-approval request) — and
@@ -580,6 +592,8 @@ export const runStreamingAgent = internalAction
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
+                              // The reply tells the person which connector needs signing in again (`agent/connector-state-shape.ts`).
+                              reportSignedOutConnectors: true,
                               // Offered as a candidate like `instruction_read`, to a model that calls tools only.
                               ...(modelSupportsTools(model) && { procedures: procedureOffer }),
                               // A thread's stored organization wins; the run's own caps a thread that has none.
@@ -596,13 +610,16 @@ export const runStreamingAgent = internalAction
                           })
                         : {
                               autoApprovals: {},
+                              deferred: [],
                               mcpClients: [],
                               mcpLabels: {},
                               mcpServerNames: [],
                               mcpToolFingerprints: {},
                               mcpToolOrigins: {},
                               permissionKeys: {},
+                              refusedServers: undefined,
                               repeatable: [],
+                              signedOutConnectors: [],
                               tools: {},
                           },
                     runContextPromise,
@@ -631,7 +648,7 @@ export const runStreamingAgent = internalAction
                 // The step cap is for the whole reply: a run resumed after a pause gets what the earlier steps left.
                 const maxSteps = Math.max(1, getMaxSteps(isAutoContinue) - before.stepsUsed);
 
-                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, agentModulePrefs.modelFilterRules ?? {});
+                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, runRules);
                 const agent = await getAgent(model, {
                     agentMode,
                     backupModelIds,
@@ -641,7 +658,7 @@ export const runStreamingAgent = internalAction
                     language: prefs.language,
                     location: prefs.location,
                     maxSteps,
-                    modelFilterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                    modelFilterRules: runRules,
                     personalization: prefs.personalization,
                     skillContext: invokedSkill ? { config: invokedSkill.config, instructions: invokedSkill.instructions } : undefined,
                     taskContext:
@@ -699,6 +716,19 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(runContext.roleCatalog);
                 }
 
+                // Our own text, no server name: the person's saved address was refused, and the model can say why when asked for its tools.
+                if (toolResult.refusedServers) {
+                    additionalParts.push(REFUSED_SERVERS_NOTE);
+                }
+
+                // A connector the person signed in to that this run could not use: one fixed line each, so the model says why its tools
+                // are missing. Our own text with a cleaned catalogue name, nothing a person or a provider wrote, so it records no kind.
+                const signedOutConnectors = toolResult.signedOutConnectors ?? [];
+
+                for (const part of signedOutConnectors) {
+                    additionalParts.push(connectorSystemLine(part));
+                }
+
                 if (fileIds && fileIds.length > 0) {
                     additionalParts.push(
                         `CONTEXT: The user has attached document(s) to this message. Their content has been extracted and included inline. If appropriate, you can offer to create a slide presentation from the document content using the createPresentation tool.`,
@@ -716,6 +746,7 @@ export const runStreamingAgent = internalAction
                             hasAgentMode: agentMode.enableDatasource || agentMode.enableKnowledge || agentMode.enablePlanner,
                             // The search mode picks the tools here; `getAgent` is not given it, so no citation rules are added.
                             hasSearchMode: false,
+                            refusedServers: toolResult.refusedServers !== undefined,
                             skillInstructions: Boolean(invokedSkill?.instructions),
                             taskPlan: taskAnalysis !== undefined && taskAnalysis.taskType !== "general",
                         }),
@@ -804,8 +835,21 @@ export const runStreamingAgent = internalAction
                 // The loop the repeated-call guard ended the turn on: its closing line is written once the run has ended.
                 const loopGuard = repeatedCallGuard();
 
+                // Set when the person's pause ended the loop between two steps: the run is held below instead of finished.
+                let pauseAsked = false;
+
                 streamTextArgs.stopWhen = [
                     ...stopWhenStopped(ctx, streamId, maxSteps),
+                    async () => {
+                        // A delivered steer cannot be resumed from, and a stateless run keeps no rows: both run on to their end.
+                        if (!threadStatelessMode && steering.steered().length === 0) {
+                            pauseAsked = await ctx
+                                .runQuery(internal.chat.streaming.persistent.library.isPauseRequested, { streamId: streamId as Id<"persistentStreams"> })
+                                .catch(() => false);
+                        }
+
+                        return pauseAsked;
+                    },
                     ({ steps }: { steps: Parameters<RepeatedCallGuard["stop"]>[0]["steps"] }) => {
                         stepsFinished.count = steps.length;
 
@@ -826,6 +870,8 @@ export const runStreamingAgent = internalAction
                     toolNames: Object.keys(tools),
                     userId,
                 });
+
+                offerLoadedToolsEachStep(streamTextArgs, Object.keys(tools), toolResult.deferred);
 
                 const result = await threadObject.streamText(streamTextArgs, {
                     admittedRun: true,
@@ -880,6 +926,7 @@ export const runStreamingAgent = internalAction
                     }
 
                     await afterRun(ctx, {
+                        ...(toolResult.signedOutConnectors && { connectorStates: toolResult.signedOutConnectors }),
                         knowledgeSources: runContext.knowledgeSources,
                         organizationId: policyOrganization,
                         policyUserId: thread.userId,
@@ -967,6 +1014,62 @@ export const runStreamingAgent = internalAction
                 // No token counts here: awaiting `totalUsage` on the live path could
                 // reject or stall a run that otherwise finished; a log line must not.
                 ctx.log.event("chat.run_streaming_agent", { autoContinue: isAutoContinue, model });
+
+                // The person paused the reply and it stopped between two steps: it is held, not finished. Skipped when the run had
+                // nothing left to do anyway (its cap, a loop, a request the person must answer).
+                const heldFrom = result.savedMessages?.at(-1)?._id;
+
+                if (
+                    pauseAsked &&
+                    heldFrom !== undefined &&
+                    loopGuard.finding === undefined &&
+                    stepsFinished.count < maxSteps &&
+                    collectApprovalRequestIds(result.savedMessages).length === 0 &&
+                    !replaced &&
+                    !stopping.signal.aborted
+                ) {
+                    try {
+                        if (pending.text || pending.reasoning) {
+                            await ctx.runMutation(internal.chat.streaming.persistent.library.addChunk, {
+                                final: false,
+                                ...(pending.reasoning && { reasoning: pending.reasoning }),
+                                runEpoch,
+                                streamId: streamId as Id<"persistentStreams">,
+                                text: pending.text,
+                            });
+                        }
+
+                        const held = await ctx.runMutation(internal.chat.streaming.persistent.library.holdRunForPerson, {
+                            from: heldFrom,
+                            replyRowIds: (result.savedMessages ?? []).map((row) => row._id),
+                            run: runArgs,
+                            runEpoch,
+                            ...(skill && { skill }),
+                            stepsUsed: stepsFinished.count,
+                            streamId: streamId as Id<"persistentStreams">,
+                            ...(runContext.prefs.timezone && { timeZone: runContext.prefs.timezone }),
+                        });
+
+                        if (held) {
+                            return;
+                        }
+                    } catch (error) {
+                        if (wasReplaced(error)) {
+                            onReplaced();
+
+                            return;
+                        }
+
+                        // A stop landed in between: the write was refused, and the stop is what ends the run.
+                        if (await isStreamStopped(ctx, streamId)) {
+                            await stoppedAt(error);
+
+                            return;
+                        }
+
+                        throw error;
+                    }
+                }
 
                 // A reply that spent its step cap on a tool step has no answer text: one more call, with tools off, writes the
                 // wrap-up (`lib/cap-wrap-up.ts`). It runs before the stream is finished, so a stop still lands on it. It is
@@ -1203,7 +1306,10 @@ export const runStreamingAgent = internalAction
                 // persisted message uses too. The raw error is in the log line above.
                 const customEndpoint = parseCustomModelId(model) !== null;
                 let safeMessage =
-                    isAgentRunError(error, "skill") || isAgentRunError(error, "local-endpoint") || isAgentRunError(error, "plan-required")
+                    isAgentRunError(error, "skill") ||
+                    isAgentRunError(error, "local-endpoint") ||
+                    isAgentRunError(error, "organization-policy") ||
+                    isAgentRunError(error, "plan-required")
                         ? error.message
                         : toUserFacingError(error, { customEndpoint });
 

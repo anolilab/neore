@@ -63,6 +63,7 @@ import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
@@ -146,6 +147,35 @@ const useSendQueuedPrompt = () => {
 
     return useCallback(
         (prompt: QueuedChatPrompt) => {
+            // A media run from a gallery tile's dialog carries what it generates with: it never touches the composer's draft, references or
+            // picks. If it does not start (its reference gone, the prompt check unavailable, the network), it goes back to the head with what it
+            // was configured with and the queue pauses, as for a refused composer send: nothing behind it runs ahead, "Send next" tries it
+            // again, and the reason is told.
+            if (prompt.media) {
+                void sendMessage(prompt.text, undefined, { draftFrom: prompt.draftFrom, media: prompt.media }).then((outcome) => {
+                    if (!outcome.started && threadId) {
+                        const { enqueueNext, setPaused } = usePromptQueueStore.getState();
+
+                        enqueueNext(threadId, {
+                            attachments: [],
+                            ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }),
+                            id: prompt.id,
+                            media: prompt.media,
+                            text: prompt.text,
+                        });
+                        setPaused(threadId, true);
+
+                        if (outcome.failure) {
+                            showError(outcome.failure);
+                        }
+                    }
+
+                    return undefined;
+                });
+
+                return;
+            }
+
             const { attachedReferences, composerAttachments, composerDraftFrom, composerText } = useChatUIStore.getState();
 
             if (prompt.references) {
@@ -193,7 +223,10 @@ const useQueueActions = () => {
     // A hosted custom endpoint's list that has not answered: a message with saved picks waits for it, as it may take them.
     const choice = useQueuedModelChoiceState();
     const choiceRef = useRef(choice);
-    const { isStreaming } = useChatIsStreaming();
+    // An own media run still generating holds the queue as a streaming reply does: its placeholder row survives a reload, which `isStreaming`
+    // does not, and a queued message must not start a second run beside it.
+    const { isMediaRunStoppable, isStreaming: replyStreaming } = useChatIsStreaming();
+    const isStreaming = replyStreaming || isMediaRunStoppable === true;
     const { error } = useChatError();
     const queryClient = useQueryClient();
     const { mutateAsync: withdrawSteer } = useMutation(crpc.chat.steering.withdrawSteer.mutationOptions());
@@ -655,6 +688,13 @@ const QueueChip: FC<{
             return;
         }
 
+        // `/fork` is a command, never a message: the editor stays open with the typed text, and says why it was not saved.
+        if (isForkAttempt(draft)) {
+            showInfo(t`/fork cannot be queued. Remove it from the message to save your edit.`, { id: "queue-fork-edit" });
+
+            return;
+        }
+
         // The stop comes first: a saved change hands the message a new id, and focus follows the id the message has then.
         onEditStop(prompt.id);
         onEdit(prompt.id, draft, editOverrides ?? {});
@@ -822,7 +862,10 @@ const QueueChip: FC<{
 const ComposerPromptQueue: FC = () => {
     const { t } = useLingui();
     const { threadId } = useChatThread();
-    const { isStreaming } = useChatIsStreaming();
+    // An own media run still generating holds the queue as a streaming reply does: its placeholder row survives a reload, which `isStreaming`
+    // does not, and a queued message must not start a second run beside it.
+    const { isMediaRunStoppable, isStreaming: replyStreaming } = useChatIsStreaming();
+    const isStreaming = replyStreaming || isMediaRunStoppable === true;
     const { error } = useChatError();
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
     const edit = useQueueEditStore(selectThreadEdit(threadId));

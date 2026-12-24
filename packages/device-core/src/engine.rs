@@ -28,6 +28,7 @@ use crate::approval::{Answer, Prompt, PromptBody, Prompts, SandboxState};
 use crate::envelope::{self, Domain, NonceSet, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
+use crate::jobs::Jobs;
 use crate::mcp::{self, McpManager, McpServerConfig};
 use crate::mcp_import;
 use crate::sandbox::{self, NetworkTier};
@@ -37,8 +38,10 @@ use crate::store::{self, Host, Pairing, Settings};
 mod folder_files;
 mod host_agents;
 mod hosts;
+mod load_report;
 mod mcp_commands;
 mod reconnect;
+mod shell_jobs;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
@@ -105,6 +108,8 @@ struct PlannedImport {
 }
 
 pub struct DeviceState {
+    /// The `shell_run` commands left running in the background.
+    jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
@@ -206,6 +211,7 @@ impl DeviceState {
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),
+            jobs: Jobs::default(),
             last_manifest_at: Mutex::new(0),
             mcp: McpManager::new(data_dir.join("mcp")),
             mcp_import_plan: Mutex::default(),
@@ -322,9 +328,21 @@ impl DeviceState {
 
     pub fn reap_idle_servers(&self) {
         self.mcp.reap(&self.settings().mcp_servers);
+        self.jobs.reap();
+    }
+
+    /// Stops every background command: the computer was removed on the web.
+    pub fn stop_jobs(&self) {
+        self.jobs.revoke();
+    }
+
+    /// Background commands still running, for the question the app asks before it quits.
+    pub fn running_jobs(&self) -> usize {
+        self.jobs.running()
     }
 
     pub fn stop_servers(&self) {
+        self.jobs.close();
         self.mcp.stop_all();
         self.close_hosts();
     }
@@ -451,6 +469,7 @@ impl DeviceState {
             |()| {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                 self.acp_sessions.clear();
+                self.jobs.revoke();
             },
         )?;
         self.drop_stale_connections();
@@ -740,6 +759,15 @@ impl DeviceState {
         // Filled by the change below and acted on once it is saved: a save that fails deletes nothing.
         let mut wipe: Vec<String> = Vec::new();
         let unpair = update.unpair;
+        // What a running background command was approved under: when it narrows, they all stop.
+        let shell_policy = |settings: &Settings| {
+            (
+                settings.roots.clone(),
+                settings.shell_network_tier(),
+                settings.allow_unsandboxed_shell,
+            )
+        };
+        let policy_before = shell_policy(&self.settings());
 
         self.change_settings_committed(
             true,
@@ -867,6 +895,10 @@ impl DeviceState {
         self.mcp.forget(&wipe);
         self.drop_stale_connections();
 
+        if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
+            self.jobs.revoke();
+        }
+
         // A probe belongs to the pairing that is gone: the next account must not inherit an open connection.
         if update.unpair {
             self.close_probe();
@@ -898,6 +930,8 @@ impl DeviceState {
     pub fn execute(&self, signed: &Signed) -> Result<Signed, String> {
         // Read before the settings, so an update in between only ever makes the call look stale.
         let generation = self.generation.load(Ordering::SeqCst);
+        // Likewise for the background commands: one approved before they were all stopped starts nothing.
+        let jobs_epoch = self.jobs.epoch();
         let settings = self.settings();
 
         // A call for a server this computer speaks for: its envelope names the server, and only that server's
@@ -941,14 +975,20 @@ impl DeviceState {
         let outcome = match planned {
             Err(error) => Outcome::failed("denied", error),
             Ok(action) => {
-                detail = action.detail();
+                detail = shell_jobs::detail(&action, &call);
 
-                let (skip_prompt, offer_always) = decide(
-                    &call.tool,
-                    tainted,
-                    action.read_only(),
-                    &settings.allow_rules,
-                );
+                // Reading or stopping a command the person already approved asks nothing: it starts nothing.
+                let job_call = matches!(action, Action::Job(_));
+                let (skip_prompt, offer_always) = if job_call {
+                    (true, false)
+                } else {
+                    decide(
+                        &call.tool,
+                        tainted,
+                        action.read_only(),
+                        &settings.allow_rules,
+                    )
+                };
                 let answer = if skip_prompt {
                     Answer::Once
                 } else {
@@ -1028,7 +1068,7 @@ impl DeviceState {
                     _ if !still_paired => {
                         Outcome::failed(decision, "the computer was unpaired while waiting")
                     }
-                    _ if !self.approval_holds(
+                    _ if !job_call && !self.approval_holds(
                         generation,
                         (&call.tool, &call.input, tainted),
                         &action,
@@ -1046,7 +1086,10 @@ impl DeviceState {
                     }
                     _ => {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
-                        run_action(self, action, deadline, decision, &pairing)
+                        self.run_job_action(action, &call, jobs_epoch, deadline, decision)
+                            .unwrap_or_else(|action| {
+                                run_action(self, action, deadline, decision, &pairing)
+                            })
                     }
                 }
             }
@@ -1101,6 +1144,10 @@ impl DeviceState {
 
         if let Some(code) = outcome.exit_code {
             result["exitCode"] = json!(code);
+        }
+
+        if let Some((id, running)) = outcome.job {
+            result["job"] = json!({ "id": id, "running": running });
         }
 
         envelope::sign_value(secret, Domain::Result, &result)
@@ -1239,6 +1286,15 @@ impl DeviceState {
 
         let pairing = usable_pairing(&settings)?;
         let mut tools = builtin_tools(&shareable_roots(&settings.roots), "the user's computer");
+
+        // Background commands run on this computer only, so a server's manifest offers none.
+        if let Some(run) = tools.iter_mut().find(|tool| tool["name"] == "shell_run") {
+            let described = run["description"].as_str().unwrap_or_default().to_owned();
+
+            run["description"] = json!(described + shell_jobs::RUN_NOTE);
+            run["inputSchema"]["properties"]["background"] = json!({ "type": "boolean" });
+            tools.extend(shell_jobs::tools());
+        }
         let mut mcp_tools = HashMap::new();
 
         let roots = shareable_roots(&settings.roots);
@@ -1316,6 +1372,19 @@ impl DeviceState {
             }),
         ))
     }
+}
+
+/// What a shell command may reach: the shared folders, the network, and whether it may run without a sandbox.
+type ShellPolicy = (Vec<String>, NetworkTier, bool);
+
+/// Whether `after` withdraws anything `before` gave. A folder added (or replaced by one that holds it) does not.
+fn narrows(before: &ShellPolicy, after: &ShellPolicy) -> bool {
+    let unshared = before
+        .0
+        .iter()
+        .any(|root| !after.0.iter().any(|kept| Path::new(root).starts_with(kept)));
+
+    unshared || after.1 < before.1 || (before.2 && !after.2)
 }
 
 /// The servers whose private folder (caches) is deleted by a settings change: removed ones, and ones whose
@@ -1468,6 +1537,10 @@ fn plan(
     settings: &Settings,
     mcp_tools: &HashMap<String, McpToolRef>,
 ) -> Result<Action, String> {
+    if let Some(planned) = shell_jobs::plan(tool, input) {
+        return planned;
+    }
+
     let roots = shareable_roots(&settings.roots);
     let shell = ShellSettings {
         allow_unsandboxed: settings.allow_unsandboxed_shell,
@@ -1513,6 +1586,8 @@ fn plan(
 
 pub(crate) struct Outcome {
     pub(crate) decision: &'static str,
+    /// The background command the call left running or reported on: its id, and whether it still runs.
+    pub(crate) job: Option<(String, bool)>,
     pub(crate) error: Option<String>,
     pub(crate) exit_code: Option<i32>,
     pub(crate) output: Option<String>,
@@ -1529,6 +1604,7 @@ impl Outcome {
     pub(crate) fn done(output: &str) -> Self {
         Outcome {
             decision: "rule",
+            job: None,
             error: None,
             exit_code: None,
             output: Some(output.to_owned()),
@@ -1540,6 +1616,7 @@ impl Outcome {
     fn denied(decision: &'static str) -> Self {
         Outcome {
             decision,
+            job: None,
             error: None,
             exit_code: None,
             output: None,
@@ -1551,6 +1628,7 @@ impl Outcome {
     fn of(decision: &'static str, done: actions::Outcome) -> Self {
         Outcome {
             decision,
+            job: None,
             error: done.error,
             exit_code: done.exit_code,
             output: done.output,

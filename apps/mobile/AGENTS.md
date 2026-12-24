@@ -63,8 +63,8 @@
     the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry
     delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
   - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
-  - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case.
-  - Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
+  - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
+- **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every
   press by `createDictationRouter`) switches to the phone's recognizer. There is NO fallback between them: an on-device
   press that cannot be served shows a message and records nothing, and a setting that cannot be read records nothing.
@@ -88,3 +88,12 @@
   resumes it never does. So a project screen reads its own project once per refresh tick and once per minted token while it
   waits (a tick can come before the renewal lands). Answered → `reportRead("succeeded")`; refused → the screen stays blocked and shows the error; a project the answer says is missing still counts as answered, but its new-chat control stays off until a newer live answer (the read is `primary: true`: a lagging replica must not say a project is gone);
   a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`.
+- **Hardware Enter** (`src/chat/hardware-enter.ts`, `chat-composer.tsx`) — the message box is `K.Input` from `react-native-external-keyboard`
+  with `submitBehavior="newline"` (so the on-screen Return key and focus stay as they were). On a hardware Enter without Shift the
+  wrapper reports a submit (with the field's text at the key press) AND the field still inserts a newline. Android reports the
+  submit first, so a newline that arrived earlier is Shift+Enter text and never pairs; the iOS order is unknown, so there a newline
+  that came first and matches the submit's text also pairs. A send happens only on such a pair within `ENTER_PAIR_WINDOW_MS`, and the
+  newline is then not kept, nor is one that trails an already sent text (a blocked or empty Enter drops it too, losing no text). A
+  submit alone (composed text confirmed) sends nothing; a newline alone (Shift+Enter) is text. The dependency is patched
+  (`patches/react-native-external-keyboard@2.0.2.patch`: no submit from an Android soft keyboard's key event or from iOS marked text). It
+  needs a native build (runtime version policy `fingerprint`: no OTA); `supportsTablet` is off, so no iPad focus effects.

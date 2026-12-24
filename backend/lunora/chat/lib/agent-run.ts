@@ -24,6 +24,7 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ContextHandler, TakeSteer } from "../../agent/client/types";
+import type { ConnectorStatePart } from "../../agent/connector-state-shape";
 import type { ResearchDepth, RunTurn } from "../../agent/client/create-tool";
 import { MAX_ATTACHED_FILES } from "../../agent/file-attach-claim";
 import { lastRowOf, SUMMARY_IDLE_MS, SUMMARY_MIN_ORDER } from "../../agent/thread-summary-logic";
@@ -31,13 +32,15 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import type { MessageDoc } from "../../agent/validators";
 import { streamLogger } from "../../lib/logger";
 import { buildAgentTools, type ProcedureOffer } from "./agent-tools";
+import { offerLoadedToolsEachStep } from "./tool-discovery";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
-import { loadModelFilterRules } from "./model-filter-rules";
+import { loadModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
+import { OrganizationModelPolicyError, threadPolicySpace } from "./policy-space";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON, PROCEDURE_READ_TOOL } from "./person-tools";
 import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
 import { compressContextMessages, getFallbackContextWindow, getMaxSteps } from "./auto-continue";
-import { isLocalBrowserProvider, toGatewayFormat } from "./custom-providers";
+import { isLocalBrowserProvider, ORGANIZATION_ENDPOINT_MESSAGE, toGatewayFormat } from "./custom-providers";
 import type { GatewayCustomProviderConfig } from "./gateway-language-model";
 import { DEFAULT_USAGE_LIMIT_PREFERENCES, type UsageLimitPreferences, usageLimitPreferencesOf } from "./usage-limit-settings";
 import { gatewayFetch } from "../../lib/services";
@@ -103,11 +106,20 @@ export const INTERNAL_PREFIX_RE = /^internal-/;
  *   longer answerable — the conversation moved on, or the tool is gone.
  * - `plan-required`: a model outside the free tier, asked for without a paid
  *   plan or the user's own key for its provider. Its message is ours and safe to show.
+ * - `organization-policy`: a model of the user's own endpoint (or one that runs in their browser) in an organization whose policy
+ *   lists the models it allows. Its message is ours and safe to show.
  * - `left-organization`: a headless run (trigger, task, eval, sub-agent) whose owner
  *   is no longer a member of the organization it was created in. It fails the same
  *   way every time, so its trigger or task stops. Its message is ours and safe to show.
  */
-export type AgentRunErrorKind = "custom-endpoint" | "left-organization" | "local-endpoint" | "plan-required" | "skill" | "stale-approval";
+export type AgentRunErrorKind =
+    | "custom-endpoint"
+    | "left-organization"
+    | "local-endpoint"
+    | "organization-policy"
+    | "plan-required"
+    | "skill"
+    | "stale-approval";
 
 export { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 
@@ -133,7 +145,7 @@ export const continuationFailureMessage = (error: unknown): string => {
         return "This tool request is no longer pending.";
     }
 
-    if (isAgentRunError(error, "left-organization")) {
+    if (isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy") || error instanceof OrganizationModelPolicyError) {
         return error.message;
     }
 
@@ -206,7 +218,7 @@ export const resolveBackupModelIds = async (
     userId: string,
     backupModels: ReadonlyArray<string> | undefined,
     model: string,
-    filterRules?: ModelFilterRules,
+    filterRules: ModelFilterRules,
 ): Promise<string[]> => {
     const definitions = supportsBackupFallback(model) ? eligibleBackupModels(backupModels ?? [], model) : [];
 
@@ -214,9 +226,8 @@ export const resolveBackupModelIds = async (
         return [];
     }
 
-    // The caller may already hold the rules (the interactive run reads them for the gateway); every other path loads them here,
-    // since the filters can encode privacy rules (regions, providers) that a backup must honour as much as the chosen model.
-    const rules = filterRules ?? (await loadModelFilterRules(ctx, userId));
+    // The run's own rules, organization's model list included: a backup must honour the filters as much as the chosen model.
+    const rules = filterRules;
     const allowed: string[] = [];
 
     for (const definition of definitions) {
@@ -228,8 +239,22 @@ export const resolveBackupModelIds = async (
     return allowed;
 };
 
-export const resolveRunModel = async (ctx: Pick<ActionCtx, "runQuery">, model: string, userId: string, plan?: RunPlan): Promise<RunModel> => {
+/**
+ * `rules` are the run's (`loadModelFilterRules`, required): an organization's model list holds for a model of the user's own endpoint
+ * too, which the gateway's filter never sees, so a run in such an organization is refused one (a browser-run one included).
+ */
+export const resolveRunModel = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    model: string,
+    userId: string,
+    rules: ModelFilterRules,
+    plan?: RunPlan,
+): Promise<RunModel> => {
     const customModel = parseCustomModelId(model);
+
+    if (customModel && organizationModelListApplies(rules)) {
+        throw new AgentRunError("organization-policy", ORGANIZATION_ENDPOINT_MESSAGE);
+    }
 
     if (!customModel) {
         await assertModelAllowed(ctx, model, userId, plan);
@@ -1134,6 +1159,8 @@ export const afterRun = async (
     args: {
         /** The bot the run is for, so its memory extraction stays in that bot's scope. */
         botId?: string;
+        /** The connectors this run could not use; left as a note on the reply's first row (`chat/connector-state.ts`). */
+        connectorStates?: ReadonlyArray<ConnectorStatePart>;
         extractMemory: boolean;
         firstTokenTime: number | undefined;
         /** From `loadRunContext`; recorded on the reply's first row as citation sources. */
@@ -1227,6 +1254,19 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             ctx.scheduler.runAfter(0, internal.knowledge.functions.recordKnowledgeSources, {
                 messageId: firstReplyRow._id as Id<"messages">,
                 sources: [...args.knowledgeSources],
+            }),
+        );
+    }
+
+    // The card for a connector that needs signing in again, on the reply the run wrote. Only this run writes it: the mutation is internal.
+    if (firstReplyRow && args.connectorStates && args.connectorStates.length > 0) {
+        scheduled.push(
+            ctx.scheduler.runAfter(0, internal.chat.connector_state.recordConnectorState, {
+                connectors: args.connectorStates.map(({ kind, name, slug }) => {
+                    return { kind, name, slug };
+                }),
+                messageId: firstReplyRow._id as Id<"messages">,
+                userId,
             }),
         );
     }
@@ -1885,11 +1925,13 @@ export const resumeApprovedRun = async (
     subAgentWaits?: boolean;
 }> => {
     const { answer, answerFileIds, answers, approvalId, approved, config, denyReason, streamId, threadId, userId } = args;
-    const { customProvider } = await resolveRunModel(ctx, config.model, userId);
+    const runOrganizationId = config.organizationId ?? config.group?.organizationId ?? null;
+    // The rules this continuation runs under, the organization's model list included: its space is the thread's, else the run's.
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId, runOrganizationId));
+    const { customProvider } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
     // A sub-agent child is not interactive: no person is in its chat, so it resumes with the refusals its paused run had
     // (its workers and device calls) and keeps its `ask` tools, which the approval being answered needs.
     const subAgentChild = config.subAgentRunId !== undefined;
-    const runOrganizationId = config.organizationId ?? config.group?.organizationId ?? null;
 
     // A sub-agent child is refused for an owner who left its organization when it starts (`runHeadlessAgent`). Answering its
     // pending approval must not get it past that: it is refused the same way, before any tool is rebuilt or the call runs.
@@ -2064,7 +2106,6 @@ export const resumeApprovedRun = async (
             throw new AgentRunError("stale-approval", "The run that paused has no steps left of its budget");
         }
 
-        const modelFilterRules = await loadModelFilterRules(ctx, userId);
         const backupModelIds = await resolveBackupModelIds(ctx, userId, preferences.backupModels, config.model, modelFilterRules);
         const agent = await getAgent(config.model, {
             backupModelIds,
@@ -2174,6 +2215,8 @@ export const resumeApprovedRun = async (
             toolNames: Object.keys(toolResult.tools),
             userId,
         });
+
+        offerLoadedToolsEachStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.deferred);
 
         await options.beforeStream?.();
 
@@ -2516,3 +2559,4 @@ export const failRun = async (
 };
 
 export { loadModelFilterRules } from "./model-filter-rules";
+export { threadPolicySpace } from "./policy-space";

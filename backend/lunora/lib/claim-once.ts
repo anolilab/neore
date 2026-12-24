@@ -15,10 +15,12 @@
  * | `watch-webhook`    | `<watchId>:<sig hex>`    | {@link TRIGGER_CLAIM_TTL_MS}   | `source-control/freshness-internal.ts` (a repository webhook: marks it dirty, nothing more) |
  * | `trigger-admission` | `<executionId>`         | {@link JOB_CLAIM_TTL_MS}       | `triggers/functions.ts` (`admitTriggerRun`: one charge per execution, however often admission is retried) |
  * | `job`              | `<jobId>`                | {@link JOB_CLAIM_TTL_MS}       | `lib/job-queue.ts` (`once`)  |
+ * | `media-stop`       | `<threadId>:<userId>`    | 1 hour (`MEDIA_STOP_TTL_MS`); replaced by each stop, so its `claimedAt` is the latest stop's time; tagged with the user | `chat/media-stop.ts` (`recordMediaStop`: the caller's Stop of their media runs in a chat; a media job reads it with the time its request was taken, `stoppedMediaSince`) |
  * | `messenger-reply`  | `<threadId>:<messageId>` | {@link MESSENGER_CLAIM_TTL_MS} | `messenger/functions.ts`     |
  * | `messenger-ai-disclosure` | `<threadId>`      | {@link AI_DISCLOSURE_CLAIM_TTL_MS} | `messenger/functions.ts` |
  * | `switch`           | `<userId>:<threadId>:<clientId>` | 10 min (`AGENT_SWITCH_CLAIM_TTL_MS`) | `chat/agent-switch.ts` |
  * | `worker-dispatch`  | `tool:<userId>:<toolCallId>` or `client:<threadId>:<clientId>` | {@link WORKER_DISPATCH_CLAIM_TTL_MS} | `sub-agents/functions.ts` |
+ * | `sub-agent-wait`   | `user:<userId>` and `slot:<n>` (root shard) | the wait plus 30 s, released when it ends | `sub-agents/wait-slots.ts`: one waiting reply per user, a few across everyone |
  * | `worker-stop`      | `<threadId>:<clientId>`  | {@link WORKER_DISPATCH_CLAIM_TTL_MS} | `sub-agents/functions.ts` |
  * | `switch-summary`   | `<threadId>`             | 2 min (`AGENT_SWITCH_SUMMARY_CLAIM_TTL_MS`) | `chat/agent-switch.ts` (one summary call in flight per thread) |
  * | `host-send`        | `<userId>:<requestId>`   | 24 h                          | `acp/send.ts` (`POST /hosts/send`) |
@@ -47,6 +49,8 @@
  * | `file-attach`       | `<userId>:<request id>` | 3 min (`FILE_ATTACH_TTL_MS`), released once the attach is saved; tagged with the user | `agent/files.ts` (`beginFileAttach` / `endFileAttach`: a send or edit that attaches files, held on the caller's shard; `enableThreadLock` refuses while one of the caller's is held) |
  * | `file-attach-thread` | `<threadId>:<request id>` | 3 min (`FILE_ATTACH_TTL_MS`), released once the attach is saved | `agent/file-attach-thread.ts` (`claimThreadAttach` / `endThreadAttach`: a send or edit that attaches files into a chat, held on the chat's owner shard in the same transaction as its access check; `enableThreadLock` refuses while one is held. A media job's reference hold on a chat takes 15 min (`REFERENCE_HOLD_TTL_MS`, `chat/reference-gate.ts`), released when the job ends) |
  * | `organization-policy-create` | `<organizationId>` | {@link ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS} | `auth/organization-policy.ts` (`setOrganizationPolicy`: one writer creates an organization's first policy row) |
+ * | `media-run`        | `<jobId>:called`, `<jobId>:refund` (a media job's id from `runJobOnce`) | 24 h; tagged with the user; the refund claim's `result` is `done` once the units went back | `chat/media-refund.ts` (`markMediaProviderCalled`, `claimMediaRefund`: the job writes `called` before the provider call unless `refund` is there; a refund takes `refund` unless `called` is there; so a charge is spent or given back once, never both) |
+ * | `daily-refund`     | `<refundKey>` (a media job's id) | 24 h; tagged with the user | `chat/daily-charge.ts` (`refundDailyCharge` with a `refundKey`: the units go back the first time the key is seen, in the same transaction as the claim) |
  * | `daily-charge`     | `<requestId>`; `chat-start:<userId>:<clientMessageId>:<fingerprint>` (`chat/start-claim.ts#startChargeKey`) | 24 h | `chat/daily-charge.ts` (`chargeDailyLimitOnce`: one charge per keyed `/chat/start` send, kept when its start claim is released after a failed save, so a retry is not charged again) |
  * | `video-charge`     | `<requestId>`            | 24 h                          | `workflow/video-billing.ts`  |
  * | `video-reservation` | `<requestId>`            | 24 h                          | `auth/billing.ts`            |
@@ -160,6 +164,18 @@ export const WORKER_DISPATCH_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** The scope of those claims. */
 export const WORKER_DISPATCH_SCOPE = "worker-dispatch";
+
+/**
+ * A messenger reply that is being written, one claim a thread (`messenger/respond.ts`): `/stop` finds the run by it. It is released
+ * when the run ends and lapses by itself after {@link MESSENGER_RUN_TTL_MS} if the action died, so a dead run never blocks the chat.
+ */
+export const MESSENGER_RUN_SCOPE = "messenger-run";
+
+/** The scope of a `/stop` in a messenger chat: the key names the run (or the unanswered message) it applies to, so it never reaches a later one. */
+export const MESSENGER_STOP_SCOPE = "messenger-stop";
+
+/** How long a run marker and a stop on it live: longer than a messenger reply takes, short enough that a dead run's marker is not read as live for long. */
+export const MESSENGER_RUN_TTL_MS = 10 * 60 * 1000;
 
 /** The scope of a Stop on a worker (`sub-agents/functions.ts:stopWorker`): one click, retried or redelivered. */
 export const WORKER_STOP_SCOPE = "worker-stop";

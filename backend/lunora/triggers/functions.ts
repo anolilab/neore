@@ -17,6 +17,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { throwPaused } from "../chat/lib/pause-scope";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
@@ -37,6 +38,7 @@ import {
 } from "../lib/claim-once";
 import { encryptKey } from "../lib/encryption";
 import { patchRow, withoutUndefined } from "../lib/patch";
+import { deleteHeldTriggerRuns } from "./held-runs";
 import type { PayloadFilter } from "./filters";
 import { assertValidFilters, evaluateFilters, MAX_FILTER_VALUE_LENGTH, MAX_FILTERS, MAX_PATH_LENGTH, MAX_WEBHOOK_BODY_BYTES } from "./filters";
 import type { WebhookPreset } from "./presets";
@@ -1240,6 +1242,7 @@ export const deleteTriggerRows = async (
     const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
+    await deleteHeldTriggerRuns(context, triggerId);
     await context.db.delete("triggers", triggerId);
 
     // Retried with no cap: once the trigger row is gone, nothing else would find these runs again.
@@ -1402,6 +1405,15 @@ export const testRunTrigger = authAction
             throw new LunoraError("NOT_FOUND", "Trigger not found");
         }
 
+        const paused = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, {
+            ...(trigger.botId && { botId: trigger.botId }),
+            userId,
+        });
+
+        if (paused?.scope !== undefined) {
+            throwPaused(paused.scope);
+        }
+
         const wasEnabled = trigger.enabled === true;
         // Every trigger type takes only a payload the user typed: without one, `executeTrigger` builds the input from the template.
         const payload = args.testPayload;
@@ -1559,7 +1571,7 @@ export const switchOffConsumedMoment = internalMutation
     });
 
 /** The write behind {@link recordFilteredExecution}: the trigger's ONE filtered (skipped) row, created or moved to the front. */
-const recordFiltered = async (ctx: MutationCtx, triggerId: Id<"triggers">, reason: string, firing: number | undefined): Promise<void> => {
+export const recordFiltered = async (ctx: MutationCtx, triggerId: Id<"triggers">, reason: string, firing: number | undefined): Promise<void> => {
     // The trigger may have been deleted after the run read it. Its
     // deletion cleared the history, so a row written now would outlive it.
     const trigger = await ctx.db.get("triggers", triggerId);

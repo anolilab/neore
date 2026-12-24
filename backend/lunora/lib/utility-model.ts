@@ -12,6 +12,8 @@ import { backupCapabilities, backupFilterRejection } from "../chat/lib/backup-mo
 import { GatewayLanguageModel } from "../chat/lib/gateway-language-model.js";
 import type { ServiceFetch } from "./services.js";
 
+import { NoAllowedUtilityModelError } from "./no-allowed-utility-model-error";
+
 let _agentsPromise: Promise<Record<string, AgentConfig>> | undefined;
 
 /**
@@ -29,19 +31,6 @@ export const UTILITY_FALLBACK_MODELS: ReadonlyArray<string> = [
     "mistralai/ministral-8b-2501",
     "google/gemini-2.5-flash-lite",
 ];
-
-/**
- * Every utility model is refused by the user's model filter rules. The background step that asked for it is skipped
- * (or, for a gate, fails closed): content must not go to a model the user forbade.
- */
-export class NoAllowedUtilityModelError extends Error {
-    readonly code = "no-allowed-utility-model";
-
-    constructor() {
-        super("No background model is allowed by your model filter rules");
-        this.name = "NoAllowedUtilityModelError";
-    }
-}
 
 /** The text of the refusal, for a caller that shows it to the user. */
 export const NO_ALLOWED_UTILITY_MODEL_MESSAGE = "None of the background models is allowed by your model filter rules, so this step was skipped.";
@@ -237,3 +226,5 @@ export const getUtilityModel = async (
 
     return agent.chat as LanguageModelV3;
 };
+
+export { NoAllowedUtilityModelError } from "./no-allowed-utility-model-error";

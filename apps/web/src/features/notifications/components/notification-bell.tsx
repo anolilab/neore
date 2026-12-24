@@ -10,12 +10,13 @@ import { Bell } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useCurrentThreadId } from "@/features/chat/core/stores/thread-store-hooks";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
 import useNotificationInbox from "../hooks/use-notification-inbox";
-import { findNewArrivals, nativeAlertOptions, pickAlertArrival } from "../lib/new-arrivals";
+import { findNewArrivals, nativeAlertOptions, pickAlertArrival, wantedArrivals } from "../lib/new-arrivals";
 import useNotificationHeadline from "../lib/notification-labels";
 import NotificationList from "./notification-list";
 
@@ -41,6 +42,9 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
     const openThreadId = useCurrentThreadId();
     // Read when an arrival lands, not a dependency of the effect: a navigation must not re-announce anything.
     const alertOptions = useEffectEvent((item: Parameters<typeof nativeAlertOptions>[0]) => nativeAlertOptions(item, openThreadId));
+    // The push switches also govern the shell's system notification; read when an arrival lands, like the options above.
+    const { data: userSettings } = useUserSettings();
+    const wanted = useEffectEvent((arrivals: (typeof items)[number][]) => wantedArrivals(arrivals, userSettings));
 
     // Publish only after the first snapshot: before it, `unreadCount` is a placeholder zero that would
     // overwrite a real count. Sign-out clears the badge explicitly. Not on unmount: closing a thread
@@ -60,16 +64,20 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
 
         seen.current = new Set(items.map((item) => item._id));
 
-        const latest = pickAlertArrival(arrivals);
+        // The screen-reader announcement covers every arrival; the system notification only the ones the person wants.
+        const newest = arrivals[0];
 
-        if (!latest) {
+        if (!newest) {
             return;
         }
 
-        const text = arrivals.length === 1 ? `${headline(latest)}: ${latest.title}` : t`${arrivals.length} new notifications`;
+        const alertable = pickAlertArrival(wanted(arrivals));
 
-        setAnnouncement(text);
-        void notifyNative({ body: latest.title, title: headline(latest), ...alertOptions(latest) });
+        setAnnouncement(arrivals.length === 1 ? `${headline(newest)}: ${newest.title}` : t`${arrivals.length} new notifications`);
+
+        if (alertable) {
+            void notifyNative({ body: alertable.title, title: headline(alertable), ...alertOptions(alertable) });
+        }
     }, [headline, items, loaded, t]);
 
     const badge = unreadCount > 99 ? "99+" : String(unreadCount);

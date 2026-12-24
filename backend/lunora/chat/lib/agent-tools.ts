@@ -7,6 +7,7 @@
  * see the same tools under the same permissions — the continuation re-executes a
  * tool by name out of this set.
  */
+import { stripHiddenText } from "@neore/ai/utils";
 import type { MCPClient } from "@ai-sdk/mcp";
 import type { LanguageModel, ToolSet } from "ai";
 
@@ -17,10 +18,14 @@ import { NO_TOOLS_RUN_SELECTION } from "../../bots/run-tool-selection";
 import { connectorServerKey, deviceServerKey, selectionMayKeepDevices, selectionMayKeepServer, selectionServerKey } from "../../bots/tool-selectors";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
+import type { ConnectorStatePart } from "../../agent/connector-state-shape";
+import { CONNECTOR_SIGN_IN_FLAG } from "../../agent/connector-state-shape";
 import { levelOfConnection, toolOfferedAt } from "../../connectors/access-levels";
 import { getConnectorMcpServers, withMcpServerGrants } from "../../connectors/lib/grant-runtime";
+import { isFeatureFlagEnabled } from "../../lib/feature-flag";
 import { toolsLogger } from "../../lib/logger";
 import { withoutUndefined } from "../../lib/patch";
+import { urlCarriesLogin } from "../../lib/url-login";
 import type { DeviceToolsResult } from "./device-tools";
 import { buildDeviceTools } from "./device-tools";
 import type { AutoApprovals } from "./low-risk-approval";
@@ -30,6 +35,7 @@ import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
 import { isSafeToRepeat } from "./repeatable-tools";
+import { type DeferredTool, deferServerTools } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
@@ -37,11 +43,14 @@ import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
+import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME, WAIT_FOR_SUB_AGENTS_BUDGET_MS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
+import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunPermissionCap } from "./run-permission-cap";
 import type { ToolDescriptor, ToolPermissionOverrides } from "./tool-permissions";
@@ -125,6 +134,8 @@ export interface BuildAgentToolsOptions {
      * the result still has the tool. A promise, because the rows come with the run's context, which loads while the tools are built.
      */
     procedures?: Promise<ProcedureOffer> | ProcedureOffer;
+    /** Ask for the connectors this run could not use (`BuildAgentToolsResult.signedOutConnectors`): the interactive chat run only. */
+    reportSignedOutConnectors?: boolean;
     searchMode: SearchMode;
     /**
      * An invoked skill's tool config. It only changes the CANDIDATES: extra
@@ -159,6 +170,8 @@ export interface BuildAgentToolsOptions {
 export interface BuildAgentToolsResult {
     /** Calls the quick check let run unasked, by tool call id. Fills as the run goes; `finishRun` stamps them onto the saved calls. */
     autoApprovals: AutoApprovals;
+    /** The server tools not offered until `findTools` finds them (`tool-discovery.ts`); pass to `offerLoadedToolsEachStep`. */
+    deferred?: DeferredTool[];
     /** MUST be closed by the caller (`closeMCPClients`) once the run finishes. */
     mcpClients: MCPClient[];
     /** Runtime name -> real server and tool, for every MCP tool in `tools`. Stamped onto saved tool calls for display. */
@@ -175,12 +188,43 @@ export interface BuildAgentToolsResult {
      * without re-deriving it from the runtime name.
      */
     permissionKeys: Record<string, string>;
+    /** Servers this run would have connected to whose address carries a login: refused at connect (`assertSafeMcpUrl`), so none of their tools is offered. */
+    refusedServers?: string[];
     /** The runtime names of the tools a resume may call again after a worker died inside one (`repeatable-tools.ts`). */
     repeatable: string[];
     /** The runtime names of the tools whose permission is `ask`: each call needs an approval (`applyToolPermissions`). */
     requiresApproval: string[];
+    /**
+     * Connectors the person signed in to that this run could not use (signed out, or failing), when the caller asked
+     * (`reportSignedOutConnectors`). The run tells the model and leaves a note on the reply (`agent/connector-state-shape.ts`).
+     */
+    signedOutConnectors?: ConnectorStatePart[];
     tools: ToolSet;
+    /** Headless only: `server: tool` of each MCP or connector tool that sends or pays and was left out, as nobody can approve it. */
+    unattendedSendOrPay?: string[];
 }
+
+/**
+ * The connectors this run wanted and has no server for: unusable per their stored status, and not among the servers just
+ * built (a grant that revived by a refresh is in them). Never throws: a failed read tells the model nothing and fails nothing.
+ */
+const readSignedOutConnectors = async (
+    ctx: ActionCtx,
+    userId: string,
+    built: ReadonlyArray<MCPServerConfig>,
+    keep: ((slug: string) => boolean) | undefined,
+): Promise<ConnectorStatePart[]> => {
+    try {
+        const listed = await ctx.runQuery(internal.connectors.signed_out.listSignedOutConnectors, { userId });
+        const connected = new Set(built.map((server) => server.connectorSlug));
+
+        return listed.filter((part) => !connected.has(part.slug) && (keep === undefined || keep(part.slug)));
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Signed-out connectors unavailable:", error);
+
+        return [];
+    }
+};
 
 /** The selection of the bot a run belongs to. Fails closed: one that cannot be read gives no tools, never more than the bot chose. */
 const readBotToolSelection = async (
@@ -202,27 +246,42 @@ const readBotToolSelection = async (
 };
 
 /**
- * The follow-up tool, when this run may be offered it: for a person at the chat, the owner alone, with the setting on. A run nobody
- * is at, an outside agent's run and a group turn (no thread of its own) are never offered it; a continuation is offered it only when
- * its paused run had it, and only while the read still says yes. A failed read offers nothing.
+ * The tools offered only for a person at their own chat: `scheduleFollowUp` and `createAgent`. A run nobody is at, an outside
+ * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
+ * run had it, and only while the read still says yes. A failed read offers nothing.
  */
-const offeredFollowUpTools = async (
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL]);
+
+const offeredOwnerChatTools = async (
     ctx: ActionCtx,
     run: Pick<BuildAgentToolsOptions, "headless" | "origin" | "snapshot" | "threadId" | "userId">,
 ): Promise<string[]> => {
     const { headless, origin, snapshot, threadId, userId } = run;
 
-    if (headless || origin === "outside_agent" || threadId === undefined || (snapshot !== undefined && !snapshot.toolNames.includes(FOLLOW_UP_TOOL))) {
+    if (headless || origin === "outside_agent" || threadId === undefined) {
         return [];
     }
 
-    try {
-        return (await ctx.runQuery(internal.chat.follow_ups.followUpOffered, { threadId: threadId as Id<"threads">, userId })) ? [FOLLOW_UP_TOOL] : [];
-    } catch (error: unknown) {
-        toolsLogger.warn("[TOOLS] Follow-up eligibility unavailable:", error);
+    const args = { threadId: threadId as Id<"threads">, userId };
+    const offer = async (name: string, read: () => Promise<boolean>): Promise<string[]> => {
+        if (snapshot !== undefined && !snapshot.toolNames.includes(name)) {
+            return [];
+        }
 
-        return [];
-    }
+        try {
+            return (await read()) ? [name] : [];
+        } catch (error: unknown) {
+            toolsLogger.warn(`[TOOLS] ${name} eligibility unavailable:`, error);
+
+            return [];
+        }
+    };
+    const offered = await Promise.all([
+        offer(FOLLOW_UP_TOOL, async () => await ctx.runQuery(internal.chat.follow_ups.followUpOffered, args)),
+        offer(CREATE_AGENT_TOOL_NAME, async () => await ctx.runQuery(internal.skills.agent_creation.agentCreationOffered, args)),
+    ]);
+
+    return offered.flat();
 };
 
 export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOptions): Promise<BuildAgentToolsResult> => {
@@ -260,9 +319,10 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
     // A skill never adds the pull request tools: they join a run only through the link check below (a snapshot rebuild
     // keeps the ones its run had, and each tool checks the thread again when it runs).
-    // Nor `scheduleFollowUp`: it joins only on a positive read below (`followUpOffered`), never because a skill or a snapshot names it.
+    // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
+    // snapshot names them.
     const baseExtraBuiltIns = (snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name))).filter(
-        (name) => name !== FOLLOW_UP_TOOL,
+        (name) => !OWNER_CHAT_TOOLS.has(name),
     );
     const linkThreadId = threadId ?? deviceThreadId;
 
@@ -286,6 +346,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     if (permissionCap === "off" || (headless && !headlessCanAsk && permissionCap !== "auto")) {
         return {
             autoApprovals: {},
+            deferred: [],
             mcpClients: [],
             mcpLabels: {},
             mcpServerNames: [],
@@ -301,7 +362,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorServers, pullRequestTools, threadMode, runToolSelection, followUpTools] = await Promise.all([
+    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools] = await Promise.all([
         // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
         // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
         headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
@@ -323,17 +384,19 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         selectionRead
             .then(async (read) => {
                 const picked = read?.selection;
+                const keep = picked ? (slug: string) => selectionMayKeepServer(picked, connectorServerKey(slug)) : undefined;
+                const built = await getConnectorMcpServers(ctx, userId, keep);
 
-                return await getConnectorMcpServers(
-                    ctx,
-                    userId,
-                    picked ? (slug: string) => selectionMayKeepServer(picked, connectorServerKey(slug)) : undefined,
-                );
+                // Read after the servers are built, so a grant this run just found dead is already marked. The rollout flag is asked
+                // only when there is something to report: a person with every connector usable never waits for it.
+                const signedOut = options.reportSignedOutConnectors === true ? await readSignedOutConnectors(ctx, userId, built, keep) : [];
+
+                return { servers: built, signedOut: signedOut.length > 0 && (await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId)) ? signedOut : [] };
             })
             .catch((error: unknown) => {
                 toolsLogger.warn("[TOOLS] Connector servers unavailable:", error);
 
-                return [];
+                return { servers: [] as MCPServerConfig[], signedOut: [] as ConnectorStatePart[] };
             }),
         // The pull request tools join only a thread with a linked pull request; a snapshot rebuild already names them.
         snapshot || linkThreadId === undefined
@@ -361,11 +424,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                       return "supervised" as const;
                   }),
         selectionRead,
-        offeredFollowUpTools(ctx, { headless, origin, snapshot, threadId, userId }),
+        offeredOwnerChatTools(ctx, { headless, origin, snapshot, threadId, userId }),
     ]);
 
+    const { servers: connectorServers, signedOut: signedOutConnectors } = connectorRun;
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...followUpTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,
@@ -402,6 +466,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     selectedServers = [...selectedServers, ...(snapshot ? connectorServers.filter((s) => snapshot.mcpServerNames.includes(s.name)) : connectorServers)];
     selectedServers = selectedServers.filter((server) => botMayKeep(server));
 
+    const refusedServers = selectedServers.filter((server) => urlCarriesLogin(server.url)).map((server) => server.name);
     const noDevices: DeviceToolsResult = { descriptors: new Map(), tools: {} };
     const [mcpResult, deviceResult] = await Promise.all([
         // An outside agent's (public API) event mapping drops progress chunks, so its runs write none.
@@ -562,7 +627,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             ? createRunLowRiskCheck(ctx, { organizationId, threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
             : undefined;
 
-    const { removed, requiresApproval, tools } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
+    const {
+        removed,
+        requiresApproval,
+        tools: permitted,
+        unattendedSendOrPay,
+    } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
         headless,
         ...(headlessApproved && { headlessApproved: new Set(headlessApproved) }),
@@ -575,8 +645,21 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         timedGrants,
     });
 
+    // Over the permitted tools only, so one the run may not use is never found.
+    const { deferred, tools } = await deferServerTools(
+        permitted,
+        new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName])),
+        new Set([...mcpResult.descriptors].flatMap(([name, mcp]) => (mcp.connectorSlug ? [name] : []))),
+    );
+
     if (removed.length > 0 || requiresApproval.length > 0) {
         toolsLogger.debug(`[TOOLS] Permissions: ${removed.length} removed, ${requiresApproval.length} require approval`, { removed, requiresApproval });
+    }
+
+    // Beside the delegate tools of a run a person is in: a headless run never waits, so a child's queue cannot hold itself
+    // up, and it follows whatever removed those tools (permissions, a cap, a bot, an API-key run).
+    if (!headless && threadId !== undefined && (SUB_AGENT_TOOL_NAME in tools || MESSAGE_WORKER_TOOL_NAME in tools)) {
+        tools[WAIT_FOR_SUB_AGENTS_TOOL_NAME] = waitForSubAgentsTool(Date.now() + WAIT_FOR_SUB_AGENTS_BUDGET_MS) as ToolSet[string];
     }
 
     const permissionKeys = Object.fromEntries(Object.keys(tools).map((name) => [name, describe(name)?.key ?? toolPermissionKey("builtin", name)]));
@@ -615,14 +698,23 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
     return {
         autoApprovals: quickCheck?.approvals ?? {},
+        deferred,
         mcpClients: mcpResult.clients,
         mcpLabels,
         mcpServerNames: selectedServers.map((s) => s.name),
         mcpToolFingerprints,
         mcpToolOrigins,
         permissionKeys,
+        ...(refusedServers.length > 0 && { refusedServers }),
         repeatable: Object.keys(tools).filter((name) => isSafeToRepeat(name, describe(name))),
         requiresApproval,
+        ...(signedOutConnectors.length > 0 && { signedOutConnectors }),
         tools,
+        unattendedSendOrPay: unattendedSendOrPay.map((name) => {
+            const mcp = mcpResult.descriptors.get(name);
+
+            // The server's and the tool's own names, which a third party writes: hidden characters out, and bounded.
+            return stripHiddenText(mcp ? `${mcp.connectorSlug ?? mcp.serverName}: ${mcp.toolName}` : name).text.slice(0, 120);
+        }),
     };
 };

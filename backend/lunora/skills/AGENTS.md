@@ -42,6 +42,18 @@
   kept by a bot's `allow` list, removed by an `exclude`); a listed procedure taints the run (`untrustedContext`, the `learned-procedures`
   system-context kind) even when the tool is later removed. A pause records `procedureScopes`; its continuation lists anew there. An opt-in turned off mid-run or during a pause stops
   `procedure_read` (`off`) but leaves the listed titles in that run's prompt, as memory's block stays.
+- **The `createAgent` tool** (`agent-creation.ts`): a skill's text reaches later system prompts, so it keeps
+  `needsApproval: true` hard-coded, takes no "always allow", is approved in the chat only, and is offered only to a real
+  account in an interactive run in a chat that is its own alone. The card shows all that is stored, so input that would be
+  cleaned on save is refused (`agent-creation-input.ts`); a new input field goes on the card too. It writes through
+  `insertSkill`, never a direct insert, switched off:
+  it reaches no prompt (so it does not trip the check below) and its `/<slug>` says to turn it on.
+  It is judged like a follow-up: `chat/lib/run-refusal.ts` (text in the system prompt, ANY enabled skill included, so it
+  works only in a chat with no skills on) and `chat/history-refusal.ts` (web, MCP, device and knowledge results, text the
+  person did not type, other authors, summaries). It refuses a slug `findSkillBySlug` resolves in any of the person's
+  organizations, brings no `BUILTIN_TOOLS_PRIVATE_CHAT_ONLY` tool as an extra tool, and is itself private-chat-only.
+  Its call is cut for every reader but the thread's owner (`withholdAgentProposals`, through `viewRowsFor`): a new read of
+  stored rows goes through it.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

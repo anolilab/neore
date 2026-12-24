@@ -43,6 +43,23 @@ export const pairNativeDevice = async (pairing: { accountLabel: string; deviceId
     }
 };
 
+/** A disk read on a hung network home folder never returns, and the heartbeat must go out without it. */
+const LOAD_DEADLINE_MS = 2000;
+
+/** `undefined` outside the shell, in one too old to measure, and when it could not answer in time. */
+export const getNativeDeviceLoad = async (): Promise<NativeSigned | undefined> => {
+    try {
+        return await Promise.race([
+            getDeviceBridge()?.loadReport?.(),
+            new Promise<undefined>((resolve) => {
+                setTimeout(resolve, LOAD_DEADLINE_MS);
+            }),
+        ]);
+    } catch {
+        return undefined;
+    }
+};
+
 /** `undefined` until the shell advertises `device`. With a device id: that server's manifest, signed with its own secret. */
 export const getNativeDeviceManifest = async (deviceId?: string): Promise<(NativeSigned & { appVersion?: string }) | undefined> =>
     getDeviceBridge()?.manifest(deviceId);
@@ -98,6 +115,15 @@ export const openNativeDeviceSettings = async (): Promise<void> => {
         await getDeviceBridge()?.openSettings();
     } catch {
         // The window did not open; the user can still open it from the shell's menu.
+    }
+};
+
+/** Stops this computer's background commands, once it was removed on the web. A no-op in a shell that runs none. */
+export const stopNativeShellJobs = async (): Promise<void> => {
+    try {
+        await getDeviceBridge()?.stopShellJobs?.();
+    } catch {
+        // They still stop on their own, unread.
     }
 };
 

@@ -6,7 +6,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
-import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { withholdAgentProposals, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { takeWaitedResults } from "../sub-agents/waits";
 import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
 import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
@@ -53,6 +54,8 @@ import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
+import { isStoppedMedia } from "../chat/lib/media-run-stamp";
+import { rowsForViewer } from "./connector-state-shape";
 import { orgReaderMessageRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -381,6 +384,13 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
 
             assert(pendingMessage, `Pending msg ${pendingMessageId} not found`);
 
+            // A media run its person stopped keeps its Stopped reply: a result that arrives after Stop (`chat/media-stop.ts`) is dropped,
+            // never written over it. Its files were never attached, so none are given back or taken here.
+            if (isStoppedMedia(pendingMessage.providerMetadata)) {
+                toReturn.push(pendingMessage);
+                continue;
+            }
+
             if (pendingMessage.status === "failed") {
                 isFail = true;
                 error = `Trying to update a message that failed: ${pendingMessageId}, error: ${pendingMessage.error ?? error}`;
@@ -458,6 +468,15 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         }
 
         toReturn.push((await context.db.get("messages", messageId))!);
+    }
+
+    // A sub-agent result the lead waited for is in these rows now, so it is not posted as a message too.
+    if (!isFail) {
+        await takeWaitedResults(
+            context,
+            threadId,
+            toSave.flatMap((entry) => entry ?? []),
+        );
     }
 
     // A saved reply is activity on its own: readers that look at threads by `updatedAt` (the routines' quiet check)
@@ -1157,7 +1176,7 @@ export const listMessagesByThreadId = query
         // session reads no person's terms (`getSensitiveTerms` refuses it too), so it gets the label.
         const session = identity ? await getSession(ctx, identity.sessionId) : null;
         const viewer = identity && !session?.impersonatedBy ? identity.userId : null;
-        const page = await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]);
+        const page = rowsForViewer(await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]), identity?.userId ?? null);
 
         const shown = (item: Doc<"messages">) => {
             const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
@@ -1187,7 +1206,9 @@ export const listMessagesByThreadIdInternal = internalQuery
         const messages = await listMessagesByThreadIdHandler(ctx, args);
         const rows = messages.page as unknown as Doc<"messages">[];
 
-        return { ...messages, page: (forRunOf === undefined ? rows : labelOthersRows(rows, forRunOf)).map((item) => publicMessage(item)) };
+        const shown = forRunOf === undefined ? rows : labelOthersRows(await withholdAgentProposals(ctx, forRunOf, rows), forRunOf);
+
+        return { ...messages, page: shown.map((item) => publicMessage(item)) };
     });
 
 /**
@@ -1324,7 +1345,9 @@ export const listMessagesByThreadIdAdmitted = internalQuery
         const rows = messages.page as unknown as Doc<"messages">[];
         const viewed = viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows);
 
-        return { ...messages, page: (forRunOf === undefined ? viewed : labelOthersRows(viewed, forRunOf)).map((item) => publicMessage(item)) };
+        const shown = forRunOf === undefined ? viewed : labelOthersRows(await withholdAgentProposals(ctx, forRunOf, viewed), forRunOf);
+
+        return { ...messages, page: shown.map((item) => publicMessage(item)) };
     });
 
 /**

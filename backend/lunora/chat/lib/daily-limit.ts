@@ -17,6 +17,7 @@ import { callOnShard } from "../../lib/cross-shard";
 import { chatLogger } from "../../lib/logger";
 import { getUserTier, type RateLimitKey } from "../../lib/rate-limiter";
 import { currentShard } from "../../lib/shard-context";
+import type { ChargeReceipt } from "./charge-receipt";
 
 export type DailyLimitKind = "Audio" | "Image" | "Suggestion" | "Text" | "Video";
 
@@ -59,8 +60,8 @@ export const dailyLimitTierOf = (user: LimitedUser): DailyLimitTier => {
 
 export const dailyLimitKeyOf = (kind: DailyLimitKind, tier: DailyLimitTier): RateLimitKey | undefined => DAILY_LIMIT_KEYS[kind][tier];
 
-/** `windowStart` is the fixed window the units were taken from; a refund gives them back only while that window is current. */
-export type DailyLimitResult = { ok: true; windowStart?: number } | { ok: false; retryAfter?: number };
+/** `receipt` is there when units were taken (not for a platform admin, nor a tier with no limit of the kind). */
+export type DailyLimitResult = { ok: true; receipt?: ChargeReceipt; windowStart?: number } | { ok: false; retryAfter?: number };
 
 type LimitArgs = { count: number; identifier: string; key: string };
 
@@ -95,7 +96,7 @@ const chargeOnceOnHomeShard = async (context: Pick<HttpActionCtx, "runMutation">
 const refundOnHomeShard = async (
     context: Pick<HttpActionCtx, "runMutation">,
     userId: string,
-    args: { chargeKey?: string; count: number; identifier: string; key: string; windowStart?: number },
+    args: { chargeKey?: string; count: number; identifier: string; key: string; refundKey?: string; windowStart?: number },
 ) => {
     if (onUserShard(userId)) {
         return await context.runMutation(internal.chat.daily_charge.refundDailyCharge, args);
@@ -134,7 +135,49 @@ export const chargeDailyLimit = async (
         return { ok: false, retryAfter: result.retryAfter };
     }
 
-    return { ok: true, ...(result.windowStart !== undefined && { windowStart: result.windowStart }) };
+    return {
+        ok: true,
+        ...(result.windowStart !== undefined && { receipt: { count, key, windowStart: result.windowStart }, windowStart: result.windowStart }),
+    };
+};
+
+/**
+ * Gives back `count` units of `key` taken from the window `windowStart` (what `chargeDailyLimit` answered), on the user's own shard. Best
+ * effort: the work it follows has its own answer, so a failed refund is logged, never thrown. Without a `windowStart` nothing is given back.
+ */
+export const refundDailyUnits = async (
+    context: Pick<HttpActionCtx, "runMutation">,
+    userId: string,
+    receipt: { chargeKey?: string; count: number; key: string; windowStart?: number },
+): Promise<void> => {
+    await refundDailyUnitsChecked(context, userId, receipt);
+};
+
+/**
+ * Like {@link refundDailyUnits}, and says whether the units went back, for a caller that retries a refund that failed (`chat/media-refund.ts`).
+ * A failure is logged here as there, and never thrown.
+ */
+export const refundDailyUnitsChecked = async (
+    context: Pick<HttpActionCtx, "runMutation">,
+    userId: string,
+    { chargeKey, count, key, refundKey, windowStart }: { chargeKey?: string; count: number; key: string; refundKey?: string; windowStart?: number },
+): Promise<boolean> => {
+    try {
+        await refundOnHomeShard(context, userId, {
+            ...(chargeKey !== undefined && { chargeKey }),
+            count,
+            identifier: userId,
+            key,
+            ...(refundKey !== undefined && { refundKey }),
+            ...(windowStart !== undefined && { windowStart }),
+        });
+
+        return true;
+    } catch (error) {
+        chatLogger.error("Could not refund a daily quota unit:", error);
+
+        return false;
+    }
 };
 
 /**
@@ -158,16 +201,10 @@ export const refundDailyLimit = async (
         return;
     }
 
-    // Best effort: the refusal it follows is the answer the client gets, so a failed refund must not replace it with a 500.
-    try {
-        await refundOnHomeShard(context, user._id, {
-            ...(chargeKey !== undefined && { chargeKey }),
-            count: 1,
-            identifier: user._id,
-            key,
-            ...(windowStart !== undefined && { windowStart }),
-        });
-    } catch (error) {
-        chatLogger.error("Could not refund a daily quota unit:", error);
-    }
+    await refundDailyUnits(context, user._id, {
+        count: 1,
+        key,
+        ...(windowStart !== undefined && { windowStart }),
+        ...(chargeKey !== undefined && { chargeKey }),
+    });
 };

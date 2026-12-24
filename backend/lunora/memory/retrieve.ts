@@ -16,6 +16,7 @@ import { type ActionCtx, internalAction } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
@@ -250,7 +251,7 @@ export const retrieveRelevantMemories = internalAction
         let workersAiAllowed = false;
 
         try {
-            const rules = await loadModelFilterRules(ctx, args.userId);
+            const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
             // Rules that refuse the embedding model leave keyword scoring alone: the gateway would refuse the call. So does a

@@ -45,6 +45,7 @@
         "react": "catalog:react",
         "react-dom": "catalog:react",
         "react-native": "0.88.2",
+        "react-native-external-keyboard": "2.0.2",
         "react-native-gesture-handler": "~3.5.1",
         "react-native-reanimated": "4.7.1",
         "react-native-safe-area-context": "~5.11.1",

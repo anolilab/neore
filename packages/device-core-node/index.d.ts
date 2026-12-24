@@ -32,6 +32,8 @@ export declare class DeviceCore {
    * payload that is not an upload request for this paired computer.
    */
   signUpload(payload: string): string
+  /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, under the `load` domain. */
+  signLoadReport(lowMemory: boolean, lowDisk: boolean, highCpu: boolean): string
   /**
    * Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Refuses a
    * payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.
@@ -331,6 +333,13 @@ export declare class DeviceCore {
    * runs on the blocking pool: a server that is mid-call holds its lock, and the main thread must not wait for it.
    */
   reapIdleServers(): Promise<boolean>
+  /** Shell commands left running in the background. */
+  runningShellJobs(): number
+  /**
+   * Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits
+   * for their processes to end.
+   */
+  stopShellJobs(): Promise<boolean>
   /** Stops every local MCP server and every agent's terminal. Call on quit. */
   stop(): void
 }
@@ -360,6 +369,7 @@ export interface HostFilesAnswer {
  * the one list every reader of a person's folder uses, so the desktop keeps no copy of it.
  */
 export declare function isSecretPath(path: string): boolean
+
 /**
  * What a tool file is, for "is this still the file the person confirmed": take it for `node` and `npm` when the
  * person confirms an npm agent install (in the confirmation, not just before the install runs) and pass the two

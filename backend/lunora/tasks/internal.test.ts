@@ -263,6 +263,31 @@ describe("repair loop", () => {
         expect(await getTask(taskId)).toMatchObject({ resultSummary: "answer", status: "needs_review" });
     });
 
+    /** The `waitsForPerson` marker of each task notification: what the push filter reads (`notifications/push-events.ts`). */
+    const waitMarkers = async (): Promise<unknown[]> =>
+        await harness.run(async (ctx: any) => {
+            const rows = await ctx.db.query("notifications").collect();
+
+            return rows.filter((row: any) => row.type === "task").map((row: any) => row.waitsForPerson);
+        });
+
+    it("tells the push a round that needs review waits for the person", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+        const claimed = await claim(taskId, 0);
+
+        expect(await complete({ outcome: { finalAnswer: "answer", kind: "unverified" }, runId: claimed.runId })).toBe("needs_review");
+        expect(await waitMarkers()).toStrictEqual([true]);
+    });
+
+    it("does not mark a round that errored as waiting for the person", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+        const claimed = await claim(taskId, 0);
+
+        await complete({ outcome: { error: "boom", kind: "error" }, runId: claimed.runId });
+
+        expect(await waitMarkers()).toStrictEqual([undefined]);
+    });
+
     it("fails the task on a run error", async () => {
         const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
         const claimed = await claim(taskId, 0);
@@ -534,6 +559,25 @@ describe("checkDueTasks missed and overlapping slots", () => {
         await runInternal(checkDueTasks, {});
 
         expect(await getTask(taskId)).toMatchObject({ lastSkippedAt: latest, lastSkipReason: "awaiting_review", status: "needs_review" });
+    });
+});
+
+describe("a paused owner", () => {
+    const pauseEverything = async () =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: USER }));
+
+    it("skips a due slot for good, and claims and charges no queued round", async () => {
+        const slot = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+        const due = await insertTask({ cronExpression: "0 * * * *", nextRunAt: slot, recurring: true, status: "todo" });
+        const queued = await insertTask({ activeCycle: "c1", status: "queued" });
+
+        await pauseEverything();
+        await runInternal(checkDueTasks, {});
+
+        await expect(getTask(due)).resolves.toMatchObject({ lastSkippedAt: slot, lastSkipReason: "paused", status: "todo" });
+        await expect(claim(queued, 0)).resolves.toBeNull();
+        await expect(statusOf(queued)).resolves.toBe("queued");
+        expect(roundJobs()).toHaveLength(0);
     });
 });
 

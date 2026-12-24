@@ -58,6 +58,7 @@ export {
     type GatewaySpeechModelInfo,
     type GatewayVideoModelInfo,
     type GatewayVideoPricingSkus,
+    VOICE_TRANSCRIPTION_MODEL,
 } from "./gateway-models";
 export type { GatewayModel } from "./gateway-types";
 export {
@@ -86,6 +87,7 @@ export {
     PROMPT_CACHE_COLD_START_TOKENS,
     PROMPT_CACHE_LIFETIME_MS,
 } from "./prompt-cache";
+export { isReferenceId, MAX_REFERENCE_ID_LENGTH, MESSAGE_REFERENCE_PATTERN, ROW_REFERENCE_PATTERN } from "./reference-ids";
 
 /**
  * Model exports

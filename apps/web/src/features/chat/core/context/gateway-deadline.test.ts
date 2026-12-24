@@ -105,6 +105,8 @@ describe("gateway deadline in chat actions", () => {
                 guestNoteNotLocal: () => "hosted only",
                 localTextOnly: () => "text only",
                 ownerRequestOpen: () => "owner request open",
+                paused: () => "paused",
+
                 sessionNotReady: () => "no session",
             },
             turnRef: { current: 1 },

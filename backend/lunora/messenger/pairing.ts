@@ -57,6 +57,21 @@ const refuse = async (context: HttpActionCtx, connection: Doc<"messengerConnecti
     return "refused";
 };
 
+/** Telegram lists the commands in the paired chat's menu: best effort, never a reason for the pairing to fail. */
+const scheduleCommandMenu = async (context: HttpActionCtx, connection: Doc<"messengerConnections">, sender: PairingSender): Promise<void> => {
+    try {
+        await httpScheduler(context).runAfter(0, internal.messenger.respond.setCommandMenu, {
+            connectionId: connection._id,
+            platform: "telegram",
+            platformChatId: sender.chatId,
+            platformUserId: sender.senderId,
+            userId: connection.userId,
+        });
+    } catch (error) {
+        console.error("[Messenger] Failed to schedule the Telegram command menu", error);
+    }
+};
+
 export const checkSenderPairing = async (
     context: HttpActionCtx,
     connection: Doc<"messengerConnections">,
@@ -109,6 +124,10 @@ export const checkSenderPairing = async (
     connection.platformUserId = sender.senderId;
 
     await sendNotice(context, connection, delivery, PAIRED_NOTICE);
+
+    if (delivery.platform === "telegram") {
+        await scheduleCommandMenu(context, connection, sender);
+    }
 
     return "just_paired";
 };

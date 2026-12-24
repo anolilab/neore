@@ -796,7 +796,7 @@ const useThreadGroups = (
         t,
     ]);
 
-    return { isPlaceholderData, threadGroups, threadsData };
+    return { isPlaceholderData, pinnedThreads, threadGroups, threadsData };
 };
 
 export default useThreadGroups;

@@ -13,13 +13,14 @@ import type { NotificationType } from "../lib/notification-labels";
 interface Row {
     _id: string;
     link?: string;
+    outcome?: "failure" | "success";
     read: boolean;
     title: string;
     type: NotificationType;
 }
 
 const inbox = vi.hoisted(() => {
-    return { items: [] as Row[], openThreadId: undefined as string | undefined };
+    return { items: [] as Row[], openThreadId: undefined as string | undefined, settings: undefined as Record<string, boolean> | undefined };
 });
 const LOCKED = "11111111-1111-1111-1111-111111111111";
 const OPEN = "22222222-2222-2222-2222-222222222222";
@@ -50,6 +51,13 @@ vi.mock("@neore/ui/components/popover", () => {
 });
 vi.mock("@neore/ui/components/scroll-area", () => {
     return { ScrollArea: ({ children }: { children?: ReactNode }) => <div>{children}</div> };
+});
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: inbox.settings };
+        },
+    };
 });
 vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
@@ -138,5 +146,49 @@ describe("NotificationBell native alerts", () => {
         render(<NotificationBell />);
 
         expect(notifyNative).not.toHaveBeenCalled();
+    });
+    describe("with the push switches", () => {
+        it("raises no system notification for a finished run once finished is off, but still for an approval", () => {
+            notifyNative.mockClear();
+            inbox.openThreadId = undefined;
+            inbox.settings = { pushFinishedEnabled: false };
+
+            try {
+                arrive([{ _id: "n6", link: "/tasks", outcome: "success", read: false, title: "Nightly", type: "task" }]);
+
+                expect(notifyNative).not.toHaveBeenCalled();
+
+                arrive([{ _id: "n7", link: `/chat/${OPEN}`, read: false, title: "Chat", type: "tool_approval" }]);
+
+                expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ dedupeKey: "n7" }));
+            } finally {
+                inbox.settings = undefined;
+            }
+        });
+
+        it("alerts for the older wanted arrival when the newest one is switched off", () => {
+            notifyNative.mockClear();
+            inbox.openThreadId = undefined;
+            inbox.settings = { pushFinishedEnabled: false };
+
+            try {
+                arrive([
+                    { _id: "n8", link: "/tasks", outcome: "success", read: false, title: "Nightly", type: "task" },
+                    { _id: "n9", link: "/tasks", outcome: "failure", read: false, title: "Weekly", type: "task" },
+                ]);
+
+                expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ dedupeKey: "n9" }));
+            } finally {
+                inbox.settings = undefined;
+            }
+        });
+
+        it("alerts as before while the settings have not loaded", () => {
+            notifyNative.mockClear();
+            inbox.settings = undefined;
+            arrive([{ _id: "n10", link: "/tasks", outcome: "success", read: false, title: "Nightly", type: "task" }]);
+
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ dedupeKey: "n10" }));
+        });
     });
 });

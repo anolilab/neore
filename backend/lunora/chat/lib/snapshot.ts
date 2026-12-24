@@ -12,7 +12,8 @@ import { sha256Hex } from "../../lib/crypto";
 import { containsSecret, REDACTED, redactSecrets } from "../../lib/secret-redaction";
 import { STORAGE_REF_PREFIX } from "../../lib/storage-ref";
 import { isStoredAttachmentText } from "./attached-text";
-import { appendPart, GENERATION_MARKERS, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
+import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
+import { appendPart, getToolName, isSafeUrl, isShownMessage, optionalString, publicSpeakerName } from "./public-thread";
 import type { PublicThreadSourceMessage } from "./public-thread";
 import type { SnapshotMessage, SnapshotPart } from "./snapshot-validators";
 
@@ -178,7 +179,7 @@ const projectPart = (raw: unknown, role: "assistant" | "user", includeToolDetail
         case "text": {
             const text = typeof part.text === "string" ? part.text : "";
 
-            if (text.trim().length === 0 || GENERATION_MARKERS.has(text.trim())) {
+            if (text.trim().length === 0 || MEDIA_GENERATING_MARKERS.has(text.trim())) {
                 return undefined;
             }
 

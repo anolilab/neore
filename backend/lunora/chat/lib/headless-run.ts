@@ -58,10 +58,12 @@ import {
     setRunOrganizationId,
     setRunReplyKey,
     setResearchDepth,
+    threadPolicySpace,
     stampSavedToolCalls,
     toPersonalization,
     withoutAskToolsOnLastStep,
 } from "./agent-run";
+import { FIND_TOOLS, offerLoadedToolsEachStep } from "./tool-discovery";
 import { buildAgentTools } from "./agent-tools";
 import { appWrittenPrompt } from "./attached-text";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
@@ -200,6 +202,11 @@ export interface HeadlessRunOptions {
     onModelRequest?: () => Promise<void> | void;
     /** Called with the new thread's id before generation starts, so a failure can still point at it. */
     onThread?: (threadId: string) => Promise<void> | void;
+    /**
+     * Called once, before generation, when tools that send or pay were left out because nobody can approve them
+     * (`server: tool` names). A failure is logged, never the run's.
+     */
+    onToolsUnavailable?: (tools: string[]) => Promise<void>;
     /**
      * The organization whose policy caps this run's tools (`org-policy.md` §6a); `null` for the personal space. Required,
      * so each caller states the space its run belongs to.
@@ -347,11 +354,17 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         throw new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE);
     }
 
+    // The run's rules, the organization's model list included: its space is the continued thread's, else the one the run starts in.
+    const modelFilterRules = await loadModelFilterRules(
+        ctx,
+        userId,
+        "threadId" in options.thread
+            ? await threadPolicySpace(ctx, options.thread.threadId, options.organizationId)
+            : { organizationId: options.organizationId, policyUserId: userId },
+    );
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
-    const model = isDefaultChatModel(options.model)
-        ? defaultModelUnderRules(options.model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools)
-        : options.model;
-    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId);
+    const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
+    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
     const [prefs, userProviderKeys] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),
         loadUserProviderKeys(ctx, userId),
@@ -394,6 +407,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               userId,
           })
         : {
+              deferred: [],
               mcpClients: [],
               mcpLabels: {},
               mcpServerNames: [],
@@ -402,9 +416,19 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               permissionKeys: NO_PERMISSION_KEYS,
               requiresApproval: [],
               tools: {},
+              unattendedSendOrPay: [],
           };
+
+    if (toolResult.unattendedSendOrPay?.length) {
+        await options.onToolsUnavailable?.(toolResult.unattendedSendOrPay)?.catch((error: unknown) => {
+            console.warn("[headless-run] could not record the tools the run went without", error);
+        });
+    }
+
     const toolAllowlist =
-        options.toolAllowlist && options.toolAllowlistKeepsMcp ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels)] : options.toolAllowlist;
+        options.toolAllowlist && options.toolAllowlistKeepsMcp
+            ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels), FIND_TOOLS]
+            : options.toolAllowlist;
 
     // A stop the caller asked for, or the fence failing: either ends the run after the step that just finished.
     const { fence } = options;
@@ -425,7 +449,6 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
         const existingThreadId = "threadId" in options.thread ? options.thread.threadId : undefined;
         const personal = options.personalization === "full";
-        const modelFilterRules = await loadModelFilterRules(ctx, userId);
         const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, modelFilterRules);
         // The tools the call carries: after the allowlist, so a run it strips bare is sized for a backup that cannot call tools.
         const runTools = applyToolAllowlist(toolResult.tools, toolAllowlist);
@@ -477,6 +500,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         if (options.pauseForApproval) {
             withoutAskToolsOnLastStep(generateArgs, Object.keys(runTools), toolResult.requiresApproval, options.maxSteps ?? getMaxSteps(true));
         }
+
+        offerLoadedToolsEachStep(generateArgs, Object.keys(runTools), toolResult.deferred);
 
         let threadId: string;
         let thread;

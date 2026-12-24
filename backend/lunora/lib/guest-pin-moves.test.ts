@@ -46,6 +46,7 @@ const REFERENCES: MergeReferences = {
     probeHeld: reference("claimHeld"),
     reassignFollows: reference("reassignThreadFollowsPage"),
     reassignGlobal: reference("reassignGlobalRows"),
+    reassignNotes: reference("reassignProjectNoteRowsPage"),
     reassignPins: reference("reassignUserPinsOnThread"),
     releaseLease: reference("releaseMergeLease"),
     releaseProbe: reference("releaseKey"),
@@ -206,6 +207,7 @@ const build = ({
             case "reassignGlobalRows": {
                 return { done: true, reassigned: 0 } as never;
             }
+            case "reassignProjectNoteRowsPage":
             case "reassignThreadFollowsPage": {
                 return { hasMore: false, moved: 0 } as never;
             }

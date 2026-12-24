@@ -28,6 +28,7 @@ import {
     workerFollowUp,
     workerPostFailure,
     workerReapDecision,
+    oneShotReapDue,
 } from "./logic";
 
 const NOT_ACCEPTED = /does not accept/u;
@@ -414,5 +415,12 @@ describe(beatWatchDecision, () => {
         expect(beatWatchDecision({ now, run: { startedAt, status: "cancelled" } })).toStrictEqual({ kind: "skip" });
         expect(beatWatchDecision({ now, run: { startedAt, status: "succeeded" } })).toStrictEqual({ kind: "skip" });
         expect(beatWatchDecision({ now, run: { status: "queued" } })).toStrictEqual({ kind: "skip" });
+    });
+});
+
+describe("oneShotReapDue after a release", () => {
+    it("gives a run released from a pause a full window, whatever the admission's reaper thinks", () => {
+        expect(oneShotReapDue({ releasedAt: 1000 }, 1000 + SUB_AGENT_STALE_MS - 1)).toBe(false);
+        expect(oneShotReapDue({ releasedAt: 1000 }, 1000 + SUB_AGENT_STALE_MS)).toBe(true);
     });
 });

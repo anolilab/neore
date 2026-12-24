@@ -20,6 +20,7 @@ export const USER_FIXABLE_RUN_ERRORS: ReadonlySet<AgentRunErrorKind> = new Set<A
     "custom-endpoint",
     "left-organization",
     "local-endpoint",
+    "organization-policy",
     "plan-required",
 ]);
 

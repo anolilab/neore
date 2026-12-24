@@ -27,6 +27,7 @@ import { internalQuery } from "../_generated/server";
 import schema from "../schema";
 import { scriptedModel, textStep, toolCallStep } from "./group/test-models";
 import { CAP_WRAP_UP_INSTRUCTION } from "./lib/cap-wrap-up";
+import { REFUSED_SERVERS_NOTE } from "./lib/system-context-kinds";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -53,9 +54,13 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             /** The action ctx the tools were built with: the tools get it as their `ToolCtx`. */
             ctx: undefined as { runTurn?: unknown } | undefined,
             options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
+            /** The tools left out a saved server whose address carries a login. */
+            refusedServers: false,
             removesInstructionRead: false,
             /** The tools' own gates removed `procedure_read`. */
             removesProcedureRead: false,
+            /** The connectors the tools could not use, as `buildAgentTools` reports them. */
+            signedOut: undefined as { kind: "error" | "signed_out"; name: string; slug: string }[] | undefined,
             /** When set, the tools the run is given, in place of the rule-file tool. */
             tools: undefined as Record<string, unknown> | undefined,
         },
@@ -166,7 +171,17 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
                     ...(procedures.length > 0 && !toolsState.removesProcedureRead && { procedure_read: { description: "read", inputSchema: {} } }),
                 };
 
-                return { autoApprovals: {}, mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, repeatable: [], tools };
+                return {
+                    autoApprovals: {},
+                    mcpClients: [],
+                    mcpLabels: {},
+                    mcpServerNames: [],
+                    permissionKeys: {},
+                    ...(toolsState.refusedServers && { refusedServers: ["Quokka Docs"] }),
+                    repeatable: [],
+                    ...(toolsState.signedOut && { signedOutConnectors: toolsState.signedOut }),
+                    tools,
+                };
             },
         ),
     };
@@ -215,6 +230,8 @@ let harness: Harness;
 let ids: { messageId: string; streamId: string; threadId: string };
 
 beforeAll(async () => {
+    // No organization of these tests lists models.
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
@@ -297,7 +314,9 @@ beforeEach(async () => {
     toolsState.tools = undefined;
     toolsState.ctx = undefined;
     toolsState.options = undefined;
+    toolsState.refusedServers = false;
     toolsState.removesInstructionRead = false;
+    toolsState.signedOut = undefined;
 
     harness = lunoraTest(schema as never);
 
@@ -427,6 +446,30 @@ describe("runStreamingAgent: the turn its tools see", () => {
 
         expect(toolsState.ctx).toBeDefined();
         expect(toolsState.ctx?.runTurn).toBeUndefined();
+    });
+});
+
+describe("runStreamingAgent: a saved server left out for its address", () => {
+    it("tells the model its tools are missing and why, with a kind of its own, and no server name", async () => {
+        toolsState.allowTools = true;
+        toolsState.refusedServers = true;
+
+        await run({ impersonated: false });
+
+        const { system } = firstCall();
+
+        expect(system).toContain(REFUSED_SERVERS_NOTE);
+        expect(system).not.toContain("Quokka");
+        expect(toolsState.ctx?.runTurn).toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
+    });
+
+    it("adds neither when no server was left out", async () => {
+        toolsState.allowTools = true;
+
+        await run({ impersonated: false });
+
+        expect(firstCall().system).not.toContain(REFUSED_SERVERS_NOTE);
+        expect(toolsState.ctx?.runTurn).not.toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
     });
 });
 
@@ -592,6 +635,36 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
 
         expect(tools).not.toContain("procedure_read");
         expect(system).not.toContain("LEARNED PROCEDURES");
+    });
+});
+
+describe("runStreamingAgent: a connector the person has to sign in to again", () => {
+    it("tells the model one fixed line for each, and hands the note to the work after the run", async () => {
+        toolsState.allowTools = true;
+        toolsState.signedOut = [
+            { kind: "signed_out", name: "Notion", slug: "notion" },
+            { kind: "error", name: "Linear", slug: "linear" },
+        ];
+
+        await run();
+
+        const { system } = firstCall();
+
+        expect(system).toContain("The connector Notion is signed out, so its tools are not available. Tell the person to sign in again.");
+        expect(system).toContain(
+            "The connector Linear could not be reached, so its tools are not available. Tell the person to sign in again if it keeps failing.",
+        );
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ connectorStates: toolsState.signedOut });
+        expect(toolsState.options).toMatchObject({ reportSignedOutConnectors: true });
+    });
+
+    it("adds no line and no note when every connector was usable", async () => {
+        toolsState.allowTools = true;
+
+        await run();
+
+        expect(firstCall().system).not.toContain("The connector");
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).not.toHaveProperty("connectorStates");
     });
 });
 

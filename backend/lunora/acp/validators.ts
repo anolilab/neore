@@ -30,6 +30,11 @@ export const vHostEndReason = v.union(
     v.literal("stopped"),
 );
 
+/** A host agent's usage-limit stop, as its `turn_end` says and the saved reply keeps. `resetAt` is epoch ms. */
+export const vUsageLimit = v.object({
+    resetAt: v.optional(v.number().check((at) => Number.isSafeInteger(at) && at > 0, { message: "A time in epoch milliseconds" })),
+});
+
 /**
  * An id the agent chose, as the computer checks it: at most 128 UTF-8 bytes. A character count would admit an id the computer
  * refuses, after the change is already sent.
@@ -122,6 +127,24 @@ export const vAcpOptionResult = v.object({
     outcome: v.union(v.literal("confirmed"), v.literal("refused")),
     reason: v.optional(v.string().max(300)),
     valueId: v.string().max(128),
+});
+
+/**
+ * Where a host turn left the agent's plan and its latest terminal commands, stored on the session row so a switch can carry
+ * it in its handoff (`acp/lib/work-checkpoint.ts`; a closed shape, rendered by `agent/work-state.ts`). Not a file checkpoint.
+ */
+export const vAcpWorkCheckpoint = v.object({
+    capturedAt: v.number(),
+    entries: v
+        .array(v.object({ status: v.union(v.literal("done"), v.literal("in_progress"), v.literal("open")), title: v.string().max(200) }))
+        .check((entries) => entries.length <= 20, { message: "Too many tasks" }),
+    lastChecks: v.array(v.object({ exit: v.number(), label: v.string().max(200) })).check((checks) => checks.length <= 3, { message: "Too many checks" }),
+    // Tasks left out of `entries`, so the handoff can still count them.
+    omitted: v.optional(v.object({ done: v.number(), open: v.number() })),
+    // The turn's own prompt row: the state belongs to the paths that hold it, whatever branch was shown when the turn ended.
+    promptMessageId: v.string(),
+    // `threads.summaryEpoch` then: an in-place edit moves it.
+    summaryEpoch: v.number(),
 });
 
 /** Why a session never opened, when the computer says so with a code instead of words: the agent is not signed in on that computer. */
@@ -426,6 +449,8 @@ export const vHostEvent = v.union(
                 patch: v.optional(v.union(v.string().max(MAX_PATCH_CHARS), v.object({ tooLarge: v.literal(true) }))),
             }),
         ),
+        // Beside `failed`: the agent's account is out of quota, with the reset time if the agent gave one.
+        usageLimit: v.optional(vUsageLimit),
     }),
 );
 

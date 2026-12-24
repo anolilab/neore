@@ -36,6 +36,7 @@ import { MESSENGER_CLAIM_TTL_MS } from "../lib/claim-once";
 import { SIGNED_REQUEST_WINDOW_MS } from "../lib/crypto";
 import { httpScheduler } from "../lib/http-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
+import { readTextWithin } from "../lib/sign-request";
 import { checkSenderPairing } from "./pairing";
 import {
     isMemoryCommand,
@@ -44,7 +45,7 @@ import {
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
 import type { ChatCommand } from "./lib/chat-commands";
-import { isPairedDirectChat, newCommandReply, parseChatCommand } from "./lib/chat-commands";
+import { isPairedDirectChat, newCommandReply, parseChatCommand, stopCommandReply } from "./lib/chat-commands";
 import { failureCause } from "./lib/failure-cause";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
@@ -70,6 +71,11 @@ import type { MessengerPlatform } from "./schema";
 const FEISHU_MESSAGE_MAX_AGE_MS = 7 * 60 * 60 * 1000;
 /** WeChat retries three times within about 15 seconds. */
 const WECHAT_MESSAGE_MAX_AGE_MS = 5 * 60 * 1000;
+
+/** Nothing is proven before the body is read, so none is read past this. The largest a platform documents is 3 MB (WhatsApp). */
+export const MAX_MESSENGER_BODY_BYTES = 3 * 1024 * 1024;
+
+const tooLarge = (): Response => Response.json({ error: "Payload too large" }, { status: 413 });
 
 const unauthorized = (): Response => Response.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -176,8 +182,8 @@ const answerMemoryCommand = async (
 /**
  * A chat command from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model. The action
  * decides what the chat gets, from the connection as it reads it just before the send, so a pairing that changed in between
- * sends nothing. What the platform said about the chat travels with the command. `/new` is the one that writes, so it runs
- * here, in arrival order with the messages that follow it, and its mutation schedules the answer.
+ * sends nothing. What the platform said about the chat travels with the command. `/new` and `/stop` act on the chat, so they run
+ * here, in arrival order with the messages that follow them, and their mutation schedules the answer.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -188,8 +194,8 @@ const answerChatCommand = async (
     externalThreadId: string,
     receivedAt: number,
 ): Promise<void> => {
-    if (command === "new") {
-        await resetChat(context, connection, message, notice, externalThreadId, receivedAt);
+    if (command === "new" || command === "stop") {
+        await runChatCommand(context, connection, message, notice, { command, externalThreadId, receivedAt });
 
         return;
     }
@@ -206,37 +212,32 @@ const answerChatCommand = async (
 };
 
 /**
- * `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. The mutation reads the
- * pairing again at the write and schedules the answer in the same transaction. A reset that throws wrote nothing: it is
- * logged by its name and code and answered with a notice.
+ * `/new` (the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once) and `/stop` (asks the reply
+ * being written to stop). Each mutation reads the pairing again at the write and schedules the answer in the same transaction.
+ * One that throws wrote nothing: it is logged by its name and code and answered with a notice.
  */
-const resetChat = async (
+const runChatCommand = async (
     context: HttpActionCtx,
     connection: Doc<"messengerConnections">,
     message: InboundMessage,
     notice: CommandNotice,
-    externalThreadId: string,
-    receivedAt: number,
+    { command, externalThreadId, receivedAt }: { command: "new" | "stop"; externalThreadId: string; receivedAt: number },
 ): Promise<void> => {
+    const common = { answer: notice, connectionId: connection._id, externalThreadId, platformUserId: message.senderId, userId: connection.userId };
+
     try {
-        await context.runMutation(internal.messenger.functions.resetMessengerChat, {
-            answer: notice,
-            clientId: message.eventId,
-            connectionId: connection._id,
-            externalThreadId,
-            platformUserId: message.senderId,
-            receivedAt,
-            userId: connection.userId,
-        });
+        await (command === "new"
+            ? context.runMutation(internal.messenger.functions.resetMessengerChat, { ...common, clientId: message.eventId, receivedAt })
+            : context.runMutation(internal.messenger.functions.stopMessengerChat, common));
     } catch (error) {
-        console.error("[Messenger] /new failed", failureCause(error));
+        console.error(`[Messenger] /${command} failed`, failureCause(error));
 
         await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
             ...notice,
-            command: "new",
+            command,
             connectionId: connection._id,
             platformUserId: message.senderId,
-            text: newCommandReply("failed", notice.platform),
+            text: command === "new" ? newCommandReply("failed", notice.platform) : stopCommandReply("failed"),
             userId: connection.userId,
         });
     }
@@ -412,7 +413,13 @@ export const handleTelegramWebhook = async (context: HttpActionCtx, request: Req
     }
 
     // Bot and service messages parse to null and are acknowledged silently.
-    const message = parseTelegramUpdate(readJson(await request.text()));
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
+    const message = parseTelegramUpdate(readJson(rawBody));
 
     if (message) {
         logOutcome("telegram", await acceptInbound(context, resolved.connection, message, { maxAgeMs: TELEGRAM_UPDATE_MAX_AGE_MS, platform: "telegram" }));
@@ -426,7 +433,12 @@ export const handleTelegramWebhook = async (context: HttpActionCtx, request: Req
 // ============================================================================
 
 export const handleSlackWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "slack", ["slack_bot_token", "slack_signing_secret"]);
 
     // The signature is checked BEFORE any branching, url_verification included:
@@ -464,7 +476,12 @@ export const handleSlackWebhook = async (context: HttpActionCtx, request: Reques
 // ============================================================================
 
 export const handleDiscordWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "discord", ["discord_bot_token", "discord_public_key"]);
 
     // Discord requires the signature check on every request, PING included.
@@ -510,7 +527,12 @@ export const handleWhatsAppVerification = async (context: HttpActionCtx, request
 };
 
 export const handleWhatsAppWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "whatsapp", [
         "whatsapp_access_token",
         "whatsapp_app_secret",
@@ -540,7 +562,12 @@ export const handleWhatsAppWebhook = async (context: HttpActionCtx, request: Req
 // ============================================================================
 
 export const handleLineWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "line", ["line_channel_access_token", "line_channel_secret"]);
 
     if (!resolved || !(await validateLineSignature(request.headers.get("x-line-signature"), rawBody, resolved.keys.line_channel_secret))) {
@@ -573,7 +600,12 @@ export const handleLineWebhook = async (context: HttpActionCtx, request: Request
 // ============================================================================
 
 export const handleFeishuWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "feishu", [
         "feishu_app_id",
         "feishu_app_secret",
@@ -628,7 +660,13 @@ export const handleFeishuWebhook = async (context: HttpActionCtx, request: Reque
 // ============================================================================
 
 export const handleTeamsWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
-    const activity = readJson(await request.text()) as TeamsActivity | null;
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
+    const activity = readJson(rawBody) as TeamsActivity | null;
     const resolved = await resolveConnectionAndKeys(context, connectionId, "teams", ["teams_app_id", "teams_app_password"]);
 
     if (
@@ -682,7 +720,12 @@ export const handleWeChatVerification = async (context: HttpActionCtx, request: 
 
 export const handleWeChatWebhook = async (context: HttpActionCtx, request: Request, connectionId: string): Promise<Response> => {
     const url = new URL(request.url);
-    const rawBody = await request.text();
+    const rawBody = await readTextWithin(request, MAX_MESSENGER_BODY_BYTES);
+
+    if (rawBody === null) {
+        return tooLarge();
+    }
+
     const resolved = await resolveConnectionAndKeys(context, connectionId, "wechat", [
         "wechat_app_id",
         "wechat_app_secret",

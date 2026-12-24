@@ -340,8 +340,12 @@ export interface DeviceCore {
     promptCurrent: () => string | null;
     promptSecret: (id: number, secret: string) => void;
     reapIdleServers: () => Promise<boolean>;
+    /** Shell commands left running in the background. */
+    runningShellJobs: () => number;
     settingsGet: () => string;
     settingsUpdate: (update: string) => string;
+    /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and nothing measured. */
+    signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean) => string;
     /** Signs one turn post for the backend's ingest route; refuses anything that is not a turn post for this computer. */
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */
@@ -350,6 +354,7 @@ export interface DeviceCore {
     signWorktreeState: (payload: string) => string;
     status: () => string;
     stop: () => void;
+    stopShellJobs: () => Promise<boolean>;
 }
 
 export type DeviceCoreConstructor = new (dataDirectory: string, onEvent: (json: string) => void, hostBundle?: string) => DeviceCore;

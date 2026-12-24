@@ -33,8 +33,8 @@ import type { FunctionReference } from "lunorash/client";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { internalAction } from "../_generated/server";
-import { JOB_CLAIM_TTL_MS } from "./claim-once";
+import { internalAction, internalMutation } from "../_generated/server";
+import { claimOnce, JOB_CLAIM_TTL_MS } from "./claim-once";
 import { JOB_DISPATCH_TIMEOUT_MS } from "./job-queue-config";
 
 /** Longer than any single delivery may run, so a live delivery is never reaped. */
@@ -85,4 +85,31 @@ export const runJobOnce = internalAction
         }
 
         return null;
+    });
+
+/**
+ * The lapse of a job the queue gave up on (`queues.ts`, the dead-letter consumer). Such a job may never have been claimed, so the lease
+ * reaper never sees it. But a dead-lettered message can also belong to a job that IS being worked (one delivery claimed it and is still
+ * running while later dispatches failed in transport): the handler must not act on that one. So it takes the job's claim first, as a
+ * delivery would: held (a delivery has it, running or done) means the lease reaper owns the outcome and nothing is done; taken here
+ * means no delivery ever ran it, the claim now keeps one from running it later, and the job's own `onLapse` is scheduled with the job's
+ * id as `claimKey`, as the reaper would. `true` when it was scheduled.
+ */
+export const lapseUnclaimedJob = internalMutation
+    .input({
+        jobId: v.string(),
+        onLapse: v.object({ args: v.optional(v.string()), target: v.string() }),
+        userId: v.optional(v.string()),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args: { jobId, onLapse, userId }, ctx }) => {
+        if (!(await claimOnce(ctx, JOB_SCOPE, jobId, JOB_CLAIM_TTL_MS, userId))) {
+            return false;
+        }
+
+        const args = onLapse.args ? (JSON.parse(onLapse.args) as Record<string, unknown>) : {};
+
+        await ctx.scheduler.runAfter(0, onLapse.target, { ...args, claimKey: jobId });
+
+        return true;
     });

@@ -23,7 +23,11 @@ vi.mock("./tool-builder", () => {
                 ...Object.fromEntries((skillConfig?.additionalTools ?? []).map((name) => [name, fakeTool(name)])),
             };
         },
-        listBuiltInTools: () => [{ available: true, category: "interaction", name: "scheduleFollowUp" }],
+        listBuiltInTools: () => [
+            { available: true, category: "interaction", name: "createAgent" },
+            { available: true, category: "interaction", name: "scheduleFollowUp" },
+            { available: true, category: "codingAgent", name: "delegateToSubAgent" },
+        ],
         PULL_REQUEST_TOOLS: [],
     };
 });
@@ -50,6 +54,7 @@ const TOOL = "scheduleFollowUp";
 
 /** What `chat_follow_ups:followUpOffered` answers; `"fail"` throws. */
 let offered: boolean | "fail";
+let agentOffered: boolean;
 let reads: unknown[];
 let overrides: Record<string, string>;
 
@@ -81,6 +86,9 @@ const ctx = () =>
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return overrides;
                 }
+                case "skills_agent_creation:agentCreationOffered": {
+                    return agentOffered;
+                }
                 case "source_control_pr_agent:linkedPullRequestsOfThread": {
                     return { complete: true, links: [] };
                 }
@@ -104,6 +112,7 @@ const offeredTo = async (options: Partial<Parameters<typeof buildAgentTools>[1]>
 
 beforeEach(() => {
     offered = true;
+    agentOffered = false;
     reads = [];
     overrides = {};
 });
@@ -183,5 +192,46 @@ describe("the follow-up tool is absent from every run nobody is at, even when th
         const { tools } = await build({ headless: true, snapshot: { mcpServerNames: [], toolNames: ["dateTime", TOOL] }, threadId: "thread-1" });
 
         expect(Object.keys(tools)).toStrictEqual(["dateTime"]);
+    });
+});
+
+describe("the createAgent tool", () => {
+    it("is offered and asks in the owner's chat, and only there", async () => {
+        agentOffered = true;
+
+        const { requiresApproval, tools } = await build({ threadId: "thread-1" });
+
+        expect(Object.keys(tools)).toContain("createAgent");
+        expect(requiresApproval).toContain("createAgent");
+
+        for (const options of [
+            { headless: true, headlessApproved: ["createAgent"], headlessCanAsk: true, threadId: "thread-1" },
+            { permissionModeThreadId: "group-thread" },
+            { origin: "outside_agent" as const, threadId: "thread-1" },
+        ]) {
+            expect(await offeredTo(options)).not.toContain("createAgent");
+        }
+    });
+
+    it("is never added by a skill or a snapshot when the read says no", async () => {
+        expect(await offeredTo({ skillTools: { additionalTools: ["createAgent"] }, threadId: "thread-1" })).not.toContain("createAgent");
+        expect(await offeredTo({ snapshot: { mcpServerNames: [], toolNames: ["createAgent"] }, threadId: "thread-1" })).not.toContain("createAgent");
+    });
+});
+
+describe("the sub-agent wait tool", () => {
+    const delegates = { skillTools: { additionalTools: ["delegateToSubAgent"] }, threadId: "thread-1" };
+
+    it("comes with the delegate tool in a chat a person is in", async () => {
+        expect(await offeredTo(delegates)).toContain("waitForSubAgents");
+        expect(await offeredTo({ threadId: "thread-1" })).not.toContain("waitForSubAgents");
+    });
+
+    // A headless run that waited would hold the queue its children run on.
+    it("is absent from a headless run that may still delegate", async () => {
+        const names = await offeredTo({ ...delegates, headless: true, headlessApproved: ["delegateToSubAgent"] });
+
+        expect(names).toContain("delegateToSubAgent");
+        expect(names).not.toContain("waitForSubAgents");
     });
 });

@@ -3,22 +3,23 @@
  * frame against the SDK's schema. `FAKE_AGENT_AUTH_FILE` stands for the agent's own stored sign-in.
  */
 import { once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
+import type { SignInAttempt } from "./sign-in";
 import { AgentSignIn } from "./sign-in";
-import { Scratch } from "./testing/harness";
+import { expectGone, Scratch } from "./testing/harness";
 
 const SENTINEL = "sentinel-secret-5c1d";
 
 let scratch: Scratch;
 let authFile: string;
 
-const setUp = (env: Record<string, string>): { manager: AcpManager; signIn: AgentSignIn } => {
+const setUp = (env: Record<string, string>, options: Partial<ConstructorParameters<typeof AgentSignIn>[0]> = {}): { manager: AcpManager; signIn: AgentSignIn } => {
     const manager = new AcpManager({
         appVersion: "9.9.9",
         onChange: () => {},
@@ -27,7 +28,7 @@ const setUp = (env: Record<string, string>): { manager: AcpManager; signIn: Agen
         startupTimeoutMs: 8000,
     });
 
-    return { manager, signIn: new AgentSignIn({ agents: manager, folder: path.join(scratch.dir, "sign-in"), now: () => 42 }) };
+    return { manager, signIn: new AgentSignIn({ agents: manager, folder: path.join(scratch.dir, "sign-in"), now: () => 42, ...options }) };
 };
 
 beforeEach(() => {
@@ -45,7 +46,7 @@ describe("the sign-in check", () => {
     it("reports a signed-in agent, opening the session in the same private folder each time", async () => {
         const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_LOGOUT: "1" });
 
-        await expect(signIn.status("fake")).resolves.toStrictEqual({ agentKey: "fake", canSignOut: true, checkedAt: 42, detail: "", state: "signed_in" });
+        await expect(signIn.status("fake")).resolves.toStrictEqual({ agentKey: "fake", canSignOut: true, checkedAt: 42, detail: "", methods: [], state: "signed_in" });
         await signIn.status("fake");
 
         const folders = scratch.log().flatMap((entry) => (entry.sessionNew === undefined ? [] : [(entry.sessionNew as { cwd: string }).cwd]));
@@ -114,5 +115,251 @@ describe("signing out", () => {
         gate.dispatchEvent(new Event("release"));
         await holding;
         manager.killAll();
+    });
+});
+
+// ─── Signing in through the agent's own `authenticate` ──────────────────────
+
+/** Starting an agent process and a second one for the check takes a moment on a loaded machine. */
+const POLL = { interval: 25, timeout: 8000 };
+
+/** An address with the given scheme, written so a formatter does not turn an insecure one into a secure one. */
+const withScheme = (scheme: string, rest: string): string => `${scheme}:${rest}`;
+
+const LINK_ENV = { FAKE_AGENT_METHODS: "link" };
+
+/** The fake agent's own sign-in: gone from the start, back once the gate is opened. */
+const signedOutSetup = (): { gate: string; open: () => void } => {
+    const gate = path.join(scratch.dir, "gate");
+
+    rmSync(authFile, { force: true });
+
+    return { gate, open: () => writeFileSync(gate, "") };
+};
+
+const attemptOf = (signIn: AgentSignIn): SignInAttempt | undefined => signIn.attemptsNow()[0];
+
+const stateOf = (signIn: AgentSignIn): () => string | undefined => () => attemptOf(signIn)?.state;
+
+const logged = (key: string): unknown[] => scratch.log().flatMap((entry) => ((entry as Record<string, unknown>)[key] === undefined ? [] : [(entry as Record<string, unknown>)[key]]));
+
+describe("the sign-in methods", { timeout: 30_000 }, () => {
+    it("lists only the methods the agent runs itself and that ask for no secret, and offers a link to nothing but a sign-in connection", async () => {
+        const { signIn } = setUp({ FAKE_AGENT_AUTH: "1", FAKE_AGENT_METHODS: "link,secret,terminal,browser" });
+        const status = await signIn.status("fake");
+
+        expect(status.state).toBe("signed_out");
+        expect(status.methods).toStrictEqual([{ id: "device", name: "Device code" }, { id: "browser", name: "Browser" }]);
+
+        const init = scratch.log().find((entry) => entry.received?.method === "initialize")?.received?.params as { clientCapabilities: { elicitation?: unknown } };
+
+        expect(init.clientCapabilities.elicitation).toStrictEqual({ url: {} });
+    });
+
+    it("never advertises a link or a terminal method to a session connection, and refuses what a session is asked for a link", async () => {
+        const { manager } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_ELICIT_IN_SESSION: "1", FAKE_AGENT_METHODS: "link" });
+
+        await manager.startSession("fake", "Fake", scratch.work);
+
+        const init = scratch.log().find((entry) => entry.received?.method === "initialize")?.received?.params as { clientCapabilities: Record<string, unknown> };
+
+        expect(init.clientCapabilities).not.toHaveProperty("elicitation");
+        expect(init.clientCapabilities).not.toHaveProperty("auth");
+        await expect.poll(() => logged("elicitationAnswer"), POLL).toStrictEqual([expect.objectContaining({ error: expect.anything() })]);
+        expect(scratch.methods()).not.toContain("authenticate");
+        manager.killAll();
+    });
+});
+
+describe("signing in with a link", { timeout: 30_000 }, () => {
+    it("shows the link the agent asks for, opens it only when asked, and decides success by a fresh check", async () => {
+        const { gate, open } = signedOutSetup();
+        const opened: string[] = [];
+        const changes: SignInAttempt[][] = [];
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, {
+            onChange: () => {
+                changes.push(signIn.attemptsNow());
+            },
+            openLink: (url) => {
+                opened.push(url);
+            },
+        });
+
+        expect(signIn.start("fake", "device").state).toBe("starting");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+
+        expect(attemptOf(signIn)).toMatchObject({
+            link: { host: "login.example.com", url: "https://login.example.com/device?state=s3cret" },
+            message: "Open the page and enter this code: ABCD-1234",
+            methodId: "device",
+            methodName: "Device code",
+        });
+        // Nothing opened by itself, however long the link has been shown.
+        expect(opened).toStrictEqual([]);
+        await expect.poll(() => logged("elicitationAnswer"), POLL).toStrictEqual([expect.objectContaining({ result: { action: "accept" } })]);
+
+        signIn.open("fake");
+        expect(opened).toStrictEqual(["https://login.example.com/device?state=s3cret"]);
+
+        // Still waiting: the agent has not finished, and nothing says it is signed in.
+        expect(attemptOf(signIn)?.state).toBe("waiting");
+        open();
+        await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
+
+        const done = attemptOf(signIn);
+
+        expect(done?.status).toMatchObject({ checkedAt: 42, state: "signed_in" });
+        expect(done).not.toHaveProperty("link");
+        expect(done).not.toHaveProperty("message");
+        expect(changes.length).toBeGreaterThan(1);
+        expect(scratch.methods().filter((method) => method === "authenticate")).toHaveLength(1);
+        // The check after the login asked for a session on a new process and sent no prompt.
+        expect(scratch.methods()).toContain("session/new");
+        expect(scratch.methods()).not.toContain("session/prompt");
+    });
+
+    it("does not call a login signed in because `authenticate` returned: the agent still says it is signed out", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "silent" });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toContain("still does not report an account");
+    });
+
+    it("fails with the agent's own words when `authenticate` is refused", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "fail" });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toBe("the provider refused this login");
+    });
+
+    it("hides any address in the agent's words when the login fails", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "linkfail" });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toBe("could not reach [link] try later");
+        expect(JSON.stringify(attemptOf(signIn))).not.toContain("s3cret");
+    });
+
+    it("refuses a link that is not https, answers the agent decline, and never shows or says the address", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_LINK: withScheme("http", "//login.example.com/device?state=s3cret") });
+        const seen: string[] = [];
+
+        const unwatch = setInterval(() => {
+            seen.push(JSON.stringify(signIn.attemptsNow()));
+        }, 5);
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        clearInterval(unwatch);
+
+        expect(attemptOf(signIn)?.error).toContain("not a plain https address");
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+        expect(seen.join("")).not.toContain("s3cret");
+        expect(JSON.stringify(attemptOf(signIn))).not.toContain("s3cret");
+        await expect.poll(() => logged("elicitationAnswer"), POLL).toStrictEqual([expect.objectContaining({ result: { action: "decline" } })]);
+        expect(() => signIn.open("fake")).toThrow("no sign-in link");
+    });
+
+    it("declines a form: Neore carries no code a person would type into one", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "form" });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        await expect.poll(() => logged("elicitationAnswer"), POLL).toStrictEqual([expect.objectContaining({ result: { action: "decline" } })]);
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+    });
+
+    it("offers no method the agent did not list, and never one that needs a secret or a terminal", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_METHODS: "link,secret,terminal" });
+
+        for (const methodId of ["api-key", "login", "nothing"]) {
+            signIn.start("fake", methodId);
+            // eslint-disable-next-line no-await-in-loop -- one attempt at a time
+            await expect.poll(stateOf(signIn), POLL).toBe("failed");
+            expect(attemptOf(signIn)?.error).toContain("not offered");
+        }
+
+        expect(scratch.methods()).not.toContain("authenticate");
+    });
+
+    it("rejects a key that names a folder, and returns the running attempt to a second start", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") });
+
+        expect(() => signIn.start("../x", "device")).toThrow("not registered");
+
+        const first = signIn.start("fake", "device");
+
+        expect(signIn.start("fake", "other")).toBe(first);
+        await expect(signIn.status("fake")).rejects.toThrow("sign-in of this agent is running");
+        await expect(signIn.signOut("fake")).rejects.toThrow("sign-in of this agent is running");
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+    });
+
+    it("waits for a method that opens the browser on this computer, and shows no link for it", async () => {
+        const { gate, open } = signedOutSetup();
+        const { signIn } = setUp({ FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "browser", FAKE_AGENT_GATE: gate, FAKE_AGENT_METHODS: "browser" });
+
+        signIn.start("fake", "browser");
+        await expect.poll(() => logged("authChild").length, POLL).toBe(1);
+        expect(attemptOf(signIn)).toMatchObject({ state: "starting" });
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+        open();
+        await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
+    });
+
+    it("stops the agent and what it started when the person cancels", async () => {
+        const { gate } = signedOutSetup();
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+
+        const [{ agent, helper }] = scratch.log().flatMap((entry) => {
+            const row = entry as { authAgent?: number; authChild?: number };
+
+            return row.authChild === undefined ? [] : [{ agent: row.authAgent as number, helper: row.authChild }];
+        });
+
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+        await expectGone(agent);
+        await expectGone(helper);
+        // A cancelled attempt did not sign anything in, and the next check clears it.
+        await expect(signIn.status("fake")).resolves.toMatchObject({ state: "signed_out" });
+        expect(signIn.attemptsNow()).toStrictEqual([]);
+    });
+
+    it("gives up when the person takes too long, ending the agent", async () => {
+        const { gate } = signedOutSetup();
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, { deadlineMs: 2500 });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), { interval: 25, timeout: 8000 }).toBe("failed");
+        expect(attemptOf(signIn)?.error).toContain("took too long");
+
+        // The deadline can fall before a slow machine has the agent as far as `authenticate`; then there is no helper to look for.
+        for (const agent of logged("authAgent")) {
+            // eslint-disable-next-line no-await-in-loop -- one agent
+            await expectGone(agent as number);
+        }
     });
 });

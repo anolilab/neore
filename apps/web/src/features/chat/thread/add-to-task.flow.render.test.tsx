@@ -110,6 +110,9 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
     };
 });
+vi.mock("@/features/chat/fork/fork-command-source", () => {
+    return { default: () => null };
+});
 vi.mock("./composer-project-hint", () => {
     return { default: () => null };
 });

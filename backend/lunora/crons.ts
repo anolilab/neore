@@ -275,6 +275,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.projects.gdpr.sweepUnfinishedRuleFileErasures,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 45 },
     },
+    // Team notes a failed project delete left marked (`project-notes/gdpr.ts`).
+    {
+        name: "sweepUnfinishedProjectNoteErasures",
+        ref: internal.project_notes.gdpr.sweepUnfinishedProjectNoteErasures,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 40 },
+    },
     // Snapshot links past their expiry (`chat/snapshots.ts`); reads already refuse them, this reclaims the rows.
     { name: "sweepExpiredSnapshots", ref: internal.chat.snapshots.sweepExpiredSnapshots, schedule: { everyMinutes: 30, kind: "interval" } },
     // Snapshot places no link names, left by a create that died or a build that does not know places (`chat/snapshots.ts`); a daily pass in pages.
@@ -284,7 +290,7 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.chat.snapshots.sweepOrphanSnapshotSlots,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
     },
-    // Sharing-history rows past their 24 months (`sharing-history/retention.ts`); a daily pass in pages.
+    // Sharing-history rows past their 12 months (`sharing-history/retention.ts`); a daily pass in pages.
     {
         name: "sweepExpiredSharingEvents",
         ref: internal.sharing_history.retention.sweepExpiredSharingEvents,

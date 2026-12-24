@@ -83,6 +83,22 @@ msgid "\"{fileName}\" could not be uploaded. Check your connection and try again
 msgstr "无法上传“{fileName}”。请检查你的网络连接，然后重试。"
 
 #: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "“{fileName}”太大，无法原样发送。关闭图片缩放后，图片的长边最多为 {maxEdge} 像素。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "“{fileName}”太大，无法原样发送。关闭图片缩放后，图片最大为 {originalMegabytes} MB。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "“{fileName}”太大，无法发送。图片的长边最多为 {maxEdge} 像素，而图片缩放无法缩小这张图片。请附加一个较小的版本。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "“{fileName}”太大，无法发送。图片最大为 {originalMegabytes} MB，而图片缩放无法缩小这张图片。请附加一个较小的版本。"
+
+#: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" is too large. Documents can be at most {maxMegabytes} MB."
 msgstr "“{fileName}”太大了。文档最大为 {maxMegabytes} MB。"
 
@@ -245,6 +261,10 @@ msgstr "(与 {path} 是同一文件)"
 msgid "(shared)"
 msgstr "（共享）"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "(this one)"
+msgstr "（这个）"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(too large)"
@@ -281,6 +301,11 @@ msgstr "{0, plural, other {# 字节}}"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, other {# 个字符}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, other {# 个对话将不再置顶。你可以在列表中重新置顶。}}"
 
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
@@ -536,6 +561,11 @@ msgstr "{0, plural, other {再显示 # 条结果}}"
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {再显示 # 个视频}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, other {取消置顶 # 个对话？}}"
+
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
 #: src/routes/(chat)/chat/$threadId.tsx
@@ -789,7 +819,7 @@ msgstr "已完成 {0}/{1} 个任务"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "已选择 {0}/{MAX_PARALLEL} 个"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "已选择 {0}/{MAX_REFERENCE_IMAGES} 张参考图"
@@ -820,6 +850,11 @@ msgstr "{0}，位于 {1}，目录 {2}"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
 msgstr "{0} 条已置顶"
+
+#. placeholder {0}: leftOut.count
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "{0} reference(s) of this image are not available here and are left out."
+msgstr "此图像的 {0} 张参考图在此处不可用，将被忽略。"
 
 #. placeholder {0}: String(data.regressed)
 #. placeholder {1}: String(data.improved)
@@ -943,6 +978,10 @@ msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 msgid "{address}: {reason}"
 msgstr "{address}：{reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
@@ -950,6 +989,10 @@ msgstr "{repo} 上的 {agentLabel}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1088,6 +1131,10 @@ msgstr "{days}天"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "无法连接到 {device}，因此未停止任何内容。"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "已处理 {done} / {total} 条"
@@ -1203,9 +1250,26 @@ msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可见字符。}}"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
+msgstr "{hostLabel}已将这些加入其合并队列。它们尚未合并：检查通过后由队列合并。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "无法连接到 {hostLabel}。请稍后重试。"
+
+#. placeholder {0}: outcome.reason
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these: {0}"
+msgstr "{hostLabel}无法合并这些：{0}"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these."
+msgstr "{hostLabel}无法合并这些。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
+msgstr "{hostLabel}未在其堆栈中列出此{requestNoun}，因此无法在此合并。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1219,6 +1283,10 @@ msgstr "{hostLabel} 不支持批量审查：提交时你的评论会逐条发布
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "{hostLabel} 设有此{requestNoun}尚未满足的规则。你仍可以尝试：{hostLabel} 会说明缺少什么。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} is merging these in the background. They are not merged yet."
+msgstr "{hostLabel}正在后台合并这些。它们尚未合并。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "{hostLabel} 未连接。"
@@ -1227,6 +1295,10 @@ msgstr "{hostLabel} 未连接。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} 只列出了此变更的一部分；有 {0} 个文件不在指南中。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
+msgstr "{hostLabel}已不再保留此次合并的结果。请在{hostLabel}上查看该{requestNoun}。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -1375,11 +1447,11 @@ msgstr "{metricLabel} > 每小时 {threshold}"
 msgid "{metricLabel} > {threshold} per month"
 msgstr "{metricLabel} > 每月 {threshold}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m"
 msgstr "{mins} 分"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m {secs}s"
 msgstr "{mins} 分 {secs} 秒"
 
@@ -1407,6 +1479,10 @@ msgstr "{modelCount, plural, other {向 # 个模型提问任何问题...}}"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "{months} 个月前"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, other {另有 # 个工具未列出。}}"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
@@ -1464,6 +1540,10 @@ msgstr "{name} 已连接。"
 msgid "{name} connection activated"
 msgstr "{name} 连接已激活"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "无法连接到 {name}"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} 无法读取这些文件。"
@@ -1496,6 +1576,14 @@ msgstr "{name} 处于离线状态。请在该电脑上打开桌面应用后重�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} 正在回复"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name} 已重新登录"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name} 需要你重新登录"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -1630,7 +1718,7 @@ msgstr "{rowsNeeded, plural, other {需要再添加 # 行才能粘贴剪贴板�
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds} 秒"
 
@@ -1752,6 +1840,14 @@ msgstr "{total, plural, other {已使用 # 个工具 · {tail}}}"
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}。"
 
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}} 有 {failedCount} 个无法取消置顶。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 个文件无法读取：已不在仓库中或太大。}}未读取：{unreadableNames}。"
@@ -1775,6 +1871,24 @@ msgstr "{years} 年前"
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "// Empty"
 msgstr "// 空"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "/fork cannot be queued. Remove it from the message to save your edit."
+msgstr "/fork 不能加入队列。请将其从消息中移除后再保存修改。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "/fork cannot be used here. Open the chat itself to fork it."
+msgstr "/fork 无法在此处使用。请打开聊天本身再复刻。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork 不能带文件。请移除文件后再复刻此聊天。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "/fork takes no text after it. Remove the text to fork this chat."
+msgstr "/fork 后面不能带文字。请删除文字后再复刻此聊天。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "#1 on OpenRouter by token usage"
@@ -2096,9 +2210,21 @@ msgstr "9:16 比例"
 msgid "99.99% SLA"
 msgstr "99.99% SLA"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} below this one in its stack is closed, so the stack cannot be merged from here."
+msgstr "此堆栈中位于它下方的一个{requestNoun}已关闭，因此无法在此合并该堆栈。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} in the stack has new commits since you opened this page, so nothing was merged. Look at the list again."
+msgstr "自你打开此页面以来，堆栈中的一个{requestNoun}有了新的提交，因此没有合并任何内容。请再看一遍列表。"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "A {requestNoun} needs a title. Enter one to save."
 msgstr "{requestNoun}需要标题。请输入标题后保存。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} that would be merged with this one is still a draft. Mark it ready on {hostLabel} first."
+msgstr "将与它一起合并的一个{requestNoun}仍是草稿。请先在{hostLabel}上将其标记为就绪。"
 
 #. placeholder {0}: i18n.number(MAX_TITLE)
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -2347,6 +2473,10 @@ msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "某个时刻到来"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "一个新智能体正在等待聊天所有者批准。"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -3700,6 +3830,34 @@ msgstr "阿尔巴尼亚语"
 msgid "Albanian (Albania)"
 msgstr "阿尔巴尼亚语（阿尔巴尼亚）"
 
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat reply, task or run fails."
+msgstr "当聊天回复、任务或运行失败时，在你的设备上提醒。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat waits for your answer, your approval or a secret."
+msgstr "当聊天在等待你的回答、批准或密钥时，在你的设备上提醒。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned off"
+msgstr "提醒已关闭"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned on"
+msgstr "提醒已开启"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something fails"
+msgstr "出错时提醒"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something needs you"
+msgstr "有事需要你处理时提醒"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when work finishes"
+msgstr "工作完成时提醒"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba"
 msgstr "Alibaba"
@@ -4295,7 +4453,7 @@ msgid "anime"
 msgstr "动漫"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Anime"
 msgstr "动漫"
 
@@ -4561,6 +4719,10 @@ msgstr "应用方式"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Applies to"
 msgstr "适用于"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
+msgstr "适用于此账号每台设备上的推送、手机和桌面提醒。铃铛仍会列出所有通知。"
 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
@@ -4948,6 +5110,10 @@ msgstr "将所选内容排列成网格 (G)"
 msgid "Arrive:"
 msgstr "到达："
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "箭头"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "下方向键"
@@ -5069,7 +5235,7 @@ msgstr "取消置顶对话前询问。关闭：第一次点击即取消置顶。
 msgid "Aspect ratio"
 msgstr "宽高比"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Aspect Ratio"
 msgstr "宽高比"
@@ -5263,7 +5429,8 @@ msgstr "自动"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -5317,6 +5484,10 @@ msgstr "自动布局"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Auto-layout (L)"
 msgstr "自动布局（L）"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Auto-merge is not available for a {requestNoun} in a stack."
+msgstr "堆栈中的{requestNoun}不能使用自动合并。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Auto-merge is off."
@@ -6803,6 +6974,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "让 {pullRequest} 追上 {base}"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -6871,6 +7043,14 @@ msgstr "修改密码"
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Change the pinned goal: {0}"
 msgstr "更改置顶目标：{0}"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "修改提示词和设置，然后运行，或在输入框中使用"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "修改提示词和设置，然后在输入框中使用"
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
@@ -7169,6 +7349,10 @@ msgstr "检查项 {0} 类型"
 msgid "Check {0} value"
 msgstr "检查项 {0} 值"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Check again"
+msgstr "再次检查"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
@@ -7292,6 +7476,10 @@ msgstr "请选择每行一条记忆的 .txt 文件，或包含记忆列表的 .j
 msgid "Choose a .txt or .json file."
 msgstr "请选择 .txt 或 .json 文件。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "选择云端模型…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "选择模型"
@@ -7405,14 +7593,13 @@ msgstr "影院工作室"
 msgid "cinematic"
 msgstr "电影感"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Cinematic"
 msgstr "电影感"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "电影感（超宽）"
 
@@ -7876,6 +8063,10 @@ msgstr "代码"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "代码块"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "代码块。"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -8590,6 +8781,10 @@ msgstr "构图"
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Composition"
 msgstr "构图"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "compress"
+msgstr "压缩"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Compressed perspective"
@@ -9717,6 +9912,10 @@ msgstr "无法更改机器人的权限模式。"
 msgid "Could not change the model. Please try again."
 msgstr "无法更改模型。请重试。"
 
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Could not change the pause. Please try again."
+msgstr "无法更改暂停状态。请重试。"
+
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "Could not change the permission mode. Please try again."
 msgstr "无法更改权限模式，请重试。"
@@ -9766,6 +9965,10 @@ msgstr "无法确认。请先在 {hostLabel} 上确认，再重试。"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "无法确认自动合并的更改。请先在 {hostLabel} 上确认，再重试。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not confirm whether these were merged. Check on {hostLabel} before you try again."
+msgstr "无法确认这些是否已合并。重试前请先在{hostLabel}上查看。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
@@ -9865,6 +10068,10 @@ msgstr "无法完成此操作。请重试。"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "无法导出工作流"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Could not fork the chat. Try again."
+msgstr "无法复刻该聊天，请重试。"
 
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Could not generate a draft. Try again."
@@ -10037,6 +10244,10 @@ msgstr "无法打开拉取请求。"
 msgid "Could not pair this computer. Try again."
 msgstr "无法配对此计算机。请重试。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "无法暂停回复。请重试。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "无法发布评论"
@@ -10094,6 +10305,10 @@ msgstr "无法读取此技能的设置。"
 msgid "Could not read what blocks {name}. Try again"
 msgstr "无法读取阻碍 {name} 的问题。重试"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
+msgstr "无法读取此次合并的进度。请再次检查，或在{hostLabel}上查看。"
+
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
 msgstr "无法读取你的设备，因此暂时无法检查这些步骤。链接仍可使用。"
@@ -10143,6 +10358,10 @@ msgstr "无法恢复，请重试。"
 msgid "Could not resume its own session, so the conversation was handed over"
 msgstr "无法恢复其自身会话，因此已移交对话"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Could not resume. Please try again."
+msgstr "无法继续。请重试。"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Could not retry. Please try again."
 msgstr "无法重试。请重试。"
@@ -10151,6 +10370,10 @@ msgstr "无法重试。请重试。"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not save that choice. Try again."
 msgstr "无法保存该选择，请重试。"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Could not save the alert setting."
+msgstr "无法保存提醒设置。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Could not save the bot's skills and home project."
@@ -10221,6 +10444,10 @@ msgstr "无法发送更改。"
 msgid "Could not send the message."
 msgstr "无法发送消息。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "无法发送消息，请重试。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
@@ -10288,6 +10515,10 @@ msgstr "无法停止子智能体。"
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "无法停止工作进程。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "无法切换代理，请重试。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -10569,6 +10800,10 @@ msgstr "创建团队"
 #: src/features/auth/components/team/teams-card.tsx
 msgid "Create teams to organize members into groups"
 msgstr "创建团队，将成员分组管理"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "创建此智能体？"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
@@ -10907,8 +11142,8 @@ msgid "Customize"
 msgstr "自定义"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "自定义并重新生成"
+#~ msgid "Customize and regenerate"
+#~ msgstr "自定义并重新生成"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -11940,6 +12175,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "描述你的工作流……例如“根据文本生成图片，放大后再移除背景”"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -12006,6 +12242,10 @@ msgstr "设计涉及多个部分的系统或更改。"
 #: src/features/download/components/download-page.tsx
 msgid "Desktop"
 msgstr "桌面"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "桌面 (1280 px)"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
@@ -12152,7 +12392,7 @@ msgstr "此托管服务不提供差异。"
 msgid "Digital"
 msgstr "数字"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Digital Art"
 msgstr "数字艺术"
 
@@ -12682,6 +12922,20 @@ msgstr "绘制图像"
 msgid "Draw Mask"
 msgstr "绘制蒙版"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "在 {attachmentName} 上绘制"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "在图片上绘制"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "绘图区域"
+
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
 msgstr "绘图工具"
@@ -12755,7 +13009,7 @@ msgstr "复制所选（{selectedNonGroupCount}）"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Duration"
 msgstr "时长"
@@ -13024,6 +13278,10 @@ msgstr "编辑 {0}"
 #: src/features/tasks/components/task-card.tsx
 msgid "Edit {title}"
 msgstr "编辑 {title}"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "编辑并运行"
 
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
@@ -14243,11 +14501,6 @@ msgstr "每个请求都必须签名。请发送 <0>X-Neore-Timestamp</0>（当�
 msgid "Every Sunday at midnight"
 msgstr "每周日午夜"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "除需要你作答的工具外，所有工具均无需询问即可运行"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "日常"
@@ -14277,6 +14530,10 @@ msgstr "包含 Pro 的全部功能"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything in Team"
 msgstr "包含团队版的全部功能"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Everything is paused. Nothing new starts until you resume."
+msgstr "所有内容已暂停。继续之前不会开始任何新任务。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Everything you need to know about Neore Gateway."
@@ -14717,6 +14974,7 @@ msgstr "额外指令"
 msgid "Extra Tall"
 msgstr "特高"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "额外工具"
@@ -15427,6 +15685,7 @@ msgstr "开始导入失败"
 msgid "Failed to start test run"
 msgstr "启动测试运行失败"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "开始连接失败"
@@ -15461,6 +15720,10 @@ msgstr "取消关联账号失败"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
+msgstr "取消置顶对话失败"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
 msgstr "取消置顶对话失败"
 
 #: src/features/settings/components/chat/agent-settings.tsx
@@ -16392,6 +16655,10 @@ msgstr "鱼眼"
 msgid "Fisheye, extreme distortion"
 msgstr "鱼眼，极度畸变"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "适应面板"
+
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Fit view"
@@ -16654,6 +16921,11 @@ msgstr "复刻对话"
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork here"
 msgstr "在此复刻"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
+msgid "Fork this chat from its last reply into a new chat"
+msgstr "从最后一条回复起，将此聊天复刻为新聊天"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork this chat?"
@@ -17124,7 +17396,6 @@ msgstr "为创意写作故事构思点子"
 msgid "Generate image"
 msgstr "生成图像"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "生成图像"
@@ -17153,7 +17424,6 @@ msgstr "为 2025 年构思独特的商业点子"
 msgid "Generate video"
 msgstr "生成视频"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "生成视频"
@@ -17236,6 +17506,10 @@ msgstr "正在生成…"
 msgid "generation"
 msgstr "生成"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Generation failed"
+msgstr "生成失败"
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Generation Prompt"
 msgstr "生成提示词"
@@ -17244,6 +17518,10 @@ msgstr "生成提示词"
 #: src/features/workflow/components/nodes/style-ref-node.tsx
 msgid "Generation Prompt (optional)"
 msgstr "生成提示词（可选）"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "生成已停止"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
@@ -18146,6 +18424,10 @@ msgstr "已从你的消息中移除隐藏字符。"
 msgid "Hidden in Model Picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "隐藏"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "隐藏{fieldLabel}"
@@ -18645,6 +18927,10 @@ msgstr "空闲"
 msgid "Idle for at least"
 msgstr "闲置至少"
 
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
+msgstr "如果其中任何一个或基准分支在你批准之前发生了变化，则不会合并任何内容。合并进行期间所做的更改不会被检查，最上面的那个除外。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "如果它将审查保留为待处理状态，请先在那里提交或删除。"
@@ -18671,6 +18957,10 @@ msgstr "已忽略，此处不可用："
 msgid "illustration"
 msgstr "插画"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "image"
+msgstr "图片"
+
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -18681,6 +18971,7 @@ msgstr "插画"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -18762,9 +19053,17 @@ msgstr "图像生成"
 msgid "Image Generation"
 msgstr "图像生成"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Image generation failed"
+msgstr "图像生成失败"
+
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "图像生成模型"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "图像生成已停止"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -19099,7 +19398,7 @@ msgstr "优化"
 msgid "Improve layout"
 msgstr "改进布局"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "用 AI 优化提示词（{0}）"
@@ -19472,6 +19771,7 @@ msgstr "指令文件"
 msgid "instructions"
 msgstr "指令"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -19773,6 +20073,10 @@ msgstr "议题已分配"
 msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
@@ -20033,6 +20337,10 @@ msgstr "保留文件"
 msgid "Keep full history"
 msgstr "保留完整历史"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "继续运行"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
 msgstr "保留"
@@ -20254,32 +20562,31 @@ msgstr "已降落"
 msgid "Landscape"
 msgstr "横向"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "横向（2 倍宽）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "横向（照片）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (standard)"
 msgstr "横向（标准）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "横向（超宽）"
 
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (wide)"
 msgstr "横向（宽）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "横向（宽屏）"
 
@@ -20322,6 +20629,10 @@ msgstr "大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Large photos are made smaller before sending; each image can be up to {MAX_FEEDBACK_IMAGE_MB} MB."
 msgstr "大尺寸照片会在发送前压缩；每张图片最大 {MAX_FEEDBACK_IMAGE_MB} MB。"
+
+#: src/features/settings/components/account/image-resize-setting.tsx
+msgid "Large photos are shrunk and saved as JPEG before they are attached, which also removes the location and other data embedded in the file. Turn this off to send images exactly as they are. An image over {maxMegabytes} MB or {maxEdge} pixels on its longest side is then refused, because model providers reject it. Saved in this browser only."
+msgstr "较大的照片在附加前会被缩小并保存为 JPEG，这也会移除文件中嵌入的位置等数据。关闭此选项后，图片将按原样发送。此时超过 {maxMegabytes} MB 或长边超过 {maxEdge} 像素的图片会被拒绝，因为模型提供商不接受这样的图片。仅保存在此浏览器中。"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
@@ -22115,8 +22426,8 @@ msgstr "超大规模"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Alibaba 的超大 235B MoE 模型"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "与输入一致"
 
@@ -22184,6 +22495,10 @@ msgstr "每次清理运行最多删除的用户数。"
 #: src/features/marketing/data/models-data.ts
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "面向复杂架构的最大推理深度"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "可能无需询问即运行"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
@@ -22466,6 +22781,11 @@ msgstr "菜单"
 msgid "Merge"
 msgstr "合并"
 
+#. placeholder {0}: String(landing.length)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge all {0}"
+msgstr "全部合并（{0}）"
+
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Merge cells"
 msgstr "合并单元格"
@@ -22473,6 +22793,10 @@ msgstr "合并单元格"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "合并提交"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge it"
+msgstr "合并"
 
 #: src/features/develop/lib/use-request-noun.ts
 msgid "merge request"
@@ -22486,9 +22810,22 @@ msgstr "合并请求已合并"
 msgid "Merge request opened"
 msgstr "合并请求已打开"
 
+#. placeholder {0}: String(stackMerge.pullRequests.length)
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge these {0} pull requests?"
+msgstr "合并这 {0} 个拉取请求？"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge this {requestNoun}?"
 msgstr "合并此{requestNoun}？"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge this pull request?"
+msgstr "合并此拉取请求？"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge this stack?"
+msgstr "合并此堆栈？"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge when ready"
@@ -22515,15 +22852,27 @@ msgstr "已合并的聊天将被归档"
 msgid "Merged into a similar memory"
 msgstr "已与相似的记忆合并"
 
+#. placeholder {0}: shortList(pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merged on {hostLabel}: {0}."
+msgstr "已在{hostLabel}上合并：{0}。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "已在 {hostLabel} 上合并。"
 
+#. placeholder {0}: String(STACK_MERGE_MAX)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merging this would land more than {0} at once. Merge a lower one first."
+msgstr "这会一次合并超过 {0} 个。请先合并下方的一个。"
+
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging waits for the latest state of this {requestNoun}."
 msgstr "合并正在等待此 {requestNoun} 的最新状态。"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging…"
 msgstr "正在合并…"
 
@@ -23510,6 +23859,7 @@ msgstr "名称"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -23620,7 +23970,7 @@ msgid "Native text-to-video at frontier quality"
 msgstr "前沿品质的原生文生视频"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Natural"
 msgstr "自然"
 
@@ -25205,6 +25555,10 @@ msgstr "尚未在这台电脑上批准。"
 msgid "Not attached:"
 msgstr "未附加："
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付款，因此需要你的批准，而当时无人批准。"
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
@@ -25232,6 +25586,10 @@ msgstr "未确认"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Not confirmed in 60 days"
 msgstr "60 天内未获确认"
+
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Not connected: put the login in a header, not in the address"
+msgstr ""
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Not covered by the guide"
@@ -25266,6 +25624,7 @@ msgid "not measured"
 msgstr "未测量"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
 msgstr "未合并"
 
@@ -25375,6 +25734,14 @@ msgstr "在你选择保存之前，不会保存、安装或启用任何内容。
 #: src/features/home/components/home-page.tsx
 msgid "Nothing is waiting on you."
 msgstr "没有等待你处理的事项。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会在当前步骤后停止，继续后接着运行。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会尽可能在当前步骤后停止。群聊回复、工具批准后的回复、中途发送过消息的回复、你在他人聊天中的回复，以及已在运行的任务和例行程序会继续完成。每日简报、记忆反思、旁支提问以及发给你电脑上编程代理的消息不会暂停。"
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -25910,6 +26277,10 @@ msgstr "只有聊天的所有者才能从这里添加内容。"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Only the owner of a chat can compact it."
 msgstr "只有聊天的所有者可以压缩它。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Only the owner of a chat can fork it."
+msgstr "只有聊天的所有者才能复刻该聊天。"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Only the owner of a chat can start a new context."
@@ -26609,6 +26980,10 @@ msgstr "正在打开页面，最多可能需要一分钟。"
 #: src/features/pages/components/page-invite-accept.tsx
 msgid "Opening the shared page…"
 msgstr "正在打开共享页面…"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "正在打开…"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
@@ -27417,10 +27792,22 @@ msgstr "路径"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "暂停"
 
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause {0}"
+msgstr "暂停 {0}"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause everything"
+msgstr "全部暂停"
+
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Paused"
 msgstr "已暂停"
@@ -27432,6 +27819,10 @@ msgstr "暂停的回复将在上限重置后继续"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "暂停的回复将等待你手动继续"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "将在当前步骤后暂停"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -27614,15 +28005,23 @@ msgstr "个人信息已显示"
 msgid "Personalization"
 msgstr "个性化"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "手机 (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup 中的电话号码 ID"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "photo"
+msgstr "照片"
 
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Photo"
 msgstr "照片"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Photographic"
 msgstr "摄影"
 
@@ -27978,33 +28377,32 @@ msgstr "端口"
 msgid "Portrait"
 msgstr "纵向"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "纵向（2 倍高）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "纵向（手机）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "纵向（照片）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (standard)"
 msgstr "纵向（标准）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (tall)"
 msgstr "纵向（高）"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "纵向（超高）"
 
@@ -28339,6 +28737,10 @@ msgstr "预览新一代推理能力"
 msgid "Preview of next-generation capabilities"
 msgstr "预览新一代能力"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "预览宽度"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
 msgstr "预览：{label}"
@@ -28630,7 +29032,7 @@ msgstr "专业"
 msgid "Professional"
 msgstr "专业"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Professional Camera Controls"
 msgstr "专业相机控制"
 
@@ -29128,6 +29530,10 @@ msgstr "已将 {0} 推送为 {1}。"
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 msgstr "将多个各具角色的智能体放在同一对话中。审查小组可从安全和性能角度检查更改，辩论则可在综合前论证双方观点。"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Put the login in a header, not in the server URL"
+msgstr ""
+
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
 msgstr "在输入框中填入一条提示，将此分支变基到 {base}、解决冲突并检查构建和测试。只有在已登录的 gh 确认该拉取请求仍在此基础分支上打开时才会推送。不会发送任何内容。"
@@ -29137,7 +29543,7 @@ msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a
 msgstr "在输入框中填入一条提示，在本地副本中将此复刻的分支变基到 {base}、解决冲突并检查构建和测试。不会推送。不会发送任何内容。"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
 msgstr "质量"
 
@@ -30458,6 +30864,10 @@ msgstr "重新播放欢迎导览，回顾 Neore 的核心功能。"
 msgid "Replies"
 msgstr "回复"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
+msgstr "群聊中、工具批准后、中途发送过消息或他人聊天中正在进行的回复会自行完成。"
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
 msgstr "过去 53 周每天的回复与支出"
@@ -30499,9 +30909,17 @@ msgstr "回复"
 msgid "Reply complete"
 msgstr "回复完成"
 
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "回复已暂停"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "回复已就绪"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "回复内容"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
@@ -30717,6 +31135,11 @@ msgstr "重置缩放（100%）"
 msgid "Resize {label} column"
 msgstr "调整 {label} 列宽"
 
+#: src/features/settings/components/account/image-resize-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Resize attached images"
+msgstr "缩放附加的图片"
+
 #: src/features/chat/split/chat-split-view.tsx
 msgid "Resize chats {index} and {next}"
 msgstr "调整聊天 {index} 和 {next} 的大小"
@@ -30854,11 +31277,18 @@ msgstr "结果未送达"
 msgid "Result per server"
 msgstr "每个服务器的结果"
 
+#: src/features/chat/thread/paused-banner.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Resume"
 msgstr "恢复"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Resume {0}"
+msgstr "继续 {0}"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume after a usage limit"
@@ -30932,6 +31362,7 @@ msgstr "重试"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -31146,6 +31577,10 @@ msgstr "撤销链接会删除仍在等待的 {waitingCount, plural, other {# 条
 msgid "Revoking..."
 msgstr "正在撤销..."
 
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "为图像模型改写提示词：主体、场景、光线、镜头、氛围和风格。"
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
 msgstr "使用结构化模板（角色、规则、工作流）重写你的系统提示词。模型会将你的输入视为待优化的材料，而不是要执行的任务。"
@@ -31346,6 +31781,7 @@ msgstr "运行“{0}”"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "在每个用例上运行一个技能，或一个带系统提示词的模型。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "再次运行"
@@ -31379,6 +31815,10 @@ msgstr "运行历史"
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Run History"
 msgstr "运行历史"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "再次运行"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
@@ -31452,6 +31892,10 @@ msgstr "正在运行..."
 msgid "Runs ({0})"
 msgstr "运行（{0}）"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs after the current reply."
+msgstr "将在当前回复结束后运行。"
+
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "在此发送的每条消息都会运行，每条最多 {maxRounds} 轮审查，直到你清除为止。"
@@ -31488,6 +31932,20 @@ msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "收到 webhook 时运行，使用 {0}。你会获得新的签名密钥和 URL。"
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "使用 {runModelName} 和输入框中的 {0} 张参考图运行。"
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from this image."
+msgstr "使用 {runModelName} 和此图像的 {0} 张参考图运行。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "使用 {runModelName} 运行。"
 
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
@@ -32649,6 +33107,10 @@ msgstr "请先发送一条消息，目前还没有可清除的上下文。"
 msgid "Send a message first. There is nothing to compact yet."
 msgstr "请先发送一条消息，目前还没有可压缩的内容。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Send a message first. There is nothing to fork yet."
+msgstr "请先发送一条消息，目前还没有可复刻的内容。"
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "发送一条消息开始"
@@ -33327,6 +33789,10 @@ msgstr "在助手消息后显示后续建议。"
 msgid "Show help dialog ({0})"
 msgstr "显示帮助对话框（{0}）"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "显示已隐藏的警告"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "在选择器中显示已安装的模型"
@@ -33469,6 +33935,10 @@ msgstr "会展示给助手，让它知道何时适用此技能。"
 msgid "Shows what the tools were asked and what they returned, with secrets hidden."
 msgstr "显示向工具提出的请求及其返回结果，机密信息已隐藏。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "shrink"
+msgstr "缩小"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "侧边聊天"
@@ -33505,6 +33975,7 @@ msgstr "右侧边栏"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33542,6 +34013,10 @@ msgstr "登录命令行？"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "重新登录 {label}"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "登录 {name}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."
@@ -33885,6 +34360,10 @@ msgid "Skipped: another server has this name"
 msgstr "已跳过：已有另一个服务器使用此名称"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: paused"
+msgstr "已跳过：已暂停"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: still running"
 msgstr "已跳过：仍在运行"
 
@@ -33928,6 +34407,10 @@ msgstr "Slack Signing Secret"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack 线程会被保留——Slack 线程中的回复会留在同一个 Neore Chat 对话中。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "斜杠命令"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
@@ -34485,9 +34968,9 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Square"
 msgstr "方形"
 
@@ -34554,7 +35037,7 @@ msgid "Stable, consistent frame output"
 msgstr "稳定、一致的帧输出"
 
 #: src/features/appearance/components/appearance-controls.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Standard"
 msgstr "标准"
@@ -34934,6 +35417,10 @@ msgstr "仍在连接服务器..."
 msgid "still running"
 msgstr "仍在运行"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "仍在 {device} 上于后台运行"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "股票和汇率信息"
@@ -34982,6 +35469,10 @@ msgstr "停止并清空队列"
 msgid "Stop browser session"
 msgstr "停止浏览器会话"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "停止命令"
+
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Stop generating"
@@ -35020,6 +35511,7 @@ msgstr "停止朗读"
 msgid "Stop watching {0}"
 msgstr "停止监视 {0}"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -35030,6 +35522,14 @@ msgstr "已停止"
 #: src/features/evals/components/run-status.tsx
 msgid "Stopped at budget"
 msgstr "因预算停止"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "因代理达到使用上限而停止。"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "因代理达到使用上限而停止。将于 {time} 重置。"
 
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
@@ -35066,6 +35566,10 @@ msgstr "已停止：你发送了新消息"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "已停止。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "正在停止后台命令…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -35388,7 +35892,7 @@ msgid "style"
 msgstr "风格"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Style"
 msgstr "风格"
@@ -35724,6 +36228,10 @@ msgstr "旋涡状焦外，复古"
 msgid "Switch Account"
 msgstr "切换账号"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "切换代理"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
 msgstr "切换 AI 模型"
@@ -35873,9 +36381,14 @@ msgstr "按 Tab 键移到缩放按钮，然后用加号和减号缩放，0 重�
 msgid "Table"
 msgstr "表格"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "平板 (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -36336,6 +36849,7 @@ msgstr "文本"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36428,6 +36942,10 @@ msgstr "答案必须包含的文本（不区分大小写）"
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "答案不得包含的文本"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "输入要添加的文字，然后按回车键"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36786,6 +37304,10 @@ msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上
 msgid "The agent is not available."
 msgstr "智能体不可用。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中启用后使用，也可以在那里编辑或删除它。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "智能体已退出登录。请打开设备设置进行登录。"
@@ -36928,6 +37450,10 @@ msgstr "助手需要一个密钥"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并在以后的对话中建议使用。你可以查看、编辑、归档或删除每一个。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
+msgstr "自你打开此页面以来，基础分支已前进，因此没有合并任何内容。请再看一遍列表。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
 msgstr "此 {requestNoun} 的基准尚未确认。请重新加载页面，然后再次提交。你的审查已保留。"
@@ -37048,6 +37574,10 @@ msgstr "已复刻该聊天。"
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
+msgstr "聊天所有者已暂停此机器人。恢复后你可以再次发送。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "无法读取聊天状态，因此排队的消息等待中。"
@@ -37084,6 +37614,10 @@ msgstr "编程智能体无法启动。"
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "集合“{name}”将被删除，其中的对话不会被删除。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "无法停止该命令。请重试。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
@@ -37220,6 +37754,10 @@ msgstr "桌面应用的菜单可能会在 Neore 收到之前先处理此组合�
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "桌面应用无法完成该操作，请重试。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "无法加载额外工具的详细信息。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -37719,6 +38257,10 @@ msgstr "操作系统钥匙串"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "所有者在此聊天中有一个待处理的请求，只有所有者能够回应。你的消息仍保留在输入框中。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "所有者的回复正在运行。只有所有者可以暂停。"
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "所有者的回复正在生成。只有所有者可以停止它。"
@@ -37787,6 +38329,10 @@ msgstr "预览在 {0} 条记录和 {1} 个问题行后停止。文件的其余�
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The previous secret is still accepted until {0}."
 msgstr "在 {0} 之前，仍会接受之前的密钥。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "这台电脑的处理器已持续高负载一段时间。代理运行可能会变慢。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
@@ -37994,6 +38540,14 @@ msgstr "无法导入该技能。"
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
+msgstr "自你打开此页面以来，堆栈已发生变化，因此没有合并任何内容。请再看一遍列表。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "停止的消息尚未在此代理上运行。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
 msgstr "子代理"
@@ -38143,6 +38697,11 @@ msgstr "没有可显示的项目。"
 msgid "There are too many worktrees; remove one first."
 msgstr "工作树太多了，请先删除一个。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "There is no finished reply to fork from yet."
+msgstr "目前还没有已完成的回复可供复刻。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "此回合没有已保存的状态。"
@@ -38267,6 +38826,18 @@ msgid "Thinking…"
 msgstr "正在思考…"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
+msgstr "此{requestNoun}位于一个无法在此合并的堆栈中。请在{hostLabel}上合并。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is in a stack. Merging it also merges every open {requestNoun} below it. All of these land, from the bottom up:"
+msgstr "此{requestNoun}位于一个堆栈中。合并它也会合并其下方每个打开的{requestNoun}。以下全部会从下到上进入："
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is not open."
+msgstr "此{requestNoun}未打开。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
 
@@ -38306,9 +38877,17 @@ msgstr "此操作无法撤销。所有团队成员都将被移除。"
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "此操作无法撤销。这将永久删除该组织及所有相关数据。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This agent cannot fork a session."
+msgstr "此智能体无法复刻会话。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "This bot is paused. Nothing new starts for it until you resume."
+msgstr "此机器人已暂停。继续之前，不会为它开始任何新内容。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
@@ -38377,6 +38956,10 @@ msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "此聊天无法压缩。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "This chat cannot be forked."
+msgstr "无法复刻此聊天。"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "This chat cannot be shared as a snapshot."
@@ -38571,6 +39154,14 @@ msgstr "这台电脑上没有你所选智能体的设置文件。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "这台电脑的磁盘空间不足。代理运行在写入文件时可能会失败。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "这台电脑的内存不足。代理运行可能会变慢或中止。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."
@@ -38789,6 +39380,10 @@ msgstr "自你打开此提示以来，该主机已被再次批准。确认即可
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "无法从这里创建此主机的拉取请求。分支已推送。"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "无法打开此图片"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "此图像已被标记待审核"
@@ -38796,6 +39391,10 @@ msgstr "此图像已被标记待审核"
 #: src/features/canvas/canvas-panel.tsx
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "此图片的托管方不允许编辑。请重新上传或生成新图片以启用编辑。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This image's model is no longer available: the chat's model is used."
+msgstr "此图像的模型已不可用，将使用聊天的模型。"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "This invitation has expired"
@@ -38820,6 +39419,10 @@ msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入�
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This is paused, so nothing new starts. Your message is still in the composer."
+msgstr "当前已暂停，因此不会开始任何新内容。你的消息仍在输入框中。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This is the default branch; start a branch for this work first."
@@ -38897,6 +39500,19 @@ msgstr "无法恢复这条记忆。请稍后再试。"
 msgid "This memory has since been deleted."
 msgstr "此记忆已被删除。"
 
+#. placeholder {0}: String(landing.length)
+#. placeholder {1}: stack.baseBranch
+#. placeholder {2}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges {0} {requestNoun}s into {1} with “{methodLabel}” on {hostLabel}, from the bottom up: {2}. If any of them, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "这会在{hostLabel}上以“{methodLabel}”方式，从下到上将 {0} 个{requestNoun}合并到 {1}：{2}。如果自你打开此页面以来其中任何一个或基础分支发生了变化，则不会合并任何内容。"
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges the {requestNoun} into {0} with “{methodLabel}” on {hostLabel}: {1}. If it, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "这会在{hostLabel}上以“{methodLabel}”方式将该{requestNoun}合并到 {0}：{1}。如果自你打开此页面以来它或基础分支发生了变化，则不会合并任何内容。"
+
 #. placeholder {0}: headSha.slice(0, 7)
 #. placeholder {1}: methodLabels[method]
 #: src/features/develop/components/merge-panel.tsx
@@ -38968,6 +39584,7 @@ msgid "This page is not available"
 msgstr "此页面不可用"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
 msgstr "此页面可能已过期,因此未合并任何内容。请重新加载后再试。"
 
@@ -39023,6 +39640,10 @@ msgstr "此项目属于其他组织：只有在那里开始的与此机器人的
 msgid "This project's chats. Anything it does not set uses your default."
 msgstr "此项目的聊天。项目未设置的内容使用你的默认设置。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This prompt looks like it contains a secret. Remove it to run."
+msgstr "此提示词似乎包含机密信息。请删除后再运行。"
+
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This prompt will be used for every message alongside the conversation history."
 msgstr "此提示词将与对话历史一起用于每条消息。"
@@ -39039,6 +39660,12 @@ msgstr "此提示词将配置："
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "此拉取请求已关联了所能保留的最多对话数。"
 
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: stack.baseSha.slice(0, 7)
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+msgstr "此拉取请求位于一个堆栈中：合并它也会合并其下方所有打开的拉取请求。以下全部会从下到上进入 {0}（{1}）："
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
 msgstr ""
@@ -39046,6 +39673,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "这会从你的电脑中删除模型文件。你以后可以重新拉取。"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "此回复无法暂停。你可以改为停止它。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."
@@ -39083,6 +39714,10 @@ msgstr "此审查过长，无法保留：最多包含 100 条评论和约 1 MB �
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "此运行已不可用。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "This runs after the current generation finishes."
+#~ msgstr "将在当前生成完成后运行。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -39712,6 +40347,14 @@ msgstr "文件过大，无法附加：{0}。请缩小文件后重新附加。"
 msgid "Too large to preview · Click to download"
 msgstr "文件过大，无法预览 · 点击下载"
 
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send as it is: {names}. With image resizing off, an image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "太大，无法原样发送：{names}。关闭图片缩放后，图片最大为 {maxMegabytes} MB，长边最多为 {maxEdge} 像素。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send: {names}. An image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them."
+msgstr "太大，无法发送：{names}。图片最大为 {maxMegabytes} MB，长边最多为 {maxEdge} 像素，而图片缩放无法缩小这些图片。请附加较小的版本。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "过长，无法添加：服务器地址或工具名称过长。"
@@ -39744,6 +40387,10 @@ msgstr "更改的文件过多，无法在此列出（超过 200 个）。"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "文件太多，无法在一次提问中列出。请选择更少的智能体。"
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Too many forks in a short while. Try again in a minute."
+msgstr "短时间内复刻次数过多，请一分钟后重试。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
@@ -39855,6 +40502,11 @@ msgstr "工具按各自的设置运行；快速检查可放行低风险调用"
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "工具无需询问即可运行"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "工具无需询问即可运行，但需要你回答的工具以及会发送内容或付款的已连接工具除外"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
@@ -40190,6 +40842,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -40715,6 +41368,10 @@ msgstr "请解锁此聊天，以将此内容添加到对话。"
 msgid "Unlock this chat to ask a side question."
 msgstr "请解锁此聊天，以提出旁支问题。"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Unlock this chat to fork it."
+msgstr "请先解锁此聊天，再复刻。"
+
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Unlock this chat to restore it."
 msgstr "解锁此聊天后才能恢复。"
@@ -40737,6 +41394,7 @@ msgstr "无与伦比的运动流畅度"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "取消置顶"
@@ -41296,6 +41954,10 @@ msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UT
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "在聊天中使用"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "在输入框中使用"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"
@@ -42129,7 +42791,7 @@ msgid "Vitesse"
 msgstr "Vitesse"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Vivid"
 msgstr "鲜艳"
 
@@ -42189,11 +42851,18 @@ msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
 
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the agent to be ready, then try again."
 msgstr "请等待智能体准备就绪后再试。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Wait for the current generation to finish."
+#~ msgstr "请等待当前生成完成。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the reply to finish, then try again."
 msgstr "请等待回复完成后再重试。"
 
@@ -42325,6 +42994,10 @@ msgstr "无法确认你是否已登录，请稍后重试。"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "未能及时确认你的会话。访客的消息未发送；请在“访客”标签页中重新发送。"
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "未能及时确认你的会话。运行尚未开始；请重试。"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -42781,6 +43454,10 @@ msgstr "让想法<0/><1>化为行动。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "你始终掌控"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "工具是否先询问，还取决于智能体运行时你的设置和聊天模式。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."
@@ -43285,6 +43962,10 @@ msgstr "你已离线。请重新连接后重试。"
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "你已离线。此评论仅保留到你重新加载页面为止。"
+
+#: src/features/chat/thread/use-tile-run.ts
+msgid "You are offline. Try again once you are back online."
+msgstr "你已离线。恢复在线后请重试。"
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

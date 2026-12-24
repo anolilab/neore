@@ -25,6 +25,16 @@ const { generateObject, generateText, getAgent, registry, sessionFrom } = vi.hoi
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("./lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
+
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });
@@ -47,6 +57,7 @@ const PREFERENCES = "auth_functions:getAgentModulePreferencesQuery";
 beforeAll(async () => {
     registerModule(registry, "chat_sensitive_terms_store", await import("./sensitive-terms-store"));
     registerModule(registry, "auth_functions", await import("../auth/functions"));
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
 });
@@ -178,7 +189,9 @@ describe("loadOptimizerModel", () => {
             return { modelFilterRules: rulesOf[args.userId] };
         });
 
-        const error = await failure(loadOptimizerModel({ runQuery } as never, USER, DEFAULT_PROMPT_IMPROVEMENT_MODEL, "owner"));
+        const error = await failure(
+            loadOptimizerModel({ runQuery } as never, USER, DEFAULT_PROMPT_IMPROVEMENT_MODEL, { organizationId: null, ownerId: "owner" }),
+        );
 
         expect(error.code).toBe("BAD_REQUEST");
         expect(error.message).toContain(NO_ALLOWED_OPTIMIZER_MODEL_MESSAGE);
@@ -187,7 +200,9 @@ describe("loadOptimizerModel", () => {
     it("refuses when the owner's settings cannot be read", async () => {
         const runQuery = vi.fn(async (_reference: unknown, args: { userId: string }) => (args.userId === "owner" ? { readFailed: true } : {}));
 
-        const error = await failure(loadOptimizerModel({ runQuery } as never, USER, DEFAULT_PROMPT_IMPROVEMENT_MODEL, "owner"));
+        const error = await failure(
+            loadOptimizerModel({ runQuery } as never, USER, DEFAULT_PROMPT_IMPROVEMENT_MODEL, { organizationId: null, ownerId: "owner" }),
+        );
 
         expect(error.code).toBe("BAD_REQUEST");
         expect(error.message).toContain(MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
@@ -203,6 +218,7 @@ describe("loadOptimizerModel", () => {
                 }),
                 USER,
                 DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+                { organizationId: null },
             ),
         );
 
@@ -218,6 +234,7 @@ describe("loadOptimizerModel", () => {
                 }),
                 USER,
                 DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+                { organizationId: null },
             ),
         ).resolves.toStrictEqual({ model: DEFAULT_PROMPT_IMPROVEMENT_MODEL, modelFilterRules: {} });
     });
@@ -245,23 +262,22 @@ describe("an optimizer that continues a thread", () => {
         expect(seen).toBe("org-9");
     });
 
-    it("opens it as an unconfirmed space when the route could not confirm the caller's", async () => {
-        let seen: unknown = "never opened";
+    it("is refused when the route could not confirm the caller's space and the thread has no organization of its own", async () => {
         const threadId = await harness.run(
             async (ctx: any) => await ctx.db.insert("threads", { createdAt: 1, status: "active", title: "T", updatedAt: 1, userId: USER }),
         );
 
         getAgent.mockResolvedValue({
-            continueThread: async (context: { sessionOrganizationUnknown?: boolean }) => {
-                seen = context.sessionOrganizationUnknown;
-
+            continueThread: async () => {
                 return { thread: { generateObject, threadId } };
             },
             options: { languageModel: { id: "model" } },
         });
 
-        await run(improvePrompt, { prompt: "write a poem", sessionOrganizationUnknown: true, threadId });
+        const error = await failure(run(improvePrompt, { prompt: "write a poem", sessionOrganizationUnknown: true, threadId }));
 
-        expect(seen).toBe(true);
+        expect(error.code).toBe("BAD_REQUEST");
+        expect(error.message).toContain("organization");
+        expect(getAgent).not.toHaveBeenCalled();
     });
 });

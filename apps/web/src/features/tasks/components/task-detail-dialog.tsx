@@ -19,6 +19,7 @@ import { NOTE_MAX, reviewReason } from "../lib/task-board";
 import TaskRunNotice from "./task-run-notice";
 import TaskSkippedSlot from "./task-skipped-slot";
 import { TaskStatusBadge } from "./task-status";
+import TaskUnavailableTools from "./task-unavailable-tools";
 
 interface TaskDetailDialogProps {
     onClose: () => void;
@@ -175,6 +176,7 @@ const RunHistory = ({ task }: { task: BoardTask }) => {
                                     )}
                                 </div>
                                 {run.error && <p className="text-destructive">{run.error}</p>}
+                                {run.unavailableTools && <TaskUnavailableTools {...run.unavailableTools} />}
                                 {run.verdict && (
                                     <div className="space-y-1">
                                         <p className="font-medium">{run.verdict.pass ? t`Verifier: passed` : t`Verifier: not passed`}</p>

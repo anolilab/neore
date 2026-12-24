@@ -15,6 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { authAction, rateLimit } from "../lib/crpc";
 import { callOnShard } from "../lib/cross-shard";
 import { patchRow } from "../lib/patch";
@@ -95,11 +96,17 @@ export const readThreadSearchState = internalQuery
         };
     });
 
+/**
+ * The space of a search over the person's own chats, which belongs to no organization. An embedding model is judged by the data-handling
+ * rules alone (`dataHandlingRules`), never by an organization's list of chat models, so no organization is read.
+ */
+const EMBEDDING_SPACE = PERSONAL_SPACE;
+
 /** Whether the owner's model rules allow the embedding model. */
 const embeddingAllowedFor = async (ctx: ActionCtx, userId: string): Promise<boolean> => {
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-    return embeddingModelAllowed(await loadModelFilterRules(ctx, userId));
+    return embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE));
 };
 
 /**
@@ -108,7 +115,7 @@ const embeddingAllowedFor = async (ctx: ActionCtx, userId: string): Promise<bool
  */
 const embedTexts = async (ctx: ActionCtx, userId: string, texts: string[], loadedRules?: ModelFilterRules): Promise<number[][]> => {
     const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-    const modelFilterRules = loadedRules ?? (await loadModelFilterRules(ctx, userId));
+    const modelFilterRules = loadedRules ?? (await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE));
 
     if (!embeddingModelAllowed(modelFilterRules)) {
         return [];
@@ -536,7 +543,7 @@ const searchByMeaning = async (ctx: ActionCtx, args: { archivedOnly?: boolean; q
     // A refused model is said as such, not answered with an empty list the palette would show as "nothing related". Any
     // other failure rejects too, so the palette says the search failed; its title matches do not depend on this call.
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-    const modelFilterRules = await loadModelFilterRules(ctx, args.userId);
+    const modelFilterRules = await loadModelFilterRules(ctx, args.userId, EMBEDDING_SPACE);
 
     if (!embeddingModelAllowed(modelFilterRules)) {
         throw new LunoraError("FORBIDDEN", "Search by meaning is not available under your model rules", { data: { code: MEANING_SEARCH_REFUSED } });

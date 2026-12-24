@@ -2,7 +2,7 @@
 // every frame the host sends against the SDK's published JSON schema and against the protocol's ordering rules, and writes what it saw (and any violation) to
 // $FAKE_AGENT_LOG as JSON lines. What it does is chosen by the first word of each prompt (see `behaviours`).
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 
@@ -27,10 +27,17 @@ const REQUEST_SCHEMAS = {
     "session/load": check("LoadSessionRequest"),
     "session/fork": checkUnstable("ForkSessionRequest"),
     logout: check("LogoutRequest"),
+    authenticate: check("AuthenticateRequest"),
 };
 
 // FAKE_AGENT_LOGOUT=1 advertises `auth.logout`. FAKE_AGENT_AUTH_FILE names a file that stands for the agent's own
 // stored sign-in: signed in while it exists, and `logout` deletes it, so the next start of the agent is signed out.
+// FAKE_AGENT_METHODS = any of "link", "secret" and "terminal", comma-separated: the sign-in methods `initialize` offers. "link" is
+// offered only to a client that advertised `elicitation.url`, as Codex's device-code method is. FAKE_AGENT_AUTHENTICATE picks
+// what `authenticate` does: "link" (asks the host to show FAKE_AGENT_LINK, then finishes when the file FAKE_AGENT_GATE exists),
+// "browser" (no request, finishes at the gate), "fail", "linkfail" (shows the link, then fails quoting it), "form" (asks with a form, which a host must decline) and "silent"
+// (answers at once without signing in). FAKE_AGENT_ELICIT_IN_SESSION=1 makes `session/new` ask for a link first.
+const methods = new Set((process.env.FAKE_AGENT_METHODS ?? "").split(",").filter(Boolean));
 const authFile = process.env.FAKE_AGENT_AUTH_FILE;
 const signedOut = () => process.env.FAKE_AGENT_AUTH === "1" || (authFile !== undefined && !existsSync(authFile));
 
@@ -78,14 +85,15 @@ if (process.env.FAKE_AGENT_FAIL_INIT === "1") {
     process.exit(2);
 }
 
-const state = { sessionId: undefined, promptRunning: false, cancelled: false, nextRequest: 1000, waiting: new Map(), seenIds: new Set() };
+const state = { sessionId: undefined, promptRunning: false, cancelled: false, nextRequest: 1000, waiting: new Map(), checked: new Map(), seenIds: new Set() };
 
-const ask = (params) =>
+const ask = (params, method = "session/request_permission") =>
     new Promise((resolve) => {
         const id = state.nextRequest++;
 
         state.waiting.set(id, resolve);
-        send({ id, method: "session/request_permission", params });
+        state.checked.set(id, method === "session/request_permission");
+        send({ id, method, params });
     });
 
 const options = () => [
@@ -199,6 +207,56 @@ const behaviours = {
     },
 };
 
+const gateOpen = async () => {
+    const gate = process.env.FAKE_AGENT_GATE;
+
+    while (gate !== undefined && !existsSync(gate)) {
+        await sleep(20);
+    }
+};
+
+const authenticate = async (message) => {
+    const mode = process.env.FAKE_AGENT_AUTHENTICATE ?? "link";
+    const offered = (message.params.methodId === "device" && methods.has("link")) || (message.params.methodId === "browser" && methods.has("browser"));
+
+    if (!offered) {
+        return violation(`authenticate with a method that was not offered: ${message.params.methodId}`, message);
+    }
+    // A helper the login started: it has to be gone once the host cancels.
+    const helper = spawn("sleep", ["300"], { stdio: "ignore" });
+
+    record({ authChild: helper.pid, authAgent: process.pid });
+    if (mode === "fail") {
+        return send({ id: message.id, error: { code: -32603, message: "the provider refused this login" } });
+    }
+    if (mode === "silent") {
+        return send({ id: message.id, result: {} });
+    }
+    if (mode === "link" || mode === "form" || mode === "linkfail") {
+        const answer = await ask(
+            mode === "link"
+                ? { elicitationId: "e1", message: "Open the page and enter this code: ABCD-1234", mode: "url", sessionId: "none", url: process.env.FAKE_AGENT_LINK ?? "https://login.example.com/device?state=s3cret" }
+                : { elicitationId: "e1", message: "Paste your code", mode: "form", sessionId: "none", requestedSchema: { type: "object", properties: { code: { type: "string" } } } },
+            "elicitation/create",
+        );
+
+        record({ elicitationAnswer: answer });
+        if (mode === "linkfail") {
+            // An agent's error that quotes the address it showed, in another case than the host wrote it.
+            return send({ id: message.id, error: { code: -32603, message: "could not reach HTTPS://LOGIN.EXAMPLE.COM/device?state=s3cret, try later" } });
+        }
+        if (answer?.result?.action !== "accept") {
+            return send({ id: message.id, error: { code: -32603, message: "login cancelled" } });
+        }
+    }
+    await gateOpen();
+    if (authFile !== undefined) {
+        writeFileSync(authFile, "");
+    }
+    send({ method: "elicitation/complete", params: { elicitationId: "e1" } });
+    return send({ id: message.id, result: {} });
+};
+
 let cancelWaiter;
 const waitForCancel = () => (state.cancelled ? Promise.resolve() : new Promise((resolve) => (cancelWaiter = resolve)));
 
@@ -214,7 +272,7 @@ const handle = async (message) => {
         if (waiter === undefined) {
             return violation("response to an unknown request", message);
         }
-        if (message.result !== undefined && !PERMISSION_RESPONSE_SCHEMA.safeParse(message.result).success) {
+        if (message.result !== undefined && state.checked.get(message.id) && !PERMISSION_RESPONSE_SCHEMA.safeParse(message.result).success) {
             violation("permission response does not match the schema", message);
         }
         state.waiting.delete(message.id);
@@ -266,13 +324,28 @@ const handle = async (message) => {
                     ...(process.env.FAKE_AGENT_LOGOUT === "1" && { auth: { logout: {} } }),
                 },
                 agentInfo: { name: "fake-agent", title: "Fake Agent", version: "1.2.3" },
-                authMethods: [],
+                authMethods: [
+                    ...(methods.has("link") && message.params.clientCapabilities?.elicitation?.url !== undefined ? [{ id: "device", name: "Device code" }] : []),
+                    ...(methods.has("browser") ? [{ id: "browser", name: "Browser" }] : []),
+                    ...(methods.has("secret") ? [{ id: "api-key", name: "API key", _meta: { "api-key": { provider: "fake" } } }] : []),
+                    ...(methods.has("terminal") ? [{ id: "login", name: "Login command", type: "terminal", args: ["login"] }] : []),
+                ],
             },
         });
     }
 
+    if (message.method === "authenticate") {
+        record({ authenticate: message.params });
+        return authenticate(message);
+    }
+
     if (message.method === "session/new") {
         record({ sessionNew: message.params });
+        if (process.env.FAKE_AGENT_ELICIT_IN_SESSION === "1") {
+            const answer = await ask({ elicitationId: "e-session", message: "link", mode: "url", sessionId: "none", url: "https://login.example.com/x" }, "elicitation/create");
+
+            record({ elicitationAnswer: answer });
+        }
         if (signedOut()) {
             return send({ id: message.id, error: { code: -32000, message: "Authentication required" } });
         }

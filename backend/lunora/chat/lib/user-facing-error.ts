@@ -17,6 +17,8 @@ export const USER_FACING_ERRORS = {
     customEndpoint: "Your custom endpoint could not be reached or returned an error. Check its URL, API key and model in Settings → API Keys.",
     generic: "An error occurred while generating a response. Please try again.",
     notFound: "The requested resource was not found.",
+    organizationPolicy:
+        "Your organization's policy could not be read, so model calls in this organization are paused. Try again, or ask an organization owner to review the policy.",
     rateLimit: "Rate limit exceeded. Please try again later.",
     stopped: "Generation was stopped.",
     unavailable: "The AI provider is unavailable right now. Please try again in a moment.",
@@ -36,6 +38,7 @@ const AUTHENTICATION_RE = /\b40[13]\b|api[_ -]?key|authenticat|unauthori[sz]ed|f
 const TIMEOUT_RE = /timeout|timed out/i;
 const STOPPED_RE = /aborterror|\baborted\b|abortsignal|async abort/i;
 const UNAVAILABLE_RE = /\b5\d\d\b|gateway|overloaded|unavailable|econn|fetch failed|network|not configured/i;
+const ORGANIZATION_POLICY_RE = /OrganizationModelPolicyError/;
 const NOT_FOUND_RE = /\b404\b|not found/i;
 
 /** Message, status code and cause chain, flattened into one searchable string. */
@@ -71,6 +74,11 @@ export const toUserFacingError = (error: unknown, options: UserFacingErrorOption
 
     if (KNOWN_MESSAGES.has(text) || INTERNAL_REASONS.has(text)) {
         return text;
+    }
+
+    // The organization's policy applies whoever's endpoint it was, and is read off the error's own name, never the text.
+    if (ORGANIZATION_POLICY_RE.test(text)) {
+        return USER_FACING_ERRORS.organizationPolicy;
     }
 
     // Our filter's verdict applies whoever's endpoint it was.

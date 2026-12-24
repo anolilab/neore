@@ -143,8 +143,7 @@ const recordExternalOpens = (app: ElectronApplication): Promise<void> =>
         });
     });
 
-const openedUrls = (app: ElectronApplication): Promise<string[]> =>
-    app.evaluate(() => (globalThis as { neoreOpened?: string[] }).neoreOpened ?? []);
+const openedUrls = (app: ElectronApplication): Promise<string[]> => app.evaluate(() => (globalThis as { neoreOpened?: string[] }).neoreOpened ?? []);
 
 test("loads the site and exposes the bridge only there", async () => {
     const app = await launch();
@@ -318,7 +317,9 @@ test("the device window opens from the site's relay, with its own bridge and not
 const agentWindow = async (app: ElectronApplication, work: string): Promise<{ local: Page; win: Page }> => {
     const win = await siteWindow(app);
 
-    expect(await app.evaluate(() => (globalThis as { neoreShell?: { device: boolean } }).neoreShell?.device === true), "device-core-node must be built").toBe(true);
+    expect(await app.evaluate(() => (globalThis as { neoreShell?: { device: boolean } }).neoreShell?.device === true), "device-core-node must be built").toBe(
+        true,
+    );
 
     // The native confirmation and the folder picker answer for the user.
     await app.evaluate(({ dialog }, folder) => {
@@ -409,7 +410,7 @@ test("a coding agent runs only in an approved folder, with its environment built
         const transcript = await local.locator("#acp-transcript").textContent();
 
         // The agent echoed its environment: the variable arrived, and its value is masked in the window.
-        expect(transcript).toContain("\"ONLY_ME\":\"***\"");
+        expect(transcript).toContain('"ONLY_ME":"***"');
         expect(transcript).not.toContain("value-xyz-123");
         expect(transcript).not.toContain("NEORE_E2E_PROBE");
         expect(transcript).not.toContain("NEORE_SNEAKY");
@@ -465,7 +466,11 @@ test("a coding agent's requests are answered one at a time or together, never wi
 
         // Rust refuses an always option from the window's own API too, and the request keeps waiting.
         const refusal = await local.evaluate(async () => {
-            const api = (globalThis as unknown as { neoreDevice: { acpPermissionAnswer: (id: number, option: string) => Promise<void>; acpPermissions: () => Promise<{ id: number }[]> } }).neoreDevice;
+            const api = (
+                globalThis as unknown as {
+                    neoreDevice: { acpPermissionAnswer: (id: number, option: string) => Promise<void>; acpPermissions: () => Promise<{ id: number }[]> };
+                }
+            ).neoreDevice;
             const [first] = await api.acpPermissions();
 
             try {
@@ -509,12 +514,15 @@ test("a coding agent's requests are answered one at a time or together, never wi
         await expect(local.locator("#acp-session-status")).toHaveText("Ready");
 
         // On the wire: every answer the agent received was a once-option or a cancel, and every frame was valid.
-        const frames = readFileSync(frameLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { received?: { result?: { outcome?: { optionId?: string; outcome: string } } }; violation?: string });
-        const outcomes = frames.flatMap((frame) => frame.received?.result?.outcome === undefined ? [] : [frame.received.result.outcome]);
+        const frames = readFileSync(frameLog, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as { received?: { result?: { outcome?: { optionId?: string; outcome: string } } }; violation?: string });
+        const outcomes = frames.flatMap((frame) => (frame.received?.result?.outcome === undefined ? [] : [frame.received.result.outcome]));
 
         expect(outcomes.length).toBeGreaterThanOrEqual(6);
         expect(outcomes.filter((outcome) => outcome.outcome === "selected").map((outcome) => outcome.optionId)).not.toContain("always");
-        expect(frames.flatMap((frame) => frame.violation === undefined ? [] : [frame.violation])).toEqual([]);
+        expect(frames.flatMap((frame) => (frame.violation === undefined ? [] : [frame.violation]))).toEqual([]);
     } finally {
         await app.close();
         rmSync(userData, { force: true, recursive: true });
@@ -525,7 +533,7 @@ test("a coding agent's requests are answered one at a time or together, never wi
 /** A login shell reads the user's profile before it answers, which on a busy machine takes longer than an assertion's default. A cold PowerShell on a CI runner takes longer still. */
 const SHELL_TIMEOUT = process.platform === "win32" ? 60_000 : 20_000;
 /** The shell's own arithmetic: `sh` on macOS and Linux, PowerShell on Windows. The typed text never contains the result, so only the shell's answer can match it. */
-const calc = (expression: string): string => process.platform === "win32" ? `$(${expression})` : `$((${expression}))`;
+const calc = (expression: string): string => (process.platform === "win32" ? `$(${expression})` : `$((${expression}))`);
 const TERMINAL_PAGE = /\/terminal-window\/terminal\.html$/u;
 const isAlive = (pid: number): boolean => {
     try {
@@ -561,6 +569,25 @@ const terminalCount = async (app: ElectronApplication): Promise<number> => {
     const pids = await terminalPids(app);
 
     return pids.length;
+};
+
+/**
+ * How long the app's own "is a command running" question takes on this Windows machine: the same query as `terminal/busy.ts`,
+ * which reads an answer slower than its 5 s limit as idle and lets the quit through unasked.
+ */
+const busyProbeMs = (pids: number[]): number => {
+    const parents = pids.map((pid) => `ParentProcessId=${String(pid)}`).join(" or ");
+    const started = Date.now();
+
+    execFileSync(
+        path.join(process.env.SystemRoot ?? String.raw`C:\Windows`, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+        ["-NoProfile", "-NonInteractive", "-Command", `@(Get-CimInstance Win32_Process -Filter '${parents}').Count`],
+        {
+            input: "",
+        },
+    );
+
+    return Date.now() - started;
 };
 
 test.describe("the local terminal", () => {
@@ -636,14 +663,20 @@ test.describe("the local terminal", () => {
 
             const shells = await terminalPids(app);
 
-            // The native question cannot be clicked: this stand-in counts it and answers "Keep running".
+            // The native question cannot be clicked: this stand-in counts it and answers "Keep running". Any other box stays the real one.
             await app.evaluate(({ dialog }) => {
                 const probe = globalThis as { quitAnswer?: number; quitQuestions?: number };
+                const real = dialog.showMessageBox.bind(dialog) as (...parameters: unknown[]) => Promise<unknown>;
 
                 probe.quitAnswer = 0;
                 probe.quitQuestions = 0;
                 // eslint-disable-next-line no-param-reassign -- the stand-in replaces the real dialog in the running app
-                dialog.showMessageBox = (async () => {
+                dialog.showMessageBox = (async (...parameters: unknown[]) => {
+                    // Called with or without a parent window: the options come last.
+                    if ((parameters.at(-1) as { message?: string }).message !== "Quit Neore while work is still running?") {
+                        return await real(...parameters);
+                    }
+
                     probe.quitQuestions = (probe.quitQuestions ?? 0) + 1;
 
                     return { checkboxChecked: false, response: probe.quitAnswer ?? 0 };
@@ -658,17 +691,26 @@ test.describe("the local terminal", () => {
             // Only the command's own output, never the typed line.
             await expect(terminal.locator(".xterm-rows")).toContainText(windows ? "Reply from" : "running-42", { timeout: SHELL_TIMEOUT });
 
+            // A cold PowerShell can take longer than the app waits for its answer: quit only once the query runs well inside it.
+            if (windows) {
+                await expect.poll(() => busyProbeMs(shells), { timeout: SHELL_TIMEOUT }).toBeLessThan(2500);
+            }
+
             await app.evaluate(({ app: electronApp }) => electronApp.quit());
 
             await expect.poll(() => app.evaluate(() => (globalThis as { quitQuestions?: number }).quitQuestions), { timeout: SHELL_TIMEOUT }).toBe(1);
             expect(shells.every((pid) => isAlive(pid))).toBe(true);
-
-            // "Quit anyway", so the app can close.
-            await app.evaluate(() => {
-                // eslint-disable-next-line unicorn/no-global-object-property-assignment -- what the stand-in dialog answers next
-                (globalThis as { quitAnswer?: number }).quitAnswer = 1;
-            });
         } finally {
+            // "Quit anyway", also after a failed assertion: left at "Keep running", the close below would never end.
+            try {
+                await app.evaluate(() => {
+                    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- what the stand-in dialog answers next
+                    (globalThis as { quitAnswer?: number }).quitAnswer = 1;
+                });
+            } catch {
+                // The app is gone already; that must not replace the assertion's failure.
+            }
+
             await app.close();
         }
     });
@@ -727,11 +769,13 @@ test.describe("the local terminal", () => {
 
             await terminal.reload();
 
-            await expect.poll(async () => {
-                const pids = await terminalPids(app);
+            await expect
+                .poll(async () => {
+                    const pids = await terminalPids(app);
 
-                return pids.filter((pid) => pid !== before);
-            }).toHaveLength(1);
+                    return pids.filter((pid) => pid !== before);
+                })
+                .toHaveLength(1);
             await expect.poll(() => isAlive(before as number), { timeout: 10_000 }).toBe(false);
 
             await terminal.locator(".xterm-helper-textarea").focus();

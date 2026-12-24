@@ -74,6 +74,7 @@ describe(planRetrievalScope, () => {
             collections,
             "me",
             new Set(["org"]),
+            new Set(),
         );
 
         expect(plan).toEqual({
@@ -85,14 +86,36 @@ describe(planRetrievalScope, () => {
     });
 
     it("ignores collections the user may not read, and deleted ones", () => {
-        const plan = planRetrievalScope({ ...none, threadCollectionIds: ["other-org", "private", "gone", "shared"] }, collections, "me", new Set());
+        const plan = planRetrievalScope({ ...none, threadCollectionIds: ["other-org", "private", "gone", "shared"] }, collections, "me", new Set(), new Set());
 
         expect(plan.hasExplicitScope).toBe(false);
         expect(plan.foreign).toEqual([]);
     });
 
+    it("drops another owner's collection of an organization that holds the models to a list, and keeps one's own", () => {
+        const plan = planRetrievalScope(
+            { ...none, threadCollectionIds: ["mine", "shared", "shared-2"] },
+            [...collections, { _id: "mine-in-org", organizationId: "org", userId: "me" }],
+            "me",
+            new Set(["org"]),
+            new Set(["org"]),
+        );
+
+        expect(plan.foreign).toEqual([]);
+        expect(plan.ownCollectionIds).toEqual(["mine"]);
+        expect(
+            planRetrievalScope(
+                { ...none, threadCollectionIds: ["mine-in-org"] },
+                [...collections, { _id: "mine-in-org", organizationId: "org", userId: "me" }],
+                "me",
+                new Set(["org"]),
+                new Set(["org"]),
+            ).ownCollectionIds,
+        ).toEqual(["mine-in-org"]);
+    });
+
     it("falls back to everything the user owns when nothing is attached", () => {
-        expect(planRetrievalScope(none, collections, "me", new Set(["org"])).hasExplicitScope).toBe(false);
+        expect(planRetrievalScope(none, collections, "me", new Set(["org"]), new Set()).hasExplicitScope).toBe(false);
     });
 
     it("reads a collection as its owner or as a member of the org it is shared with", () => {

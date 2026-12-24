@@ -21,6 +21,7 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
+import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 
@@ -65,6 +66,14 @@ export interface QueuedPrompt<A> {
     /** Attachments that did not survive a reload: ones that had no uploaded file id to keep. */
     droppedAttachments?: number;
     id: string;
+
+    /**
+     * A media run from a gallery tile's preview dialog, queued behind a reply or an earlier run: it carries what it generates with (the tile's
+     * own mode, model, references and settings), so it runs later exactly as configured, not as the composer then is. Mirrored to the tab's
+     * storage with the rest of the item (it is small: a reference is an id, a type and a URL, and the server checks each on send), and read back
+     * defensively. Never steered.
+     */
+    media?: MediaRunOverrides;
     /** The model chosen while editing it here; its send runs on this model, not the composer's. */
     model?: string;
     /** Reference images selected when the prompt was queued, so a later draft's picks do not replace them. */
@@ -289,6 +298,7 @@ interface StoredPromptQueue {
         draftFrom?: DraftFrom;
         droppedAttachments: number;
         id: string;
+        media?: MediaRunOverrides;
         model?: string;
         searchMode?: SearchMode;
         steer?: QueuedSteer;
@@ -343,6 +353,7 @@ export const serializePromptQueue = <A>(
                 ...(item.draftFrom !== undefined && { draftFrom: item.draftFrom }),
                 droppedAttachments: item.attachments.length - attachments.length + (item.droppedAttachments ?? 0),
                 id: item.id,
+                ...(item.media !== undefined && { media: item.media }),
                 ...(item.model !== undefined && { model: item.model }),
                 ...(item.searchMode !== undefined && { searchMode: item.searchMode }),
                 ...(item.steer && { steer: { id: item.steer.id, streamId: item.steer.streamId } }),
@@ -353,6 +364,56 @@ export const serializePromptQueue = <A>(
     });
 
     return items.length > 0 ? JSON.stringify({ format: 2, items } satisfies StoredPromptQueue) : undefined;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const MAX_STORED_REFERENCES = 16;
+
+/** A queued media run read back from storage, which is untrusted: `undefined` (the item is dropped) unless every part of it is well formed. */
+const readMedia = (value: unknown): MediaRunOverrides | undefined => {
+    if (!isRecord(value)) {
+        return undefined;
+    }
+
+    const { imageSettings, mode, model, references, videoSettings } = value;
+
+    if (
+        (mode !== "image" && mode !== "video") ||
+        (model !== undefined && typeof model !== "string") ||
+        !Array.isArray(references) ||
+        references.length > MAX_STORED_REFERENCES
+    ) {
+        return undefined;
+    }
+
+    const kept = references.filter(
+        (entry): entry is ReferenceSelection =>
+            isRecord(entry) && typeof entry.id === "string" && typeof entry.mimeType === "string" && typeof entry.url === "string",
+    );
+
+    if (kept.length !== references.length) {
+        return undefined;
+    }
+
+    const imageOk = imageSettings === undefined || (isRecord(imageSettings) && typeof imageSettings.aspectRatio === "string");
+    const videoOk =
+        videoSettings === undefined || (isRecord(videoSettings) && typeof videoSettings.aspectRatio === "string" && typeof videoSettings.duration === "number");
+
+    // The settings of the run's own mode must be there: a run with none would send the server's defaults.
+    if (!imageOk || !videoOk || (mode === "image" ? imageSettings : videoSettings) === undefined) {
+        return undefined;
+    }
+
+    return {
+        imageSettings: imageSettings as MediaRunOverrides["imageSettings"],
+        mode,
+        ...(model !== undefined && { model }),
+        references: kept.map(({ id, mimeType, url }) => {
+            return { id, mimeType, url };
+        }),
+        videoSettings: videoSettings as MediaRunOverrides["videoSettings"],
+    };
 };
 
 const readSteer = (value: unknown): QueuedSteer | undefined => {
@@ -480,11 +541,12 @@ export const restorePromptQueue = <A = never>(
     const items: QueuedPrompt<A>[] = [];
 
     for (const candidate of rawItems as unknown[]) {
-        const { attachments, draftFrom, droppedAttachments, id, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
+        const { attachments, draftFrom, droppedAttachments, id, media, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
             attachments?: unknown;
             draftFrom?: unknown;
             droppedAttachments?: unknown;
             id?: unknown;
+            media?: unknown;
             model?: unknown;
             searchMode?: unknown;
             steer?: unknown;
@@ -509,6 +571,13 @@ export const restorePromptQueue = <A = never>(
         // Every stored entry not kept is lost, a malformed one too, so the chip says so.
         const dropped = stated + (Array.isArray(attachments) ? attachments.length : 0) - kept.length;
         const restoredSteer = readSteer(steer);
+        const restoredMedia = media === undefined ? undefined : readMedia(media);
+
+        // A media run whose stored settings cannot be read is dropped: sent without them it would run as the composer is.
+        if (media !== undefined && restoredMedia === undefined) {
+            continue;
+        }
+
         // An unknown mark still marks: the message is not read as typed because its mark is unreadable.
         const mark = parseNotTypedDraft(draftFrom);
 
@@ -517,6 +586,7 @@ export const restorePromptQueue = <A = never>(
             ...(mark !== undefined && { draftFrom: mark ?? "promptLink" }),
             ...(dropped > 0 && { droppedAttachments: dropped }),
             id,
+            ...(restoredMedia && { media: restoredMedia }),
             ...readOverrides(model, searchMode),
             ...(restoredSteer && { steer: restoredSteer }),
             text: clean,

@@ -13,6 +13,7 @@
  * rest of `/internal/*`.
  */
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { VOICE_TRANSCRIPTION_MODEL } from "@neore/ai/models";
 import { experimental_transcribe } from "ai";
 import { z } from "zod";
 
@@ -25,7 +26,7 @@ import { resolveBillingMode, resolveByokFeeRate } from "../../usage/billing.js";
 import { UsageReporter } from "../../usage/reporter.js";
 import { UsageTracker } from "../../usage/tracker.js";
 
-export const TRANSCRIPTION_MODEL_ID = "openai/whisper-1";
+export const TRANSCRIPTION_MODEL_ID = VOICE_TRANSCRIPTION_MODEL;
 
 const TRANSCRIPTION_MODEL_API_ID = "whisper-1";
 

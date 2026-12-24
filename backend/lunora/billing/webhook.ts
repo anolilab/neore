@@ -16,6 +16,7 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { CREEM_WEBHOOK_SECRET } from "../env";
 import { logger } from "../lib/logger";
+import { readTextWithin } from "../lib/sign-request";
 import { jobSubject } from "./authorize";
 import { continueErasure, deleteAllBillingRows, endLiveSubscriptions } from "./gdpr";
 import { subscriptionUpdateOf } from "./plans";
@@ -137,12 +138,20 @@ export const processCreemWebhook = internalAction
  * on `__root__` — where the payment store's rows live. `webhookResponse`
  * re-applies the status `handleWebhook` chose (a 500 asks Creem to redeliver).
  */
+const MAX_CREEM_BODY_BYTES = 1024 * 1024;
+
 export const handleCreemWebhook = async (context: HttpActionCtx, request: Request): Promise<Response> => {
     if (!CREEM_WEBHOOK_SECRET) {
         return Response.json({ error: "Billing is not configured" }, { status: 503 });
     }
 
-    const body = await request.text();
+    // Unauthenticated until the signature is checked, so the body is read no further than the cap.
+    const body = await readTextWithin(request, MAX_CREEM_BODY_BYTES);
+
+    if (body === null) {
+        return Response.json({ error: "Payload too large" }, { status: 413 });
+    }
+
     const signature = request.headers.get("creem-signature") ?? "";
 
     return webhookResponse(await context.runAction(internal.billing.webhook.processCreemWebhook, { body, signature }));

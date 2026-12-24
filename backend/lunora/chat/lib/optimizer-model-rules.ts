@@ -3,7 +3,9 @@ import type { ModelFilterRules } from "@neore/ai/models";
 import type { ActionCtx } from "../../_generated/server";
 import { throwBadRequest } from "../../lib/error-helpers";
 import { pickUtilityModelId } from "../../lib/utility-model";
+import type { PolicySpace } from "./policy-space";
 import { loadSharedModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "./model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./policy-space";
 
 export const NO_ALLOWED_OPTIMIZER_MODEL_MESSAGE = "None of the models your model settings allow can run this.";
 
@@ -20,13 +22,17 @@ export const loadOptimizerModel = async (
     ctx: Pick<ActionCtx, "runQuery">,
     userId: string,
     modelId: string,
-    ownerId?: string,
+    space: PolicySpace & { ownerId?: string },
 ): Promise<{ model: string; modelFilterRules: ModelFilterRules }> => {
     let rules: ModelFilterRules;
 
     try {
-        rules = await loadSharedModelFilterRules(ctx, userId, ownerId);
+        rules = await loadSharedModelFilterRules(ctx, userId, space.ownerId, space);
     } catch (error) {
+        if (error instanceof OrganizationModelPolicyError) {
+            return throwBadRequest(ORGANIZATION_MODEL_POLICY_MESSAGE);
+        }
+
         if (error instanceof ModelFilterRulesUnavailableError) {
             return throwBadRequest(MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
         }

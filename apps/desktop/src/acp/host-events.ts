@@ -5,6 +5,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { PlanEntry } from "./plan";
 import type { StopReason } from "./types";
+import type { UsageLimit } from "./usage-limit";
 
 export interface PermissionOption {
     kind: string;
@@ -101,6 +102,12 @@ export interface TurnEndEvent {
     kind: "turn_end";
     reason: "cancelled" | "failed" | "finished" | "interrupted";
     summary?: TurnSummary;
+
+    /**
+     * Set beside `reason: "failed"` when the agent's account is out of quota. A field and not a reason of its own, so a backend that
+     * does not know it drops it and still records the failure.
+     */
+    usageLimit?: UsageLimit;
 }
 
 /** How a terminal's command ended: its exit code, or the signal that ended it. */
@@ -232,7 +239,7 @@ export interface SessionObserver {
     thought: (sessionId: string, turnId: string, delta: string) => void;
     /** `output` is the tail of what the call printed, masked and cut (`tool-output.ts`); `exit` is set once its terminal has exited. */
     tool: (sessionId: string, turnId: string, tool: ToolReport) => void;
-    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary) => void;
+    turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
     /** `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`). */
@@ -343,7 +350,7 @@ const cutToWire = (text: string, limit: number, make: (cut: string) => object): 
     return cut;
 };
 
-const LIMIT_STOPS: ReadonlySet<StopReason | "failed"> = new Set(["failed", "max_tokens", "max_turn_requests"]);
+const LIMIT_STOPS: ReadonlySet<StopReason | "failed"> = new Set(["failed", "max_tokens", "max_turn_requests", "usage_limit"]);
 
 /** The user's prompt as the first event of a turn: within the backend's character cap and, for any script, within one post. */
 export const capPrompt = (text: string): string =>
@@ -431,8 +438,13 @@ const sendableSummary = (summary: TurnSummary): TurnSummary => {
  * is capped at 256 KiB whole and this event must fit one post alone, escaped twice, so the patch gives way first
  * (`{ tooLarge: true }`, the file list and counts stay) and only then the tail of the file list.
  */
-export const turnEndEvent = (reason: TurnEndEvent["reason"], error: string | undefined, summary: TurnSummary | undefined): TurnEndEvent => {
-    const base: TurnEndEvent = { kind: "turn_end", reason, ...(error !== undefined && { error: error.slice(0, 1000) }) };
+export const turnEndEvent = (
+    reason: TurnEndEvent["reason"],
+    error: string | undefined,
+    summary: TurnSummary | undefined,
+    usageLimit?: UsageLimit,
+): TurnEndEvent => {
+    const base: TurnEndEvent = { kind: "turn_end", reason, ...(error !== undefined && { error: error.slice(0, 1000) }), ...(usageLimit !== undefined && { usageLimit }) };
 
     const sendable = summary === undefined ? undefined : sendableSummary(summary);
 
@@ -460,7 +472,7 @@ export const endReasonOf = (reason: StopReason | "failed"): "cancelled" | "faile
         return "cancelled";
     }
 
-    // An agent that stopped at a limit did not finish the turn: it is told as a failure until a usage-limit outcome exists.
+    // An agent that stopped at a limit did not finish the turn: it is told as a failure (a usage limit also carries `usageLimit`).
     return LIMIT_STOPS.has(reason) ? "failed" : "finished";
 };
 

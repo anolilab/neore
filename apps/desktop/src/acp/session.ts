@@ -24,7 +24,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
-import type { AgentOption, AgentUsage, TerminalExit } from "./host-events";
+import type { AgentOption, AgentUsage, TerminalExit, TurnSummary } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -40,9 +40,12 @@ import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./term
 import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output";
 import { Turn } from "./turn";
 import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolState, ToolStatus } from "./types";
+import { usageLimitOf } from "./usage-limit";
 
 /** Prompts waiting behind a running turn. A full queue refuses the next one; it never drops one silently. */
 const MAX_QUEUED_PROMPTS = 8;
+/** What the backend is told of a prompt it queued that the usage limit kept from running. */
+const NOT_SENT_AT_LIMIT = "Not sent: the agent reached its usage limit.";
 const MAX_PROMPT_LENGTH = 100_000;
 /** After a cancel, how long the agent has to answer its prompt before the process is ended. */
 const DEFAULT_CANCEL_GRACE_MS = 5000;
@@ -1059,7 +1062,7 @@ export class AgentSession {
     }
 
     /** Drops the prompts still waiting. The ones the backend queued are told their turn was cancelled, so no stream waits on them. */
-    private dropQueue(reason: StopReason | "failed" = "cancelled", error?: string): void {
+    private dropQueue(reason: StopReason | "failed" = "cancelled", error?: string, resetAt?: number): void {
         const dropped = [...this.queue];
 
         this.queue.length = 0;
@@ -1067,12 +1070,12 @@ export class AgentSession {
 
         for (const entry of dropped) {
             entry.onDropped?.();
-            this.dropEntry(entry, reason, error);
+            this.dropEntry(entry, reason, error, resetAt);
         }
     }
 
     /** A prompt that will not run: its caller is told, and a backend-queued turn's stream ends. */
-    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string): void {
+    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string, resetAt?: number): void {
         entry.onTurn?.(undefined);
 
         if (entry.turnId === undefined) {
@@ -1081,7 +1084,11 @@ export class AgentSession {
 
         const { turnId } = entry;
 
-        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+        this.observe((observer) =>
+            resetAt === undefined
+                ? observer.turnEnded(this.id, turnId, reason, error)
+                : observer.turnEnded(this.id, turnId, reason, error, undefined, resetAt),
+        );
     }
 
     /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
@@ -1170,6 +1177,10 @@ export class AgentSession {
 
             this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
         } catch (error) {
+            if (await this.endOnUsageLimit(turn, error)) {
+                return;
+            }
+
             // An ended session has already said why. Otherwise the output closed or the agent answered with an
             // error: this turn failed, and the session with it. Wait for the exit, which knows the reason.
             if (this.status !== "ended") {
@@ -1183,6 +1194,31 @@ export class AgentSession {
                 this.end(failure);
             }
         }
+    }
+
+    /** The account is out of quota, not the agent broken: the turn ends as that and the session stays open. False for any other failure. */
+    private async endOnUsageLimit(turn: Turn, error: unknown): Promise<boolean> {
+        const limit = usageLimitOf(error);
+
+        if (limit === undefined || this.status === "ended") {
+            return false;
+        }
+
+        if (this.current === turn) {
+            clearTimeout(this.cancelTimer);
+            this.cancelTimer = undefined;
+        }
+
+        // As a Stop does: a command the turn started must not run on behind a turn that is over.
+        this.terminals?.killTurn(turn.id);
+        await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
+        turn.reachLimit(limit.resetAt);
+        // The agent reports nothing more for this turn.
+        this.settleOpenTools();
+        // As for any failure: an agent's error may quote guidance it was sent.
+        this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
+
+        return true;
     }
 
     /** Whether this session's turns are recorded: it has a recorder, the backend hears about it, and its folder is on this computer. */
@@ -1281,7 +1317,7 @@ export class AgentSession {
         clearTimeout(timer);
     }
 
-    private finishTurn(turn: Turn, reason: StopReason): void {
+    private finishTurn(turn: Turn, reason: StopReason, error?: string): void {
         if (turn.stopReason !== undefined) {
             return;
         }
@@ -1293,7 +1329,7 @@ export class AgentSession {
 
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
-        const delivered = this.observeEnd(turn, undefined, true);
+        const delivered = this.observeEnd(turn, error, true);
 
         // A request the agent made during this turn and left unanswered must not stay answerable: an Allow now
         // would authorize something for a turn that is over. A queued turn asks for its own once it starts.
@@ -1304,7 +1340,9 @@ export class AgentSession {
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
         // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : "completed");
+        const childOutcome = reason === "usage_limit" ? "failed" : "completed";
+
+        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : childOutcome);
         this.children.discardUnclaimed();
 
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;
@@ -1313,6 +1351,12 @@ export class AgentSession {
         this.settleUntil = cancelled ? Date.now() + settleMs : 0;
 
         const settled = cancelled && this.queue.length > 0 ? sleep(settleMs) : undefined;
+
+        // What waits would fail on the same spent account. It is held, not sent: a typed prompt goes back to the window's box.
+        // Judged by what the agent said, not by how the turn is recorded: a Stop that keeps the queue must not start it on the spent account.
+        if (reason === "usage_limit") {
+            this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT, turn.resetAt);
+        }
 
         if (delivered === undefined && settled === undefined) {
             this.startNext();
@@ -1351,6 +1395,18 @@ export class AgentSession {
         this.startNext();
     }
 
+    /** A turn cut off leaves no call running: the ones still open are told as stopped or failed. */
+    private settleOpenTools(): void {
+        for (const tool of this.tools.values()) {
+            if (!(tool.status === "pending" || tool.status === "in_progress")) {
+                continue;
+            }
+
+            tool.status = this.cancelRequested ? "cancelled" : "failed";
+            this.observeTool(tool);
+        }
+    }
+
     private end(reason: string): void {
         if (this.status === "ended") {
             return;
@@ -1373,14 +1429,7 @@ export class AgentSession {
         // output, a cancel that went unanswered).
         this.stopping = this.stopProcess();
 
-        for (const tool of this.tools.values()) {
-            if (!(tool.status === "pending" || tool.status === "in_progress")) {
-                continue;
-            }
-
-            tool.status = this.cancelRequested ? "cancelled" : "failed";
-            this.observeTool(tool);
-        }
+        this.settleOpenTools();
 
         // The rows above read the terminals' results, so those go only now: no terminal outlives its session, and no printed
         // output stays in memory with the session object the manager keeps until it is removed.
@@ -1563,7 +1612,7 @@ export class AgentSession {
         this.observeDelta(turn, "thought", true);
 
         const reason = turn.stopReason ?? "failed";
-        const said = reason === "failed" ? error : undefined;
+        const said = reason === "failed" || reason === "usage_limit" ? error : undefined;
         const changes = this.changes.get(turn);
 
         // The turn stays in `turns` for the transcript; what its calls wrote is not kept with it.
@@ -1572,7 +1621,7 @@ export class AgentSession {
         const recorded = recording && this.checkpointed.has(turn);
 
         if (!recorded && changes?.active !== true) {
-            this.observe((observer) => observer.turnEnded(this.id, turn.id, reason, said));
+            this.observe((observer) => this.tellEnd(observer, turn, reason, said));
 
             return undefined;
         }
@@ -1595,9 +1644,17 @@ export class AgentSession {
             summary = undefined;
         }
 
-        this.observe((observer) =>
-            summary === undefined ? observer.turnEnded(this.id, turn.id, reason, error) : observer.turnEnded(this.id, turn.id, reason, error, summary),
-        );
+        this.observe((observer) => this.tellEnd(observer, turn, reason, error, summary));
+    }
+
+    private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
+        if (summary === undefined && turn.resetAt === undefined) {
+            observer.turnEnded(this.id, turn.id, reason, error);
+        } else if (turn.resetAt === undefined) {
+            observer.turnEnded(this.id, turn.id, reason, error, summary);
+        } else {
+            observer.turnEnded(this.id, turn.id, reason, error, summary, turn.resetAt);
+        }
     }
 
     /** What the backend is told of a request: the tool, target and command as the user sees them, and the options the agent offered, never an "always" one. */

@@ -79,6 +79,7 @@ beforeAll(async () => {
     registerModule(registry, "bots_functions", await import("../bots/functions"));
     registerModule(registry, "agent_sharing", await import("../agent/sharing"));
     registerModule(registry, "triggers_events", await import("./events"));
+    registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {

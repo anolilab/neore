@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0f11" />
+        <title>Neore brand</title>
+        <link rel="stylesheet" href="brand.css" />
+        <style>
+            body {
+                overflow-x: clip;
+                background: var(--ground);
+                font-size: 1.0625rem;
+                line-height: 1.55;
+            }
+
+            ::selection {
+                background: var(--text);
+                color: var(--ground);
+            }
+
+            .wrap {
+                max-width: 75rem;
+                margin-inline: auto;
+                padding-inline: clamp(1.25rem, 4vw, 3rem);
+            }
+
+            h1,
+            h2,
+            h3,
+            p,
+            ul,
+            dl,
+            dd,
+            figure {
+                margin: 0;
+                padding: 0;
+            }
+
+            h1,
+            h2 {
+                font-weight: 600;
+                line-height: 0.98;
+                letter-spacing: -0.05em;
+                text-wrap: balance;
+            }
+
+            h1 {
+                font-size: clamp(3.25rem, 9vw, 7.75rem);
+            }
+
+            h2 {
+                font-size: clamp(2.25rem, 5vw, 4rem);
+            }
+
+            h3 {
+                font-size: 1.25rem;
+                font-weight: 600;
+                line-height: 1.25;
+                letter-spacing: -0.02em;
+            }
+
+            p {
+                max-width: 38rem;
+                text-wrap: pretty;
+            }
+
+            .quiet,
+            figcaption {
+                color: var(--quiet);
+            }
+
+            figcaption {
+                margin-top: 0.75rem;
+                font-size: 0.9375rem;
+                line-height: 1.45;
+            }
+
+            code,
+            .mono {
+                font-family: var(--mono);
+                font-size: 0.875em;
+            }
+
+            canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+
+            svg.mark {
+                display: block;
+                fill: currentcolor;
+            }
+
+            section {
+                padding-block: clamp(4rem, 9vw, 8rem) 0;
+            }
+
+            .intro {
+                display: grid;
+                gap: 1rem;
+                margin-bottom: clamp(2rem, 4vw, 3.5rem);
+            }
+
+            /* Opening */
+            .opening {
+                position: relative;
+                min-height: min(52rem, 100dvh);
+                padding-block: 2rem 0;
+            }
+
+            .opening > canvas {
+                position: absolute;
+                inset: 0;
+            }
+
+            .opening .wrap {
+                position: relative;
+            }
+
+            .lockup {
+                display: flex;
+                align-items: center;
+                gap: 0.75rem;
+                font-size: 1.75rem;
+                font-weight: 600;
+                line-height: 1;
+                letter-spacing: -0.045em;
+            }
+
+            .lockup .mark {
+                width: 3rem;
+            }
+
+            .opening h1 {
+                margin-block: clamp(2.5rem, 7vw, 5rem) 1.5rem;
+            }
+
+            .opening p {
+                max-width: 21rem;
+                font-size: 1.125rem;
+            }
+
+            /* Mark */
+            .marks {
+                display: grid;
+                grid-template-columns: repeat(12, minmax(0, 1fr));
+                gap: 2.25rem 1rem;
+            }
+
+            .plate {
+                position: relative;
+                display: grid;
+                min-height: 17rem;
+                place-items: center;
+                overflow: clip;
+                border: 1px solid var(--line);
+            }
+
+            .plate .mark {
+                width: min(52%, 15rem);
+            }
+
+            .on-paper {
+                background: #ffffff;
+                color: #0e0f11;
+            }
+
+            .on-ink {
+                background: #0e0f11;
+                color: #f4f4f2;
+            }
+
+            .marks figure:nth-child(1) {
+                grid-column: span 12;
+            }
+
+            .marks figure:nth-child(1) .plate {
+                min-height: 0;
+                aspect-ratio: 21 / 9;
+            }
+
+            .marks figure:nth-child(n + 2) {
+                grid-column: span 4;
+            }
+
+            .window-mark {
+                width: 54%;
+                height: auto;
+                aspect-ratio: 320 / 187;
+            }
+
+            .clear {
+                position: relative;
+                width: 13.5rem;
+                padding: 2.25rem;
+                border: 1px dashed var(--edge);
+            }
+
+            .clear .mark {
+                width: 100%;
+            }
+
+            .sizes {
+                display: flex;
+                align-items: end;
+                gap: 1.75rem;
+            }
+
+            .plate .sizes .mark {
+                width: var(--w);
+            }
+
+            .sizes span {
+                display: grid;
+                justify-items: center;
+                gap: 0.625rem;
+                color: var(--quiet);
+                font: 0.8125rem/1 var(--mono);
+            }
+
+            .sizes .mark {
+                color: var(--text);
+            }
+
+            /* Spectrum */
+            .ramp {
+                height: clamp(9rem, 20vw, 15rem);
+            }
+
+            .stops {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+                gap: 1.25rem 1rem;
+                margin-top: 1.25rem;
+                list-style: none;
+            }
+
+            .stops li {
+                display: grid;
+                gap: 0.375rem;
+                font: 0.8125rem/1.2 var(--mono);
+            }
+
+            .stops i {
+                height: 0.5rem;
+                background: var(--c);
+            }
+
+            .patterns {
+                display: grid;
+                grid-template-columns: repeat(12, minmax(0, 1fr));
+                gap: clamp(2.5rem, 5vw, 4rem) 1.5rem;
+                margin-top: clamp(3rem, 6vw, 5rem);
+            }
+
+            .patterns figure:nth-child(-n + 2) {
+                grid-column: span 12;
+            }
+
+            .patterns figure:nth-child(3) {
+                grid-column: span 7;
+            }
+
+            .patterns figure:nth-child(4) {
+                grid-column: span 5;
+            }
+
+            .patterns div {
+                height: clamp(15rem, 30vw, 24rem);
+            }
+
+            .patterns figcaption strong {
+                color: var(--text);
+                font-weight: 600;
+            }
+
+            /* Colour */
+            .grounds {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                border: 1px solid var(--line);
+            }
+
+            .grounds > div {
+                padding: clamp(1.25rem, 3vw, 2.5rem);
+            }
+
+            .grounds [data-scheme="light"] {
+                color-scheme: light;
+            }
+
+            .grounds [data-scheme="dark"] {
+                color-scheme: dark;
+            }
+
+            .grounds > div {
+                background: var(--ground);
+                color: var(--text);
+            }
+
+            .grounds h3 {
+                margin-bottom: 1.5rem;
+                font-size: 2rem;
+                letter-spacing: -0.04em;
+            }
+
+            .pairs {
+                display: grid;
+                gap: 0.875rem;
+            }
+
+            .pairs > div {
+                display: grid;
+                grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+                gap: 1rem;
+                align-items: center;
+            }
+
+            .pairs i {
+                height: 2.75rem;
+                border: 1px solid var(--line);
+                background: var(--c);
+            }
+
+            .pairs dt,
+            .pairs dd {
+                line-height: 1.35;
+            }
+
+            .pairs dt span {
+                display: block;
+                color: var(--quiet);
+                font: 0.8125rem/1.4 var(--mono);
+            }
+
+            .pairs dd {
+                font-variant-numeric: tabular-nums;
+                font-weight: 500;
+            }
+
+            .controls {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.625rem;
+                margin-top: 2rem;
+            }
+
+            button {
+                min-height: 2.75rem;
+                padding: 0.5rem 1.125rem;
+                border: 1px solid var(--edge);
+                border-radius: 0.5rem;
+                background: transparent;
+                color: var(--text);
+                font: 500 1rem/1.2 var(--sans);
+                cursor: pointer;
+                touch-action: manipulation;
+            }
+
+            button.primary {
+                border-color: var(--text);
+                background: var(--text);
+                color: var(--ground);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                button:hover {
+                    background: color-mix(in oklab, var(--text) 8%, transparent);
+                }
+
+                button.primary:hover {
+                    background: color-mix(in oklab, var(--text) 86%, var(--ground));
+                }
+            }
+
+            button:active {
+                transform: scale(0.97);
+            }
+
+            :focus-visible {
+                outline: 2px solid var(--text);
+                outline-offset: 3px;
+            }
+
+            /* Type */
+            .specimen {
+                display: grid;
+                gap: 1.75rem;
+            }
+
+            .specimen > div {
+                display: grid;
+                grid-template-columns: 9rem minmax(0, 1fr);
+                gap: 1.5rem;
+                align-items: baseline;
+                padding-top: 1.75rem;
+                border-top: 1px solid var(--line);
+            }
+
+            .specimen .mono {
+                color: var(--quiet);
+                line-height: 1.5;
+            }
+
+            .display {
+                font-size: clamp(3rem, 8.5vw, 5.75rem);
+                font-weight: 600;
+                line-height: 0.96;
+                letter-spacing: -0.055em;
+            }
+
+            .title {
+                font-size: clamp(1.75rem, 4vw, 2.5rem);
+                font-weight: 600;
+                line-height: 1.1;
+                letter-spacing: -0.04em;
+            }
+
+            /* In use */
+            .use {
+                position: relative;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 1.5rem;
+                padding: clamp(1.5rem, 6vw, 5rem) clamp(1rem, 4vw, 3.5rem);
+            }
+
+            .use > canvas {
+                position: absolute;
+                inset: 0;
+            }
+
+            .chat {
+                position: relative;
+                display: flex;
+                min-height: 27rem;
+                flex-direction: column;
+                border: 1px solid var(--line);
+                border-radius: 0.875rem;
+                background: var(--raised);
+                color: var(--text);
+                font-size: 1rem;
+                line-height: 1.5;
+            }
+
+            .chat[data-scheme="light"] {
+                color-scheme: light;
+            }
+
+            .chat[data-scheme="dark"] {
+                color-scheme: dark;
+            }
+
+            .chat header {
+                display: flex;
+                align-items: center;
+                gap: 0.625rem;
+                padding: 0.875rem 1.125rem;
+                border-bottom: 1px solid var(--line);
+                font-weight: 500;
+            }
+
+            .chat header .mark {
+                width: 1.75rem;
+            }
+
+            .chat .said {
+                align-self: flex-end;
+                max-width: 85%;
+                margin: 1.25rem 1.125rem 0;
+                padding: 0.625rem 0.875rem;
+                border-radius: 0.75rem;
+                background: var(--well);
+            }
+
+            .chat .reply {
+                margin: 1.25rem 1.125rem 1.5rem;
+            }
+
+            .chat .composer {
+                display: flex;
+                align-items: center;
+                gap: 0.75rem;
+                margin: auto 0.75rem 0.75rem;
+                padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+                border: 1px solid var(--edge);
+                border-radius: 0.75rem;
+                color: var(--quiet);
+            }
+
+            .chat .composer span:last-child {
+                margin-left: auto;
+                padding: 0.4375rem 0.875rem;
+                border-radius: 0.4375rem;
+                background: var(--text);
+                color: var(--ground);
+                font-weight: 500;
+            }
+
+            main {
+                padding-bottom: clamp(4rem, 9vw, 8rem);
+            }
+
+            /* Rules */
+            .rules {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 2rem clamp(2rem, 6vw, 5rem);
+                list-style: none;
+            }
+
+            .rules li {
+                display: grid;
+                align-content: start;
+                gap: 0.375rem;
+            }
+
+            @media (max-width: 47.99rem) {
+                .marks figure:nth-child(n),
+                .patterns figure:nth-child(n) {
+                    grid-column: span 12;
+                }
+
+                .marks figure:nth-child(1) .plate {
+                    aspect-ratio: 4 / 3;
+                }
+
+                .window-mark {
+                    width: 74%;
+                }
+
+                .grounds,
+                .use,
+                .rules {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+
+                .specimen > div {
+                    grid-template-columns: minmax(0, 1fr);
+                    gap: 0.75rem;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header class="opening">
+            <canvas data-art="wing" aria-hidden="true"></canvas>
+            <div class="wrap">
+                <div class="lockup"><svg class="mark"></svg><span translate="no">Neore</span></div>
+                <h1>Ink, paper<br />and light.</h1>
+                <p>White light holds every colour. Neore holds many models in one chat. The brand draws that one idea and leaves the rest black and white.</p>
+            </div>
+        </header>
+
+        <main>
+            <section class="wrap" aria-labelledby="mark-title">
+                <div class="intro">
+                    <h2 id="mark-title">The mark is a window</h2>
+                    <p>The shape stays as it is. What changes is its colour: ink on paper, paper on ink, or cut out so the spectrum shows through.</p>
+                </div>
+                <div class="marks">
+                    <figure>
+                        <div class="plate on-ink">
+                            <canvas class="window-mark" data-art="mark" role="img" aria-label="The Neore mark, filled with the spectrum"></canvas>
+                        </div>
+                        <figcaption>With light behind it. Large sizes only, from 160 px wide.</figcaption>
+                    </figure>
+                    <figure>
+                        <div class="plate on-paper"><svg class="mark"></svg></div>
+                        <figcaption>Ink on paper. The default.</figcaption>
+                    </figure>
+                    <figure>
+                        <div class="plate">
+                            <div class="clear"><svg class="mark"></svg></div>
+                        </div>
+                        <figcaption>Clear space: a quarter of the mark's width on every side.</figcaption>
+                    </figure>
+                    <figure>
+                        <div class="plate">
+                            <div class="sizes">
+                                <span><svg class="mark" style="--w: 6rem"></svg>96</span>
+                                <span><svg class="mark" style="--w: 3rem"></svg>48</span>
+                                <span><svg class="mark" style="--w: 1.5rem"></svg>24</span>
+                            </div>
+                        </div>
+                        <figcaption>Never narrower than 24 px. Small marks are always one solid colour.</figcaption>
+                    </figure>
+                </div>
+            </section>
+
+            <section class="wrap" aria-labelledby="spectrum-title">
+                <div class="intro">
+                    <h2 id="spectrum-title">The spectrum</h2>
+                    <p>
+                        Violet to red, always in that order. It is cut into slats that lean at the slope of the N, about 57 degrees, and printed with a still,
+                        even grain. At both ends the ink runs out into the page.
+                    </p>
+                </div>
+                <div class="ramp"><canvas data-art="ramp" aria-hidden="true"></canvas></div>
+                <ul class="stops" id="stops"></ul>
+
+                <div class="patterns">
+                    <figure>
+                        <div>
+                            <canvas
+                                data-art="wing-plain"
+                                role="img"
+                                aria-label="Twelve slats that open from a hairline to a full band while they climb"
+                            ></canvas>
+                        </div>
+                        <figcaption>
+                            <strong>Wing.</strong> Slats open from a hairline to a full band as they climb. For the first thing people see: a cover, a launch, a
+                            landing page.
+                        </figcaption>
+                    </figure>
+                    <figure>
+                        <div><canvas data-art="beam" role="img" aria-label="Seven slats side by side, turning a hard corner together"></canvas></div>
+                        <figcaption>
+                            <strong>Beam.</strong> Seven slats side by side, hairline to full, one colour each. It leads the eye down a long page and can split,
+                            one slat per line of a list.
+                        </figcaption>
+                    </figure>
+                    <figure>
+                        <div><canvas data-art="rows" role="img" aria-label="One band cut into equal rows"></canvas></div>
+                        <figcaption>
+                            <strong>Rows.</strong> One band, cut into equal rows. For a set of things with the same rank, such as model makers. Rows never
+                            differ in length.
+                        </figcaption>
+                    </figure>
+                    <figure>
+                        <div><canvas data-art="hour" role="img" aria-label="Thin slats with one of them wide open"></canvas></div>
+                        <figcaption>
+                            <strong>Hour.</strong> Hairlines with one slat open. For the one that matters now: a time, a step, a chosen item.
+                        </figcaption>
+                    </figure>
+                </div>
+            </section>
+
+            <section class="wrap" aria-labelledby="colour-title">
+                <div class="intro">
+                    <h2 id="colour-title">Black and white do the work</h2>
+                    <p>
+                        The interface has no accent colour. The main action is ink on paper, or paper on ink. That keeps the spectrum special and every control
+                        easy to read. The numbers are contrast ratios against the ground.
+                    </p>
+                </div>
+                <div class="grounds">
+                    <div data-scheme="light">
+                        <h3>Paper</h3>
+                        <dl class="pairs">
+                            <div style="--c: #ffffff">
+                                <i></i>
+                                <dt>Ground<span>#ffffff</span></dt>
+                                <dd></dd>
+                            </div>
+                            <div style="--c: #0e0f11">
+                                <i></i>
+                                <dt>Text and main action<span>#0e0f11</span></dt>
+                                <dd>19.2</dd>
+                            </div>
+                            <div style="--c: #5c5d61">
+                                <i></i>
+                                <dt>Quiet text<span>#5c5d61</span></dt>
+                                <dd>6.6</dd>
+                            </div>
+                            <div style="--c: #8a8b8f">
+                                <i></i>
+                                <dt>Control edge<span>#8a8b8f</span></dt>
+                                <dd>3.4</dd>
+                            </div>
+                            <div style="--c: #f4f4f2">
+                                <i></i>
+                                <dt>Well<span>#f4f4f2</span></dt>
+                                <dd></dd>
+                            </div>
+                        </dl>
+                        <div class="controls"><button type="button" class="primary">New chat</button><button type="button">Share</button></div>
+                    </div>
+                    <div data-scheme="dark">
+                        <h3>Ink</h3>
+                        <dl class="pairs">
+                            <div style="--c: #0e0f11">
+                                <i></i>
+                                <dt>Ground<span>#0e0f11</span></dt>
+                                <dd></dd>
+                            </div>
+                            <div style="--c: #f4f4f2">
+                                <i></i>
+                                <dt>Text and main action<span>#f4f4f2</span></dt>
+                                <dd>17.4</dd>
+                            </div>
+                            <div style="--c: #a6a8ad">
+                                <i></i>
+                                <dt>Quiet text<span>#a6a8ad</span></dt>
+                                <dd>8.1</dd>
+                            </div>
+                            <div style="--c: #6f7278">
+                                <i></i>
+                                <dt>Control edge<span>#6f7278</span></dt>
+                                <dd>4.0</dd>
+                            </div>
+                            <div style="--c: #16181b">
+                                <i></i>
+                                <dt>Raised surface<span>#16181b</span></dt>
+                                <dd></dd>
+                            </div>
+                        </dl>
+                        <div class="controls"><button type="button" class="primary">New chat</button><button type="button">Share</button></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="wrap" aria-labelledby="type-title">
+                <div class="intro">
+                    <h2 id="type-title">One typeface</h2>
+                    <p>Geist, which the app already uses. Large sizes are semibold and set tight. Geist Mono is for code, times and values.</p>
+                </div>
+                <div class="specimen">
+                    <div>
+                        <span class="mono">Display<br />600, −0.055em</span>
+                        <p class="display" style="max-width: none">Many models. One chat.</p>
+                    </div>
+                    <div>
+                        <span class="mono">Title<br />600, −0.04em</span>
+                        <p class="title" style="max-width: none">It asks before it acts</p>
+                    </div>
+                    <div>
+                        <span class="mono">Text<br />400, 17/26</span>
+                        <p>A trigger starts a new chat and lets the assistant work through it on its own. The result is waiting in your chat list.</p>
+                    </div>
+                    <div>
+                        <span class="mono">Mono<br />400</span>
+                        <p style="font-family: var(--mono)">0 8 * * *</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="wrap" aria-labelledby="use-title">
+                <div class="intro">
+                    <h2 id="use-title">In the product</h2>
+                    <p>
+                        The spectrum stays outside the work. Inside a chat everything is ink and paper. This is a sketch of the direction, not a picture of the
+                        current app.
+                    </p>
+                </div>
+                <div class="use">
+                    <canvas data-art="field" aria-hidden="true"></canvas>
+                    <div class="chat" data-scheme="light">
+                        <header><svg class="mark"></svg>Contract review</header>
+                        <p class="said">Which clauses should I look at first?</p>
+                        <p class="reply">Start with the notice period in section 4. It renews for a year unless you cancel 90 days before it ends.</p>
+                        <div class="composer"><span>Ask anything</span><span>Send</span></div>
+                    </div>
+                    <div class="chat" data-scheme="dark">
+                        <header><svg class="mark"></svg>Contract review</header>
+                        <p class="said">Which clauses should I look at first?</p>
+                        <p class="reply">Start with the notice period in section 4. It renews for a year unless you cancel 90 days before it ends.</p>
+                        <div class="composer"><span>Ask anything</span><span>Send</span></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="wrap" aria-labelledby="rules-title">
+                <div class="intro"><h2 id="rules-title">Keep it sharp</h2></div>
+                <ul class="rules">
+                    <li>
+                        <h3>One spectrum per section</h3>
+                        <p class="quiet">It is the loudest thing there. A second one next to it cancels the first.</p>
+                    </li>
+                    <li>
+                        <h3>Never on a control</h3>
+                        <p class="quiet">Buttons, links, focus rings and text stay ink or paper. Colour there means a state, such as an error.</p>
+                    </li>
+                    <li>
+                        <h3>Text sits beside the light</h3>
+                        <p class="quiet">Set words on the ground, or on a solid surface in front. Never straight on the bands.</p>
+                    </li>
+                    <li>
+                        <h3>Crisp edges, no glow</h3>
+                        <p class="quiet">Slats have hard sides. Do not blur or round them. A beam turns only through a corner cut at the slope of the N.</p>
+                    </li>
+                    <li>
+                        <h3>The grain stands still</h3>
+                        <p class="quiet">It is print, not noise. It never flickers.</p>
+                    </li>
+                    <li>
+                        <h3>Every picture needs a reason</h3>
+                        <p class="quiet">Twelve makers get twelve rows. One hour of a day gets one open slat. If the slats say nothing, leave them out.</p>
+                    </li>
+                </ul>
+            </section>
+        </main>
+
+        <script src="spectrum.js"></script>
+        <script>
+            const { BEAM, cutRows, drawMarks, LEAN, MARK, opening, paint, paintBeam, parallel, STOPS } = NeoreSpectrum;
+
+            drawMarks();
+
+            document.querySelector("#stops").append(
+                ...STOPS.map(([at, hex]) => {
+                    const item = document.createElement("li");
+                    const swatch = document.createElement("i");
+
+                    swatch.style.setProperty("--c", hex);
+                    item.append(swatch, hex, ` ${Math.round(at * 100)}%`);
+
+                    return item;
+                }),
+            );
+
+            // Each picture is a function of its box, so it is redrawn, not stretched, when the box changes.
+            const ART = {
+                field: (w, h) =>
+                    opening({ count: 14, len: h * 0.72, lenEnd: h * 0.9, rise: h * 0.12, start: LEAN * h * 0.2, top: h * 0.16, width: w + LEAN * h * 0.9 }),
+                hour: (w, h) => {
+                    const count = 15;
+                    const at = 5;
+                    const open = w * 0.24;
+                    const pitch = (w - open - LEAN * h * 0.3) / count;
+
+                    return Array.from({ length: count }, (_, i) => {
+                        const isOpen = i === at;
+                        const len = isOpen ? h : h * 0.32;
+
+                        return { len, top: h - len, w: isOpen ? open - pitch * 0.4 : 2, x: pitch * i + (i > at ? open - pitch : 0) + LEAN * h };
+                    });
+                },
+                mark: (w, h) => [{ len: h * 1.3, top: -h * 0.16, w: w + LEAN * h, x: 0 }],
+                ramp: (w) => [{ len: 1, top: 0, w, x: 0 }],
+                rows: (w, h) => [{ len: h * 1.42, top: -h * 0.21, w: Math.max(w - LEAN * h, w * 0.45), x: Math.min(LEAN * h, w * 0.55) }],
+                wing: (w, h) => {
+                    const small = w < 768;
+
+                    return small
+                        ? opening({
+                              count: 12,
+                              curve: 1.5,
+                              len: h * 0.2,
+                              lenEnd: h * 0.46,
+                              rise: h * 0.26,
+                              start: LEAN * h * 0.9,
+                              top: h * 0.76,
+                              width: w * 1.15,
+                          })
+                        : opening({
+                              count: 12,
+                              curve: 2.3,
+                              len: h * 0.16,
+                              lenEnd: h * 0.6,
+                              rise: h * 0.74,
+                              start: LEAN * h * 0.98 + Math.max(0, w - 1200) * 0.36,
+                              top: h * 0.725,
+                              width: w * 1.04,
+                          });
+                },
+                "wing-plain": (w, h) =>
+                    opening({ count: 12, curve: 1.6, len: h * 0.5, lenEnd: h * 0.82, rise: h * 0.46, start: LEAN * h * 0.9, top: h * 0.46, width: w * 0.98 }),
+            };
+
+            const draw = (canvas) => {
+                const { clientHeight: h, clientWidth: w } = canvas;
+                const kind = canvas.dataset.art;
+
+                if (w === 0 || h === 0) {
+                    return;
+                }
+
+                const scale = Math.min(2, devicePixelRatio || 1);
+
+                if (kind === "ramp") {
+                    // The plain ramp, left to right: the same colours, turned on their side.
+                    const context = canvas.getContext("2d");
+                    const gradient = context.createLinearGradient(0, 0, (canvas.width = w * scale), 0);
+
+                    canvas.height = h * scale;
+                    STOPS.forEach(([at, hex]) => gradient.addColorStop(at, hex));
+                    context.fillStyle = gradient;
+                    context.fillRect(0, 0, canvas.width, canvas.height);
+
+                    return;
+                }
+
+                if (kind === "beam") {
+                    // In from the right, round one corner, and down.
+                    const path = [
+                        [w, 0],
+                        [96, 0],
+                        [0, 96 / LEAN],
+                        [0, h],
+                    ];
+
+                    paintBeam(
+                        canvas,
+                        BEAM.map(({ at }) => parallel(path, at)),
+                        { scale },
+                    );
+
+                    return;
+                }
+
+                paint(canvas, ART[kind](w, h), scale);
+
+                if (kind === "rows") {
+                    cutRows(canvas, { count: 12, gap: 5 });
+                }
+
+                if (kind === "mark") {
+                    const context = canvas.getContext("2d");
+
+                    context.globalCompositeOperation = "destination-in";
+                    context.scale((w * scale) / 320, (w * scale) / 320);
+
+                    const shape = new Path2D();
+
+                    MARK.forEach((d) => shape.addPath(new Path2D(d)));
+                    context.fill(shape);
+                }
+            };
+
+            const pending = new Map();
+            const observer = new ResizeObserver((entries) => {
+                for (const { target } of entries) {
+                    cancelAnimationFrame(pending.get(target));
+                    pending.set(
+                        target,
+                        requestAnimationFrame(() => draw(target)),
+                    );
+                }
+            });
+
+            document.querySelectorAll("canvas[data-art]").forEach((canvas) => observer.observe(canvas));
+        </script>
+    </body>
+</html>

@@ -31,6 +31,8 @@ pub enum Domain {
     WorktreeState,
     /// A short ticket that lets this computer's own window look at the files of one open session (`FilesTicket`).
     Files,
+    /// The computer's load warnings (three booleans), sent with a heartbeat.
+    Load,
 }
 
 impl Domain {
@@ -44,6 +46,7 @@ impl Domain {
             Domain::Upload => "neore-device:upload:v1\n",
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
             Domain::Files => "neore-device:files:v1\n",
+            Domain::Load => "neore-device:load:v1\n",
         }
     }
 }
@@ -83,6 +86,10 @@ pub struct CallEnvelope {
     /// The backend's clock when it signed the call; 0 when an older backend did not say. Only used to explain a refusal.
     #[serde(default)]
     pub issued_at: u64,
+    /// The backend can stop background commands, so a `shell_run` may leave one running (`jobs.rs`). An older backend
+    /// leaves it out and a command is stopped at its timeout.
+    #[serde(default)]
+    pub shell_jobs: bool,
     pub kind: String,
     pub nonce: String,
     #[serde(default)]
@@ -372,6 +379,10 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Files, r#"{"v":1,"kind":"files"}"#),
             "1306dc43f4db8a468d039422f368cd6a8070ae51b2f335574c1bfc6480d6ca3e"
+        );
+        assert_eq!(
+            sign(SECRET, Domain::Load, r#"{"v":1,"kind":"load"}"#),
+            "e7ccf07881cb0eb82ac242312e65340bd426fff95c490ff30bdf018ff30334fc"
         );
     }
 

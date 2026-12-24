@@ -8,6 +8,7 @@ import { appWrittenTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import { type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
 import type { HostContextForTurn } from "./host-context-send";
 import { touchSession } from "./sessions";
 
@@ -33,6 +34,8 @@ export const queueHostTurn = async (
         context?: HostContextForTurn;
         /** What an agent that took the thread over is told first (`pending-handoff.ts`): sent in the call, never saved as the user's message. */
         handoff?: string;
+        /** The not-typed marks of a prompt the person did not type. */
+        marks?: NotTypedMarks;
         /** An edit or a resend of an earlier prompt: the row the new prompt hangs off (`BRANCH_ROOT` for the first), so it is saved beside the original and becomes the leaf. */
         parentMessageId?: string;
         /** The one fixed notice that files were restored (`restore-notice.ts`), sent with the call after any handoff and never saved as the user's message. */
@@ -93,7 +96,12 @@ export const queueHostTurn = async (
 
     const { messages } = await addMessagesHandler(ctx, {
         fromUser: true,
-        messages: [{ message: { content: appWritten === true ? [appWrittenTextPart(text)] : text, role: "user" }, status: "success" }],
+        messages: [
+            {
+                message: { content: appWritten === true ? [appWrittenTextPart(text)] : userTextContent(text, args.marks ?? {}), role: "user" },
+                status: "success",
+            },
+        ],
         ...(parentMessageId !== undefined && { parentMessageId }),
         threadId,
         userId,

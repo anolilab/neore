@@ -102,6 +102,7 @@ const runAgent = async (
     onModel: (model: string) => void,
     /** `keepLastThread` is set when this round falls back for a passing reason (`isPassingFallback`). */
     round: { cycle: string; index: number; keepLastThread: boolean; taskId: Id<"tasks"> },
+    onToolsUnavailable: (tools: string[]) => Promise<void>,
 ): Promise<{ answer: string; threadId: string }> => {
     const { userId } = claim;
     const skill = claim.skillId
@@ -184,6 +185,7 @@ const runAgent = async (
                     .catch((error: unknown) => console.warn(`[Tasks] Could not file thread ${id} in project ${project.projectId}:`, error));
             }
         },
+        onToolsUnavailable,
         organizationId: claim.organizationId ?? null,
         origin: "trigger",
         personalization: "full",
@@ -271,6 +273,8 @@ const verifyAndComplete = async (
         answer: string;
         instructions: string;
         keepLastThread?: boolean;
+        /** The organization the task belongs to: its model list applies to the verifier too. */
+        organizationId?: string;
         runId: Id<"taskRuns">;
         successCriteria?: string;
         taskId: Id<"tasks">;
@@ -282,7 +286,12 @@ const verifyAndComplete = async (
     let verdict: VerifierVerdict | undefined;
 
     try {
-        verdict = await verify({ ...input, ctx, gateway: gatewayFetch(ctx), rules: await loadModelFilterRules(ctx, input.userId) });
+        verdict = await verify({
+            ...input,
+            ctx,
+            gateway: gatewayFetch(ctx),
+            rules: await loadModelFilterRules(ctx, input.userId, { organizationId: input.organizationId ?? null }),
+        });
     } catch (error) {
         // The answer exists; only the check is missing. A human decides rather
         // than spending repair rounds on a verifier that is down.
@@ -363,6 +372,9 @@ export const runTaskRound = internalAction
         let model: string | undefined;
         let answer: string;
         const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, taskId: args.taskId };
+        const onToolsUnavailable = async (tools: string[]): Promise<void> => {
+            await ctx.runMutation(internal.tasks.internal.recordUnavailableTools, { runId: claim.runId, tools });
+        };
 
         try {
             const run = await runAgent(
@@ -375,6 +387,7 @@ export const runTaskRound = internalAction
                     model = resolved;
                 },
                 place,
+                onToolsUnavailable,
             );
 
             answer = run.answer.trim();
@@ -398,6 +411,7 @@ export const runTaskRound = internalAction
             answer,
             instructions: claim.instructions,
             keepLastThread: place.keepLastThread,
+            ...(claim.organizationId && { organizationId: claim.organizationId }),
             runId: claim.runId,
             ...(claim.successCriteria !== undefined && { successCriteria: claim.successCriteria }),
             taskId: args.taskId,

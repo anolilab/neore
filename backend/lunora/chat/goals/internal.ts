@@ -46,6 +46,7 @@ import {
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream, giveThreadBack, hasLiveStream, runPromptId, stopGoalRow } from "./rows";
 import { GOAL_CONTINUATION_AGENT } from "./shared";
 import { vGoalRunConfig, vGoalStopReason } from "./validators";
+import { pauseScopeOfThread } from "../lib/pause-scope";
 
 /** How far back from the thread's end a round's rows are looked for. A round is at most a few dozen steps. */
 const ROUND_ROWS_SCAN = 200;
@@ -247,7 +248,7 @@ export const closeStaleGoalRound = internalMutation
  */
 export const claimGoalRound = internalMutation
     .input({ goalId: v.id("threadGoals"), round: v.number() })
-    .output(v.union(v.object({ text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
+    .output(v.union(v.object({ organizationId: v.optional(v.string()), text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
     .mutation(async ({ args, ctx }) => {
         const goal = await ctx.db.get("threadGoals", args.goalId);
 
@@ -255,9 +256,21 @@ export const claimGoalRound = internalMutation
             return null;
         }
 
+        // Paused: the next round is not started. The end of the pause queues this review again (`pause-release.ts`).
+        if ((await pauseScopeOfThread(ctx, goal.threadId)) !== undefined) {
+            await ctx.db.patch("threadGoals", goal._id, { reviewHeld: args.round });
+
+            return null;
+        }
+
         await ctx.db.patch("threadGoals", goal._id, { claimedRound: args.round, updatedAt: ctx.now });
 
-        return { text: goal.text, threadId: goal.threadId, userId: goal.userId };
+        return {
+            ...(goal.organizationId !== undefined && { organizationId: goal.organizationId }),
+            text: goal.text,
+            threadId: goal.threadId,
+            userId: goal.userId,
+        };
     });
 
 /**

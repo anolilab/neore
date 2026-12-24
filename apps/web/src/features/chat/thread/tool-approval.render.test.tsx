@@ -1,10 +1,29 @@
 // @vitest-environment jsdom
 
 import type { ToolPart } from "@neore/chat-ui/types";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
+
+// What `useQuery` answers, by query.
+const { queries, refetch } = vi.hoisted(() => {
+    const answers: Record<string, unknown> = {
+        permissions: {
+            builtIn: [
+                { defaultMode: "auto", key: "builtin:webSearch", name: "webSearch" },
+                { defaultMode: "ask", key: "builtin:imageGeneration", name: "imageGeneration" },
+            ],
+            overrides: {},
+        },
+        tools: [
+            { description: "Search the web for information", name: "webSearch" },
+            { description: "Generate images from text prompts", name: "imageGeneration" },
+        ],
+    };
+
+    return { queries: answers, refetch: vi.fn() };
+});
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -24,8 +43,14 @@ vi.mock("@lingui/react/macro", () => {
 });
 vi.mock("@tanstack/react-query", () => {
     return {
+        skipToken: Symbol("skip"),
         useMutation: () => {
             return { isPending: false, mutate: vi.fn() };
+        },
+        useQuery: ({ queryKey }: { queryKey?: string }) => {
+            const data = queryKey === undefined ? undefined : queries[queryKey];
+
+            return { data, isError: queryKey !== undefined && data === undefined, refetch };
         },
     };
 });
@@ -63,9 +88,17 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
+            const query = (queryKey: string) => {
+                return {
+                    queryOptions: (args: unknown) => (typeof args === "symbol" ? {} : { queryKey }),
+                };
+            };
+
             return {
+                skills: { functions: { getAvailableSkillTools: query("tools") } },
                 chat: {
                     tool_permissions: {
+                        getToolPermissionSettings: query("permissions"),
                         respondToToolApproval: {
                             mutationOptions: () => {
                                 return {};
@@ -89,11 +122,34 @@ const part = (type: string, input: unknown = {}): ToolPart =>
     ({ approval: { id: "approval-1" }, input, state: "approval-requested", type }) as unknown as ToolPart;
 
 describe("tool approval card", () => {
+    it("shows everything a new agent would store, and offers only Approve and Deny", () => {
+        const input = { description: "Reviews diffs", instructions: "Review the diff I paste.", name: "Code reviewer", slug: "code-reviewer" };
+
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+
+        expect(screen.getByRole("region", { name: "Instructions" }).textContent).toBe(input.instructions);
+        expect(screen.getByText("/code-reviewer")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
+    });
+
     it("offers the time-boxed choices for an ordinary tool", () => {
         render(<ToolApproval part={part("tool-mcp_Files__delete")} />);
 
         expect(screen.getByRole("button", { name: FOR_AN_HOUR })).toBeTruthy();
         expect(screen.getByRole("button", { name: FOR_TODAY })).toBeTruthy();
+    });
+
+    it("offers no Always allow for an MCP tool that sends, and keeps it for one that only reads posts", () => {
+        const { unmount } = render(<ToolApproval part={part("tool-mcp_Mail__send_email")} />);
+
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.getByRole("button", { name: FOR_AN_HOUR })).toBeTruthy();
+
+        unmount();
+        render(<ToolApproval part={part("tool-mcp_Blog__get_post")} />);
+
+        expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
     });
 
     it("offers neither for a device tool, whose call is approved again on the device", () => {
@@ -102,6 +158,36 @@ describe("tool approval card", () => {
         expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_TODAY })).toBeNull();
+    });
+
+    it("names a new agent's extra tools and flags only those that run without asking", () => {
+        const input = {
+            additionalTools: ["webSearch", "imageGeneration"],
+            description: "Reviews diffs",
+            instructions: "Review the diff I paste.",
+            name: "Code reviewer",
+            slug: "code-reviewer",
+        };
+
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+
+        expect(screen.getByText("Search the web for information").textContent).toContain("May run without asking");
+        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("May run without asking");
+    });
+
+    it("says the tool details failed to load, retries them and holds Approve", () => {
+        const { tools } = queries;
+        const input = { additionalTools: ["webSearch"], description: "d", instructions: "Review the diff.", name: "n", slug: "s" };
+
+        delete queries.tools;
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+        queries.tools = tools;
+
+        expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve createAgent once" }).disabled).toBe(true);
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Deny createAgent" }).disabled).toBe(false);
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
     });
 
     it("lists the memories a forget confirm deletes, and offers only Approve and Deny", () => {

@@ -6,6 +6,8 @@ import { recordRunEnd } from "../../../public-api/events-log";
 import { remindPendingApprovals } from "../../lib/approval-reminder";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { type SteerEntry, withoutQueuedText } from "../../lib/steer-queue";
+import { cancelHeldWork, HELD_PAUSE_TTL_MS } from "../../lib/held-run";
+import { pauseScopeOfThread } from "../../lib/pause-scope";
 import { purgeExpiredToolApprovalRuns } from "../../lib/tool-approval-cleanup";
 import { releaseThread } from "./host";
 
@@ -30,6 +32,13 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
             continue;
         }
 
+        // A reply held by a pause of its bot or of everything waits as long as the pause does.
+        if (stream.pauseScoped === true && (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) !== undefined) {
+            await patchRow(ctx.db, "persistentStreams", stream, { expiresAt: now + HELD_PAUSE_TTL_MS });
+
+            continue;
+        }
+
         console.log("Cleaning up expired stream", stream._id, {
             expiresAt: new Date(stream.expiresAt).toISOString(),
             status: stream.status,
@@ -45,7 +54,17 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
             await recordPausedRunUsage(ctx, stream);
         }
 
-        await patchRow(ctx.db, "persistentStreams", stream, { status: "timeout", ...(steers && { steers }), ...(waiting && { pausedRun: undefined }) });
+        await patchRow(ctx.db, "persistentStreams", stream, {
+            status: "timeout",
+            ...(steers && { steers }),
+            ...(waiting && { pausedRun: undefined }),
+            ...(stream.pauseHeld === true && { pauseHeld: undefined }),
+        });
+
+        if (stream.pauseHeld === true) {
+            await cancelHeldWork(ctx, stream);
+        }
+
         await recordRunEnd(ctx, { outcome: "failed", streamId: stream._id, threadId: stream.threadId });
 
         // A run that died without reaching `failRun` (evicted, or a dropped redelivery)

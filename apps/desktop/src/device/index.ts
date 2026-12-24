@@ -56,6 +56,7 @@ import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
+import { createLoadMonitor, systemLoad } from "./load";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
@@ -102,6 +103,7 @@ import {
     readSessionTitle,
     readSettingsUpdate,
     readSigned,
+    readSignInMethodId,
     readSshAlias,
     readWorktreeId,
 } from "./validate";
@@ -154,6 +156,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
     const inFlight = { calls: 0, installs: 0 };
     const localUrl = pathToFileURL(LOCAL_PAGE).href;
+
+    /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
+    const load = createLoadMonitor(systemLoad());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -1045,6 +1050,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A task sent to this computer is still running.");
         }
 
+        if ((state.core?.runningShellJobs() ?? 0) > 0) {
+            work.push("A shell command is still running in the background.");
+        }
+
         if (inFlight.installs > 0) {
             work.push("A coding agent is being installed.");
         }
@@ -1104,6 +1113,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const { accountLabel, deviceId, secret } = readPairing(pairing);
 
         return pairAndOpenSessions(deviceId, secret, accountLabel);
+    });
+
+    relay(DEVICE_CHANNEL.loadReport, async () => {
+        const warnings = await load.sample();
+
+        return requireTransport().loadReport(warnings);
     });
 
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
@@ -1200,6 +1215,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         } finally {
             inFlight.calls -= 1;
         }
+    });
+
+    // Stopping is all it does, so the page needs no more than the trusted sender every relay channel checks.
+    relay(DEVICE_CHANNEL.stopShellJobs, async () => {
+        await requireCore().stopShellJobs();
     });
 
     relay(DEVICE_CHANNEL.openSettings, () => {
@@ -1346,6 +1366,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await state.servers?.remove(id);
         requireTransport().hostRemove(id);
     });
+
+    local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
     local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
 
@@ -1627,7 +1649,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpProbe, (agentKey) => requireAcp().probe(readAgentKey(agentKey)));
 
     const requireSignIn = (): AgentSignIn => {
-        state.signIn ??= new AgentSignIn({ agents: requireAcp(), folder: path.join(app.getPath("userData"), "acp-sign-in") });
+        state.signIn ??= new AgentSignIn({
+            agents: requireAcp(),
+            folder: path.join(app.getPath("userData"), "acp-sign-in"),
+            onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            openLink: options.openLink,
+        });
 
         return state.signIn;
     };
@@ -1635,6 +1662,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 
     local(LOCAL_CHANNEL.acpSignOut, (agentKey) => requireSignIn().signOut(readAgentKey(agentKey)));
+
+    // The sign-in link is the agent's word: the window names an agent and a method, never a link, and main opens only the link it holds.
+    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => requireSignIn().start(readAgentKey(agentKey), readSignInMethodId(methodId)));
+
+    local(LOCAL_CHANNEL.acpSignInAttempts, () => requireSignIn().attemptsNow());
+
+    local(LOCAL_CHANNEL.acpSignInCancel, (agentKey) => requireSignIn().cancel(readAgentKey(agentKey)));
+
+    local(LOCAL_CHANNEL.acpSignInOpen, (agentKey) => {
+        requireSignIn().open(readAgentKey(agentKey));
+    });
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
 
@@ -1802,6 +1840,8 @@ export interface DeviceIpcOptions {
     onFolders?: (folders: LocalFolders) => void;
     /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
     onRunningWork?: (running: () => string[]) => void;
+    /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
+    openLink?: (url: string) => void;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }

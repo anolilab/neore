@@ -10,10 +10,12 @@ import type { NativeDeviceStatus } from "@/lib/native/bridge";
 import {
     disconnectNativeHost,
     executeOnNativeDevice,
+    getNativeDeviceLoad,
     getNativeDeviceManifest,
     getNativeDeviceStatus,
     onNativeDeviceChanged,
     onNativeDeviceProgress,
+    stopNativeShellJobs,
 } from "@/lib/native/device-bridge";
 
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
@@ -136,10 +138,17 @@ const DeviceRelay: FC = () => {
         const beat = () => {
             void (async () => {
                 try {
-                    const result = await mutations.current.heartbeat({ deviceId: deviceId as Id<"devices"> });
+                    // Only this computer measures itself; a server over SSH sends none.
+                    const load = await getNativeDeviceLoad();
+                    const result = await mutations.current.heartbeat({ deviceId: deviceId as Id<"devices">, ...(load && { load }) });
 
                     if (!cancelled) {
                         setPaired(result.paired);
+
+                        // Removed on the web: nothing can read or stop its commands any more.
+                        if (!result.paired) {
+                            await stopNativeShellJobs();
+                        }
                     }
                 } catch {
                     // Offline or rate-limited: the next beat tries again.

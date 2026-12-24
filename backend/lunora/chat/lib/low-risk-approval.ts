@@ -38,6 +38,7 @@
 import { computeTaint } from "../../devices/lib/taint";
 import { messagesCarryAttachedText } from "./attached-text";
 import { isCompressedHistory } from "./auto-continue";
+import { isSendOrPayTool } from "./send-pay-tools";
 import type { ToolDescriptor, ToolPermissionOptions } from "./tool-permissions";
 
 /** The longest reason kept: it is model text shaped by the call's arguments, shown to the user as plain text. */
@@ -250,7 +251,9 @@ export const lowRiskIneligibleReason = (
     }
 
     // The tool's own name only: a server called "mail" must not turn away its `list_messages`.
-    if (wordsOf(toolNameOf(descriptor.key)).some((word) => OUTWARD_WORDS.has(word))) {
+    const ownName = toolNameOf(descriptor.key);
+
+    if (isSendOrPayTool(ownName) || wordsOf(ownName).some((word) => OUTWARD_WORDS.has(word))) {
         return "outward";
     }
 

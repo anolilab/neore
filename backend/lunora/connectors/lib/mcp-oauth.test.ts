@@ -732,3 +732,34 @@ describe("RFC 9207 iss check on the callback", () => {
         expect(discovery.authorizationServer.authorizationResponseIssParameterSupported).toBeUndefined();
     });
 });
+
+describe("client ID metadata document support", () => {
+    const discoverWith = async (extra: Record<string, unknown>) =>
+        await discoverOAuth(
+            "https://mcp.example.com/mcp",
+            fakeFetch({
+                "GET https://auth.example.com/.well-known/oauth-authorization-server": json({
+                    authorization_endpoint: "https://auth.example.com/authorize",
+                    issuer: "https://auth.example.com",
+                    token_endpoint: "https://auth.example.com/token",
+                    ...extra,
+                }),
+                "GET https://mcp.example.com/.well-known/oauth-protected-resource/mcp": json({ authorization_servers: ["https://auth.example.com"] }),
+            }),
+        );
+
+    it("reads the advertisement from the authorization server's metadata", async () => {
+        const advertised = await discoverWith({ client_id_metadata_document_supported: true });
+
+        expect(advertised.authorizationServer.clientIdMetadataDocumentSupported).toBe(true);
+    });
+
+    it.each([{}, { client_id_metadata_document_supported: false }, { client_id_metadata_document_supported: "true" }])(
+        "leaves it unset for %j",
+        async (extra) => {
+            const discovery = await discoverWith(extra);
+
+            expect(discovery.authorizationServer.clientIdMetadataDocumentSupported).toBeUndefined();
+        },
+    );
+});

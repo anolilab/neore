@@ -64,12 +64,16 @@ export interface NativeDeviceRelay {
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
+    /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
+    loadReport?: () => Promise<NativeSigned>;
     manifest: (deviceId?: string) => Promise<NativeSigned & { appVersion?: string }>;
     onChanged: (handler: () => void) => UnlistenFunction;
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
     status: () => Promise<NativeDeviceStatus | null>;
+    /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
+    stopShellJobs?: () => Promise<void>;
 }
 
 /** What a person ticked in the review on their computer: the whole of what the page learns about a server. */

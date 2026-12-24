@@ -9,6 +9,12 @@ describe("parseChatCommand", () => {
         ["telegram", "/help@my_bot", "help"],
         ["telegram", "/NEW@my_bot", "new"],
         ["slack", "new", "new"],
+        ["telegram", "/stop", "stop"],
+        ["telegram", "/Stop@my_bot", "stop"],
+        ["slack", "stop", "stop"],
+        ["slack", "/stop", "stop"],
+        ["slack", "<@U0BOT> stop", "stop"],
+        ["discord", "stop", "stop"],
         ["discord", "new", "new"],
         ["whatsapp", "/status", "status"],
         ["slack", "/help", "help"],
@@ -28,10 +34,9 @@ describe("parseChatCommand", () => {
         ["telegram", "status"],
         ["line", "stop"],
         ["wechat", "new"],
-        // `/stop` is not a command yet, so it is ordinary text on every platform.
-        ["telegram", "/stop@my_bot"],
-        ["slack", "stop"],
-        ["slack", "/stop"],
+        ["telegram", "stop"],
+        ["telegram", "/stop now"],
+        ["slack", "stop it"],
         // Only a message that is exactly the command counts.
         ["telegram", "/help me"],
         ["telegram", "/new hello"],
@@ -89,7 +94,7 @@ describe("answers", () => {
             helpText("telegram")
                 .split("\n")
                 .map((line) => line.split(":", 1)[0]),
-        ).toStrictEqual(["/help", "/new", "/status", "/memory"]);
+        ).toStrictEqual(["/help", "/new", "/stop", "/status", "/memory"]);
     });
 
     it("shows nothing of the connection but its tool setting, and a model line that follows it", () => {

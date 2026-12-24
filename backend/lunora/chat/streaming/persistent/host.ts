@@ -6,6 +6,8 @@
  */
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
+import { sessionOfThread } from "../../../acp/lib/sessions";
+import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -67,25 +69,32 @@ export const createHostStream = async (
 
     await noteShardDue(ctx, expiresAt);
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: now });
+    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
+    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId));
 
     return streamId;
 };
 
 /**
  * What one post changes on the stream row, in a single write: the first content moves `pending` to `streaming`,
- * `hostState` moves forward, the reaper window moves on (rarely: see {@link bumpedExpiry}), and the list of
- * permission requests the agent is waiting on follows the posted events (`pending`, only when it changed). The
- * caller writes only when something changed, since this row is read by a live query.
+ * `hostState` moves forward, the reaper window moves on (rarely: see {@link bumpedExpiry}), the list of
+ * permission requests the agent is waiting on follows the posted events (`pending`, only when it changed), and `planSeq`
+ * names the newest plan posted. The caller writes only when something changed, since this row is read by a live query.
  */
 export const updateHostStream = async (
     ctx: Pick<MutationCtx, "db">,
     stream: Stream,
-    changes: { expiresAt?: number; hostState?: HostState; pending?: string[]; streaming: boolean },
+    changes: { expiresAt?: number; hostState?: HostState; pending?: string[]; planSeq?: number; streaming: boolean },
 ): Promise<void> => {
     const { pending } = changes;
 
     await patchRow(ctx.db, "persistentStreams", stream, {
-        ...withoutUndefined({ expiresAt: changes.expiresAt, hostState: changes.hostState, status: changes.streaming ? "streaming" : undefined }),
+        ...withoutUndefined({
+            expiresAt: changes.expiresAt,
+            hostPlanSeq: changes.planSeq,
+            hostState: changes.hostState,
+            status: changes.streaming ? "streaming" : undefined,
+        }),
         // `patchRow` removes a key set to `undefined`: only the permission list is ever meant to go.
         ...(pending !== undefined && (pending.length > 0 ? { hostPendingPermissions: pending } : { hostPendingPermissions: undefined })),
     });

@@ -71,6 +71,7 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
                 name: "docs",
                 tools: [
                     {
+                        alwaysAsks: false,
                         defaultMode: "auto",
                         description: "Search the documentation.",
                         destructive: false,
@@ -78,7 +79,15 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
                         name: "search",
                         readOnly: true,
                     },
-                    { defaultMode: "ask", description: "Delete a page.", destructive: true, key: "mcp:docs:delete", name: "delete", readOnly: false },
+                    {
+                        alwaysAsks: false,
+                        defaultMode: "ask",
+                        description: "Delete a page.",
+                        destructive: true,
+                        key: "mcp:docs:delete",
+                        name: "delete",
+                        readOnly: false,
+                    },
                 ],
             },
             { error: "Connection refused", name: "Linear", tools: [] },
@@ -116,6 +125,7 @@ const TRIGGER_BASE = {
 /** The triggers tab: one schedule, one webhook and one that failed last time. */
 export const triggerFixtures = (): LunoraFixture[] => [
     ...userFixtures(),
+    lunora(api.chat.pause_scope.getPauseState, {}),
     lunora(api.bots.functions.listBots, []),
     lunora(api.triggers.functions.getTriggers, [
         {

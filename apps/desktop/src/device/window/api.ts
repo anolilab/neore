@@ -5,13 +5,14 @@ import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
 import type { RegistryListing } from "../../acp/registry";
-import type { SignInStatus } from "../../acp/sign-in";
+import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
+import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
@@ -60,6 +61,14 @@ export interface DeviceWindowApi {
     acpSend: (sessionId: string, prompt: string) => Promise<{ position?: number; status: "queued" | "started" }>;
     acpSession: (sessionId: string) => Promise<SessionSnapshot>;
     acpSessions: () => Promise<SessionSummary[]>;
+    /** Every sign-in started since the last check of its agent, running or over. */
+    acpSignInAttempts: () => Promise<SignInAttempt[]>;
+    /** Ends the agent's running sign-in. */
+    acpSignInCancel: (agentKey: string) => Promise<SignInAttempt | undefined>;
+    /** Opens the link the agent's waiting sign-in shows, in the system browser. The window names no link: main opens the one it holds. */
+    acpSignInOpen: (agentKey: string) => Promise<void>;
+    /** Signs the agent in with one of the methods it offered (`SignInStatus.methods`). The answer is the attempt as it starts; its link and result come as changes. */
+    acpSignInStart: (agentKey: string, methodId: string) => Promise<SignInAttempt>;
     /** Asks the agent whether it is signed in to its own account. Opens no turn. */
     acpSignInStatus: (agentKey: string) => Promise<SignInStatus>;
     /** Ends the agent's open sessions, then signs it out with its own `logout`. */
@@ -103,6 +112,8 @@ export interface DeviceWindowApi {
     hostForgetKey: (deviceId: string) => Promise<void>;
     hostRemove: (deviceId: string) => Promise<void>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
+    /** This computer's load warnings, as last judged; all off while nothing recent was measured. */
+    loadWarnings: () => Promise<LoadWarnings>;
     /** Hands over the ticked command servers of the open review, once each is confirmed; returns what was added. */
     mcpCommandsAdd: (reviewId: string, ids: string[]) => Promise<CommandsResult>;
     /** Closes the command-server review without adding anything. */

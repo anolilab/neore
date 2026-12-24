@@ -97,6 +97,13 @@ const readBodyWithin = async (body: ReadableStream<Uint8Array> | null, maxBytes:
     return bytes;
 };
 
+/** The body as text, decoded as `Request.text()` decodes it, or `null` past `maxBytes` (see {@link readBodyWithin}). */
+const readTextWithin = async (request: Request, maxBytes: number): Promise<string | null> => {
+    const bytes = await readBodyWithin(request.body, maxBytes);
+
+    return bytes === null ? null : new TextDecoder().decode(bytes);
+};
+
 /**
  * Verify a request signed by {@link signRequest} (or a service's twin of it):
  * the timestamp is inside {@link SERVICE_REQUEST_WINDOW_MS} and the signature
@@ -129,4 +136,4 @@ const verifySignedRequest = async (request: Request, secret: string, maxBodyByte
 };
 
 export default signRequest;
-export { canonicalPathAndQuery, readBodyWithin, verifySignedRequest };
+export { canonicalPathAndQuery, readBodyWithin, readTextWithin, verifySignedRequest };

@@ -28,15 +28,13 @@ import type { Infer } from "lunorash/server";
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../../_generated/server";
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
+import { MEDIA_GENERATING_MARKERS } from "./media-run-stamp";
 
 /**
  * Upper bound on raw message rows read for one share page. Rows, not rendered
  * messages: an assistant turn with tool calls spans several rows.
  */
 export const MAX_PUBLIC_THREAD_ROWS = 200;
-
-/** Placeholder texts the streaming path writes while media is generating. */
-export const GENERATION_MARKERS = new Set(["__AUDIO_GENERATING__", "__IMAGE_GENERATING__", "__VIDEO_GENERATING__"]);
 
 // "failed" is uncleared too: a check that errored or never ran must not pass a file into a public share.
 /** NSFW states under which a file must not be shown to an anonymous viewer. */
@@ -145,7 +143,7 @@ const projectPart = (raw: unknown, role: "assistant" | "user", isMediaCleared: b
         case "text": {
             const text = typeof part.text === "string" ? part.text : "";
 
-            return text.trim().length === 0 || GENERATION_MARKERS.has(text.trim()) ? undefined : { text, type: "text" };
+            return text.trim().length === 0 || MEDIA_GENERATING_MARKERS.has(text.trim()) ? undefined : { text, type: "text" };
         }
         default: {
             const toolName = getToolName(part);

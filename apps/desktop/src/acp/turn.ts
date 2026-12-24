@@ -10,6 +10,8 @@ export class Turn implements TurnState {
 
     public stopReason: StopReason | undefined;
 
+    public resetAt: number | undefined;
+
     public text = "";
 
     public thought = "";
@@ -54,12 +56,18 @@ export class Turn implements TurnState {
         return {
             id: this.id,
             stopReason: this.stopReason,
+            ...(this.resetAt !== undefined && { resetAt: this.resetAt }),
             text: this.scrub(this.text),
             thought: this.scrub(this.thought),
             tools: this.tools.map((tool) => { return { ...tool }; }),
             truncated: this.truncated,
             user: this.user,
         };
+    }
+
+    /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
+    public reachLimit(resetAt: number | undefined): void {
+        this.resetAt = resetAt;
     }
 
     /** The first reason wins: a turn that ended does not end again. */

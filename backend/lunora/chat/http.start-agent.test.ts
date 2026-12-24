@@ -111,6 +111,10 @@ const fakeContext = (): any => {
                 return { sessionId: "session-1" };
             },
         },
+        // The prompt check of a media send (`lib/media-prompt-safety.ts`): clean here.
+        runAction: async () => {
+            return { verdict: "clean" };
+        },
         runMutation: async (reference: { __lunoraRef: string }, args: any) => {
             mutationCalls.push({ args, ref: reference.__lunoraRef });
 

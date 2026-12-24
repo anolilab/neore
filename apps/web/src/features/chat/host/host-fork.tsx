@@ -34,15 +34,27 @@ const isDefiniteRefusal = (error: unknown): boolean => {
     return [code, data?.code].some((candidate) => typeof candidate === "string" && DEFINITE_REFUSALS.has(candidate));
 };
 
-const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?: boolean; inWorktree?: boolean; threadId: string }> = ({
-    capabilities,
-    disabled,
-    inWorktree = false,
-    threadId,
-}) => {
+interface HostForkProps {
+    capabilities: CapabilityReportInput | undefined;
+    disabled?: boolean;
+    inWorktree?: boolean;
+    /** Called when the fork was made, before the new chat opens (the `/fork` command takes itself from the draft then). */
+    onForked?: () => void;
+    /** With `open`, the composer's `/fork` opens the same confirmation as the button. Without them the button keeps its own state. */
+    onOpenChange?: (open: boolean) => void;
+    open?: boolean;
+    threadId: string;
+}
+
+const HostFork: FC<HostForkProps> = ({ capabilities, disabled, inWorktree = false, onForked, onOpenChange, open: openProp, threadId }) => {
     const { t } = useLingui();
     const navigate = useNavigate();
-    const [open, setOpen] = useState(false);
+    const [ownOpen, setOwnOpen] = useState(false);
+    const open = openProp ?? ownOpen;
+    const setOpen = (next: boolean) => {
+        setOwnOpen(next);
+        onOpenChange?.(next);
+    };
     // One id per click, kept while it is retried in the same dialog: a double tap forks once (`clientId`). A new dialog is a new click.
     const clientId = useRef<string | undefined>(undefined);
     // Still on this chat? A fork that finishes after the person moved on is not taken from them silently, nor do they get pulled away.
@@ -77,6 +89,8 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
 
                 return;
             }
+
+            onForked?.();
 
             if (mounted.current) {
                 openFork(forkedThreadId);

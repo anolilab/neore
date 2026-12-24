@@ -442,7 +442,7 @@ const ModelsPage = () => {
             <Navbar />
 
             <main>
-                <div data-nav-theme="dark">
+                <div className="dark bg-background text-foreground" data-nav-theme="dark">
                     {/* ── Hero ──────────────────────────────────────────────────── */}
                     <section className="relative container mx-auto border-x px-4 pt-32 pb-16 sm:pt-40 sm:pb-24 lg:px-10">
                         <SectionSeperator />

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { sendTelegramMessage } from "./telegram";
+import { sendTelegramMessage, setTelegramCommands } from "./telegram";
 
 const { fetchWithDeadline } = vi.hoisted(() => {
     return { fetchWithDeadline: vi.fn() };
@@ -38,5 +38,31 @@ describe("sendTelegramMessage with an empty reply", () => {
 
         await expect(sendTelegramMessage("token", 1, " ".repeat(3))).resolves.toBe(false);
         expect(fetchWithDeadline).not.toHaveBeenCalled();
+    });
+});
+
+describe("setTelegramCommands", () => {
+    it("lists the commands for one chat only, never the bot's default list", async () => {
+        fetchWithDeadline.mockReset();
+        fetchWithDeadline.mockResolvedValueOnce(new Response('{"ok":true,"result":true}', { status: 200 }));
+
+        await expect(setTelegramCommands("token", "77", [{ command: "help", description: "List the commands" }])).resolves.toBe(true);
+
+        expect(fetchWithDeadline).toHaveBeenCalledTimes(1);
+
+        const [url, init] = fetchWithDeadline.mock.calls[0]!;
+
+        expect(url).toBe("https://api.telegram.org/bottoken/setMyCommands");
+        expect(JSON.parse(init.body as string)).toStrictEqual({
+            commands: [{ command: "help", description: "List the commands" }],
+            scope: { chat_id: "77", type: "chat" },
+        });
+    });
+
+    it("reports a refusal, so the caller can log it", async () => {
+        fetchWithDeadline.mockReset();
+        fetchWithDeadline.mockResolvedValueOnce(new Response('{"ok":false}', { status: 400 }));
+
+        await expect(setTelegramCommands("token", "77", [])).resolves.toBe(false);
     });
 });

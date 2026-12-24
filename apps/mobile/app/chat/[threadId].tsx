@@ -62,6 +62,7 @@ import {
 } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
+import { useStopReply } from "@/chat/use-stop-reply";
 import { loadConfig } from "@/lib/config";
 import { DEFAULT_CHAT_MODEL } from "@/lib/defaults";
 import { withCatch, withFinally } from "@/lib/guarded";
@@ -208,6 +209,7 @@ const Chat = () => {
     const { cache, refreshTick, reportRead } = useOffline();
     const composer = useWriteControl("composer");
     const sendControl = useWriteControl("send");
+    const cancelControl = useWriteControl("cancel");
     // Once live rows are in, a late read of the cache must not touch the thread.
     const hasLiveRows = useRef(false);
     // Set when the server refused this chat (locked, gone): a late read of the cache must not paint it again.
@@ -657,12 +659,20 @@ const Chat = () => {
         threadId,
     });
 
+    // Only a chat on screen speaks: a covered one has no controls in view, and a late notice would interrupt the screen being used.
+    const announceWhenShown = (message: string): void => {
+        if (isFocusedRef.current) {
+            AccessibilityInfo.announceForAccessibility(message);
+        }
+    };
+    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: status === "signed-in" && hasToken ? threadId : undefined });
+
     useEffect(() => {
         // Without a token (a launch with no network) the saved messages are all there is; the read waits for one.
         if (status === "signed-in" && hasToken && threadId && !sending) {
             loadMessages(threadId);
         }
-    }, [confirmTick, hasToken, loadMessages, refreshTick, sending, status, threadId]);
+    }, [confirmTick, hasToken, loadMessages, refreshTick, sending, status, stopping.endedCount, threadId]);
 
     // A send the server did not accept, or whose answer was lost, keeps its prompt as a returned prompt and drops its local
     // rows: no read will confirm them. The prompt keeps its `clientMessageId`, so resending it cannot save it twice; the
@@ -833,13 +843,6 @@ const Chat = () => {
         settleQuietly(cache?.forgetThreads([saved.threadId]));
 
         return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
-    };
-
-    // Only a chat on screen speaks: a covered one has no controls in view, and a late notice would interrupt the screen being used.
-    const announceWhenShown = (message: string): void => {
-        if (isFocusedRef.current) {
-            AccessibilityInfo.announceForAccessibility(message);
-        }
     };
 
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
@@ -1287,6 +1290,13 @@ const Chat = () => {
                     </Text>
                     )
                     : null}
+                {stopping.notice
+                    ? (
+                    <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 12 }}>
+                        {stopping.notice}
+                    </Text>
+                    )
+                    : null}
                 <ReturnedPromptList
                     isResendBlocked={isSendBlocked}
                     items={returned}
@@ -1294,7 +1304,15 @@ const Chat = () => {
                     onResend={(item) => send(item)}
                     resending={resending}
                 />
-                <ChatComposer control={composer} draft={draft} isSendBlocked={isSendBlocked} onSend={sendComposed} safeBottom={safeBottom} sendReason={sendReason} />
+                <ChatComposer
+                    control={composer}
+                    draft={draft}
+                    isSendBlocked={isSendBlocked}
+                    onSend={sendComposed}
+                    safeBottom={safeBottom}
+                    sendReason={sendReason}
+                    stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
+                />
             </KeyboardAvoidingView>
         </View>
     );

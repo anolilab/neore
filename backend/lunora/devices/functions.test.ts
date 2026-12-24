@@ -34,13 +34,14 @@ const internals = await import("./internal");
 const { signDevicePayload, verifyDevicePayload } = await import("./lib/signing");
 const gdpr = await import("./gdpr");
 const { PAIRING_REVOCATION_RETENTION_MS, PAIRING_REVOKED_CODE } = await import("./lib/constants");
-const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
+const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, NO_SUCH_JOB_ERROR } = await import("./lib/constants");
 const { createAcpCall } = await import("./lib/acp-call");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { contextStampOf } = await import("../acp/lib/context-stamp");
 const { ACP_CLAIM_WINDOW_MS, DEVICE_CLAIM_WINDOW_MS } = await import("./lib/constants");
 const { claimWindowMs, isAcpTool, isContextCapable, OPEN_CALL_PAGE } = await import("./lib/state");
 const { isDeviceInScope } = await import("./lib/scope");
+const { stopActiveForThread } = await import("../chat/streaming/persistent/library");
 const { MACHINE_CLEAR_BATCH } = await import("../projects/machine-location");
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -1408,6 +1409,61 @@ describe("revokeDevice", () => {
     });
 });
 
+describe("load warnings", () => {
+    const signLoad = async (deviceId: string, secret: string, flags: Record<string, unknown>, issuedAt = Date.now()) => {
+        const payload = JSON.stringify({ deviceId, highCpu: false, issuedAt, kind: "load", lowDisk: false, lowMemory: false, v: 1, ...flags });
+
+        return { payload, signature: await signDevicePayload(secret, "load", payload) };
+    };
+    const beat = async (deviceId: string, load?: { payload: string; signature: string }) => {
+        await as(ownerId).mutation(functions.heartbeatDevice as never, { deviceId, ...(load && { load }) } as never);
+
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; load?: Record<string, unknown> }[];
+
+        return devices.find((device) => device._id === deviceId)?.load;
+    };
+
+    it("keeps the booleans of a signed report until a beat raises none", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await expect(beat(deviceId, await signLoad(deviceId, secret, { extra: "12 GB", lowDisk: true }))).resolves.toEqual({
+            highCpu: false,
+            lowDisk: true,
+            lowMemory: false,
+            reportedAt: expect.any(Number),
+        });
+        await expect(beat(deviceId, await signLoad(deviceId, secret, {}))).resolves.toBeUndefined();
+        await expect(beat(deviceId, await signLoad(deviceId, secret, { highCpu: true }))).resolves.toMatchObject({ highCpu: true });
+        // A build that sends no report.
+        await expect(beat(deviceId)).resolves.toBeUndefined();
+    });
+
+    it("is part of the person's export", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await beat(deviceId, await signLoad(deviceId, secret, { lowDisk: true }));
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            devices: { loadReportedAt?: number; loadWarnings?: Record<string, boolean> }[];
+        };
+
+        expect(exported.devices[0]).toMatchObject({ loadReportedAt: expect.any(Number), loadWarnings: { lowDisk: true } });
+    });
+
+    it("ignores a report that is unsigned, stale or another device's, and still beats", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const other = await pairedDevice(ownerId);
+        const flags = { lowMemory: true };
+        const forged = { ...(await signLoad(deviceId, other.secret, flags)) };
+        const stale = await signLoad(deviceId, secret, flags, Date.now() - 60 * 60_000);
+        const elsewhere = await signLoad(other.deviceId, secret, flags);
+
+        await expect(beat(deviceId, forged)).resolves.toBeUndefined();
+        await expect(beat(deviceId, stale)).resolves.toBeUndefined();
+        await expect(beat(deviceId, elsewhere)).resolves.toBeUndefined();
+    });
+});
+
 describe("servers reached over SSH", () => {
     const byId = (a: string, b: string) => a.localeCompare(b);
 
@@ -2081,5 +2137,117 @@ describe("the pending device alert sweep", () => {
         await sweep();
 
         expect(await alertsOf(owner)).toHaveLength(1);
+    });
+});
+
+describe("background commands", () => {
+    const jobTools = ["shell_run", "shell_job_stop"].map((name) => {
+        return { description: name, inputSchema: { type: "object" }, kind: "shell", name, readOnly: false };
+    });
+
+    const callsOf = async () => {
+        const found = await harness.run(async (ctx: any) => await ctx.db.deviceCalls.findMany({ where: { userId: ownerId } }));
+
+        return found.page as Record<string, any>[];
+    };
+
+    it("remembers a job a run left behind, and a stop of the run tells the computer to stop it", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, Date.now(), { tools: jobTools })) as never);
+
+        const { callId } = (await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(internals.createDeviceCall, {
+                    deviceId,
+                    input: '{"command":"npm run dev"}',
+                    taintedBy: [],
+                    threadId,
+                    toolCallId: "tc1",
+                    toolName: "shell_run",
+                    userId: ownerId,
+                }),
+        )) as { callId: string };
+        const finish = async (id: string, fields: Record<string, unknown>) => {
+            await as(ownerId).mutation(functions.claimDeviceCall as never, { callId: id, deviceId } as never);
+            await as(ownerId).mutation(functions.completeDeviceCall as never, (await signedResult(deviceId, secret, id, fields)) as never);
+        };
+
+        // Only a call that says so lets the computer leave the command running.
+        const created = await readCall(callId);
+
+        expect(JSON.parse(created.envelope)).toMatchObject({ shellJobs: true });
+
+        await finish(callId, { job: { id: "job-1", running: true } });
+
+        expect(await readCall(callId)).toMatchObject({ jobId: "job-1" });
+        expect(await as(STRANGER).mutation(functions.stopDeviceJob as never, { toolCallId: "tc1" } as never)).toEqual({ requested: false });
+        expect(await as(ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tc1" } as never)).toEqual({ requested: true });
+        const asked = await callsOf();
+
+        expect(asked.find((call) => call.toolName === "shell_job_stop")).toMatchObject({ input: '{"jobId":"job-1"}' });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { threadId }));
+
+        const told = await callsOf();
+        const stop = told.find((call) => call.toolName === "shell_job_stop" && call.input.includes("all"));
+
+        expect(stop).toMatchObject({ input: '{"all":true}', status: "pending", threadId });
+
+        // A stop nothing has answered uses none of the device's budget for actions.
+        for (let call = 0; call < MAX_OPEN_CALLS_PER_DEVICE; call += 1) {
+            const action = await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(internals.createDeviceCall, {
+                        deviceId,
+                        input: '{"command":"ls"}',
+                        taintedBy: [],
+                        threadId,
+                        toolName: "shell_run",
+                        userId: ownerId,
+                    }),
+            );
+
+            expect(action).toHaveProperty("callId");
+        }
+
+        const model = await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(internals.createDeviceCall, {
+                    deviceId,
+                    input: '{"all":true}',
+                    taintedBy: [],
+                    threadId,
+                    toolName: "shell_job_stop",
+                    userId: ownerId,
+                }),
+        );
+
+        expect(model).toEqual({ error: "ineligible" });
+
+        // A stop that failed for some other reason says nothing about the job; "no such job" does.
+        const failStop = async (error: string) => {
+            await as(ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tc1" } as never);
+
+            const pending = await callsOf();
+            const one = pending.find((call) => call.toolName === "shell_job_stop" && call.status === "pending" && call.input.includes("jobId"));
+
+            await finish(one?._id as string, { error, status: "failed" });
+
+            return await readCall(callId);
+        };
+
+        const untouched = await failStop("approved after the request expired");
+
+        expect(untouched.jobExpiresAt).toBeGreaterThan(Date.now());
+
+        await finish(stop?._id as string, {});
+
+        expect(await readCall(callId)).toMatchObject({ jobExpiresAt: 0 });
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("deviceCalls", callId, { jobExpiresAt: Date.now() + 60_000 }));
+
+        expect(await failStop(NO_SUCH_JOB_ERROR)).toMatchObject({ jobExpiresAt: 0 });
     });
 });

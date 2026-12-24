@@ -64,6 +64,8 @@ Note: Video generation takes 60-120 seconds to complete.`,
                 aspectRatio,
                 duration,
                 model,
+                // The run's space (set by the server): an unfiled chat is held to the organization the run started in.
+                ...(context.organizationId && { policyOrganizationId: context.organizationId }),
                 prompt,
                 startFrameUrl,
                 threadId: context.threadId!,

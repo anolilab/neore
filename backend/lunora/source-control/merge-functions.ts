@@ -29,7 +29,7 @@ import { HostApiError } from "./origin-fetch";
 import { recordMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
-import { vFailed, vMergeMethod, vWriteFailed } from "./validators";
+import { vFailed, vMergeMethod, vPullRequestStack, vWriteFailed } from "./validators";
 import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
 
@@ -61,6 +61,7 @@ export const getMergeStatus = authAction
                 autoMergeAllowed: v.boolean(),
                 autoMergeEnabled: v.boolean(),
                 methods: v.array(vMergeMethod),
+                stack: v.union(vPullRequestStack, v.literal("unreadable"), v.null()),
                 state: v.union(
                     v.literal("behind"),
                     v.literal("blocked"),
@@ -246,7 +247,10 @@ export const mergePullRequest = authAction
         return outcome;
     });
 
-/** Turns auto-merge on (merge `headSha` with `method` once the host's rules are met) or off. */
+/** Why turning auto-merge on is refused for a stacked pull request: it would land the open ones below it unseen. Our own words. */
+export const STACK_AUTO_MERGE_REASON = "Auto-merge is not available for a pull request in a stack. Merge the stack from this page instead.";
+
+/** Turns auto-merge on (merge `headSha` with `method` once the host's rules are met) or off. Never on for a pull request in a stack. */
 export const setAutoMerge = authAction
     .use(rateLimit("sourceControl/write"))
     // `expected` is optional in the input so a tab opened before the comparison was required can still turn auto-merge off; turning it on without one is refused below.
@@ -275,6 +279,11 @@ export const setAutoMerge = authAction
             // refuses before any host lookup; the driver repeats it after its node lookup, right before the mutation, which checks only the head.
             if (args.enabled) {
                 await holdToComparison(request);
+
+                // A stacked pull request lands every open one below it: that is a merge the person confirms as a list, never by itself.
+                if ((await DEVELOP_DRIVER.readStack?.(request, args)) != null) {
+                    throw new HostApiError("A stacked pull request", 409, false, { detail: STACK_AUTO_MERGE_REASON });
+                }
             }
 
             // The driver calls this after its node lookup, right before the mutation: a failure before it sent nothing, turning it off included.

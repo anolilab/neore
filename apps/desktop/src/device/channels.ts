@@ -20,6 +20,7 @@ export const DEVICE_CHANNEL = {
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
     listAddProjectMachines: "neore:device:list-add-project-machines",
+    loadReport: "neore:device:load-report",
     manifest: "neore:device:manifest",
     /** The page's own question to this computer, not a signed device call: see `mcp-import.ts`. */
     mcpImport: "neore:device:mcp-import",
@@ -28,6 +29,8 @@ export const DEVICE_CHANNEL = {
     progress: "neore:device:progress",
     shareMachineFolder: "neore:device:share-machine-folder",
     status: "neore:device:status",
+    /** The page saw this computer removed on the web: background commands stop. */
+    stopShellJobs: "neore:device:stop-shell-jobs",
 } as const;
 
 export const LOCAL_CHANNEL = {
@@ -55,6 +58,10 @@ export const LOCAL_CHANNEL = {
     acpSend: "neore:device-local:acp-send",
     acpSession: "neore:device-local:acp-session",
     acpSessions: "neore:device-local:acp-sessions",
+    acpSignInAttempts: "neore:device-local:acp-sign-in-attempts",
+    acpSignInCancel: "neore:device-local:acp-sign-in-cancel",
+    acpSignInOpen: "neore:device-local:acp-sign-in-open",
+    acpSignInStart: "neore:device-local:acp-sign-in-start",
     acpSignInStatus: "neore:device-local:acp-sign-in-status",
     acpSignOut: "neore:device-local:acp-sign-out",
     acpStart: "neore:device-local:acp-start",
@@ -83,6 +90,7 @@ export const LOCAL_CHANNEL = {
     hostForgetKey: "neore:device-local:host-forget-key",
     hostRemove: "neore:device-local:host-remove",
     hostUpgrade: "neore:device-local:host-upgrade",
+    loadWarnings: "neore:device-local:load-warnings",
     mcpCommandsAdd: "neore:device-local:mcp-commands-add",
     mcpCommandsCancel: "neore:device-local:mcp-commands-cancel",
     mcpCommandsCurrent: "neore:device-local:mcp-commands-current",

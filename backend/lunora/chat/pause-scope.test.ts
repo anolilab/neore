@@ -1,0 +1,289 @@
+/**
+ * Pausing one bot or everything (`pause-scope.ts`): running replies are held and released, one the person paused by itself
+ * stays paused, and nothing new is claimed meanwhile. Driven against the real schema.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { registeredApi } from "../../test/registered-api";
+import schema from "../schema";
+import { claimQueuedRun } from "../sub-agents/functions";
+import { pauseScopeOfThread } from "./lib/pause-scope";
+
+const { enqueued, registry } = vi.hoisted(() => {
+    return { enqueued: [] as Record<string, unknown>[], registry: new Map<string, unknown>() };
+});
+
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    const sessionFrom = async (context: { auth: { userId?: string | null } }) =>
+        context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null;
+
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
+        rateLimitGuard: async () => undefined,
+    };
+});
+vi.mock("../lib/job-queue", () => {
+    return {
+        enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, unknown>) => {
+            enqueued.push(args);
+        }),
+    };
+});
+
+const { getPauseState, setBotPaused, setEverythingPaused } = await import("./pause-scope");
+const { claimRound } = await import("../tasks/internal");
+
+let OWNER: string;
+
+let harness: ReturnType<typeof lunoraTest>;
+let botId: string;
+let botThread: string;
+let plainThread: string;
+
+const asOwner = () => harness.withIdentity({ userId: OWNER } as never);
+const state = async () => (await asOwner().query(getPauseState as never, { botId } as never)) as { botSince?: number; everythingSince?: number };
+/** A pause, or a resume of the pause in force (what the person sees). */
+const everything = async (paused: boolean, since?: number) => {
+    const current = await state();
+    const seen = paused ? undefined : (since ?? current.everythingSince);
+
+    return await asOwner().mutation(setEverythingPaused as never, { paused, ...(seen !== undefined && { since: seen }) } as never);
+};
+const bot = async (paused: boolean, since?: number) => {
+    const current = await state();
+    const seen = paused ? undefined : (since ?? current.botSince);
+
+    return await asOwner().mutation(setBotPaused as never, { botId, paused, ...(seen !== undefined && { since: seen }) } as never);
+};
+const scopeOf = async (threadId: string) => await harness.run(async (ctx: any) => await pauseScopeOfThread(ctx, threadId));
+const streamRow = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", id as never));
+const insert = async (table: string, row: Record<string, unknown>) =>
+    String(await harness.run(async (ctx: any) => await ctx.db.insert(table as never, row as never)));
+const stream = async (threadId: string) =>
+    await insert("persistentStreams", {
+        expiresAt: Date.now() + 60_000,
+        messageId: "prompt",
+        status: "streaming",
+        streamingConfig: { contentType: "text", model: "test-model" },
+        threadId,
+        userId: OWNER,
+    });
+
+beforeEach(async () => {
+    enqueued.length = 0;
+    harness = lunoraTest(schema as never);
+    OWNER = await insert("user", { createdAt: 0, email: "o@example.com", emailVerified: true, name: "O", updatedAt: 0 });
+    botId = await insert("bots", { computerEnabled: false, createdAt: 0, instructions: "", model: "test-model", name: "B", updatedAt: 0, userId: OWNER });
+    botThread = await insert("threads", { botId, status: "running", title: "Bot chat", userId: OWNER });
+    plainThread = await insert("threads", { status: "running", title: "Chat", userId: OWNER });
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("pausing a bot", () => {
+    it("covers its own chats only, asks their replies to stop, and lifts the request on resume", async () => {
+        const inBot = await stream(botThread);
+        const elsewhere = await stream(plainThread);
+
+        await bot(true);
+
+        await expect(scopeOf(botThread)).resolves.toBe("bot");
+        await expect(scopeOf(plainThread)).resolves.toBeUndefined();
+        await expect(streamRow(inBot)).resolves.toMatchObject({ pauseRequestedAt: expect.any(Number), pauseScoped: true });
+        await expect(streamRow(elsewhere)).resolves.not.toHaveProperty("pauseRequestedAt");
+
+        await bot(false);
+
+        await expect(scopeOf(botThread)).resolves.toBeUndefined();
+        await expect(streamRow(inBot)).resolves.not.toHaveProperty("pauseRequestedAt");
+    });
+
+    it("is refused for someone else's bot", async () => {
+        await expect(harness.withIdentity({ userId: "stranger" } as never).mutation(setBotPaused as never, { botId, paused: true } as never)).rejects.toThrow(
+            "Bot not found",
+        );
+        await expect(scopeOf(botThread)).resolves.toBeUndefined();
+    });
+});
+
+describe("pausing everything", () => {
+    it("holds queued delegated work and releases it on resume", async () => {
+        const childThreadId = await insert("threads", { status: "active", title: "Child", userId: OWNER });
+        const runId = await insert("subAgentRuns", {
+            childThreadId,
+            createdAt: Date.now(),
+            depth: 1,
+            mode: "worker",
+            parentThreadId: plainThread,
+            status: "queued",
+            task: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+        });
+
+        await everything(true);
+
+        await expect(harness.run(async (ctx: any) => await claimQueuedRun(ctx, runId as never))).resolves.toBeNull();
+        await expect(state()).resolves.toStrictEqual({ everythingSince: expect.any(Number) });
+
+        await everything(false);
+
+        await expect(scopeOf(plainThread)).resolves.toBeUndefined();
+    });
+
+    it("keeps a bot's reply held while everything is still paused", async () => {
+        const inBot = await stream(botThread);
+
+        await bot(true);
+        await everything(true);
+        await bot(false);
+
+        await expect(streamRow(inBot)).resolves.toMatchObject({ pauseScoped: true });
+    });
+
+    it("never releases a reply the person paused by itself", async () => {
+        const own = await stream(plainThread);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", own as never, { pauseRequestedAt: 1 }));
+        await everything(true);
+        await everything(false);
+
+        await expect(streamRow(own)).resolves.toMatchObject({ pauseRequestedAt: 1 });
+    });
+});
+
+describe("the rules of a pause", () => {
+    const queuedRun = async (fields: Record<string, unknown> = {}) =>
+        await insert("subAgentRuns", {
+            childThreadId: await insert("threads", { status: "active", title: "Child", userId: OWNER }),
+            createdAt: Date.now() - 60_000,
+            depth: 1,
+            parentThreadId: botThread,
+            status: "queued",
+            task: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+            ...fields,
+        });
+    const runRow = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", id as never));
+
+    it("holds every queued run of the bot's chats, the owner's direct ones too, and gives a released one a new window", async () => {
+        const earlier = await queuedRun();
+        const direct = await queuedRun({ dispatchedBy: "user", mode: "worker" });
+
+        await bot(true);
+
+        for (const id of [earlier, direct]) {
+            await expect(harness.run(async (ctx: any) => await claimQueuedRun(ctx, id as never))).resolves.toBeNull();
+        }
+
+        enqueued.length = 0;
+        await bot(false);
+
+        await expect(runRow(earlier)).resolves.toMatchObject({ releasedAt: expect.any(Number) });
+        expect(enqueued.map((job) => job.runId)).toContain(earlier);
+    });
+
+    it("ignores a resume of a pause the person has since ended and started again", async () => {
+        await everything(true);
+
+        const { everythingSince } = await state();
+
+        await everything(false);
+        // A later pause has a later time.
+        await new Promise<void>((resolve) => {
+            setTimeout(resolve, 2);
+        });
+        await everything(true);
+
+        await expect(everything(false, everythingSince)).resolves.toStrictEqual({ applied: false });
+        await expect(scopeOf(plainThread)).resolves.toBe("all");
+    });
+
+    it("leaves a collaborator's own run alone under a pause of everything, but not under the bot's", async () => {
+        await everything(true);
+
+        await expect(harness.run(async (ctx: any) => await pauseScopeOfThread(ctx, botThread, "guest-1"))).resolves.toBeUndefined();
+
+        await bot(true);
+
+        await expect(harness.run(async (ctx: any) => await pauseScopeOfThread(ctx, botThread, "guest-1"))).resolves.toBe("bot");
+    });
+
+    it("leaves a wait that only the person can end as it is", async () => {
+        const waiting = await stream(plainThread);
+        const pause = {
+            from: "m",
+            id: "w1",
+            reason: "rate_limit",
+            retryAt: 1,
+            run: { messageId: "m", streamId: waiting, streamingConfig: { contentType: "text", model: "m" }, threadId: plainThread, userId: OWNER },
+            status: 429,
+        };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", waiting as never, { pause, pauseAwaitsPerson: true }));
+        await everything(true);
+        await everything(false);
+
+        await expect(streamRow(waiting)).resolves.not.toHaveProperty("pauseHeld");
+        expect(enqueued).toHaveLength(0);
+    });
+
+    it("is refused to a guest, who has no lasting work to hold", async () => {
+        const guest = await insert("user", { createdAt: 0, email: "g@example.com", emailVerified: true, isAnonymous: true, name: "G", updatedAt: 0 });
+
+        await expect(harness.withIdentity({ userId: guest } as never).mutation(setEverythingPaused as never, { paused: true } as never)).rejects.toThrow(
+            "needs an account",
+        );
+    });
+});
+
+describe("who else a pause of a bot reaches", () => {
+    it("tells a collaborator the owner paused the bot, and only where they may read the chat", async () => {
+        const guest = await insert("user", { createdAt: 0, email: "c@example.com", emailVerified: true, name: "C", updatedAt: 0 });
+        const stateOfGuest = async () => await harness.withIdentity({ userId: guest } as never).query(getPauseState as never, { threadId: botThread } as never);
+
+        await bot(true);
+
+        await expect(stateOfGuest()).resolves.toStrictEqual({});
+
+        await insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: botThread, userId: guest });
+
+        await expect(stateOfGuest()).resolves.toStrictEqual({ byOwner: true });
+    });
+
+    it("holds a task that would continue in the paused bot's chat", async () => {
+        const taskId = await insert("tasks", {
+            activeCycle: "c1",
+            attemptCount: 0,
+            createdAt: 0,
+            dependsOn: [],
+            description: "",
+            lastRunThreadId: botThread,
+            runDestination: "continue_thread",
+            status: "queued",
+            title: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+        });
+
+        await bot(true);
+
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "manual", round: 0, taskId })),
+        ).resolves.toBeNull();
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never))).resolves.toMatchObject({ status: "queued" });
+    });
+});

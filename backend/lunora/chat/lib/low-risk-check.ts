@@ -15,6 +15,7 @@ import { gatewayFetch } from "../../lib/services";
 import { getUtilityModel } from "../../lib/utility-model";
 import { withUserSensitiveTerms } from "./sensitive-terms-read";
 import { loadModelFilterRules } from "./model-filter-rules";
+import { threadPolicySpace } from "./policy-space";
 import type { AutoApprovals, LowRiskCheck } from "./low-risk-approval";
 import { createLowRiskApprover, LOW_RISK_DEADLINE_MS, LOW_RISK_SYSTEM_PROMPT } from "./low-risk-approval";
 
@@ -49,7 +50,8 @@ export const createRunLowRiskCheck = (
             return Promise.reject(new Error("The quick check's model lookup is stalled"));
         }
 
-        modelPromise ??= loadModelFilterRules(ctx, userId)
+        modelPromise ??= threadPolicySpace(ctx, threadId, organizationId)
+            .then(async (space) => await loadModelFilterRules(ctx, userId, space))
             .then(
                 async (rules) =>
                     await withUserSensitiveTerms(

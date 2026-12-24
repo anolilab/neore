@@ -42,6 +42,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
 import { withoutUndefined } from "../lib/patch";
@@ -161,6 +162,25 @@ const advance = async (ctx: MutationCtx, run: Doc<"evalRuns">, nextIndex: number
     await enqueueJob(internal.evals.execute.runEvalCase, { index: nextIndex, runId: run._id });
 };
 
+/** Runs one person has going at once are capped far below this. */
+const RELEASED_RUNS = 20;
+
+/** A pause of everything ended: a running run whose next case waited is queued again. A claim refuses a repeat. */
+export const releaseHeldEvalRuns = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    if ((await pauseScopeOf(ctx, { userId })) !== undefined) {
+        return;
+    }
+
+    const running = await ctx.db
+        .query("evalRuns")
+        .withIndex("by_user_and_status", (q) => q.eq("userId", userId).eq("status", "running"))
+        .take(RELEASED_RUNS);
+
+    for (const run of running) {
+        await enqueueJob(internal.evals.execute.runEvalCase, { index: run.nextIndex, runId: run._id });
+    }
+};
+
 const vClaim = v.union(
     v.null(),
     v.object({
@@ -214,6 +234,11 @@ export const claimCase = internalMutation
         if (index >= run.caseIds.length) {
             await finishRun(ctx, run, "completed");
 
+            return null;
+        }
+
+        // Paused: nothing is claimed or charged, and `releaseHeldEvalRuns` queues the case again.
+        if ((await pauseScopeOf(ctx, { userId: run.userId })) !== undefined) {
             return null;
         }
 

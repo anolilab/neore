@@ -15,8 +15,10 @@
     "exports": {
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
         "./agent": "./lunora/agent/client/index.ts",
+        "./agent-creation-input": "./lunora/skills/agent-creation-input.ts",
         "./agent/agent-switch-logic": "./lunora/agent/agent-switch-logic.ts",
         "./agent/agent-switch-shape": "./lunora/agent/agent-switch-shape.ts",
+        "./agent/connector-state-shape": "./lunora/agent/connector-state-shape.ts",
         "./agent/context-reset-shape": "./lunora/agent/context-reset-shape.ts",
         "./agent/agent-switch-validators": "./lunora/agent/agent-switch-validators.ts",
         "./agent/branch-tree": "./lunora/agent/branch-tree.ts",
@@ -37,12 +39,17 @@
         "./chat/fields": "./lunora/chat/fields.ts",
         "./chat/goals": "./lunora/chat/goals/shared.ts",
         "./chat/low-risk-trust": "./lunora/chat/lib/low-risk-trust.ts",
+        "./chat/media-run-stamp": "./lunora/chat/lib/media-run-stamp.ts",
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
         "./chat/owner-guard-codes": "./lunora/chat/lib/owner-guard-codes.ts",
+        "./chat/paused-code": "./lunora/chat/lib/paused-code.ts",
         "./chat/pins/pinnable": "./lunora/chat/pins/pinnable.ts",
+        "./chat/send-pay-tools": "./lunora/chat/lib/send-pay-tools.ts",
         "./chat/shared-chat-copy-codes": "./lunora/chat/lib/shared-chat-copy-codes.ts",
         "./chat/snapshot-error-codes": "./lunora/chat/lib/snapshot-error-codes.ts",
         "./chat/tags": "./lunora/chat/tags/logic.ts",
+        "./connectors/client-metadata": "./lunora/connectors/lib/client-metadata.ts",
+        "./connectors/return-to": "./lunora/connectors/lib/return-to.ts",
         "./dataModel": "./lunora/_generated/dataModel.ts",
         "./document-limits": "./lunora/lib/document-limits.ts",
         "./feedback-limits": "./lunora/feedback/limits.ts",
@@ -51,11 +58,13 @@
         "./guest-text": "./lunora/lib/guest-text.ts",
         "./not-typed-text": "./lunora/lib/not-typed-text.ts",
         "./request-bearer": "./lunora/lib/request-bearer.ts",
+        "./url-login": "./lunora/lib/url-login.ts",
         "./ask-user-limits": "./lunora/chat/tools/ask-user-constants.ts",
         "./request-secret-limits": "./lunora/chat/tools/request-secret-constants.ts",
         "./knowledge/citations": "./lunora/knowledge/citations.ts",
         "./memory/import-file-limits": "./lunora/memory/import-file-limits.ts",
         "./messenger/reply-tools": "./lunora/messenger/lib/reply-tools.ts",
+        "./notifications/push-events": "./lunora/notifications/push-events.ts",
         "./package.json": "./package.json",
         "./public-api/mcp-client-config": "./lunora/public-api/mcp-client-config.ts",
         "./public-api/scopes": "./lunora/public-api/scopes.ts",
@@ -67,6 +76,7 @@
         "./skills/slug-pick": "./lunora/skills/slug-pick.ts",
         "./source-control/capabilities": "./lunora/source-control/capabilities.ts",
         "./source-control/guide-logic": "./lunora/source-control/guide-logic.ts",
+        "./source-control/stack-merge": "./lunora/source-control/stack-merge.ts",
         "./source-control/types": "./lunora/source-control/types.ts",
         "./stored-row": "./lunora/lib/stored-row.ts",
         "./triggers/cron": "./lunora/triggers/cron.ts",
@@ -181,7 +191,13 @@
                     "retry_delay": 5
                 },
                 "neore-backend-jobs-dlq": {
-                    "max_retries": 0
+                    "max_retries": 3,
+                    "retry_delay": 30
+                },
+                "neore-backend-sub-agents": {
+                    "max_retries": 2,
+                    "dead_letter_queue": "neore-backend-jobs-dlq",
+                    "retry_delay": 5
                 }
             }
         }

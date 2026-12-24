@@ -95,6 +95,11 @@ export const steerRun = authMutation
             throw new LunoraError("CONFLICT", "This reply is waiting for you to resume it");
         }
 
+        // Nor does one about to pause: a delivered steer could not be resumed from.
+        if (stream.pauseRequestedAt !== undefined) {
+            throw new LunoraError("CONFLICT", "This reply is pausing");
+        }
+
         // A coding agent on a paired device takes no steer into a running turn: nothing reads the queue.
         if (stream.producer === "host") {
             throw new LunoraError("CONFLICT", "A coding agent's turn cannot be steered");
@@ -190,7 +195,8 @@ export const deliverSteers = internalMutation
     .mutation(async ({ args: { pendingMessageId, streamId, threadId, userId }, ctx }) => {
         const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
 
-        if (!stream?.steers || stream.threadId !== threadId || stream.userId !== userId || !isLive(stream.status)) {
+        // A reply asked to pause takes no steer at this step: it stays queued, and the run can still stop here.
+        if (!stream?.steers || stream.threadId !== threadId || stream.userId !== userId || !isLive(stream.status) || stream.pauseRequestedAt !== undefined) {
             return null;
         }
 

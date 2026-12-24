@@ -19,6 +19,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { linksToLockedThread, redactForLockedThread } from "./locked-link";
 import { webPushConfig } from "./push-config";
 import { isAllowedPushEndpoint } from "./push-endpoint";
+import { isPushWanted } from "./push-events";
 import { pushHeadline, pushUrgency } from "./push-text";
 import { isSupersededByRead } from "./read-suppression";
 
@@ -162,6 +163,12 @@ export const loadPushNotification = internalQuery
         // A host-run thread's permission row that was read before its push ran (the request was answered) is no longer worth an
         // alert. Only these rows: every other type is pushed as before, read or not.
         if (isSupersededByRead(notification)) {
+            return null;
+        }
+
+        // The person's own switches (`push-events.ts`): a run that finished or failed is pushed only if they want it. This is the one
+        // query the browsers' and the phones' send both read, so one check covers both, and the row itself is already written.
+        if (!(await isPushWanted(ctx, notification, args.userId))) {
             return null;
         }
 

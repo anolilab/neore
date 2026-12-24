@@ -8,7 +8,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
 import type { WorkerRunArgs } from "./functions";
-import { admitSubAgentRun, admitWorkerRun, cancelSubAgentRunsForStop, claimQueuedRun, createRun, finishRun, isWorkerThread, messageWorker } from "./functions";
+import {
+    admitSubAgentRun,
+    admitWorkerRun,
+    cancelHeldRuns,
+    cancelSubAgentRunsForStop,
+    claimQueuedRun,
+    createRun,
+    finishRun,
+    isWorkerThread,
+    messageWorker,
+} from "./functions";
 import { intersectWithLeadTools, SUB_AGENT_MAX_CONCURRENT, SUB_AGENT_MAX_TOOLS } from "./logic";
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -666,5 +676,78 @@ describe("the dispatch policy", () => {
         await create({ name: "B", toolCallId: "call-b" });
 
         expect(await dispatch({ name: "C", toolCallId: "call-c" })).toMatchObject({ kind: "limit" });
+    });
+});
+
+describe("a paused lead", () => {
+    const holdLead = async (owner = userId) =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: Date.now() + 60_000,
+                    messageId: "prompt",
+                    pauseHeld: true,
+                    status: "pending",
+                    streamingConfig: { contentType: "text", model: "test-model" },
+                    threadId: leadId,
+                    userId: owner,
+                }),
+        );
+    const endHold = async (streamId: unknown, end: typeof cancelHeldRuns) =>
+        await harness.run(async (ctx: any) => {
+            const stream = await ctx.db.get("persistentStreams", streamId);
+
+            await ctx.db.patch("persistentStreams", streamId, { pauseHeld: null, status: "done" });
+            await end(ctx, stream);
+        });
+
+    it("holds a queued worker run, uncharged, until the pause ends", async () => {
+        const streamId = await holdLead();
+        const { run } = await create();
+
+        expect(await claim(run._id)).toBeNull();
+        await expect(runs()).resolves.toMatchObject([{ status: "queued" }]);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { pauseHeld: null }));
+
+        expect(await claim(run._id)).not.toBeNull();
+    });
+
+    it("cancels a queued run uncharged when the pause expired, without starting it", async () => {
+        const streamId = await holdLead();
+        const { run } = await create();
+
+        await endHold(streamId, cancelHeldRuns);
+
+        await expect(runs()).resolves.toMatchObject([{ _id: run._id, status: "cancelled" }]);
+        await expect(rateLimitKeys()).resolves.not.toContainEqual(expect.stringContaining("tasks/dailyRuns"));
+    });
+
+    it("never holds or cancels the owner's work for a collaborator's pause", async () => {
+        const streamId = await holdLead(await insertUser());
+        const { run } = await create();
+
+        await endHold(streamId, cancelHeldRuns);
+        await holdLead(await insertUser());
+
+        await expect(runs()).resolves.toMatchObject([{ status: "queued" }]);
+        expect(await claim(run._id)).not.toBeNull();
+    });
+
+    it("leaves an earlier reply's run and the owner's own message to a worker alone", async () => {
+        const earlier = await create();
+
+        // Sent well before the reply that gets paused.
+        await harness.run(async (ctx: any) => await ctx.db.patch("subAgentRuns", earlier.run._id, { createdAt: Date.now() - 60_000 }));
+
+        const streamId = await holdLead();
+        const direct = await create({ dispatchedBy: "user", toolCallId: "call-direct" });
+
+        await endHold(streamId, cancelHeldRuns);
+
+        await expect(runs()).resolves.toMatchObject([{ status: "queued" }, { status: "queued" }]);
+        await holdLead();
+        expect(await claim(earlier.run._id)).not.toBeNull();
+        expect(await claim(direct.run._id)).not.toBeNull();
     });
 });

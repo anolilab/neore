@@ -17,6 +17,7 @@ import { streamLogger } from "../../lib/logger";
 import { gatewayFetch } from "../../lib/services";
 import { setThreadStatus } from "../lib/agent-run";
 import { loadModelFilterRules } from "../lib/model-filter-rules";
+import { threadPolicySpace } from "../lib/policy-space";
 import type { GoalVerdict } from "./logic";
 import { reviewRound } from "./review";
 
@@ -124,7 +125,7 @@ export const reviewGoalRound = internalAction
                 gateway: gatewayFetch(ctx),
                 goal: goal.text,
                 round,
-                rules: await loadModelFilterRules(ctx, goal.userId),
+                rules: await loadModelFilterRules(ctx, goal.userId, await threadPolicySpace(ctx, goal.threadId, goal.organizationId)),
                 threadId: goal.threadId,
                 transcript: read.transcript,
                 userId: goal.userId,
