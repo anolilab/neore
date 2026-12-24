@@ -175,7 +175,7 @@ export const getPullRequestStatus = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const ref = { number: args.number, repository: args.repository };
         // Taken before the host is asked: a link made after this moment was not part of what the host answered.

@@ -273,7 +273,7 @@ export const startHostGuide = authAction
             return { status: "guest" as const };
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
         const token = await readToken();
         const read = await readFromHost(
             driver,
@@ -383,7 +383,7 @@ export const finalizeHostGuide = internalAction
             return await fail("no_answer");
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, row.repository);
         const token = await readToken();
         const read = await readFromHost(
             driver,

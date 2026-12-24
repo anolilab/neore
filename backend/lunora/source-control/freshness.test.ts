@@ -571,6 +571,49 @@ describe("a webhook", () => {
         expect((await deliver("not-an-id", "{}", await hmac("x", "{}"))).status).toBe(404);
     });
 
+    it.each([
+        ["gitlab.com/group/project", "x-gitlab-token", (secret: string) => secret],
+        ["dev.azure.com/acme/shop/web", "authorization", (secret: string) => `Basic ${btoa(`hook:${secret}`)}`],
+    ])("takes the shared secret of %s in its own header, once for each delivery", async (repo, header, credential) => {
+        const headers = (secret: string): Record<string, string> => {
+            return { [header]: credential(secret) };
+        };
+
+        const [host = "", organization = ""] = repo.split("/", 2);
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("sourceControlConnections", {
+                    basePath: host === "gitlab.com" ? "" : `/${organization}`,
+                    createdAt: 1,
+                    encryptedToken: "x",
+                    expiresAt: null,
+                    kind: host === "gitlab.com" ? "gitlab" : "azure",
+                    login: "ada",
+                    origin: `https://${host}`,
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+        await as(USER).mutation(watchRepo as never, { repository: repo } as never);
+
+        const issued: any = await as(USER).mutation(enableWatchWebhook as never, { repository: repo } as never);
+        const send = async (body: string, sent: Record<string, string>) => {
+            const request = new Request(`https://x/source-control/webhook/${issued.id}`, { body, headers: sent, method: "POST" });
+            const response = await handleWatchWebhook(context as never, request, issued.id);
+
+            return response.status;
+        };
+
+        await expect(send("{}", {})).resolves.toBe(401);
+        await expect(send("{}", headers("another secret"))).resolves.toBe(401);
+        // Another host's way to prove a delivery is none here, even with the right secret.
+        await expect(send("{}", { [SECRET_HEADER]: await hmac(issued.secret, "{}") })).resolves.toBe(401);
+        await expect(send("{}", headers(issued.secret))).resolves.toBe(202);
+        await expect(send("{}", headers(issued.secret))).resolves.toBe(200);
+        await expect(send('{"other":1}', headers(issued.secret))).resolves.toBe(202);
+    });
+
     it("accepts a signature once: a replay is answered but claims nothing new", async () => {
         const { id, secret } = await enable();
         const signature = await hmac(secret, "{}");
@@ -737,6 +780,11 @@ describe("watching", () => {
 
         expect(await harness.run(async (ctx: any) => await ctx.db.query("watchedRepositories").collect())).toHaveLength(20);
         expect(await as(USER).mutation(watchRepo as never, { repository: "octo/one-more" } as never)).toEqual({ status: "limit" });
+    });
+
+    it("does not watch a repository on a server the caller has not connected", async () => {
+        await expect(as(USER).mutation(watchRepo as never, { repository: "gitlab.com/group/project" } as never)).resolves.toEqual({ status: "not_connected" });
+        await expect(rowOf()).resolves.toBeFalsy();
     });
 
     it("accepts the same text everywhere: padding around the address still reaches the row watchRepo stored", async () => {

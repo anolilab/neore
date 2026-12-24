@@ -2,12 +2,13 @@
 
 ## INVARIANTS
 
-- **Hosts** (`open-host.ts`, `driver.ts`, `capabilities.ts`) — an action reaches a Git host through `await openHost(ctx, userId)`: it
-  returns the `driver` and `readToken`, which reads the token only when called, so refuse on capabilities (`requireCapability(driver, …)`)
-  and on input first. Take both from one call: a token must never go through another host's driver. What a host can do is a member of
-  the capability report; a new kind of host call is a member of `HostDriver`, optional when some host lacks it. Do not add new uses of
-  `DEVELOP_DRIVER`, `resolveGithubToken` or `drivers/*` outside it. Still tied to the one host: links and link search (`pr-threads.ts`,
-  `pr-reference.ts`), row keys (`DEVELOP_DRIVER.webOrigin`), rule files, and opening a pull request from a commit or a coding-agent run.
+- **Hosts** (`open-host.ts`, `host-drivers.ts`, `driver.ts`, `capabilities.ts`) — an action reaches a Git host through
+  `await openHost(ctx, userId, repository)`: it returns the `driver` for the host that address names and `readToken`, which reads the token only
+  when called, so refuse on capabilities (`requireCapability(driver, …)`) and on input first. Take both from one call: a token must never go
+  through another host's driver. A query or mutation that needs an address's shape or a page's link asks `driverForRepo` (no token). What
+  a host can do is a member of the capability report; a new kind of host call is a member of `HostDriver`, optional when some host lacks it.
+  Do not add new uses of `DEVELOP_DRIVER`, `resolveGithubToken` or `drivers/*` outside these files. A link becomes an address in
+  `pull-request-url.ts` and `issue-reference.ts` only.
 - **Connected servers** (`host-connections.ts`, table `sourceControlConnections`) — an access token is bound to the `origin` and
   `basePath` it was saved for: no write changes the address of a stored row, and connecting the same server again needs a new token.
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,

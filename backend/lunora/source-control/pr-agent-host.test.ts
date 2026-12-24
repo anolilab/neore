@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { githubDriver } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
+import type { HostDriver } from "./driver";
+import type { HostTokenOutcome } from "./host-token";
 import type { LinkedPullRequest, PullRequestAgentDependencies } from "./pr-agent-host";
 import {
     AGENT_LOG_READ_BUDGET_MS,
@@ -81,24 +83,27 @@ const stubHost = (routes: Record<string, () => Response>) => {
 
 const LINKED: LinkedPullRequest[] = [{ kind: "linked", number: 7, repository: "octo/hello" }];
 
-const dependencies = (linked: LinkedPullRequest[] = LINKED): PullRequestAgentDependencies => {
+const readToken = async (): Promise<HostTokenOutcome> => {
+    return {
+        accessToken: TOKEN,
+        renew: async () => {
+            return { problem: "expired" };
+        },
+    };
+};
+
+const dependencies = (linked: LinkedPullRequest[] = LINKED, driver: HostDriver = githubDriver): PullRequestAgentDependencies => {
     return {
         allowed: async () => true,
-        driver: githubDriver,
+        hostOf: async () => {
+            return { driver, readToken };
+        },
         isLinked: async (ref) => linked.some((link) => link.repository === ref.repository && link.number === ref.number),
         linked: async () => {
             return { complete: true, links: linked };
         },
         setWatch: async () => {
             return { status: "ok" as const };
-        },
-        token: async () => {
-            return {
-                accessToken: TOKEN,
-                renew: async () => {
-                    return { problem: "expired" };
-                },
-            };
         },
     };
 };
@@ -353,7 +358,7 @@ describe("reading a linked pull request's reviews and review threads", () => {
             },
             readStack: async () => null,
         };
-        const read = await readPullRequestForAgent({ ...dependencies(), driver }, {});
+        const read = await readPullRequestForAgent(dependencies(LINKED, driver), {});
 
         expect(read).toMatchObject({
             pullRequest: { descriptionRevision: descriptionRevisionOf(pull.body) },
@@ -857,7 +862,7 @@ describe("editing a linked pull request", () => {
     // What a read of the stubbed description ("Adds sum()") handed the agent.
     const REVISION = descriptionRevisionOf("Adds sum()");
     const editing = (edit = vi.fn(sends)) => {
-        return { dependencies: { ...dependencies(), driver: { ...githubDriver, editPullRequest: edit } }, edit };
+        return { dependencies: dependencies(LINKED, { ...githubDriver, editPullRequest: edit }), edit };
     };
 
     it("calls the driver's edit once with the trimmed title, the description and the description it read", async () => {

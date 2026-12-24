@@ -6,7 +6,8 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { decryptKey } from "../lib/encryption";
 import schema from "../schema";
 import { connectHost, listHostConnections, removeHostConnection } from "./host-connections";
-import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import { getDevelopHost } from "./functions";
+import { MAX_HOST_CONNECTIONS } from "./host-drivers";
 
 const { registry, sessionFrom, state } = vi.hoisted(() => {
     const shared = { impersonatedBy: undefined as string | undefined };
@@ -42,6 +43,7 @@ vi.mock("../auth", async (importOriginal) => {
 
 beforeAll(async () => {
     registerModule(registry, "source_control_host_connections_internal", await import("./host-connections-internal"));
+    registerModule(registry, "connectors_store", await import("../connectors/store"));
 });
 
 const USER = "user-a";
@@ -179,5 +181,23 @@ describe("removing a Git server", () => {
         await expect(remove(OTHER)).resolves.toEqual({ removed: false });
         await expect(remove(USER)).resolves.toEqual({ removed: true });
         await expect(rows()).resolves.toEqual([]);
+    });
+});
+
+describe("the hosts Develop offers", () => {
+    it("lists the connector's host and the caller's own servers, by the address their repositories' names start with", async () => {
+        await connect(USER, "gitlab.com");
+        await connect(USER, "https://example.com/gitlab");
+        await connect(OTHER, "https://other.example.com");
+
+        const offered: any = await as(USER).action(getDevelopHost as never, {} as never);
+
+        expect(offered.hosts.map((entry: any) => [entry.address, entry.connected, entry.host.label, entry.host.requestNoun])).toEqual([
+            [null, false, "GitHub", "pull request"],
+            ["example.com/gitlab", true, "GitLab", "merge request"],
+            ["gitlab.com", true, "GitLab", "merge request"],
+        ]);
+        // What a client from before servers reads.
+        expect(offered).toMatchObject({ connected: false, host: { connectorSlug: "github" } });
     });
 });

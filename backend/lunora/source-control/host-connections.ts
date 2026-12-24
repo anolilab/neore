@@ -16,7 +16,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { checkAzureToken } from "./drivers/azure-token";
 import { checkGitlabToken } from "./drivers/gitlab-token";
 import { parseHostAddress } from "./host-address";
-import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import { MAX_HOST_CONNECTIONS, serversOf } from "./host-drivers";
 import type { HostTokenCheck, HostTokenCheckInput } from "./token-check";
 import { vConnectedHostKind } from "./validators";
 
@@ -54,10 +54,7 @@ export const listHostConnections = authQuery
         }),
     )
     .query(async ({ ctx }) => {
-        const rows = await ctx.db
-            .query("sourceControlConnections")
-            .withIndex("by_user_and_host", (q) => q.eq("userId", ctx.user.userId))
-            .take(MAX_HOST_CONNECTIONS);
+        const rows = await serversOf(ctx, ctx.user.userId);
 
         return {
             connections: rows.map((row) => {

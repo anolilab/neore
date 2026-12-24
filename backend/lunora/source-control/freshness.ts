@@ -20,10 +20,12 @@ import { patchRow } from "../lib/patch";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
+import type { PollTarget } from "./freshness-poll";
 import { hostPoll, runRepoPoll } from "./freshness-poll";
+import { driverForRepo, hostOriginOf, serverOf, serversOf } from "./host-drivers";
 import { openHost } from "./open-host";
+import { serverHostOf } from "./repo-address";
 import { vCachedRequest, vPollStatus } from "./validators";
 
 const vWatched = v.object({
@@ -37,8 +39,9 @@ const vWatched = v.object({
 });
 
 const rowFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string): Promise<Doc<"watchedRepositories"> | null> => {
-    // The same text `watchRepo` accepts (a URL, a `.git` suffix); text that is no repository matches no row.
-    const wanted = DEVELOP_DRIVER.normalizeRepository(repo)?.toLowerCase();
+    // The same text `watchRepo` accepts; text that is no repository matches no row.
+    const driver = await driverForRepo(ctx, userId, repo);
+    const wanted = driver.normalizeRepository(repo)?.toLowerCase();
 
     if (wanted === undefined) {
         return null;
@@ -46,10 +49,10 @@ const rowFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string): 
 
     const rows = await ctx.db
         .query("watchedRepositories")
-        .withIndex("by_user_and_repository", (q) => q.eq("userId", userId).eq("hostOrigin", DEVELOP_DRIVER.webOrigin))
+        .withIndex("by_user_and_repository", (q) => q.eq("userId", userId))
         .take(MAX_WATCHED_REPOSITORIES + 1);
 
-    // GitHub's repository names ignore case, so `Octo/Hello` and `octo/hello` are one watch.
+    // No host tells repository names apart by case, so `Octo/Hello` and `octo/hello` are one watch.
     return rows.find((row) => row.repository.toLowerCase() === wanted) ?? null;
 };
 
@@ -60,7 +63,7 @@ export const listWatchedRepositories = authQuery
     .query(async ({ ctx }) => {
         const rows = await ctx.db
             .query("watchedRepositories")
-            .withIndex("by_user_and_repository", (q) => q.eq("userId", ctx.user.userId).eq("hostOrigin", DEVELOP_DRIVER.webOrigin))
+            .withIndex("by_user_and_repository", (q) => q.eq("userId", ctx.user.userId))
             .take(MAX_WATCHED_REPOSITORIES);
 
         return {
@@ -83,15 +86,22 @@ export const listWatchedRepositories = authQuery
 export const watchRepo = authMutation
     .use(rateLimit("sourceControl/watch"))
     .input({ repository: v.string().max(MAX_LENGTH.short) })
-    .output(v.object({ status: v.union(v.literal("invalid"), v.literal("limit"), v.literal("ok")) }))
+    .output(v.object({ status: v.union(v.literal("invalid"), v.literal("limit"), v.literal("not_connected"), v.literal("ok")) }))
     .mutation(async ({ args, ctx }) => {
-        const repo = DEVELOP_DRIVER.normalizeRepository(args.repository);
+        const wanted = args.repository.trim();
+        const driver = await driverForRepo(ctx, ctx.user.userId, wanted);
+        const repo = driver.normalizeRepository(wanted);
 
         if (repo === null) {
             return { status: "invalid" as const };
         }
 
         const { userId } = ctx.user;
+
+        // Every poll of it would end without a token.
+        if (serverHostOf(repo) !== null && serverOf(await serversOf(ctx, userId), repo) === undefined) {
+            return { status: "not_connected" as const };
+        }
 
         if ((await rowFor(ctx, userId, repo)) !== null) {
             ctx.log.event("source_control.watch_repo", { alreadyWatched: true });
@@ -115,7 +125,7 @@ export const watchRepo = authMutation
             createdAt: now,
             dirtyAt: 0,
             etag: null,
-            hostOrigin: DEVELOP_DRIVER.webOrigin,
+            hostOrigin: hostOriginOf(repo),
             lastStatus: "ok",
             leasedAt: 0,
             login: null,
@@ -167,20 +177,28 @@ export const enableWatchWebhook = authMutation
     .input({ repository: v.string().max(MAX_LENGTH.short) })
     .output(
         v.union(
-            v.object({ id: v.string(), secret: v.string(), status: v.literal("ok") }),
+            v.object({
+                id: v.string(),
+                /** How the host proves a delivery, so the page can say which of the host's fields takes the secret. */
+                scheme: v.optional(v.union(v.literal("basic"), v.literal("gitlab-token"), v.literal("native"))),
+                secret: v.string(),
+                status: v.literal("ok"),
+            }),
             v.object({ status: v.union(v.literal("not_found"), v.literal("unsupported")) }),
         ),
     )
     .mutation(async ({ args, ctx }) => {
-        // A host whose deliveries we cannot verify has no webhook to set up.
-        if (DEVELOP_DRIVER.webhookScheme === null) {
-            return { status: "unsupported" as const };
-        }
-
         const row = await rowFor(ctx, ctx.user.userId, args.repository);
 
         if (row === null) {
             return { status: "not_found" as const };
+        }
+
+        const { webhookScheme } = await driverForRepo(ctx, ctx.user.userId, row.repository);
+
+        // A host whose deliveries we cannot verify has no webhook to set up.
+        if (webhookScheme === null) {
+            return { status: "unsupported" as const };
         }
 
         const rotated = row.webhookSecret !== undefined;
@@ -191,7 +209,7 @@ export const enableWatchWebhook = authMutation
 
         ctx.log.event("source_control.enable_watch_webhook", { rotated });
 
-        return { id: row._id, secret, status: "ok" as const };
+        return { id: row._id, scheme: webhookScheme, secret, status: "ok" as const };
     });
 
 export const disableWatchWebhook = authMutation
@@ -230,13 +248,23 @@ export const refreshWatchedRepositories = authAction
             return { polled: 0, status: "ok" as const };
         }
 
-        const { driver, readToken } = await openHost(ctx, userId);
-        const poll = hostPoll(driver, await readToken());
+        // One opened host serves every repository on it, so its token is read once.
+        const polls = new Map<string, ReturnType<typeof hostPoll>>();
+        const fetchFrom = async (target: PollTarget) => {
+            const { driver, readToken } = await openHost(ctx, userId, target.repository);
+            // By kind too: an address can name one host's origin and still belong to another host's driver.
+            const key = `${driver.kind} ${driver.webOrigin}`;
+            const poll = polls.get(key) ?? hostPoll(driver, await readToken());
+
+            polls.set(key, poll);
+
+            return await poll(target);
+        };
 
         for (const { lease, watchId } of leased) {
             await runRepoPoll(
                 {
-                    fetch: poll,
+                    fetch: fetchFrom,
                     read: async () => await ctx.runQuery(internal.source_control.freshness_internal.getWatchForPoll, { watchId }),
                     record: async (outcome) => await ctx.runMutation(internal.source_control.freshness_internal.recordRepoPoll, { lease, outcome, watchId }),
                 },
