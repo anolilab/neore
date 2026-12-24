@@ -11,6 +11,11 @@ describe(parseHostAddress, () => {
         ["https://git.example.com:8443", { basePath: "", origin: "https://git.example.com:8443" }],
         ["git.example.com:8443/gitlab//", { basePath: "/gitlab", origin: "https://git.example.com:8443" }],
         ["https://example.com/tools/git/?a=1#b", { basePath: "/tools/git", origin: "https://example.com" }],
+        // The organization is the server's folder; what is pasted after it is one of its pages.
+        ["dev.azure.com/acme", { basePath: "/acme", origin: "https://dev.azure.com" }],
+        ["https://dev.azure.com/Acme/My%20Project/_git/app/pullrequest/7?_a=files", { basePath: "/acme", origin: "https://dev.azure.com" }],
+        // Both addresses of an organization are one connection.
+        ["https://acme.visualstudio.com/DefaultCollection/My%20Project", { basePath: "/acme", origin: "https://dev.azure.com" }],
         // Dots are folded before the folder is read, so it cannot climb out of itself.
         ["https://example.com/a/../b", { basePath: "/b", origin: "https://example.com" }],
     ])("reads %s", (input, expected) => {
@@ -24,6 +29,8 @@ describe(parseHostAddress, () => {
         ["https://user:secret@git.example.com", "invalid_address"],
         ["https://git.example.com.", "invalid_address"],
         ["https://git.example.com/a%2Fb", "invalid_address"],
+        ["https://dev.azure.com", "invalid_address"],
+        ["https://dev.azure.com/_git/app", "invalid_address"],
         // eslint-disable-next-line unicorn/prefer-https -- plain http is the case under test
         ["http://git.example.com", "not_https"],
         ["https://localhost", "private_address"],

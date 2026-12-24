@@ -214,7 +214,11 @@ export interface HostDriver {
      * every lookup the mutation needs and immediately before it, so a check made there leaves one request's time for the pull request to move.
      */
     setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>) => Promise<void>;
-    /** Posts the whole review in ONE host call, and returns it only when the host confirmed it. */
+    /**
+     * Posts the whole review in ONE host call, and returns it only when the host confirmed it. A host without a batched review
+     * (`review.batchedSubmit` is `synthetic`) takes it in parts, the comments first: one that stops after some of them are posted
+     * answers with `stopped`, and one that stops before throws as ever.
+     */
     submitReview: (request: HostRequest, ref: PullRequestRef, submission: ReviewSubmission) => Promise<SubmittedReview>;
     /** What a UI needs to word and gate this host, without naming it. */
     readonly view: HostView;
