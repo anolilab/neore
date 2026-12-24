@@ -105,6 +105,17 @@ const readTextWithin = async (request: Request, maxBytes: number): Promise<strin
 };
 
 /**
+ * `request` with its body buffered, or `null` past `maxBytes`. For a route that
+ * must answer 413 (not the 401 of {@link verifySignedRequest}'s own cap) before
+ * it holds an unverified body whole.
+ */
+const requestWithin = async (request: Request, maxBytes: number): Promise<Request | null> => {
+    const body = await readBodyWithin(request.body, maxBytes);
+
+    return body === null ? null : new Request(request.url, { body, headers: request.headers, method: request.method });
+};
+
+/**
  * Verify a request signed by {@link signRequest} (or a service's twin of it):
  * the timestamp is inside {@link SERVICE_REQUEST_WINDOW_MS} and the signature
  * covers method, canonical path+query, timestamp and body hash. Reads the body
@@ -136,4 +147,4 @@ const verifySignedRequest = async (request: Request, secret: string, maxBodyByte
 };
 
 export default signRequest;
-export { canonicalPathAndQuery, readBodyWithin, readTextWithin, verifySignedRequest };
+export { canonicalPathAndQuery, readBodyWithin, readTextWithin, requestWithin, verifySignedRequest };

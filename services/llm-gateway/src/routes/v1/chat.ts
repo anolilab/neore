@@ -16,6 +16,7 @@
 import type { JSONObject } from "@ai-sdk/provider";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 import type { HonoEnv } from "../../env.js";
 import { isProductionEnv } from "../../env.js";
@@ -25,6 +26,30 @@ import type { RateLimitBindings } from "../../middleware/native-rate-limit.js";
 import { consumeRateLimit, secondsUntilNextMinute } from "../../middleware/native-rate-limit.js";
 
 const chatRouter = new OpenAPIHono<HonoEnv>();
+
+/**
+ * The largest body these routes read. The biggest legitimate one is an edit
+ * (`/v1/chat/edit`), which has no character limit of its own, but the saved
+ * message is one database row of at most 2 MB; this is four times that. A new
+ * send is far smaller (the backend's `MAX_CHAT_START_BODY_BYTES`).
+ */
+export const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
+
+// Ahead of the input validation below, which reads the whole body. Named one by
+// one: `/v1/chat/*` also matches `/v1/chat/completions`, which has its own, larger limit.
+const forwardedBodyLimit = bodyLimit({ maxSize: MAX_FORWARDED_BODY_BYTES, onError: (c) => c.json({ error: "Request body too large" }, 413) });
+
+for (const path of [
+    "/v1/chat",
+    "/v1/chat/media",
+    "/v1/chat/edit",
+    "/v1/chat/improve-prompt",
+    "/v1/chat/optimize-system-prompt",
+    "/v1/chat/iterate-prompt",
+    "/v1/prompts/optimize",
+]) {
+    chatRouter.use(path, forwardedBodyLimit);
+}
 
 // Every route on this router runs the same input validation before reaching the
 // forwarder. Registering it once keeps the per-route declarations to the handler logic.

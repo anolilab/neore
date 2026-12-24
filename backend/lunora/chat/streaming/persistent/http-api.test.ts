@@ -3,13 +3,21 @@ import { describe, expect, it, vi } from "vitest";
 
 import { THREAD_LOCKED_CODE } from "../../../lib/thread-lock";
 import type { ChunkRead } from "./http-api";
-import { CHUNKS_MAX_READS, CHUNKS_MAX_WAIT_MS, CHUNKS_WAIT_TICK_MS, getChunksHttpAction, readChunksWhenReady, toChunkWaitMs } from "./http-api";
+import {
+    CHUNKS_MAX_READS,
+    CHUNKS_MAX_WAIT_MS,
+    CHUNKS_WAIT_TICK_MS,
+    getChunksHttpAction,
+    MAX_CHUNKS_BODY_BYTES,
+    readChunksWhenReady,
+    toChunkWaitMs,
+} from "./http-api";
 
 // The signature is not what these tests are about (the unsigned case sets `signed`).
 const signed = { valid: true };
 
-vi.mock("../../../lib/sign-request", () => {
-    return { verifySignedRequest: async () => signed.valid };
+vi.mock("../../../lib/sign-request", async (importOriginal) => {
+    return { ...(await importOriginal()), verifySignedRequest: async () => signed.valid };
 });
 
 const crossings: { args: unknown; shardKey: string }[] = [];
@@ -150,6 +158,31 @@ describe(getChunksHttpAction, () => {
         expect(await response.json()).toMatchObject({ code: THREAD_LOCKED_CODE });
         expect(runQuery.mock.calls.at(-1)?.[1]).toMatchObject({ checkLock: true });
         expect(runQuery.mock.calls.slice(1, -1).every(([, args]) => args.checkLock === false)).toBe(true);
+    });
+
+    it("reads the largest poll the gateway sends", async () => {
+        crossings.length = 0;
+        const id = "\u{1}".repeat(128);
+        const request = new Request("https://backend.test/chat/chunks", {
+            body: JSON.stringify({ afterIndex: Number.MAX_SAFE_INTEGER, streamId: id, threadId: id, userId: id, waitMs: 0 }),
+            method: "POST",
+        });
+
+        const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery: vi.fn() } as unknown as HttpActionCtx, request);
+
+        expect(response.status).toBe(200);
+    });
+
+    it("answers 413 for a body past the cap, and reads no stream", async () => {
+        crossings.length = 0;
+        const runQuery = vi.fn();
+        const request = new Request("https://backend.test/chat/chunks", { body: "x".repeat(MAX_CHUNKS_BODY_BYTES + 1), method: "POST" });
+
+        const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery } as unknown as HttpActionCtx, request);
+
+        expect(response.status).toBe(413);
+        expect(crossings).toStrictEqual([]);
+        expect(runQuery).not.toHaveBeenCalled();
     });
 
     it("never reaches a shard for an unsigned request", async () => {
