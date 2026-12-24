@@ -29,6 +29,7 @@ const report = async (body: unknown, secret = SECRET): Promise<Request> => {
 
     return new Request(URL_REPORT, { body: text, headers, method: "POST" });
 };
+
 const context = { forShard: vi.fn() } as unknown as HttpActionCtx;
 
 describe(gatewayUsageReportHttpAction, () => {
@@ -71,13 +72,13 @@ describe(gatewayUsageReportHttpAction, () => {
         expect(calls).toStrictEqual([]);
     });
 
-    it("crosses nowhere for an unsigned request or a malformed user id", async () => {
+    it("crosses nowhere for a wrongly signed request or a malformed user id", async () => {
         calls.length = 0;
-        const unsigned = await gatewayUsageReportHttpAction(context, await report({ costMicrodollars: 5, requestId: "r", userId: "victim" }, "wrong-secret"));
+        const forged = await gatewayUsageReportHttpAction(context, await report({ costMicrodollars: 5, requestId: "r", userId: "victim" }, "wrong-secret"));
 
         const malformed = await gatewayUsageReportHttpAction(context, await report({ costMicrodollars: 5, requestId: "r", userId: { a: 1 } }));
 
-        expect(unsigned.status).toBe(401);
+        expect(forged.status).toBe(401);
         expect(malformed.status).toBe(400);
         expect(calls).toStrictEqual([]);
     });
