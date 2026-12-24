@@ -488,6 +488,22 @@ describe("deciding", () => {
         await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
     });
 
+    it("applies none from an earlier period that the owner decides before the void has run", async () => {
+        const projectId = await project();
+        const old = await replace(projectId, "Use spaces.");
+        const claimed = await replace(projectId, "Use two spaces.", OTHER);
+
+        // One an accept left claimed: the void passes it over, and it must not come back with the next period either.
+        await run(async (ctx) => await ctx.db.patch("contentProposals", claimed, { claimedAt: Date.now() }));
+        await call(OWNER, setRuleFileOrgAccess, { access: "view", projectId });
+        await call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId });
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+
+        await expect(decide(OWNER, old, "accept")).resolves.toBe("void");
+        await expect(decide(OWNER, claimed, "accept")).resolves.toBe("void");
+        await expect(decide(OWNER, await replace(projectId, "Use spaces."), "accept")).resolves.toBe("accepted");
+    });
+
     it("carries no suggestion over to a new period at suggest", async () => {
         const projectId = await project();
         const old = await replace(projectId, "Use spaces.");

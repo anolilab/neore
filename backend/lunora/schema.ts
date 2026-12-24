@@ -3373,6 +3373,8 @@ export const schema = defineSchema({
          * changes the owner approves. Absent or `none` = no level. Cleared by writing `none`, and when the project moves.
          */
         ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
+        // When that level last became `suggest`. A suggestion made before it belongs to an earlier period and is void.
+        ruleFileSuggestingSince: v.optional(v.number()),
         // The runner a new thread here starts on by default: the computer, agent and folder id of its last host thread (`acp/lib/project-runner.ts`).
         // Personal projects only; an organization project keeps each person's default on `userSettings.projectRunnerDefaults`. The folder path never leaves the desktop.
         runnerAgentKey: v.optional(v.string()),

@@ -978,6 +978,7 @@ export const vProjectDocFields = {
     organizationChangedAt: v.optional(v.number()),
     // What members of the organization may do with the rule files, set by the owner (`projects/functions.ts#setRuleFileOrgAccess`).
     ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
+    ruleFileSuggestingSince: v.optional(v.number()),
     // Written by `acp/lib/project-runner.ts`, never by a caller: the runner a new thread here starts on.
     runnerAgentKey: v.optional(v.string()),
     runnerDeviceId: v.optional(v.string()),

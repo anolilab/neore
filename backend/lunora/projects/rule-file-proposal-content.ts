@@ -42,6 +42,18 @@ export const normalizeRuleFileChange = (current: RuleFile[], change: RuleFileCha
 };
 
 /**
+ * Whether the project still takes this suggestion: at `suggest` for the same organization, in the period the suggestion was made in.
+ * An owner who switches suggestions off and on again starts a new one.
+ */
+export const takesRuleFileSuggestion = (
+    project: Pick<Doc<"projects">, "organizationId" | "ruleFileOrgAccess" | "ruleFileSuggestingSince">,
+    proposal: Pick<Doc<"contentProposals">, "createdAt" | "organizationId">,
+): boolean =>
+    project.ruleFileOrgAccess === "suggest" &&
+    project.organizationId === proposal.organizationId &&
+    proposal.createdAt >= (project.ruleFileSuggestingSince ?? 0);
+
+/**
  * Whether an accept wrote this suggestion and stopped before marking it: someone claimed it, and the file is in the state the
  * suggestion leaves. Never true of one nobody claimed.
  */

@@ -39,6 +39,7 @@ import {
     type RuleFileChange,
     ruleFileState,
     ruleFileSuggestionApplied,
+    takesRuleFileSuggestion,
 } from "./rule-file-proposal-content";
 import { readProjectRuleFiles } from "./rule-file-rows";
 import { commitRuleFiles, deleteUnderway } from "./rule-file-save";
@@ -482,7 +483,7 @@ export const decideRuleFileProposal = authMutation
         }
 
         // The project moved to another organization (or to none) or stopped taking suggestions since.
-        if (project.organizationId !== proposal.organizationId || project.ruleFileOrgAccess !== "suggest") {
+        if (!takesRuleFileSuggestion(project, proposal)) {
             if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" }))) {
                 throw alreadyDecided;
             }

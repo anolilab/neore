@@ -16,7 +16,7 @@ import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
-import { ruleFileSuggestionApplied } from "../projects/rule-file-proposal-content";
+import { ruleFileSuggestionApplied, takesRuleFileSuggestion } from "../projects/rule-file-proposal-content";
 import { readProjectRuleFiles } from "../projects/rule-file-rows";
 import { suggestionApplied, takesSuggestion } from "../skills/proposal-content";
 import { BODY_KEEP_MS, CLAIM_TTL_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
@@ -168,7 +168,7 @@ const stillTakes = async (ctx: MutationCtx, proposal: Proposal): Promise<boolean
 
     const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"projects"> } });
 
-    return project !== null && project.ruleFileOrgAccess === "suggest" && project.organizationId === proposal.organizationId;
+    return project !== null && takesRuleFileSuggestion(project, proposal);
 };
 
 /**

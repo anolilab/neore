@@ -27526,6 +27526,12 @@
             }
           ]
         },
+        "ruleFileSuggestingSince": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "runnerAgentKey": {
           "kind": "string",
           "nullable": false,

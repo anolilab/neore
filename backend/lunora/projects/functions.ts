@@ -521,7 +521,7 @@ export const setRuleFileOrgAccess = authMutation
 
         // Guarded on the organization too: a move between the read and this write clears the level, and must not get it back.
         const { applied } = await context.db.patchIf("projects", projectId, {
-            patch: { ruleFileOrgAccess: access },
+            patch: { ruleFileOrgAccess: access, ...(access === "suggest" && { ruleFileSuggestingSince: context.now }) },
             where: { organizationId: project.organizationId, ruleFileOrgAccess: project.ruleFileOrgAccess ?? null },
         });
 
