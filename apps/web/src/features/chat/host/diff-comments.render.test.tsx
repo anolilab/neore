@@ -219,6 +219,30 @@ describe("commenting on a turn's diff", () => {
         expect(harness.calls.map(([name]) => name)).toEqual(["send", "send"]);
     });
 
+    it("sends a reopened review in place of the earlier message, or as a new one when the person says so", async () => {
+        const reopen = () => {
+            act(() => {
+                useDiffCommentStore.getState().reopen("thread-1", "review-1", [{ messageId: "m1", path: "a.md", text: "again" }]);
+            });
+        };
+
+        mount(PATCH);
+        reopen();
+
+        const draft = within(screen.getByRole("region", { name: "Comments for the agent" }));
+
+        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]?.[1]).toMatchObject({ fromMessageId: "review-1" });
+        await waitFor(() => expect(useDiffCommentStore.getState().editing).toEqual({}));
+
+        reopen();
+        fireEvent.click(draft.getByRole("button", { name: "Send as a new message" }));
+        fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        expect(harness.calls[1]?.[1]).not.toHaveProperty("fromMessageId");
+    });
+
     it("keeps a comment added while the send was in flight", async () => {
         mount(PATCH);
         await commentOnTwoLines("first");
