@@ -998,6 +998,14 @@ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "已添加 {applied} 个，{refused} 个未添加：{reason}"
 
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a few questions"
+msgstr "{asker}有几个问题"
+
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a question"
+msgstr "{asker}有一个问题"
+
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "此对话已附加 {attachedCount} 个来源"
@@ -40229,6 +40237,10 @@ msgstr "此快照不可用"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "此电子表格似乎为空或无法解析。"
+
+#: src/features/sub-agents/components/sub-agent-approvals.tsx
+msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
+msgstr "此子代理还有其他待处理的请求。回答这一条后它会继续运行，其他请求将在未回答的情况下关闭。"
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "This sub-agent run is no longer available."
