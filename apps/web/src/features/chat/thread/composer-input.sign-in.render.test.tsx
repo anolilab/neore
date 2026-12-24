@@ -840,7 +840,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
 
     it("keeps the whole draft when a comparison send did not reach every model, and clears it once one does", async () => {
         const file = { file: new File(["x"], "notes.txt"), fileId: "file-1", id: "file-1", name: "notes.txt", status: "complete", type: "document" } as const;
-        const reference = { id: "ref-1", name: "style", type: "image", url: "https://example.test/ref.png" } as never;
+        const reference = { id: "ref-1", mimeType: "image/png", url: "https://example.test/ref.png" };
         const onSubmitOverride = vi.fn(async () => true).mockResolvedValueOnce(false);
 
         useChatUIStore.getState().setComposerText("compare these");

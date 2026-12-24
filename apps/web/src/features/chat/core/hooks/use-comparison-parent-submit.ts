@@ -18,7 +18,7 @@ import useComparisonChat from "./use-comparison-chat";
  * The comparison parent's send: the message goes to every child, and a toast names the models that did not take it, with why.
  * Resolves `false` when the composer must keep the draft. Nothing is sent again by itself: the others already have it.
  */
-const useComparisonParentSubmit = (jwtToken: string, children: ReadonlyArray<{ model: string; threadId: string }>) => {
+const useComparisonParentSubmit = (jwtToken: string, children: { model: string; threadId: string }[]) => {
     const { i18n, t } = useLingui();
     const { sendToExistingChildren } = useComparisonChat({ jwtToken });
     const { data: userSettings } = useUserSettings();
@@ -40,14 +40,7 @@ const useComparisonParentSubmit = (jwtToken: string, children: ReadonlyArray<{ m
     };
 
     return async (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin): Promise<boolean> => {
-        const outcomes = await sendToExistingChildren(
-            text,
-            children.map(({ model, threadId }) => {
-                return { model, threadId };
-            }),
-            attachments,
-            draftFrom,
-        );
+        const outcomes = await sendToExistingChildren(text, children, attachments, draftFrom);
         const refused = outcomes.filter((outcome) => outcome.error !== undefined);
 
         if (refused.length === 0) {
