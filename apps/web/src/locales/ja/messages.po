@@ -35282,7 +35282,7 @@ msgid "Snooze"
 msgstr "スヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "1 時間スヌーズ"
 
@@ -35302,18 +35302,26 @@ msgstr "スレッドをスヌーズ"
 msgid "Snooze until"
 msgstr "スヌーズ期限"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "自分で解除するまでスヌーズ"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "自分で解除するまでまとめてスヌーズ"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "来週までスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "明日の 9:00 までスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "スヌーズ期限を指定…"
 
@@ -35327,6 +35335,15 @@ msgstr "スヌーズ中"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "{when} までスヌーズ中"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "解除するまでスヌーズ中"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "解除するまでまとめてスヌーズ中"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -42533,7 +42550,7 @@ msgstr "この一覧に差分が表示されないファイルへの未保存の
 msgid "Unsent draft"
 msgstr "未送信の下書き"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "スヌーズを解除"
 

@@ -35282,7 +35282,7 @@ msgid "Snooze"
 msgstr "Reporter"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "Reporter d’1 heure"
 
@@ -35302,18 +35302,26 @@ msgstr "Reporter le fil"
 msgid "Snooze until"
 msgstr "Reporter jusqu’à"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "Reporter jusqu’à ce que je le réactive"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "Reporter jusqu’à ce que je les réactive"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Reporter à la semaine prochaine"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Reporter à demain 09:00"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "Reporter jusqu’à…"
 
@@ -35327,6 +35335,15 @@ msgstr "Reporté"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "Reporté jusqu’à {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "Reporté jusqu’à ce que vous le réactiviez"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "Reportés jusqu’à ce que vous les réactiviez"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -42533,7 +42550,7 @@ msgstr "Commentaires non enregistrés sur des fichiers dont cette liste n'affich
 msgid "Unsent draft"
 msgstr "Brouillon non envoyé"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "Réactiver"
 

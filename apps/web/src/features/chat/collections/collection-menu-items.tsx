@@ -1,4 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
+import type { SnoozeChoice } from "@neore/client-runtime";
+import { snoozeUntil } from "@neore/client-runtime";
 import {
     DropdownMenuCheckboxItem,
     DropdownMenuItem,
@@ -14,7 +16,6 @@ import type { FC } from "react";
 import { useThreadTagColorLabels } from "@/features/chat/tags/thread-tag-color-picker";
 import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { THREAD_TAG_COLORS } from "@/features/chat/tags/thread-tag-logic";
-import { snoozeUntil } from "@/features/chat/thread-list/lib/thread-state-rules";
 import type { CollectionSummary } from "@/features/chat/thread-list/types";
 import { showError } from "@/lib/toast";
 
@@ -41,7 +42,7 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }
         });
     };
 
-    const snooze = (choice: "hour" | "nextWeek" | "tomorrow") => {
+    const snooze = (choice: SnoozeChoice) => {
         void actions.snoozeAll(collection.id, snoozeUntil(choice, new Date()));
     };
 
@@ -79,6 +80,7 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }
                     <DropdownMenuItem onClick={() => snooze("hour")}>{t`Snooze 1 hour`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => snooze("tomorrow")}>{t`Snooze until tomorrow 09:00`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => snooze("nextWeek")}>{t`Snooze until next week`}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => snooze("untilWoken")}>{t`Snooze until I wake them`}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "snooze" })}>{t`Snooze until…`}</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>

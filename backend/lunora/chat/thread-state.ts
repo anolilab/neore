@@ -14,7 +14,7 @@ import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refu
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest } from "../lib/error-helpers";
 import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
-import { isSnoozeInRange, snoozeChoiceStamp } from "./lib/thread-state-logic";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "./lib/thread-state-logic";
 import { effectiveModeOfThread, isComparisonColumn } from "./tool-permissions";
 
 /** Marks the thread's latest reply as seen. A no-op unless a reply is newer than the last view. */
@@ -32,7 +32,7 @@ export const markThreadViewed = authMutation
     });
 
 /**
- * Hides the thread from the owner's active list until `until`. `chosenAt` orders the choice (`snoozeChoiceStamp`). A choice older
+ * Hides the thread from the owner's active list until `until`, or until they wake it (`SNOOZE_NO_END`). `chosenAt` orders the choice (`snoozeChoiceStamp`). A choice older
  * than the thread's newest one, or than a wake, is dropped before the range check (a stale queued write is not an error) and returns
  * `applied: false`.
  */
@@ -60,7 +60,7 @@ export const snoozeThread = authMutation
 
         await setThreadSnooze(context.db, thread, until, stamp);
 
-        context.log.event("chat.snooze_thread", { snoozedForMs: until - context.now });
+        context.log.event("chat.snooze_thread", snoozeLengthLog(until, context.now));
 
         return { applied: true };
     });

@@ -241,6 +241,21 @@ export const RowActions: Story = {
     },
 };
 
+/** The snooze menu's last choice has no end: the chat waits until its owner wakes it. */
+export const SnoozeMenu: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await userEvent.hover(await root.findByRole("link", { name: "Pricing page copy" }, PAGE_WAIT));
+        await userEvent.click(await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT));
+        const menu = within(document.body);
+
+        await expect(await menu.findByRole("menuitem", { name: "Snooze until I wake it" }, PAGE_WAIT)).toBeInTheDocument();
+        // Nothing to wake: this chat is not snoozed.
+        await expect(menu.queryByRole("menuitem", { name: "Unsnooze" })).not.toBeInTheDocument();
+    },
+};
+
 const TAGS = [
     { _id: "tag_team", color: "blue", name: "team", order: 0 },
     { _id: "tag_marketing", color: "green", name: "marketing", order: 1 },

@@ -22,7 +22,7 @@ import { patchRow } from "../../lib/patch";
 import { isThreadLocked } from "../../lib/thread-lock";
 import { MAX_LENGTH } from "../../lib/validators";
 import { wakeLeaseHeld } from "../../source-control/pr-watch-wake-lease";
-import { isSnoozeInRange, snoozeChoiceStamp } from "../lib/thread-state-logic";
+import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog } from "../lib/thread-state-logic";
 import type { ArchiveSkipCode, CollectionColor, CollectionRefusalCode } from "./logic";
 import {
     admitWithinCap,
@@ -333,7 +333,7 @@ export const snoozeCollectionThreads = authMutation
             }
         }
 
-        context.log.event("chat.snooze_collection", { snoozed: snoozed.length, snoozedForMs: until - context.now });
+        context.log.event("chat.snooze_collection", { snoozed: snoozed.length, ...snoozeLengthLog(until, context.now) });
 
         return { snoozed };
     });

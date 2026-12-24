@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { isSnoozedWithoutEnd, nextSnoozeChoiceAt } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { useRefreshThreadList } from "@/features/chat/tags/use-thread-tags";
-import { nextSnoozeChoiceAt } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo, showSuccess, showWarning } from "@/lib/toast";
 
@@ -148,7 +148,7 @@ export const useCollectionActions = () => {
 
                 const when = new Date(until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-                showSuccess(t`Snoozed until ${when}`);
+                showSuccess(isSnoozedWithoutEnd(until) ? t`Snoozed until you wake them` : t`Snoozed until ${when}`);
             } catch (error) {
                 console.error("Failed to snooze the collection:", error);
                 showError(t`Could not snooze the collection. Please try again.`);
