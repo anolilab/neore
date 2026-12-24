@@ -1073,9 +1073,21 @@ msgstr "{count, plural, other {# 個のセルをコピーしました}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, other {# 個のセルを切り取りました}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# change is carried over to the worktree} other {# changes are carried over to the worktree}}"
+msgstr "{count, plural, other {#件の変更をワークツリーに引き継ぎます}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 件のコメントをエージェントに送信できます}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
+msgstr "{count, plural, other {無視された#件の項目はプロジェクトフォルダーに残ります}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# item stays in the project folder} other {# items stay in the project folder}}"
+msgstr "{count, plural, other {#件の項目はプロジェクトフォルダーに残ります}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# matching chat} other {# matching chats}}"
@@ -1085,9 +1097,21 @@ msgstr "{count, plural, other {# 件の一致するチャット}}"
 msgid "{count, plural, one {# message selected} other {# messages selected}}"
 msgstr "{count, plural, other {#件のメッセージを選択中}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays in the project folder, but is not listed here.} other {# more items stay in the project folder, but are not listed here.}}"
+msgstr "{count, plural, other {ほか#件の項目がプロジェクトフォルダーに残りますが、ここには一覧表示されません。}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays: its name cannot be shown.} other {# more items stay: their names cannot be shown.}}"
+msgstr "{count, plural, other {ほか#件の項目も残りますが、名前は表示できません。}}"
+
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {参照画像 # / {maxReferenceImages} 枚を添付済み}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
+msgstr "{count, plural, other {実行中の#件のコマンドが停止します。}}"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
@@ -1096,6 +1120,14 @@ msgstr "{count, plural, other {# 件のステアリング: 返信は次のステ
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{count, plural, one {# thread deleted.} other {# threads deleted.}}"
 msgstr "{count, plural, other {# 件のスレッドを削除しました。}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {and # more} other {and # more}}"
+msgstr "{count, plural, other {ほか#件}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
+msgstr "{count, plural, other {#件の変更を新しいワークツリーにコピー中…}}"
 
 #: ../../packages/ui/src/components/ai-elements/sources.tsx
 msgid "{count, plural, one {Used # source, toggle to show} other {Used # sources, toggle to show}}"
@@ -2400,6 +2432,14 @@ msgstr "コミットはサーバーではなく、このコンピューターで
 msgid "A commit stages plain paths inside the repository."
 msgstr "コミットがステージできるのは、リポジトリ内の通常のパスだけです。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone is running on this chat. Try again when it has ended."
+msgstr "このチャットでコミット、復元、またはクローンが実行中です。終了してからもう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone was running on this chat."
+msgstr "このチャットでコミット、復元、またはクローンが実行中でした。"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A connector needs you to sign in again"
 msgstr "コネクタに再度サインインする必要があります"
@@ -2463,8 +2503,13 @@ msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "このチャットのフォークはまだ開いている途中です。しばらくしてからもう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A fork of this chat was still opening."
+msgstr "このチャットのフォークがまだ開いている途中でした。"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A former member"
@@ -2760,6 +2805,10 @@ msgstr "開始できないスロット（実行中、レビュー待ち、ブロ
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "A submodule"
+msgstr "サブモジュール"
+
 #: src/features/develop/components/guide-view.tsx
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "あくまで提案です。同意する場合は、{hostLabel} で自分でラベルを追加してください。"
@@ -2791,6 +2840,14 @@ msgstr "一時チャットはコレクションに追加できません。"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "一時チャットは組織と共有できません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move to a worktree."
+msgstr "一時チャットはワークツリーに移動できません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move."
+msgstr "一時チャットは移動できません。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -4494,6 +4551,10 @@ msgstr "アーカイブ済みのチャットではサイドチャットを開始
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "添付された画像は受け付けられませんでした。削除するか、PNG、JPEG、WebP、GIF の画像を添付してください。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "An earlier list of this chat's changes is still being read. Try again in a moment."
+msgstr "このチャットの変更の以前の一覧がまだ読み込み中です。しばらくしてからもう一度お試しください。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "最新のリビジョンを読み込む間、以前のリビジョンを表示しています…"
@@ -4641,6 +4702,22 @@ msgstr "このキーの組み合わせは別の操作で使われているため
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "別のアシスタント"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder is working. Try again when it has finished."
+msgstr "このフォルダーの別のチャットが作業中です。終了してからもう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder was working."
+msgstr "このフォルダーの別のチャットが作業中でした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another move was already under way."
+msgstr "別の移動がすでに進行中でした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another repository"
+msgstr "別のリポジトリ"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -6908,6 +6985,7 @@ msgstr "カナダ"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
@@ -7268,6 +7346,7 @@ msgstr "組織の表示名を変更します"
 msgid "Change your organization's unique identifier"
 msgstr "組織の一意の識別子を変更します"
 
+#: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
 msgstr "変更あり"
@@ -7284,6 +7363,10 @@ msgstr "{hostLabel} で変更されました"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "このターン以降に変更あり"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Changes carried over to the worktree"
+msgstr "ワークツリーに引き継ぐ変更"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -8152,6 +8235,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
@@ -12232,6 +12316,10 @@ msgstr "トリガーを削除しますか？"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Delete with files"
 msgstr "ファイルごと削除"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Deleted"
+msgstr "削除"
 
 #. placeholder {0}: promptIds.length
 #: src/features/prompts/components/prompt-list.tsx
@@ -16703,6 +16791,10 @@ msgstr "ファイルのアップロード"
 msgid "File upload rejected."
 msgstr "ファイルのアップロードが拒否されました。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
+msgstr "ファイルイベントのフックは、お使いのコンピュータのデスクトップアプリで承認するまで、ワークツリーでは無効のままです。"
+
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "filed in no project: you can no longer add chats to the task's project"
 msgstr "プロジェクトなしで保存: タスクのプロジェクトにチャットを追加できなくなりました"
@@ -16742,6 +16834,10 @@ msgstr "以前に別のアカウントでドロップしたファイルは添付
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Files found"
 msgstr "見つかったファイル"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Files in the folder changed while they were being copied."
+msgstr "コピー中にフォルダー内のファイルが変更されました。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Files not imported"
@@ -17434,6 +17530,10 @@ msgstr "{title} から"
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
 msgstr "プロンプトから本番品質のビジュアルまで。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
+msgstr "以後、このチャットのリクエストを許可できるのはお使いのコンピュータだけで、Web やスマートフォンからは許可できません。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier"
@@ -18775,6 +18875,10 @@ msgstr "計画、予算、今後のステップについては次のとおりで
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Hidden from git"
+msgstr "gitから非表示"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Hidden in Model Picker"
@@ -19324,6 +19428,14 @@ msgstr "オンにすると、次回の実行は {0} です。"
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "If your chosen model is unavailable, the reply is retried on these models in order"
 msgstr "選択したモデルが利用できない場合、返信はこれらのモデルで順番に再試行されます"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Ignored by git"
+msgstr "gitに無視されています"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Ignored items that stay in the project folder"
+msgstr "プロジェクトフォルダーに残る無視された項目"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Ignored, not available here:"
@@ -20481,6 +20593,10 @@ msgstr "Issue は無効です"
 msgid "Issues of {repo}"
 msgstr "{repo} の Issue"
 
+#: src/features/chat/move/move-copy.ts
+msgid "It already works in its own worktree."
+msgstr "すでに専用のワークツリーで動作しています。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "送信や支払いができるため、「自動」には設定できません。"
@@ -20589,6 +20705,10 @@ msgstr "イタリア"
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "Item {keyName}"
 msgstr "項目 {keyName}"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Items that stay in the project folder"
+msgstr "プロジェクトフォルダーに残る項目"
 
 #: src/features/marketing/data/models-data.ts
 msgid "iteration"
@@ -21673,6 +21793,10 @@ msgstr "リンクされた変更"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "リンクされたプルリクエスト: {linkedPullRequests}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Linked to another file"
+msgstr "別のファイルにリンクされています"
+
 #: src/components/command-palette.tsx
 msgid "Linked to the issue"
 msgstr "Issue にリンク済み"
@@ -22484,6 +22608,10 @@ msgstr "{0} のルートにある AGENTS.md、CLAUDE.md、GEMINI.md と、ルー
 msgid "Looks for the global CLAUDE.md, AGENTS.md, GEMINI.md and global_rules.md in your home folder on {name}, and nothing else. You approve each request in the desktop app."
 msgstr "{name} のホームフォルダーにあるグローバルな CLAUDE.md、AGENTS.md、GEMINI.md、global_rules.md だけを探します。各リクエストはデスクトップアプリで承認します。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Looks like a credential"
+msgstr "認証情報のようです"
+
 #: src/features/marketing/data/models-data.ts
 msgid "LoRA"
 msgstr "LoRA"
@@ -22644,6 +22772,10 @@ msgstr "2FA を無効にする前に、認証アプリとバックアップコ�
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making a worktree…"
 msgstr "ワークツリーを作成しています…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Making the new worktree…"
+msgstr "新しいワークツリーを作成中…"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making this thread's worktree"
@@ -24096,6 +24228,10 @@ msgstr "モーション: {motionPercent}%"
 msgid "Mountain Time (US & Canada)"
 msgstr "山岳部標準時（米国およびカナダ）"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move"
+msgstr "移動"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Move \"{fileName}\" to a collection"
 msgstr "「{fileName}」をコレクションに移動"
@@ -24172,6 +24308,14 @@ msgstr "最初の列へ移動 (同じ行)"
 msgid "Move to first row (same column)"
 msgstr "最初の行へ移動 (同じ列)"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move to its own worktree"
+msgstr "専用のワークツリーに移動"
+
+#: src/features/chat/move/move-action.tsx
+msgid "Move to its own worktree…"
+msgstr "専用のワークツリーに移動…"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last cell"
 msgstr "最後のセルへ移動"
@@ -24217,10 +24361,30 @@ msgstr "1 ページ上へ移動"
 msgid "Moved selected node {0}. New position, x: {x}, y: {y}"
 msgstr "選択したノード {0} を移動しました。新しい位置、x: {x}、y: {y}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}."
+msgstr "専用のワークツリー（{branch}）に移動しました。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. {copied, plural, one {# change was carried over.} other {# changes were carried over.}} Your project folder stays as it is."
+msgstr "専用のワークツリー（{branch}）に移動しました。{copied, plural, other {#件の変更を引き継ぎました。}}プロジェクトフォルダーはそのままです。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. No changes were carried over."
+msgstr "専用のワークツリー（{branch}）に移動しました。引き継いだ変更はありません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree."
+msgstr "専用のワークツリーに移動しました。"
+
 #. placeholder {0}: to + 1
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Moved to position {0}"
 msgstr "{0} 番目に移動しました"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moving a chat to a worktree is not available on Windows yet."
+msgstr "チャットのワークツリーへの移動は、Windows ではまだ利用できません。"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "MP4/MOV video"
@@ -24650,7 +24814,12 @@ msgstr "Neore はこれらを最新の状態に保ち、誰かがあなたにレ
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "このコンピュータの Neore は古いため、エージェントが使用できません。再び有効にするには、そこでアプリを更新してください。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Neore on your computer is out of date."
+msgstr "お使いのコンピュータの Neore が古くなっています。"
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "お使いのコンピュータの Neore が古くなっています。更新してから、もう一度お試しください。"
 
@@ -24736,6 +24905,7 @@ msgstr "未使用"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/move/move-copy.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "New"
 msgstr "新規"
@@ -26045,6 +26215,10 @@ msgstr "ノルウェー語"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Norwegian (Norway)"
 msgstr "ノルウェー語（ノルウェー）"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Not a plain file"
+msgstr "通常のファイルではありません"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Not added"
@@ -30522,6 +30696,10 @@ msgstr "ドキュメントを読む"
 msgid "Read the guide"
 msgstr "ガイドを読む"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Read the list again"
+msgstr "リストを読み直す"
+
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Read the page"
 msgstr "ページを読む"
@@ -30553,6 +30731,10 @@ msgstr "「{attachmentName}」を読み込んでいます…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "読む順序"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Reading the folder on your computer…"
+msgstr "お使いのコンピュータのフォルダーを読み取り中…"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -34549,6 +34731,10 @@ msgstr "チャットがあなたの返答または承認を待っているとき
 msgid "Show all"
 msgstr "すべて表示"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Show all {changes}"
+msgstr "{changes}件すべてを表示"
+
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "{lines} 行すべてを表示"
@@ -38309,6 +38495,14 @@ msgstr "エージェントはその選択肢を提示していません"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "エージェントがガイドを作成せずに終了しました。もう一度作成してください。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent had not opened its session."
+msgstr "エージェントがセッションを開いていませんでした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
+msgstr "エージェントがセッションを開いていないか、セッションが終了しています。準備ができるまで待ってから、もう一度お試しください。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
@@ -38345,6 +38539,10 @@ msgstr "エージェントはまだ最後のメッセージを処理中です。
 msgid "The agent is using a browser"
 msgstr "エージェントがブラウザーを使用しています"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent is working on a message. Wait for it to finish, or stop it, then try again."
+msgstr "エージェントがメッセージを処理中です。完了を待つか停止してから、もう一度お試しください。"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "The agent is working. You can send these when it is done."
 msgstr "エージェントが作業中です。完了後にこれらを送信できます。"
@@ -38365,9 +38563,17 @@ msgstr "エージェントはファイルを変更しませんでした。"
 msgid "The agent on your computer is reading the change…"
 msgstr "お使いのコンピュータ上のエージェントが変更を読み取っています…"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The agent starts a new session with a summary of this chat."
+msgstr "エージェントは、このチャットの要約を添えて新しいセッションを開始します。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "エージェントは、その後のターンを含め会話全体を引き続き覚えています。次のメッセージで、ファイルが復元されたことが伝えられます。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent was working on a message."
+msgstr "エージェントがメッセージの処理中でした。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -38575,6 +38781,18 @@ msgstr "貼り付けの準備ができる前にチャットが切り替わった
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "The chat could not be copied"
 msgstr "チャットをコピーできませんでした"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat could not be found."
+msgstr "チャットが見つかりませんでした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is archived."
+msgstr "チャットはアーカイブされています。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is locked."
+msgstr "チャットはロックされています。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -38881,6 +39099,10 @@ msgstr "以下のファイルは、このチャットが動作しているコン
 msgid "The files could not be read."
 msgstr "ファイルを読み込めませんでした。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The files in your folder changed since the list was made. Read the list again."
+msgstr "リストの作成後に、フォルダー内のファイルが変更されました。リストを読み直してください。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The files of a folder you shared"
 msgstr "共有したフォルダのファイル"
@@ -38917,6 +39139,10 @@ msgstr "各ターンの完成したテキストは、通常のチャットと同
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "リスト順で他の最初の2人の参加者が賛成・反対に分かれてディベートします。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder already has as many worktrees as Neore keeps."
+msgstr "このフォルダーには、Neoreが保持できる数のワークツリーがすでにあります。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The folder changed since the list was made. Check again."
 msgstr "リストの作成後にフォルダが変更されました。もう一度確認してください。"
@@ -38933,9 +39159,21 @@ msgstr "ワークツリー用のフォルダーは、このアプリが作成し
 msgid "The folder has no supported documents."
 msgstr "フォルダーに対応しているドキュメントがありません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is in the middle of a merge, rebase, cherry-pick, revert or bisect, or uses a sparse checkout. Finish or leave that, then try again."
+msgstr "フォルダーがマージ、リベース、チェリーピック、リバート、バイセクトの途中か、スパースチェックアウトを使用しています。それを完了または中止してから、もう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is not a git repository with a commit."
+msgstr "このフォルダーはコミットのあるgitリポジトリではありません。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
 msgstr "リポジトリの隣のフォルダーに書き込めません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder was in the middle of a merge, rebase or similar."
+msgstr "フォルダーはマージやリベースなどの途中でした。"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
@@ -39130,7 +39368,12 @@ msgstr "リンクが間違っているか、所有者が会話を非公開にし
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "リンクが間違っているか、所有者がページの公開を停止したか削除した可能性があります。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The list is not available any more. Read it again."
+msgstr "リストはもう利用できません。もう一度読み取ってください。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/move/move-dialog.tsx
 msgid "The list is not available any more. Try again."
 msgstr "リストは利用できなくなりました。もう一度お試しください。"
 
@@ -39255,6 +39498,30 @@ msgstr "OpenAI の最高のコーディング能力を必要とする、最も�
 #: src/features/chat/goal/composer-goal.tsx
 msgid "The most review rounds before it stops"
 msgstr "停止するまでの最大レビューラウンド数"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish."
+msgstr "移動が完了しませんでした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish. This chat stays in the project folder. Try again."
+msgstr "移動は完了しませんでした。このチャットはプロジェクトフォルダーに残ります。もう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long."
+msgstr "移動に時間がかかりすぎました。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long. This chat stays in the project folder. Try again."
+msgstr "移動に時間がかかりすぎました。このチャットはプロジェクトフォルダーに残ります。もう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted."
+msgstr "移動が中断されました。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted. This chat stays in the project folder. Try again."
+msgstr "移動が中断されました。このチャットはプロジェクトフォルダーに残ります。もう一度お試しください。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The name cannot be used"
@@ -39781,6 +40048,14 @@ msgstr "ワークツリーを使用できませんでした"
 msgid "The worktree id is not one this app makes."
 msgstr "ワークツリーの ID は、このアプリが作るものではありません。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree is ready. Waiting for the agent to start in the worktree…"
+msgstr "ワークツリーの準備ができました。エージェントがワークツリーで起動するのを待っています…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree starts from your last commit."
+msgstr "ワークツリーは最後のコミットから始まります。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree step was cancelled."
 msgstr "ワークツリーの手順はキャンセルされました。"
@@ -39822,6 +40097,10 @@ msgstr "このターンには保存された状態がありません。"
 msgid "There is not enough free disk space for another worktree."
 msgstr "もう1つワークツリーを作るには、ディスクの空き容量が足りません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "There is not enough free disk space on your computer for the worktree and the copies. Free some space, then try again."
+msgstr "お使いのコンピュータに、ワークツリーとコピーのための十分な空き容量がありません。容量を空けてから、もう一度お試しください。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "圧縮する内容がまだありません。"
@@ -39829,6 +40108,14 @@ msgstr "圧縮する内容がまだありません。"
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "送信するものがありません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "There was not enough free disk space on your computer."
+msgstr "お使いのコンピュータのディスクの空き容量が足りませんでした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "There were too many changes to move."
+msgstr "移動する変更が多すぎました。"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "There's a problem with your internet connection or our servers."
@@ -40073,6 +40360,10 @@ msgstr "レビューの保存中にこの変更が更新されました。新し
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "この変更またはあなたの指示が大きすぎて、そのコンピュータは 1 通のメッセージで受け取れません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "This chat already works in its own worktree."
+msgstr "このチャットはすでに専用のワークツリーで作業しています。"
+
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "このチャットはワーカーのものです。ワーカー自身のメッセージボックスからメッセージを送ってください。"
@@ -40109,9 +40400,30 @@ msgstr "このチャットではサイドチャットを開始できません。
 msgid "This chat changed since you reviewed it. Review it again."
 msgstr "確認後にこのチャットが変更されました。もう一度確認してください。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
+msgstr "このチャットは、同じリポジトリの別のgitワークツリーで、専用のブランチ上で続行されます。"
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "This chat could not be found."
 msgstr "このチャットが見つかりませんでした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder."
+msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why}"
+msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。{why}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why} The worktree it made is still there, on {branch}."
+msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。{why}作成されたワークツリーは {branch} にそのまま残っています。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
+msgstr "このチャットを移動できませんでした。プロジェクトフォルダーに残ります。作成されたワークツリーは {branch} にそのまま残っています。"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
@@ -40120,6 +40432,10 @@ msgstr "このチャットはしばらく操作されていないため、モデ
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "このチャットにはコピーできるメッセージがありません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is archived. Restore it, then try again."
+msgstr "このチャットはアーカイブされています。復元してから、もう一度お試しください。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
@@ -40136,6 +40452,23 @@ msgstr "このチャットはロックされています。詳細を表示する
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat is locked. Unlock it to send."
 msgstr "このチャットはロックされています。送信するにはロックを解除してください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is locked. Unlock it, then try again."
+msgstr "このチャットはロックされています。ロックを解除してから、もう一度お試しください。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-fork.tsx
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is moving to its worktree. Try again in a moment."
+msgstr "このチャットはワークツリーに移動中です。しばらくしてからもう一度お試しください。"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-send-errors.ts
+msgid "This chat is moving to its worktree. You can send in a moment."
+msgstr "このチャットはワークツリーに移動中です。まもなく送信できます。"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "This chat is no longer shared with you."
@@ -40168,6 +40501,10 @@ msgstr "このチャットは長すぎて、スナップショットとして共
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "このチャットは保存された状態とは別のフォルダまたは別のコンピュータで実行されているため、ここでは復元できません。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat now works in its own worktree."
+msgstr "このチャットは専用のワークツリーで作業しています。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -40266,6 +40603,14 @@ msgstr "このコンピュータ"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "This computer"
 msgstr "このコンピューター"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree."
+msgstr "このコンピュータはチャットをワークツリーに移動できません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree. A server, or a computer paired by code, cannot."
+msgstr "このコンピュータはチャットをワークツリーに移動できません。サーバーやコードでペアリングしたコンピュータでは移動できません。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer could not read those settings. Nothing was sent."
@@ -40460,6 +40805,10 @@ msgstr "このファイルは大きすぎ（約 {0} トークン）、モデル�
 msgid "This file is too large to copy."
 msgstr "このファイルは大きすぎてコピーできません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
+msgstr "このフォルダーには、Neoreが保持できる数のワークツリーがすでにあります。1つ削除してから、もう一度お試しください。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
 msgstr "このフォルダーには、このアプリが保持できる数のワークツリーがすでにあります。"
@@ -40471,6 +40820,14 @@ msgstr "このフォルダーは読み取れません。"
 #: src/features/chat/files/files-tree.tsx
 msgid "This folder could not be read"
 msgstr "このフォルダーを読み取れませんでした"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
+msgstr "このフォルダーはコミットのあるgitリポジトリではないため、ワークツリーを作成できません。"
+
+#: src/features/chat/host/host-fork.tsx
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "このフォークはまだ作成中です。少し待ってからもう一度お試しください。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
@@ -41543,6 +41900,10 @@ msgstr "試行回数が多すぎます。数秒待ってから、もう一度お
 msgid "Too many changes in a short time. Try again shortly."
 msgstr "短時間に変更が多すぎます。しばらくしてから再試行してください。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Too many changes to move: more than 5,000 files, 1 GiB in all, or one file over 100 MiB. Commit or remove some, then try again."
+msgstr "移動する変更が多すぎます。5,000件を超えるファイル、合計1 GiB、または100 MiBを超える1ファイルがあります。いくつかコミットまたは削除してから、もう一度お試しください。"
+
 #: src/features/chat/sharing/organization-share.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
@@ -42018,6 +42379,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx
@@ -44466,6 +44828,10 @@ msgstr ""
 msgid "What happened?"
 msgstr "何が起きましたか？"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "What happens when this chat moves"
+msgstr "このチャットを移動するとどうなるか"
+
 #. placeholder {0}: digest.localDay
 #: src/features/settings/components/personalization/memory-digest-card.tsx
 msgid "What I learned ({0})"
@@ -44993,6 +45359,14 @@ msgstr "サーバーではワークツリーを利用できません。"
 msgid "Worktrees are off for that folder."
 msgstr "そのフォルダーではワークツリーがオフになっています。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder."
+msgstr "このフォルダーではワークツリーがオフになっています。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
+msgstr "このフォルダーではワークツリーがオフです。そのコンピュータのNeoreデスクトップアプリで、フォルダー機能からこのフォルダーのワークツリーをオンにしてください。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "世界知識"
@@ -45309,6 +45683,10 @@ msgstr "許可されている数のリポジトリを監視しています。"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "このプランでは、あと {0} 個のスキルを追加できます。いくつかのスキルのチェックを外すか、アップグレードしてください。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "You can close this. Closing it does not stop the move."
+msgstr "これは閉じても構いません。閉じても移動は止まりません。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "You can comment on this page but not edit it."
@@ -45696,6 +46074,7 @@ msgid "Your computer is already cloning a repository. One clone at a time: try a
 msgstr "お使いのコンピュータはすでにリポジトリをクローン中です。クローンは一度に 1 つだけです。完了してからもう一度お試しください。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "お使いのコンピュータはビジー状態です。しばらくしてからもう一度お試しください。"
 
@@ -45704,8 +46083,17 @@ msgid "Your computer is offline."
 msgstr "お使いのコンピュータはオフラインです。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "お使いのコンピュータはオフラインです。そこで Neore を開いて、もう一度お試しください。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer was busy."
+msgstr "お使いのコンピュータが処理中でした。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer went offline."
+msgstr "お使いのコンピュータがオフラインになりました。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Your computers could not be loaded."
@@ -45877,6 +46265,14 @@ msgstr "メッセージを読み込めませんでした。メッセージは残
 msgid "Your organization does not allow agents on your computer."
 msgstr "組織では、お使いのコンピューター上でのエージェントの使用が許可されていません。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow it."
+msgstr "組織が許可していません。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow this chat to move."
+msgstr "お使いの組織では、このチャットの移動は許可されていません。"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "Daily Brief は組織によって管理されています。"
@@ -45928,6 +46324,10 @@ msgstr "あなたのプラン"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Your plan and credit allowance follow your subscription."
 msgstr "プランとクレジット枠はサブスクリプションに応じて決まります。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Your project folder stays as it is."
+msgstr "プロジェクトフォルダーはそのままです。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your projects could not be loaded."

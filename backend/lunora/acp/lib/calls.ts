@@ -11,6 +11,8 @@
  * - `acp_clone` needs nothing here: it touches no session or turn, and its own row (status and signed refusal) is what `getHostClone` reads.
  * - `acp_restore` ended: a dry run that answered schedules the clearing of its list of paths; an apply records its phrase and counts on its checkpoint and,
  *   when files were put back, marks the session so the agent's next prompt carries the one fixed notice (`restore-end.ts`).
+ * - `acp_move` ended: a plan that answered schedules the clearing of its list of paths; an apply that answered `ready` schedules the switch-over of the chat,
+ *   any other end frees the chat with a closed reason (`move-end.ts`).
  * - `acp_set_config` ended either way: the session row records how the agent answered (`optionResult`), which the
  *   options row beside the composer shows. A change that was not carried out leaves the options as they were.
  *
@@ -26,6 +28,7 @@ import { carriesContext, clearContextPush, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
+import { onMoveEnded, settleFailedMove } from "./move-end";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { endSessionRow } from "./sessions";
@@ -83,6 +86,9 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
     await endSessionRow(ctx, session, now);
     // The agent never opened: the chat can go on with a fresh session on the next message (`canReopenSession`).
     await ctx.db.patch("acpSessions", session._id, { openFailed: true });
+
+    // A moved session that never opened: the chat did not move, and the next message starts in the project folder (`move-end.ts#settleFailedMove`).
+    await settleFailedMove(ctx, session._id);
 
     // A fork whose agent never opened holds none of the source's conversation, so its chat is not a branch of it, as one whose agent
     // reported it did not fork (`settleForkFallback`). Only here, not in `endSessionRow`: a deleted fork keeps its link for a restore.
@@ -206,6 +212,12 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
 
     if (call.toolName === "acp_set_config") {
         await recordOptionResult(ctx, call, input, end, now);
+
+        return;
+    }
+
+    if (call.toolName === "acp_move") {
+        await onMoveEnded(ctx, call, input, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) }, now);
 
         return;
     }

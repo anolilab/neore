@@ -185,6 +185,15 @@ describe("the list", () => {
         expect(screen.getAllByRole("checkbox")).toHaveLength(4);
     });
 
+    it("keeps the paths out of analytics capture", async () => {
+        harness.reads["plan-1"] = planned();
+        open();
+        await listIsShown();
+
+        // eslint-disable-next-line testing-library/no-node-access -- the capture class sits on an ancestor of the list: that is what is under test
+        expect(screen.getByRole("list", { name: "Files that would change" }).closest(".ph-no-capture")).not.toBeNull();
+    });
+
     it("starts with edited and conflicting rows unticked and the others ticked", async () => {
         harness.reads["plan-1"] = planned();
         open();

@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isDeviceInScope } from "../../devices/lib/scope";
 import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
+import { markerOfEndedSession } from "./move-marker";
 import { offerOf } from "./start";
 import { forkStartStillLive } from "./undecided-fork";
 
@@ -104,11 +105,19 @@ export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Sessi
     // A fork whose `acp_start` the computer already claimed keeps its mark until that start lapses: the agent may still open and fork the
     // source's session, and releasing the source here (a delete) would let a turn into it that the fork then holds without its chat.
     // `hasUndecidedFork` lets go once the start lapses; a start nobody claimed is withdrawn and has nothing to wait for.
+    // A move under way ends with its session (a revoked or removed computer, a deleted chat, a switch, a close): the chat is free again and says it was interrupted.
+    const settled = markerOfEndedSession(session);
+
     if (session.forkSourceThreadId === undefined || (session.awaitingForkResult === true && (await forkStartStillLive(ctx, session, now)))) {
-        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now, ...(settled !== undefined && { move: settled }) });
 
         return;
     }
 
-    await patchById(ctx.db, "acpSessions", session._id, { forkSourceThreadId: undefined, status: "ended", updatedAt: now });
+    await patchById(ctx.db, "acpSessions", session._id, {
+        forkSourceThreadId: undefined,
+        status: "ended",
+        updatedAt: now,
+        ...(settled !== undefined && { move: settled }),
+    });
 };

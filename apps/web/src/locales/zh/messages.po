@@ -1073,9 +1073,21 @@ msgstr "{count, plural, other {已复制 # 个单元格}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, other {已剪切 # 个单元格}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# change is carried over to the worktree} other {# changes are carried over to the worktree}}"
+msgstr "{count, plural, other {# 项更改将带入工作树}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 条评论可发送给智能体}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
+msgstr "{count, plural, other {# 个被忽略的项目保留在项目文件夹中}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# item stays in the project folder} other {# items stay in the project folder}}"
+msgstr "{count, plural, other {# 个项目保留在项目文件夹中}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# matching chat} other {# matching chats}}"
@@ -1085,9 +1097,21 @@ msgstr "{count, plural, other {# 个匹配的聊天}}"
 msgid "{count, plural, one {# message selected} other {# messages selected}}"
 msgstr "{count, plural, other {已选择 # 条消息}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays in the project folder, but is not listed here.} other {# more items stay in the project folder, but are not listed here.}}"
+msgstr "{count, plural, other {另有 # 个项目保留在项目文件夹中，但未在此列出。}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays: its name cannot be shown.} other {# more items stay: their names cannot be shown.}}"
+msgstr "{count, plural, other {另有 # 个项目保留：无法显示其名称。}}"
+
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, other {已附加 #/{maxReferenceImages} 张参考图}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
+msgstr "{count, plural, other {# 个正在运行的命令将停止。}}"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
@@ -1096,6 +1120,14 @@ msgstr "{count, plural, other {# 条引导——回复会在下一步读取}}"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{count, plural, one {# thread deleted.} other {# threads deleted.}}"
 msgstr "{count, plural, other {已删除 # 个对话。}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {and # more} other {and # more}}"
+msgstr "{count, plural, other {另有 # 个}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
+msgstr "{count, plural, other {正在将 # 项更改复制到新的工作树…}}"
 
 #: ../../packages/ui/src/components/ai-elements/sources.tsx
 msgid "{count, plural, one {Used # source, toggle to show} other {Used # sources, toggle to show}}"
@@ -2400,6 +2432,14 @@ msgstr "提交在这台电脑上进行，而不是在服务器上。"
 msgid "A commit stages plain paths inside the repository."
 msgstr "提交只会暂存仓库内的普通路径。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone is running on this chat. Try again when it has ended."
+msgstr "此聊天正在运行提交、还原或克隆。请在其结束后重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone was running on this chat."
+msgstr "此聊天中有提交、还原或克隆正在进行。"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A connector needs you to sign in again"
 msgstr "某个连接器需要你重新登录"
@@ -2463,8 +2503,13 @@ msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "此聊天的分叉仍在打开中。请稍后重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A fork of this chat was still opening."
+msgstr "此聊天的分支仍在打开中。"
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A former member"
@@ -2760,6 +2805,10 @@ msgstr "无法开始的时段（仍在运行、等待审阅或被阻止）会显
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "A submodule"
+msgstr "子模块"
+
 #: src/features/develop/components/guide-view.tsx
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该标签。"
@@ -2791,6 +2840,14 @@ msgstr "临时对话无法添加到集合。"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "临时聊天无法与你的组织共享。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move to a worktree."
+msgstr "临时聊天无法移到工作树。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move."
+msgstr "临时聊天无法移动。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -4494,6 +4551,10 @@ msgstr "已归档的聊天无法开启侧边聊天。"
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "附加的图片未被接受。请移除它，或附加 PNG、JPEG、WebP 或 GIF 图片。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "An earlier list of this chat's changes is still being read. Try again in a moment."
+msgstr "此聊天较早的更改列表仍在读取中。请稍后再试。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "最新修订加载期间，显示的是较早的修订…"
@@ -4641,6 +4702,22 @@ msgstr "此组合键已被其他操作使用，因此不会运行该命令。请
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "其他助手"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder is working. Try again when it has finished."
+msgstr "此文件夹中的另一个聊天正在工作。请在其完成后重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder was working."
+msgstr "此文件夹中的另一个聊天正在工作。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another move was already under way."
+msgstr "已有另一次移动正在进行。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another repository"
+msgstr "另一个仓库"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -6908,6 +6985,7 @@ msgstr "加拿大"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
@@ -7268,6 +7346,7 @@ msgstr "修改组织的显示名称"
 msgid "Change your organization's unique identifier"
 msgstr "修改组织的唯一标识符"
 
+#: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
 msgstr "已更改"
@@ -7284,6 +7363,10 @@ msgstr "已在 {hostLabel} 上更改"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "自此回合以来已更改"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Changes carried over to the worktree"
+msgstr "带入工作树的更改"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -8152,6 +8235,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
@@ -12232,6 +12316,10 @@ msgstr "删除触发器？"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Delete with files"
 msgstr "连同文件一起删除"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Deleted"
+msgstr "已删除"
 
 #. placeholder {0}: promptIds.length
 #: src/features/prompts/components/prompt-list.tsx
@@ -16703,6 +16791,10 @@ msgstr "文件上传"
 msgid "File upload rejected."
 msgstr "文件上传被拒绝。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
+msgstr "文件事件钩子在工作树中保持关闭，直到你在电脑上的桌面应用中批准它们。"
+
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "filed in no project: you can no longer add chats to the task's project"
 msgstr "未归入任何项目：你已无法向该任务的项目添加对话"
@@ -16742,6 +16834,10 @@ msgstr "之前为另一个账户拖放的文件未被附加。请重新拖放。
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Files found"
 msgstr "找到的文件"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Files in the folder changed while they were being copied."
+msgstr "复制过程中文件夹中的文件发生了变化。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Files not imported"
@@ -17434,6 +17530,10 @@ msgstr "来自 {title}"
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
 msgstr "从提示词到可直接投产的视觉作品。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
+msgstr "此后，其请求只能在你的电脑上允许，不能在网页或手机上允许。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier"
@@ -18775,6 +18875,10 @@ msgstr "以下是：规划、预算和后续步骤。"
 msgid "Hidden characters were removed from your message."
 msgstr "已从你的消息中移除隐藏字符。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Hidden from git"
+msgstr "对 git 隐藏"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Hidden in Model Picker"
@@ -19324,6 +19428,14 @@ msgstr "如果你将其开启，下次运行时间为 {0}。"
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "If your chosen model is unavailable, the reply is retried on these models in order"
 msgstr "如果你选择的模型不可用，将按顺序在这些模型上重试回复"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Ignored by git"
+msgstr "被 git 忽略"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Ignored items that stay in the project folder"
+msgstr "保留在项目文件夹中的被忽略项目"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Ignored, not available here:"
@@ -20481,6 +20593,10 @@ msgstr "Issue 已关闭"
 msgid "Issues of {repo}"
 msgstr "{repo} 的 Issue"
 
+#: src/features/chat/move/move-copy.ts
+msgid "It already works in its own worktree."
+msgstr "它已在自己的工作树中运行。"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
@@ -20589,6 +20705,10 @@ msgstr "意大利"
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "Item {keyName}"
 msgstr "项目 {keyName}"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Items that stay in the project folder"
+msgstr "保留在项目文件夹中的项目"
 
 #: src/features/marketing/data/models-data.ts
 msgid "iteration"
@@ -21673,6 +21793,10 @@ msgstr "关联的更改"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "已关联的拉取请求：{linkedPullRequests}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Linked to another file"
+msgstr "链接到另一个文件"
+
 #: src/components/command-palette.tsx
 msgid "Linked to the issue"
 msgstr "已关联到该 Issue"
@@ -22484,6 +22608,10 @@ msgstr "在 {0} 的根目录中查找 AGENTS.md、CLAUDE.md 和 GEMINI.md，以�
 msgid "Looks for the global CLAUDE.md, AGENTS.md, GEMINI.md and global_rules.md in your home folder on {name}, and nothing else. You approve each request in the desktop app."
 msgstr "只在 {name} 的主文件夹中查找全局 CLAUDE.md、AGENTS.md、GEMINI.md 和 global_rules.md，不查找其他内容。每个请求都需在桌面应用中批准。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Looks like a credential"
+msgstr "看起来像凭据"
+
 #: src/features/marketing/data/models-data.ts
 msgid "LoRA"
 msgstr "LoRA"
@@ -22644,6 +22772,10 @@ msgstr "停用双重验证前，请确保你能访问身份验证器应用和备
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making a worktree…"
 msgstr "正在创建工作树…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Making the new worktree…"
+msgstr "正在创建新的工作树…"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making this thread's worktree"
@@ -24096,6 +24228,10 @@ msgstr "运动：{motionPercent}%"
 msgid "Mountain Time (US & Canada)"
 msgstr "山地时间（美国和加拿大）"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move"
+msgstr "移动"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Move \"{fileName}\" to a collection"
 msgstr "将“{fileName}”移到集合"
@@ -24172,6 +24308,14 @@ msgstr "移到第一列（同一行）"
 msgid "Move to first row (same column)"
 msgstr "移到第一行（同一列）"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move to its own worktree"
+msgstr "移到专属工作树"
+
+#: src/features/chat/move/move-action.tsx
+msgid "Move to its own worktree…"
+msgstr "移到专属工作树…"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last cell"
 msgstr "移到最后一个单元格"
@@ -24217,10 +24361,30 @@ msgstr "向上移动一页"
 msgid "Moved selected node {0}. New position, x: {x}, y: {y}"
 msgstr "已移动所选节点{0}。新位置，x：{x}，y：{y}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}."
+msgstr "已移到专属工作树（{branch}）。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. {copied, plural, one {# change was carried over.} other {# changes were carried over.}} Your project folder stays as it is."
+msgstr "已移到专属工作树（{branch}）。{copied, plural, other {已带入 # 项更改。}}你的项目文件夹保持原样。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. No changes were carried over."
+msgstr "已移到专属工作树（{branch}）。没有带入任何更改。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree."
+msgstr "已移到专属工作树。"
+
 #. placeholder {0}: to + 1
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Moved to position {0}"
 msgstr "已移动到第 {0} 位"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moving a chat to a worktree is not available on Windows yet."
+msgstr "Windows 上暂不支持将聊天移到工作树。"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "MP4/MOV video"
@@ -24650,7 +24814,12 @@ msgstr "Neore 会让这些内容保持最新，并在有人请求你审查时通
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "这台电脑上的 Neore 版本过旧，智能体无法使用它。请在该电脑上更新应用以重新启用。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Neore on your computer is out of date."
+msgstr "你电脑上的 Neore 版本过旧。"
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "你电脑上的 Neore 版本过旧。请更新后重试。"
 
@@ -24736,6 +24905,7 @@ msgstr "从未使用"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/move/move-copy.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "New"
 msgstr "新"
@@ -26045,6 +26215,10 @@ msgstr "挪威语"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Norwegian (Norway)"
 msgstr "挪威语（挪威）"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Not a plain file"
+msgstr "不是普通文件"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Not added"
@@ -30522,6 +30696,10 @@ msgstr "阅读文档"
 msgid "Read the guide"
 msgstr "阅读指南"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Read the list again"
+msgstr "重新读取列表"
+
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Read the page"
 msgstr "阅读页面"
@@ -30553,6 +30731,10 @@ msgstr "正在读取“{attachmentName}”…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "阅读顺序"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Reading the folder on your computer…"
+msgstr "正在读取你电脑上的文件夹…"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -34549,6 +34731,10 @@ msgstr "聊天等待你的回复或批准时在应用内显示提醒。"
 msgid "Show all"
 msgstr "显示全部"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Show all {changes}"
+msgstr "显示全部 {changes} 项"
+
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "显示全部 {lines} 行"
@@ -38309,6 +38495,14 @@ msgstr "智能体未提供该选项"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "智能体已结束，但未给出指南。请重新撰写。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent had not opened its session."
+msgstr "智能体尚未打开其会话。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
+msgstr "智能体尚未打开其会话，或会话已结束。请等它准备好后重试。"
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
@@ -38345,6 +38539,10 @@ msgstr "智能体仍在处理上一条消息。"
 msgid "The agent is using a browser"
 msgstr "智能体正在使用浏览器"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent is working on a message. Wait for it to finish, or stop it, then try again."
+msgstr "智能体正在处理一条消息。请等它完成，或将其停止，然后重试。"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "The agent is working. You can send these when it is done."
 msgstr "智能体正在工作。完成后你可以发送这些内容。"
@@ -38365,9 +38563,17 @@ msgstr "智能体未更改任何文件。"
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The agent starts a new session with a summary of this chat."
+msgstr "智能体将开启一个新会话，并附上此聊天的摘要。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "代理仍然记得整个对话，包括之后的回合。你的下一条消息会告知它文件已被恢复。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent was working on a message."
+msgstr "智能体正在处理一条消息。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -38575,6 +38781,18 @@ msgstr "粘贴内容准备好之前聊天已切换，因此未插入。"
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "The chat could not be copied"
 msgstr "无法复制该聊天"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat could not be found."
+msgstr "找不到该聊天。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is archived."
+msgstr "该聊天已归档。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is locked."
+msgstr "该聊天已锁定。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -38881,6 +39099,10 @@ msgstr "下面的文件会在运行此聊天的电脑上提交，并推送分支
 msgid "The files could not be read."
 msgstr "无法读取这些文件。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The files in your folder changed since the list was made. Read the list again."
+msgstr "自列表生成后，你文件夹中的文件已发生变化。请重新读取列表。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The files of a folder you shared"
 msgstr "你共享的文件夹中的文件"
@@ -38917,6 +39139,10 @@ msgstr "每轮对话的最终文本都会像其他聊天一样保存到你的聊
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "按列表顺序，其他参与者中的前两位分别持正方和反方进行辩论。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder already has as many worktrees as Neore keeps."
+msgstr "此文件夹中的工作树数量已达 Neore 保留的上限。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The folder changed since the list was made. Check again."
 msgstr "自创建列表以来文件夹已发生变化。请重新检查。"
@@ -38933,9 +39159,21 @@ msgstr "该工作树文件夹不是此应用创建的。"
 msgid "The folder has no supported documents."
 msgstr "该文件夹中没有受支持的文档。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is in the middle of a merge, rebase, cherry-pick, revert or bisect, or uses a sparse checkout. Finish or leave that, then try again."
+msgstr "文件夹正处于合并、变基、cherry-pick、还原或二分查找的过程中，或使用了稀疏检出。请先完成或退出，然后重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is not a git repository with a commit."
+msgstr "该文件夹不是带有提交的 git 仓库。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
 msgstr "仓库旁边的文件夹不可写。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder was in the middle of a merge, rebase or similar."
+msgstr "该文件夹正处于合并、变基或类似操作的过程中。"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
@@ -39130,7 +39368,12 @@ msgstr "链接可能有误，或者所有者已将该对话设为私有或删除
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "链接可能有误，或者所有者已取消发布或删除该页面。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The list is not available any more. Read it again."
+msgstr "该列表已不可用。请重新读取。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/move/move-dialog.tsx
 msgid "The list is not available any more. Try again."
 msgstr "该列表已不可用。请重试。"
 
@@ -39255,6 +39498,30 @@ msgstr "需要 OpenAI 最强编程能力的最高要求软件工程任务"
 #: src/features/chat/goal/composer-goal.tsx
 msgid "The most review rounds before it stops"
 msgstr "停止前最多的审查轮数"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish."
+msgstr "移动未能完成。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish. This chat stays in the project folder. Try again."
+msgstr "移动未完成。此聊天保留在项目文件夹中。请重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long."
+msgstr "移动耗时过长。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long. This chat stays in the project folder. Try again."
+msgstr "移动耗时过长。此聊天保留在项目文件夹中。请重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted."
+msgstr "移动被中断。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted. This chat stays in the project folder. Try again."
+msgstr "移动被中断。此聊天保留在项目文件夹中。请重试。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The name cannot be used"
@@ -39781,6 +40048,14 @@ msgstr "无法使用该工作树"
 msgid "The worktree id is not one this app makes."
 msgstr "该工作树 ID 不是此应用生成的。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree is ready. Waiting for the agent to start in the worktree…"
+msgstr "工作树已就绪。正在等待智能体在工作树中启动…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree starts from your last commit."
+msgstr "工作树从你的最近一次提交开始。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree step was cancelled."
 msgstr "工作树步骤已取消。"
@@ -39822,6 +40097,10 @@ msgstr "此回合没有已保存的状态。"
 msgid "There is not enough free disk space for another worktree."
 msgstr "磁盘可用空间不足，无法再创建一个工作树。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "There is not enough free disk space on your computer for the worktree and the copies. Free some space, then try again."
+msgstr "你的电脑没有足够的可用磁盘空间来存放工作树和副本。请释放空间后重试。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "目前还没有可压缩的内容。"
@@ -39829,6 +40108,14 @@ msgstr "目前还没有可压缩的内容。"
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "没有可提交的内容。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "There was not enough free disk space on your computer."
+msgstr "你电脑上的可用磁盘空间不足。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "There were too many changes to move."
+msgstr "需要移动的更改过多。"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "There's a problem with your internet connection or our servers."
@@ -40073,6 +40360,10 @@ msgstr "你的审查保存期间，此更改已更新。请先查看新版本，
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "此变更或你的指令过大，那台电脑无法在一条消息中接收。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "This chat already works in its own worktree."
+msgstr "此聊天已在其专属工作树中工作。"
+
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它发送消息。"
@@ -40109,9 +40400,30 @@ msgstr "此聊天无法开启侧边聊天。"
 msgid "This chat changed since you reviewed it. Review it again."
 msgstr "此聊天在你查看后已发生变化。请重新查看。"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
+msgstr "此聊天将在同一仓库的单独 git 工作树中、在其专属分支上继续。"
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "This chat could not be found."
 msgstr "找不到此聊天。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder."
+msgstr "此聊天无法移动，保留在项目文件夹中。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why}"
+msgstr "此聊天无法移动，保留在项目文件夹中。{why}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why} The worktree it made is still there, on {branch}."
+msgstr "此聊天无法移动，保留在项目文件夹中。{why}已创建的工作树仍保留在 {branch}。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
+msgstr "此聊天无法移动，保留在项目文件夹中。已创建的工作树仍保留在 {branch}。"
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
@@ -40120,6 +40432,10 @@ msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "此聊天没有可复制的消息。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is archived. Restore it, then try again."
+msgstr "此聊天已归档。请先恢复，然后重试。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
@@ -40136,6 +40452,23 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is locked. Unlock it, then try again."
+msgstr "此聊天已锁定。请先解锁，然后重试。"
+
+#: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-fork.tsx
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is moving to its worktree. Try again in a moment."
+msgstr "此聊天正在移到其工作树。请稍后再试。"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-send-errors.ts
+msgid "This chat is moving to its worktree. You can send in a moment."
+msgstr "此聊天正在移到其工作树。稍后即可发送。"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "This chat is no longer shared with you."
@@ -40168,6 +40501,10 @@ msgstr "此聊天过长，无法作为快照分享。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上，因此无法在此恢复。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat now works in its own worktree."
+msgstr "此聊天现在在其专属工作树中工作。"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -40266,6 +40603,14 @@ msgstr "这台电脑"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "This computer"
 msgstr "此电脑"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree."
+msgstr "这台电脑无法将聊天移到工作树。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree. A server, or a computer paired by code, cannot."
+msgstr "这台电脑无法将聊天移到工作树。服务器或通过代码配对的电脑也无法做到。"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer could not read those settings. Nothing was sent."
@@ -40460,6 +40805,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 msgid "This file is too large to copy."
 msgstr "此文件过大，无法复制。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
+msgstr "此文件夹的工作树数量已达 Neore 保留的上限。请删除一个，然后重试。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
 msgstr "此文件夹已有此应用可保留的最大数量的工作树。"
@@ -40471,6 +40820,14 @@ msgstr "无法读取此文件夹。"
 #: src/features/chat/files/files-tree.tsx
 msgid "This folder could not be read"
 msgstr "无法读取此文件夹"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
+msgstr "此文件夹不是带有提交的 git 仓库，因此无法创建工作树。"
+
+#: src/features/chat/host/host-fork.tsx
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "此复刻仍在创建中。请稍后再试。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
@@ -41543,6 +41900,10 @@ msgstr "尝试次数过多。请稍等几秒后重试。"
 msgid "Too many changes in a short time. Try again shortly."
 msgstr "短时间内变更过于频繁，请稍后再试。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Too many changes to move: more than 5,000 files, 1 GiB in all, or one file over 100 MiB. Commit or remove some, then try again."
+msgstr "要移动的更改过多：超过 5,000 个文件、总计 1 GiB，或有单个文件超过 100 MiB。请提交或移除一些，然后重试。"
+
 #: src/features/chat/sharing/organization-share.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
@@ -42018,6 +42379,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx
@@ -44466,6 +44828,10 @@ msgstr ""
 msgid "What happened?"
 msgstr "发生了什么？"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "What happens when this chat moves"
+msgstr "移动此聊天时会发生什么"
+
 #. placeholder {0}: digest.localDay
 #: src/features/settings/components/personalization/memory-digest-card.tsx
 msgid "What I learned ({0})"
@@ -44993,6 +45359,14 @@ msgstr "服务器上无法使用工作树。"
 msgid "Worktrees are off for that folder."
 msgstr "该文件夹已关闭工作树。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder."
+msgstr "此文件夹已关闭工作树。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
+msgstr "此文件夹的工作树已关闭。请在那台电脑的 Neore 桌面应用中，于“文件夹功能”下为其开启工作树。"
+
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "世界知识"
@@ -45309,6 +45683,10 @@ msgstr "你监视的仓库数量已达上限。"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "此套餐还可再添加 {0} 个技能。请取消勾选一些技能，或升级。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "You can close this. Closing it does not stop the move."
+msgstr "你可以关闭此窗口。关闭不会停止移动。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "You can comment on this page but not edit it."
@@ -45696,6 +46074,7 @@ msgid "Your computer is already cloning a repository. One clone at a time: try a
 msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "你的电脑正忙。请稍后重试。"
 
@@ -45704,8 +46083,17 @@ msgid "Your computer is offline."
 msgstr "你的电脑已离线。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "你的电脑已离线。请在其上打开 Neore 后重试。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer was busy."
+msgstr "你的电脑正忙。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer went offline."
+msgstr "你的电脑已离线。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Your computers could not be loaded."
@@ -45877,6 +46265,14 @@ msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 msgid "Your organization does not allow agents on your computer."
 msgstr "你所在的组织不允许在你的电脑上运行智能体。"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow it."
+msgstr "你的组织不允许这样做。"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow this chat to move."
+msgstr "你的组织不允许移动此聊天。"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "每日简报由你的组织管理。"
@@ -45928,6 +46324,10 @@ msgstr "你的方案"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Your plan and credit allowance follow your subscription."
 msgstr "你的方案和额度取决于你的订阅。"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Your project folder stays as it is."
+msgstr "你的项目文件夹保持原样。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your projects could not be loaded."
