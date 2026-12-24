@@ -72,7 +72,7 @@ export const commandsOf = (spec, root, runner) => {
             ["go", "build", "./..."],
             ["go", "vet", "./..."],
         ],
-        python: [["python3", "-B", "-m", "compileall", "-q", "."]],
+        python: [["python3", "-I", "-B", "-m", "compileall", "-q", "."]],
         rust: [["cargo", "build", "--offline", "--locked", "--all-targets"]],
         typescript: [["tsc", "--noEmit", "-p", "tsconfig.json"]],
     }[spec.language];

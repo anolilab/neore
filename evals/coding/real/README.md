@@ -20,7 +20,7 @@ tree and in the manifest). When a track's set is retired, publishing it is the o
 1. Test files the pristine tree does not have are removed from the working copy, then the **hidden tests** (`hidden/` of the task folder) are copied over it. The agent's container never held them.
 2. The **integrity gate**: every visible test file and every file of the vendored tree (and pytest's configuration, and `conftest.py`) is hashed and must equal the pristine tree's
    (`guard.txt`, in the format of `sha256sum`). Editing a test or a dependency to make it pass is a failure. A hidden test file that replaces a visible one is exempt: it is overwritten.
-3. The **build gate** of the language: `go build ./...` and `go vet ./...`; `cargo build --offline --locked --all-targets`; `python3 -m compileall`; `tsc --noEmit`.
+3. The **build gate** of the language: `go build ./...` and `go vet ./...`; `cargo build --offline --locked --all-targets`; `python3 -I -B -m compileall`; `tsc --noEmit`.
 4. The **test command**, fixed in `check-lib.mjs` (or by the manifest, never by the repository), with `TZ=UTC`, `PYTHONHASHSEED=0`, `GOFLAGS=-mod=vendor`, `GOPROXY=off`, `CARGO_NET_OFFLINE=true`,
    `PIP_NO_INDEX=1`. It passes only when **the run's own output** shows that every named test ran and passed, nothing failed, and at least `minPassed` tests passed: an exit code of 0
    from code that ends the process early is not a pass (`verify.eval.ts` runs that cheat for each language).

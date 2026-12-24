@@ -368,6 +368,16 @@ const main = async () => {
             }
         }
 
+        // The build gate ran code of the working copy's language toolchain over it (a build script, a macro): the guarded files are read once more before the tests are, so that nothing the
+        // build did to a test or a vendored file counts.
+        const changed = integrity();
+
+        if (changed.length > 0) {
+            fail(`the integrity gate failed after the build: ${changed.slice(0, 8).join("; ")}`);
+
+            return;
+        }
+
         const result = await run(commands.test, env, scratch, LIMIT_MS);
 
         say(readable(spec.language, result.output));
