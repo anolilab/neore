@@ -24,6 +24,7 @@ import {
     vHostEvent,
     vHostState,
     vLastRestore,
+    vMoveMarker,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -344,6 +345,15 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
+        // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
+        move: v.optional(vMoveMarker),
+        // The divider a move wrote for the chat and the worktree it made, on the session the move opened: a session that never opens turns the divider
+        // into the "could not move" note and the chat goes on in the project folder (`acp/lib/move-end.ts#settleFailedMove`). Unset on every other session.
+        moveNoteId: v.optional(v.string()),
+        // The latest dry run's call on this session: its list of paths is that call's output until acknowledged or cleared, so a new plan, a removed
+        // computer and a deleted chat blank it (`acp/lib/move-plan.ts`).
+        movePlanCallId: v.optional(v.id("deviceCalls")),
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder

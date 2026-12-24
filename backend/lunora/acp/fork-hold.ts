@@ -19,6 +19,7 @@ import { internalMutation } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { releaseForkHoldReservation, renewForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
+import { activeMove } from "./lib/move-marker";
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { sessionOfThread } from "./lib/sessions";
 import { hasUndecidedFork } from "./lib/undecided-fork";
@@ -92,6 +93,12 @@ export const checkForkHold = internalMutation
         }
 
         if (await hasUndecidedFork(ctx, thread._id)) {
+            return { outcome: "answered" as const, pending: true };
+        }
+
+        // The chat is being moved into a worktree of its own: a prompt typed now would start a turn in the session that is about to end, and nothing
+        // may reserve the chat meanwhile. Every desktop reads `pending: true` as "not now", a hook's trigger included (it asks again until the move ends).
+        if (activeMove(await sessionOfThread(ctx, thread._id), ctx.now) !== undefined) {
             return { outcome: "answered" as const, pending: true };
         }
 

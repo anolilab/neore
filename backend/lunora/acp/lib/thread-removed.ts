@@ -6,6 +6,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
+import { clearMovePlansOf } from "./move-plan";
 import { forkStartLapsed, startWasTaken } from "./undecided-fork";
 import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
@@ -62,6 +63,11 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
     }
 
     const session = await sessionOfThread(ctx, thread._id);
+
+    // A list of paths a move's plan left unread goes with the chat, now and not at the ten-minute mark.
+    if (session) {
+        await clearMovePlansOf(ctx, [session]);
+    }
 
     if (session && session.status !== "ended") {
         await endSessionRow(ctx, session, now);
