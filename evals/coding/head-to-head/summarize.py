@@ -3,6 +3,8 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py targeted <ids, comma-separated> <default folder> <medium folder> <high folder or none> <opencode folders> <claude-pg> <neore final folders> <runs.json out>
+  python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
   python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
   python3 -I summarize.py second  <claude-20x5> <opencode-20x5> <pilot runs.json> <neore-s3a-20x3> <pg-neore> <pg-claude> <pg-opencode> <runs.json out>
 
@@ -193,12 +195,14 @@ HEAD = (
 )
 
 
-def pair_table(named):
+def pair_table(named, focus=None):
     names = list(named)
     out = ["| Pair (a minus b) | Metric | Mean difference over tasks (95% interval) | Tasks | Run-to-run sd of a / b |", "|---|---|---|---|---|"]
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
             a, b = names[i], names[j]
+            if focus is not None and a not in focus and b not in focus:
+                continue
             for key, label in (("pass", "success rate"), ("turns", "turns"), ("wall", "wall s"), ("cost", "cost $"), ("out", "output tokens")):
                 try:
                     m, lo, hi, n = paired(named[a], named[b], key)
@@ -324,6 +328,88 @@ def second(argv):
         print(extras(name, rows))
 
 
+def flips(named, a, b):
+    """The exercises on which agent `a` passes more of its repeats than `b`, and those on which it passes fewer."""
+    ra, rb = by_task(named[a], "pass"), by_task(named[b], "pass")
+    shared = sorted(set(ra) & set(rb))
+    up = [t for t in shared if ra[t] > rb[t]]
+    down = [t for t in shared if ra[t] < rb[t]]
+    show = lambda ts: "; ".join(f"{t.replace('polyglot-', '')} {rb[t]:.0%} to {ra[t]:.0%}" for t in ts) or "none"
+    return f"- {a} against {b}: better on {len(up)} exercises ({show(up)}); worse on {len(down)} ({show(down)})"
+
+
+def targeted(argv):
+    """The exercises on which the agents differ, 10 repeats of Neore at each effort setting, next to the earlier 2-repeat runs of the three agents."""
+    ids = argv[0].split(",")
+    settings = {"neore default effort (10)": load_neore_segments(argv[1], "neore-s3a"), "neore effort medium (10)": load_neore_segments(argv[2], "neore-s3a-medium")}
+    if argv[3] != "none":
+        settings["neore effort high (10)"] = load_neore_segments(argv[3], "neore-s3a-high")
+    earlier = {
+        "opencode (2)": latest_runs([load_third(folder, "opencode")[0] for folder in argv[4].split(",")]),
+        "claude-code (2)": load_third(argv[5], "claude-code")[0],
+        "neore default, earlier (2)": first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[6].split(",")]),
+    }
+    named = {**settings, **earlier}
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-targeted", "agent": a} for a, rows in named.items() for r in rows], open(argv[7], "w"), indent=1)
+    print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
+    for task in ids:
+        cells = []
+        for rows in named.values():
+            mine = [r for r in rows if r["task"] == task]
+            cells.append(f"{sum(r['pass'] for r in mine)}/{len(mine)}")
+        print(f"| {task.replace('polyglot-', '')} | " + " | ".join(cells) + " |")
+    print()
+    print(HEAD)
+    for name, rows in named.items():
+        print(line(name, rows))
+    print()
+    print(pair_table({n: named[n] for n in settings}))
+    print()
+    for name, rows in settings.items():
+        print(extras(name, rows))
+
+
+def effort(argv):
+    """Neore with a reasoning effort against Neore without one, opencode and Claude Code, on the exercises all of them finished in both repeats."""
+    none = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
+    claude = load_third(argv[1], "claude-code")[0]
+    opencode = latest_runs([load_third(folder, "opencode")[0] for folder in argv[2].split(",")])
+    named = {"neore-s3a (default effort)": none}
+    for arm, folders in (("neore-s3a-medium", argv[3]), ("neore-s3a-high", argv[4])):
+        if folders != "none":
+            named[arm] = first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")])
+    named["opencode"] = opencode
+    named["claude-code"] = claude
+
+    def done(rows, repeats=2):
+        n = defaultdict(int)
+        for r in rows:
+            n[r["task"]] += 1
+        return {t for t, c in n.items() if c >= repeats}
+
+    common = set.intersection(*(done(rows) for rows in named.values()))
+    pg = {n: [r for r in rows if r["task"] in common] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-effort", "agent": a} for a, rows in pg.items() for r in rows], open(argv[5], "w"), indent=1)
+    efforts = [n for n in pg if n.startswith("neore-s3a-")]
+    print(f"## Polyglot, the {len(common)} exercises every row finished in both repeats\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg, focus=set(efforts)))
+    print()
+    print("Exercises that flip:\n")
+    for e in efforts:
+        for other in ["neore-s3a (default effort)", "opencode", "claude-code"] + [x for x in efforts if x != e and x < e]:
+            print(flips(pg, e, other))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+
+
 def latest_runs(sets):
     """Rows of several invocations of one agent: a run (task and repeat number) comes from the latest invocation that has it."""
     taken = {}
@@ -373,6 +459,10 @@ def third(argv):
 
 
 def main():
+    if sys.argv[1] == "targeted":
+        return targeted(sys.argv[2:])
+    if sys.argv[1] == "effort":
+        return effort(sys.argv[2:])
     if sys.argv[1] == "third":
         return third(sys.argv[2:])
     if sys.argv[1] == "second":

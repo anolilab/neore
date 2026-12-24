@@ -13,6 +13,10 @@ keyfile="${H2H_KEY_FILE:?H2H_KEY_FILE is the file that holds the API key}"
 out="${H2H_OUT:?H2H_OUT is a folder for this run}"
 ids="${H2H_AGENT_IDS:?H2H_AGENT_IDS lists agent ids of agents.template.json}"
 port="${H2H_PORT:-8799}"
+# With H2H_OBSERVE_LOG set, the agents are pointed at a shape observer (observe.mjs) on the next port, which forwards to the proxy: it records the shape of each
+# request and answer (no text), and the proxy still holds the key and counts the money.
+front="$port"
+[ -z "${H2H_OBSERVE_LOG:-}" ] || front=$((port + 1))
 mkdir -p "$out/logs" "$out/tmp" "$out/state" "$out/transcripts" "$out/results"
 out="$(cd "$out" && pwd -P)"
 
@@ -28,7 +32,7 @@ const doc = JSON.parse(fs.readFileSync(template, "utf8").replaceAll("__LAUNCHER_
 doc.agents = doc.agents.filter((a) => want.includes(a.id));
 if (doc.agents.length !== want.length) { throw new Error("an agent id is not in the template"); }
 fs.writeFileSync(file, JSON.stringify(doc, null, 4));
-' "$here/agents.template.json" "$ids" "$here/launch.sh" "http://127.0.0.1:$port" "$out/agents.json"
+' "$here/agents.template.json" "$ids" "$here/launch.sh" "http://127.0.0.1:$front" "$out/agents.json"
 
 # Neore's own agent carries one proxy tag for the whole invocation, so the proxy's per-run cap would stop the invocation at that amount (it did, at 3 dollars,
 # in one polyglot run). Its per-run cap is the harness's (EVAL_ACP_RUN_MAX_COST_USD): lift the proxy's, and run it apart from the third-party agents.
@@ -51,6 +55,13 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 curl -sf "http://127.0.0.1:$port/__h2h/stats" > /dev/null || { echo "run.sh: the proxy did not start" >&2; exit 3; }
 
+if [ "$front" != "$port" ]; then
+    H2H_OBSERVE_LOG="$H2H_OBSERVE_LOG" H2H_OBSERVE_PORT="$front" H2H_PORT="$port" node "$here/observe.mjs" 2> "$out/logs/observe.err" &
+    observer=$!
+    trap 'kill "$proxy" "$observer" 2>/dev/null || true' EXIT INT TERM
+    sleep 1
+fi
+
 uptime > "$out/logs/load-start.txt"
 # Which proxy produced the numbers: the file's hash and the commit it was run from.
 shasum -a 256 "$here/proxy.mjs" | cut -d" " -f1 > "$out/logs/proxy-sha256.txt"
@@ -60,7 +71,7 @@ cd "$repo"
 set +e
 env TMPDIR="$out/tmp" EVAL_ACP_MODE=live EVAL_ACP_AGENTS="$out/agents.json" EVAL_ACP_OUT="$out/results" EVAL_ACP_TRANSCRIPTS="$out/transcripts" \
     EVAL_ACP_RUN_MAX_COST_USD="${EVAL_ACP_RUN_MAX_COST_USD:-3}" H2H_PLACEHOLDER_KEY=placeholder-not-a-key \
-    H2H_PROXY="http://host.docker.internal:$port" H2H_STATE="$out/state" H2H_TMPROOT="$out/tmp" \
+    H2H_PROXY="http://host.docker.internal:$front" H2H_STATE="$out/state" H2H_TMPROOT="$out/tmp" \
     pnpm --filter @neore/desktop eval:acp > "$out/logs/eval.log" 2>&1
 status=$?
 set -e
