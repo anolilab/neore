@@ -56,6 +56,7 @@ import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { githubIssueReader } from "./github-issues";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
+import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 
 export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
 
@@ -77,11 +78,6 @@ export const GITHUB_INBOX_MAX_PAGE = Math.ceil(SEARCH_RESULT_LIMIT / INBOX_PAGE_
 
 const MAX_FILE_PAGE = Math.ceil(GITHUB_FILE_LIMIT / GITHUB_PAGE_SIZE);
 const MAX_COMMIT_PAGE = Math.ceil(GITHUB_COMMIT_LIMIT / GITHUB_PAGE_SIZE);
-
-/** Longest patch kept for one file, and for all the files of one page. */
-export const PATCH_MAX_CHARS = 60_000;
-export const PAGE_PATCH_BUDGET_CHARS = 600_000;
-const BODY_MAX_CHARS = 60_000;
 
 const NATIVE = { degradation: "none", supported: true } as const;
 
@@ -150,16 +146,7 @@ const repoPath = (ref: PullRequestRef): string => {
     return `/repos/${parts.owner}/${parts.name}`;
 };
 
-const toMs = (iso: string | null | undefined): number => {
-    const ms = iso ? Date.parse(iso) : NaN;
-
-    return Number.isNaN(ms) ? 0 : ms;
-};
-
 const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) ? url : null);
-
-/** A page number from a client: a whole number from 1 to `max`, whatever it sent. */
-const clampPage = (page: number, max: number): number => (Number.isFinite(page) ? Math.min(Math.max(Math.trunc(page), 1), max) : 1);
 
 const pageQuery = (page: number, maxPage: number): { page: number; per_page: number } => {
     return { page: clampPage(page, maxPage), per_page: GITHUB_PAGE_SIZE };
@@ -426,33 +413,6 @@ const fileSchema = z.object({
     previous_filename: z.string().optional(),
     status: z.string(),
 });
-
-/** Keeps each file's patch within its own ceiling and the page within one budget, in the host's order. */
-const fitPatches = (files: PullRequestFile[]): PullRequestFile[] => {
-    let remaining = PAGE_PATCH_BUDGET_CHARS;
-
-    return files.map((file) => {
-        if (file.patch === null) {
-            return file;
-        }
-
-        const allowed = Math.min(PATCH_MAX_CHARS, remaining);
-
-        if (file.patch.length <= allowed) {
-            remaining -= file.patch.length;
-
-            return file;
-        }
-
-        if (allowed === 0) {
-            return { ...file, patch: null, patchState: "over_budget" as const };
-        }
-
-        remaining -= allowed;
-
-        return { ...file, patch: file.patch.slice(0, allowed), patchState: "truncated" as const };
-    });
-};
 
 const toFile = (value: unknown): PullRequestFile | undefined => {
     const parsed = fileSchema.safeParse(value);

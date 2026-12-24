@@ -3,16 +3,8 @@ import { describe, expect, it } from "vitest";
 import { leftOutPast } from "../coverage";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
-import {
-    GITHUB_CAPABILITIES,
-    GITHUB_FILE_LIMIT,
-    GITHUB_PAGE_SIZE,
-    githubDriver,
-    inboxQuery,
-    PAGE_PATCH_BUDGET_CHARS,
-    PATCH_MAX_CHARS,
-    splitGithubRepo,
-} from "./github";
+import { GITHUB_CAPABILITIES, GITHUB_FILE_LIMIT, GITHUB_PAGE_SIZE, githubDriver, inboxQuery, splitGithubRepo } from "./github";
+import { PAGE_PATCH_BUDGET_CHARS, PATCH_MAX_CHARS } from "./shared";
 
 const REF = { number: 7, repository: "octo/hello" };
 const SHA = "a".repeat(40);
