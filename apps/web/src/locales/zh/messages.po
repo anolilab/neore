@@ -9767,6 +9767,14 @@ msgstr "复制诊断信息"
 msgid "Copy diagnostics for {0}"
 msgstr "复制 {0} 的诊断信息"
 
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "复制文件"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "复制文件 {filename}"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
 msgstr "复制邀请链接"
@@ -10130,6 +10138,10 @@ msgstr "无法自动复制。邀请链接：{inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "无法自动复制。公开链接：{publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "无法复制文件。"
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -16465,6 +16477,10 @@ msgstr "跨工作应用的文件访问和 AI 驱动的通用搜索"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "此文件夹未启用文件检查点。"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "文件已复制"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -40069,6 +40085,10 @@ msgstr "此文件过大（{0} KB），无法在浏览器中预览或编辑。为
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗口。模型可能无法有效处理此文件。"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "此文件过大，无法复制。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."

@@ -5,12 +5,15 @@
  * Every IPC handler checks its sender's URL. The site's channels accept only
  * the site's origin; the Quick Composer's accept only its own local page.
  */
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, screen, session, shell, systemPreferences, Tray } from "electron";
 
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
@@ -18,6 +21,7 @@ import { accentHex, APPEARANCE_FILE, PAGE_IS_DARK_SCRIPT, pageThemeChangeScript,
 import { createSetBadgeHandler } from "./badge.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
+import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
 import { registerDeviceIpc } from "./device/index.js";
 import type { Dictation, DictationProbe } from "./dictation/index.js";
 import { createDictation } from "./dictation/index.js";
@@ -33,7 +37,7 @@ import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
-import { clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, SCHEME, siteOrigin } from "./site.js";
+import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
@@ -295,6 +299,10 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
  */
 const siteCapabilities = (isMain: boolean): string[] => {
     const capabilities = ["notifications", "compose", "sign-in", "thread-windows", "page-windows", "menu-commands"];
+
+    if (supportsFileCopy(process.platform)) {
+        capabilities.push("copy-file");
+    }
 
     if (VIBRANCY) {
         capabilities.push("vibrancy");
@@ -1305,7 +1313,32 @@ const createTray = (): void => {
     }
 };
 
+/** Registers "Copy file". Its folder holds the user's files, so it is emptied at start (after a crash) and at quit. */
+const registerCopyFile = (): void => {
+    const copier = createFileCopier({
+        directory: path.join(app.getPath("userData"), "copied-files"),
+        fetch: (url, init) => net.fetch(url, init),
+        log,
+        markDownloaded: async (file) => {
+            try {
+                await markAsDownloaded(file, { now: Date.now, platform: process.platform, run: promisify(execFile), writeFile });
+            } catch (error) {
+                log(`could not mark a copied file as downloaded: ${String(error)}`);
+            }
+        },
+        origins: () => [origin, backendOrigin()],
+        platform: process.platform,
+        writeClipboard: async (payload) => await clipboard.write([new ClipboardItem(payload)]),
+    });
+
+    copier.clear();
+    app.on("will-quit", () => copier.clear());
+    ipcMain.handle(CHANNEL.copyFile, createCopyFileHandler({ copy: copier.copy, isTrusted }));
+};
+
 const registerIpc = (): void => {
+    registerCopyFile();
+
     ipcMain.handle(CHANNEL.notify, (event, payload: unknown) => {
         if (!isTrusted(event)) {
             throw new Error("notify: untrusted sender");
@@ -1688,12 +1721,13 @@ const start = (): void => {
     drainPendingDeepLinks();
 };
 
-// A second launch forwards its deep link here and exits (`second-instance`).
-if (!app.requestSingleInstanceLock()) {
+// A second launch forwards its deep link here and exits (`second-instance`). `ready` still fires in it, so it must not
+// start: the windows, the tray and the folders under `userData` are the running app's.
+if (app.requestSingleInstanceLock()) {
+    app.on("ready", start);
+} else {
     app.quit();
 }
-
-app.on("ready", start);
 
 // Every window is covered (the main window, thread and preview windows, the device window): whichever closes last ends the app.
 app.on("browser-window-created", (_event, win) => {

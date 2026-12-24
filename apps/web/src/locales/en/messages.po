@@ -9766,6 +9766,14 @@ msgstr "Copy diagnostics"
 msgid "Copy diagnostics for {0}"
 msgstr "Copy diagnostics for {0}"
 
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "Copy file"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "Copy file {filename}"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
 msgstr "Copy invite link"
@@ -10129,6 +10137,10 @@ msgstr "Could not copy automatically. Invite link: {inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Could not copy automatically. Public link: {publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "Could not copy the file."
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -16464,6 +16476,10 @@ msgstr "File access and AI-powered universal search across work apps"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "File checkpoints are not turned on for this folder."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "File copied"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -40068,6 +40084,10 @@ msgstr "This file is too large ({0} KB) to preview or edit in the browser. Files
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "This file is too large to copy."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."

@@ -9767,6 +9767,14 @@ msgstr "Copia diagnostica"
 msgid "Copy diagnostics for {0}"
 msgstr "Copia la diagnostica di {0}"
 
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "Copia file"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "Copia file {filename}"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
 msgstr "Copia link di invito"
@@ -10130,6 +10138,10 @@ msgstr "Copia automatica non riuscita. Link di invito: {inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Copia automatica non riuscita. Link pubblico: {publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "Impossibile copiare il file."
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -16465,6 +16477,10 @@ msgstr "Accesso ai file e ricerca universale basata sull'IA nelle app di lavoro"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "I checkpoint dei file non sono attivi per questa cartella."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "File copiato"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -40069,6 +40085,10 @@ msgstr "Questo file è troppo grande ({0} KB) per essere visualizzato o modifica
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "Questo file è troppo grande (~{0} token) e supera la finestra di contesto del modello. Il modello potrebbe non riuscire a elaborarlo in modo efficace."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "Questo file è troppo grande per essere copiato."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."

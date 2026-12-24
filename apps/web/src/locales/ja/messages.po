@@ -9767,6 +9767,14 @@ msgstr "診断情報をコピー"
 msgid "Copy diagnostics for {0}"
 msgstr "{0} の診断情報をコピー"
 
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "ファイルをコピー"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "ファイル {filename} をコピー"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
 msgstr "招待リンクをコピー"
@@ -10130,6 +10138,10 @@ msgstr "自動コピーできませんでした。招待リンク：{inviteLink}
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "ファイルをコピーできませんでした。"
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -16465,6 +16477,10 @@ msgstr "仕事用アプリ全体のファイルアクセスと AI によるユ�
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "このフォルダではファイルのチェックポイントが有効になっていません。"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "ファイルをコピーしました"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -40069,6 +40085,10 @@ msgstr "このファイルは大きすぎる（{0} KB）ため、ブラウザー
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "このファイルは大きすぎ（約 {0} トークン）、モデルのコンテキストウィンドウを超えています。モデルがこのファイルを適切に処理できない可能性があります。"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "このファイルは大きすぎてコピーできません。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
