@@ -294,6 +294,16 @@ msgstr "(no disponible)"
 msgid "(valid until {pairingValidUntil})"
 msgstr "(válido hasta {pairingValidUntil})"
 
+#. placeholder {0}: scope.skillIds.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no skills for sub-agents} one {# skill for sub-agents} other {# skills for sub-agents}}"
+msgstr "{0, plural, =0 {ninguna habilidad para subagentes} one {# habilidad para subagentes} other {# habilidades para subagentes}}"
+
+#. placeholder {0}: scope.tools.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no tools} one {# listed tool} other {# listed tools}}"
+msgstr "{0, plural, =0 {ninguna herramienta} one {# herramienta de la lista} other {# herramientas de la lista}}"
+
 #. placeholder {0}: model.activeDays
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{0, plural, one {# active day} other {# active days}}"
@@ -432,6 +442,11 @@ msgstr "{0, plural, one {# comprobación opcional ha fallado.} other {# comproba
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# pending comment} other {# pending comments}}"
 msgstr "{0, plural, one {# comentario pendiente} other {# comentarios pendientes}}"
+
+#. placeholder {0}: gone.length
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "{0, plural, one {# picked entry is not available here: deleted, switched off, or from another project or organization. Runs get nothing from it.} other {# picked entries are not available here: deleted, switched off, or from another project or organization. Runs get nothing from them.}}"
+msgstr "{0, plural, one {# entrada elegida no está disponible aquí: eliminada, desactivada o de otro proyecto u organización. Las ejecuciones no obtienen nada de ella.} other {# entradas elegidas no están disponibles aquí: eliminadas, desactivadas o de otro proyecto u organización. Las ejecuciones no obtienen nada de ellas.}}"
 
 #. placeholder {0}: prompts.length
 #: src/features/chat/thread/composer-prompt-search.tsx
@@ -1338,6 +1353,10 @@ msgstr "{fileCount, plural, one {Cambios (# archivo)} other {Cambios (# archivos
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "{fileCount, plural, one {Failed to upload # file} other {Failed to upload # files}}"
 msgstr "{fileCount, plural, one {No se pudo subir # archivo} other {No se pudieron subir # archivos}}"
+
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{files, plural, =0 {no files} one {# file or collection} other {# files or collections}}"
+msgstr "{files, plural, =0 {ningún archivo} one {# archivo o colección} other {# archivos o colecciones}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstLabel} ×{firstCount}"
@@ -2647,6 +2666,7 @@ msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "Un bot puede incluir aquí como máximo {MAX_ENABLED_SKILLS} habilidades."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "Una herramienta integrada por su nombre, la herramienta de un servidor como server:tool o un servidor entero como server:*."
 
@@ -2709,6 +2729,10 @@ msgstr "Una alternativa a ChatGPT que conserva tus chats"
 #: src/routes/(public)/chatgpt-alternative/index.tsx
 msgid "A ChatGPT alternative that takes your chats along: import your export, and go on with ChatGPT’s models, Claude, Gemini and more. Free to start."
 msgstr "Una alternativa a ChatGPT que se lleva tus chats: importa tu exportación y sigue con los modelos de ChatGPT, Claude, Gemini y más. Empieza gratis."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
+msgstr "Un agente de programación no puede ceñirse a los límites de herramientas, archivos y habilidades de esta tarea. Al guardar se eliminan."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -3940,6 +3964,10 @@ msgstr "Añadir texto"
 msgid "Add the search models"
 msgstr "Añadir los modelos de búsqueda"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Add the tool you typed, or clear the field, before saving."
+msgstr "Añade la herramienta que has escrito o vacía el campo antes de guardar."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
 msgstr "Añade esto como webhook en el repositorio (tipo de contenido JSON). Elige eventos individuales y marca Pull requests y Pull request reviews: sin ellos, una nueva solicitud de revisión espera al siguiente sondeo, hasta 30 minutos. El secreto se muestra una sola vez."
@@ -4886,6 +4914,7 @@ msgid "Allowed Regions"
 msgstr "Regiones permitidas"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Allowed tools"
 msgstr "Herramientas permitidas"
 
@@ -9349,6 +9378,7 @@ msgid "Collection deleted. Its chats stay."
 msgstr "Colección eliminada. Sus chats se conservan."
 
 #: src/features/chat/header/kb-attachment-button.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Collections"
 msgstr "Colecciones"
 
@@ -16008,6 +16038,10 @@ msgstr "Todos los proveedores. Un SDK."
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "Cada solicitud debe estar firmada. Envía <0>X-Neore-Timestamp</0> (la hora Unix actual en segundos) y <1>X-Signature-256: sha256=<hex></1>, el HMAC-SHA256 de <2><timestamp>.<raw body></2> con el secreto como clave. Las solicitudes con más de 5 minutos de antigüedad, sin firmar o repetidas se rechazan, igual que <3>X-Hub-Signature-256</3>."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Every run, repair round and sub-agent of this task is held to these. They never give a run more than it would have."
+msgstr "Cada ejecución, ronda de reparación y subagente de esta tarea se atiene a ellos. Nunca dan a una ejecución más de lo que tendría."
+
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
 msgstr "Todos los servidores y apps, también los que añada más tarde"
@@ -22296,6 +22330,10 @@ msgstr "Fuentes de la base de conocimiento"
 msgid "Knowledge collections"
 msgstr "Colecciones de conocimiento"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Knowledge files"
+msgstr "Archivos de conocimiento"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "Knowledge files to search"
 msgstr "Archivos de conocimiento para buscar"
@@ -23013,9 +23051,25 @@ msgstr "Tareas de razonamiento ligeras con el modelo pequeño de Alibaba y capac
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "Como General, pero además especifica el formato de salida, reglas de validación y ejemplos."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit files"
+msgstr "Limitar archivos"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "Limitar la altura de los bloques de código largos"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit skills"
+msgstr "Limitar habilidades"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit tools"
+msgstr "Limitar herramientas"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limits"
+msgstr "Límites"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -23742,6 +23796,7 @@ msgstr "Cargando..."
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 #: src/routes/auth/extension.tsx
 msgid "Loading…"
 msgstr "Cargando…"
@@ -31922,6 +31977,10 @@ msgstr "Propietario del proyecto"
 msgid "Project repository"
 msgstr "Repositorio del proyecto"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Project rule files"
+msgstr "Archivos de reglas del proyecto"
+
 #. placeholder {0}: projectFilter.title
 #: src/components/command-palette.tsx
 msgid "Project: {0}"
@@ -34957,6 +35016,10 @@ msgstr "Se ejecuta después de la respuesta actual."
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Se ejecuta con cada mensaje que envíes aquí, con hasta {maxRounds} rondas de revisión cada uno, hasta que lo quites."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs get only the tools you list. With none listed, they get no tools."
+msgstr "Las ejecuciones solo reciben las herramientas que indiques. Si no indicas ninguna, no reciben ninguna."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). A private repository needs its host connected in Settings."
 msgstr "Se ejecuta en un sandbox en la nube durante un máximo de 20 minutos con tu propia clave de API de {keyProvider} (Configuración → Claves de API). Un repositorio privado necesita que su host esté conectado en Configuración."
@@ -34964,6 +35027,10 @@ msgstr "Se ejecuta en un sandbox en la nube durante un máximo de 20 minutos con
 #: src/features/tasks/components/task-form-dialog.tsx
 #~ msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 #~ msgstr "Se ejecuta en un sandbox en la nube durante un máximo de 20 minutos con tu propia clave de API de {keyProvider} (Configuración → Claves de API). Los repositorios privados de GitHub necesitan el conector de GitHub."
+
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "Runs may use only"
+msgstr "Las ejecuciones solo pueden usar"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -34992,6 +35059,10 @@ msgstr "Se ejecuta en tu ordenador"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Se ejecuta una vez y luego se desactiva solo. Para una hora repetida, usa una programación."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs read only the knowledge and project files you pick, and no team notes. With none picked, they read none. A collection someone else shares is read only while the task's project has it attached."
+msgstr "Las ejecuciones solo leen los archivos de conocimiento y del proyecto que elijas, y ninguna nota de equipo. Si no eliges ninguno, no leen ninguno. Una colección que comparte otra persona solo se lee mientras el proyecto de la tarea la tenga adjunta."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Runs treat this organization as restricted until an organization owner replaces it."
@@ -37658,6 +37729,7 @@ msgstr "habilidades"
 #: src/features/sharing-history/components/history-filters.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/skill-header.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Skills"
 msgstr "Habilidades"
 
@@ -39427,6 +39499,10 @@ msgstr "El subagente no fue aprobado."
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Subagentes"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Sub-agents of this task may run only as the skills you pick. The agent above is not affected."
+msgstr "Los subagentes de esta tarea solo pueden ejecutarse con las habilidades que elijas. El agente de arriba no se ve afectado."
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -43853,6 +43929,10 @@ msgstr "Este enlace está incompleto. Pide el enlace completo."
 msgid "This link is not taking messages right now. Try again later."
 msgstr "Este enlace no acepta mensajes en este momento. Inténtalo más tarde."
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This list could not be loaded. What you picked before stays."
+msgstr "No se pudo cargar esta lista. Lo que elegiste antes se mantiene."
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "This list is full: remove a tool before adding another."
 msgstr "Esta lista está llena: quita una herramienta antes de añadir otra."
@@ -44034,6 +44114,10 @@ msgstr "Este proyecto pertenece a otra organización: solo lo usan los chats con
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This project has as many suggestions waiting as it can."
 msgstr "Este proyecto ya tiene el máximo de sugerencias pendientes."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This project has no rule files."
+msgstr "Este proyecto no tiene archivos de reglas."
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This project holds as many decisions as it can. Retire one first."
@@ -49095,6 +49179,10 @@ msgstr "Tienes el control. Supera la comprobación en la vista en directo y lueg
 msgid "You have left the team"
 msgstr "Has salido del equipo"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no collections."
+msgstr "No tienes colecciones."
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "You have no eval datasets yet."
 msgstr "Aún no tienes conjuntos de datos de evaluación."
@@ -49106,6 +49194,10 @@ msgstr "No tienes chats de grupo."
 #: src/features/evals/components/run-dialog.tsx
 msgid "You have no indexed knowledge files yet."
 msgstr "Aún no tienes archivos de conocimiento indexados."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no knowledge files."
+msgstr "No tienes archivos de conocimiento."
 
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
@@ -49126,6 +49218,10 @@ msgstr "No tienes programaciones ni webhooks."
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "You have no skills of your own yet."
 msgstr "Aún no tienes skills propias."
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no skills switched on."
+msgstr "No tienes habilidades activadas."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "You have no skills yet."
