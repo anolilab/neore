@@ -17,6 +17,7 @@ import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
 import { newestHostStream } from "./host-streams";
+import { emptyQuestionLedger, foldQuestionEvent, isQuestionEvent } from "./question-record";
 import {
     addMediaToTranscript,
     appendChildEvent,
@@ -30,7 +31,7 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { withdrawPermissionAnswers, withdrawSend } from "./withdraw";
+import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
 type Stream = Doc<"persistentStreams">;
@@ -62,6 +63,11 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             }
         } else if (isChildEvent(chunk.event)) {
             appendChildEvent(transcript, chunk.event);
+        }
+
+        if (isQuestionEvent(chunk.event)) {
+            transcript.questions ??= emptyQuestionLedger();
+            foldQuestionEvent(transcript.questions, chunk.event, chunk.seq);
         }
 
         if (chunk.event?.kind === "media") {
@@ -245,6 +251,7 @@ export const endHostTurn = async (
     const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
 
     await withdrawPermissionAnswers(ctx, stream, now);
+    await withdrawQuestionAnswers(ctx, stream, now);
 
     if (!(await endHostStream(ctx, stream, { reason: end.reason, status: STATUS_OF[end.reason] }, now))) {
         return false;

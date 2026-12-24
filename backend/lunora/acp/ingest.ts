@@ -43,6 +43,7 @@ import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
+import { isQuestionPauseId, parseQuestionPause, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
 import { isHostRunThread } from "./lib/host-thread";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
@@ -444,13 +445,24 @@ const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reason
     return { event: event.kind === "turn_start" ? { kind: "turn_start", text: "" } : event, text: "" };
 };
 
-const pendingAfter = (pending: string[], event: Event): string[] => {
+const pendingAfter = (pending: string[], event: Event, seq: number): string[] => {
     if (event.kind === "permission_request") {
         return pending.includes(event.requestId) ? pending : [...pending, event.requestId];
     }
 
     if (event.kind === "permission_resolved") {
         return pending.filter((id) => id !== event.requestId);
+    }
+
+    if (event.kind === "question_request") {
+        // A repeated request of one still waiting is the same question: its entry keeps the slot of the first.
+        return pending.some((entry) => parseQuestionPause(entry)?.requestId === event.requestId)
+            ? pending
+            : [...pending, questionPauseId(seq, event.requestId)];
+    }
+
+    if (event.kind === "question_resolved") {
+        return pending.filter((entry) => parseQuestionPause(entry)?.requestId !== event.requestId);
     }
 
     return pending;
@@ -460,18 +472,23 @@ const pendingAfter = (pending: string[], event: Event): string[] => {
 export interface PauseStep {
     /** The list was non-empty before this event and is empty after it. */
     closed: boolean;
-    /** The pause (the slot and id of its request) that this event opened: the list went from empty to non-empty. */
+    /**
+     * The pause (the slot and the list entry of its request) that this event opened: the list went from empty to non-empty. A question's entry
+     * is prefixed (`lib/question-pause.ts`), which is how its alert is told from a permission's.
+     */
     opened?: { requestId: string; seq: number };
     pending: string[];
 }
 
 /** Folds one event, at slot `seq`, into the pause state (`applyTurnPost`). */
 export const pauseAfter = (pending: string[], event: Event, seq: number): PauseStep => {
-    const after = pendingAfter(pending, event);
+    const after = pendingAfter(pending, event, seq);
     const closed = pending.length > 0 && after.length === 0;
 
-    if (pending.length === 0 && after.length > 0 && event.kind === "permission_request") {
-        return { closed, opened: { requestId: event.requestId, seq }, pending: after };
+    if (pending.length === 0 && after.length > 0 && (event.kind === "permission_request" || event.kind === "question_request")) {
+        const requestId = event.kind === "question_request" ? (after.at(-1) ?? "") : event.requestId;
+
+        return { closed, opened: { requestId, seq }, pending: after };
     }
 
     return { closed, pending: after };
@@ -865,21 +882,54 @@ export const recordOpenedRunner = internalMutation
         return null;
     });
 
+/** Chunks read, from a pause's slot on, when asking whether it closed since: past the bound the pause counts as still open (it is waiting, which the caller checked). */
+const PAUSE_WALK_CHUNKS = 400;
+
+/** Whether the list of waiting requests went empty at any event from `pauseSeq` on, so that a request waiting now belongs to a later pause. */
+const pauseClosedSince = async (ctx: MutationCtx, streamId: Id<"persistentStreams">, pauseSeq: number): Promise<boolean> => {
+    const { page } = await ctx.db.persistentChunks.findMany({
+        limit: PAUSE_WALK_CHUNKS,
+        orderBy: [{ seq: "asc" }],
+        where: { seq: { gte: pauseSeq }, streamId },
+    });
+    let pending: string[] = [];
+
+    for (const chunk of page) {
+        if (chunk.event === undefined) {
+            continue;
+        }
+
+        const step = pauseAfter(pending, chunk.event, chunk.seq);
+
+        if (step.closed) {
+            return true;
+        }
+
+        ({ pending } = step);
+    }
+
+    return false;
+};
+
 /**
  * The inbox row for a pause, scheduled `HOST_PERMISSION_ALERT_GRACE_MS` after the post that opened it (`applyTurnPost`). It
- * writes only when the pause is STILL open: the stream is live and the request that opened the pause is still waiting. A
+ * writes only when the pause is STILL open: the stream is live, the pause has not closed since its slot and a request is still waiting in it. A
  * pause answered or ended in the meantime, a stale job, or one run twice writes nothing (the `dedupeKey` keeps a second run
  * from writing a second row). The row names the chat's title only, as a cloud chat's tool approval does, never the tool,
  * command or target, and carries no `approvalId`: the phone's Approve and Deny for it come from its key (`sendPhonePush`).
  * A chat archived while the turn ran comes back in the same write: an archived chat's push is dropped (`hostPermissionPushNames`).
  */
 export const raiseHostPermissionAlert = internalMutation
-    .input({ pauseSeq: v.number(), requestId: v.string().max(MAX_LENGTH.id), streamId: v.id("persistentStreams") })
+    .input({ pauseSeq: v.number(), requestId: v.string().max(QUESTION_PAUSE_ID_MAX), streamId: v.id("persistentStreams") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const stream = await ctx.db.get("persistentStreams", args.streamId);
 
-        if (!stream || !isLiveStream(stream) || !(stream.hostPendingPermissions ?? []).includes(args.requestId)) {
+        // The pause is judged by what still waits in it, not by the request that opened it: that one may be answered while another waits.
+        // The row's kind follows the oldest request left (`requestId`, the entry that opened the pause, is what the job was scheduled with).
+        const [oldest] = stream && isLiveStream(stream) ? (stream.hostPendingPermissions ?? []) : [];
+
+        if (!stream || oldest === undefined || (await pauseClosedSince(ctx, stream._id, args.pauseSeq))) {
             return null;
         }
 
@@ -893,7 +943,8 @@ export const raiseHostPermissionAlert = internalMutation
             dedupeKey: hostPermissionKey(stream._id, args.pauseSeq),
             link: `/chat/${thread._id}`,
             title: thread.title ?? "Chat",
-            type: "tool_approval",
+            // A pause a question opened is the ask-user kind: no phone Approve or Deny is ever built for it (`hostRequestForPush` reads a `tool_approval` row only).
+            type: isQuestionPauseId(oldest) ? "ask_user" : "tool_approval",
             userId: stream.userId,
         });
 

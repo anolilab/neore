@@ -7,7 +7,7 @@ import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
 import { forkStartLapsed, startWasTaken } from "./undecided-fork";
-import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
+import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
  * A host thread was deleted (soft or hard): its live turn and its session go with it. Without this the turn stays
@@ -48,6 +48,7 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
                 // A prompt or answer the computer has not taken must not be delivered once the thread is gone.
                 await withdrawSend(ctx, stream, now);
                 await withdrawPermissionAnswers(ctx, stream, now);
+                await withdrawQuestionAnswers(ctx, stream, now);
                 await sendHostCancel(ctx, stream, now);
                 // A worker run waiting on this turn ends with the thread.
                 await settleWorkerRun(ctx, stream, { kind: "cancelled" });

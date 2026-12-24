@@ -42,15 +42,18 @@ const isStoredFile = (file: unknown): file is HostChanges["files"][number] => {
 const isStoredPatch = (patch: unknown): boolean =>
     patch === undefined || typeof patch === "string" || (typeof patch === "object" && patch !== null && (patch as { tooLarge?: unknown }).tooLarge === true);
 
-/** The row's metadata for the parts of a message: the summary has its own field, so the patch is not copied onto every part. */
+/** The notes of a host reply that have a field of their own on the UI message: the parts of a message do not carry them. */
+const REPLY_NOTE_KEYS: ReadonlyArray<string> = ["hostChanges", "hostQuestions"];
+
+/** The row's metadata for the parts of a message: the summary and the questions have their own fields, so the patch and the answers are not copied onto every part. */
 export const withoutHostChanges = <T>(providerMetadata: T): T => {
     const neore = (providerMetadata as { neore?: Record<string, unknown> } | null | undefined)?.neore;
 
-    if (typeof neore !== "object" || neore === null || !("hostChanges" in neore)) {
+    if (typeof neore !== "object" || neore === null || REPLY_NOTE_KEYS.every((key) => !(key in neore))) {
         return providerMetadata;
     }
 
-    const rest = Object.fromEntries(Object.entries(neore).filter(([key]) => key !== "hostChanges"));
+    const rest = Object.fromEntries(Object.entries(neore).filter(([key]) => !REPLY_NOTE_KEYS.includes(key)));
 
     return { ...providerMetadata, neore: rest };
 };

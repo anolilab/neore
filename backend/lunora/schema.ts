@@ -2954,7 +2954,8 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         // Host-run turns (`acp/`; unset = a cloud turn). `hostTurnId` is the UUID the starter minted;
         // `hostState` drives "Sending" versus "Working"; the permission ids are the requests the agent is
-        // waiting on, which keep the reaper off the stream.
+        // waiting on the person for, which keep the reaper off the stream: a permission request's id as the agent gave it, and a form question's
+        // as `question:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).

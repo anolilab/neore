@@ -37,6 +37,7 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_send",
     "acp_cancel",
     "acp_permission_answer",
+    "acp_answer",
     "acp_set_config",
     "acp_clone",
     "acp_commit",
