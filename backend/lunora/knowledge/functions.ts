@@ -31,6 +31,19 @@ export const getFile = internalQuery
     .input({ fileId: v.id("knowledgeFiles") })
     .query(async ({ args: { fileId }, ctx }) => await ctx.db.get("knowledgeFiles", fileId));
 
+/**
+ * The organization a collection is shared with, or `null` for one that is not (or is gone). A `.global()` row, so it is read by id:
+ * the model space of a file's ingest and summary (`knowledge/file-space.ts`).
+ */
+export const getCollectionOrganization = internalQuery
+    .input({ collectionId: v.id("knowledgeCollections") })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args, ctx }) => {
+        const collection = await ctx.db.knowledgeCollections.findFirst({ where: { _id: args.collectionId } });
+
+        return collection?.organizationId ?? null;
+    });
+
 export const getIndexedFileIds = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) => {
     const files = await ctx.db
         .query("knowledgeFiles")

@@ -10,7 +10,18 @@ import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
 /** Why the backend did not send the commit (`acp.commit.commitAndPush`). */
-export type CommitRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "out_of_scope" | "outdated" | "rate_limited" | "running" | "unpaired";
+export type CommitRefusal =
+    | "busy"
+    | "ended"
+    | "invalid"
+    | "locked"
+    | "moving"
+    | "offline"
+    | "out_of_scope"
+    | "outdated"
+    | "rate_limited"
+    | "running"
+    | "unpaired";
 
 /** How often a running commit is asked about, and how long the page waits: the computer ends it before its call expires (five minutes). */
 export const COMMIT_POLL_MS = 2000;
@@ -49,6 +60,10 @@ const refusalOf = (error: unknown): { reason?: CommitRefusal } | undefined => {
 
     if (codes.includes("FORBIDDEN")) {
         return { reason: "locked" };
+    }
+
+    if (codes.includes("MOVING")) {
+        return { reason: "moving" };
     }
 
     if (codes.includes("TOO_MANY_REQUESTS")) {

@@ -1,0 +1,15 @@
+{
+  "id": "s6-py-alternating",
+  "repo": "py-inventory",
+  "prompts": [
+    "`python3 -m unittest discover -s tests` has failing tests in tests/test_fmt.py. Make every test pass without changing the tests."
+  ],
+  "tags": [
+    "py",
+    "s6",
+    "loop",
+    "alternating"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

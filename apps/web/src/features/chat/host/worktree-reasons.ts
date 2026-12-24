@@ -6,6 +6,10 @@ import { msg } from "@lingui/core/macro";
  * phrase, never a path or git's own line), each with its translation. A phrase this list does not know is shown as the generic one.
  */
 const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
+    [
+        "a second folder of this worktree, ending in .undo, is beside it and holds work",
+        msg`A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again.`,
+    ],
     ["a start's worktree is not valid", msg`This thread's worktree was not valid, so nothing was started.`],
     ["a worktree folder with this name already exists", msg`A worktree folder with this name already exists.`],
     ["git could not make or read the worktree", msg`Git could not make or read the worktree.`],

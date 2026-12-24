@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, rootRouteId } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
@@ -15,7 +15,8 @@ const serverIndexLoader = createServerFn({ method: "GET" }).handler(async () => 
     const page = docsSource.getPage([]);
 
     if (!page) {
-        throw notFound();
+        // Not in the documentation's own layout: see `notFoundMode` in `router.tsx`.
+        throw notFound({ routeId: rootRouteId });
     }
 
     return {

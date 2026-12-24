@@ -43,7 +43,7 @@ links neither. A plain `cargo build` of it links the keyring.
 | `approval`              | Prompts answered only in the local `device` window; unanswered prompts are denied at their deadline                                                                                                   |
 | `store`                 | Persisted state in one owner-only JSON file; secrets live in the OS keychain (service `dev.neore.device`)                                                                                             |
 | `fs`                    | File access confined to the user's shared folders (canonical roots; `..` and symlinks cannot escape)                                                                                                  |
-| `shell`, `sandbox`      | `shell_run` through the user's shell with a timeout and capped output, inside an OS sandbox (Landlock on Linux, `sandbox-exec` on macOS; Windows has none)                                            |
+| `shell`, `sandbox`      | `shell_run` through the user's shell with a timeout and capped output, inside an OS sandbox (Landlock on Linux, `sandbox-exec` on macOS; on Windows only the first-party agent's tools, `src/winconfine/`)                                            |
 | `mcp`                   | Local MCP servers over stdio, configured only in the local window, started inside the same OS sandbox as `shell_run` (below)                                                                         |
 | `egress`                | The "common dependencies only" network tier: a CONNECT-only filtering proxy on the loopback and the fixed list of hosts it dials (below)                                                             |
 | `ssh`, `install`        | The desktop's side of a server: pinned host keys, passphrase pipes, frame client, `neore-host` upload checked by SHA-256                                                                              |
@@ -77,6 +77,10 @@ cargo fmt  --manifest-path packages/device-core/Cargo.toml -- --check
   remote root and must never touch the real `~/.neore`.
 - `NEORE_REQUIRE_SANDBOX=1` makes the sandboxed vectors fail instead of skip
   when the machine has no sandbox.
+- `tests/winconfine_windows/` (Windows, feature `windows-confinement-tests`, one test thread) runs the agent's confined
+  PowerShell against the real tiers. `NEORE_EXPECT_TIER=container|appcontainer` asserts which tier the machine decides on, and
+  `container` also turns a missing process container into a failure (CI sets it on `windows-11-arm` and `windows-latest`).
+  The pure parts of `src/winconfine/` run on every platform: `cargo test --lib --no-default-features winconfine`.
 - `NEORE_HOST_BIN` points `tests/host_stdio.rs` at a prebuilt `neore-host`
   (CI uses the static musl build), so the same tests run against what ships.
 - On Linux the default build needs `libdbus-1-dev` and `pkg-config` for the
@@ -160,7 +164,8 @@ It is **refused on Linux**, not downgraded: Landlock (ABI 4) filters TCP connect
 the proxy's port would allow that port on every host (a program knows its own `HTTPS_PROXY`), and seccomp
 cannot read a socket address. A per-server network namespace with a socket bridge would fix it and was not
 built. A Linux server or shell command set to this tier fails to start with a message naming the setting; Off
-and On work there. Windows has no sandbox, so no tier is enforced.
+and On work there. Windows enforces Off and On for the first-party agent's tools only (`src/winconfine/`) and refuses this tier
+there too; every other Windows caller has no sandbox, so no tier is enforced.
 
 Limits worth knowing: the proxy checks the name in the handshake and does not open the TLS stream after it, so a
 listed host that also serves other sites could be asked for them with an HTTP `Host` header inside the

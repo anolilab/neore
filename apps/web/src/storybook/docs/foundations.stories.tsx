@@ -99,9 +99,6 @@ export const Typography: Story = {
                 ))}
             </ul>
             <p className="font-mono text-sm">Geist Mono: const answer = await model.generate(prompt);</p>
-            <p className="text-sm" style={{ fontFamily: "var(--font-pixel-square)" }}>
-                Geist Pixel Square, used for display accents
-            </p>
         </div>
     ),
 };

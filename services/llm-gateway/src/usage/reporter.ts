@@ -19,6 +19,8 @@ export interface UsageReport {
     orgId?: string;
     promptTokens: number;
     requestId: string;
+    /** The budgeted key that made the call (its `tokenRef`); the backend adds the credits it deducts to that token's own tally. Absent on a call of any other key. */
+    tokenRef?: string;
     userId: string;
 }
 

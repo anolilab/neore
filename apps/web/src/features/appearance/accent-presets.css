@@ -13,7 +13,7 @@
 
 :root.dark[data-accent="blue"] {
     --primary: #60a5fa;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #60a5fa;
     --sidebar-ring: #60a5fa;
 }
@@ -27,7 +27,7 @@
 
 :root.dark[data-accent="violet"] {
     --primary: #a78bfa;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #a78bfa;
     --sidebar-ring: #a78bfa;
 }
@@ -41,7 +41,7 @@
 
 :root.dark[data-accent="green"] {
     --primary: #4ade80;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #4ade80;
     --sidebar-ring: #4ade80;
 }
@@ -55,7 +55,7 @@
 
 :root.dark[data-accent="orange"] {
     --primary: #fb923c;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #fb923c;
     --sidebar-ring: #fb923c;
 }
@@ -69,7 +69,7 @@
 
 :root.dark[data-accent="rose"] {
     --primary: #fb7185;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #fb7185;
     --sidebar-ring: #fb7185;
 }
@@ -83,7 +83,7 @@
 
 :root.dark[data-accent="teal"] {
     --primary: #2dd4bf;
-    --primary-foreground: #191919;
+    --primary-foreground: #0e0f11;
     --ring: #2dd4bf;
     --sidebar-ring: #2dd4bf;
 }

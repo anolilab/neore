@@ -2,6 +2,8 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endLiveHostTurns } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
+import { revokeTokensOfDevice } from "./gateway-token";
+import { clearMovePlansOf } from "./move-plan";
 import { endSessionRow } from "./sessions";
 
 const SESSION_BATCH = 200;
@@ -16,6 +18,9 @@ export const endHostSessionsOfDevice = async (ctx: MutationCtx, deviceId: Id<"de
 
     do {
         const { continueCursor, isDone, page: sessions } = await ctx.db.acpSessions.findMany({ cursor, limit: SESSION_BATCH, where: { deviceId } });
+
+        // Any list of paths a move's plan left unread goes with the computer, now and not at the ten-minute mark.
+        await clearMovePlansOf(ctx, sessions);
 
         for (const session of sessions) {
             if (session.status !== "ended") {
@@ -33,4 +38,7 @@ export const endHostSessionsOfDevice = async (ctx: MutationCtx, deviceId: Id<"de
 
         cursor = isDone ? undefined : (continueCursor ?? undefined);
     } while (cursor !== undefined);
+
+    // A token whose session row is already gone (or whose session ended some other way) ends with its computer too.
+    await revokeTokensOfDevice(ctx, deviceId, now);
 };

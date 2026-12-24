@@ -14,6 +14,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { checkOAuthState } from "./lib/oauth-state";
 import { LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
+import { needsSignInAgain } from "./lib/grant-status";
 import type { GrantRef, OAuthTarget } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
 
@@ -502,6 +503,19 @@ export const getCurrentEncryptedTokens = internalQuery
         const row = await getGrantRow(ctx, grant);
 
         return row?.encryptedTokens ?? null;
+    });
+
+/**
+ * Whether this grant needs the person to sign in again right now (`needsSignInAgain`): a row read, no network call. A grant that
+ * cannot be read counts as not needing it, so a failed read never holds a run.
+ */
+export const grantNeedsSignIn = internalQuery
+    .input({ grant: vGrantRef })
+    .output(v.boolean())
+    .query(async ({ args: { grant }, ctx }) => {
+        const row = await getGrantRow(ctx, grant);
+
+        return row !== null && needsSignInAgain(row, Date.now());
     });
 
 /**

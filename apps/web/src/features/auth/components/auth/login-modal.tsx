@@ -23,6 +23,7 @@ interface LoginModalProperties {
 const LoginModal: FC<LoginModalProperties> = ({ onOpenChange, open, redirectTo }) => {
     const { t } = useLingui();
     const { isAnonymous, user } = useIsAnonymous();
+    const cardRef = useRef<HTMLDivElement>(null);
 
     // Track whether the user was unauthenticated: either no session at all, or anonymous.
     // We need to cover both cases because the app can run with or without anonymous sessions.
@@ -41,19 +42,27 @@ const LoginModal: FC<LoginModalProperties> = ({ onOpenChange, open, redirectTo }
 
     return (
         <Dialog onOpenChange={onOpenChange} open={open}>
-            <DialogContent bottomStickOnMobile={false} className="w-full max-w-sm p-0 sm:max-w-[420px]" showCloseButton>
+            <DialogContent
+                bottomStickOnMobile={false}
+                className="w-full p-0 md:max-w-[420px]"
+                // The first thing to focus would be the link to sign-up.
+                initialFocus={() => cardRef.current?.querySelector("input") ?? true}
+                showCloseButton
+            >
                 <DialogHeader className="sr-only">
                     <DialogTitle>{t`Login`}</DialogTitle>
                     <DialogDescription>{t`Sign in to your account`}</DialogDescription>
                 </DialogHeader>
-                <AuthCard
-                    classNames={{
-                        // Centered: the content is narrower than the dialog, and left-aligned it leaves the gap on the right.
-                        base: "mx-auto p-6 sm:p-8",
-                    }}
-                    redirectTo={redirectTo}
-                    view="SIGN_IN"
-                />
+                <div className="min-h-0 overflow-y-auto overscroll-contain" ref={cardRef}>
+                    <AuthCard
+                        classNames={{
+                            base: "p-6 sm:p-8",
+                            title: "text-3xl tracking-[-0.03em]",
+                        }}
+                        redirectTo={redirectTo}
+                        view="SIGN_IN"
+                    />
+                </div>
             </DialogContent>
         </Dialog>
     );

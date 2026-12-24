@@ -378,6 +378,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                                     autoComplete="current-password"
                                     className={classNames?.input}
                                     disabled={isSubmitting}
+                                    enableToggle
                                     onBlur={field.handleBlur}
                                     onChange={(event) => field.handleChange(event.target.value)}
                                     placeholder={t`Enter your password`}

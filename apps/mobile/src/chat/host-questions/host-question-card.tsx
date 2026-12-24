@@ -14,8 +14,8 @@ import { EMPTY_FIELD } from "./use-host-questions";
 
 const MIN_TARGET = 44;
 
-const DARK = { border: "#555", error: "#ff8a80", muted: "#b0b0b0", primary: "#fff", primaryText: "#000", surface: "#1c1c1e", text: "#f2f2f2" };
-const LIGHT = { border: "#ccc", error: "#b00020", muted: "#555", primary: "#111", primaryText: "#fff", surface: "#fff", text: "#111" };
+const DARK = { border: "#555", error: "#ff8a80", muted: "#a6a8ad", primary: "#f4f4f2", primaryText: "#0e0f11", surface: "#1a1c20", text: "#f4f4f2" };
+const LIGHT = { border: "#767676", error: "#b00020", muted: "#5c5d61", primary: "#0e0f11", primaryText: "#fff", surface: "#fff", text: "#0e0f11" };
 
 type Colors = typeof LIGHT;
 

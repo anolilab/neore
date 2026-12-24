@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canResumeFork } from "./sessions";
+import { canReopenSession } from "./sessions";
 
 const session = { agentKey: "claude", awaitingForkResult: true, deviceId: "d1", folderId: "f1", status: "ended", userId: "u1" } as never;
 const device = {
@@ -9,9 +9,9 @@ const device = {
     userId: "u1",
 } as never;
 
-describe("canResumeFork", () => {
+describe("canReopenSession", () => {
     it("is true for an ended fork awaiting its result on a paired computer that still offers the pair", () => {
-        expect(canResumeFork(session, device)).toBe(true);
+        expect(canReopenSession(session, device)).toBe(true);
     });
 
     it.each([
@@ -21,12 +21,12 @@ describe("canResumeFork", () => {
         ["another owner's computer", { ...(device as object), userId: "u2" }],
         ["a computer that no longer offers the pair", { ...(device as object), acpOffers: [] }],
     ])("is false with %s", (_what, other) => {
-        expect(canResumeFork(session, other as never)).toBe(false);
+        expect(canReopenSession(session, other as never)).toBe(false);
     });
 
     it("is false for an ended session that is not a fork, and for one that has not ended", () => {
-        expect(canResumeFork({ ...(session as object), awaitingForkResult: undefined } as never, device)).toBe(false);
-        expect(canResumeFork({ ...(session as object), status: "starting" } as never, device)).toBe(false);
-        expect(canResumeFork(null, device)).toBe(false);
+        expect(canReopenSession({ ...(session as object), awaitingForkResult: undefined } as never, device)).toBe(false);
+        expect(canReopenSession({ ...(session as object), status: "starting" } as never, device)).toBe(false);
+        expect(canReopenSession(null, device)).toBe(false);
     });
 });

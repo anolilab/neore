@@ -8,8 +8,8 @@ import { BookOpen, Bot, Code, FileText, Globe, MessageSquare, Search, Sparkles, 
 import { motion } from "motion/react";
 import { useState } from "react";
 
+import SiteHeader from "../landing-chat/site-header";
 import LandingFooter from "./landing-footer";
-import Navbar from "./navbar-menu";
 
 // ---------------------------------------------------------------------------
 // Data
@@ -175,8 +175,8 @@ const TutorialsPage = () => {
     const filteredTutorials = activeCategory === "all" ? TUTORIALS : TUTORIALS.filter((tutorial) => tutorial.category === activeCategory);
 
     return (
-        <div className="min-h-screen bg-black text-white">
-            <Navbar />
+        <div className="dark min-h-screen bg-black text-white">
+            <SiteHeader />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">
                 {/* Header */}

@@ -38,7 +38,12 @@ export const openHostSession = async (
     const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const taintedBy = mergeTaint(args.taintedBy);
     // Before the row: a refusal leaves nothing behind, and a start that needs a worktree is never sent without its key.
-    const worktree = await worktreeStartFor(ctx, { ...(args.worktree !== undefined && { ask: args.worktree }), device, folderId: offer.folderId, threadId });
+    const worktree = await worktreeStartFor(ctx, {
+        ...(args.worktree !== undefined && { ask: args.worktree }),
+        device,
+        folderId: offer.folderId,
+        threadId,
+    });
 
     // The thread's files were restored since its agent last took a prompt: the next session of the same thread (a switch of agent, a clear) is owed the notice too.
     const previous = await sessionOfThread(ctx, threadId);
