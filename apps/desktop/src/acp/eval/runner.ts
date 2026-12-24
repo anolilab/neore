@@ -81,6 +81,8 @@ export interface CacheTokens {
 
 /** What is being compared: a third-party agent, or one configuration of the agent under test. */
 export interface EvalArm {
+    /** The agent's reasoning effort, set through its session option right after the session starts; a run fails if the agent does not offer it. */
+    effort?: string;
     /**
      * Dollars to take off a cost the agent called approximate (it priced cached tokens at the input rate), given the cache tokens of the run so far:
      * the exact cost is what the agent reported minus this. Absent: no correction is known.
@@ -568,6 +570,10 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         });
 
         await session.start();
+
+        if (arm.effort !== undefined) {
+            await session.setOption("effort", arm.effort);
+        }
 
         const { runMaxCostUsd } = config;
         const live = session;

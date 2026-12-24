@@ -56,9 +56,15 @@ export interface FirstPartyRoute {
 }
 
 /** One entry of the agents file for the first-party agent (`live.ts`). */
+/** The reasoning efforts the agent offers as a setting (its `effort` option); the default sends none, and that is what an entry without one runs. */
+export const EFFORTS = ["low", "medium", "high"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
 export interface FirstPartySpec {
     /** Arms switched on for this agent (`arms.ts`); none by default. */
     arms?: ArmName[];
+    /** The agent's reasoning effort, set once through its session option before the first prompt; left out, the agent's own default (no thinking is asked for). */
+    effort?: Effort;
     id: string;
     kind: "first-party";
     label?: string;
@@ -110,6 +116,8 @@ export interface FirstPartyOptions {
     allowUnconfined?: boolean;
     /** Arms switched on (`arms.ts`); none by default, and then the agent starts exactly as it did before arms existed. */
     arms?: ReadonlyArray<ArmName>;
+    /** The reasoning effort to set on each session (`FirstPartySpec.effort`). */
+    effort?: Effort;
     /** The address of the model for one run, instead of the route's own (the scripted model of the dry run). */
     endpoint?: (context: SpawnContext) => Endpoint | Promise<Endpoint>;
     hostBundle?: string;
@@ -348,6 +356,7 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
             await options.onClose?.();
         },
         describe: () => facts ?? { id: options.id, kind: "first-party", label: options.label ?? options.id },
+        ...(options.effort !== undefined && { effort: options.effort }),
         id: options.id,
         kind: "first-party",
         label: options.label ?? options.id,

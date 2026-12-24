@@ -24,6 +24,7 @@ const REQUEST_SCHEMAS = {
     initialize: check("InitializeRequest"),
     "session/new": check("NewSessionRequest"),
     "session/prompt": check("PromptRequest"),
+    "session/set_config_option": check("SetSessionConfigOptionRequest"),
     "session/list": check("ListSessionsRequest"),
     "session/load": check("LoadSessionRequest"),
     "session/fork": checkUnstable("ForkSessionRequest"),
@@ -64,6 +65,14 @@ const HISTORY = {
 const CANCEL_SCHEMA = check("CancelNotification");
 const PERMISSION_RESPONSE_SCHEMA = check("RequestPermissionResponse");
 
+const effortOption = (current = "default") => ({
+    category: "thought_level",
+    currentValue: current,
+    id: "effort",
+    name: "Reasoning effort",
+    options: ["default", "low", "medium", "high"].map((value) => ({ name: value, value })),
+    type: "select",
+});
 const logFile = process.env.FAKE_AGENT_LOG;
 const record = (entry) => logFile && appendFileSync(logFile, `${JSON.stringify(entry)}\n`);
 const violation = (message, frame) => {
@@ -458,7 +467,15 @@ const handle = async (message) => {
             return send({ id: message.id, error: { code: -32603, message: `cannot start: ${process.env.API_KEY}` } });
         }
         state.sessionId = "fake-session-1";
-        return send({ id: message.id, result: { sessionId: state.sessionId } });
+        // FAKE_AGENT_EFFORT=1: the agent offers a reasoning-effort option, as Neore's own agent does, and takes it through `session/set_config_option`.
+        return send({ id: message.id, result: { sessionId: state.sessionId, ...(process.env.FAKE_AGENT_EFFORT === "1" && { configOptions: [effortOption(state.effort)] }) } });
+    }
+
+    if (message.method === "session/set_config_option" && process.env.FAKE_AGENT_EFFORT === "1") {
+        record({ setConfigOption: message.params });
+        state.effort = message.params.configId === "effort" ? message.params.value : state.effort;
+
+        return send({ id: message.id, result: { configOptions: [effortOption(state.effort)] } });
     }
 
     if (message.method === "logout") {

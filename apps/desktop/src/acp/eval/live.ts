@@ -24,7 +24,7 @@
 import { parseArms } from "./arms";
 import { BASE_ENV_NAMES, pickEnv } from "./env";
 import type { FirstPartyRoute, FirstPartySettings, FirstPartySpec, Provider } from "./first-party";
-import { firstPartyArm } from "./first-party";
+import { EFFORTS, firstPartyArm } from "./first-party";
 import type { EvalArm } from "./runner";
 import { isStringArray } from "./tasks";
 
@@ -126,12 +126,21 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
 
         if (agent.kind === "first-party") {
             const arms = parseArms(agent.arms, agent.id);
+            const { effort } = agent as { effort?: unknown };
 
-            return { ...(arms.length > 0 && { arms }), id: agent.id, kind: "first-party", ...(typeof agent.label === "string" && { label: agent.label }), route: parseRoute(agent.id, agent.route) };
+            if (effort !== undefined && !EFFORTS.some((known) => known === effort)) {
+                throw new Error(`${agent.id}: effort is ${EFFORTS.join(", ")} (or left out for the agent's default)`);
+            }
+
+            return { ...(arms.length > 0 && { arms }), ...(effort !== undefined && { effort: effort as FirstPartySpec["effort"] }), id: agent.id, kind: "first-party", ...(typeof agent.label === "string" && { label: agent.label }), route: parseRoute(agent.id, agent.route) };
         }
 
         if (agent.kind !== undefined) {
             throw new Error(`${agent.id}: kind is "first-party", or left out for a command`);
+        }
+
+        if ((agent as { effort?: unknown }).effort !== undefined) {
+            throw new Error(`${agent.id}: effort is a setting of Neore's own agent; a command entry has none`);
         }
 
         if (agent.arms !== undefined) {
@@ -181,5 +190,5 @@ export const liveArm = (agent: LiveAgent, environment: NodeJS.ProcessEnv = proce
 /** The arm of an entry of the agents file. */
 export const armOf = (entry: LiveEntry, settings: FirstPartySettings, environment: NodeJS.ProcessEnv = process.env): EvalArm =>
     isFirstPartySpec(entry)
-        ? firstPartyArm({ ...settings, ...(entry.arms !== undefined && { arms: entry.arms }), id: entry.id, ...(entry.label !== undefined && { label: entry.label }), route: entry.route }, environment)
+        ? firstPartyArm({ ...settings, ...(entry.arms !== undefined && { arms: entry.arms }), ...(entry.effort !== undefined && { effort: entry.effort }), id: entry.id, ...(entry.label !== undefined && { label: entry.label }), route: entry.route }, environment)
         : liveArm(entry, environment);

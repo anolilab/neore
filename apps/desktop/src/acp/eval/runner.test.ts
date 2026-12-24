@@ -541,6 +541,45 @@ describe("the cost the agent called approximate", () => {
     });
 });
 
+describe("the reasoning effort of an agent", () => {
+    const task = byId("ts-01-tag-case");
+
+    it("is parsed from a first-party entry of the agents file, and refused anywhere else or with a value the agent does not offer", () => {
+        const route = { keyEnv: "A_KEY", model: "a-model", price: [2, 10], provider: "anthropic" };
+        const entry = (extra: Record<string, unknown>, kind: string | null = "first-party") => JSON.stringify({ agents: [{ id: "one", ...(kind !== null && { kind, route }), ...(kind === null && { command: "/bin/agent" }), ...extra }] });
+
+        expect(parseLiveAgents(entry({ effort: "medium" }))[0]).toMatchObject({ effort: "medium" });
+        expect(parseLiveAgents(entry({}))[0]).not.toHaveProperty("effort");
+        expect(() => parseLiveAgents(entry({ effort: "default" }))).toThrow("effort is low, medium, high");
+        expect(() => parseLiveAgents(entry({ effort: "extreme" }))).toThrow("effort is low, medium, high");
+        expect(() => parseLiveAgents(entry({ effort: "medium" }, null))).toThrow("a command entry has none");
+    });
+
+    it("is set once through the agent's session option before the first prompt, and only when the entry names one", async () => {
+        const log = path.join(scratchFolder("neore-eval-effort-"), "agent.log");
+        const spawner: EvalConfig["spawner"] = (plan, key) => spawnAgent({ ...plan, env: { ...plan.env, FAKE_AGENT_EFFORT: "1", FAKE_AGENT_LOG: log } }, key);
+        const [dry] = dryArms();
+        const run = async (effort?: string) =>
+            required(await runEval({ arms: [{ ...required(dry, "an arm"), ...(effort !== undefined && { effort }) }], budget: { maxRuns: 5 }, requireCost: false, runs: 1, spawner, tasks: [task] }), "records")[0];
+        const lines = () => readFileSync(log, "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text) as Record<string, unknown>);
+
+        expect(required(await run(), "a record").error).toBeUndefined();
+        expect(lines().some((line) => "setConfigOption" in line)).toBe(false);
+
+        const record = required(await run("medium"), "a record");
+
+        expect(record.error).toBeUndefined();
+        expect(lines().filter((line) => "setConfigOption" in line)).toEqual([{ setConfigOption: { configId: "effort", sessionId: "fake-session-1", value: "medium" } }]);
+    }, FOUR_RUNS_MS);
+
+    it("fails the run when the agent does not offer the setting, instead of running at its default", async () => {
+        const [dry] = dryArms();
+        const records = await runEval({ arms: [{ ...required(dry, "an arm"), effort: "medium" }], budget: { maxRuns: 5 }, requireCost: false, runs: 1, tasks: [task] });
+
+        expect(required(records[0], "a record").error).toBe("the agent does not offer that choice");
+    }, FOUR_RUNS_MS);
+});
+
 describe("the cache tokens and the cost cap of a run", () => {
     const usageFrame = (meta: unknown): string => JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { update: { _meta: meta, sessionUpdate: "usage_update", size: 10, used: 5 } } });
 
