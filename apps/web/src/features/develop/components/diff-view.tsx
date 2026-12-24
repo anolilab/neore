@@ -61,7 +61,7 @@ const DiffRow = memo(
             fileLink !== undefined && target !== null && copyLabel !== undefined
                 ? {
                       label: `${copyLabel}: ${row.text}`,
-                      onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onActivate: () => onCopy(diffLineUrl(fileLink, target)),
                       onFocusLost,
                       onStop: () => onStop(index),
                       tabStop,
@@ -149,11 +149,7 @@ const DiffView = ({
             <pre className="overflow-x-auto font-mono text-xs leading-5">
                 <code>
                     {rows.map((row, index) => {
-                        const own =
-                            copiedUrl !== undefined &&
-                            fileLink !== undefined &&
-                            row.target !== null &&
-                            diffLineUrl(fileLink, row.target.side, row.target.line) === copiedUrl;
+                        const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 
                         return (
                             <DiffRow

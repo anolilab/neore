@@ -25,14 +25,26 @@ describe("commitUrl", () => {
         expect(commitUrl(pullUrl, SHA)).toBeUndefined();
     });
 
+    it.each([
+        ["https://git.example.test/group/sub/app/-/merge_requests/12", `https://git.example.test/group/sub/app/-/commit/${SHA}`],
+        ["https://git.example.test/acme/shop/_git/web/pullrequest/12", `https://git.example.test/acme/shop/_git/web/commit/${SHA}`],
+    ])("follows the form of %s", (pullUrl, url) => {
+        expect(commitUrl(pullUrl, SHA)).toBe(url);
+    });
+
     it("gives nothing for a commit id that is not hex", () => {
         expect(commitUrl(PULL, "../../x")).toBeUndefined();
     });
 });
 
 describe("pathAnchor", () => {
-    it("is diff- and the SHA-256 of the path in hex", async () => {
-        expect(await pathAnchor("src/a.ts")).toBe(`diff-${createHash("sha256").update("src/a.ts").digest("hex")}`);
+    it("is the hash each kind of page names a file by, and nothing where a page has no address for a line", async () => {
+        const sha = (algorithm: string) => createHash(algorithm).update("src/a.ts").digest("hex");
+
+        await expect(pathAnchor("src/a.ts", "pull")).resolves.toBe(`diff-${sha("sha256")}`);
+        await expect(pathAnchor("src/a.ts", "merge_request")).resolves.toBe(sha("sha1"));
+        await expect(pathAnchor("src/a.ts", "pullrequest")).resolves.toBeUndefined();
+        await expect(pathAnchor("src/a.ts", undefined)).resolves.toBeUndefined();
     });
 });
 
@@ -54,11 +66,19 @@ describe("diffLineUrl", () => {
     const fileLink = `${PULL}/files#diff-abc123`;
 
     it("links a new-side line with R", () => {
-        expect(diffLineUrl(fileLink, "new", 12)).toBe(`${fileLink}R12`);
+        expect(diffLineUrl(fileLink, { line: 12, place: { new: 12, old: 9 }, side: "new" })).toBe(`${fileLink}R12`);
+    });
+
+    it("names a line by its place in both files where the page counts both", () => {
+        const file = diffFileLink("https://git.example.test/group/app/-/merge_requests/12", "abc123") ?? "";
+
+        expect(diffLineUrl(file, { line: 12, place: { new: 12, old: 9 }, side: "new" })).toBe(
+            "https://git.example.test/group/app/-/merge_requests/12/diffs#abc123_9_12",
+        );
     });
 
     it("uses L for the old side", () => {
-        expect(diffLineUrl(fileLink, "old", 3)).toBe(`${fileLink}L3`);
+        expect(diffLineUrl(fileLink, { line: 3, place: { new: 5, old: 3 }, side: "old" })).toBe(`${fileLink}L3`);
     });
 
     it("builds no link from an address whose /pull/N is in the query or the fragment, not the path", () => {

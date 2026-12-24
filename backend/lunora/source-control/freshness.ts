@@ -38,6 +38,12 @@ const vWatched = v.object({
     webhook: v.object({ enabled: v.boolean(), seenAt: v.number() }),
 });
 
+const FIELD_OF_SCHEME = {
+    basic: "sign_in",
+    "gitlab-token": "token",
+    native: "signature",
+} as const;
+
 const rowFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string): Promise<Doc<"watchedRepositories"> | null> => {
     // The same text `watchRepo` accepts; text that is no repository matches no row.
     const driver = await driverForRepo(ctx, userId, repo);
@@ -179,9 +185,9 @@ export const enableWatchWebhook = authMutation
         v.union(
             v.object({
                 id: v.string(),
-                /** How the host proves a delivery, so the page can say which of the host's fields takes the secret. */
-                scheme: v.optional(v.union(v.literal("basic"), v.literal("gitlab-token"), v.literal("native"))),
                 secret: v.string(),
+                /** Which of the host's fields takes the secret: what it signs with, a token it sends along, or the password of a sign-in. */
+                secretUse: v.optional(v.union(v.literal("sign_in"), v.literal("signature"), v.literal("token"))),
                 status: v.literal("ok"),
             }),
             v.object({ status: v.union(v.literal("not_found"), v.literal("unsupported")) }),
@@ -209,7 +215,7 @@ export const enableWatchWebhook = authMutation
 
         ctx.log.event("source_control.enable_watch_webhook", { rotated });
 
-        return { id: row._id, scheme: webhookScheme, secret, status: "ok" as const };
+        return { id: row._id, secret, secretUse: FIELD_OF_SCHEME[webhookScheme], status: "ok" as const };
     });
 
 export const disableWatchWebhook = authMutation

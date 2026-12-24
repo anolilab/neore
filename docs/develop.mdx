@@ -1,0 +1,74 @@
+---
+title: Develop
+description: Read, review and merge pull requests and browse issues from GitHub, GitLab and Azure DevOps
+---
+
+# Develop
+
+Develop lists the pull requests that need you, shows one the way a
+reviewer reads it, and sends your review back to the Git host. GitLab
+calls them merge requests, and so does Develop there.
+
+Open it from the sidebar, or go to `/develop`.
+
+## Connect a Git host
+
+You connect hosts under **Settings → Connectors**.
+
+| Host | How it connects |
+|------|-----------------|
+| GitHub | Sign in with the **GitHub** connector |
+| GitLab, on gitlab.com or your own server | An access token, under **Git servers** |
+| Azure DevOps Services | An access token, under **Git servers** |
+
+To connect a Git server:
+
+1. Create a personal access token there.
+   - **GitLab:** with the `api` scope
+   - **Azure DevOps:** for one organization, with read and write access
+     to **Code** and **Work Items**, and read and execute access to
+     **Build**
+2. Click **Connect a Git server** and choose the service
+3. Enter the address, such as `gitlab.com`, `git.example.com/gitlab`
+   or `dev.azure.com/acme`, and paste the token
+
+Neore tries the token on the server before it saves it. It is stored
+encrypted, is only ever sent to that server, and is never shown again.
+To use a new token, click **Replace token**. **Remove** makes Neore
+forget it; revoke it on the server as well.
+
+> **Note:** Your server has to be reachable from the internet over
+> https. Neore refuses private and local addresses.
+
+With more than one host connected, a menu at the top of Develop picks
+whose lists you see. A link to a pull request always opens on the host
+it belongs to.
+
+## Name a repository
+
+- On GitHub: `owner/name`
+- Anywhere else, with the server in front: `gitlab.com/group/project`
+  or `dev.azure.com/acme/shop/web`
+
+A pull request adds its number, `owner/name#12` or
+`gitlab.com/group/project!12`. You can also paste its link.
+
+## What differs between hosts
+
+| | GitHub | GitLab | Azure DevOps |
+|---|---|---|---|
+| A review is posted | at once | at once, an approval right after | comment by comment, then your vote |
+| Request changes | yes | needs GitLab 19.2 | votes "wait for author" |
+| Merge a stack | yes | no | no |
+| Issues | issues | issues | the project's work items |
+
+If a review stops half way on Azure DevOps, the comments that arrived
+leave your draft and the rest stay in it, so sending it again repeats
+nothing.
+
+## Keep an eye on a repository
+
+Under **Watched repositories**, add the repositories Neore should
+check for you. You get a notification when someone asks for your
+review. **Set up a webhook** makes that quicker; Neore shows the
+address, the secret and where they go on your host.

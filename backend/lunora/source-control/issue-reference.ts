@@ -3,7 +3,7 @@
  * parsed parts, never the text it was read from, so a link the user clicks goes to the host and path that were parsed and
  * nowhere else. Every pattern is linear. Pure, so the shapes are tested directly (`issue-reference.test.ts`).
  */
-import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-address";
+import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-repo";
 import { serverHostOf } from "./repo-address";
 
 export type IssueTracker = "azure" | "github" | "gitlab" | "jira" | "linear";

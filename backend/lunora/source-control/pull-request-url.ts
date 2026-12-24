@@ -3,7 +3,7 @@
  * DevOps' `/_git/<repository>/pullrequest/<n>`. The repository comes back as an address (`repo-address.ts`), so a server under a
  * folder needs no lookup: the folder is part of the path on both sides. Every pattern is linear. Pure.
  */
-import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-address";
+import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-repo";
 import { REPOSITORY_ADDRESS_MAX_CHARS } from "./repo-address";
 import type { PullRequestRef } from "./types";
 

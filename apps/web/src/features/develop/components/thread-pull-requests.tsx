@@ -276,7 +276,7 @@ const ThreadPullRequests = ({
         if (parsed === null) {
             reset();
             setInputProblem(true);
-            setFailures([t`Enter pull requests as owner/name#123.`]);
+            setFailures([t`Enter pull requests as owner/name#123, or paste their links.`]);
 
             return;
         }
