@@ -236,22 +236,8 @@ describe("parent chat breadcrumb", () => {
         expect(harness.openChat).not.toHaveBeenCalled();
     });
 
-    it.each(["branch", "side"])("shows no link for a %s child whose source the viewer cannot read", async (branchType) => {
+    it.each(["branch", "side", "subagent"])("shows no link for a %s child whose source the viewer cannot read", async (branchType) => {
         harness.relationship = { branchType, parentThreadId: "parent-1" };
-        harness.parent = null;
-        const { container } = mount();
-
-        await vi.waitFor(() => {
-            expect(harness.parentReads).toEqual(["parent-1"]);
-        });
-        await settle();
-
-        expect(container.textContent).toBe("");
-        expect(screen.queryByRole("navigation")).toBeNull();
-    });
-
-    it("shows nothing when the parent read answers nobody", async () => {
-        harness.relationship = { branchType: "subagent", parentThreadId: "parent-1" };
         harness.parent = null;
         const { container } = mount();
 

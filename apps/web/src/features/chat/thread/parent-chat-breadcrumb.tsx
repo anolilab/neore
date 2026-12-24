@@ -20,9 +20,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/to
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
-import type { FC, MouseEvent } from "react";
+import type { FC } from "react";
 
-import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
+import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -36,7 +36,7 @@ interface ParentChatBreadcrumbProps {
 const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const openChat = useOpenChatClick();
+    const openChatLinkProps = useOpenChatLinkProps();
     // The breadcrumb is not needed to draw the thread, so its reads wait until first paint has
     // settled and stay out of the first-paint query burst.
     const afterFirstPaint = useAfterFirstPaint();
@@ -56,8 +56,14 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
         return null;
     }
 
+    const branchType = relationship?.branchType;
     const labelFor = (): string => {
-        switch (relationship?.branchType) {
+        switch (branchType) {
+            // A row written without a type is a branch.
+            case "branch":
+            case undefined: {
+                return t`Branched from ${title}`;
+            }
             case "comparison": {
                 return t`From ${title}`;
             }
@@ -70,39 +76,23 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
             case "subagent": {
                 return title;
             }
-            // A row written without a type is a branch.
             default: {
-                return t`Branched from ${title}`;
+                const unhandled: never = branchType;
+
+                return unhandled;
             }
         }
     };
     const label = labelFor();
-
-    const handleClick = (event: MouseEvent) => {
-        // Shift and Alt are not placement keys: the browser keeps its own action (a new window, a download).
-        if (event.shiftKey || event.altKey) {
-            return;
-        }
-
-        event.preventDefault();
-        openChat(parentThreadId, event, threadId);
-    };
 
     return (
         <nav aria-label={t`Parent chat`} className={className}>
             <Tooltip>
                 <TooltipTrigger
                     render={
-                        // The link keeps its address for the browser's own menu; the click chooses the place (`useOpenChatClick`).
                         <Link
                             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex max-w-full items-center gap-1 rounded text-xs focus-visible:ring-2 focus-visible:outline-none"
-                            onAuxClick={(event) => {
-                                // Only the middle button places the chat.
-                                if (event.button === 1) {
-                                    handleClick(event);
-                                }
-                            }}
-                            onClick={handleClick}
+                            {...openChatLinkProps(parentThreadId, threadId)}
                             params={{ threadId: parentThreadId }}
                             to="/chat/$threadId"
                         />

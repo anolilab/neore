@@ -103,7 +103,7 @@ export type UserPreferences = {
     soundEffects: boolean;
     /** Opt-in, this browser only: open several chats side by side (`features/chat/split`). */
     splitViewEnabled: boolean;
-    /** This browser only: where a click on a sub-agent opens it, the side panel or the main view (`features/chat/split/chat-open-place`). */
+    /** This browser only: where a click on a link to a chat opens it, the side panel or the main view (`features/chat/split/chat-open-place`). The key keeps its old name. */
     subAgentOpenPlace: "main" | "side";
 };
 

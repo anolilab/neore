@@ -23,7 +23,7 @@ import type { FC } from "react";
 import { useId } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
-import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
+import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -38,7 +38,7 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
     const crpc = useCRPC();
     const { threadId } = useChatThread();
     const headingId = useId();
-    const openChat = useOpenChatClick();
+    const openChatLinkProps = useOpenChatLinkProps();
     const isDenied = part.state === "output-denied";
     const { data: run, isPending } = useQuery(
         crpc.sub_agents.functions.getRunByToolCall.queryOptions(isDenied || !part.toolCallId ? skipToken : { toolCallId: part.toolCallId }),
@@ -130,27 +130,9 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
             )}
 
             {childThreadId && (
-                // The link keeps its address for the browser's own menu; the click chooses the place (`useOpenChatClick`).
                 <Link
                     className="text-primary-text mt-2 inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
-                    onAuxClick={(event) => {
-                        // Only the middle button places the chat; with Shift or Alt held the browser keeps its own action.
-                        if (event.button !== 1 || event.shiftKey || event.altKey) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        openChat(childThreadId, event, threadId);
-                    }}
-                    onClick={(event) => {
-                        // Shift and Alt are not placement keys: the browser keeps its own action (a new window, a download).
-                        if (event.shiftKey || event.altKey) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        openChat(childThreadId, event, threadId);
-                    }}
+                    {...openChatLinkProps(childThreadId, threadId)}
                     params={{ threadId: childThreadId }}
                     to="/chat/$threadId"
                 >
