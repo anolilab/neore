@@ -2190,6 +2190,21 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"]),
 
+    // An OAuth client the person registered themselves at the authorization server of one of their own MCP servers: the client id
+    // and an optional client secret (ciphertext, `connectors/lib/token-crypto.ts`; never returned, exported or logged). Keyed by
+    // server name AND url, like a grant. No audit triggers: a history snapshot would outlive the row with the ciphertext in it.
+    mcpOAuthClients: defineTable({
+        clientId: v.string(),
+        createdAt: v.number(),
+        encryptedClientSecret: v.optional(v.string()),
+        serverName: v.string(),
+        serverUrl: v.string(),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_server", ["userId", "serverName"]),
+
     // An OAuth grant for one of the user's own MCP servers
     // (`aiUserPreferences.mcpServers`), keyed by server name AND url: a grant
     // for a server whose URL was since edited is never sent to the new URL.

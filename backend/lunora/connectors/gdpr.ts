@@ -26,6 +26,12 @@ export const eraseConnectorsForUser = async (ctx: MutationCtx, userId: string): 
         .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
         .collect();
 
+    // The OAuth clients the person registered for their own servers (`mcp-oauth-clients.ts`); one row holds a client secret's ciphertext.
+    const mcpOAuthClients = await ctx.db
+        .query("mcpOAuthClients")
+        .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
+        .collect();
+
     // A teammate's per-connection settings go with the account (`access.ts`).
     const teammateAccess = await ctx.db
         .query("teammateConnectorAccess")
@@ -36,6 +42,7 @@ export const eraseConnectorsForUser = async (ctx: MutationCtx, userId: string): 
         ...userConnectors.map((uc) => ctx.db.delete("userConnectors", uc._id)),
         ...oauthStates.map((os) => ctx.db.delete("oauthStates", os._id)),
         ...mcpServerGrants.map((grant) => ctx.db.delete("mcpServerGrants", grant._id)),
+        ...mcpOAuthClients.map((client) => ctx.db.delete("mcpOAuthClients", client._id)),
     ]);
 
     // Audited rows: one at a time. Each delete fires an audit trigger, and a parallel batch of them nests the triggers past the
