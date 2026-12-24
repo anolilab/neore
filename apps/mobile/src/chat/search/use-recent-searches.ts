@@ -7,11 +7,9 @@ import { useOffline } from "@/offline/offline-context";
 
 type Change = (searches: ReadonlyArray<RecentSearch>) => ReadonlyArray<RecentSearch>;
 
-const asStored: Change = (searches) => searches;
-
 /**
- * The account's last searches on this phone, `undefined` until they are read. The phone searches titles and summaries only, so each is a
- * `threads` search. A change resolves whether it was saved.
+ * The account's last searches on this phone, `undefined` until they are read. The phone has no message search, so each is a `threads`
+ * one. A change resolves whether it was saved.
  */
 export const useRecentSearches = () => {
     const { cache } = useOffline();
@@ -31,7 +29,7 @@ export const useRecentSearches = () => {
         );
 
     useEffect(() => {
-        apply(asStored);
+        apply((searches) => searches);
         // `apply` closes over `cache` alone.
     }, [cache]);
 

@@ -1,10 +1,7 @@
 import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
 
-/** The slice of the client this uses, so tests can fake it. */
-export type SearchClient = Pick<LunoraClient, "query">;
-
-export interface FoundChat {
+interface FoundChat {
     id: string;
     isArchived: boolean;
     /** The pull request or issue the query names, for a chat found by its link and not by its title. */
@@ -25,7 +22,7 @@ const MAX_RESULTS = 50;
  * The person's chats whose title or summary matches, or that are linked to the pull request or issue the query names, best first. The
  * server never matches a locked chat.
  */
-export const searchChats = async (client: SearchClient, query: string): Promise<FoundChats> => {
+export const searchChats = async (client: Pick<LunoraClient, "query">, query: string): Promise<FoundChats> => {
     const { isDone, page } = await client.query(api.chat.functions.searchThreads, {
         includeLinkedPullRequests: true,
         // eslint-disable-next-line unicorn/no-null -- the server's pagination options take `null` for "from the start"

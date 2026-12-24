@@ -32,7 +32,6 @@ export const ChatSearchScreen = () => {
     const [query, setQuery] = useState("");
     const { retry, search } = useChatSearch(query);
     const { clear, recent, record, remove } = useRecentSearches();
-    const isEmpty = query.trim() === "";
 
     // Said once it is so: a change that could not be saved is not reported as done.
     const removeOne = async (past: string) => {
@@ -125,7 +124,7 @@ export const ChatSearchScreen = () => {
                 </Pressable>
                 )
                 : null}
-            {isEmpty && recent !== undefined && recent.length > 0
+            {search.kind === "idle" && recent !== undefined && recent.length > 0
                 ? (
                 <FlatList
                     {...LIST_KEYBOARD}
