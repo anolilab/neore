@@ -342,6 +342,29 @@ describe("chat end to end against a fake API", () => {
         expect(seen).toEqual(["POST /api/v1/chat Bearer nk_1", "POST /api/v1/chat/stream Bearer nk_1"]);
     });
 
+    it("creates a task with the zone of its schedule, or one that follows the person", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: unknown[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)));
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "Europe/Berlin"], context)).toBe(EXIT.ok);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", "follow"], context)).toBe(EXIT.ok);
+        expect(bodies).toEqual([
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezone: "Europe/Berlin", title: "News" },
+            { cronExpression: "0 9 * * *", instructions: "Read it", timezoneMode: "follow", title: "News" },
+        ]);
+
+        expect(await run([...create, "--timezone", "Europe/Berlin"], context)).toBe(EXIT.usage);
+        expect(await run([...create, "--cron", "0 9 * * *", "--timezone", ""], context)).toBe(EXIT.usage);
+        expect(await run(["tasks", "ls", "--timezone", "follow"], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 

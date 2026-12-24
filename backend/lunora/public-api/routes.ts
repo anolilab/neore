@@ -63,6 +63,7 @@ import type { CollectedStream, StreamSource } from "./stream";
 import { collectStream, INTERRUPTED, pollStream, toNdjsonStream } from "./stream";
 import { shardContext } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
+import type { TimeZoneMode } from "../lib/schedule-zone";
 import { threadShardFor } from "../lib/thread-shard";
 import { PAUSED_CODE } from "../chat/lib/paused-code";
 import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
@@ -464,6 +465,8 @@ interface BoardTask {
     skillId: unknown;
     status: string;
     successCriteria: string | null;
+    timezone: string | null;
+    timezoneMode: TimeZoneMode | null;
     title: string;
     updatedAt: number;
 }
@@ -486,6 +489,8 @@ const toPublicTask = (task: BoardTask) => {
         skillId: task.skillId as string | null,
         status: task.status,
         successCriteria: task.successCriteria,
+        timezone: task.timezone,
+        timezoneMode: task.timezoneMode,
         title: task.title,
         updatedAt: task.updatedAt,
     };
@@ -509,6 +514,7 @@ interface StoredTrigger {
     quietWhenEmpty: boolean;
     systemPrompt: string | null;
     timezone: string | null;
+    timezoneMode: TimeZoneMode | null;
     triggerCount: number;
     type: string;
     updatedAt: number;
@@ -566,6 +572,7 @@ const toPublicTrigger = (trigger: StoredTrigger) => {
         quietWhenEmpty: trigger.quietWhenEmpty,
         systemPrompt: trigger.systemPrompt,
         timezone: trigger.timezone,
+        timezoneMode: trigger.timezoneMode,
         triggerCount: trigger.triggerCount,
         type: trigger.type,
         updatedAt: trigger.updatedAt,

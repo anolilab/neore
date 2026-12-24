@@ -29,6 +29,7 @@ export const OPTIONS = {
     reasoning: { type: "boolean" },
     skill: { type: "string" },
     thread: { short: "t", type: "string" },
+    timezone: { type: "string" },
     title: { type: "string" },
     type: { type: "string" },
     version: { short: "v", type: "boolean" },
@@ -105,6 +106,21 @@ const refuseOrgElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--timezone` is the zone of a schedule, so it means nothing without `--cron`. Dropping it would create a task the person thinks has one. */
+const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
+    if (flags.timezone === undefined || flags.help) {
+        return;
+    }
+
+    if (command !== "tasks create") {
+        throw new UsageError(`\`${command}\` has no --timezone. It is for \`tasks create\`.`);
+    }
+
+    if (flags.cron === undefined || flags.timezone.trim() === "") {
+        throw new UsageError("--timezone takes a zone such as Europe/Berlin, or `follow`, and needs --cron.");
+    }
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
@@ -113,6 +129,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
+    refuseLoneTimezone(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];

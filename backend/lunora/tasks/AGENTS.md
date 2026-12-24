@@ -14,8 +14,7 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 ## RECURRING TASKS: MISSED AND OVERLAPPING SLOTS
 
 - The sweep is `checkDueTasks`, on the shard's minute tick and on housekeeping.
-- **One look per slot.** The sweep advances `nextRunAt` before deciding, so a task that cannot start is not
-  re-examined every minute. Keep it that way.
+- **One look per slot.** The sweep advances `nextRunAt` before deciding, so a task that cannot start is not re-examined every minute.
 - **Next slot from `now`, never from the slot being served** (`nextRecurrenceAt(cron, now)`). After the sweep was
   down for several slots, the first sweep starts ONE catch-up run and moves on to the next future slot. Never
   replay the missed slots as a burst, and never add a "missed N slots" queue.
@@ -24,14 +23,15 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 - **A slot a task cannot run now is recorded, not dropped.** `lastSkippedAt` and `lastSkipReason` on the task:
   `still_running` (queued or running), `awaiting_review` (needs review), `blocked` (already blocked, or found
   blocked by `startTask` at this slot; it runs once its dependencies finish). The task view shows it while the task
-  repeats (`apps/web/src/features/tasks/components/task-skipped-slot.tsx`). A skipped slot is NOT run later.
+  repeats (`task-skipped-slot.tsx`). A skipped slot is NOT run later.
 - **Only real slots are recorded** (`latestSlotAtOrBefore`): the latest slot at or before the sweep on the
   scheduler's own 15-minute grid, never before `createdAt`, at most a week back. A schedule that matches no date
   records no skip, and costs one cron search, so a skipped task never holds up the rest of the batch.
+- **A cron is read in `timezone`, UTC when none.** `timezoneMode: "follow"` stores the zone in force too; every writer of `userSettings.timezone` moves those rows in its save (`applyPersonTimeZone`, triggers too).
+- **A moved schedule keeps its pending wall-clock slot** (`movePendingSlot`), not "the next match after now", which repeats or loses a slot. One already due keeps its old zone until it is served (`zoneAfterSlot`).
 - **A skip never touches `updatedAt`.** The stale-round check reads `updatedAt` as the run's last sign of life;
   bumping it on a skip would keep a dead run alive forever.
-- Fairness: at most `MAX_RECURRENCES_PER_USER_PER_SWEEP` per user and `SWEEP_BATCH` per sweep; the rest keep
-  their `nextRunAt` and are the oldest-due next minute.
+- Fairness: at most `MAX_RECURRENCES_PER_USER_PER_SWEEP` per user and `SWEEP_BATCH` per sweep; the rest are the oldest-due next minute.
 
 ## A FAILED RUN IS NEVER RECORDED AS SUCCEEDED
 
