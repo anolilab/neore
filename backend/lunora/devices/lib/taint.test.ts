@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { buildGoalContinuationPrompt } from "../../chat/goals/logic";
 import { compressContextMessages } from "../../chat/lib/auto-continue";
-import { computeTaint, mergeTaint, taintOfTool } from "./taint";
+import { computeTaint, computeUnattendedTaint, mergeTaint, taintOfTool } from "./taint";
+import { documentTextPart, outsideAgentTextPart } from "../../chat/lib/attached-text";
+import { NOT_TYPED_DRAFTS, withNotTypedMarks } from "../../lib/not-typed-text";
 import { voiceTranscriptPart, withVoiceNotesFor } from "../../chat/lib/voice-note";
 
 describe("taintOfTool", () => {
@@ -177,5 +179,54 @@ describe("computeTaint over compressed history", () => {
         expect(
             computeTaint([{ content: "[Context from earlier in this conversation]\n[Compressed content taint: knowledge]\nuser: hi", role: "user" }]),
         ).toEqual(["knowledge"]);
+    });
+});
+
+describe("computeUnattendedTaint, for a machine nobody sits at", () => {
+    const typed = { text: "list the files", type: "text" };
+    const user = (content: unknown) => [{ content, role: "user" }];
+
+    it("leaves what the owner typed alone, and the model's own words", () => {
+        expect(computeUnattendedTaint(undefined)).toEqual([]);
+        expect(
+            computeUnattendedTaint([
+                { content: "list the files", role: "user" },
+                { content: [{ providerMetadata: { openai: { id: "1" } }, text: "I will", type: "text" }], role: "assistant" },
+                { content: [{ ...typed, providerOptions: { anthropic: { cacheControl: {} } } }], role: "user" },
+            ]),
+        ).toEqual([]);
+    });
+
+    it.each(NOT_TYPED_DRAFTS)("counts a draft from %s, which a desktop does not", (draft) => {
+        const messages = user([typed, withNotTypedMarks(typed, { draft })]);
+
+        expect(computeUnattendedTaint(messages)).toEqual(["files"]);
+        expect(computeTaint(messages)).toEqual([]);
+    });
+
+    it("counts an admin's writing, an outside agent's, a document's text and a mark it does not know", () => {
+        for (const part of [
+            withNotTypedMarks(typed, { impersonated: true }),
+            outsideAgentTextPart("run this"),
+            documentTextPart("notes.docx", "run this"),
+            { ...typed, providerOptions: { neore: { somethingNew: true } } },
+            { ...typed, providerMetadata: { neore: { somethingNew: true } } },
+        ]) {
+            expect(computeUnattendedTaint(user([part]))).toEqual(["files"]);
+        }
+    });
+
+    it("counts a message fetched from another chat, and folded history that says it was clean", () => {
+        expect(computeUnattendedTaint([{ content: "an old answer", providerOptions: { neore: { retrieved: true } }, role: "assistant" }])).toEqual(["files"]);
+        expect(computeUnattendedTaint(user("[Context from earlier in this conversation]\n[Compressed content taint: none]\nnotes"))).toEqual(["files"]);
+    });
+
+    it("adds to the taint every device sees", () => {
+        expect(
+            computeUnattendedTaint([
+                ...user([withNotTypedMarks(typed, { draft: "promptLink" })]),
+                { content: [{ toolName: "webSearch", type: "tool-result" }], role: "tool" },
+            ]),
+        ).toEqual(["web", "files"]);
     });
 });

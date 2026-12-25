@@ -1209,10 +1209,6 @@ impl DeviceState {
         outcome: Outcome,
     ) -> Signed {
         let (secret, device_id, host) = who;
-        let output = outcome
-            .output
-            .as_deref()
-            .map(|text| cap_utf8(text, MAX_OUTPUT_BYTES));
         let mut audit = json!({
             "at": now_ms(), "callId": call.call_id, "decision": outcome.decision, "detail": cap_utf8(detail, 1000).0,
             "status": outcome.status, "taintedBy": call.tainted_by, "thread": call.thread_title, "tool": call.tool,
@@ -1224,29 +1220,7 @@ impl DeviceState {
 
         self.audit(audit);
 
-        let mut result = json!({
-            "v": 1, "kind": "result", "callId": call.call_id, "deviceId": device_id,
-            "status": outcome.status, "decision": outcome.decision,
-            "truncated": outcome.truncated || output.as_ref().is_some_and(|(_, truncated)| *truncated),
-        });
-
-        if let Some((text, _)) = output {
-            result["output"] = json!(text);
-        }
-
-        if let Some(error) = outcome.error.filter(|error| !error.is_empty()) {
-            result["error"] = json!(cap_utf8(&error, 1000).0);
-        }
-
-        if let Some(code) = outcome.exit_code {
-            result["exitCode"] = json!(code);
-        }
-
-        if let Some((id, running)) = outcome.job {
-            result["job"] = json!({ "id": id, "running": running });
-        }
-
-        envelope::sign_value(secret, Domain::Result, &result)
+        sign_result(secret, device_id, &call.call_id, outcome)
     }
 
     /// Signs one batch of coding-agent turn output for the backend's ingest route. Only a payload that names
@@ -1617,7 +1591,7 @@ pub fn decide(tool: &str, tainted: bool, read_only: bool, allow_rules: &[String]
 }
 
 /// The built-in tools over `roots`, worded for where they run (`place`: this computer, or a server by name).
-fn builtin_tools(roots: &[PathBuf], place: &str) -> Vec<Value> {
+pub(crate) fn builtin_tools(roots: &[PathBuf], place: &str) -> Vec<Value> {
     if roots.is_empty() {
         return Vec::new();
     }
@@ -1733,6 +1707,43 @@ fn plan(
     })
 }
 
+/// The signed result of one call: what `completeDeviceCall` (`backend/lunora/devices/functions.ts`) reads, capped.
+pub(crate) fn sign_result(
+    secret: &str,
+    device_id: &str,
+    call_id: &str,
+    outcome: Outcome,
+) -> Signed {
+    let output = outcome
+        .output
+        .as_deref()
+        .map(|text| cap_utf8(text, MAX_OUTPUT_BYTES));
+    let mut result = json!({
+        "v": 1, "kind": "result", "callId": call_id, "deviceId": device_id,
+        "status": outcome.status, "decision": outcome.decision,
+        "truncated": outcome.truncated || output.as_ref().is_some_and(|(_, truncated)| *truncated),
+    });
+
+    if let Some((text, _)) = output {
+        result["output"] = json!(text);
+    }
+
+    if let Some(error) = outcome.error.filter(|error| !error.is_empty()) {
+        result["error"] = json!(cap_utf8(&error, 1000).0);
+    }
+
+    if let Some(code) = outcome.exit_code {
+        result["exitCode"] = json!(code);
+    }
+
+    if let Some((id, running)) = outcome.job {
+        result["job"] = json!({ "id": id, "running": running });
+    }
+
+    envelope::sign_value(secret, Domain::Result, &result)
+}
+
+#[derive(Clone)]
 pub(crate) struct Outcome {
     pub(crate) decision: &'static str,
     /// The background command the call left running or reported on: its id, and whether it still runs.
@@ -1774,7 +1785,7 @@ impl Outcome {
         }
     }
 
-    fn of(decision: &'static str, done: actions::Outcome) -> Self {
+    pub(crate) fn of(decision: &'static str, done: actions::Outcome) -> Self {
         Outcome {
             decision,
             job: None,

@@ -279,6 +279,15 @@ describe("the tool that starts a self-approving coding agent", () => {
         expect(requiresApproval).toContain(AGENT);
     });
 
+    it("keeps asking on a host thread's run, which reads a ceiling and no mode of its own", async () => {
+        grants = { "builtin:delegateToCodingAgent": FUTURE };
+        threadRead = { ceiling: "supervised", mode: "supervised" };
+
+        const { requiresApproval } = await buildAgentTools(ctx(), { ...base, organizationId: "org-1", threadId: "host-thread" });
+
+        expect(requiresApproval).toContain(AGENT);
+    });
+
     it("keeps the member's allow under an auto ceiling", async () => {
         grants = { "builtin:delegateToCodingAgent": FUTURE };
         threadRead = { ceiling: "auto", mode: null };

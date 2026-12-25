@@ -130,6 +130,7 @@ afterEach(() => {
 describe("a failed extraction", () => {
     const cases: [string, ReturnType<typeof refused>, ExtractionReason][] = [
         ["413", refused(413, { error: "Document too large", maxBytes: 26_214_400 }), "too_large"],
+        ["413 for the decoded text", refused(413, { error: "File too large", maxBytes: 33_554_432, reason: "text_too_large" }), "failed"],
         ["415", refused(415, { error: "Unsupported format" }), "unsupported"],
         ["422 with no_text", refused(422, { error: "No text in this document", reason: "no_text" }), "no_text"],
         ["422 with no_text on a scan", refused(422, { error: "No text in this document", reason: "no_text", scanned: true }), "scanned"],

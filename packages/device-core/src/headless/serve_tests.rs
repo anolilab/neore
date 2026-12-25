@@ -1,4 +1,4 @@
-use std::io::Cursor;
+use serde_json::json;
 
 use super::*;
 use crate::envelope::{sign_value, Domain};
@@ -28,14 +28,15 @@ fn call(device: &str, nonce: &str, expires_in: i64) -> Value {
         "kind": "call",
         "nonce": nonce,
         "taintedBy": [],
+        "threadId": "thread-1",
         "threadTitle": "Build",
         "tool": "fs_read",
         "v": 1
     })
 }
 
-fn line(secret: &str, value: &Value) -> String {
-    serde_json::to_string(&sign_value(secret, Domain::Call, value)).unwrap()
+fn signed(secret: &str, value: &Value) -> Signed {
+    sign_value(secret, Domain::Call, value)
 }
 
 /// The service and its folder, which is removed when the test drops it.
@@ -49,46 +50,46 @@ fn service(label: &str) -> (Service, TestDir) {
     (service, dir)
 }
 
-fn answers(service: &mut Service, lines: &[String]) -> Vec<Value> {
-    let mut out = Vec::new();
-
-    service
-        .run(Cursor::new(lines.join("\n") + "\n"), &mut out, || NOW)
-        .unwrap();
-
-    String::from_utf8(out)
-        .unwrap()
-        .lines()
-        .map(|answer| serde_json::from_str(answer).unwrap())
-        .collect()
+fn refusal(service: &mut Service, call: &Signed) -> String {
+    service.judge(call, NOW).unwrap_err()
 }
 
 #[test]
 fn accepts_a_call_signed_for_this_device() {
     let (mut service, _dir) = service("accept");
-    let got = answers(
-        &mut service,
-        &[line(SECRET, &call("device-1", "n1", 60_000))],
-    );
+    let mut tainted = call("device-1", "n2", 60_000);
+
+    tainted["taintedBy"] = json!(["web"]);
 
     assert_eq!(
-        got,
-        vec![json!({ "accepted": true, "callId": "call-n1", "tool": "fs_read" })]
+        service.judge(&signed(SECRET, &call("device-1", "n1", 60_000)), NOW),
+        Ok(Accepted {
+            call_id: "call-n1".into(),
+            chat: Some("thread-1".into()),
+            expires_at: NOW + 60_000,
+            input: json!({ "path": "a.txt" }),
+            tainted: false,
+            tool: "fs_read".into(),
+        })
+    );
+    assert!(
+        service
+            .judge(&signed(SECRET, &tainted), NOW)
+            .unwrap()
+            .tainted
     );
 }
 
 #[test]
 fn refuses_a_call_signed_with_another_secret() {
     let (mut service, _dir) = service("foreign-secret");
-    let got = answers(
-        &mut service,
-        &[line(OTHER, &call("device-1", "n1", 60_000))],
-    );
 
-    assert_eq!(got[0]["accepted"], json!(false));
     assert_eq!(
-        got[0]["reason"],
-        json!("the request is not signed for this device")
+        refusal(
+            &mut service,
+            &signed(OTHER, &call("device-1", "n1", 60_000))
+        ),
+        "the request is not signed for this device"
     );
 }
 
@@ -96,15 +97,13 @@ fn refuses_a_call_signed_with_another_secret() {
 fn refuses_a_call_the_backend_signed_for_another_device() {
     // Same secret (a mistake or a copy), but the payload names a different device.
     let (mut service, _dir) = service("foreign-device");
-    let got = answers(
-        &mut service,
-        &[line(SECRET, &call("device-2", "n1", 60_000))],
-    );
 
-    assert_eq!(got[0]["accepted"], json!(false));
     assert_eq!(
-        got[0]["reason"],
-        json!("the request is not for this device")
+        refusal(
+            &mut service,
+            &signed(SECRET, &call("device-2", "n1", 60_000))
+        ),
+        "the request is not for this device"
     );
 }
 
@@ -112,36 +111,30 @@ fn refuses_a_call_the_backend_signed_for_another_device() {
 fn refuses_a_result_or_manifest_replayed_as_a_call() {
     let (mut service, _dir) = service("domain");
     let value = call("device-1", "n1", 60_000);
-    let result = serde_json::to_string(&sign_value(SECRET, Domain::Result, &value)).unwrap();
-    let manifest = serde_json::to_string(&sign_value(SECRET, Domain::Manifest, &value)).unwrap();
-    let got = answers(&mut service, &[result, manifest]);
 
-    assert!(got.iter().all(|answer| answer["accepted"] == json!(false)));
+    for domain in [Domain::Result, Domain::Manifest, Domain::Service] {
+        refusal(&mut service, &sign_value(SECRET, domain, &value));
+    }
 }
 
 #[test]
 fn refuses_a_replay_an_expired_call_and_a_tampered_payload() {
     let (mut service, _dir) = service("replay");
-    let first = line(SECRET, &call("device-1", "n1", 60_000));
-    let expired = line(SECRET, &call("device-1", "n2", -1));
-    let mut tampered = serde_json::from_str::<Value>(&first).unwrap();
+    let first = signed(SECRET, &call("device-1", "n1", 60_000));
+    let tampered = Signed {
+        payload: first.payload.replace("fs_read", "shell_run"),
+        signature: first.signature.clone(),
+    };
 
-    tampered["payload"] = json!(tampered["payload"]
-        .as_str()
-        .unwrap()
-        .replace("fs_read", "shell_run"));
-
-    let got = answers(
-        &mut service,
-        &[first.clone(), first, expired, tampered.to_string()],
-    );
-
-    assert_eq!(got[0]["accepted"], json!(true));
-    assert_eq!(got[1]["accepted"], json!(false));
-    assert_eq!(got[2]["reason"], json!("the request has expired"));
+    assert!(service.judge(&first, NOW).is_ok());
+    assert!(refusal(&mut service, &first).contains("already used"));
     assert_eq!(
-        got[3]["reason"],
-        json!("the request is not signed for this device")
+        refusal(&mut service, &signed(SECRET, &call("device-1", "n2", -1))),
+        "the request has expired"
+    );
+    assert_eq!(
+        refusal(&mut service, &tampered),
+        "the request is not signed for this device"
     );
 }
 
@@ -152,20 +145,14 @@ fn a_used_nonce_stays_used_after_a_restart() {
     std::fs::create_dir_all(&*dir).unwrap();
 
     let file = dir.join("nonces.json");
-    let accepted = line(SECRET, &call("device-1", "n1", 60_000));
+    let accepted = signed(SECRET, &call("device-1", "n1", 60_000));
     let mut first = Service::new("device-1", SECRET, &file, NOW).unwrap();
 
-    assert_eq!(
-        answers(&mut first, std::slice::from_ref(&accepted))[0]["accepted"],
-        json!(true)
-    );
+    assert!(first.judge(&accepted, NOW).is_ok());
 
     let mut restarted = Service::new("device-1", SECRET, &file, NOW).unwrap();
 
-    assert_eq!(
-        answers(&mut restarted, &[accepted])[0]["accepted"],
-        json!(false)
-    );
+    refusal(&mut restarted, &accepted);
 }
 
 #[test]
@@ -243,25 +230,4 @@ fn a_second_run_on_the_same_pairing_is_refused_until_the_first_ends() {
     drop(first);
 
     assert!(RunLock::acquire(&dir).is_ok());
-}
-
-#[test]
-fn blank_malformed_and_oversized_lines_are_each_answered_without_ending_the_run() {
-    let (mut service, _dir) = service("malformed");
-    let oversized = "x".repeat(MAX_LINE_BYTES as usize + 10);
-    let got = answers(
-        &mut service,
-        &[
-            "not json".into(),
-            "  ".into(),
-            oversized,
-            line(SECRET, &call("device-1", "n9", 60_000)),
-        ],
-    );
-
-    assert_eq!(got.len(), 4);
-    assert_eq!(got[0]["reason"], json!("the request is malformed"));
-    assert_eq!(got[1]["reason"], json!("the request is empty"));
-    assert_eq!(got[2]["reason"], json!("the request is too long"));
-    assert_eq!(got[3]["accepted"], json!(true));
 }

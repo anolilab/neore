@@ -104,7 +104,11 @@ describe("getWaitingDetails", () => {
         await addRequest(OWNER, thread, NOW - 3000, { preview: "Which region?" });
         await addRequest(OWNER, thread, NOW - 5000, { preview: "Which size?" });
 
-        expect(await waitingFor(OWNER)).toEqual({ chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }], commandWaits: 0, complete: true });
+        expect(await waitingFor(OWNER)).toEqual({
+            chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }],
+            commandWaits: 0,
+            complete: true,
+        });
     });
 
     it("counts the chats that wait only for a command on the caller's computer, locked ones too, and leaves out the ones that no longer do", async () => {

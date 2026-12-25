@@ -1878,6 +1878,12 @@ export const githubDriver: HostDriver = {
     getBranchSha,
     getMergeStatus,
     getPullRequest,
+    git: {
+        cloneUrl: (repo) => `${GITHUB_WEB_ORIGIN}/${repo}.git`,
+        followRedirects: true,
+        // The name GitHub documents for a token of an app; it reads only the password.
+        user: "x-access-token",
+    },
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },
     isReviewerLogin,
     issues: githubIssueReader,

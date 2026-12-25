@@ -6,6 +6,7 @@
 import { describePullRequestFailure, openPullRequestForBranch } from "../../coding-agents/runner";
 import type { PullRequestApi } from "../../coding-agents/runner";
 import { parseRepoUrl } from "../../coding-agents/commands";
+import { splitGithubRepo } from "../../source-control/drivers/github-address";
 
 export interface CommitPullRequest {
     body: string;
@@ -36,14 +37,17 @@ export const openPullRequestForCommit = async (
         return { error: "That repository's address could not be read here. The branch is pushed." };
     }
 
-    if (!repo.github) {
+    const { host, repository: address = "" } = repo;
+    const parts = host === "github.com" ? splitGithubRepo(address) : undefined;
+
+    if (!parts) {
         return { error: "That host's pull requests cannot be opened from here. The branch is pushed." };
     }
 
     try {
-        const baseBranch = await dependencies.defaultBranch(repo.github.owner, repo.github.repo);
+        const baseBranch = await dependencies.defaultBranch(parts.owner, parts.name);
         const { url } = await openPullRequestForBranch(
-            { baseBranch, body: input.body, branch: input.branch, repo, title: input.title.trim() },
+            { baseBranch, body: input.body, branch: input.branch, repository: address, title: input.title.trim() },
             dependencies.api,
         );
 

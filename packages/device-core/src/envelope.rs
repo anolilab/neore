@@ -33,6 +33,8 @@ pub enum Domain {
     Files,
     /// The computer's load warnings (three booleans), sent with a heartbeat.
     Load,
+    /// One request of a machine that paired itself by code to the backend's `/hosts/service` (`headless/client.rs`).
+    Service,
 }
 
 impl Domain {
@@ -47,6 +49,7 @@ impl Domain {
             Domain::WorktreeState => "neore-device:worktree_state:v1\n",
             Domain::Files => "neore-device:files:v1\n",
             Domain::Load => "neore-device:load:v1\n",
+            Domain::Service => "neore-device:service:v1\n",
         }
     }
 }
@@ -367,6 +370,10 @@ mod tests {
         assert_eq!(
             sign(SECRET, Domain::Progress, r#"{"v":1,"kind":"progress"}"#),
             "11754e18ca1e841537e220af075d8908a42cb8bca86d8f0f133068e3a5d479c0"
+        );
+        assert_eq!(
+            sign(SECRET, Domain::Service, r#"{"v":1,"kind":"service"}"#),
+            "e21fc6bd80a9dbbc5f299183fcf2507089fa9279691d01be4eb225a35b63e8ec"
         );
         assert_eq!(
             sign(SECRET, Domain::Turn, r#"{"v":1,"kind":"turn"}"#),

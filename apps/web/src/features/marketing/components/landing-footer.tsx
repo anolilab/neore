@@ -49,9 +49,9 @@ import type { Maker } from "../data/makers";
 import { groupByMaker } from "../data/makers";
 import { BeamLeave } from "../landing-chat/beam";
 import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
+import focusSection from "../landing-chat/focus-section";
 import { HomeLink } from "../landing-chat/header-parts";
 import MadeBy, { REPOSITORY_URL } from "../landing-chat/made-by";
-import { focusSection } from "../landing-chat/use-jump";
 import { USE_CASES } from "../use-cases/use-case-data";
 
 const PROVIDER_ICONS: Record<string, IconType> = {
@@ -228,7 +228,17 @@ const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
                                 </Link>
                             </li>
                             <li>
-                                <Link className={LINK} hash="pricing" onClick={() => focusSection("pricing")} to="/">
+                                <Link className={LINK} to="/compare">
+                                    {t`Compare models`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/chatgpt-alternative">
+                                    {t`Switch from ChatGPT`}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link className={LINK} to="/pricing">
                                     {t`Pricing`}
                                 </Link>
                             </li>
