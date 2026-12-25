@@ -269,7 +269,8 @@ type Key = (Band, String, Option<i64>);
 
 /// A candidate line: short, does not end like a sentence, is not a table row or a heading, and has
 /// a page token. A bare number counts as one in either band, and is keyed by how far it is from the
-/// page's own `position`; a `(N)` or `[N]` only as a whole line in the last-lines band.
+/// page's own `position` (a shifted number only in the last-lines band); a `(N)` or `[N]` only as
+/// a whole line in the last-lines band.
 fn candidate(line: &str, position: u32, band: Band) -> Option<(String, Option<i64>)> {
     let trimmed = line.trim();
 
@@ -289,9 +290,12 @@ fn candidate(line: &str, position: u32, band: Band) -> Option<(String, Option<i6
         }
 
         // Unnumbered front pages push the printed number below the page's place, never above it.
+        // A shifted number counts only in the footer band: at the top of a page it is as often a
+        // question or chapter number, one per page, after a cover page.
         let shift = i64::try_from(first_number(trimmed)?).ok()? - i64::from(position);
 
-        return (shift <= 0).then_some((normalized, Some(shift)));
+        return (shift == 0 || (shift < 0 && band == Band::Bottom))
+            .then_some((normalized, Some(shift)));
     }
 
     has_page_token(&normalized).then_some((normalized, None))
@@ -750,6 +754,22 @@ mod tests {
             Some("  one\n\nNotes:\nmemo\n\n  two")
         );
     }
+    #[test]
+    fn keeps_a_shifted_number_at_the_top_of_each_page() {
+        // An exam with one question per page after a cover page: the number heads the page.
+        let pages: Vec<String> = (1..=7)
+            .map(|place| {
+                if place == 1 {
+                    "Exam cover sheet".to_owned()
+                } else {
+                    format!("{}\n\nAnswer the question in full sentences", place - 1)
+                }
+            })
+            .collect();
+
+        assert_kept(&pages);
+    }
+
     #[test]
     fn cuts_bare_numbers_after_unnumbered_cover_pages() {
         // Two cover pages, then page 1 is the third: the printed number is the place minus 2.
