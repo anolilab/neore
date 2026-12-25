@@ -1,0 +1,27 @@
+{
+    "note": "Budgets for `neore-host` as the bundle ships it (release, --no-default-features --features agent), checked by scripts/host-budgets.mjs. Each metric has the measured value, the budget (1.25x for size, 2x for time and memory) and a comment on the headroom. A metric or target with no `budget` is only reported, never a pass or a failure. Raise a budget only with a reason in its comment.",
+    "targets": {
+        "x86_64-unknown-linux-musl": {
+            "note": "Measured 2026-12-25 on a Linux x86_64 workstation (zig cc for the C of aws-lc, rust-lld), 15 runs after a warm-up, several times: 2.1 to 4.0 ms (the median of 15 moved that much between runs) and 3000 kB each time. The first shared-runner run may need the time and memory budgets raised.",
+            "sizeBytes": { "measured": 8759504, "budget": 11000000, "comment": "1.25x, rounded up. Size is deterministic for a given toolchain, so a rustc or dependency update can move it." },
+            "initializeMs": { "measured": 2.8, "budget": 6, "comment": "2x, rounded up: spawn to the reply to initialize, the median of 15. Tiny, so a busy shared runner can exceed it; adjust after the first CI run." },
+            "idleRssBytes": { "measured": 3072000, "budget": 6200000, "comment": "2x, rounded up: VmRSS 400 ms after the reply (static musl, no model client started)." }
+        },
+        "aarch64-unknown-linux-musl": {
+            "note": "Size measured 2026-12-25 (cross build here, same recipe as CI). Not started: no arm64 Linux machine or emulator here and CI has no arm64 Linux runner for this job, so time and memory have no budget (report only).",
+            "sizeBytes": { "measured": 7760848, "budget": 9700000, "comment": "1.25x, rounded up." }
+        },
+        "aarch64-apple-darwin": {
+            "note": "Not measured: no macOS machine here. The desktop host job prints all three numbers for it (the runner is arm64); set the budgets from that run (1.25x size, 2x time and memory)."
+        },
+        "x86_64-apple-darwin": {
+            "note": "Not measured: no macOS machine here. The desktop host job measures its size only (the runner is arm64 and would run it under translation); set the size budget from that run (1.25x)."
+        },
+        "x86_64-pc-windows-msvc": {
+            "note": "Not measured: no Windows machine here, and no CI job builds the release binary for it yet (the bundle has no Windows leg). Report only."
+        },
+        "aarch64-pc-windows-msvc": {
+            "note": "Not measured: no Windows machine here. The arm64 Windows job in test.yml builds the release host and prints all three numbers (working set for memory); set the budgets from that run (1.25x size, 2x time and memory)."
+        }
+    }
+}
