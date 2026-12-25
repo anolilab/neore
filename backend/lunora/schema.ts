@@ -3034,7 +3034,9 @@ export const schema = defineSchema({
         speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
         streamId: v.id("persistentStreams"),
         text: v.string(),
-        // A long MCP tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
+        // `toolProgress.phase` of the report below, kept beside it: a new key inside a stored object reads as a breaking change.
+        toolPhase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
+        // A tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
         // call is over. The chunk carries no text: the placeholder keeps the newest per `toolCallId`.
         toolProgress: v.optional(
             v.object({
@@ -5474,6 +5476,10 @@ export const schema = defineSchema({
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.
         pauseId: v.optional(v.string()),
+        // For an `askUser` question only: its first question, cut to 200 characters (`chat/lib/request-preview.ts`), for the sidebar
+        // row (`getWaitingDetails`). Never set for a tool approval, a secret card or a connector sign-in; absent when the text held a
+        // sensitive-term placeholder. Goes with the row.
+        preview: v.optional(v.string().max(200)),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
         // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
@@ -5930,6 +5936,8 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
+        askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.
         autoArchiveAfterDays: v.optional(v.number()),
         // Archive a chat when a pull request it is linked to merges (`agent/auto-archive.ts#archiveMergedThread`). Absent = off.

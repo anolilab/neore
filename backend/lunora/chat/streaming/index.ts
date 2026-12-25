@@ -112,6 +112,7 @@ const vStreamBody = v.object({
         v.array(
             v.object({
                 message: v.optional(v.string().max(MAX_LENGTH.short)),
+                phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                 progress: v.number(),
                 serverName: v.string().max(MAX_LENGTH.short),
                 toolCallId: v.string().max(MAX_LENGTH.id),

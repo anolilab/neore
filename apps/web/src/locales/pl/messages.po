@@ -990,6 +990,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} w {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} jest teraz zalogowany na {computerName}. Twoja następna wiadomość go uruchomi."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} jest wylogowany na {computerName}."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} jest wylogowany na {computerName}. Otwórz Neore na tym komputerze i zaloguj się w sekcji Urządzenia."
 
@@ -2916,6 +2924,10 @@ msgstr "Zespół programistów"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Subagent, który działałby na innym modelu niż uruchamiająca go odpowiedź, czeka na Twoją zgodę, także gdy pozwalasz asystentowi samodzielnie uruchamiać subagentów."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Podmoduł"
@@ -3534,7 +3546,7 @@ msgid "Add picked frame as image node"
 msgstr "Dodaj wybraną klatkę jako węzeł obrazu"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "Dodaj projekt"
@@ -4481,6 +4493,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Zezwolić na „{tool}” z {server}?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Zezwolić, aby „{tool}” działało na modelu {modelName}?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Zezwolić na „{tool}”?"
@@ -4848,6 +4864,10 @@ msgstr "Inny czat w tym folderze pracuje. Spróbuj ponownie, gdy skończy."
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Inny czat w tym folderze pracował."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "inny model"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5549,10 +5569,6 @@ msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "Poproś"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "Zadaj pytanie, <0>twórz obrazy</0> i <1>wideo</1> albo <2>zmieniaj kod</2>. Ty wybierasz, kto to zrobi."
-
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "Zadaj szybkie pytanie…"
@@ -5576,6 +5592,14 @@ msgstr "Zapytaj wszystkie modele o cokolwiek..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Zapytaj o cokolwiek, aby rozpocząć nowy czat…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Pytaj przed użyciem innego modelu"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "najpierw zapytaj"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10997,6 +11021,10 @@ msgstr "Nie udało się zapisać strony"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Nie udało się zapisać roli"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Nie udało się zapisać ustawienia"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -17683,10 +17711,6 @@ msgstr "Na koncie darmowym możesz utworzyć do 5 umiejętności. Przejdź na Pr
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Darmowy plan na start. Skaluj w miarę rozwoju. Koszty dostawców przekazujemy bez marży — płacisz tylko za bramę."
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "Zacznij za darmo, z 20 wiadomościami dziennie. Bez karty kredytowej."
-
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
 msgstr "Rysowanie odręczne"
@@ -23234,14 +23258,6 @@ msgstr "Ręczna edycja"
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Wiele modeli w jednym czacie. Zadaj pytanie, twórz obrazy i wideo albo zmieniaj kod i wybierz model, który to zrobi. Start jest bezpłatny."
 
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "Wiele modeli. Jeden czat."
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "Wiele modeli.<0/>Jeden czat."
-
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
 msgstr "Wiele szybkich prób"
@@ -25028,7 +25044,6 @@ msgstr "Wymaga tego komputera: tylko ten komputer ma dostęp do adresu"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -33328,6 +33343,10 @@ msgstr "Uruchom przepływ pracy, aby zobaczyć tutaj historię wykonań."
 msgid "Running"
 msgstr "W toku"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Uruchamianie {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Wykonywanie kodu..."
@@ -33342,6 +33361,10 @@ msgstr "{device}: w toku…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Wykonywanie..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "Uruchomione…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -42686,7 +42709,7 @@ msgstr "Aby zainstalować Neore na iPhonie lub iPadzie, w Safari stuknij Udostę
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "Do przejrzenia"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
@@ -46479,6 +46502,10 @@ msgstr "Pisz lub wpisz „/”, aby użyć poleceń…"
 msgid "Writing"
 msgstr "Pisanie"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Zapisywanie wywołania {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Pisanie lub zmienianie kodu, konfiguracji albo skryptów."
@@ -46486,6 +46513,14 @@ msgstr "Pisanie lub zmienianie kodu, konfiguracji albo skryptów."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Pisanie testów i sprawdzanie, czy zmiana działa."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Zapisywanie wywołania…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Zapisywanie wywołania… znaki: {written}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"

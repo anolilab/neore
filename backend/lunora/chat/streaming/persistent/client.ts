@@ -30,7 +30,15 @@ export type StreamBody = {
     status: StreamStatus;
     text: string;
     /** The MCP tool calls running now, each with its latest report; absent when none. */
-    toolProgress?: { message?: string; progress: number; serverName: string; toolCallId: string; toolName: string; total?: number }[];
+    toolProgress?: {
+        message?: string;
+        phase?: "running" | "writing";
+        progress: number;
+        serverName: string;
+        toolCallId: string;
+        toolName: string;
+        total?: number;
+    }[];
     /** The person whose run writes the stream; read by `getStreamBody` to decide who may see the live text, and never returned to a client. */
     userId?: string;
 };

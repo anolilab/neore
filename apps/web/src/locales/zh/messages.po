@@ -990,6 +990,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} 已在 {computerName} 上登录。你的下一条消息会启动它。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} 在 {computerName} 上已退出登录。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
 
@@ -2916,6 +2924,10 @@ msgstr "软件团队"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "如果子智能体要使用的模型与启动它的回复不同，它会等待你的批准，即使你允许助手自行启动子智能体也是如此。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "子模块"
@@ -3534,7 +3546,7 @@ msgid "Add picked frame as image node"
 msgstr "将选取的帧添加为图片节点"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "添加项目"
@@ -4481,6 +4493,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "允许来自 {server} 的“{tool}”吗？"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "允许“{tool}”在 {modelName} 上运行吗？"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "允许“{tool}”吗？"
@@ -4848,6 +4864,10 @@ msgstr "此文件夹中的另一个聊天正在工作。请在其完成后重试
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "此文件夹中的另一个聊天正在工作。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "其他模型"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5549,10 +5569,6 @@ msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "提出"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "提问、<0>生成图片</0>和<1>视频</1>，或<2>修改代码</2>。由谁来做，你说了算。"
-
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "快速提个问题…"
@@ -5576,6 +5592,14 @@ msgstr "向所有模型提问任何问题..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "输入任何问题来开始新对话…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "使用其他模型前先询问"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "先询问"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10997,6 +11021,10 @@ msgstr "无法保存页面"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "无法保存角色"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "无法保存设置"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -17683,10 +17711,6 @@ msgstr "免费账号最多可创建 5 个技能。升级到 Pro 可无限创建�
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "免费开始，每天 20 条消息。无需信用卡。"
-
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
 msgstr "自由绘制"
@@ -23234,14 +23258,6 @@ msgstr "手动编辑"
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
 
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "众多模型。一个聊天。"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "众多模型。<0/>一个聊天。"
-
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
 msgstr "大量快速尝试"
@@ -25028,7 +25044,6 @@ msgstr "需要这台电脑：只有这台电脑能访问该地址"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -33328,6 +33343,10 @@ msgstr "运行你的工作流后，可在此查看执行历史。"
 msgid "Running"
 msgstr "运行中"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "正在运行 {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "正在运行代码..."
@@ -33342,6 +33361,10 @@ msgstr "正在 {device} 上运行…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "正在运行..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "正在运行…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -42686,7 +42709,7 @@ msgstr "要在 iPhone 或 iPad 上安装 Neore，请在 Safari 中点按“分�
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "待审核"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
@@ -46479,6 +46502,10 @@ msgstr "开始写作，或输入“/”调用命令…"
 msgid "Writing"
 msgstr "写作"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "正在编写对 {toolName} 的调用"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "编写或修改代码、配置或脚本。"
@@ -46486,6 +46513,14 @@ msgstr "编写或修改代码、配置或脚本。"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "编写测试并检查更改是否有效。"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "正在编写调用…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "正在编写调用… {written} 个字符"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"

@@ -989,6 +989,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} on {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} is signed in on {computerName}. Your next message starts it."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} is signed out on {computerName}."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 
@@ -2915,6 +2923,10 @@ msgstr "A software team"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "A stateless chat cannot be shared with your organization."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "A submodule"
@@ -3533,7 +3545,7 @@ msgid "Add picked frame as image node"
 msgstr "Add picked frame as image node"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "Add project"
@@ -4480,6 +4492,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Allow \"{tool}\" from {server}?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Allow \"{tool}\" to run on {modelName}?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Allow \"{tool}\"?"
@@ -4847,6 +4863,10 @@ msgstr "Another chat in this folder is working. Try again when it has finished."
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Another chat in this folder was working."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "another model"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5548,10 +5568,6 @@ msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "Ask"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "Ask a quick question…"
@@ -5575,6 +5591,14 @@ msgstr "Ask all models anything..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Ask anything to start a new chat…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Ask before using another model"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "ask first"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10996,6 +11020,10 @@ msgstr "Could not save the page"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Could not save the role"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Could not save the setting"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -17682,10 +17710,6 @@ msgstr "Free accounts can create up to 5 skills. Upgrade to Pro for unlimited sk
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "Free to start, with 20 messages a day. No credit card."
-
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
 msgstr "Freehand Draw"
@@ -23233,14 +23257,6 @@ msgstr "Manual Edit"
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "Many models. One chat."
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "Many models.<0/>One chat."
-
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
 msgstr "Many quick tries"
@@ -25027,7 +25043,6 @@ msgstr "Needs this computer: only this computer can reach the address"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -33327,6 +33342,10 @@ msgstr "Run your workflow to see execution history here."
 msgid "Running"
 msgstr "Running"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Running {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Running code..."
@@ -33341,6 +33360,10 @@ msgstr "Running on {device}…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Running..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "Running…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -46478,6 +46501,10 @@ msgstr "Write, or type '/' for commands…"
 msgid "Writing"
 msgstr "Writing"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Writing a call to {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Writing or changing code, configuration or scripts."
@@ -46485,6 +46512,14 @@ msgstr "Writing or changing code, configuration or scripts."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Writing tests and checking that a change works."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Writing the call…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Writing the call… {written} characters"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
