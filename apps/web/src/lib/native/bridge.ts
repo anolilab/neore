@@ -101,7 +101,7 @@ export interface NativeFilesTicket {
 export interface NativeHostFilesRequest {
     after?: string;
     limit?: number;
-    op: "list" | "read" | "search";
+    op: "list" | "read" | "save" | "search";
     query?: string;
     rel?: string;
     ticket: NativeFilesTicket;

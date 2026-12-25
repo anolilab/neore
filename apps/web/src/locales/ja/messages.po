@@ -17854,7 +17854,7 @@ msgstr "ファイルをこのメッセージより前の状態に一部復元し
 msgid "Files restored to before this message"
 msgstr "ファイルをこのメッセージより前の状態に復元しました"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "鍵やパスワードを含むことが多いファイルは一覧に表示されますが、開かれることはありません。"
 
@@ -21734,7 +21734,7 @@ msgstr "存在しないか、お使いの {hostLabel} アカウントでは表�
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "存在しないか、お使いの {label} アカウントでは表示できません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "コンピューター上の別の場所に別名があるため、ここでは開きません。"
 
@@ -21744,11 +21744,11 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "サイズは {0} で、テキスト・画像・PDF のいずれでもないため、ファイルビューでは表示できません。"
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "サイズは {0} で、ファイルビューで開ける上限を超えています。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "リンク、デバイス、またはコンピューターが読み取れなかったファイルです。"
 
@@ -21756,7 +21756,7 @@ msgstr "リンク、デバイス、またはコンピューターが読み取れ
 msgid "It is larger than 48 KB."
 msgstr "48 KB を超えています。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "ファイルビューで開ける上限を超えています。"
 
@@ -21776,7 +21776,7 @@ msgstr "設定に暗号化して保存され、次のメッセージから使わ
 msgid "It may have been deleted, or you no longer have access."
 msgstr "削除されたか、アクセス権がなくなった可能性があります。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "移動または削除された可能性があります。フォルダーを再読み込みしてください。"
 
@@ -21879,7 +21879,7 @@ msgstr "ブランチは残っています。次のメッセージで、そのブ
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
 
@@ -29144,7 +29144,7 @@ msgstr "サブエージェントのスレッドを開く"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "スレッドリストの検索を開いてフォーカスする（{0}）"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "このチャットをデスクトップアプリで開いてください"
 
@@ -33180,7 +33180,7 @@ msgstr "Kling の実績ある前世代技術を使った、複雑なシーンの
 msgid "Reload"
 msgstr "再読み込み"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "少し待ってから再読み込みしてください。"
 
@@ -34995,6 +34995,10 @@ msgstr "保存して閉じる"
 msgid "Save 25%"
 msgstr "25% お得"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "コピーを保存"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "アラートを保存"
@@ -35189,6 +35193,10 @@ msgstr "「{0}」に保存しました"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "保存しました。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "コピーを保存中…"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
@@ -36095,7 +36103,7 @@ msgstr "先にメッセージを送信してください。フォークするも
 msgid "Send a message to begin"
 msgstr "メッセージを送信して始めましょう"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "メッセージを送信してエージェントを再起動し、再読み込みしてください。"
 
@@ -37006,7 +37014,7 @@ msgstr "{2} 件中 {0}〜{1} 件のプロンプトを表示中"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "{totalRows} 行中 {firstShown}〜{lastShown} 行を表示"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "ファイルの表示が拒否されました"
 
@@ -40783,7 +40791,7 @@ msgstr "このエージェントは自分だけが利用でき、最初は無効
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "エージェントはサインアウトしています。デバイス設定を開いてサインインしてください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "エージェントを起動しています"
 
@@ -41236,7 +41244,7 @@ msgstr "コンピューターから応答がありませんでした。"
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "コンピューターが応答しませんでした。再試行する前に、そのコンピューターのリポジトリを確認してください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "コンピューターがファイルを表示しませんでした"
 
@@ -41330,7 +41338,7 @@ msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "デスクトップアプリでは、共有したフォルダーをアシスタントが使えます。実行する前に確認します。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "デスクトップアプリのバージョンが古すぎます"
 
@@ -41489,19 +41497,19 @@ msgstr "リストの作成後に、フォルダー内のファイルが変更さ
 msgid "The files of a folder you shared"
 msgstr "共有したフォルダのファイル"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "このフォルダーのファイルは現在表示できません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "コンピューターがオンラインに戻ると、ファイルが再び表示されます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "ファイルはお使いのコンピューターに残るため、Neore のデスクトップアプリでのみ表示できます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "このフォルダーではファイルビューがオフです"
 
@@ -43268,7 +43276,7 @@ msgstr "このコンピューターはペアリングされていません。設
 msgid "This computer is not paired yet."
 msgstr "このコンピューターはまだペアリングされていません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "このコンピューターはオフラインです"
 
@@ -43413,11 +43421,11 @@ msgstr "このファイルを読み込めませんでした。"
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "このファイルをアップロードできませんでした。種類とサイズを確認して、もう一度お試しください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "このファイルは存在しません"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "このファイルは非公開です"
 
@@ -43434,11 +43442,11 @@ msgstr "このファイルは読み取り可能な ZIP アーカイブではあ�
 msgid "This file is not a workflow export."
 msgstr "このファイルはワークフローのエクスポートではありません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "このファイルは表示されません"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "このファイルは大きすぎます"
 
@@ -43456,6 +43464,10 @@ msgstr "このファイルは大きすぎ（約 {0} トークン）、モデル�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "このファイルは大きすぎてコピーできません。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "このファイルは大きすぎるため、ここからは保存できません。コンピューターのフォルダーからコピーしてください。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -43965,7 +43977,7 @@ msgstr "このサーバーのアドレスが変わりました。サーバーを
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "このサーバーのレジストリエントリでは、以下の値が求められます。URL とヘッダーに入力されます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "このセッションは終了しました"
 
@@ -44696,7 +44708,7 @@ msgstr "これをオンにしているプロジェクトが多すぎます。先
 #~ msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 #~ msgstr "最近開かれたプルリクエストが多すぎます。ブランチはプッシュ済みです。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "リクエストが多すぎます"
 
@@ -45288,7 +45300,7 @@ msgstr "メモリをオンにする"
 msgid "Turn on memory to import a file."
 msgstr "ファイルをインポートするには、メモリをオンにしてください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Neore アプリのコンピューターウィンドウの「フォルダー機能」で、このフォルダーのファイルビューをオンにしてください。"
 
@@ -45934,7 +45946,7 @@ msgstr "ここから {0} のコーディングエージェントにサインイ�
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "ここからサインインするには、このコンピューターの Neore アプリを更新してください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "このコンピューターの Neore デスクトップアプリを更新すると、ここでそのファイルを表示できます。"
 
@@ -47249,7 +47261,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "幅"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "しばらく待ってから、もう一度お試しください。"
 
@@ -48917,7 +48929,7 @@ msgstr "このブラウザーの操作権はもうありません。"
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "これらの組織の Team プランはあなたが支払っています。アカウントを削除すると直ちに解約され、メンバーは Team の機能を利用できなくなります："
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore の確認で「許可しない」を選択しました。もう一度確認するには、Neore アプリを再起動してください。"
 

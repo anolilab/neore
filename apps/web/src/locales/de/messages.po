@@ -17854,7 +17854,7 @@ msgstr "Dateien teilweise auf den Stand vor dieser Nachricht zurückgesetzt"
 msgid "Files restored to before this message"
 msgstr "Dateien auf den Stand vor dieser Nachricht zurückgesetzt"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "Dateien, die oft Schlüssel oder Passwörter enthalten, werden aufgelistet, aber nie geöffnet."
 
@@ -21734,7 +21734,7 @@ msgstr "Er existiert nicht, oder dein {hostLabel}-Konto kann ihn nicht sehen."
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "Er existiert nicht, oder dein {label}-Konto kann ihn nicht sehen."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "Sie hat an anderer Stelle des Computers einen weiteren Namen und wird deshalb hier nicht geöffnet."
 
@@ -21744,11 +21744,11 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "Sie ist {0} groß und weder Text noch Bild oder PDF, daher kann die Dateiansicht sie nicht anzeigen."
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "Sie ist {0} groß und damit größer, als die Dateiansicht öffnet."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "Es ist ein Link, ein Gerät oder eine Datei, die der Computer nicht lesen konnte."
 
@@ -21756,7 +21756,7 @@ msgstr "Es ist ein Link, ein Gerät oder eine Datei, die der Computer nicht lese
 msgid "It is larger than 48 KB."
 msgstr "Er ist größer als 48 KB."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "Sie ist größer, als die Dateiansicht öffnet."
 
@@ -21776,7 +21776,7 @@ msgstr "Es wird verschlüsselt in deinen Einstellungen gespeichert und ab deiner
 msgid "It may have been deleted, or you no longer have access."
 msgstr "Sie wurde möglicherweise gelöscht, oder du hast keinen Zugriff mehr."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "Sie wurde möglicherweise verschoben oder entfernt. Lade den Ordner neu."
 
@@ -21879,7 +21879,7 @@ msgstr "Der Branch ist noch vorhanden. Die nächste Nachricht legt den Ordner au
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "Der Besitzer hat dieses Vorgehen bearbeitet, daher kann es nicht bearbeitet oder gelöscht werden, solange du als er oder sie handelst."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "Ihr Pfad ist keiner, den die Dateiansicht lesen kann."
 
@@ -29144,7 +29144,7 @@ msgstr "Thread des Sub-Agenten öffnen"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "Suche in der Thread-Liste öffnen und fokussieren ({0})"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "Öffne diesen Chat in der Desktop-App"
 
@@ -33180,7 +33180,7 @@ msgstr "Zuverlässige Videogenerierung für komplexe Szenen mit Klings bewährte
 msgid "Reload"
 msgstr "Neu laden"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "Lade in einem Moment neu."
 
@@ -34995,6 +34995,10 @@ msgstr "Speichern & Schließen"
 msgid "Save 25%"
 msgstr "25 % sparen"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "Kopie speichern"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "Warnung speichern"
@@ -35189,6 +35193,10 @@ msgstr "In \"{0}\" gespeichert"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "Gespeichert."
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "Kopie wird gespeichert …"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
@@ -36095,7 +36103,7 @@ msgstr "Sende zuerst eine Nachricht. Es gibt noch nichts zu forken."
 msgid "Send a message to begin"
 msgstr "Sende eine Nachricht, um zu beginnen"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "Sende eine Nachricht, um den Agenten erneut zu starten, und lade dann neu."
 
@@ -37006,7 +37014,7 @@ msgstr "{0}-{1} von {2} Prompts werden angezeigt"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "Zeilen {firstShown} bis {lastShown} von {totalRows}"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "Das Anzeigen von Dateien wurde abgelehnt"
 
@@ -40783,7 +40791,7 @@ msgstr "Der Agent ist nur für dich sichtbar und anfangs deaktiviert. Aktiviere 
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "Der Agent ist abgemeldet. Öffne die Geräteeinstellungen, um ihn anzumelden."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "Der Agent startet"
 
@@ -41236,7 +41244,7 @@ msgstr "Der Computer hat nicht geantwortet."
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "Der Computer hat nicht geantwortet. Prüfe das Repository dort, bevor du es erneut versuchst."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "Der Computer hat die Dateien nicht angezeigt"
 
@@ -41330,7 +41338,7 @@ msgstr "Die Beschreibung wurde nicht gespeichert: {hostLabel} hat sie gekürzt, 
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "Die Desktop-App gibt dem Assistenten die Ordner, die du teilst. Er fragt, bevor er handelt."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "Die Desktop-App ist zu alt"
 
@@ -41489,19 +41497,19 @@ msgstr "Die Dateien in deinem Ordner haben sich seit dem Erstellen der Liste ge�
 msgid "The files of a folder you shared"
 msgstr "Die Dateien eines Ordners, den du freigegeben hast"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "Die Dateien dieses Ordners können derzeit nicht angezeigt werden."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "Die Dateien werden wieder angezeigt, sobald der Computer wieder online ist."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "Die Dateien bleiben auf deinem Computer, daher kann nur die Neore-Desktop-App sie anzeigen."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "Die Dateiansicht ist für diesen Ordner ausgeschaltet"
 
@@ -43268,7 +43276,7 @@ msgstr "Dieser Computer ist nicht mehr gekoppelt. Kopple ihn erneut unter Einste
 msgid "This computer is not paired yet."
 msgstr "Dieser Computer ist noch nicht gekoppelt."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "Dieser Computer ist offline"
 
@@ -43413,11 +43421,11 @@ msgstr "Diese Datei konnte nicht gelesen werden."
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "Diese Datei konnte nicht hochgeladen werden. Prüfe Typ und Größe und versuche es erneut."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "Diese Datei ist nicht mehr vorhanden"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "Diese Datei bleibt privat"
 
@@ -43434,11 +43442,11 @@ msgstr "Diese Datei ist kein lesbares ZIP-Archiv."
 msgid "This file is not a workflow export."
 msgstr "Diese Datei ist kein Workflow-Export."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "Diese Datei wird nicht angezeigt"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "Diese Datei ist zu groß"
 
@@ -43456,6 +43464,10 @@ msgstr "Diese Datei ist zu groß (~{0} Token) und überschreitet das Kontextfens
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "Diese Datei ist zu groß zum Kopieren."
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "Diese Datei ist zu groß, um sie hier zu speichern. Kopiere sie aus dem Ordner auf deinem Computer."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -43965,7 +43977,7 @@ msgstr "Die Adresse dieses Servers hat sich geändert. Prüfe den Server und ver
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "Der Registry-Eintrag dieses Servers verlangt die folgenden Werte. Sie werden in die URL und die Header eingesetzt."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "Diese Sitzung ist beendet"
 
@@ -44696,7 +44708,7 @@ msgstr "Zu viele Projekte haben dies eingeschaltet. Schalte es zuerst in einem a
 #~ msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 #~ msgstr "In letzter Zeit wurden zu viele Pull Requests geöffnet. Der Branch ist gepusht; versuche es später erneut."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "Zu viele Anfragen"
 
@@ -45288,7 +45300,7 @@ msgstr "Erinnerung einschalten"
 msgid "Turn on memory to import a file."
 msgstr "Aktiviere Erinnerungen, um eine Datei zu importieren."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Schalte die Dateiansicht für diesen Ordner im Computerfenster der Neore-App unter „Ordnerfunktionen“ ein."
 
@@ -45934,7 +45946,7 @@ msgstr "Aktualisiere die Neore-App auf {0}, um die Coding-Agents von hier aus an
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "Aktualisiere die Neore-App auf diesem Computer, um dich von hier aus anzumelden."
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "Aktualisiere die Neore-Desktop-App auf diesem Computer, um seine Dateien hier zu sehen."
 
@@ -47249,7 +47261,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "B"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "Warte einen Moment und versuche es dann erneut."
 
@@ -48917,7 +48929,7 @@ msgstr "Du steuerst den Browser nicht mehr."
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "Du bezahlst den Team-Tarif dieser Organisationen. Wenn du dein Konto löschst, wird er sofort gekündigt und ihre Mitglieder verlieren die Team-Funktionen:"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Du hast bei der Neore-Abfrage Nein gesagt. Starte die Neore-App neu, um erneut gefragt zu werden."
 

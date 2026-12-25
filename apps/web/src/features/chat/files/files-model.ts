@@ -168,6 +168,19 @@ export const readView = (meta: unknown, bytes: Uint8Array | undefined): FileView
     }
 };
 
+export type SaveAnswer = { bytes: Uint8Array; refused?: undefined } | { bytes?: undefined; refused: ViewReason };
+
+/** A whole file for a copy, or why there is none. A reply that does not fit what it says saves nothing: never a part of the file. */
+export const readSave = (meta: unknown, bytes: Uint8Array | undefined): SaveAnswer => {
+    if (!isRecord(meta) || meta["kind"] !== "whole") {
+        return { refused: isRecord(meta) ? reasonOf(meta["reason"]) : "unreadable" };
+    }
+
+    const whole = bytes ?? new Uint8Array();
+
+    return whole.length === sizeOf(meta) ? { bytes: whole } : { refused: "unreadable" };
+};
+
 /** A folder's own name for an entry: `dir` plus `name`, with forward slashes, as the core takes a relative path. */
 export const joinRel = (directory: string, name: string): string => (directory === "" ? name : `${directory}/${name}`);
 

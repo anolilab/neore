@@ -17854,7 +17854,7 @@ msgstr "文件已部分恢复到此消息之前的状态"
 msgid "Files restored to before this message"
 msgstr "文件已恢复到此消息之前的状态"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "常包含密钥或密码的文件会显示在列表中，但绝不会被打开。"
 
@@ -21734,7 +21734,7 @@ msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "它不存在，或你的 {label} 账号看不到它。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
 
@@ -21744,11 +21744,11 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "大小为 {0}，且不是文本、图片或 PDF，因此文件视图无法显示。"
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "大小为 {0}，超出了文件视图可打开的上限。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "它是链接、设备，或电脑无法读取的文件。"
 
@@ -21756,7 +21756,7 @@ msgstr "它是链接、设备，或电脑无法读取的文件。"
 msgid "It is larger than 48 KB."
 msgstr "它大于 48 KB。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "超出了文件视图可打开的上限。"
 
@@ -21776,7 +21776,7 @@ msgstr "它会加密保存在你的设置中，从你的下一条消息开始使
 msgid "It may have been deleted, or you no longer have access."
 msgstr "它可能已被删除，或者你已无权访问。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "它可能已被移动或删除。请重新加载文件夹。"
 
@@ -21879,7 +21879,7 @@ msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "文件视图无法读取它的路径。"
 
@@ -29144,7 +29144,7 @@ msgstr "打开子代理的对话"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "打开对话列表搜索并聚焦（{0}）"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "请在桌面应用中打开此聊天"
 
@@ -33180,7 +33180,7 @@ msgstr "使用 Kling 久经验证的上一代技术，为复杂场景提供可�
 msgid "Reload"
 msgstr "重新加载"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "请稍后重新加载。"
 
@@ -34995,6 +34995,10 @@ msgstr "保存并关闭"
 msgid "Save 25%"
 msgstr "节省 25%"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "保存副本"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "保存提醒"
@@ -35189,6 +35193,10 @@ msgstr "已保存到“{0}”"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "已保存。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "正在保存副本…"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
@@ -36095,7 +36103,7 @@ msgstr "请先发送一条消息，目前还没有可复刻的内容。"
 msgid "Send a message to begin"
 msgstr "发送一条消息开始"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "发送一条消息以重新启动智能体，然后重新加载。"
 
@@ -37006,7 +37014,7 @@ msgstr "显示第 {0}-{1} 个提示词，共 {2} 个"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "显示第 {firstShown} 至 {lastShown} 行，共 {totalRows} 行"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "已拒绝显示文件"
 
@@ -40783,7 +40791,7 @@ msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "智能体已退出登录。请打开设备设置进行登录。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "智能体正在启动"
 
@@ -41236,7 +41244,7 @@ msgstr "电脑没有响应。"
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "电脑没有显示这些文件"
 
@@ -41330,7 +41338,7 @@ msgstr "描述未保存：{hostLabel} 已将其截短，因此无法从这里发
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "桌面应用让助手使用你共享的文件夹。它在行动之前会先询问。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "桌面应用版本过旧"
 
@@ -41489,19 +41497,19 @@ msgstr "自列表生成后，你文件夹中的文件已发生变化。请重新
 msgid "The files of a folder you shared"
 msgstr "你共享的文件夹中的文件"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "目前无法显示此文件夹中的文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "电脑重新上线后，文件将再次显示。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "文件保留在你的电脑上，因此只有 Neore 桌面应用才能显示它们。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "此文件夹的文件视图已关闭"
 
@@ -43268,7 +43276,7 @@ msgstr "这台电脑已不再配对。请在 设置 → 设备 中重新配对�
 msgid "This computer is not paired yet."
 msgstr "此计算机尚未配对。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "这台电脑已离线"
 
@@ -43413,11 +43421,11 @@ msgstr "无法读取此文件。"
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "无法上传此文件。请检查其类型和大小，然后重试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "此文件已不存在"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "此文件已保持私密"
 
@@ -43434,11 +43442,11 @@ msgstr "此文件不是可读取的 ZIP 压缩包。"
 msgid "This file is not a workflow export."
 msgstr "此文件不是工作流导出文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "不显示此文件"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "此文件太大"
 
@@ -43456,6 +43464,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "此文件过大，无法复制。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "此文件过大，无法从这里保存。请从电脑上的文件夹中复制。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -43965,7 +43977,7 @@ msgstr "此服务器的地址已更改。请检查服务器后重试。"
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "此服务器的注册表条目要求填写以下值，它们将填入 URL 和请求头。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "此会话已结束"
 
@@ -44696,7 +44708,7 @@ msgstr "开启此功能的项目太多了。请先在其中一个项目中关闭
 #~ msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 #~ msgstr "最近打开的拉取请求太多。分支已推送；请稍后再试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "请求过多"
 
@@ -45288,7 +45300,7 @@ msgstr "开启记忆"
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为此文件夹开启文件视图。"
 
@@ -45934,7 +45946,7 @@ msgstr "请更新 {0} 上的 Neore 应用，以便从这里登录其编程智能
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "请更新这台电脑上的 Neore 应用，以便从这里登录。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "请更新这台电脑上的 Neore 桌面应用，以便在此查看其文件。"
 
@@ -47249,7 +47261,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
 
@@ -48917,7 +48929,7 @@ msgstr "你已不再控制此浏览器。"
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该套餐，其成员将失去 Team 功能："
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore 询问时你选择了拒绝。重启 Neore 应用后会再次询问。"
 

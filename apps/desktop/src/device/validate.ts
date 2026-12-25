@@ -433,7 +433,7 @@ export const readMcpImportReviewId = (value: unknown): string => text(value, "re
 export interface HostFilesInput {
     after?: string;
     limit?: number;
-    op: "list" | "read" | "search";
+    op: "list" | "read" | "save" | "search";
     query?: string;
     rel?: string;
     ticket: { payload: string; signature: string };
@@ -454,7 +454,7 @@ export const readHostFilesRequest = (value: unknown): HostFilesInput => {
 
     const { after, limit, op, query, rel, ticket } = value;
 
-    if (op !== "list" && op !== "read" && op !== "search") {
+    if (op !== "list" && op !== "read" && op !== "save" && op !== "search") {
         throw new Error("device: files operation is invalid");
     }
 
