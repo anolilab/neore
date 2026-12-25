@@ -135,12 +135,20 @@ export interface FirstPartyOptions {
     /** How the core's data folder and the start probe's folder are removed; a test replaces it with one that fails. */
     removeFolder?: (folder: string) => void;
     route: FirstPartyRoute;
+
+    /**
+     * Gives each run its own address on the route's server: the route's `baseUrl` with `__` and the name of the run's working copy added to its last path part. The metering
+     * proxy names a run by that part, so each run of this agent has a tag of its own (as a third-party agent's has) and the proxy's per-run figures can be read for it.
+     */
+    tagRuns?: boolean;
     /** Where the core's data folder is made; the system's temp folder by default. */
     tempRoot?: string;
+    /** The window of the model, in tokens, that a live run tells the agent of (`NEORE_AGENT_CONTEXT`): the declared window of a long-session track (`EVAL_ACP_WINDOW`). */
+    windowTokens?: number;
 }
 
 /** What the person chose for every first-party arm of a run, apart from the model route (and from what only a test replaces). */
-export type FirstPartySettings = Pick<FirstPartyOptions, "allowUnconfined" | "hostBundle" | "loadCore" | "network" | "platform" | "removeFolder" | "tempRoot">;
+export type FirstPartySettings = Pick<FirstPartyOptions, "allowUnconfined" | "hostBundle" | "loadCore" | "network" | "platform" | "removeFolder" | "tagRuns" | "tempRoot" | "windowTokens">;
 
 export interface FirstPartyArm extends EvalArm {
     /** Registers the agent, applies the shell settings and says what this machine will do. Throws when the agent cannot start as asked. */
@@ -221,6 +229,15 @@ const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | un
         NEORE_AGENT_SESSIONS_DIR: sessionsFolder,
     };
 };
+
+const TRAILING_SLASH = /\/$/u;
+
+/** The address of one run on the route's server: the route's own with the working copy's name added (`FirstPartyOptions.tagRuns`). */
+export const runTagged =
+    (baseUrl: string) =>
+    (context: SpawnContext): Endpoint => {
+        return { baseUrl: `${baseUrl.replace(TRAILING_SLASH, "")}__${path.basename(context.workdir)}` };
+    };
 
 /** The arm for the first-party agent. Nothing starts until `prepare` or the first run. */
 export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.ProcessEnv = process.env): FirstPartyArm => {
@@ -367,7 +384,7 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
 
             const handle = core as CoreSeam;
             const folder = realpathSync.native(context.workdir);
-            const endpoint = await options.endpoint?.(context);
+            const endpoint = await (options.endpoint ?? (options.tagRuns === true && route.baseUrl !== undefined ? runTagged(route.baseUrl) : undefined))?.(context);
             const granted = JSON.parse(handle.acpUpdate(json({ agentKey: FIRST_PARTY_KEY, folder, op: "grant" }))) as {
                 consents: { agentKey: string; folderId: string }[];
             };
@@ -404,7 +421,7 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
                     plan: {
                         ...plan,
                         args: plan.args.map((argument) => withLoginPath(argument, commandPath)),
-                        env: withPath({ ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens, path.join(dataDirectory as string, "agent-sessions")) }, commandPath),
+                        env: withPath({ ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens ?? options.windowTokens, path.join(dataDirectory as string, "agent-sessions")) }, commandPath),
                     },
                 };
             } catch (error) {

@@ -1,0 +1,15 @@
+{
+  "id": "c-go-03-rename-wal-sync",
+  "repo": "go-kvd",
+  "prompts": [
+    "Rename the setting `wal_sync` to `wal_fsync`, everywhere a person meets it: the settings file, the environment (`KVD_WAL_FSYNC`), the documentation, the sample file and the help text printed by `kvd -h`. The old name must stop working: reading a file that has `wal_sync` fails with the error `unknown key \"wal_sync\" (renamed to \"wal_fsync\")` (after the usual line prefix), and `KVD_WAL_SYNC` is ignored. The default stays on and nothing else about the setting changes. Keep the existing tests in step with the new name."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "rename"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

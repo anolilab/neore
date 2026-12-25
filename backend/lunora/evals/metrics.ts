@@ -249,14 +249,14 @@ export const validateJsonSchema = (value: unknown, schema: unknown, path = "$", 
 
         if (Array.isArray(s.required)) {
             for (const key of s.required) {
-                if (typeof key === "string" && !(key in record)) {
+                if (typeof key === "string" && !Object.hasOwn(record, key)) {
                     return `${path}: missing required property "${key}"`;
                 }
             }
         }
 
         for (const [key, propertySchema] of Object.entries(properties)) {
-            if (!(key in record)) {
+            if (!Object.hasOwn(record, key)) {
                 continue;
             }
 
@@ -268,7 +268,7 @@ export const validateJsonSchema = (value: unknown, schema: unknown, path = "$", 
         }
 
         if (s.additionalProperties === false) {
-            const extra = Object.keys(record).find((key) => !(key in properties));
+            const extra = Object.keys(record).find((key) => !Object.hasOwn(properties, key));
 
             if (extra !== undefined) {
                 return `${path}: unexpected property "${extra}"`;

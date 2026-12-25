@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/cli.test.ts",
+    "test/config.test.ts",
+    "test/hidden-rename.test.ts",
+    "test/integration.test.ts",
+    "test/route.test.ts"
+  ],
+  "required": [
+    "a bad configuration exits 1 with its message",
+    "a file destination flushes by age and on close",
+    "a file destination needs a path",
+    "a full configuration",
+    "a hundred and fifty lines",
+    "a line goes to every matching rule",
+    "a rule must send to a defined destination",
+    "defaults",
+    "environment overrides",
+    "help and mistakes",
+    "hidden: a file destination flushes by the new setting",
+    "hidden: the documentation, the sample and the code comments follow",
+    "hidden: the environment variable has the new name only",
+    "hidden: the help text names the new setting and its variable",
+    "hidden: the new key is accepted at both levels, with its default",
+    "hidden: the old key says where it went",
+    "hidden: the top-level value is the default of a destination without its own",
+    "not JSON",
+    "problems are reported together",
+    "routes an input file",
+    "routes the standard input",
+    "statistics",
+    "the help text names the settings the environment can override",
+    "the top-level flush interval is the default of a file destination"
+  ],
+  "minPassed": 41,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

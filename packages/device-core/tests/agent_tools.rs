@@ -818,11 +818,32 @@ fn git_in_the_agents_shell_finds_an_empty_global_config_and_not_the_persons() {
 
     assert_eq!(listed.trim(), "list=0", "{listed}");
 
-    // The control, in the same sandbox: without the variables the person's own file is a refusal, not an absence.
+    // The machine's system file is not switched off (`GIT_CONFIG_NOSYSTEM` would make `git` skip it): a system file of the
+    // test's own, named the way an administrator can, is read as part of the effective configuration. `--system` is no
+    // test of it, since that option reads the file whatever the variable says.
+    let system = run(
+        "printf '[neore]\\n\\tprobe = yes\\n' > \"$TMPDIR/sys\"; GIT_CONFIG_SYSTEM=\"$TMPDIR/sys\" git config neore.probe 2>&1; echo probe=$?",
+    );
+
+    assert_eq!(system.trim(), "yes\nprobe=0", "{system}");
+
+    // What the description says of `git config --global`: it exits 0 and writes only the run's own file.
+    let global = run(
+        "git config --global user.email x@example.com; echo set=$?; git config --global user.email; echo got=$?",
+    );
+
+    assert!(
+        global.contains("set=0") && global.contains("x@example.com"),
+        "{global}"
+    );
+
+    // The control, in the same sandbox: without the variables the person's own file is a refusal, not an absence. (The same
+    // control with a home planted by the test itself is `shell.rs`'s unit test, which does not depend on the host.)
     let own = std::env::var_os("HOME").map(|home| Path::new(&home).join(".gitconfig"));
 
     if own.is_some_and(|file| file.exists()) {
-        let without = run("env -u GIT_CONFIG_GLOBAL -u GIT_CONFIG_NOSYSTEM -u XDG_CONFIG_HOME git status 2>&1; echo status=$?");
+        let without =
+            run("env -u GIT_CONFIG_GLOBAL -u XDG_CONFIG_HOME git status 2>&1; echo status=$?");
 
         assert!(
             without.contains("unable to access") && !without.contains("status=0"),

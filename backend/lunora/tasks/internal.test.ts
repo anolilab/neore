@@ -22,6 +22,7 @@ import {
     completeRound,
     getTaskToolProject,
     recordRunNotice,
+    releaseHeldTasks,
     runProjectFor,
     runThreadProblem,
 } from "./internal";
@@ -588,6 +589,125 @@ describe("a paused owner", () => {
         await expect(claim(queued, 0)).resolves.toBeNull();
         await expect(statusOf(queued)).resolves.toBe("queued");
         expect(roundJobs()).toHaveLength(0);
+    });
+});
+
+describe("a task that waits after each run", () => {
+    const NOW = Date.UTC(2026, 10, 6, 12, 30);
+    const WAIT_MS = 45 * 60_000;
+    const waiting = { nextRunAt: NOW, recurring: true, waitAfterRunMinutes: 45 };
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const later = (minutes: number) => {
+        vi.setSystemTime(Date.now() + minutes * 60_000);
+    };
+
+    const startedRound = async (overrides: Record<string, unknown> = {}) => {
+        const taskId = await insertTask({ ...waiting, status: "done", ...overrides });
+
+        await runInternal(checkDueTasks, {});
+
+        const { activeCycle } = await getTask(taskId);
+        const claimed = await claim(taskId, 0, activeCycle);
+
+        return { runId: claimed.runId as string, taskId };
+    };
+
+    it.each([
+        ["passed", { finalAnswer: "Done", kind: "verified", verdict: PASS }, "done"],
+        ["failed", { error: "The provider is down.", kind: "error" }, "failed"],
+        ["needs a review", { finalAnswer: "Half done", kind: "unverified" }, "needs_review"],
+    ])("counts the wait from the moment a run that %s ended, not from its start", async (_name, outcome, status) => {
+        const { runId, taskId } = await startedRound();
+
+        // Longer than the wait itself: the sweep finds the task due while it runs, starts nothing and calls nothing skipped.
+        later(50);
+        await runInternal(checkDueTasks, {});
+        expect(await getTask(taskId)).toMatchObject({ nextRunAt: Date.now() + WAIT_MS, status: "running" });
+        expect(await getTask(taskId)).not.toHaveProperty("lastSkipReason");
+        expect(roundJobs()).toHaveLength(1);
+
+        later(7);
+        await complete({ outcome, runId });
+        expect(await getTask(taskId)).toMatchObject({ nextRunAt: Date.now() + WAIT_MS, status });
+    });
+
+    it("starts again after the wait, and not a minute before", async () => {
+        const { runId, taskId } = await startedRound();
+
+        await verified(runId, "Done", PASS);
+        later(44);
+        await runInternal(checkDueTasks, {});
+        expect(await statusOf(taskId)).toBe("done");
+
+        later(1);
+        await runInternal(checkDueTasks, {});
+        expect(await statusOf(taskId)).toBe("queued");
+        expect(roundJobs()).toHaveLength(2);
+    });
+
+    it.each(["queued", "running"])("fails a %s round that went silent, waits, and runs again", async (status) => {
+        const taskId = await insertTask({ ...waiting, activeCycle: "c1", nextRunAt: NOW - 1000, status, updatedAt: NOW - 2 * 60 * 60_000 });
+
+        await runInternal(checkDueTasks, {});
+        expect(await getTask(taskId)).toMatchObject({ nextRunAt: NOW + WAIT_MS, status: "failed" });
+        expect(roundJobs()).toHaveLength(0);
+
+        later(45);
+        await runInternal(checkDueTasks, {});
+        expect(await statusOf(taskId)).toBe("queued");
+    });
+
+    it("tries again after the wait when the round was refused, and stops only where no later round can succeed", async () => {
+        users.set(USER, { isAnonymous: true });
+        const refused = await insertTask({ ...waiting, activeCycle: "c1", status: "queued" });
+
+        await claim(refused, 0);
+        expect(await getTask(refused)).toMatchObject({ nextRunAt: NOW + WAIT_MS, status: "failed" });
+
+        users.set(USER, {});
+        const left = await insertTask({ ...waiting, activeCycle: "c2", organizationId: "org-1", status: "queued" });
+
+        await claim(left, 0, "c2");
+        expect(await statusOf(left)).toBe("failed");
+        expect(await getTask(left)).not.toHaveProperty("nextRunAt");
+    });
+
+    it("says why nothing started at the end of a wait, and keeps a later time to look again", async () => {
+        const dependency = await insertTask({ title: "Dependency" });
+        const blocked = await insertTask({ ...waiting, dependsOn: [dependency], status: "todo" });
+        const review = await insertTask({ ...waiting, status: "needs_review" });
+
+        await runInternal(checkDueTasks, {});
+
+        expect(await getTask(blocked)).toMatchObject({ lastSkippedAt: NOW, lastSkipReason: "blocked", nextRunAt: NOW + WAIT_MS, status: "blocked" });
+        expect(await getTask(review)).toMatchObject({ lastSkippedAt: NOW, lastSkipReason: "awaiting_review", nextRunAt: NOW + WAIT_MS });
+    });
+
+    it("starts when the pause its wait ended in is over, unlike a slot of the clock", async () => {
+        const waited = await insertTask({ ...waiting, status: "done", updatedAt: NOW - WAIT_MS, waitAfterRunMinutes: 30 * 24 * 60 });
+        const clock = await insertTask({ cronExpression: "0 * * * *", nextRunAt: NOW, recurring: true, status: "done" });
+        const pauseId: string = await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: NOW, userId: USER }));
+
+        await runInternal(checkDueTasks, {});
+        expect(await getTask(waited)).toMatchObject({ lastSkipReason: "paused", status: "done" });
+
+        later(10);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("aiUserPreferences", pauseId);
+            await releaseHeldTasks({ ...ctx, db: ctx.db, now: Date.now() }, USER);
+        });
+        await runInternal(checkDueTasks, {});
+
+        expect(await statusOf(waited)).toBe("queued");
+        expect(await statusOf(clock)).toBe("done");
     });
 });
 
@@ -1385,5 +1505,17 @@ describe("checkDueTasks fairness", () => {
 
         expect(leftOver).toHaveLength(10 - MAX_RECURRENCES_PER_USER_PER_SWEEP);
         expect(leftOver.every((task: any) => task.nextRunAt < 1000)).toBe(true);
+    });
+
+    it("does not count stopped schedules against their owner, whose other tasks then never ran", async () => {
+        for (let index = 0; index < MAX_RECURRENCES_PER_USER_PER_SWEEP; index += 1) {
+            await insertTask({ cronExpression: "0 9 * * *", recurring: true, status: "failed", title: `Stopped ${String(index)}` });
+        }
+
+        const due = await insertTask({ cronExpression: "0 9 * * *", nextRunAt: 1000, recurring: true, status: "done" });
+
+        await runInternal(checkDueTasks, {});
+
+        expect(roundJobs().map((job) => job.args.taskId)).toStrictEqual([due]);
     });
 });

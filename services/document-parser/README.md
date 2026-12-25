@@ -334,7 +334,10 @@ A document with no page count (not a PDF, or one qpdf cannot count) ignores it a
 `.eml` and `.msg` are read by xberg's `email` reader. The text is the headers a reader sees first (Subject, From,
 To, CC, Date), then the body (HTML is turned into text; Markdown keeps bold and lists), then an `Attachments:`
 list of names and sizes. With `max_archive_depth: 0` no attachment is opened, nested messages included: an
-attachment's bytes are never read as a document. What xberg also writes (BCC, Reply-To, Message-ID, In-Reply-To,
+attachment's bytes are never read as a document, with one exception: the text bodies of an attached
+`message/rfc822` are joined into the email's body by xberg's reader (`collect_nested_message_text`), before this
+server sees the text, and `max_archive_depth` does not switch that off. They cannot be told apart from the body
+afterwards, so they stay in the text. What xberg also writes (BCC, Reply-To, Message-ID, In-Reply-To,
 References, List-*) is cut from the text and from `metadata` (`src/native/email.rs`): BCC is a name the other
 recipients never saw, and the rest is routing detail. An email over 64 MiB is refused (`413 email_too_large`):
 xberg decodes each attachment of a message to size it.
@@ -352,7 +355,9 @@ signature: a PNG sent as `application/octet-stream` is a PNG, and GIF, BMP, JPEG
 and BigTIFF are `415 unsupported_format`. Before any pixel is decoded the pixel count of the image (of **every
 frame** of a TIFF) is read from its header and refused over 100 megapixels (`422 image_too_large`, with the size in
 `details`), and a TIFF over 40 frames is refused (`422 too_many_frames`): a TIFF is one slice, a frame costs
-about 2 s of OCR at half a vCPU, and a slice has 120 s. Each frame is a page (`pageOutcomes`).
+about 2 s of OCR at half a vCPU, and a slice has 120 s. A TIFF with JPEG compression (Compression 6 or 7) is
+refused (`422 unsupported_image`): the decoder sizes its strip by the JPEG's own header, not by the directory's, so
+a 1 MB file declaring 1x1 pixels could hold a 16384 x 16384 JPEG. A BMP is refused whatever its reserved bytes hold. Each frame is a page (`pageOutcomes`).
 The pictures inside a DOCX or PPTX are not read as pages of their own (`ocr_embedded_images: false`), which
 would go past the OCR page cap.
 

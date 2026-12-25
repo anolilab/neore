@@ -483,6 +483,7 @@ interface BoardTask {
     timezoneMode: TimeZoneMode | null;
     title: string;
     updatedAt: number;
+    waitAfterRunMinutes: number | null;
 }
 
 /** The public task shape: the board row minus internals (repair budget, review note, parent). */
@@ -512,6 +513,7 @@ const toPublicTask = (task: BoardTask) => {
         timezoneMode: task.timezoneMode,
         title: task.title,
         updatedAt: task.updatedAt,
+        waitAfterRunMinutes: task.waitAfterRunMinutes,
     };
 };
 
@@ -1018,9 +1020,13 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                 data: {
                     // Pages are fetched newest-first but `toUIMessages` returns each
                     // page oldest-first; sort so the whole list reads newest-first.
-                    // An agent-switch or context-reset divider is a marker for the app's thread view, not a turn of the conversation.
+                    // An agent-switch, context-reset or own-turn divider is a marker for the app's thread view, not a turn of the conversation.
                     data: page.page
-                        .filter((message) => message.parts.every((part) => part.type !== "data-agentSwitch" && part.type !== "data-contextReset"))
+                        .filter((message) =>
+                            message.parts.every(
+                                (part) => part.type !== "data-agentSwitch" && part.type !== "data-contextReset" && part.type !== "data-ownTurn",
+                            ),
+                        )
                         .toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder)
                         .map((message) => {
                             return {

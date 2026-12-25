@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "rust",
+  "hidden": [
+    "tests/hidden_money.rs"
+  ],
+  "required": [
+    "hidden_balance_and_register_output_is_unchanged",
+    "hidden_check_reports_an_undeclared_currency_once",
+    "hidden_errors_keep_their_wording",
+    "hidden_exports_are_unchanged",
+    "hidden_monthly_counts_dollars_only",
+    "hidden_parsing_keeps_every_amount_syntax",
+    "hidden_the_program_still_prints_european_amounts",
+    "hidden_the_shorthand_macros_build_the_same_amounts"
+  ],
+  "minPassed": 17
+}

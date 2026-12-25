@@ -1,7 +1,8 @@
 /**
  * The arms of Neore's own agent: features (a tool, notes on a tool's result, the loop guard, or how it manages a long conversation) that are OFF unless the eval switches them on, each
  * judged by rule 6 of the plan as ONE arm (all of it on against off) on the tagged tasks of its slice, with success judged on the whole set. An
- * arm is judged on a reduction of turns or tokens, or (S3a) on a success difference with turns and tokens only reported (`policy.ts`).
+ * arm is judged on a reduction of turns or tokens, or (S3a) on a success difference with turns and tokens only reported (`policy.ts`), or
+ * (S6, S7) by a rule of its own written in `judgedAs`.
  *
  * An arm reaches the agent as `NEORE_AGENT_ARMS`, a comma list in the environment of the plan, set here after the core built the plan (as the
  * model is): the model and the folder cannot set it, and a name the agent's build does not know ends its start, so a run can never be the
@@ -15,6 +16,7 @@ import type { SetName } from "./tasks";
 /** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
+/** The same list as `Arms::parse` in the device core; `first-party.test.ts` and `agent/arms.rs` both check it against `packages/device-core/tests/common/arms.json`. */
 export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s10"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];

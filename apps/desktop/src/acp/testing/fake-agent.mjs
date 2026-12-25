@@ -483,10 +483,16 @@ const evalTask = async (id, sessionId) => {
             sessionUpdate: "usage_update",
             used: evalState.used,
             size: 200000,
-            cost: { amount: evalState.spent * evalSettings.price, currency: "USD" },
+            // A third-party agent that reports no cost in dollars (FAKE_AGENT_EVAL_NO_COST=1): the metering proxy is where its cost is read.
+            ...(process.env.FAKE_AGENT_EVAL_NO_COST !== "1" && { cost: { amount: evalState.spent * evalSettings.price, currency: "USD" } }),
             // The marker the first-party agent adds when it priced cached tokens at the input rate; a test of the eval's reading of it sets this.
             ...(process.env.FAKE_AGENT_EVAL_COST_APPROXIMATE === "1" && { _meta: { "neore/costApproximate": "cached tokens are priced at the input rate" } }),
         });
+    }
+
+    // An agent that never finishes its turn (FAKE_AGENT_EVAL_HANG=1): the run reaches the prompt limit and is cancelled.
+    if (process.env.FAKE_AGENT_EVAL_HANG === "1") {
+        await waitForCancel();
     }
 
     const stopped = evalSettings.loopStops.includes(evalState.prompt);

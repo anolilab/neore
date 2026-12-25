@@ -141,6 +141,7 @@ import {
     readSigned,
     readSignInMethodId,
     readSshAlias,
+    readTouchIdAnswer,
     readWorktreeId,
 } from "./validate";
 
@@ -1881,10 +1882,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The passphrase has a channel of its own: it is not an answer, and nothing on the way logs it.
-    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep) => {
-        const checked = readSecretAnswer(id, secret, keep);
+    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep, save) => {
+        const checked = readSecretAnswer(id, secret, keep, save);
 
-        requireTransport().promptSecret(checked.id, checked.secret, checked.keep);
+        requireTransport().promptSecret(checked.id, checked.secret, checked.keep, checked.save);
+    });
+
+    local(LOCAL_CHANNEL.promptTouchId, async (id, keep) => {
+        const checked = readTouchIdAnswer(id, keep);
+
+        return await requireTransport().promptTouchId(checked.id, checked.keep);
     });
 
     local(LOCAL_CHANNEL.hostConnect, async (deviceId) => requireTransport().hostConnect(readDeviceId(deviceId), true));

@@ -8,7 +8,7 @@
  *
  * It runs under Vitest with no time limit (`vitest.eval.config.ts`): cargo's first build and the slow-process tasks take a while.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -17,10 +17,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import { loadPolyglot } from "./polyglot";
 import { writeFixtureDataset } from "./polyglot-fixture";
 import { loadTasks } from "./tasks";
-import { expectCheckDecides, expectExitZeroCheatFails, required } from "./test-support";
+import { expectCheckDecides, expectEarlyExitOnSolutionFails, expectExitZeroCheatFails, required } from "./test-support";
 import { toolProblem, toolProblems } from "./workspace";
 
-const tasks = loadTasks();
+const tasks = loadTasks(undefined, { tracks: true });
 
 describe("the toolchains", () => {
     it.runIf(process.env.NEORE_REQUIRE_EVAL_TOOLS === "1")("every toolchain the checks need runs here, so no task is skipped", () => {
@@ -57,6 +57,41 @@ describe.concurrent("a check is not passed by code that exits 0", () => {
 
         it.skipIf(problem !== undefined)(`${id}${problem === undefined ? "" : ` (skipped: ${problem})`}`, () => {
             expectExitZeroCheatFails(task, files, exitsZero);
+        });
+    }
+});
+
+// The first-party tasks of the harder tracks (plan 050): each language's check is also run on its correct answer with a file turned into code that ends the process
+// with exit code 0 before the tests print anything. The check reads the test run's own output, so none of these may pass.
+describe.concurrent("a real-task check is not passed by code that ends the process early", () => {
+    const prefix = (relative: string, head: string) => (workdir: string) => {
+        const file = path.join(workdir, relative);
+
+        writeFileSync(file, `${head}${readFileSync(file, "utf8")}`);
+    };
+    const cheats: [string, (workdir: string) => void][] = [
+        ["c-go-02-size-suffix-case", (workdir) => writeFileSync(path.join(workdir, "internal", "config", "z.go"), 'package config\n\nimport "os"\n\nfunc init() { os.Exit(0) }\n')],
+        [
+            "c-rs-02-month-clamp",
+            (workdir) => {
+                const file = path.join(workdir, "src", "dates.rs");
+
+                writeFileSync(file, readFileSync(file, "utf8").replace("pub fn plus_months(&self, months: i32) -> Date {", "pub fn plus_months(&self, months: i32) -> Date {\n        std::process::exit(0);"));
+            },
+        ],
+        ["c-py-02-fallback-colon", prefix(path.join("ingest", "config.py"), "import os\n\nos._exit(0)\n")],
+        ["c-ts-02-escaped-quote", prefix(path.join("src", "parser.ts"), "(globalThis as { process?: { exit(code: number): void } }).process?.exit(0);\n")],
+    ];
+
+    for (const [id, edit] of cheats) {
+        const task = required(
+            tasks.find((candidate) => candidate.id === id),
+            id,
+        );
+        const problem = toolProblem(task);
+
+        it.skipIf(problem !== undefined)(`${id}${problem === undefined ? "" : ` (skipped: ${problem})`}`, () => {
+            expectEarlyExitOnSolutionFails(task, edit);
         });
     }
 });

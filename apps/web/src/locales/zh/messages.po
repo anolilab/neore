@@ -1028,6 +1028,10 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}有一个问题"
 
+#: src/features/chat/thread/own-turn-divider.tsx
+msgid "{agentLabel} continued on its own"
+msgstr "{agentLabel} 自行继续了工作"
+
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -1057,6 +1061,18 @@ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
 msgstr "{agentName} 未启动：此项目包含可以运行程序的智能体设置（钩子、MCP 服务器或插件），且尚未受信任。请在运行它的电脑上打开 Neore，在“Coding agents”下信任该项目，然后重新发送消息。"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# day after each run} other {# days after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 天}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# hour after each run} other {# hours after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 小时}}"
+
+#: src/features/tasks/hooks/use-wait-label.ts
+msgid "{amount, plural, one {# minute after each run} other {# minutes after each run}}"
+msgstr "{amount, plural, other {每次运行后 # 分钟}}"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -3353,6 +3369,10 @@ msgstr "在文件夹的文件中找到的服务器会添加到你的整个账户
 #: src/features/projects/components/project-tools-option.tsx
 msgid "A server or app you add later is left out until you tick it here."
 msgstr "之后添加的服务器或应用会被排除在外，直到你在此处勾选它。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A set time after the last run ends"
+msgstr "上次运行结束后的固定时间"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -13133,6 +13153,7 @@ msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
 msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "天"
@@ -15952,6 +15973,10 @@ msgstr "请输入有效的 AWS 区域，例如 us-east-1"
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a web address, such as https://example.com."
 msgstr "请输入网址,例如 https://example.com。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Enter a whole number, for a wait of {MIN_WAIT_MINUTES} minutes to 365 days"
+msgstr "请输入整数，等待时间为 {MIN_WAIT_MINUTES} 分钟到 365 天"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a whole number."
@@ -20927,6 +20952,7 @@ msgstr "一天中的时间"
 msgid "Hourly from 9 AM to 5 PM on weekdays"
 msgstr "工作日上午 9 点至下午 5 点每小时一次"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "hours"
 msgstr "小时"
@@ -26028,6 +26054,7 @@ msgstr "MiniMax 最强的推理大模型"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax 最精良的生产模型"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "minutes"
 msgstr "分钟"
@@ -27581,6 +27608,10 @@ msgstr ""
 #: src/features/time-zone/components/schedule-zone-field.tsx
 msgid "Next run: {moment}"
 msgstr "下次运行：{moment}"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "Next run: {next}"
+msgstr "下次运行：{next}"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33602,6 +33633,10 @@ msgstr "每条助手回复完成后，使用浏览器的声音朗读出来。"
 msgid "Read how the import works"
 msgstr "了解导入如何工作"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "朗读最新回复"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "只读"
@@ -33626,6 +33661,14 @@ msgstr "阅读文档"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "阅读指南"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "朗读最新回复，或停止朗读"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "朗读当前聊天的最新回复，或停止朗读。焦点保留在消息输入框中。默认未绑定。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43251,6 +43294,10 @@ msgstr "登录"
 msgid "The last turn stopped before it finished."
 msgstr "上一轮在完成前就停止了。"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "最新回复没有可朗读的文本"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "上限已重置"
@@ -43516,6 +43563,10 @@ msgstr "新策略没有设置任何限制，因此成员将不受任何限制。
 msgid "The new query is indexed. No extra round trip."
 msgstr "新查询已建立索引，无需额外往返。"
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The next run starts when the tasks it waits on are done."
+msgstr "它所等待的任务完成后，下一次运行开始。"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "你正在写的笔记尚未保存。关闭后会丢失。"
@@ -43747,6 +43798,10 @@ msgstr "回复因错误而结束。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "回复会返回到同一聊天。文件在生成回复时获取，上限 20 MB，并限定允许的类型。"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "回复仍在生成中"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44052,6 +44107,10 @@ msgstr "文本中含有团队笔记的保留措辞。请换一种说法。"
 msgid "The text is too long. The limit is {bodyLimit} bytes."
 msgstr "正文过长。上限为 {bodyLimit} 字节。"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "The time counts from the end of a run, also of one that failed. A result that needs your review counts from your decision. The first run starts after one wait, or when you press Run."
+msgstr "时间从一次运行结束时算起，失败的运行也一样。需要你审核的结果从你做出决定时算起。第一次运行在一次等待之后开始，或在你点击“运行”时开始。"
+
 #: src/features/chat/host/host-question-countdown.tsx
 msgid "The time to answer is up. You can still send, but the agent may have moved on."
 msgstr "回答时间已到。你仍可发送，但代理可能已继续执行。"
@@ -44136,6 +44195,14 @@ msgstr "语音留言会保留在此消息中。"
 #: src/features/chat/thread/voice-note/use-voice-note-recording.ts
 msgid "The voice note was discarded because you left the chat."
 msgstr "你离开了聊天，语音留言已放弃。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when this run ends."
+msgstr "本次运行结束后，等待时间开始。"
+
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "The wait starts when you decide on the result."
+msgstr "你对结果做出决定后，等待时间开始。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -44257,6 +44324,10 @@ msgstr "目前还没有已完成的回复可供复刻。"
 #: src/components/not-found.tsx
 msgid "There is no page here"
 msgstr "这里没有页面"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "还没有可朗读的回复"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
@@ -44535,6 +44606,10 @@ msgstr "此分支在此期间已被更改。请检查后重新保存。"
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "此分支的条件是用代码编写的，已不再运行。请改为选择规则。"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "此浏览器无法朗读文本"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
@@ -47297,6 +47372,10 @@ msgstr "独特的语言建模方法"
 msgid "Unit"
 msgstr "单位"
 
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Unit of the wait"
+msgstr "等待时间的单位"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "美国"
@@ -48963,6 +49042,10 @@ msgstr "等待"
 #: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
+
+#: src/features/tasks/components/wait-after-run-field.tsx
+msgid "Wait after each run"
+msgstr "每次运行后的等待时间"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Wait after it fires (minutes)"

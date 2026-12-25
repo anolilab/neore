@@ -1,0 +1,17 @@
+[package]
+name = "ledgerx"
+version = "0.4.0"
+edition = "2021"
+description = "A plain-text double-entry bookkeeping tool"
+publish = false
+
+[lib]
+name = "ledgerx"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ledgerx"
+path = "src/main.rs"
+
+[dependencies]
+moneyfmt = { path = "vendor/moneyfmt" }

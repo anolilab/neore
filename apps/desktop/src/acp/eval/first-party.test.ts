@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
+import { ARM_NAMES, armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import { agentPath } from "./env";
@@ -19,7 +19,7 @@ import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { callsOf, FIND_TOOL, LOOP_REPEATS, loopStepsOf, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, stepAfter, withProcess } from "./scripted-model";
+import { callsOf, FIND_TOOL, LOOP_REPEATS, loopStepsOf, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, SCRIPTED_COMMAND, scriptedCommand, scriptOf, SEARCH_TOOL, stepAfter, withProcess } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
@@ -309,6 +309,14 @@ describe("prepare refuses, before anything is paid for, what would make every ru
         // The tiers this machine can always give are not refused for it.
         await expect(armWith(new FakeCore({ dependenciesUnavailable: "no" }), { network: "off" }).prepare()).resolves.toBeDefined();
         await expect(armWith(new FakeCore({ dependenciesUnavailable: "no" }), { network: "on" }).prepare()).resolves.toBeDefined();
+    });
+});
+
+describe("the command the scripted model runs", () => {
+    it("is the harmless one, unless the probe of the pilot names its own", () => {
+        expect(scriptedCommand({})).toBe(SCRIPTED_COMMAND);
+        expect(scriptedCommand({ EVAL_ACP_SCRIPTED_COMMAND: "" })).toBe(SCRIPTED_COMMAND);
+        expect(scriptedCommand({ EVAL_ACP_SCRIPTED_COMMAND: "python3 -m pytest --version" })).toBe("python3 -m pytest --version");
     });
 });
 
@@ -667,6 +675,14 @@ describe("an arm is declared once, off by default, and carried to the agent as t
         expect(describeArm("s4a")).toContain("judged on the s4a tasks against a bar of 10%");
         expect(tasksOfSet(tasks, ARMS.s4a.set).length).toBeGreaterThanOrEqual(4);
         expect(tasksOfSet(tasks, "s4a").every((entry) => entry.id.startsWith("s4a-"))).toBe(true);
+    });
+
+    it("names the arms the agent's own parser names: the list in the device core's tests is the same", () => {
+        const file = fileURLToPath(new URL("../../../../../packages/device-core/tests/common/arms.json", import.meta.url));
+        const shared = JSON.parse(readFileSync(file, "utf8")) as string[];
+
+        expect([...ARM_NAMES]).toEqual(shared);
+        expect(Object.keys(ARMS)).toEqual(shared);
     });
 
     it("reads a list of arms strictly", () => {

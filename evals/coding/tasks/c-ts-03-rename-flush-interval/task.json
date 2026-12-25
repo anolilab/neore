@@ -1,0 +1,16 @@
+{
+  "id": "c-ts-03-rename-flush-interval",
+  "repo": "ts-relay",
+  "prompts": [
+    "Rename the setting `flushInterval` to `flushEveryMs`, wherever a person meets it: the top-level key and the key of a destination in the configuration file, the environment variable (`RELAY_FLUSH_EVERY_MS`), the help text of the command line, docs/config.md, the sample configuration and the README. The old names must stop working: a configuration file that has `flushInterval` (at the top or in a destination) fails with that key's usual `unknown key` problem followed by ` (renamed to flushEveryMs)`, and `RELAY_FLUSH_INTERVAL` is ignored. Defaults and behaviour stay the same. Keep the existing tests in step with the new name."
+  ],
+  "tags": [
+    "tc",
+    "ts",
+    "tsc",
+    "real",
+    "rename"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}
