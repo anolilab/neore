@@ -89,7 +89,7 @@ long ones. Larger documents need a different runtime.
 
 ## How large documents reach the model
 
-A chat prompt carries at most 35 % of the model's context (4 bytes per token, 60k tokens when the model is unknown) of attached document text, shared by the turn's documents in order. A cut document ends with a marker that names its file id, and the agent reads the rest with the `readDocument` tool, 50,000 characters per call.
+A chat prompt carries at most 35 % of the context of the run's model (4 bytes per token; the smallest window among the model and its backups; 60k tokens when the model is not in the registry or Auto picks it later; the message row's 1.9 MB for a custom endpoint), shared by the turn's documents in order. A cut document ends with a marker that names its file id. A run that offers the `readDocument` tool (a chat that holds a document with text, not locked, and not removed by the run's tool settings) also tells the agent to read the rest with it: 50,000 characters per call, at most 400,000 per run, and each answer carries a cursor so reading on is a ranged read from where it stopped.
 
 ## API reference
 
