@@ -4,7 +4,7 @@ import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
-import { installBearer, useRestoredOwnText } from "@neore/client-runtime";
+import { hasClearDivider, installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -68,6 +68,7 @@ import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWit
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
+import { suggestibleReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -182,6 +183,7 @@ const toRow = (
         ...files.length > 0 && { files },
         ...message.hostQuestions !== undefined && message.hostQuestions.length > 0 && { hostQuestions: message.hostQuestions },
         id: message.id,
+        ...hasClearDivider(message.parts) && { isClear: true as const },
         role: message.role,
         shareText: shareTextOf(message.parts),
         status: message.status,
@@ -1360,6 +1362,12 @@ const Chat = () => {
     const composerControl = controlWhile(isUploading, composer);
     const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason);
     const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading;
+    const suggestion = useSuggestedPrompt({
+        client: getClient,
+        isRunning: sending || stopping.isRunning,
+        replyId: suggestibleReplyId(rows, { isChatRead: readChatId === chatKey, session: host.session }),
+        threadId: readableThreadId,
+    });
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
@@ -1481,6 +1489,7 @@ const Chat = () => {
                     safeBottom={safeBottom}
                     sendReason={sendReason}
                     stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
+                    suggestion={suggestion}
                 />
             </KeyboardAvoidingView>
         </View>
