@@ -52,6 +52,9 @@ const LIST_SELECTOR = ".message-list";
  */
 const READING_LINE_RATIO = 0.5;
 
+/** The element that scrolls the list `row` is in. */
+export const scrollerOf = (row: HTMLElement): HTMLElement => findScroller(row.closest<HTMLElement>(LIST_SELECTOR));
+
 /** The id of the prompt being read, of the prompts in `order`, measured now. */
 export const activePromptId = (order: ReadonlyArray<string>): string | undefined => {
     const wanted = new Set(order);

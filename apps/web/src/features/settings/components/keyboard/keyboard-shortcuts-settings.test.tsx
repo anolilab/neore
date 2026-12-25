@@ -129,6 +129,29 @@ describe("KeyboardShortcutsSettings", () => {
         });
     });
 
+    it("lets a menu key share another command's chord, as it runs only in a menu, but not the other menu key's", async () => {
+        renderSettings();
+        const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save Shortcuts" });
+
+        // The command palette's own chord.
+        recordShortcut("Previous Item in Menus", "k");
+        await waitFor(() => expect(save.disabled).toBe(false));
+
+        recordShortcut("Next Item in Menus", "k");
+        await waitFor(() => expect(save.disabled).toBe(true));
+    });
+
+    it("refuses a chord that audio recording already answers to for the read mark", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, toggleThreadRead: defaultKeyboardShortcuts.audioRecord } });
+        });
+        renderSettings();
+
+        recordShortcut("New Chat", "j");
+
+        await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save Shortcuts" }).disabled).toBe(true));
+    });
+
     it("does not offer Save while a binding is invalid", async () => {
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, help: "not a shortcut" } });

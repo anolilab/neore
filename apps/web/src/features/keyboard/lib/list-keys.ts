@@ -20,9 +20,15 @@ export const isListTarget = (target: EventTarget | null): boolean => {
         return false;
     }
 
+    if (target.closest(LIST) !== null) {
+        return true;
+    }
+
+    const field = target.closest(FIELD);
+
     return (
-        target.closest(LIST) !== null ||
-        (target.matches(FIELD) && (target.getAttribute("aria-expanded") === "true" || target.hasAttribute("aria-activedescendant")))
+        field !== null &&
+        (field.getAttribute("aria-expanded") === "true" || field.hasAttribute("aria-activedescendant") || Object.hasOwn(field.dataset, "steersList"))
     );
 };
 

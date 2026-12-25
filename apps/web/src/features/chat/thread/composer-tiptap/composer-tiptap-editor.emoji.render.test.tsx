@@ -8,6 +8,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createRef } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isListTarget } from "@/features/keyboard/lib/list-keys";
+
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 import { loadEmojiIndex } from "./emoji-shortcode/emoji-index";
 import { searchEmojiShortcodes } from "./emoji-shortcode/search";
@@ -121,6 +123,18 @@ describe("composer emoji shortcodes", () => {
     beforeEach(() => {
         // The composer re-measures as it grows; jsdom has no layout to observe. Set before each test: globals are restored after it.
         vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+    });
+
+    it("marks the editable while another suggestion list takes its arrow keys, so Ctrl+N and Ctrl+P reach it", async () => {
+        const { ref } = renderEditor();
+
+        await typeText(ref, "hello ");
+        expect(isListTarget(editableWhenClosed())).toBe(false);
+
+        await typeText(ref, "@re");
+        await waitFor(() => {
+            expect(isListTarget(editableWhenClosed())).toBe(true);
+        });
     });
 
     it("opens the list as the shortcode is typed and names its highlighted row on the editable", async () => {

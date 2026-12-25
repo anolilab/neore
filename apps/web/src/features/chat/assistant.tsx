@@ -78,7 +78,7 @@ const AssistantContent: FC<{
     // Load prompt if promptId is provided (must be inside ChatProvider)
     usePromptLoader(promptId);
     const { isPanelOpen, label: panelLabel, panel } = useCanvasPanel(threadId);
-    const { chatSize, onLayoutChanged, panelSize } = useSidePanelSize(50);
+    const { chatSize, onLayoutChanged, panelRef, panelSize, resetSize } = useSidePanelSize(50);
     const rightSidebarWidth = useUIStateStore((s) => s.rightSidebarWidth);
 
     return (
@@ -91,7 +91,7 @@ const AssistantContent: FC<{
                     <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
                         <Thread className="h-full" initialMessage={initialMessage} />
                     </ResizablePanel>
-                    {isPanelOpen && <ResizableHandle withHandle />}
+                    {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
                     {isPanelOpen && (
                         <ResizablePanel
                             aria-label={panelLabel}
@@ -99,6 +99,7 @@ const AssistantContent: FC<{
                             defaultSize={panelSize}
                             id="canvas"
                             minSize={`${SIDE_PANEL_MIN}%`}
+                            panelRef={panelRef}
                             role="region"
                         >
                             {panel}
@@ -144,7 +145,7 @@ const SplitAssistantContent: FC<{
         return paneThreadId;
     }, []);
     const { isPanelOpen, isParked, keepAlive, label: panelLabel, panel } = useCanvasPanel(focusedThreadId, { resolveOpenThreadId });
-    const { chatSize, onLayoutChanged, panelSize } = useSidePanelSize(40);
+    const { chatSize, onLayoutChanged, panelRef, panelSize, resetSize } = useSidePanelSize(40);
 
     return (
         <ShellFrame>
@@ -162,7 +163,7 @@ const SplitAssistantContent: FC<{
                             />
                         </Suspense>
                     </ResizablePanel>
-                    {isPanelOpen && <ResizableHandle withHandle />}
+                    {isPanelOpen && <ResizableHandle disableDoubleClick onDoubleClick={resetSize} withHandle />}
                     {isPanelOpen && (
                         <ResizablePanel
                             aria-label={panelLabel}
@@ -170,6 +171,7 @@ const SplitAssistantContent: FC<{
                             defaultSize={panelSize}
                             id="canvas"
                             minSize={`${SIDE_PANEL_MIN}%`}
+                            panelRef={panelRef}
                             role="region"
                         >
                             {panel}

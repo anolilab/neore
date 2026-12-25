@@ -1,4 +1,5 @@
 import type { ResizablePanelGroup } from "@neore/ui/components/resizable";
+import { usePanelRef } from "@neore/ui/components/resizable";
 import type { ComponentProps } from "react";
 import { useCallback } from "react";
 
@@ -15,7 +16,10 @@ interface SidePanelSize {
     chatSize: string;
     /** For the group: keeps what the person dragged, and nothing the library works out by itself. */
     onLayoutChanged: NonNullable<ComponentProps<typeof ResizablePanelGroup>["onLayoutChanged"]>;
+    panelRef: ReturnType<typeof usePanelRef>;
     panelSize: string;
+    /** Forgets the dragged width and goes back to the default, for a double-click on the divider. */
+    resetSize: () => void;
 }
 
 /** The width of the side panel, kept for every chat in this browser. `fallback` applies until the person drags it. */
@@ -35,5 +39,12 @@ export const useSidePanelSize = (fallback: number): SidePanelSize => {
         [setUserPreferences],
     );
 
-    return { chatSize: `${100 - size}%`, onLayoutChanged, panelSize: `${size}%` };
+    // The library's own double-click goes to `defaultSize`, which is the kept width here: the divider turns it off and calls this.
+    const panelRef = usePanelRef();
+    const resetSize = useCallback(() => {
+        setUserPreferences({ sidePanelSize: undefined });
+        panelRef.current?.resize(`${fallback}%`);
+    }, [fallback, panelRef, setUserPreferences]);
+
+    return { chatSize: `${100 - size}%`, onLayoutChanged, panelRef, panelSize: `${size}%`, resetSize };
 };

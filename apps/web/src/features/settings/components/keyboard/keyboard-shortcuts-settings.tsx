@@ -20,7 +20,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import { detectPlatform } from "@/features/download/lib/detect-platform";
 import useShortcutLabels from "@/features/keyboard/hooks/use-shortcut-labels";
 import useShortcutWhen from "@/features/keyboard/hooks/use-shortcut-when";
-import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import { findEffortConflicts, isListCommand } from "@/features/keyboard/lib/recorded-shortcut-converter";
 import type { ReservedChordEnvironment, ReservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { reservedChordReason } from "@/features/keyboard/lib/reserved-chords";
 import { activeSendAndNextChord, isAllowedSendAndNextChord, isRecordableSendAndNextPress } from "@/features/keyboard/lib/send-and-next-binding";
@@ -52,8 +52,8 @@ const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAl
 // Two actions on one chord would both fire, so a chord may be bound once; modifier spelling and order do not matter.
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
-// Only these two are checked: other defaults share a chord with a fixed binding (Escape) by design.
-const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread"] as const;
+// Only these are checked: other defaults share a chord with a fixed binding (Escape) by design.
+const THREAD_ACTION_KEYS = ["archiveThread", "deleteThread", "nextTurn", "previousTurn", "toggleThreadRead"] as const;
 
 const CTRL_MODIFIER = /\bctrl\b/u;
 
@@ -112,6 +112,11 @@ const keyboardShortcutSchema = z
         const sendIsLive = sendIsAllowed && !sharedAlready;
 
         for (const [key, value] of Object.entries(context.value)) {
+            // The list keys run only inside an open menu or list, ahead of every other command, so they may share a chord with one.
+            if (isListCommand(key)) {
+                continue;
+            }
+
             if (!(value && isValidShortcut(value)) || (key === "sendAndNextThread" && !sendIsLive)) {
                 continue;
             }
@@ -119,6 +124,12 @@ const keyboardShortcutSchema = z
             const identity = shortcutIdentity(value);
 
             owners.set(identity, [...(owners.get(identity) ?? []), key]);
+        }
+
+        const { listNext, listPrevious } = context.value;
+
+        if (listNext && listPrevious && editorChordIdentity(listNext) === editorChordIdentity(listPrevious)) {
+            owners.set("list", ["listNext", "listPrevious"]);
         }
 
         // A recorded Control chord also answers to Command on a Mac, so the effort commands are judged by what they register.
@@ -152,7 +163,7 @@ const keyboardShortcutSchema = z
                 runtime.prevItem,
                 runtime.firstItem,
                 runtime.lastItem,
-                ...SHORTCUT_ENTRIES.flatMap((entry) => ("fixed" in entry ? [entry.fixed] : [])),
+                ...SHORTCUT_ENTRIES.flatMap((entry) => ("fixed" in entry && !isListCommand(entry.id) ? [entry.fixed] : [])),
             ].flatMap((value) => [shortcutIdentity(value), shortcutIdentity(value.replace(CTRL_MODIFIER, "meta"))]),
         );
 
@@ -180,7 +191,7 @@ const keyboardShortcutSchema = z
             const jumpIdentities = new Set<string>([shortcutIdentity(jumpValue), shortcutIdentity(jumpValue.replace(CTRL_MODIFIER, "meta"))]);
 
             for (const [key, value] of Object.entries(context.value)) {
-                if (value && isValidShortcut(value) && jumpIdentities.has(shortcutIdentity(value))) {
+                if (value && !isListCommand(key) && isValidShortcut(value) && jumpIdentities.has(shortcutIdentity(value))) {
                     context.issues.push({ code: "custom", input: context.value, message: DUPLICATE_SHORTCUT_MESSAGE, path: [key] });
                 }
             }

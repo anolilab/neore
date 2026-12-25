@@ -24,7 +24,7 @@ import { scrollToMessage } from "./message-list";
 import { useActivePromptId } from "./minimap-active";
 import type { MinimapItem } from "./minimap-items";
 import { buildMinimapItems, isProvisionalId, mergeOutline, minimapGapLabel, promptsDropped, shouldShowMinimap } from "./minimap-items";
-import { measureTurnPosition, turnTarget } from "./turn-navigation";
+import { measureTurnPosition, onReaderScroll, turnTarget } from "./turn-navigation";
 
 /** The outline is cheap to keep: it changes only when the active path does, which the effect below watches. */
 const OUTLINE_STALE_MS = 5 * 60_000;
@@ -182,9 +182,12 @@ const ThreadMinimap: FC<ThreadMinimapProps> = ({ className, turnKeys = true }) =
             if (target !== undefined) {
                 lastTurnRef.current = target;
                 // Focus stays where it is, so the keys can be pressed again and typing goes on.
-                scrollToMessage(target, { focus: false, threadId });
+                scrollToMessage(target, { align: "start", focus: false, threadId });
             }
         };
+        const stopWatching = onReaderScroll(() => {
+            lastTurnRef.current = undefined;
+        });
         const next = () => jump("next");
         const previous = () => jump("previous");
 
@@ -192,6 +195,7 @@ const ThreadMinimap: FC<ThreadMinimapProps> = ({ className, turnKeys = true }) =
         globalThis.addEventListener("previousTurn", previous);
 
         return () => {
+            stopWatching();
             globalThis.removeEventListener("nextTurn", next);
             globalThis.removeEventListener("previousTurn", previous);
         };
