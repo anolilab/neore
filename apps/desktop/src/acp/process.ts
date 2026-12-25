@@ -45,6 +45,8 @@ export const acpSupported = process.platform !== "win32";
 export interface AgentProcess {
     /** Settles once the agent has exited and what it left running has ended too. */
     readonly exited: Promise<{ code: number | null; signal: string | null }>;
+    /** Settles once the agent itself has exited, before {@link exited}: what it left running may still be ending. */
+    readonly gone: Promise<{ code: number | null; signal: string | null }>;
     /** SIGKILL to the group, now and without waiting (the app is quitting). */
     killNow: () => void;
     readonly pid: number | undefined;
@@ -528,6 +530,7 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
 
         return {
             exited,
+            gone,
             killNow: () => {
                 tree.killNow(child);
             },

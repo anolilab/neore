@@ -2,7 +2,7 @@
 
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
-use super::carries;
+use super::{carries, serves_everyone};
 
 /// A process and when it started, which together name it for good: a pid is used again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -59,45 +59,115 @@ impl Process {
     }
 }
 
-/// The processes that carry `mark`, and what those have started, whatever it did with its environment.
-pub(super) fn of_run(mark: &str) -> Vec<Process> {
-    let own = std::process::id() as libc::pid_t;
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    let mut rest = Vec::new();
-    let mut found = Vec::new();
+/// Every process of this user at one moment, with its parent and its environment.
+pub(super) struct Snapshot {
+    processes: Vec<(libc::pid_t, Process, Vec<u8>)>,
+}
 
-    for pid in entries.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok()) {
-        let Some((parent, true, started)) = look(pid) else {
-            continue;
-        };
-        let process = Process { pid, started };
+/// Whether the desktop took the process over as a program of its own: it is in another `app-….scope` than this one.
+fn handed_over(pid: libc::pid_t, own: &[u8]) -> bool {
+    std::fs::read(format!("/proc/{pid}/cgroup"))
+        .is_ok_and(|group| group != own && is_app_scope(&group))
+}
 
-        if pid == own {
-            continue;
+pub(super) fn is_app_scope(group: &[u8]) -> bool {
+    String::from_utf8_lossy(group).lines().any(|line| {
+        line.rsplit('/')
+            .next()
+            .is_some_and(|name| name.starts_with("app-") && name.ends_with(".scope"))
+    })
+}
+
+/// Whether the process runs as this user: one of another cannot be signalled.
+fn is_mine(pid: libc::pid_t) -> bool {
+    // SAFETY: takes no arguments.
+    let own = unsafe { libc::geteuid() }.to_string();
+
+    std::fs::read_to_string(format!("/proc/{pid}/status")).is_ok_and(|status| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("Uid:"))
+            .and_then(|ids| ids.split_whitespace().nth(1))
+            == Some(own.as_str())
+    })
+}
+
+fn arguments(pid: libc::pid_t) -> Vec<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/cmdline"))
+        .unwrap_or_default()
+        .split(|byte| *byte == 0)
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+
+impl Snapshot {
+    pub(super) fn take() -> Self {
+        let own = std::process::id() as libc::pid_t;
+        let group = std::fs::read("/proc/self/cgroup").unwrap_or_default();
+        let mut apart = Vec::new();
+        let mut processes: Vec<(libc::pid_t, Process, Vec<u8>)> = std::fs::read_dir("/proc")
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+            .filter(|pid| *pid != own)
+            .filter_map(|pid| {
+                let (parent, true, started) = look(pid)? else {
+                    return None;
+                };
+
+                if !is_mine(pid) {
+                    return None;
+                }
+
+                if handed_over(pid, &group) || serves_everyone(&arguments(pid)) {
+                    apart.push(pid);
+
+                    return None;
+                }
+
+                // Some programs may not be looked into, their children still can.
+                let environment = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+
+                Some((parent, Process { pid, started }, environment))
+            })
+            .collect();
+        let mut next = 0;
+
+        // What such a daemon started itself is left alone with it.
+        while let Some(parent) = apart.get(next).copied() {
+            next += 1;
+            processes.retain(|(of, process, _)| {
+                if *of == parent {
+                    apart.push(process.pid);
+                }
+
+                *of != parent
+            });
         }
 
-        // Refused for the processes of others.
-        if std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|text| carries(&text, mark)) {
-            found.push(process);
-        } else {
-            rest.push((parent, process));
+        Snapshot { processes }
+    }
+
+    /// The processes that carry `mark`, and what those have started, whatever it did with its environment.
+    pub(super) fn of_run(&self, mark: &str) -> Vec<Process> {
+        let (found, mut rest): (Vec<_>, Vec<_>) = self
+            .processes
+            .iter()
+            .partition(|(_, _, environment)| carries(environment, mark));
+        let mut found: Vec<Process> = found.into_iter().map(|(_, process, _)| *process).collect();
+        let mut next = 0;
+
+        while let Some(parent) = found.get(next).map(|process| process.pid) {
+            next += 1;
+            rest.retain(|(of, process, _)| {
+                if *of == parent {
+                    found.push(*process);
+                }
+
+                *of != parent
+            });
         }
+
+        found
     }
-
-    let mut next = 0;
-
-    while let Some(parent) = found.get(next).map(|process| process.pid) {
-        next += 1;
-        rest.retain(|&(of, process)| {
-            if of == parent {
-                found.push(process);
-            }
-
-            of != parent
-        });
-    }
-
-    found
 }

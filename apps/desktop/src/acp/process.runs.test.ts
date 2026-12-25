@@ -111,6 +111,8 @@ describe.skipIf(process.platform === "win32")("an agent whose starts are followe
         const settled = [agent.exited, agent.stop()];
 
         await expect(Promise.race([...settled, delay(50, pending)])).resolves.toBe(pending);
+        // The agent itself is gone all the same.
+        await expect(agent.gone).resolves.toEqual({ code: 0, signal: null });
 
         ended();
         await expect(agent.exited).resolves.toEqual({ code: 0, signal: null });
@@ -172,12 +174,14 @@ describe("a job an agent detached, through the built addon", () => {
     });
 
     it.skipIf(addon === undefined)("ends when the app quits, without waiting", async () => {
-        agent = agentSpawner(runs)(plan(`${DETACH}; exec sleep 30`), "claude");
+        // The app is gone before it hears of the agent's exit: nothing but the quit ends the job.
+        agent = agentSpawner({ ...runs, end: async () => {} })(plan(`${DETACH}; exec sleep 30`), "claude");
 
         const job = await jobOf();
 
         agent.killNow();
         addon?.agentRunsKill();
-        expect(isAlive(job)).toBe(false);
+        // The signal is sent before that returns; the process needs a moment to go.
+        await vi.waitFor(() => expect(isAlive(job)).toBe(false), { timeout: 5000 });
     });
 });

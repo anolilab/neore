@@ -418,12 +418,26 @@ Two signs find such a process, and one is enough:
   is told by the number of the process it was born to (`p_puniqueid`), which launchd taking it over does not change, or by the group
   it is in. The thread runs at a high priority because a shell in the middle can live for less than a millisecond.
 
-They are asked to end (`SIGTERM`), and killed after two seconds; a quit kills at once. A process is told by its pid and its start
-(Linux, through a pidfd) or its unique number (macOS), never by a pid alone. `AgentProcess.exited` settles only once they are gone.
+They are asked to end (`SIGTERM`), and killed after two seconds; a quit, and a terminal that is killed, does without the wait. A
+process is told by its pid and its start (Linux, through a pidfd) or its unique number (macOS), never by a pid alone.
+`AgentProcess.gone` settles when the agent itself has exited (its `sudo` session ends with that), `exited` once what it left is
+gone too.
 
-Not found: on Linux a program that left the tree and also dropped its environment; on macOS one of the system's own programs that
-detached itself within the moment the thread was not scheduled; a process of another user (`sudo`); and anything after a crash of the
-app or the host itself, which leaves nobody to look.
+**Left alone although they carry the mark**, since they are the person's by then:
+
+- An app opened with `open` on macOS inherits the environment and runs on in the person's hands. macOS holds such an app responsible
+  for itself, and what an agent left behind is still under this app (`responsible_for`), so the mark counts only for the latter. The
+  parent does not tell them apart: an orphan that runs another program after its parent has gone looks born to launchd as well. On
+  Linux, a program the desktop put in an `app-….scope` of its own.
+- The daemons there is one of per person, and what they started (`serves_everyone`): `gpg-agent` and its helpers, `ssh-agent`,
+  `dbus-daemon`, and the master of a shared ssh connection.
+
+**Ends with the agent, by decision**: any other server it started first, also when others have come to use it, such as a `tmux`
+server or a Gradle daemon; and on Linux an editor or browser that it started directly (`code .`).
+
+Not found: on Linux a program that left the tree and also dropped its environment, wrote over it for its title (`nginx`) or may not
+be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled; a
+process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
 
 ## The `search` and `find_files` tools
 

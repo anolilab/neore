@@ -5,7 +5,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::carries;
+use super::{carries, serves_everyone};
 
 /// `proc_info.h`: the flavours of `proc_listpids` and `proc_pidinfo` the `libc` crate has no names for.
 const PROC_PGRP_ONLY: u32 = 2;
@@ -13,8 +13,9 @@ const PROC_UID_ONLY: u32 = 4;
 const PROC_PPID_ONLY: u32 = 6;
 const PROC_PIDUNIQIDENTIFIERINFO: libc::c_int = 17;
 
-/// A process by the number the kernel gives each one once, and that of the process it was born to. Neither is ever used again, and
-/// the second stays when the parent is gone and launchd takes its place.
+/// A process by the number the kernel gives each one once, and that of the process it was born to. Neither is ever used again. The
+/// second stays when the parent is gone and launchd takes its place, until the process runs another program (`exec`): from then on
+/// it says launchd.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct UniqueInfo {
@@ -47,6 +48,18 @@ fn unique(pid: libc::pid_t) -> Option<UniqueInfo> {
     };
 
     (read == size).then_some(info)
+}
+
+/// The group that the process `id` leads as `pid`. None when the pid is another's by now, whose group is no business of ours.
+fn group_of(pid: libc::pid_t, id: u64) -> Vec<libc::pid_t> {
+    let members = pids(PROC_PGRP_ONLY, pid as u32);
+
+    // Looked at after the list was read: were the pid another's then, it still is.
+    if unique(pid).is_some_and(|info| info.id == id) {
+        members
+    } else {
+        Vec::new()
+    }
 }
 
 fn pids(flavour: u32, of: u32) -> Vec<libc::pid_t> {
@@ -142,45 +155,134 @@ impl Process {
     }
 }
 
-/// The processes that carry `mark` or descend from the agent, and what those have started.
-pub(super) fn of_run(mark: &str, descent: &Descent) -> Vec<Process> {
-    let own = std::process::id() as libc::pid_t;
-    let known = descent.shared.ids();
-    let oldest = descent.root.unwrap_or(0);
-    // Numbers go up, so one below the agent's was there before it.
-    let mut rest: Vec<(Process, u64)> = all()
-        .into_iter()
-        .filter(|(process, _)| process.pid != own && process.id >= oldest)
-        .collect();
-    let mut found = Vec::new();
+/// The process that macOS holds responsible for `pid`, as in its privacy settings: the app for everything the app started, also what
+/// was left behind, and an app opened with `open` for itself. No header has the function, though every release does; `None` without it.
+fn responsible_for(pid: libc::pid_t) -> Option<libc::pid_t> {
+    type Lookup = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
 
-    rest.retain(|&(process, born_to)| {
-        let ours = known.contains(&process.id)
-            || known.contains(&born_to)
-            || carries(&arguments(process.pid), mark);
+    static LOOKUP: std::sync::LazyLock<Option<Lookup>> = std::sync::LazyLock::new(|| {
+        // SAFETY: the name is NUL-terminated; a symbol of that name has this signature.
+        unsafe {
+            let symbol = libc::dlsym(
+                libc::RTLD_DEFAULT,
+                c"responsibility_get_pid_responsible_for_pid".as_ptr(),
+            );
 
-        if ours {
-            found.push(process);
+            (!symbol.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, Lookup>(symbol))
         }
-
-        !ours
     });
 
-    let mut next = 0;
+    // SAFETY: a plain call with an integer argument.
+    LOOKUP
+        .map(|lookup| unsafe { lookup(pid) })
+        .filter(|pid| *pid > 0)
+}
 
-    while let Some(parent) = found.get(next).map(|process| process.id) {
-        next += 1;
-        rest.retain(|&(process, born_to)| {
-            if born_to == parent {
-                found.push(process);
+/// `KERN_PROCARGS2`: the count of arguments, the program's path, padding, the arguments, the environment.
+pub(super) fn split_arguments(text: &[u8]) -> Vec<Vec<u8>> {
+    let Some((count, rest)) = text.split_first_chunk::<4>() else {
+        return Vec::new();
+    };
+    let count = usize::try_from(i32::from_ne_bytes(*count)).unwrap_or(0);
+    let path = rest
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(rest.len());
+    let rest = &rest[path..];
+    let padding = rest.iter().take_while(|byte| **byte == 0).count();
+
+    rest[padding..]
+        .split(|byte| *byte == 0)
+        .take(count)
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+
+struct Seen {
+    born_to: u64,
+    process: Process,
+    /// Its arguments and, where the system shows it, its environment. Empty for a program that was handed to the desktop: it has the
+    /// mark from `open`, and is the person's now.
+    text: Vec<u8>,
+}
+
+/// Every process of this user at one moment.
+pub(super) struct Snapshot(Vec<Seen>);
+
+impl Snapshot {
+    pub(super) fn take() -> Self {
+        let own = std::process::id() as libc::pid_t;
+        let responsible = responsible_for(own);
+
+        let mut shared = HashSet::new();
+        let mut processes: Vec<Seen> = all()
+            .into_iter()
+            .filter(|(process, _)| process.pid != own)
+            .filter_map(|(process, born_to)| {
+                let text = arguments(process.pid);
+
+                // With what it started itself: the parent has the lower number, so it comes first below.
+                if serves_everyone(&split_arguments(&text)) {
+                    shared.insert(process.id);
+
+                    return None;
+                }
+
+                let ours = responsible.is_some() && responsible_for(process.pid) == responsible;
+
+                Some(Seen {
+                    born_to,
+                    process,
+                    text: if ours { text } else { Vec::new() },
+                })
+            })
+            .collect();
+
+        processes.sort_by_key(|seen| seen.process.id);
+        processes.retain(|seen| {
+            let apart = shared.contains(&seen.born_to);
+
+            if apart {
+                shared.insert(seen.process.id);
             }
 
-            born_to != parent
+            !apart
         });
+
+        Snapshot(processes)
     }
 
-    found.retain(|process| runs(process.pid));
-    found
+    /// The processes that carry `mark` or descend from the agent, and what those have started.
+    pub(super) fn of_run(&self, mark: &str, descent: &Descent) -> Vec<Process> {
+        let known = descent.shared.ids();
+        let oldest = descent.root.unwrap_or(0);
+        let (found, mut rest): (Vec<_>, Vec<_>) = self
+            .0
+            .iter()
+            // Numbers go up, so one below the agent's was there before it.
+            .filter(|seen| seen.process.id >= oldest)
+            .partition(|seen| {
+                known.contains(&seen.process.id)
+                    || known.contains(&seen.born_to)
+                    || carries(&seen.text, mark)
+            });
+        let mut found: Vec<Process> = found.into_iter().map(|seen| seen.process).collect();
+        let mut next = 0;
+
+        while let Some(parent) = found.get(next).map(|process| process.id) {
+            next += 1;
+            rest.retain(|seen| {
+                if seen.born_to == parent {
+                    found.push(seen.process);
+                }
+
+                seen.born_to != parent
+            });
+        }
+
+        found.retain(|process| runs(process.pid));
+        found
+    }
 }
 
 /// Follows every process below the agent, from its start until this is dropped.
@@ -256,8 +358,8 @@ impl Shared {
     fn ids(&self) -> HashSet<u64> {
         let live = self.live.lock().unwrap().clone();
         let members = live
-            .keys()
-            .flat_map(|pid| pids(PROC_PGRP_ONLY, *pid as u32))
+            .iter()
+            .flat_map(|(pid, known)| group_of(*pid, known.id))
             .filter_map(|pid| Some(unique(pid)?.id));
 
         live.values().map(|known| known.id).chain(members).collect()
@@ -297,7 +399,7 @@ impl Shared {
 
         while let Some(pid) = waiting.pop() {
             let Some(info) = unique(pid) else { continue };
-            let known = Known {
+            let mut known = Known {
                 id: info.id,
                 parent: false,
             };
@@ -320,16 +422,37 @@ impl Shared {
                 libc::EV_ADD | libc::EV_CLEAR,
                 libc::NOTE_FORK | libc::NOTE_EXIT,
             );
-
             // It may have forked before it was followed.
-            waiting.extend(pids(PROC_PPID_ONLY, pid as u32));
+            let children = pids(PROC_PPID_ONLY, pid as u32);
 
             if !followed {
-                waiting.extend(self.left_by(pid));
+                // Gone already, and no event will say so. What it left behind is followed before it is forgotten.
+                known.parent = true;
+
+                for child in self.left_by(pid, known) {
+                    self.follow(child);
+                }
+
+                self.forget(pid, known.id);
+            } else if !children.is_empty() {
+                if let Some(known) = self.live.lock().unwrap().get_mut(&pid) {
+                    known.parent = true;
+                }
             }
+
+            waiting.extend(children);
         }
 
         new
+    }
+
+    /// Drops `pid`, unless it is the next process that has it.
+    fn forget(&self, pid: libc::pid_t, id: u64) {
+        let mut live = self.live.lock().unwrap();
+
+        if live.get(&pid).is_some_and(|known| known.id == id) {
+            live.remove(&pid);
+        }
     }
 
     /// The children of `pid`, and the group it is in when one of ours leads that: a grandchild whose parent is gone already is still
@@ -338,9 +461,10 @@ impl Shared {
         let mut below = pids(PROC_PPID_ONLY, pid as u32);
         // SAFETY: a plain syscall with an integer argument.
         let group = unsafe { libc::getpgid(pid) };
+        let leader = self.live.lock().unwrap().get(&group).copied();
 
-        if group == pid || (group > 0 && self.live.lock().unwrap().contains_key(&group)) {
-            below.extend(pids(PROC_PGRP_ONLY, group as u32));
+        if let Some(leader) = leader {
+            below.extend(group_of(group, leader.id));
         }
 
         below
@@ -358,21 +482,24 @@ impl Shared {
                 new |= self.follow(child);
             }
 
-            if new || started.elapsed() > CHILD_PATIENCE {
+            if new || started.elapsed() > CHILD_PATIENCE || !runs(pid) {
                 return;
             }
 
-            std::hint::spin_loop();
+            std::thread::sleep(Duration::from_micros(50));
         }
     }
 
-    /// What `pid` left behind: those born to it, and those in the group it led. Only what descends from it can be in there, so that
-    /// finds one whose parent came and went unseen, too.
-    fn left_by(&self, pid: libc::pid_t) -> Vec<libc::pid_t> {
-        let Some(known) = self.live.lock().unwrap().get(&pid).copied() else {
-            return Vec::new();
+    /// What `pid`, which was `known`, left behind: those born to it, and those in the group it led. Only what descends from it can be in
+    /// there, so that finds one whose parent came and went unseen, too.
+    fn left_by(&self, pid: libc::pid_t, known: Known) -> Vec<libc::pid_t> {
+        // A pid is not given out again while there is a group of that number, so what is listed is the group it led, unless the pid is
+        // another's.
+        let mut left = if unique(pid).is_none_or(|info| info.id == known.id) {
+            pids(PROC_PGRP_ONLY, pid as u32)
+        } else {
+            Vec::new()
         };
-        let mut left = pids(PROC_PGRP_ONLY, pid as u32);
 
         left.retain(|member| *member != pid);
 
@@ -467,11 +594,18 @@ impl Shared {
             }
 
             if event.fflags & libc::NOTE_EXIT != 0 {
-                for child in self.left_by(pid) {
-                    self.follow(child);
-                }
+                let known = self.live.lock().unwrap().get(&pid).copied();
 
-                self.live.lock().unwrap().remove(&pid);
+                if let Some(known) = known {
+                    for child in self.left_by(pid, known) {
+                        self.follow(child);
+                    }
+
+                    // An event of a process whose pid has been taken over: the one that has it now stays.
+                    if !unique(pid).is_some_and(|info| info.id == known.id) || !runs(pid) {
+                        self.forget(pid, known.id);
+                    }
+                }
             }
         }
     }

@@ -916,6 +916,8 @@ pub fn kill_running() {
         kill_group(*pid);
     }
 
+    drop(running);
+
     // What left the group and the tree of a coding agent or a terminal.
     crate::agent_run::kill_all();
 }
@@ -1090,14 +1092,22 @@ struct Spawned {
     _temp: Option<TempDir>,
 }
 
-/// The mark of a terminal's processes ([`crate::agent_run`]). Those that are left are killed when it is dropped.
+/// The mark of a terminal's processes ([`crate::agent_run`]). Those that are left end when it is dropped: with a grace when the
+/// command ended by itself, at once when it was killed.
 #[cfg(unix)]
-struct Marked(String);
+struct Marked {
+    killed: bool,
+    mark: String,
+}
 
 #[cfg(unix)]
 impl Drop for Marked {
     fn drop(&mut self) {
-        crate::agent_run::kill(&self.0);
+        if self.killed {
+            crate::agent_run::kill(&self.mark);
+        } else {
+            crate::agent_run::end(&self.mark, crate::agent_run::LEFT_GRACE);
+        }
     }
 }
 
@@ -1906,7 +1916,10 @@ impl Terminal {
         #[cfg(unix)]
         {
             crate::agent_run::watch(spawned.child.id(), &mark);
-            spawned.marked = Some(Marked(mark.clone()));
+            spawned.marked = Some(Marked {
+                killed: true,
+                mark: mark.clone(),
+            });
         }
 
         let buffer = Arc::new(Mutex::new(Capture::default()));
@@ -1954,7 +1967,14 @@ impl Terminal {
                 let kill = watched.state.lock().unwrap().kill;
 
                 match has_exited(&mut spawned.child) {
-                    Ok(true) | Err(_) => break,
+                    Ok(true) | Err(_) => {
+                        #[cfg(unix)]
+                        if let Some(marked) = spawned.marked.as_mut().filter(|_| !kill) {
+                            marked.killed = false;
+                        }
+
+                        break;
+                    }
                     Ok(false) if kill => break,
                     Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
                         Some(Expired::Timeout) => {
@@ -2099,8 +2119,8 @@ impl Terminal {
         self.shared.state.lock().unwrap().kill = true;
     }
 
-    /// Ends the command and everything it started, signalled from the calling thread rather than by the watcher, which
-    /// runs again only every 25 ms. The group is signalled only while the shell is unreaped, so its id is still this
+    /// Ends the command and its process tree, signalled from the calling thread rather than by the watcher, which runs again only every
+    /// 25 ms and ends what left the tree. The group is signalled only while the shell is unreaped, so its id is still this
     /// command's. Does not wait for the command to end (see [`end_now`]).
     pub fn signal_now(&self) {
         let mut state = self.shared.state.lock().unwrap();
@@ -2111,10 +2131,6 @@ impl Terminal {
         if !state.reaped {
             kill_group(state.pid);
         }
-
-        drop(state);
-        #[cfg(unix)]
-        crate::agent_run::kill(&self.shared.mark);
     }
 
     /// Whether the command was ended for passing its timeout.
@@ -2151,6 +2167,13 @@ pub fn end_now<'a>(terminals: impl IntoIterator<Item = &'a Terminal>, limit: Dur
     for terminal in &terminals {
         terminal.signal_now();
     }
+
+    #[cfg(unix)]
+    crate::agent_run::kill_now(
+        terminals
+            .iter()
+            .map(|terminal| terminal.shared.mark.as_str()),
+    );
 
     for terminal in &terminals {
         terminal.wait(deadline.saturating_duration_since(Instant::now()));

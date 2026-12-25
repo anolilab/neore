@@ -12,6 +12,9 @@
 //!   told by the parent it was born to, which never changes.
 //!
 //! Not found: a program that both left the tree and dropped its environment (on Linux), and one of another user (`sudo`).
+//!
+//! Left alone although they may carry the mark, because they are the person's by now: a program that was handed to the desktop (an
+//! app opened with `open` or in a scope of its own), and the daemons there is one of per person ([`serves_everyone`]).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,8 +25,11 @@ pub const MARK: &str = "NEORE_AGENT_RUN";
 /// How long a process that was left behind has to end by itself before it is killed.
 pub const LEFT_GRACE: Duration = Duration::from_secs(2);
 
-/// How long a kill looks for processes that are still there.
-const KILL_LIMIT: Duration = Duration::from_millis(500);
+/// How long a kill looks for processes that are still there: a busy machine takes a while to end one.
+const KILL_LIMIT: Duration = Duration::from_secs(5);
+
+/// The same when this process is about to exit and the person waits for that. What was signalled ends without it.
+const QUIT_LIMIT: Duration = Duration::from_millis(500);
 
 /// Marks of outer runs longer than this are not passed on: they were not made here.
 const LONGEST_OUTER: usize = 1024;
@@ -50,6 +56,9 @@ pub fn mark_value(mark: &str) -> String {
 /// The runs that are watched, so that a process that is about to exit can end them all.
 static LIVE: Mutex<Vec<Arc<Run>>> = Mutex::new(Vec::new());
 
+/// The longest wait between two looks: each reads something of every process.
+const LONGEST_PAUSE: Duration = Duration::from_millis(200);
+
 #[derive(Debug)]
 struct Run {
     mark: String,
@@ -57,66 +66,99 @@ struct Run {
     descent: sys::Descent,
 }
 
-impl Run {
-    /// Its live processes.
-    fn processes(&self) -> Vec<sys::Process> {
-        #[cfg(target_os = "macos")]
-        {
-            sys::of_run(&self.mark, &self.descent)
+/// The live processes of `runs`.
+fn processes(runs: &[Arc<Run>]) -> Vec<sys::Process> {
+    let snapshot = sys::Snapshot::take();
+
+    runs.iter()
+        .flat_map(|run| {
+            #[cfg(target_os = "macos")]
+            {
+                snapshot.of_run(&run.mark, &run.descent)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                snapshot.of_run(&run.mark)
+            }
+        })
+        .collect()
+}
+
+/// Kills every process of `runs`, and what they start meanwhile. Returns once a look finds none, or after `limit`.
+fn kill_runs(runs: &[Arc<Run>], limit: Duration) {
+    let deadline = Instant::now() + limit;
+    let mut pause = Duration::from_millis(2);
+
+    loop {
+        let left = processes(runs);
+
+        for process in &left {
+            process.signal(libc::SIGKILL);
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            sys::of_run(&self.mark)
+
+        if left.is_empty() || Instant::now() > deadline {
+            return;
         }
+
+        // A killed process is listed until the system has taken it down.
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(LONGEST_PAUSE);
+    }
+}
+
+/// Asks the processes of `run` to end, and kills those that have not after `grace`.
+fn end_run(run: &Arc<Run>, grace: Duration) {
+    let runs = std::slice::from_ref(run);
+    let deadline = Instant::now() + grace;
+    let mut asked = std::collections::HashSet::new();
+    let mut pause = Duration::from_millis(10);
+
+    loop {
+        let left = processes(runs);
+
+        if left.is_empty() {
+            return;
+        }
+
+        if Instant::now() > deadline {
+            break;
+        }
+
+        for process in left {
+            if asked.insert(process) {
+                process.signal(libc::SIGTERM);
+            }
+        }
+
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(LONGEST_PAUSE);
     }
 
-    /// Kills them all, and what they start meanwhile. Returns once a look finds none, or after [`KILL_LIMIT`].
-    fn kill(&self) {
-        let deadline = Instant::now() + KILL_LIMIT;
+    kill_runs(runs, KILL_LIMIT);
+}
 
-        loop {
-            let left = self.processes();
+/// Daemons that every program of the person shares, by the name of their program: they outlive whoever happened to need them first,
+/// and hold what the person typed (a passphrase) or has open (a connection).
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+fn serves_everyone(arguments: &[Vec<u8>]) -> bool {
+    const NAMES: [&[u8]; 7] = [
+        b"dbus-daemon",
+        b"dirmngr",
+        b"gpg-agent",
+        b"keyboxd",
+        b"scdaemon",
+        b"ssh-agent",
+        b"ssh-pkcs11-helper",
+    ];
 
-            if left.is_empty() || Instant::now() > deadline {
-                return;
-            }
+    let Some(first) = arguments.first() else {
+        return false;
+    };
+    let name = first.rsplit(|byte| *byte == b'/').next().unwrap_or(first);
 
-            for process in &left {
-                process.signal(libc::SIGKILL);
-            }
-
-            // A killed process is listed until the system has taken it down.
-            std::thread::sleep(Duration::from_millis(2));
-        }
-    }
-
-    /// Asks them to end, and kills those that have not after `grace`.
-    fn end(&self, grace: Duration) {
-        let deadline = Instant::now() + grace;
-        let mut asked = std::collections::HashSet::new();
-
-        loop {
-            let left = self.processes();
-
-            if left.is_empty() {
-                return;
-            }
-
-            if Instant::now() > deadline {
-                break;
-            }
-
-            for process in left {
-                if asked.insert(process) {
-                    process.signal(libc::SIGTERM);
-                }
-            }
-
-            std::thread::sleep(Duration::from_millis(20));
-        }
-
-        self.kill();
-    }
+    // The master of a shared ssh connection (`ControlPersist`) puts its socket and `[mux]` in its title.
+    NAMES.contains(&name)
+        || (first.starts_with(b"ssh: ") && first.windows(5).any(|part| part == b"[mux]"))
 }
 
 /// Watches the run of the agent `pid`, which was started with `mark`. Called right after the start: what the agent left behind
@@ -150,7 +192,7 @@ fn forget(mark: &str) {
 /// still be ended by [`kill_all`] meanwhile.
 pub fn end(mark: &str, grace: Duration) {
     if let Some(run) = find(mark) {
-        run.end(grace);
+        end_run(&run, grace);
         forget(mark);
     }
 }
@@ -158,8 +200,17 @@ pub fn end(mark: &str, grace: Duration) {
 /// [`end`] without a grace.
 pub fn kill(mark: &str) {
     if let Some(run) = find(mark) {
-        run.kill();
+        kill_runs(&[run], KILL_LIMIT);
         forget(mark);
+    }
+}
+
+/// Kills what is left of these runs in one go. They stay watched: whoever watches one also ends it.
+pub fn kill_now<'a>(marks: impl IntoIterator<Item = &'a str>) {
+    let runs: Vec<_> = marks.into_iter().filter_map(find).collect();
+
+    if !runs.is_empty() {
+        kill_runs(&runs, QUIT_LIMIT);
     }
 }
 
@@ -167,8 +218,8 @@ pub fn kill(mark: &str) {
 pub fn kill_all() {
     let runs = LIVE.lock().unwrap().clone();
 
-    for run in runs {
-        run.kill();
+    if !runs.is_empty() {
+        kill_runs(&runs, QUIT_LIMIT);
     }
 }
 
@@ -189,8 +240,16 @@ mod sys {
         pub(super) fn signal(self, _signal: libc::c_int) {}
     }
 
-    pub(super) fn of_run(_mark: &str) -> Vec<Process> {
-        Vec::new()
+    pub(super) struct Snapshot;
+
+    impl Snapshot {
+        pub(super) fn take() -> Self {
+            Snapshot
+        }
+
+        pub(super) fn of_run(&self, _mark: &str) -> Vec<Process> {
+            Vec::new()
+        }
     }
 }
 

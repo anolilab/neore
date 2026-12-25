@@ -173,3 +173,149 @@ fn a_mark_is_a_whole_entry_of_its_own_variable() {
     assert!(!carries(environment, "aa") && !carries(environment, "ccc"));
     assert!(!carries(b"", "aaa"));
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_daemons_there_is_one_of_per_person_are_known_by_their_program() {
+    let is = |arguments: &[&str]| {
+        serves_everyone(
+            &arguments
+                .iter()
+                .map(|one| one.as_bytes().to_vec())
+                .collect::<Vec<_>>(),
+        )
+    };
+
+    assert!(is(&["/opt/homebrew/bin/gpg-agent", "--daemon"]));
+    assert!(is(&["ssh-agent", "-s"]));
+    assert!(is(&["ssh: /home/me/.ssh/master-host [mux]"]));
+    assert!(!is(&["ssh", "host", "[mux]"]) && !is(&["node", "gpg-agent"]) && !is(&[]));
+}
+
+/// A daemon the person's other programs use as well stays, and with it what it started; the job beside it does not.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_shared_daemon_stays_when_the_agent_that_started_it_ends() {
+    use std::os::unix::process::CommandExt;
+
+    let dir = TestDir::new("run-shared").canonical();
+    let mark = new_mark().unwrap();
+    let mut agent = Command::new("/bin/sleep").arg("0").spawn().unwrap();
+
+    watch(agent.id(), &mark);
+    agent.wait().unwrap();
+
+    let start = |name: &str, file: &str| {
+        Command::new("/bin/sh")
+            .arg0(name)
+            .args([
+                "-c",
+                &format!("sleep 20 & echo $! > {file}; while :; do sleep 0.05; done"),
+            ])
+            .current_dir(dir.join("."))
+            .env(MARK, &mark)
+            .spawn()
+            .unwrap()
+    };
+    let mut daemon = start("/usr/bin/gpg-agent", "helper");
+    let helper = pid_in(&dir.join("helper"));
+
+    kill(&mark);
+    assert!(runs(daemon.id()) && runs(helper));
+    let _ = (daemon.kill(), daemon.wait());
+    // SAFETY: the helper this test started.
+    unsafe { libc::kill(helper as libc::pid_t, libc::SIGKILL) };
+}
+
+/// `open` hands the mark to the app it starts, which is the person's from then on.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_app_that_was_opened_is_left_alone() {
+    let dir = TestDir::new("run-app").canonical();
+    let contents = dir.join("T.app/Contents");
+
+    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    // This test's own binary: an app's program shows its environment, unlike the system's.
+    std::fs::copy(std::env::current_exe().unwrap(), contents.join("MacOS/T")).unwrap();
+    std::fs::write(
+        contents.join("Info.plist"),
+        r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>T</string>
+           <key>CFBundleIdentifier</key><string>dev.neore.test.opened</string><key>CFBundlePackageType</key><string>APPL</string>
+           <key>LSBackgroundOnly</key><true/></dict></plist>"#,
+    )
+    .unwrap();
+
+    let mark = new_mark().unwrap();
+    let mut agent = Command::new("/bin/sleep").arg("0").spawn().unwrap();
+
+    watch(agent.id(), &mark);
+    agent.wait().unwrap();
+
+    let opened = Command::new("/usr/bin/open")
+        .args(["-n", "-g"])
+        .arg(dir.join("T.app"))
+        .args(["--args", "--ignored", "--exact", "agent_run::tests::sleeps"])
+        .env(MARK, &mark)
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+
+    // A machine without a desktop session opens nothing.
+    if !opened.success() {
+        kill(&mark);
+
+        return;
+    }
+
+    let program = contents.join("MacOS/T").to_string_lossy().into_owned();
+    let mut app = None;
+
+    wait_for("the app runs", || {
+        let output = Command::new("pgrep")
+            .args(["-f", &program])
+            .output()
+            .unwrap();
+
+        app = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .next()
+            .and_then(|pid| pid.parse().ok());
+
+        app.is_some()
+    });
+
+    let app: u32 = app.unwrap();
+
+    end(&mark, Duration::from_millis(100));
+
+    let stayed = runs(app);
+
+    // SAFETY: the app this test opened.
+    unsafe { libc::kill(app as libc::pid_t, libc::SIGKILL) };
+    assert!(stayed, "the app was ended with the agent");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_arguments_are_told_from_the_environment() {
+    let mut text = 2i32.to_ne_bytes().to_vec();
+
+    text.extend_from_slice(b"/bin/x\0\0\0\0x\0one\0NAME=value\0");
+    assert_eq!(
+        sys::split_arguments(&text),
+        [b"x".to_vec(), b"one".to_vec()]
+    );
+    assert!(sys::split_arguments(b"").is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_the_desktop_took_over_is_in_a_scope_of_its_own() {
+    let scope =
+        b"0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-code-123.scope\n";
+
+    assert!(sys::is_app_scope(scope));
+    assert!(!sys::is_app_scope(
+        b"0::/user.slice/user-1000.slice/session-2.scope\n"
+    ));
+}
