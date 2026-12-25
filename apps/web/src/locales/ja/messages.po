@@ -1080,6 +1080,10 @@ msgstr "{characterCount}/{maxLength} 文字"
 msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
 msgstr "{chats, plural, other {# 件のチャット。開いて確認するか、残すチャットを選べます。}}"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{checks, plural, one {# failing check} other {# failing checks}}"
+msgstr "{checks, plural, other {失敗したチェック # 件}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 個のノード}}"
@@ -1091,6 +1095,10 @@ msgstr "{chosenName}、{total} 件中 {position} 件目"
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, other {# 件のコメントが送信待ちです}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
+msgstr "{comments, plural, other {未解決のコメント # 件}}"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
@@ -2004,6 +2012,10 @@ msgstr "{resultCount} 件の結果"
 msgid "{reviewCount} tasks need your review"
 msgstr "{reviewCount} 件のタスクがレビュー待ちです"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{reviews, plural, one {# review asking for changes} other {# reviews asking for changes}}"
+msgstr "{reviews, plural, other {変更をリクエストしたレビュー # 件}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{rowCount, plural, one {# row deleted} other {# rows deleted}}"
 msgstr "{rowCount, plural, other {# 行を削除しました}}"
@@ -2175,6 +2187,10 @@ msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
+msgstr "{unlisted, plural, other {一覧にないチェック # 件}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4006,6 +4022,10 @@ msgstr "お気に入りに追加しました"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Added to the thread"
 msgstr "スレッドに追加しました"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Added to your message"
+msgstr "メッセージに追加した内容"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Added to your review"
@@ -14637,6 +14657,16 @@ msgstr "編集して実行"
 msgid "Edit as JSON"
 msgstr "JSON として編集"
 
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text"
+msgstr "テキストとして編集"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text: {label}"
+msgstr "テキストとして編集: {label}"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "ケースを編集"
@@ -21763,6 +21793,10 @@ msgstr "サイズは {0} で、ファイルビューで開ける上限を超え�
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "リンク、デバイス、またはコンピューターが読み取れなかったファイルです。"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "It is in the added prompt “{label}”."
+msgstr "追加されたプロンプト「{label}」に含まれています。"
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It is larger than 48 KB."
 msgstr "48 KB を超えています。"
@@ -24808,6 +24842,10 @@ msgstr "セルを結合"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "マージコミット"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Merge conflicts"
+msgstr "マージの競合"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merge it"
@@ -33305,6 +33343,8 @@ msgid "Remove {fileName}"
 msgstr "{fileName} を削除"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Remove {label}"
 msgstr "{label} を削除"
 
@@ -36983,6 +37023,10 @@ msgstr "ソースを表示"
 msgid "Show the new version"
 msgstr "新しいバージョンを表示"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "Show the prompt"
+msgstr "プロンプトを表示"
+
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
@@ -37864,6 +37908,10 @@ msgstr "堅実な汎用能力"
 #: src/features/marketing/data/models-data.ts
 msgid "Solid performance across most task types"
 msgstr "ほとんどのタスクで堅実な性能"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "some comments not read"
+msgstr "一部のコメントは未読み込み"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."

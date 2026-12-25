@@ -1080,6 +1080,10 @@ msgstr "{characterCount}/{maxLength} caratteri"
 msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
 msgstr "{chats, plural, one {# chat. Apri per vederla o conservarla.} other {# chat. Apri per vederle o conservarne una.}}"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{checks, plural, one {# failing check} other {# failing checks}}"
+msgstr "{checks, plural, one {# controllo non riuscito} other {# controlli non riusciti}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, one {# nodo} other {# nodi}}"
@@ -1091,6 +1095,10 @@ msgstr "{chosenName}, {position} di {total}"
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, one {# commento è in attesa di essere inviato} other {# commenti sono in attesa di essere inviati}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
+msgstr "{comments, plural, one {# commento non risolto} other {# commenti non risolti}}"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
@@ -2004,6 +2012,10 @@ msgstr "{resultCount} risultati"
 msgid "{reviewCount} tasks need your review"
 msgstr "{reviewCount} attività richiedono la tua revisione"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{reviews, plural, one {# review asking for changes} other {# reviews asking for changes}}"
+msgstr "{reviews, plural, one {# revisione che richiede modifiche} other {# revisioni che richiedono modifiche}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{rowCount, plural, one {# row deleted} other {# rows deleted}}"
 msgstr "{rowCount, plural, one {# riga eliminata} other {# righe eliminate}}"
@@ -2175,6 +2187,10 @@ msgstr "{totalReplies} in {activeDays} nell’ultimo anno, {totalCost} spesi."
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# approvazione, ma non si sa per quale commit.} other {# approvazioni, ma non si sa per quale commit.}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
+msgstr "{unlisted, plural, one {# non elencato} other {# non elencati}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4006,6 +4022,10 @@ msgstr "Aggiunto ai preferiti"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Added to the thread"
 msgstr "Aggiunto al thread"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Added to your message"
+msgstr "Aggiunto al tuo messaggio"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Added to your review"
@@ -14637,6 +14657,16 @@ msgstr "Modifica ed esegui"
 msgid "Edit as JSON"
 msgstr "Modifica come JSON"
 
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text"
+msgstr "Modifica come testo"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text: {label}"
+msgstr "Modifica come testo: {label}"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Modifica caso"
@@ -21763,6 +21793,10 @@ msgstr "Pesa {0}, più di quanto apra la vista dei file."
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "È un collegamento, un dispositivo o un file che il computer non ha potuto leggere."
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "It is in the added prompt “{label}”."
+msgstr "Si trova nel prompt aggiunto «{label}»."
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It is larger than 48 KB."
 msgstr "Supera i 48 KB."
@@ -24808,6 +24842,10 @@ msgstr "Unisci celle"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "Merge commit"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Merge conflicts"
+msgstr "Conflitti di unione"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merge it"
@@ -33305,6 +33343,8 @@ msgid "Remove {fileName}"
 msgstr "Rimuovi {fileName}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Remove {label}"
 msgstr "Rimuovi {label}"
 
@@ -36983,6 +37023,10 @@ msgstr "Mostra il sorgente"
 msgid "Show the new version"
 msgstr "Mostra la nuova versione"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "Show the prompt"
+msgstr "Mostra il prompt"
+
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
@@ -37864,6 +37908,10 @@ msgstr "Solide capacità generaliste"
 #: src/features/marketing/data/models-data.ts
 msgid "Solid performance across most task types"
 msgstr "Prestazioni solide nella maggior parte dei tipi di attività"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "some comments not read"
+msgstr "alcuni commenti non letti"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
