@@ -61,7 +61,7 @@ const MACOS_ACCENTS = ["#007aff", "#953d96", "#f74f9e", "#e0383e", "#f7821b", "#
 /** `--background` and `--card` per mode, plain and high contrast: what a translucent hover blends with. */
 const SURFACES = {
     high: { dark: ["#000000"], light: ["#ffffff"] },
-    normal: { dark: ["#0e0f11", "#16181b"], light: ["#f2f2f2", "#ffffff"] },
+    normal: { dark: ["#0e0f11", "#16181b"], light: ["#f4f4f2", "#ffffff"] },
 } as const;
 
 const RGB = /^rgba?\((?<r>[\d.]+), (?<g>[\d.]+), (?<b>[\d.]+)(?:, (?<alpha>[\d.]+))?\)$/u;
@@ -176,13 +176,20 @@ describe("the default Button's label and the accent text", () => {
 
     const VARIANTS = (["light", "dark"] as const).flatMap((mode) => (["normal", "high"] as const).map((contrast) => [mode, contrast] as const));
 
-    // The presets keep the black label they always had, whatever their `--primary-foreground`.
-    it.each(ACCENT_PRESETS.flatMap((preset) => VARIANTS.map(([mode, contrast]) => [preset.id, mode, contrast] as const)))(
-        "stays black on %s (%s, %s contrast)",
-        (id, mode, contrast) => {
-            expect(paint(id, mode, contrast)).toBe(BLACK);
-        },
-    );
+    it.each(VARIANTS)("is paper on ink, or ink on paper, by default (%s, %s contrast)", (mode, contrast) => {
+        const { primaryForeground } = ACCENT_PRESETS.find((preset) => preset.id === "default")![mode];
+
+        expect(paint("default", mode, contrast)).toBe(rgb(primaryForeground));
+    });
+
+    // The colour presets keep the black label they always had, whatever their `--primary-foreground`.
+    it.each(
+        ACCENT_PRESETS.filter((preset) => preset.id !== "default").flatMap((preset) =>
+            VARIANTS.map(([mode, contrast]) => [preset.id, mode, contrast] as const),
+        ),
+    )("stays black on %s (%s, %s contrast)", (id, mode, contrast) => {
+        expect(paint(id, mode, contrast)).toBe(BLACK);
+    });
 
     it.each(VARIANTS)("follows the computed foreground of the OS accent (%s, %s contrast)", (mode, contrast) => {
         const tokens = systemAccentTokens(DARK_OS_ACCENT);

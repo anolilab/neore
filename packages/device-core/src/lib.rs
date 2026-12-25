@@ -13,6 +13,8 @@
 #[cfg(feature = "keychain")]
 pub mod acp;
 #[cfg(feature = "keychain")]
+pub mod acp_auth;
+#[cfg(feature = "keychain")]
 pub mod acp_call;
 pub mod acp_checkpoint;
 pub mod acp_clone;
@@ -21,6 +23,8 @@ pub mod acp_commit;
 pub mod acp_install;
 #[cfg(feature = "keychain")]
 pub mod acp_install_npm;
+#[cfg(feature = "keychain")]
+pub mod acp_install_uv;
 #[cfg(feature = "keychain")]
 pub mod acp_move;
 pub mod acp_permission;
@@ -32,11 +36,17 @@ pub mod acp_terminal;
 #[cfg(feature = "keychain")]
 pub mod acp_worktree;
 pub mod actions;
+#[cfg(feature = "agent")]
+pub mod agent;
 pub mod agent_env;
 pub mod agent_host;
+pub mod agent_policy;
+pub mod agent_sessions;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;
+pub(crate) mod base64;
+pub mod config_dir;
 pub mod egress;
 #[cfg(feature = "keychain")]
 pub mod engine;
@@ -57,22 +67,35 @@ pub mod jobs;
 pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;
+pub mod login_path;
 pub mod mcp;
 #[cfg(feature = "mcp-bridge")]
 pub mod mcp_bridge;
 pub mod mcp_import;
 pub mod media;
+#[cfg(any(feature = "agent", feature = "mcp-bridge"))]
+pub mod net;
+pub mod origin;
 pub mod outbox;
+pub mod powershell;
+pub mod protect;
 pub mod sandbox;
 pub mod secret_names;
 pub mod shell;
 #[cfg(feature = "keychain")]
 pub mod ssh;
 #[cfg(feature = "keychain")]
+pub mod ssh_route;
+#[cfg(feature = "keychain")]
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_dir;
+pub(crate) mod thread_hardening;
+pub mod winconfine;
+pub mod winpath;
+#[cfg(windows)]
+pub(crate) mod winsys;
 
 #[cfg(feature = "keychain")]
 pub use engine::{DeviceState, Event, Sink};

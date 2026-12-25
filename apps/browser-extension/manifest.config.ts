@@ -14,10 +14,10 @@ export default defineManifest(({ command, mode }) => {
     return buildManifest({
         browser: targetBrowser(),
         command,
-        description: "Chat with Anole from a side panel — ask about the page you are reading, or explain, summarize and translate a selection.",
+        description: "Chat with Neore from a side panel — ask about the page you are reading, or explain, summarize and translate a selection.",
         gatewayUrl: env.VITE_LLM_GATEWAY_URL,
         lunoraUrl: env.VITE_LUNORA_URL,
-        name: "Anole Chat",
+        name: "Neore",
         version: pkg.version,
     });
 });

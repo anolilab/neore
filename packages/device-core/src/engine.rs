@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -186,6 +186,12 @@ struct SshState {
     /// Stands in for ssh in tests that need a session they can pause.
     #[cfg(test)]
     connector: Option<Connector>,
+    /// What a test says the server's host binary is, in place of asking it over ssh.
+    #[cfg(test)]
+    binary_status: Mutex<Option<Result<crate::install::BinaryStatus, String>>>,
+    /// The passes of `host_agent_check` not yet used, by device id and agent key: one entry per check that passed, each
+    /// used by one start and dropped when it is older than `HOST_CHECK_VALID`. The start itself runs no ssh.
+    host_checks: Mutex<HashMap<(String, String), Vec<Instant>>>,
     /// The servers (by device id) whose host software is being installed or upgraded. No session may start on one.
     upgrading: Mutex<Vec<(String, Target)>>,
 }
@@ -252,6 +258,9 @@ impl DeviceState {
                 root: Root::Home,
                 #[cfg(test)]
                 connector: None,
+                #[cfg(test)]
+                binary_status: Mutex::new(None),
+                host_checks: Mutex::default(),
                 upgrading: Mutex::default(),
             },
         }
@@ -266,6 +275,25 @@ impl DeviceState {
         self.ssh.root = root;
 
         self
+    }
+
+    /// The host binary of this computer's own platform from the bundle the build ships, after it was hashed against the
+    /// manifest: the program the first-party agent starts. The path returned is the one that was hashed. Why not, in the
+    /// person's words, when there is no bundle, no entry for this machine, or the file is not the shipped one.
+    pub(crate) fn host_binary_for_computer(&self) -> Result<PathBuf, String> {
+        const UNAVAILABLE: &str = "Neore's own coding agent is not available here";
+
+        let bundle = self
+            .ssh
+            .bundle
+            .as_ref()
+            .map_err(|error| format!("{UNAVAILABLE}: {error}"))?;
+        let triple = crate::install::computer_target()
+            .ok_or_else(|| format!("{UNAVAILABLE}: this platform has no host software"))?;
+
+        bundle
+            .checked_binary(triple)
+            .map_err(|error| format!("{UNAVAILABLE}: {error}"))
     }
 
     /// The folder `device.json` lives in: what else the device keeps on disk (agent installs) goes beside it.
@@ -669,6 +697,7 @@ impl DeviceState {
                 .as_ref()
                 .map(|pairing| pairing.account_label.clone()),
             acp_context: settings.acp_context,
+            acp_remote_sign_in: settings.acp_remote_sign_in,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -680,6 +709,7 @@ impl DeviceState {
             paired: settings.pairing.is_some(),
             pairing_epoch,
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
+            root_notes: root_notes(&settings.roots),
             roots: settings.roots.clone(),
             shell_network: settings.shell_network_tier(),
             sandbox_unavailable: match sandbox::support() {
@@ -783,6 +813,7 @@ impl DeviceState {
             // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
+                || update.acp_remote_sign_in == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -799,6 +830,8 @@ impl DeviceState {
             if enabling && pairing_moved {
                 let stays = if update.mcp_import == Some(true) {
                     "importing MCP servers"
+                } else if update.acp_remote_sign_in == Some(true) {
+                    "signing in from other devices"
                 } else {
                     "guidance"
                 };
@@ -851,6 +884,10 @@ impl DeviceState {
 
             if let Some(allowed) = update.mcp_import {
                 settings.mcp_import = allowed;
+            }
+
+            if let Some(allowed) = update.acp_remote_sign_in {
+                settings.acp_remote_sign_in = allowed;
             }
 
             if let Some(features) = &update.folder_features {
@@ -1373,6 +1410,8 @@ impl DeviceState {
                 "acpOffers": self.acp_offers(),
                 // Whether the person lets the backend send this computer's agents account guidance with a prompt.
                 "acpContext": self.settings().acp_context,
+                // Whether the person lets their other devices check and start a coding agent's sign-in here.
+                "acpSignIn": self.settings().acp_remote_sign_in,
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
@@ -1851,6 +1890,8 @@ fn valid_pairing(device_id: &str, secret: &str, account_label: &str) -> bool {
 pub struct SettingsView {
     pub account_label: Option<String>,
     pub acp_context: bool,
+    /// Other devices may check, start and cancel an agent's sign-in here (`acp_auth_*`).
+    pub acp_remote_sign_in: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -1868,10 +1909,36 @@ pub struct SettingsView {
     pub pairing_epoch: u64,
     pub require_shell_sandbox: bool,
     pub roots: Vec<String>,
+    /// A note for each approved folder the sandbox cannot reach (Windows only; absent elsewhere): the folder stays approved, and the
+    /// person is told why a command there will be refused, or run without the sandbox where they turned "Require sandbox" off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub root_notes: Vec<RootNote>,
     /// `None` when shell commands can be sandboxed here, else why not.
     pub sandbox_unavailable: Option<String>,
     /// How far shell commands may reach into the network.
     pub shell_network: NetworkTier,
+}
+
+/// What the settings view says about one approved folder (see [`SettingsView::root_notes`]).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootNote {
+    pub note: String,
+    pub path: String,
+}
+
+/// The notes for the approved `roots` that the sandbox cannot reach: a place beside [`validate_roots`], which only refuses a folder
+/// that may not be shared at all. A folder with a note is still approved. Nothing off Windows.
+pub fn root_notes(roots: &[String]) -> Vec<RootNote> {
+    roots
+        .iter()
+        .filter_map(|path| {
+            crate::winconfine::root_note(Path::new(path)).map(|note| RootNote {
+                note,
+                path: path.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Whether a configured server will run sandboxed on this computer, as the settings view shows it.
@@ -1895,6 +1962,9 @@ pub struct SettingsUpdate {
     /// Lets the backend hand this computer's agents a block of account guidance with a prompt. Only the local
     /// window sends a settings update.
     pub acp_context: Option<bool>,
+    /// Lets the person's other devices check, start and cancel an agent's sign-in here. Only the local window sends a settings update;
+    /// turning it on names `expect_pairing_epoch`.
+    pub acp_remote_sign_in: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -1919,6 +1989,7 @@ pub struct SettingsUpdate {
 /// servers, and the review of other tools' MCP config files.
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
+    settings.acp_remote_sign_in = false;
     settings.mcp_import = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
@@ -2050,6 +2121,21 @@ mod tests {
     use super::*;
     use crate::actions::SHELL_MAX_TIMEOUT;
     use crate::test_dir::TestDir;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn off_windows_no_approved_folder_has_a_note_and_the_view_names_none() {
+        assert!(root_notes(&["/".to_owned(), "/tmp".to_owned()]).is_empty());
+
+        // The settings view leaves the field out when there is none, so a window that predates it sees the same text as before.
+        let text = serde_json::to_string(&RootNote {
+            note: "n".into(),
+            path: "p".into(),
+        })
+        .unwrap();
+
+        assert_eq!(text, r#"{"note":"n","path":"p"}"#);
+    }
 
     #[test]
     fn a_pairing_whose_secret_is_unavailable_is_not_usable() {
@@ -3636,6 +3722,7 @@ mod tests {
             &dir.join("device.json"),
             &Settings {
                 acp_context: true,
+                acp_remote_sign_in: true,
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
@@ -3651,6 +3738,7 @@ mod tests {
                     acp_consents: Vec::new(),
                     acp_context: true,
                     address: "build.example.com".into(),
+                    alternates: Vec::new(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,
                     device_id: "dev-repair-host".into(),
@@ -3713,6 +3801,7 @@ mod tests {
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
+        assert!(!state.settings().acp_remote_sign_in);
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
@@ -3798,6 +3887,34 @@ mod tests {
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
         assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn signing_in_from_other_devices_is_off_until_switched_on_names_its_pairing_and_ends_with_an_unpair(
+    ) {
+        let (state, _dir, _) = paired_state_as("remote-sign-in", "dev-remote-sign-in");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        // A confirmation given under another pairing is refused.
+        assert!(
+            update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch + 1 })).is_err()
+        );
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch })).unwrap();
+        assert!(state.settings_view().acp_remote_sign_in);
+
+        // Switching off is never refused, whatever epoch it names.
+        update(json!({ "acpRemoteSignIn": false, "expectPairingEpoch": 999 })).unwrap();
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch })).unwrap();
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings().acp_remote_sign_in);
     }
 
     #[test]

@@ -418,3 +418,51 @@ describe("/chat/media: what is screened is what is sent", () => {
         expect(charging()).toEqual([]);
     });
 });
+
+describe("/chat/media: the organization the job judges the model list in", () => {
+    const run = async (identity: Record<string, unknown> | null, placed: { organizationId: string | null } | null) => {
+        queue.enqueue.mockClear();
+        currentUser.value = { _id: USER, isAnonymous: false };
+        pause.refusal = undefined;
+
+        let calls = 0;
+        const runQuery = vi.fn(async (reference: { __lunoraRef?: string }) => {
+            calls += 1;
+
+            if (reference?.__lunoraRef?.includes("getSessionOrganizationForCap")) {
+                return placed;
+            }
+
+            return calls === 1 ? [{ _id: MESSAGE_ID, text: "a cat", threadId: THREAD_ID, userId: USER }] : { outcome: "ok", ownerId: USER };
+        });
+        const runMutation = vi.fn(async (reference: { __lunoraRef?: string }) => (reference?.__lunoraRef === REFUSAL_ROW ? true : { ok: true }));
+        const runAction = vi.fn(async () => {
+            return { verdict: "clean" };
+        });
+        const auth = { getIdentity: async () => identity };
+        const response = await mediaGenerationHttpAction({ auth, runAction, runMutation, runQuery } as never, post());
+
+        expect(response.status).toBe(200);
+
+        return (queue.enqueue.mock.calls[0] as [unknown, Record<string, unknown>])[1];
+    };
+
+    it("carries the organization the sign-in is in, as the server read it", async () => {
+        const job = await run({ sessionId: "s1" }, { organizationId: "org-1" });
+
+        expect(job).toMatchObject({ policyOrganizationId: "org-1" });
+        expect(job).not.toHaveProperty("policyOrganizationUnknown");
+    });
+
+    it("carries nothing for a sign-in placed in the personal space", async () => {
+        const job = await run({ sessionId: "s1" }, { organizationId: null });
+
+        expect(job).not.toHaveProperty("policyOrganizationId");
+        expect(job).not.toHaveProperty("policyOrganizationUnknown");
+    });
+
+    it("carries that the sign-in could not be placed, so the job refuses an unfiled chat instead of judging it personal", async () => {
+        expect(await run({ sessionId: "s1" }, null)).toMatchObject({ policyOrganizationUnknown: true });
+        expect(await run(null, null)).toMatchObject({ policyOrganizationUnknown: true });
+    });
+});

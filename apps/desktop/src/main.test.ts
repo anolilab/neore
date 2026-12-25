@@ -336,6 +336,14 @@ vi.mock("electron", () => {
                     fakeElectron.permissionRequest = listener;
                 },
             },
+            // The browser panel's own session (`browser/index.ts`), locked down when the app starts.
+            fromPartition: () => {
+                return {
+                    setPermissionCheckHandler: () => {},
+                    setPermissionRequestHandler: () => {},
+                    webRequest: { onBeforeRequest: () => {} },
+                };
+            },
         },
         shell: {
             openExternal: async (url: string) => {
@@ -1947,7 +1955,7 @@ describe("main window reveal and saved state", () => {
             const finished = (): void => guardOf(win, "did-finish-load")?.({ preventDefault: () => {} }, "");
             const appearanceFile = path.join(userData, APPEARANCE_FILE);
 
-            expect(win.options).toMatchObject({ backgroundColor: "#f0efeb" });
+            expect(win.options).toMatchObject({ backgroundColor: "#f4f4f2" });
 
             win.webContents.loadURL("data:text/html,recovery");
             finished();

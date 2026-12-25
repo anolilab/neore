@@ -23,7 +23,7 @@ export interface RequestedStartDependencies {
     guidanceMayBeHeld: boolean;
     log: (message: string, error: unknown) => void;
 
-    manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
+    manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -47,6 +47,7 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
             return await dependencies.manager().startSession(command.agentKey, command.agentLabel, folder, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
+                folderId: command.folderId,
                 guidanceMayBeHeld: dependencies.guidanceMayBeHeld,
                 sessionId: command.sessionId,
                 threadId: command.threadId,

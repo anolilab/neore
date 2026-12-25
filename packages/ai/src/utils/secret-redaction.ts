@@ -9,7 +9,10 @@
 
 export const REDACTED = "«redacted»";
 
-const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
+/** What a composer writes in a draft where it took a secret out (`held-secrets.ts`): a name for it, never part of the value. */
+export const SECRET_TOKEN = String.raw`\[secret-[a-hjkmnp-z2-9]{4}\]`;
+
+export const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
 
 /** Prefixed provider credentials. Each needs a long enough body that a word such as `sk-8` or `ghost_town` is safe. */
 const PROVIDER_TOKENS = [
@@ -59,6 +62,8 @@ const SECRET_NAME = String.raw`[\w-]{0,40}?(?:passw(?:or)?d|passphrase|secret|to
 const quotedValue = (min: 0 | 1): string =>
     String.raw`"(?:[^"\\\s]|\\\S|\r?\n){${min},1000}"(?![^\s,.;:)\]}])|"(?:[^"\\\n]|\\.){${min},}"|'(?:[^'\\\n]|\\.){${min},}'`;
 const QUOTED_OR_WORD = String.raw`${quotedValue(0)}|(?:(?:bearer|basic)\s+)?\S+`;
+/** The same, but one word only up to the next label joined to it: in `API_KEY: abc;token: def` the `;token:` begins another value. */
+const QUOTED_OR_JOINED_WORD = String.raw`${quotedValue(0)}|(?:(?:bearer|basic)\s+)?(?:(?![;,]${SECRET_NAME}["']?\s*[:=])\S)+`;
 
 /** A character of an unquoted value: a `.`, `,` or `;` ends it only before a space or the end, so `blue.Orange42` is one. */
 const IN_VALUE = String.raw`(?:[^\n.,;]|[.,;](?=\S))`;
@@ -259,10 +264,12 @@ const DESCRIBING_SUFFIX = /^\p{L}+(?:ing|ly)$/u;
  * unquoted value must look like a credential or follow `Authorization: Bearer`, so "Password: forgotten often" stays.
  * After `=`, a value on the next line is one only as `ASSIGNMENT_GAP` allows.
  */
-const ASSIGNED_SECRET = new RegExp(
-    String.raw`(?<name>\b${SECRET_NAME}["']?\s*(?<separator>[:=])(?:(?<=:)\s*|${ASSIGNMENT_GAP}))(?<value>${QUOTED_OR_WORD})`,
-    "giu",
-);
+const assignedSecret = (value: string): RegExp =>
+    new RegExp(String.raw`(?<name>\b${SECRET_NAME}["']?\s*(?<separator>[:=])(?:(?<=:)\s*|${ASSIGNMENT_GAP}))(?<value>${value})`, "giu");
+const ASSIGNED_SECRET = assignedSecret(QUOTED_OR_WORD);
+const JOINED_SECRET = assignedSecret(QUOTED_OR_JOINED_WORD);
+/** A label at the end of a word, whose own value comes after a space: it stays when the word goes, or that value would have no label. */
+const TRAILING_LABEL = new RegExp(`[;,]${SECRET_NAME}["']?[:=]$`, "iu");
 const QUOTED = /^["']/u;
 const SCHEME = /^(?:bearer|basic)\s/iu;
 
@@ -275,7 +282,7 @@ const CREDENTIAL_SYMBOL = /[\d!#$%&*+/=?@^_~-]/u;
 /** A hyphen or underscore between letters joins words (`low-and-slow`, `self_taught`); it says nothing about a credential. */
 const WORD_JOINER = /(?<=\p{L})[_-](?=\p{L})/gu;
 /** A value that is only the marker (a sentence's closing punctuation aside): `password: «redacted».` stays as it is. */
-const ALREADY_REDACTED = new RegExp(String.raw`^(?:(?:bearer|basic)\s+)?${REDACTED}[.,;:!?)]*$`, "iu");
+const ALREADY_REDACTED = new RegExp(String.raw`^(?:(?:bearer|basic)\s+)?(?:${REDACTED}|["']?${SECRET_TOKEN}["']?)[.,;:!?)]*$`, "iu");
 
 const looksLikeCredential = (value: string): boolean => CREDENTIAL_SYMBOL.test(value.replaceAll(WORD_JOINER, ""));
 
@@ -616,8 +623,8 @@ const isPasswordValue = (value: string, preposition: string | undefined): boolea
     return looksLikeCredential(value) || (!value.includes(" ") && preposition === undefined);
 };
 
-const redactAssignedSecrets = (text: string): string =>
-    text.replaceAll(ASSIGNED_SECRET, (match: string, name: string, separator: string, value: string, offset: number, whole: string) => {
+const redactAssignedSecrets = (text: string, pattern = ASSIGNED_SECRET): string =>
+    text.replaceAll(pattern, (match: string, name: string, separator: string, value: string, offset: number, whole: string) => {
         const unquoted = !QUOTED.test(value);
         const keep =
             ALREADY_REDACTED.test(value) ||
@@ -626,7 +633,9 @@ const redactAssignedSecrets = (text: string): string =>
             (unquoted && (isSettingLiteral(value) || isCount(`${value}${CLAUSE_TAIL.exec(whole.slice(offset + match.length))?.[0] ?? ""}`))) ||
             (separator === ":" && unquoted && !SCHEME.test(value) && !looksLikeCredential(value));
 
-        return keep ? match : `${name}${REDACTED}`;
+        const nextLabel = unquoted ? TRAILING_LABEL.exec(value)?.[0] : undefined;
+
+        return keep ? match : `${name}${REDACTED}${nextLabel ?? ""}`;
     });
 
 /** `text` with every secret-looking value replaced by `REDACTED`. Idempotent. */
@@ -658,7 +667,9 @@ export const redactSecrets = (text: string): string => {
 
     // Once more after a change: a label kept for the design word before it (`api_key=Xy7-color token: blue-600`) is
     // judged again now that the word went with its value, so a second call finds nothing left to redact.
-    return (assigned === result ? assigned : redactAssignedSecrets(assigned))
+    // Then label by label, for a value whose label stood in the word before it: a word is judged whole first, so a value that would not
+    // be taken for a secret by itself still goes with the ones it is joined to.
+    return redactAssignedSecrets(assigned === result ? assigned : redactAssignedSecrets(assigned), JOINED_SECRET)
         .replaceAll(STATED_SECRET, (match: string, name: string, value: string, offset: number, whole: string) =>
             looksLikeCredential(value) && !ALREADY_REDACTED.test(value) && !isDesignToken(whole, offset, name, value) ? `${name}${REDACTED}` : match,
         )

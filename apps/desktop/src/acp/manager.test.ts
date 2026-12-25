@@ -9,11 +9,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UNSUPPORTED_ON_WINDOWS } from "./agent-platform";
 import { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import { firstExisting, portsSupported } from "./ports/system";
 import { spawnAgent } from "./process";
 import { openNewSession } from "./protocol";
+import { NO_SAVED_RECORD } from "./saved-record";
 import { AgentSignedOutError } from "./signed-out";
 import { alive, expectGone, Scratch } from "./testing/harness";
 import type { AcpUpdate, SessionSnapshot, SpawnPlan } from "./types";
@@ -31,12 +33,14 @@ const plans: { env: Record<string, string>; folder: string | null; key: string }
 
 const make = (
     env: Record<string, string> = {},
-    options: { cancelGraceMs?: number; onChange?: () => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
+    options: { cancelGraceMs?: number; freePlaces?: () => Promise<void>; onChange?: () => void; onSavedSession?: (id: string) => void; plan?: (key: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan } = {},
 ): AcpManager =>
     new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: options.cancelGraceMs ?? 400,
+        ...options.freePlaces !== undefined && { freePlaces: options.freePlaces },
         onChange: options.onChange ?? (() => {}),
+        ...options.onSavedSession !== undefined && { onSavedSession: options.onSavedSession },
         plan:
             options.plan ??
             ((key, folder) => {
@@ -84,14 +88,14 @@ describe("a session", () => {
     it("closes the session it still runs for a thread when the backend starts the next one in that thread", async () => {
         // The thread's session and one in another thread start together; the next start in the thread then sees both.
         const [first, other] = await Promise.all([
-            manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" }),
-            manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-3", threadId: "thread-2" }),
+            manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" }),
+            manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-3", threadId: "thread-2" }),
         ]);
 
         await idle(first);
         await idle(other);
 
-        const second = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-2", threadId: "thread-1" });
+        const second = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-1" });
 
         await idle(second);
 
@@ -101,9 +105,72 @@ describe("a session", () => {
         expect(scratch.violations()).toEqual([]);
     });
 
+    it("gives the id of the record Neore's own agent saved of a session, exactly its own, and nothing for another agent's", async () => {
+        const listed: string[] = [];
+
+        manager.killAll();
+        manager = make(
+            {},
+            {
+                onSavedSession: (id) => {
+                    listed.push(id);
+                },
+                plan: (key, folder) => {
+                    // The same fake agent, registered as Neore's own for one key.
+                    return { ...scratch.plan({}, folder), firstParty: key === "first" };
+                },
+            },
+        );
+
+        const own = await manager.startSession("first", "Neore", scratch.work);
+        const other = await manager.startSession("fake", "Fake", scratch.work);
+
+        await idle(own);
+        await idle(other);
+
+        // The agent's id, not the app's: the window names only the app's session.
+        const record = manager.savedRecordOf(own);
+
+        expect(record).not.toBe("");
+        expect(record).not.toBe(own);
+        expect(listed).toEqual([record]);
+        expect(snapshot(own).saved).toBe(true);
+        expect(snapshot(other)).not.toHaveProperty("saved");
+        expect(() => manager.savedRecordOf(other)).toThrow(NO_SAVED_RECORD);
+        expect(() => manager.savedRecordOf("no-such-session")).toThrow("that session no longer exists");
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("starts a session whose id could not be listed, and says so in the log", async () => {
+        const logged: string[] = [];
+
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            log: (message) => {
+                logged.push(message);
+            },
+            onChange: () => {},
+            onSavedSession: () => {
+                throw new Error("the list could not be written");
+            },
+            plan: (_key, folder) => { return { ...scratch.plan({}, folder), firstParty: true }; },
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+
+        const id = await manager.startSession("first", "Neore", scratch.work);
+
+        await idle(id);
+
+        expect(snapshot(id).status).toBe("idle");
+        expect(logged.some((line) => line.includes("could not be listed: the list could not be written"))).toBe(true);
+        expect(scratch.violations()).toEqual([]);
+    });
+
     it("knows a live session by its folder and by its thread, and not once it has ended", async () => {
         const id = await start();
-        const other = await manager.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" });
+        const other = await manager.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });
 
         await idle(id);
         await idle(other);
@@ -190,7 +257,7 @@ describe("a session", () => {
 
         it("opens a session the backend started once its agent answered, and closes it when it ends", async () => {
             const { closed, opened, target } = withList();
-            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const id = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
             expect(closed).not.toHaveBeenCalled();
@@ -203,7 +270,7 @@ describe("a session", () => {
 
         it("closes a session whose agent crashed in the middle of a turn, once", async () => {
             const { closed, opened, target } = withList();
-            const id = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const id = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             expect(opened).toHaveBeenCalledExactlyOnceWith("session-1");
 
@@ -219,12 +286,12 @@ describe("a session", () => {
 
         it("tells the core of a second start under the same id when that one ends too", async () => {
             const { closed, target } = withList();
-            const first = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const first = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             await target.close(first);
             expect(closed).toHaveBeenCalledTimes(1);
 
-            const second = await target.startSession("fake", "Fake", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+            const second = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
             await target.close(second);
             expect(closed).toHaveBeenCalledTimes(2);
@@ -243,7 +310,7 @@ describe("a session", () => {
         it("closes a session whose start failed and never opens it", async () => {
             const closed = vi.fn();
             const opened = vi.fn(() => true);
-            const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+            const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
             const target = new AcpManager({
                 appVersion: "9.9.9",
                 onChange: () => {},
@@ -253,10 +320,26 @@ describe("a session", () => {
                 startupTimeoutMs: 8000,
             });
 
-            await expect(target.startSession("fake", "Fake", scratch.work, { sessionId: "session-9", threadId: "thread-9" })).rejects.toThrow(MISSING_COMMAND);
+            await expect(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" })).rejects.toThrow(MISSING_COMMAND);
             expect(opened).not.toHaveBeenCalled();
             expect(closed).toHaveBeenCalledWith("session-9");
         });
+    });
+
+    it("ends a turn the agent says it could not answer as failed, keeps the session and answers the next prompt", async () => {
+        const id = await start();
+
+        manager.send(id, "failmeta");
+        await idle(id);
+
+        expect(snapshot(id).turns[0]).toMatchObject({ stopReason: "failed", text: "The model could not answer" });
+        expect(snapshot(id).status).toBe("idle");
+
+        manager.send(id, "hello");
+        await expect.poll(() => snapshot(id).turns[1]?.stopReason, { timeout: 8000 }).toBe("end_turn");
+
+        expect(snapshot(id).turns[1]).toMatchObject({ text: "Hello world" });
+        expect(scratch.violations()).toEqual([]);
     });
 
     it("answers a prompt", async () => {
@@ -399,7 +482,7 @@ describe("an approval that is taken away", () => {
     const view = (consents: { agentKey: string; folderPath: string }[], agents = ["fake"]) => {
         return {
             agents: agents.map((key) => {
-                return { args: [], command: "x", envNames: [], install: null, key, label: key };
+                return { args: [], command: "x", envNames: [], firstParty: false, install: null, key, label: key };
             }),
             consents: consents.map((consent) => {
                 return { ...consent, folderId: "f", folderLabel: "work" };
@@ -485,7 +568,7 @@ describe("a version probe", () => {
         mkdirSync(made);
 
         const plan = (): SpawnPlan => {
-            return { ...scratch.plan({}, null), cwd: made, scratch: true };
+            return { ...scratch.plan({}, null), cwd: made, firstParty: false, gatewayRoute: false, scratch: true };
         };
         const target = make({}, { plan });
 
@@ -708,12 +791,75 @@ describe("unsupported platforms and missing commands", () => {
             {},
             {
                 plan: () => {
-                    return { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
                 },
             },
         );
 
         await expect(target.probe("missing")).rejects.toThrow(MISSING_COMMAND);
+    });
+});
+
+describe("an agent the platform cannot run", () => {
+    const build = (registered: Pick<SpawnPlan, "firstParty">, platform: NodeJS.Platform) => new AcpManager({
+            appVersion: "9.9.9",
+            cancelGraceMs: 400,
+            onChange: () => {},
+            plan: (key, folder) => {
+                const plan = scratch.plan({}, folder);
+
+                plans.push({ env: plan.env, folder, key });
+
+                return plan;
+            },
+            platform,
+            registered: () => registered,
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+    const other = { firstParty: false };
+
+    it("is refused from its registered flag before anything is planned or closed, with no view of the approvals read yet", async () => {
+        const target = build(other, "win32");
+        const planned = plans.length;
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(await messageOf(target.probe("fake"))).toBe(UNSUPPORTED_ON_WINDOWS);
+        // No plan was made for either.
+        expect(plans).toHaveLength(planned);
+        target.killAll();
+    });
+
+    it("keeps the session the thread already has when the refused start comes from the same manager", async () => {
+        const options = { platform: "linux" as NodeJS.Platform, registered: other };
+        const target = new AcpManager({
+            appVersion: "9.9.9",
+            cancelGraceMs: 400,
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            get platform() {
+                return options.platform;
+            },
+            registered: () => options.registered,
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+        const first = await target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s1", threadId: "thread-1" });
+
+        options.platform = "win32";
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work, { folderId: "f1", sessionId: "s2", threadId: "thread-1" }))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(target.snapshot(first).status).toBe("idle");
+        target.killAll();
+    });
+
+    it("is refused from its plan when the registration looked fine", async () => {
+        const target = build({ firstParty: true }, "win32");
+        const planned = plans.length;
+
+        expect(await messageOf(target.startSession("fake", "Fake", scratch.work))).toBe(UNSUPPORTED_ON_WINDOWS);
+        expect(plans).toHaveLength(planned + 1);
+        target.killAll();
     });
 });
 
@@ -881,6 +1027,42 @@ describe("keeping the computer awake during a turn", () => {
 });
 
 describe("starts that wait for their plan", () => {
+    it("ask for the places of deleted chats before one is refused, and closing one never cuts a running turn", async () => {
+        let asked = 0;
+        const target = make(
+            {},
+            {
+                freePlaces: async () => {
+                    asked += 1;
+                    await Promise.all(target.summaries().map(async (session) => await target.closeIdle(session.id)));
+                },
+            },
+        );
+
+        try {
+            const ids: string[] = [];
+
+            for (let index = 0; index < 8; index += 1) {
+                // eslint-disable-next-line no-await-in-loop -- one at a time: eight processes at once make a slow machine time out
+                ids.push(await start(target));
+            }
+
+            const [busy = ""] = ids;
+
+            await idle(busy, target);
+            expect(asked).toBe(0);
+            target.send(busy, "perm 1");
+            await expect.poll(() => snapshot(busy, target).status).toBe("busy");
+            await start(target);
+
+            expect(asked).toBe(1);
+            expect(snapshot(busy, target).status).not.toBe("ended");
+            expect(ids.slice(1).every((id) => snapshot(id, target).status === "ended")).toBe(true);
+        } finally {
+            target.killAll();
+        }
+    });
+
     it("hold their place, so overlapping starts cannot pass the session limit together", async () => {
         const target = make({}, { plan: () => new Promise<SpawnPlan>(() => {}) });
 
@@ -894,7 +1076,7 @@ describe("starts that wait for their plan", () => {
 
     it("plan again when approvals were revoked while the plan was being made", async () => {
         const calls: number[] = [];
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
         const target = make(
             {},
             {
@@ -969,7 +1151,7 @@ describe("starts that wait for their plan", () => {
                     made.push(cwd);
                     await target.closeUnapproved({ agents: [], consents: [] });
 
-                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, scratch: true, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: true, secretNames: [] };
                 },
             },
         );
@@ -982,8 +1164,8 @@ describe("starts that wait for their plan", () => {
     it("is not held up by updates of other agents or of this one's unrelated settings during a slow plan", async () => {
         const calls: number[] = [];
         const cwd = scratch.dir;
-        const unrelated = { agents: [{ args: [], command: "other", envNames: [], install: null, key: "other", label: "Other" }], consents: [] };
-        const mine = { args: [], command: "fake", envNames: [], install: null, key: "fake", label: "Fake" };
+        const unrelated = { agents: [{ args: [], command: "other", envNames: [], firstParty: false, install: null, key: "other", label: "Other" }], consents: [] };
+        const mine = { args: [], command: "fake", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" };
         const target = make(
             {},
             {
@@ -997,7 +1179,7 @@ describe("starts that wait for their plan", () => {
                         }
                     }
 
-                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+                    return { args: [], command: "neore-no-such-agent", cwd, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
                 },
             },
         );
@@ -1009,7 +1191,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("still sees a start in flight after another start of the same agent has finished", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
         let released = false;
         let calls = 0;
         const target = make(
@@ -1042,7 +1224,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("makes a plan again when the agent's variables were edited while it was made", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
         let calls = 0;
         const target = make(
             {},
@@ -1065,7 +1247,7 @@ describe("starts that wait for their plan", () => {
     });
 
     it("leaves a plan of another agent alone when only this agent's variables changed", async () => {
-        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, scratch: false, secretNames: [] };
+        const bad = { args: [], command: "neore-no-such-agent", cwd: scratch.dir, env: { PATH: "/nonexistent" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
         let calls = 0;
         const target = make(
             {},

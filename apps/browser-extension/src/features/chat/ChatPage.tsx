@@ -147,7 +147,7 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
     } else if (isSending) {
         status = "Sending…";
     } else if (isStreaming) {
-        status = "Anole is replying…";
+        status = "Neore is replying…";
     }
 
     const composerSlot = (

@@ -19,10 +19,12 @@ import {
     vAcpWorkCheckpoint,
     vAcpSessionStatus,
     vCheckpointStateRecord,
+    vGatewayTokenState,
     vHostEndReason,
     vHostEvent,
     vHostState,
     vLastRestore,
+    vMoveMarker,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -40,6 +42,8 @@ import { vCodingAgentAssignment, vCodingAgentId, vCodingAgentRunStatus } from ".
 import { vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./connectors/lib/validators";
 import {
     vAcpOffer,
+    vAgentAuth,
+    vAttemptState,
     vDeviceCallPhase,
     vDeviceCallStatus,
     vDeviceManifestTool,
@@ -61,6 +65,7 @@ import {
     vRetrievalMetrics,
 } from "./evals/validators";
 import { AUDIT_TABLES, auditTriggersFor } from "./lib/audit-triggers";
+import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
@@ -252,6 +257,45 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"])
         .index("by_capturedAt", ["capturedAt"]),
 
+    // The ledger of the gateway tokens a host session was given (`acp/lib/gateway-token.ts`): one row per token minted. A row counts against the
+    // member's credits in ITS organization until `heldUntil`, by what the token can still cost (`holdOf`), so the tokens of one member together never
+    // hold more than their credits there. Never the token itself: only its SHA-256, the same hash the gateway stores. On the owner's shard, so one
+    // member's mints are serialised.
+    acpGatewayTokens: defineTable({
+        // The budget given, in microdollars (the gateway's unit).
+        budget: v.number(),
+        createdAt: v.number(),
+        // The session's device: a computer, or the server a session runs on.
+        deviceId: v.id("devices"),
+        expiresAt: v.number(),
+        // Until when the row can still count against the member's credits: a live token's expiry plus the settle window (a call it started
+        // reports its cost after it ends); once the gateway has been told to refuse a revoked token, that moment plus the window; at once for
+        // a token that was never given to anyone.
+        heldUntil: v.number(),
+        // The desktop's id for the session (`acpSessions.hostSessionId`).
+        hostSessionId: v.string(),
+        // The token's SHA-256 hex digest; the gateway revokes by it.
+        keyHash: v.string(),
+        organizationId: v.string(),
+        // The credits the backend has deducted for this token's own calls (the gateway's usage reports carry the token's reference): what of the token's
+        // settled spend is already in the member's `usedCredits`. Unset until its first report.
+        reportedCredits: v.optional(v.number()),
+        revokedAt: v.optional(v.number()),
+        // Set while the gateway still owes a revoke: when the row was revoked. The queued job clears it; the shard sweep queues the job again for a
+        // row that still has it (the queue gives up after three deliveries), and the budget stays held until the gateway has been told.
+        revokePendingSince: v.optional(v.number()),
+        // `pending` until the gateway has stored the token.
+        state: vGatewayTokenState,
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_heldUntil", ["userId", "heldUntil"])
+        .index("by_userId_hostSessionId", ["userId", "hostSessionId"])
+        .index("by_deviceId", ["deviceId"])
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_revokePendingSince", ["revokePendingSince"]),
+
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
@@ -269,6 +313,8 @@ export const schema = defineSchema({
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
+        // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
+        agentStoppedAt: v.optional(v.number()),
         capabilities: v.optional(vCapabilityReport),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
@@ -304,6 +350,15 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
+        // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
+        move: v.optional(vMoveMarker),
+        // The divider a move wrote for the chat and the worktree it made, on the session the move opened: a session that never opens turns the divider
+        // into the "could not move" note and the chat goes on in the project folder (`acp/lib/move-end.ts#settleFailedMove`). Unset on every other session.
+        moveNoteId: v.optional(v.string()),
+        // The latest dry run's call on this session: its list of paths is that call's output until acknowledged or cleared, so a new plan, a removed
+        // computer and a deleted chat blank it (`acp/lib/move-plan.ts`).
+        movePlanCallId: v.optional(v.id("deviceCalls")),
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder
@@ -361,6 +416,36 @@ export const schema = defineSchema({
         .index("by_name", ["name"])
         .index("by_expiresAt", ["expiresAt"])
         .global(),
+
+    // One sign-in of a coding agent on a paired computer, started from another device (`devices/auth.ts`). A mirror for the clients: the state,
+    // the method's name and a fixed reason. The link and the agent's words beside it are in the row ONLY while it waits (`link`, `message`), cleared
+    // on every end (`devices/lib/auth-end.ts`, the reaper, a revoke, an erasure) and never written to `deviceCalls`, a log or an audit row.
+    // Not in `AUDIT_TABLES`. A row is deleted a week after it started.
+    agentSignIns: defineTable({
+        agentKey: v.string().max(128),
+        // The desktop's own id for the attempt; "" until the start's answer names it.
+        attemptId: v.string().max(128),
+        // The start call, so its answer finds the row before the attempt has an id.
+        callId: v.id("deviceCalls"),
+        deadline: v.number(),
+        deviceId: v.id("devices"),
+        // A fixed word for why it ended, never text of the agent's.
+        error: v.optional(v.string().max(40)),
+        // The `https` address the person opens, and the agent's own capped words beside it. Only while `state` is `waiting`.
+        link: v.optional(v.string().max(2048)),
+        message: v.optional(v.string().max(400)),
+        methodName: v.string().max(80),
+        revision: v.number(),
+        startedAt: v.number(),
+        state: vAttemptState,
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_deviceId_agentKey", ["deviceId", "agentKey"])
+        .index("by_state_deadline", ["state", "deadline"])
+        .index("by_startedAt", ["startedAt"])
+        .index("by_userId", ["userId"]),
 
     aiUserPreferences: defineTable({
         // Opt-in quick check that approves low-risk `ask` tool calls (chat/lib/low-risk-approval.ts). Absent = off.
@@ -838,8 +923,16 @@ export const schema = defineSchema({
          * (and the delete skips the row) or finds it marked and stores its own row.
          */
         discardingAt: v.optional(v.number()),
+        /** UTF-16 units in the whole extracted text, set whenever text was saved; `extractedText` holds only a preview when `extractedTextKey` is set. */
+        extractedChars: v.optional(v.number()),
+        /** The first 256 KB of the extracted text; the whole of it unless `extractedTextKey` names an R2 object (`lib/extracted-text.ts`). */
         extractedText: v.optional(v.string()),
+        extractedTextKey: v.optional(v.string()),
+        /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
+        extractionPendingAt: v.optional(v.number()),
+        extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
         ),
@@ -1110,7 +1203,6 @@ export const schema = defineSchema({
                 userConnectors: r.many("userConnectors", { field: "connectorDefinitionId" }),
             };
         }),
-
     /**
      * The text of one suggestion, apart from its header so lists never read it. Written once. It names no one itself: whose it is, its
      * header says, and it is erased and moved with it.
@@ -1297,6 +1389,11 @@ export const schema = defineSchema({
         // The (agent, folder) pairs the user approved for coding agents, from the signed manifest
         // (`updateDeviceManifest`); unset until a shell that knows coding agents has sent one.
         acpOffers: v.optional(v.array(vAcpOffer)),
+        // The computer's own switch for sign-ins from the person's other devices, from the signed manifest (`acpSignIn`); unset until a build that
+        // reports it has sent one. Read by `devices/auth.ts`, never on its own for anything else.
+        acpRemoteSignIn: v.optional(v.boolean()),
+        // What each coding agent last said about its account (`devices/lib/auth-end.ts`): state, methods and when, no token or link.
+        agentAuth: v.optional(v.array(vAgentAuth).max(50)),
         // Set by the registration that creates the row, cleared once its owner alert is written (`devices/lib/register.ts`).
         // The housekeeping sweep announces any still set, so an alert never depends on the caller staying around to make it.
         alertPending: v.optional(v.boolean()),
@@ -2289,6 +2386,10 @@ export const schema = defineSchema({
         // merge, a user edit). Unset reads as `updatedAt` — see `memory/taxonomy.ts`.
         lastConfirmedAt: v.optional(v.number()),
         memory: v.string(),
+        // The organization the memory was learned in (the space of the chat that taught it, `memory/organization-scope.ts`).
+        // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
+        // member: it is never injected, searched, merged, revised or compressed outside it.
+        organizationId: v.optional(v.string()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
@@ -2706,6 +2807,17 @@ export const schema = defineSchema({
         .global()
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "organizationPolicies", AUDIT_TABLES["organizationPolicies"]!)),
+
+    // The exclusive admission for an organization's FIRST policy row (`auth/organization-policy.ts#setOrganizationPolicy`). The policy
+    // index is not unique, and the create claim lives on the writer's own shard, so two owners on different shards could both read no
+    // row and both insert. A global table gives one exclusive admission: this unique key, whose second insert the database refuses. A
+    // new table, so it adds no constraint to rows already at rest.
+    organizationPolicyCreations: defineTable({
+        createdAt: v.number(),
+        organizationId: v.string(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true }),
 
     // The outbox for opt-in task-outcome mail (`notifications/task-email.ts`): written
     // in `notify()`'s own transaction, one row per inbox row, sent by the housekeeping
@@ -3946,6 +4058,28 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_origin", ["userId", "origin"]),
 
+    /**
+     * A secret the agent handed to the person with `sendSecret`, read out of a sandbox file. `encryptedValue` is ciphertext
+     * (`lib/encryption.ts`, `sent-secrets`) and leaves the row when the person deletes it; the housekeeping sweep deletes the row
+     * once `expiresAt` has passed. The chat holds the row's id and the label only (`chat/sent-secrets.ts`).
+     */
+    sentSecrets: defineTable({
+        createdAt: v.number(),
+        encryptedValue: v.optional(v.string()),
+        expiresAt: v.number(),
+        label: v.string(),
+        note: v.optional(v.string()),
+        /** When the person first read it. */
+        revealedAt: v.optional(v.number()),
+        threadId: v.string(),
+        toolCallId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_threadId", ["threadId"])
+        .index("by_userId_threadId_toolCallId", ["userId", "threadId", "toolCallId"]),
+
     session: defineTable({
         activeOrganizationId: v.optional(v.string()),
         activeTeamId: v.optional(v.string()),
@@ -4738,8 +4872,12 @@ export const schema = defineSchema({
             v.literal("pink"),
         ),
         createdAt: v.number(),
+        // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
+        icon: v.optional(v.string()),
         name: v.string(),
         pinnedAt: v.optional(v.number()),
+        // The whole section takes a light shade of the colour, not only its mark.
+        tinted: v.optional(v.boolean()),
         updatedAt: v.number(),
         userId: v.string(),
     })
@@ -5089,6 +5227,9 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
+        // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
+        inputNeededUntil: v.optional(v.number()),
         isPublic: v.optional(v.boolean()),
         isTemporary: v.optional(v.boolean()),
         language: v.optional(v.string()),

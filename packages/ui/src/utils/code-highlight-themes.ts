@@ -96,7 +96,7 @@ const catppuccinMocha = fromPalette("catppuccin-mocha", "dark", {
     variable: "#cdd6f4",
 });
 
-// Darker than Shiki's min-light on purpose: each token must reach 4.5:1 on the page's #f2f2f2 (axe `color-contrast`).
+// Darker than Shiki's min-light on purpose: each token must reach 4.5:1 on the page's #f4f4f2 (axe `color-contrast`).
 const minLight = fromPalette("min-light", "light", {
     background: "#ffffff",
     comment: "#6a737d",

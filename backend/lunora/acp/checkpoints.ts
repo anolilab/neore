@@ -13,7 +13,7 @@
  * - `applyHostRestore` names the plan's token and the ticked rows. Its answer is reduced to a phrase and two counts on the checkpoint (`lastRestore`).
  * - The conversation goes back through the send path, not through a procedure here: `sendToHost` takes `fromMessageId` and saves the new prompt beside the
  *   chosen one (`lib/edit-target.ts`), so it becomes the thread's leaf and the later turns stay on their own branch. A stored leaf cannot be pointed at an
- *   earlier message to hide what follows, because every read descends from it by latest child (`agent/branch-rows.ts#descendFrom`).
+ *   earlier message to hide what follows, because every read descends from it by latest child (`agent/branch-rows.ts#resolveLeafRow`).
  *   Switching branches never touches files.
  *
  * Nothing starts while a turn is live, a commit is open or another restore is open (the same exclusions, read in the same mutation), and a send and a commit
@@ -36,6 +36,7 @@ import { CHECKPOINT_KEEP_MS } from "./lib/constants";
 import { REFUSAL_PREFIX } from "./lib/calls";
 import { ownHostThread } from "./lib/host-thread";
 import { dropWorkCheckpoint } from "./lib/drop-work-checkpoint";
+import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { phraseOfRefusal } from "./lib/restore-reasons";
 import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoredFiles } from "./lib/restore-result";
@@ -56,6 +57,7 @@ const vStartReason = v.union(
     v.literal("expired"),
     v.literal("invalid"),
     v.literal("moved"),
+    v.literal("moving"),
     v.literal("no_checkpoint"),
     v.literal("not_recorded"),
     v.literal("offline"),
@@ -63,7 +65,7 @@ const vStartReason = v.union(
     v.literal("unpaired"),
 );
 
-type StartReason = "busy" | "ended" | "expired" | "invalid" | "moved" | "no_checkpoint" | "not_recorded" | "offline" | "outdated" | "unpaired";
+type StartReason = "busy" | "ended" | "expired" | "invalid" | "moved" | "moving" | "no_checkpoint" | "not_recorded" | "offline" | "outdated" | "unpaired";
 
 const vStartResult = v.object({ callId: v.optional(v.string()), reason: v.optional(vStartReason), sent: v.boolean() });
 
@@ -127,6 +129,11 @@ const startRestore = async (
     // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled.
     if (session.status === "starting") {
         return { reason: "busy", sent: false };
+    }
+
+    // A chat that is being moved into its own worktree restores once the move has ended: the folder it restores into is about to change.
+    if (activeMove(session, now) !== undefined) {
+        return { reason: "moving", sent: false };
     }
 
     const row = await ctx.db.acpCheckpoints.findFirst({ where: { messageId: args.messageId, threadId: args.threadId, userId } });

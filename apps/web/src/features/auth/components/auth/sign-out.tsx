@@ -1,9 +1,10 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef } from "react";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { SIGN_OUT_CHOSEN, SIGNED_OUT_PATH } from "@/features/auth/lib/auth-view-paths";
 import { clearLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
 import { clearClones } from "@/features/chat/host/host-clone-memory";
@@ -14,7 +15,10 @@ import { resetAnalyticsIdentity, trackEvent } from "@/lib/analytics";
 import { dropPendingCaptures } from "@/lib/analytics/posthog-client";
 import { setNativeBadge } from "@/lib/native/bridge";
 
+import { AUTH_TITLE } from "./auth-styles";
+
 const SignOut = () => {
+    const { t } = useLingui();
     const signingOut = useRef(false);
 
     const { authClient, basePath, viewPaths } = useAuth();
@@ -39,6 +43,7 @@ const SignOut = () => {
         // mount this view again and sign out in a loop. A full load (rather than
         // a router navigation) also drops every client cache of the old session.
         const signInPath = `${basePath}/${viewPaths.SIGN_IN}`;
+        const wasChosen = new URLSearchParams(globalThis.location.search).has(SIGN_OUT_CHOSEN);
 
         // An error leaves too: after account deletion the server may already
         // have dropped the session, and a spinner forever helps nobody.
@@ -65,14 +70,18 @@ const SignOut = () => {
                         resetAnalyticsIdentity();
                         // Only after the session ends: a failed sign-out keeps the badge.
                         await setNativeBadge(0);
-                        globalThis.location.replace(signInPath);
+                        globalThis.location.replace(wasChosen ? SIGNED_OUT_PATH : signInPath);
                     },
                 },
             }),
         );
     }, [authClient, basePath, releasePush, viewPaths]);
 
-    return <Loader2 className="text-muted-foreground mx-auto animate-spin" />;
+    return (
+        <p className={AUTH_TITLE} role="status">
+            {t`Signing out…`}
+        </p>
+    );
 };
 
 export default SignOut;

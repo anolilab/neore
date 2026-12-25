@@ -3,6 +3,7 @@ import { useCallback } from "react";
 
 export type NotificationType =
     | "ask_user"
+    | "input_needed"
     | "chat_import"
     | "coding_agent"
     | "connector_sign_in"
@@ -62,6 +63,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                 }
                 case "eval": {
                     return failed ? t`Eval run failed` : t`Eval run finished`;
+                }
+                case "input_needed": {
+                    return t`A command on your computer needs you`;
                 }
                 case "review_request": {
                     return t`Your review was requested`;

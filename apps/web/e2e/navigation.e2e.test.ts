@@ -18,10 +18,10 @@ test.describe("Auth route navigation", () => {
         await page.goto(`${AUTH_PATHS.signIn}?invite=e2e-navigation`);
 
         await page.getByRole("link", { exact: true, name: "Sign up" }).click();
-        await expect(page.getByText("Enter your information to create an account")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Create account" })).toBeVisible();
 
         await page.getByRole("link", { exact: true, name: "Sign in" }).click();
-        await expect(page.getByText("Welcome back")).toBeVisible();
+        await expect(page.getByRole("heading", { exact: true, name: "Sign in" })).toBeVisible();
     });
 
     test("reaches forgot-password from sign-in", async ({ page }) => {
@@ -35,13 +35,13 @@ test.describe("Auth route navigation", () => {
     test("serves each auth page on direct navigation", async ({ page }) => {
         await page.goto(AUTH_PATHS.signUp);
         // Without an invitation, under invite-only the sign-up page says how to get in instead of offering a form.
-        await expect(page.getByText((await isInviteOnly()) ? "Sign-up needs an invitation" : "Enter your information to create an account")).toBeVisible();
+        await expect(page.getByText((await isInviteOnly()) ? "Sign-up needs an invitation" : "Create account")).toBeVisible();
 
         await page.goto(AUTH_PATHS.forgotPassword);
         await expect(page.getByText("Enter your email to reset your password")).toBeVisible();
 
         await page.goto(AUTH_PATHS.signIn);
-        await expect(page.getByText("Welcome back")).toBeVisible();
+        await expect(page.getByRole("heading", { exact: true, name: "Sign in" })).toBeVisible();
     });
 });
 
@@ -85,6 +85,6 @@ test.describe("Public navigation", () => {
         await page.goto(PUBLIC_PATHS.models);
 
         await expect(page.getByRole("navigation").first()).toBeVisible();
-        await expect(page.getByText("Text & chat")).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Every model" })).toBeVisible();
     });
 });

@@ -1,0 +1,190 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PageEvents, PageState, PageView } from "./page-view";
+import type { PanelWindow } from "./panel";
+import { BrowserPanel, IDLE_TAB_MS, MAX_TABS } from "./panel";
+
+interface FakePage extends PageView {
+    closed: number;
+    events: PageEvents;
+    loads: string[];
+}
+
+const pages: FakePage[] = [];
+const clock = { now: 0 };
+const stored = { width: 500 };
+const size = () => {
+    return { height: 800, width: 1200 };
+};
+const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
+
+const createPage = (): FakePage => {
+    const shown: PageState = { canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
+    const page = {
+        close: () => {
+            page.closed += 1;
+            // As Electron does: the contents report their end after a close from either side.
+            page.events.onClosed();
+        },
+        closed: 0,
+        contents: {},
+        focus: vi.fn(),
+        go: vi.fn(),
+        listen: (events: PageEvents) => {
+            page.events = events;
+        },
+        load: async (url: URL) => {
+            shown.url = url.href;
+            page.loads.push(url.href);
+            await Promise.resolve();
+        },
+        loads: [] as string[],
+        state: () => shown,
+        view: {},
+    } as unknown as FakePage;
+
+    pages.push(page);
+
+    return page;
+};
+
+const profiles: string[] = [];
+const createPanel = () =>
+    new BrowserPanel({
+        now: () => clock.now,
+        onChange: () => {},
+        openPage: (profile) => {
+            profiles.push(profile);
+
+            return createPage();
+        },
+        saveWidth: (width) => {
+            stored.width = width;
+        },
+        width: () => stored.width,
+        window: () => window,
+    });
+
+const onScreen = (): FakePage | undefined => window.show.mock.calls.at(-1)?.[1] as FakePage | undefined;
+
+beforeEach(() => {
+    pages.length = 0;
+    profiles.length = 0;
+    clock.now = 0;
+    stored.width = 500;
+    vi.clearAllMocks();
+});
+
+describe("the browser panel", () => {
+    it("starts empty with the keyboard in the address field, and makes no page until there is an address", () => {
+        const panel = createPanel();
+
+        panel.open();
+        expect(window.focusAddress).toHaveBeenCalledOnce();
+        expect(pages).toHaveLength(0);
+
+        panel.navigate(panel.view().tabs[0]?.id ?? "", new URL("https://example.com/"));
+        expect(onScreen()?.loads).toEqual(["https://example.com/"]);
+        // The address is given, so the keyboard goes on in the page.
+        expect(onScreen()?.focus).toHaveBeenCalledOnce();
+        expect(profiles).toEqual(["person"]);
+    });
+
+    it("leaves the site its room, whatever the person drags the edge to", () => {
+        const panel = createPanel();
+
+        panel.open();
+        panel.resize(5000, false);
+        // Kept once the person lets go, not on every move.
+        expect(stored.width).toBe(500);
+        panel.resize(5000, true);
+        expect(stored.width).toBe(780);
+        expect(window.show.mock.calls.at(-1)?.[0]).toEqual({
+            controls: { height: 84, width: 780, x: 420, y: 0 },
+            page: { height: 716, width: 780, x: 420, y: 84 },
+            site: { height: 800, width: 420 },
+        });
+        panel.resize(NaN, true);
+        expect(stored.width).toBe(780);
+    });
+
+    it("puts away a page nobody looked at for a while and opens it on its address again, but never the one on screen", () => {
+        const panel = createPanel();
+        const first = panel.newTab(new URL("https://one.example/")) ?? "";
+
+        panel.newTab(new URL("https://two.example/"));
+        clock.now = IDLE_TAB_MS;
+        panel.sweep();
+        expect(pages.map((page) => page.closed)).toEqual([1, 0]);
+        expect(panel.view().tabs.map((tab) => tab.url)).toEqual(["https://one.example/", "https://two.example/"]);
+
+        panel.activate(first);
+        expect(onScreen()).toBe(pages[2]);
+        expect(pages[2]?.loads).toEqual(["https://one.example/"]);
+    });
+
+    it("brings the page back when it was put away while the panel was closed", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.close();
+        clock.now = IDLE_TAB_MS;
+        panel.sweep();
+        expect(pages[0]?.closed).toBe(1);
+
+        panel.open();
+        expect(onScreen()).toBe(pages[1]);
+        expect(pages[1]?.loads).toEqual(["https://one.example/"]);
+    });
+
+    it("gives a popup a tab of its opener's profile, only for the tab on screen and only while there is room", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"), "agent-a1");
+
+        const opener = pages[0] as FakePage;
+        const popup = createPage();
+
+        expect(opener.events.mayOpen()).toBe(true);
+        opener.events.onOpened(popup);
+        expect(panel.view().tabs.map((tab) => [tab.profile, tab.active])).toEqual([
+            ["agent-a1", false],
+            ["agent-a1", true],
+        ]);
+        // The opener is in the background now.
+        expect(opener.events.mayOpen()).toBe(false);
+
+        while (panel.view().tabs.length < MAX_TABS) {
+            panel.newTab();
+        }
+
+        expect(panel.newTab()).toBeUndefined();
+        panel.activate(panel.view().tabs[1]?.id ?? "");
+        expect(popup.events.mayOpen()).toBe(false);
+    });
+
+    it("shows the neighbour before a closed tab's page goes, and hides with the last one", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.newTab(new URL("https://two.example/"));
+        pages[1]?.events.onClosed();
+        expect(onScreen()).toBe(pages[0]);
+        expect(panel.view().open).toBe(true);
+
+        pages[0]?.events.onShortcut("close-tab");
+        expect(pages[0]?.closed).toBe(1);
+        expect(panel.view()).toEqual({ open: false, tabs: [] });
+        expect(window.hide).toHaveBeenCalledOnce();
+    });
+
+    it("closes every page when it is switched off", () => {
+        const panel = createPanel();
+
+        panel.newTab(new URL("https://one.example/"));
+        panel.newTab(new URL("https://two.example/"));
+        panel.closeAll();
+        expect(pages.map((page) => page.closed)).toEqual([1, 1]);
+        expect(panel.view()).toEqual({ open: false, tabs: [] });
+    });
+});

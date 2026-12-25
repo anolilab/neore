@@ -29,12 +29,13 @@ const SECRETS = [
 ];
 
 const host: HostView = {
-    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], install: null, key: "k", label: "Agent" }],
+    acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], firstParty: false, install: null, key: "k", label: "Agent" }],
     acpConsents: [{ agentKey: "k", folderId: "f", folderLabel: "secret-project", folderPath: "/Users/ada/secret-project" }],
     acpContext: false,
     address: "build.example.com",
     agentsSupported: true,
     allowShellNetwork: false,
+    alternates: ["office.example.com"],
     connected: false,
     deviceId: "dev_123",
     forwardAgent: false,
@@ -62,6 +63,7 @@ const host: HostView = {
     },
     requireShellSandbox: true,
     roots: ["/Users/ada/secret-project"],
+    route: "office.example.com",
     sandboxDetail: "Landlock unavailable; api_key=sk-live-abcdefghijklmnopqrstuvwxyz",
     user: "ada",
 };
@@ -69,6 +71,7 @@ const host: HostView = {
 const view: SettingsView = {
     accountLabel: "ada@example.com",
     acpContext: false,
+    acpRemoteSignIn: false,
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
@@ -102,6 +105,7 @@ describe("serverDiagnostics", () => {
 
         expect(text).toContain("Neore: 1.2.3 (Electron 44.0.0)");
         expect(text).toContain("Route: ada@build.example.com:22");
+        expect(text).toContain("Other addresses: 1, in use: office.example.com");
         expect(text).toContain("Last error: login refused");
         expect(text).toContain("Clock: 2026-11-02T10:00:00.000Z");
         expectClean(text);

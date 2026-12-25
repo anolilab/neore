@@ -38,6 +38,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "auth",
     "chat",
     "code",
+    "coding-agents",
     "dashboard",
     "datenschutz",
     "develop",

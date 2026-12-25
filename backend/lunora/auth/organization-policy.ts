@@ -9,11 +9,16 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { scheduleOrganizationHostTokenCheck } from "../acp/gateway-token-eligibility";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLICY_CREATE_SCOPE, releaseClaim } from "../lib/claim-once";
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
+import { isUniqueViolation } from "../lib/error-helpers";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
-import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getOrganization } from "./lib/better-auth-queries";
+import { assertOwnOrganizationId } from "./lib/organization-helpers";
 import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
@@ -21,14 +26,74 @@ import { maxThreadModeOf } from "./lib/thread-mode-ceiling";
 
 const policyLogger = logger.scope("organization-policy");
 
+/** The fields of a stored policy as a reader receives it: `getOrganizationPolicy` and the public API's list both answer them. */
+const POLICY_FIELDS = {
+    maxThreadMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"))),
+    models: v.optional(v.object({ allowed: v.array(v.string()) })),
+    permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
+    providers: v.optional(v.object({ allowed: v.array(v.string()) })),
+    schemaVersion: v.literal(1),
+    settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
+};
+
+/** One page of `listMemberOrganizationPoliciesQuery`: a person belongs to a handful of organizations, and a longer list is paged, never cut. */
+const DEFAULT_POLICY_PAGE = 20;
+
+const MAX_POLICY_PAGE = 25;
+
+/**
+ * Takes the exclusive admission to create an organization's first policy row, or answers `null` when another writer holds it (or has
+ * already created the row). The create claim is on the writer's own shard, so two owners on different shards can both hold one and
+ * both read no row; this global table's unique key is what refuses the second. A lock with no policy row behind it is a writer
+ * that stopped between its two inserts: once it is older than the claim's lifetime it is taken over, and two takeovers still admit one.
+ */
+const takeCreationLock = async (context: MutationCtx, organizationId: string): Promise<Id<"organizationPolicyCreations"> | null> => {
+    const insert = async (): Promise<Id<"organizationPolicyCreations"> | null> => {
+        try {
+            return await context.db.insert("organizationPolicyCreations", { createdAt: context.now, organizationId });
+        } catch (error) {
+            if (isUniqueViolation(error)) {
+                return null;
+            }
+
+            throw error;
+        }
+    };
+    const taken = await insert();
+
+    if (taken !== null) {
+        return taken;
+    }
+
+    const lock = await context.db.organizationPolicyCreations.findFirst({ consistency: "primary", where: { organizationId } });
+    const policy = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
+
+    if (policy || !lock || lock.createdAt > context.now - ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS) {
+        return null;
+    }
+
+    await context.db.delete("organizationPolicyCreations", lock._id);
+
+    return await insert();
+};
+
 /**
  * Replace the active organization's policy. Owner only. The document is raw
  * JSON text: it is parsed by `parseOrganizationPolicy`, which refuses what a
  * validator would silently strip, and nothing invalid is ever stored.
+ *
+ * A writer that loaded the policy first names what it loaded: `organizationId` (the space its form was for, which a switched
+ * session must not redirect) and `expectedRevision` (the revision it read, `0` for none). A save over any other revision is
+ * refused with CONFLICT and writes nothing, so an editor never overwrites a change it did not see. Both are optional: a caller
+ * that names neither replaces whatever is there, as before.
  */
 export const setOrganizationPolicy = authMutation
     .use(rateLimit("organization/policy"))
-    .input({ document: v.string().max(MAX_LENGTH.document) })
+    .input({
+        document: v.string().max(MAX_LENGTH.document),
+        expectedRevision: v.optional(v.number()),
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.object({ revision: v.number() }))
     .mutation(async ({ args, ctx: context }) => {
         const organizationId = context.user.activeOrganization?.id;
@@ -36,6 +101,8 @@ export const setOrganizationPolicy = authMutation
         if (!organizationId) {
             throw new LunoraError("FORBIDDEN", "No active organization");
         }
+
+        assertOwnOrganizationId(context.user, args.organizationId);
 
         if (context.user.activeOrganization?.role !== "owner") {
             throw new LunoraError("FORBIDDEN", "Only organization owners can change the organization policy");
@@ -51,6 +118,16 @@ export const setOrganizationPolicy = authMutation
         let existing = await findRow();
         let createClaimedAt: number | null = null;
 
+        // Checked against every read of the row, the one after a lost create claim included: a first write that lost the race
+        // to another's insert has not seen that document either.
+        const assertExpectedRevision = () => {
+            if (args.expectedRevision !== undefined && args.expectedRevision !== (existing?.revision ?? 0)) {
+                throw new LunoraError("CONFLICT", "The organization's policy changed since you opened it. Reload it to see the change.");
+            }
+        };
+
+        assertExpectedRevision();
+
         // The organizationId index is not unique and global-table operations are not one transaction, so two first
         // writes through different shards could both insert revision 1. Only the writer that wins the claim creates.
         if (!existing) {
@@ -64,6 +141,8 @@ export const setOrganizationPolicy = authMutation
                 if (!existing) {
                     throw new LunoraError("CONFLICT", "The organization's policy is being created; try again.");
                 }
+
+                assertExpectedRevision();
             }
         }
 
@@ -85,19 +164,35 @@ export const setOrganizationPolicy = authMutation
                 throw new LunoraError("CONFLICT", "The organization's policy changed while it was being saved; try again.");
             }
         } else {
-            try {
-                await context.db.insert("organizationPolicies", { ...row, organizationId });
-            } catch (error) {
-                // The claim guards an insert that did not happen, so give it back: a retry creates the row now instead of
-                // waiting out the claim's TTL. The fence keeps a late release from removing a newer writer's claim, and a
-                // failed release must not hide the insert error.
+            // The claim guards an insert that did not happen, so give it back: a retry creates the row now instead of waiting out the
+            // claim's TTL. The fence keeps a late release from removing a newer writer's claim, and a failed release must not hide the
+            // error that follows.
+            const giveBackClaim = async () => {
                 if (createClaimedAt !== null) {
                     await releaseClaim(context, ORGANIZATION_POLICY_CREATE_SCOPE, organizationId, createClaimedAt).catch(() => undefined);
                 }
+            };
+            const lockId = await takeCreationLock(context, organizationId);
+
+            if (lockId === null) {
+                await giveBackClaim();
+
+                throw new LunoraError("CONFLICT", "The organization's policy changed while it was being saved; try again.");
+            }
+
+            try {
+                await context.db.insert("organizationPolicies", { ...row, organizationId });
+            } catch (error) {
+                // The admission guards an insert that did not happen: a retry must not wait for it to go stale.
+                await context.db.delete("organizationPolicyCreations", lockId).catch(() => undefined);
+                await giveBackClaim();
 
                 throw error;
             }
         }
+
+        // A cap lowered from `auto` ends the organization's members' gateway tokens (`acp/gateway-token-eligibility.ts`).
+        await scheduleOrganizationHostTokenCheck(context, organizationId);
 
         context.log.event("organization.set_policy", { organizationId, revision });
 
@@ -108,24 +203,17 @@ export const setOrganizationPolicy = authMutation
  * The active organization's policy and its revision. Every answer names the space it was read in (`organizationId`: `null` for the
  * personal space), so a reader that asked for another (a session switched elsewhere meanwhile) can tell an answer for another space
  * from an empty one: `policy` is `null` when the caller has no active organization or the organization has set none, and
- * `revision` and `updatedAt` come with a policy only.
+ * `revision` and `updatedAt` come with a policy only. A stored policy that no longer parses answers `policy: null` with `unreadable: true`
+ * and its revision, so an owner can save a new one over it.
  */
 export const getOrganizationPolicy = authQuery
     .output(
         v.object({
+            canEdit: v.optional(v.boolean()),
             organizationId: v.union(v.string(), v.null()),
-            policy: v.union(
-                v.object({
-                    maxThreadMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"))),
-                    models: v.optional(v.object({ allowed: v.array(v.string()) })),
-                    permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
-                    providers: v.optional(v.object({ allowed: v.array(v.string()) })),
-                    schemaVersion: v.literal(1),
-                    settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
-                }),
-                v.null(),
-            ),
+            policy: v.union(v.object({ ...POLICY_FIELDS }), v.null()),
             revision: v.optional(v.number()),
+            unreadable: v.optional(v.boolean()),
             updatedAt: v.optional(v.number()),
         }),
     )
@@ -136,11 +224,14 @@ export const getOrganizationPolicy = authQuery
             return { organizationId: null, policy: null };
         }
 
+        // The same test `setOrganizationPolicy` applies, so a screen offers an edit exactly to the caller the write accepts.
+        const canEdit = context.user.activeOrganization?.role === "owner";
+
         // From the primary, as a run reads it: a lock an owner just set must show on the page as it holds for the next run.
         const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
 
         if (!row) {
-            return { organizationId, policy: null };
+            return { canEdit, organizationId, policy: null };
         }
 
         const parsed = parseOrganizationPolicy(row.document);
@@ -148,10 +239,83 @@ export const getOrganizationPolicy = authQuery
         if (!parsed.ok) {
             policyLogger.error("A stored organization policy no longer parses", { organizationId, reason: parsed.error });
 
-            throw new LunoraError("INTERNAL", "The organization policy could not be read");
+            // Answered, not thrown: the owner replaces it from the screen. A reader treats `unreadable` as "cannot be told" (the
+            // settings switches stay read-only, as a failed read leaves them), never as "no policy".
+            return { canEdit, organizationId, policy: null, revision: row.revision, unreadable: true, updatedAt: row.updatedAt };
         }
 
-        return { organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+        return { canEdit, organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+    });
+
+/**
+ * The policies of the organizations a user belongs to, one page at a time, or of one of them (`organizationId`; a user who is not a
+ * member gets nothing, as if it did not exist). Internal: the public API's `GET /policy`, whose key resolves to a user with no
+ * session and so no active organization. Membership is read from the primary: a person just removed from an organization reads
+ * nothing of it. A policy that no longer parses is reported as `unreadable` (a run treats it as fail-closed), never skipped or
+ * guessed at.
+ */
+export const listMemberOrganizationPoliciesQuery = internalQuery
+    .input({
+        cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
+        limit: v.optional(v.number()),
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            entries: v.array(
+                v.object({
+                    canEdit: v.boolean(),
+                    organizationId: v.string(),
+                    organizationName: v.string(),
+                    organizationSlug: v.union(v.string(), v.null()),
+                    policy: v.union(v.object({ ...POLICY_FIELDS }), v.null()),
+                    revision: v.union(v.number(), v.null()),
+                    role: v.string(),
+                    unreadable: v.boolean(),
+                    updatedAt: v.union(v.number(), v.null()),
+                }),
+            ),
+            isDone: v.boolean(),
+        }),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const named = args.organizationId ? await getMemberByOrganizationAndUser(context, args.organizationId, args.userId, "primary") : null;
+        const memberships = args.organizationId
+            ? { continueCursor: null, isDone: true, page: named ? [named] : [] }
+            : await context.db.member.findMany({
+                  consistency: "primary",
+                  cursor: args.cursor ?? null,
+                  limit: Math.min(Math.max(Math.trunc(args.limit ?? DEFAULT_POLICY_PAGE), 1), MAX_POLICY_PAGE),
+                  where: { userId: args.userId },
+              });
+        const entries = [];
+
+        for (const membership of memberships.page) {
+            const organization = await getOrganization(context, membership.organizationId);
+
+            if (!organization) {
+                continue;
+            }
+
+            const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId: membership.organizationId } });
+            const parsed = row ? parseOrganizationPolicy(row.document) : null;
+
+            entries.push({
+                canEdit: membership.role === "owner",
+                organizationId: membership.organizationId,
+                organizationName: organization.name,
+                organizationSlug: organization.slug ?? null,
+                policy: parsed?.ok ? parsed.policy : null,
+                revision: row?.revision ?? null,
+                role: membership.role,
+                unreadable: parsed !== null && !parsed.ok,
+                updatedAt: row?.updatedAt ?? null,
+            });
+        }
+
+        return { continueCursor: memberships.continueCursor ?? null, entries, isDone: memberships.isDone };
     });
 
 /**

@@ -52,6 +52,7 @@ let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
     registerModule(registry, "memory_functions", await import("./functions"));
+    registerModule(registry, "agent_threads", await import("../agent/threads"));
 });
 
 beforeEach(async () => {
@@ -147,6 +148,82 @@ describe("regenerateMemoryEmbedding", () => {
         expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: "chat-owner" }, USER);
     });
 
+    describe("with no organization handed over: the chat the memory was learned in decides", () => {
+        const regenerateFromChat = async (thread: Record<string, unknown> | null) => {
+            const threadId = thread
+                ? await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", updatedAt: 1, userId: USER, ...thread }))
+                : undefined;
+            const memoryId = await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("memories", { memory: "likes tea", source: "auto", threadId, type: "preference", updatedAt: 1, userId: USER }),
+            );
+
+            await harness.action(async (ctx: any) => await ctx.runAction(regenerateMemoryEmbedding, { memoryId, userId: USER }));
+        };
+
+        it("holds a row learned in an organization chat to that organization's list, judged by the owner's membership", async () => {
+            organizationList.mockResolvedValue(PROVIDERS_WITHOUT_CLOUDFLARE);
+            await regenerateFromChat({ organizationId: ORG });
+
+            expect(embedMany).not.toHaveBeenCalled();
+            expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: USER }, USER);
+
+            organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+            await regenerateFromChat({ organizationId: ORG });
+
+            expect(embedMany).toHaveBeenCalledTimes(1);
+        });
+
+        it("fails the job for a retry when the organization's policy cannot be read", async () => {
+            organizationList.mockRejectedValue(new Error("policy read failed"));
+
+            await expect(regenerateFromChat({ organizationId: ORG })).rejects.toThrow("could not be read");
+            expect(embedMany).not.toHaveBeenCalled();
+        });
+
+        it("holds a row that names its organization to that organization's list, whatever its chat (or none) says", async () => {
+            const regenerateStamped = async (extra: Record<string, unknown>) => {
+                const memoryId = await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.insert("memories", {
+                            memory: "likes tea",
+                            organizationId: ORG,
+                            source: "auto",
+                            type: "preference",
+                            updatedAt: 1,
+                            userId: USER,
+                            ...extra,
+                        }),
+                );
+
+                await harness.action(async (ctx: any) => await ctx.runAction(regenerateMemoryEmbedding, { memoryId, userId: USER }));
+            };
+            const personalChat = await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", updatedAt: 1, userId: USER }),
+            );
+
+            organizationList.mockResolvedValue(PROVIDERS_WITHOUT_CLOUDFLARE);
+            await regenerateStamped({});
+            await regenerateStamped({ threadId: personalChat });
+
+            expect(embedMany).not.toHaveBeenCalled();
+            expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: USER }, USER);
+
+            organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+            await regenerateStamped({});
+
+            expect(embedMany).toHaveBeenCalledTimes(1);
+        });
+
+        it("embeds a row learned in a personal chat, or one whose chat is gone, reading no policy", async () => {
+            await regenerateFromChat({});
+            await regenerateFromChat(null);
+
+            expect(embedMany).toHaveBeenCalledTimes(2);
+            expect(organizationList).not.toHaveBeenCalled();
+        });
+    });
+
     describe("bound to the wording it was queued for", () => {
         const regenerateFor = async (wording: string, text = "likes tea") => {
             const memoryId = await harness.run(
@@ -202,6 +279,8 @@ describe("a revision's re-embed", () => {
                     confidence: 0.5,
                     lastConfirmedAt: 1,
                     memory: "likes tea",
+                    // A revision reaches only a row of its own run's organization.
+                    ...(organizationId && { organizationId }),
                     source: "auto",
                     type: "preference",
                     updatedAt: 1,

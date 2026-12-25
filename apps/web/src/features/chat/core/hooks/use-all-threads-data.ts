@@ -23,11 +23,15 @@ const useAllThreadsData = (enabled: boolean = true) => {
     const { data } = useQuery(crpc.chat.composite.getThreadListData.queryOptions(shouldQuery ? { paginationOpts: THREAD_LIST_PAGINATION_OPTS } : skipToken));
 
     return {
+        /** Chats filed in a collection that lie past the first page. */
+        collected: data?.collectedThreads ?? [],
         /** More threads exist than this first page holds; a view that filters the page says it is cut. */
         hasMore: data?.threads.isDone === false,
         /** The list has answered at least once: before that, an empty list means nothing. */
         isLoaded: data !== undefined,
         lunora: data?.threads.page ?? [],
+        /** Pinned chats, the ones past the first page included. */
+        pinned: data?.pinnedThreads ?? [],
         /** The temporary chats' own page: the sidebar lists them too. */
         temporary: data?.temporaryThreads?.page ?? [],
     };

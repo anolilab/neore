@@ -98,11 +98,11 @@
     @apply flex flex-col items-center self-stretch bg-inherit;
 }
 
-/* Cycling placeholder fade transition */
-.tiptap.is-editor-empty .is-empty::before {
+/* The hint fades when the mode, and so the hint, changes */
+.tiptap .is-editor-empty::before {
     transition: opacity 180ms ease-in-out;
 }
-.placeholder-changing .tiptap.is-editor-empty .is-empty::before {
+.placeholder-changing .tiptap .is-editor-empty::before {
     opacity: 0;
 }
 
@@ -139,91 +139,117 @@
 
 /* Light mode docs layout */
 #nd-docs-layout {
-    --color-fd-background: #ffffff; /* brand-white */
-    --color-fd-foreground: #191919; /* brand-obsidian */
-    --color-fd-muted: #f2f2f2; /* brand-frost */
-    --color-fd-muted-foreground: #636363; /* brand-graphite */
+    --color-fd-background: #f4f4f2; /* the canvas, as on every other page */
+    --color-fd-foreground: #0e0f11; /* brand-ink */
+    --color-fd-muted: #eaeae7;
+    --color-fd-muted-foreground: #5c5d61; /* brand-graphite */
     --color-fd-popover: #ffffff;
-    --color-fd-popover-foreground: #191919;
-    --color-fd-card: #f2f2f2;
-    --color-fd-card-foreground: #191919;
-    --color-fd-border: #d8d8d8; /* brand-silver */
-    --color-fd-ring: #636363;
+    --color-fd-popover-foreground: #0e0f11;
+    --color-fd-card: #ffffff;
+    --color-fd-card-foreground: #0e0f11;
+    --color-fd-border: #dcdcd9; /* brand-silver */
+    --color-fd-ring: #5c5d61;
     --color-fd-overlay: rgba(0, 0, 0, 0.2);
-    --color-fd-primary: #191919; /* brand-obsidian */
+    --color-fd-primary: #0e0f11; /* brand-ink */
     --color-fd-primary-foreground: #ffffff;
-    --color-fd-secondary: #f2f2f2;
-    --color-fd-secondary-foreground: #191919;
-    --color-fd-accent: color-mix(in srgb, #caff00 10%, transparent);
-    --color-fd-accent-foreground: #191919;
-    background-color: #ffffff;
-    border-left: 1px solid #d8d8d8;
-    border-right: 1px solid #d8d8d8;
+    --color-fd-secondary: #eaeae7;
+    --color-fd-secondary-foreground: #0e0f11;
+    --color-fd-accent: color-mix(in srgb, #0e0f11 7%, transparent);
+    --color-fd-accent-foreground: #0e0f11;
+    background-color: #f4f4f2;
 }
 
 /* Dark mode docs layout */
 .dark #nd-docs-layout {
-    --color-fd-background: #191919; /* brand-obsidian */
-    --color-fd-foreground: #f2f2f2; /* brand-frost */
-    --color-fd-muted: #262626;
-    --color-fd-muted-foreground: #9a9a9a;
-    --color-fd-popover: #1f1f1f;
-    --color-fd-popover-foreground: #f2f2f2;
-    --color-fd-card: #222222;
-    --color-fd-card-foreground: #f2f2f2;
-    --color-fd-border: #2d2d2d;
-    --color-fd-ring: #636363;
+    --color-fd-background: #0e0f11; /* brand-ink */
+    --color-fd-foreground: #f4f4f2; /* brand-frost */
+    --color-fd-muted: #23262b;
+    --color-fd-muted-foreground: #a6a8ad;
+    --color-fd-popover: #1a1c20;
+    --color-fd-popover-foreground: #f4f4f2;
+    --color-fd-card: #16181b;
+    --color-fd-card-foreground: #f4f4f2;
+    --color-fd-border: #26292e;
+    --color-fd-ring: #5c5d61;
     --color-fd-overlay: rgba(0, 0, 0, 0.5);
-    --color-fd-primary: #f2f2f2; /* brand-frost */
-    --color-fd-primary-foreground: #191919;
-    --color-fd-secondary: #262626;
-    --color-fd-secondary-foreground: #f2f2f2;
-    --color-fd-accent: color-mix(in srgb, #caff00 15%, transparent);
-    --color-fd-accent-foreground: #191919;
-    background-color: #191919;
-    border-left: 1px solid #2d2d2d;
-    border-right: 1px solid #2d2d2d;
+    --color-fd-primary: #f4f4f2; /* brand-frost */
+    --color-fd-primary-foreground: #0e0f11;
+    --color-fd-secondary: #23262b;
+    --color-fd-secondary-foreground: #f4f4f2;
+    --color-fd-accent: color-mix(in srgb, #f4f4f2 12%, transparent);
+    --color-fd-accent-foreground: #f4f4f2;
+    background-color: #0e0f11;
 }
 
 /* Light sidebar */
 #nd-sidebar {
-    background-color: #ffffff !important;
-    color: #191919 !important;
-    border-color: #d8d8d8 !important;
-    --color-fd-accent: color-mix(in srgb, #caff00 10%, transparent);
-    --color-fd-accent-foreground: #191919;
-    --color-fd-muted: #f2f2f2;
-    --color-fd-muted-foreground: #636363;
+    background-color: #f4f4f2 !important;
+    color: #0e0f11 !important;
+    border-color: #dcdcd9 !important;
+    --color-fd-accent: color-mix(in srgb, #0e0f11 7%, transparent);
+    --color-fd-accent-foreground: #0e0f11;
+    --color-fd-muted: #eaeae7;
+    --color-fd-muted-foreground: #5c5d61;
 }
 
 /* Dark sidebar — explicit values to avoid shadcn.css sidebar token conflicts */
 .dark #nd-sidebar {
-    background-color: #191919 !important;
-    color: #f2f2f2 !important;
-    border-color: #2d2d2d !important;
-    --color-fd-accent: color-mix(in srgb, #caff00 15%, transparent);
-    --color-fd-accent-foreground: #191919;
-    --color-fd-muted: #262626;
-    --color-fd-muted-foreground: #9a9a9a;
+    background-color: #0e0f11 !important;
+    color: #f4f4f2 !important;
+    border-color: #26292e !important;
+    --color-fd-accent: color-mix(in srgb, #f4f4f2 12%, transparent);
+    --color-fd-accent-foreground: #f4f4f2;
+    --color-fd-muted: #23262b;
+    --color-fd-muted-foreground: #a6a8ad;
 }
 
-/* Lime left-border indicator on active sidebar items */
+/* Left-border indicator on active sidebar items: ink, or paper in the dark */
 #nd-sidebar a[data-active="true"]::before,
 #nd-sidebar button[data-active="true"]::before {
-    background-color: #caff00 !important; /* brand-lime */
+    background-color: currentcolor !important;
 }
 
-/* Docs prose links: app global .prose a uses text-primary-text (lime) which fails
-   contrast on light/dark backgrounds. Use fd-foreground for text; lime only
-   as underline decoration for the brand touch. */
+/* The typography plugin sets its own greys on .prose, which are for white paper only: headings and bold text were dark on dark. */
+#nd-page .prose {
+    --tw-prose-body: var(--color-fd-foreground);
+    --tw-prose-headings: var(--color-fd-foreground);
+    --tw-prose-bold: var(--color-fd-foreground);
+    --tw-prose-code: var(--color-fd-foreground);
+    --tw-prose-quotes: var(--color-fd-foreground);
+    --tw-prose-lead: var(--color-fd-muted-foreground);
+    --tw-prose-counters: var(--color-fd-muted-foreground);
+    --tw-prose-bullets: var(--color-fd-muted-foreground);
+    --tw-prose-captions: var(--color-fd-muted-foreground);
+    --tw-prose-hr: var(--color-fd-border);
+    --tw-prose-quote-borders: var(--color-fd-border);
+    --tw-prose-th-borders: var(--color-fd-border);
+    --tw-prose-td-borders: var(--color-fd-border);
+}
+
+/* Docs prose links: the text colour, told apart by the underline. */
 #nd-page .prose a:not(.not-prose a) {
-    color: #191919;
-    text-decoration-color: #caff00;
+    color: var(--color-fd-foreground);
+    text-decoration-color: currentcolor;
 }
 
-.dark #nd-page .prose a:not(.not-prose a) {
-    color: #f2f2f2;
-    text-decoration-color: #caff00;
+/* The cookie banner and its dialog, in the app's own colours. Our tokens follow the theme, so one block does for light and dark;
+   the selector is repeated to win over the library's `:root.dark`. */
+:root:root:root,
+:root:root:root .c15t-theme-root {
+    --c15t-font-family: inherit;
+    --c15t-primary: var(--foreground);
+    --c15t-primary-hover: var(--foreground);
+    --c15t-text-on-primary: var(--background);
+    --c15t-surface: var(--popover);
+    --c15t-surface-hover: var(--muted);
+    --c15t-text: var(--foreground);
+    --c15t-text-muted: var(--muted-foreground);
+    --c15t-border: var(--border);
+    --c15t-border-hover: var(--input);
+    /* Off: dimmer than on in both themes, and still 3:1 against the panel. */
+    --c15t-switch-track: color-mix(in oklab, var(--foreground) 48%, var(--background));
+    --c15t-switch-track-active: var(--foreground);
+    --c15t-switch-thumb: var(--background);
 }
 
 /* An area F6 moved focus to (sidebar, thread, panel): the outline shows where focus went. The composer editor sets its own. */

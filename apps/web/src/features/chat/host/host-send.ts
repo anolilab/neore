@@ -18,6 +18,7 @@ export type HostSendError =
     | "fork_pending"
     | "left_organization"
     | "locked"
+    | "moving"
     | "not_allowed"
     | "not_authenticated"
     | "not_found"
@@ -44,6 +45,7 @@ const KNOWN: ReadonlySet<string> = new Set([
     "fork_pending",
     "left_organization",
     "locked",
+    "moving",
     "not_allowed",
     "not_authenticated",
     "not_found",

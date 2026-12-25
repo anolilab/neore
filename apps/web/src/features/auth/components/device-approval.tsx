@@ -11,6 +11,8 @@ import { authClient } from "@/lib/auth/client";
 import type { DeviceProblem } from "@/lib/auth/device-problem";
 import { problemOf } from "@/lib/auth/device-problem";
 
+import { AUTH_TITLE } from "./auth/auth-styles";
+
 /**
  * Approve a code shown by a terminal: a sign-in started by the `neore` command line (`neore login --device`), or
  * the pairing of a headless machine (`neore-host pair`, client `neore-host`). The two ask for different things, so
@@ -64,7 +66,7 @@ class ProblemError extends Error {
 }
 
 const Heading = ({ children, headingRef }: { children: ReactNode; headingRef?: Ref<HTMLHeadingElement> }) => (
-    <h1 className="text-center text-xl font-semibold outline-none" ref={headingRef} tabIndex={-1}>
+    <h1 className={AUTH_TITLE} ref={headingRef} tabIndex={-1}>
         {children}
     </h1>
 );
@@ -85,17 +87,17 @@ const ProblemMessage = ({ headingRef, onRetry, problem }: { headingRef?: Ref<HTM
     const isRetryable = onRetry !== undefined && (problem === "unavailable" || problem === "rateLimited");
 
     return (
-        <div className="flex flex-col gap-4 text-center">
+        <div className="flex max-w-[34rem] flex-col items-start gap-6">
             <Heading headingRef={headingRef}>{t`Approve a code`}</Heading>
-            <p className="text-destructive text-sm" role="alert">
+            <p className="text-destructive text-base" role="alert">
                 {messages[problem]}
             </p>
             {isRetryable && (
-                <Button onClick={onRetry} type="button" variant="outline">
+                <Button onClick={onRetry} size="xl" type="button" variant="outline">
                     {t`Try again`}
                 </Button>
             )}
-            <a className="text-sm font-medium underline underline-offset-4" href="/auth/device">
+            <a className="text-base font-medium underline underline-offset-4" href="/auth/device">
                 {t`Enter a different code`}
             </a>
         </div>
@@ -187,9 +189,9 @@ const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
         body = <ProblemMessage headingRef={resultHeading} problem={problem} />;
     } else if (decision) {
         body = (
-            <div className="flex flex-col gap-4 text-center">
+            <div className="flex max-w-[34rem] flex-col items-start gap-6">
                 <Heading headingRef={resultHeading}>{outcomes[decision].title}</Heading>
-                <p className="text-muted-foreground text-sm">{outcomes[decision].detail}</p>
+                <p className="text-muted-foreground text-base">{outcomes[decision].detail}</p>
             </div>
         );
     } else if (!lookup.isMine) {
@@ -199,34 +201,35 @@ const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
         body = <ProblemMessage headingRef={resultHeading} problem="unsupported" />;
     } else if (lookup.status === "pending") {
         body = (
-            <div className="flex flex-col gap-4">
+            <div className="flex max-w-[34rem] flex-col gap-6">
                 <Heading>{isHost ? t`Pair this machine?` : t`Sign in the command line?`}</Heading>
                 {isHost ? (
                     <>
-                        <p className="text-muted-foreground text-center text-sm">
+                        <p className="text-muted-foreground text-base">
                             {t`The machine below will become a device of ${email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page.`}
                         </p>
                         <MachineCodeDetails code={formatCode(userCode)} hostname={lookup.hostname} platform={lookup.platform} storage={lookup.storage} />
                     </>
                 ) : (
                     <>
-                        <p className="text-muted-foreground text-center text-sm">
-                            {t`The command line on the computer below will be signed in as ${email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings.`}
+                        <p className="text-muted-foreground text-base">
+                            {t`The command line on the computer below will be signed in as ${email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings.`}
                         </p>
                         <DeviceCodeDetails code={formatCode(userCode)} hostname={lookup.hostname} />
                     </>
                 )}
                 {error && (
-                    <p className="text-destructive text-center text-sm" role="alert">
+                    <p className="text-destructive text-base" role="alert">
                         {error}
                     </p>
                 )}
-                <div className="flex justify-center gap-2">
+                <div className="flex gap-3">
                     <Button
                         disabled={isBusy}
                         onClick={() => {
                             decide("denied").catch(() => undefined);
                         }}
+                        size="xl"
                         type="button"
                         variant="outline"
                     >
@@ -237,6 +240,7 @@ const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
                         onClick={() => {
                             decide("approved").catch(() => undefined);
                         }}
+                        size="xl"
                         type="button"
                     >
                         {pending === "approved" ? t`Working…` : t`Approve`}
@@ -246,9 +250,9 @@ const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
         );
     } else {
         body = (
-            <div className="flex flex-col gap-4 text-center">
+            <div className="flex max-w-[34rem] flex-col items-start gap-6">
                 <Heading headingRef={resultHeading}>{t`Approve a code`}</Heading>
-                <p className="text-muted-foreground text-sm">{t`This code has already been answered.`}</p>
+                <p className="text-muted-foreground text-base">{t`This code has already been answered.`}</p>
             </div>
         );
     }
@@ -323,15 +327,16 @@ export const DeviceApproval = ({ onCode, rawCode }: { onCode: (code: string) => 
     // A failed session read is not "still loading": say so and offer a retry (the hook does not redirect on it).
     if (sessionError && !data?.user) {
         return (
-            <div className="flex flex-col gap-4 text-center">
+            <div className="flex max-w-[34rem] flex-col items-start gap-6">
                 <Heading>{t`Approve a code`}</Heading>
-                <p className="text-destructive text-sm" role="alert">
+                <p className="text-destructive text-base" role="alert">
                     {t`We could not check that you are signed in. Try again in a moment.`}
                 </p>
                 <Button
                     onClick={() => {
                         refetch();
                     }}
+                    size="xl"
                     type="button"
                     variant="outline"
                 >
@@ -343,9 +348,9 @@ export const DeviceApproval = ({ onCode, rawCode }: { onCode: (code: string) => 
 
     if (isPending || !data?.user) {
         return (
-            <div className="flex flex-col gap-4">
+            <div className="flex max-w-[34rem] flex-col gap-6">
                 <Heading>{t`Approve a code`}</Heading>
-                <p className="text-muted-foreground text-center text-sm" role="status">
+                <p className="text-muted-foreground text-base" role="status">
                     {t`Loading…`}
                 </p>
             </div>
@@ -356,10 +361,10 @@ export const DeviceApproval = ({ onCode, rawCode }: { onCode: (code: string) => 
         const here = globalThis.location.href.replace(globalThis.location.origin, "");
 
         return (
-            <div className="flex flex-col gap-4 text-center">
+            <div className="flex max-w-[34rem] flex-col items-start gap-6">
                 <Heading>{t`Approve a code`}</Heading>
-                <p className="text-muted-foreground text-sm">{t`You are browsing as a guest. Sign in with your account to approve this code.`}</p>
-                <a className="text-sm font-medium underline underline-offset-4" href={`/auth/sign-in?redirectTo=${encodeURIComponent(here)}`}>
+                <p className="text-muted-foreground text-base">{t`You are browsing as a guest. Sign in with your account to approve this code.`}</p>
+                <a className="text-base font-medium underline underline-offset-4" href={`/auth/sign-in?redirectTo=${encodeURIComponent(here)}`}>
                     {t`Sign in`}
                 </a>
             </div>
@@ -392,9 +397,9 @@ export const DeviceApproval = ({ onCode, rawCode }: { onCode: (code: string) => 
 
     if (!lookup) {
         return (
-            <div className="flex flex-col gap-4">
+            <div className="flex max-w-[34rem] flex-col gap-6">
                 <Heading>{t`Approve a code`}</Heading>
-                <p className="text-muted-foreground text-center text-sm" role="status">
+                <p className="text-muted-foreground text-base" role="status">
                     {t`Checking the code…`}
                 </p>
             </div>

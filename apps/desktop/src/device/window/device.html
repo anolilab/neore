@@ -101,7 +101,7 @@
                 <p id="network-help" class="muted">
                     “Common dependencies only” (macOS) lets a program open HTTPS connections to package registries and source hosts (npm, PyPI, crates.io, Go modules, RubyGems, GitHub),
                     each checked by its TLS server name against the host it was opened for, and nothing else. Those hosts can still receive anything a program sends them.
-                    It is not available on Linux, and Windows has no sandbox, so no network setting is enforced there.
+                    It is not available on Linux. On Windows only Neore's own agent's commands have a sandbox, and it enforces off and everything, not this middle setting; other commands there have no sandbox, so no network setting applies to them.
                 </p>
                 <p id="sandbox-status" class="muted"></p>
 
@@ -131,6 +131,30 @@
                     Let the Neore app import MCP servers from this computer's agent settings
                 </label>
                 <p id="mcp-import-error" class="error" hidden></p>
+
+                <h2 id="browser-heading">Browser panel</h2>
+                <p id="browser-help" class="muted">
+                    Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this
+                    computer, apart from your Neore sign-in, and right-clicking a link still offers your system browser. Turning this off closes every page.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="browser-enabled" aria-describedby="browser-help" />
+                    Use the browser panel
+                </label>
+                <p id="browser-error" class="error" role="alert"></p>
+
+                <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
+                <p id="sign-in-remote-help" class="muted">
+                    Off by default. When on, your other signed-in devices (the web app, your phone) can check whether an agent on this computer is signed in, start a
+                    sign-in that the agent finishes with a link you open on that device, cancel it, and sign the agent out. Only an agent you approved for a folder here,
+                    and only a method that sends a link. The link and the agent's words beside it are shown on that device while the sign-in waits and are not kept after.
+                    A login that needs a code pasted is always finished here, in the agent's own terminal. Turning this off, or pairing or unpairing, ends a sign-in that is waiting.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="sign-in-remote" aria-describedby="sign-in-remote-help" disabled />
+                    Let my other devices sign in coding agents on this computer
+                </label>
+                <p id="sign-in-remote-error" class="error" hidden></p>
 
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
@@ -282,6 +306,13 @@
 
                 <h2 id="acp-sessions-heading">Sessions</h2>
                 <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
+                <p class="muted">
+                    Neore's own agent saves each session on this computer so a thread can pick the conversation up again: what you wrote, what the agent said, the tools it called and what they
+                    returned. Keys the agent itself holds are removed from it, but a key you paste into a prompt, or one an approved read of a file such as .env shows the agent, is saved as it is.
+                    It stays on this computer, never on Neore's servers, and is deleted when the agent next starts after 30 days without a change to it. Deleting a thread, or unpairing this
+                    computer, in the Neore app on the web does not delete it: do it here, or unpair in this app.
+                </p>
+                <button type="button" id="acp-delete-all-saved">Delete all saved sessions</button>
                 <div id="acp-import" hidden>
                     <h2 id="acp-import-heading"></h2>
                     <p class="muted">
@@ -302,6 +333,7 @@
                             <button type="submit" class="primary" id="acp-send">Send</button>
                             <button type="button" id="acp-stop">Stop</button>
                             <button type="button" id="acp-end">End session</button>
+                            <button type="button" id="acp-delete-saved">Delete saved record</button>
                         </div>
                     </form>
                     <div id="acp-ports">
@@ -309,6 +341,14 @@
                         <p class="muted">Ports opened by this agent and the processes it started, including the agent's own.</p>
                         <p id="acp-ports-status" class="muted" role="status" aria-live="polite"></p>
                         <ul id="acp-ports-list" aria-labelledby="acp-ports-heading" tabindex="-1"></ul>
+                    </div>
+                    <div id="acp-processes" hidden>
+                        <h3 id="acp-processes-heading">Background processes</h3>
+                        <p class="muted">
+                            Commands the agent started and left running. Stopping one ends it and everything it started; the agent is told that you stopped it.
+                        </p>
+                        <p id="acp-processes-status" class="muted" role="status" aria-live="polite"></p>
+                        <ul id="acp-processes-list" aria-labelledby="acp-processes-heading" tabindex="-1"></ul>
                     </div>
                     <div id="acp-hooks" hidden>
                         <h3 id="acp-hooks-heading">File-event hooks</h3>

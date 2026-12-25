@@ -30,7 +30,7 @@ import type { ThreadDoc } from "../agent/validators";
 import type { UIMessage } from "../agent/ui-messages";
 import { listMessagesByThreadIdHandler, toUIMessages } from "../agent/client";
 import { FOLLOWUP_CACHE_ROWS, newerFirst } from "../agent/followup-suggestions";
-import { type StepUsage, sumStepUsage } from "../agent/message-cost";
+import { type ThreadUsage, threadUsageOf } from "../agent/message-cost";
 import { type RedactedThread, redactThreadForPublicViewer, resolveThreadReadAccess, type ThreadPermission } from "../agent/thread-read-access";
 import { getThreadListDataBatchHandler, readThreadRelationship, threadForViewer } from "../agent/threads";
 import { liteAuthQuery } from "../lib/crpc";
@@ -51,14 +51,6 @@ import { MAX_RECURRING_TASKS_PER_USER } from "../tasks/logic";
 import { collectResumableThreadIds } from "./lib/resumable-threads";
 
 // Type definitions for composite query results
-interface ThreadUsage {
-    cachedInputTokens?: number;
-    inputTokens: number;
-    outputTokens: number;
-    reasoningTokens?: number;
-    totalTokens: number;
-}
-
 interface FollowupSuggestions {
     lastMessageId?: string;
     suggestions: string[];
@@ -121,7 +113,7 @@ export const getThreadWithData = liteAuthQuery
         const none = { page: [] };
 
         // All data fetches in parallel — zero runQuery overhead
-        const [listedMessages, usageMessages, cachedRows] = await Promise.all([
+        const [listedMessages, cachedRows] = await Promise.all([
             listMessagesByThreadIdHandler(context, {
                 order: "desc" as const,
                 paginationOpts: {
@@ -133,20 +125,6 @@ export const getThreadWithData = liteAuthQuery
                 // Admitted above: a locked chat's page is empty without the proof this read was given.
                 unlockProof,
             }),
-            // Usage of up to the 1000 most recent rows that carry any (the walk
-            // of `threadId_status_tool_order_stepOrder`, descending). Only
-            // `usage` is read: a message row's content is most of its bytes.
-            // The ORM facade rather than the legacy builder, which under
-            // row-level security used to drop the SQL LIMIT and read the whole
-            // thread (anolilab/lunora#822, fixed in `@lunora/server@alpha.145`).
-            organization
-                ? none
-                : context.db.messages.findMany({
-                      limit: 1000,
-                      orderBy: [{ status: "desc" }, { tool: "desc" }, { order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }],
-                      select: ["usage"],
-                      where: { threadId: threadId as Id<"threads">, usage: { isNull: false } },
-                  }),
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
             organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
         ]);
@@ -185,14 +163,8 @@ export const getThreadWithData = liteAuthQuery
             };
         }
 
-        const summed = sumStepUsage(usageMessages.page.map((message) => message.usage as StepUsage | undefined));
-        const usage: ThreadUsage = {
-            cachedInputTokens: summed?.cachedInputTokens ?? 0,
-            inputTokens: summed?.promptTokens ?? 0,
-            outputTokens: summed?.completionTokens ?? 0,
-            reasoningTokens: summed?.reasoningTokens ?? 0,
-            totalTokens: summed?.totalTokens ?? 0,
-        };
+        // The page's own rows only: the client adds the older ones a page at a time (`agent.threads.getThreadUsage`).
+        const usage = threadUsageOf(listedMessages.page);
 
         // The newest reply's suggestions seed the composer; another reply's are read by its id when it is on screen. Only charged rows
         // are shown, and only while the owner's setting is on (a shared thread follows its owner's setting).
@@ -353,7 +325,16 @@ interface ThreadListDataResult {
     tags: { _id: string; color: ThreadTagColor; name: string; order: number }[];
     temporaryThreads: PaginationResult<ThreadDoc>;
     /** The person's collections, oldest first: the sidebar's section headers. Only ever the caller's own (`where: { userId }`). */
-    threadCollections: { _id: string; color: ThreadTagColor; createdAt: number; name: string; pinnedAt?: number; updatedAt: number }[];
+    threadCollections: {
+        _id: string;
+        color: ThreadTagColor;
+        createdAt: number;
+        icon?: string;
+        name: string;
+        pinnedAt?: number;
+        tinted?: boolean;
+        updatedAt: number;
+    }[];
     threadOrders: ThreadDoc[];
     threads: PaginationResult<ThreadDoc>;
 }

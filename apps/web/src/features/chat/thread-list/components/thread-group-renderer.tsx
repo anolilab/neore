@@ -110,8 +110,8 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
                 />
 
                 {/* Group Threads */}
-                {!group.isCollapsed && (
-                    <div className="space-y-1.5">
+                {!group.isCollapsed && !group.isEmptiedBySections && (
+                    <div className="space-y-0.5">
                         {group.threads.length === 0 ? (
                             <div className="text-muted-foreground px-2 py-4 text-center text-xs">{emptyMessage}</div>
                         ) : (

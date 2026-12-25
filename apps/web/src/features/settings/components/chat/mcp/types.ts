@@ -74,3 +74,6 @@ export type CatalogServer = Omit<RegistryServer, "version"> & {
 
 /** A stored OAuth sign-in for one of the user's servers, as `connectors_mcp_servers.listMcpServerSignIns` returns it. */
 export type MCPServerSignIn = ReturnOf<typeof api.connectors.mcp_servers.listMcpServerSignIns>[number];
+
+/** The OAuth client a person saved for one of their servers, as `connectors_mcp_oauth_clients.listMcpOAuthClients` returns it: never the secret, only whether there is one. */
+export type MCPServerOwnClient = ReturnOf<typeof api.connectors.mcp_oauth_clients.listMcpOAuthClients>["clients"][number];

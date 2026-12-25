@@ -12,6 +12,10 @@ const { checks } = vi.hoisted(() => {
 });
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
+vi.mock("./held-runs", () => {
+    return { default: () => null };
+});
+
 vi.mock("@lingui/react/macro", () => {
     const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 

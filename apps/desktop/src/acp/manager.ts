@@ -9,10 +9,13 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import { ForkHeldError } from "./fork-held";
+import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
+import { GATEWAY_NOTICE } from "./gateway-token";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
@@ -34,11 +37,12 @@ import { PREVIEW_REASON, PreviewController } from "./preview/controller";
 import type { OpenablePreview } from "./preview/eligibility";
 import { probeHttp } from "./preview/probe";
 import type { AgentProcess, Spawner } from "./process";
-import { acpSupported } from "./process";
+import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { QuestionGate } from "./question";
+import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -100,12 +104,6 @@ const preparedWithin = async (prepare: () => Promise<string>, ms: number): Promi
         // The build may still fail after it lost the race: nobody is left to hear it.
         // eslint-disable-next-line unicorn/prefer-await -- the race is over; this only keeps a late rejection from being unhandled
         building.catch(() => undefined);
-    }
-};
-
-const requireSupported = (): void => {
-    if (!acpSupported) {
-        throw new Error("coding agents are not supported on Windows yet");
     }
 };
 
@@ -197,7 +195,11 @@ export interface ManagerOptions {
     forkRenewMs?: number;
     /** The most a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 2 minutes). */
     forkTurnPostMs?: number;
+    /** Asks which idle sessions have lost their chat and ends those (`HostPoster.checkSessions`): called before a start is refused for want of a place. */
+    freePlaces?: () => Promise<void>;
     gate?: PermissionGate;
+    /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
+    gateway?: GatewayTokens;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
@@ -210,6 +212,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+    /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
+    onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
     openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
 
@@ -219,10 +223,17 @@ export interface ManagerOptions {
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
 
-    /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
-    plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
+    /**
+     * `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. `gateway` is a minted token and the gateway's address,
+     * given only for Neore's own agent on the gateway route (the core refuses it anywhere else); a plan made with it holds the token in `secrets`.
+     */
+    plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
+    /** The platform the agents' commands are judged for (default this one); a test injects its own. */
+    platform?: NodeJS.Platform;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
+    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -260,6 +271,9 @@ const holdsFolder = (session: AgentSession): boolean => session.summary().status
 
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** The id of the record Neore's own agent saves, by the app's session id: the sessions of that agent only. */
+    private readonly savedIds = new Map<string, string>();
 
     /** Agents whose account is changing (`holdingAgent`): none of their sessions may start. */
     private readonly held = new Set<string>();
@@ -346,7 +360,12 @@ export class AcpManager {
      */
     public async probe(agentKey: string): Promise<ProbeResult> {
         return await this.withAgent(agentKey, null, {}, async ({ handshake }) => {
-            return { agentName: handshake.agentName, agentVersion: handshake.agentVersion, protocolVersion: handshake.protocolVersion };
+            return {
+                agentName: handshake.agentName,
+                agentVersion: handshake.agentVersion,
+                ...(handshake.confinement !== "" && { confinement: handshake.confinement }),
+                protocolVersion: handshake.protocolVersion,
+            };
         });
     }
 
@@ -378,9 +397,10 @@ export class AcpManager {
             secretLength: number;
         }) => Promise<Result>,
     ): Promise<Result> {
-        requireSupported();
+        this.refuseUnsupported(agentKey);
 
         const { child, plan } = await this.planCurrent(agentKey, folder, (made) => {
+            requireSupported(made, this.options.platform);
             // The plan is made off the main thread: the server's removal can have begun meanwhile. A sign-out holds the
             // agent and runs through here itself, so it is not refused.
             this.refuseRetired();
@@ -459,24 +479,21 @@ export class AcpManager {
         agentKey: string,
         agentLabel: string,
         folder: string,
-        remote?: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
+        remote?: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
     ): Promise<string> {
-        requireSupported();
-        // Before anything is closed: a start refused for a sign-out must not end the thread's session either.
+        // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
+        // the thread's session either.
         this.refuseHeld(agentKey);
+        this.refuseUnsupported(agentKey);
 
         // The backend ends a thread's session when it starts the next one in that thread (an agent switch, `/clear`): the
         // one this computer still runs for it is closed, or every switch or clear would leave an agent process behind.
         if (remote !== undefined) {
-            const superseded: AgentSession[] = [];
+            await this.closeSuperseded(remote.threadId);
+        }
 
-            for (const session of this.sessions.values()) {
-                if (session.threadId === remote.threadId && session.summary().status !== "ended") {
-                    superseded.push(session);
-                }
-            }
-
-            await Promise.all(superseded.map(async (session) => await session.close()));
+        if (this.isFull()) {
+            await this.options.freePlaces?.();
         }
 
         this.refuseStart(agentKey);
@@ -485,21 +502,28 @@ export class AcpManager {
         this.starting += 1;
 
         let holding = true;
+        // Whether the plan is Neore's own agent, which saves a record of each session.
+        let firstParty = false;
         // The runner needs the session to prompt and the session needs the runner to say when its turns start and end.
         let runner: HookRunner | undefined;
         let session: AgentSession;
+
+        // The one ask of this start for a gateway token (`gateway-token.ts`); a start that is not web-started, or has no gateway, has none.
+        const ask = this.options.gateway?.forStart(remote);
 
         try {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
             session = await this.planCurrent(agentKey, folder, (plan) => {
+                requireSupported(plan, this.options.platform);
+                firstParty = plan.firstParty;
                 // The session takes over the place the start held.
                 this.starting -= 1;
                 holding = false;
                 // The plan is made off the main thread: a sign-out or the server's removal can have begun meanwhile.
                 this.refuseSpawn(agentKey);
 
-                const child = this.spawn(plan, agentKey);
+                const child = this.spawn(plan, agentKey, ask?.grant);
                 const folderInfo = this.options.hostInfo?.(agentKey, plan.cwd);
                 const { hooks } = this.options;
                 // The fields only a remote, a resumed or a host-run session has.
@@ -524,6 +548,7 @@ export class AcpManager {
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
                         ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
+                        firstParty: plan.firstParty,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
@@ -536,12 +561,16 @@ export class AcpManager {
                                 // Once per session object, whatever ended it, a failed start included.
                                 if (remote !== undefined) {
                                     this.options.openSessions?.closed(remote.sessionId);
+                                    // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
+                                    this.options.gateway?.release(remote.sessionId);
                                 }
                             },
                             turnEnded: () => runner?.turnEnded(),
                             turnStarted: () => runner?.turnStarted(),
                         },
                         log: this.options.log,
+                        // A start that asked for a token and went on without one says so, once, in the session itself.
+                        ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
                         onChange: () => this.sessionChanged(),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
@@ -584,7 +613,14 @@ export class AcpManager {
                 }
 
                 return created;
-            });
+            }, ask);
+        } catch (error) {
+            // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
+            if (remote !== undefined) {
+                this.options.gateway?.release(remote.sessionId);
+            }
+
+            throw error;
         } finally {
             if (holding) {
                 this.starting -= 1;
@@ -601,6 +637,10 @@ export class AcpManager {
             // Synchronous with the check: a session that ended during its start is never reported open.
             if (remote !== undefined && session.summary().status !== "ended" && this.options.openSessions?.opened(session.id) === false) {
                 this.options.log?.(`the core did not open session ${session.id}`);
+            }
+
+            if (firstParty) {
+                this.listSavedSession(session);
             }
         } catch (error) {
             runner?.stop();
@@ -822,6 +862,16 @@ export class AcpManager {
         await this.require(sessionId).close();
     }
 
+    /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
+    public async closeIdle(sessionId: string): Promise<void> {
+        const session = this.sessions.get(sessionId);
+
+        if (session !== undefined && session.summary().status !== "ended" && !session.takingTurn() && !this.sendReservations.has(sessionId)) {
+            this.options.log?.("[acp-host] a session's chat was deleted or taken over, so its agent is ended");
+            await session.close();
+        }
+    }
+
     /**
      * Runs `use` while no session of `agentKey` may start, for a change to the agent's account (a sign-out): a session
      * started meanwhile would run on an account that is going away. A second hold of the same agent is refused.
@@ -887,6 +937,35 @@ export class AcpManager {
         } else if (this.held.size > 0) {
             throw new Error("an agent is being signed out; change the variables for all agents once that ends");
         }
+    }
+
+    /**
+     * Ends the open sessions of Neore's own agent, whose launch policy (shell settings, folder) is fixed when it starts. Each goes through its own `close`, so the
+     * stop is the platform's usual one. A start being planned meanwhile is planned again, so it never spawns with the old policy.
+     */
+    public async closeFirstParty(view: Pick<AcpApprovals, "agents">): Promise<void> {
+        const keys = view.agents.filter((agent) => isFirstPartyAgent(agent)).map((agent) => agent.key);
+
+        for (const key of keys) {
+            this.environmentChanged(key);
+        }
+
+        await Promise.all(keys.map(async (key) => await this.closeAgent(key)));
+    }
+
+    /**
+     * Ends the sessions a gateway token was asked for, and gives every token back, while the core can still sign the revoke: the pairing is going (an unpair, or a
+     * pairing to another account), and a token cannot be revoked once the computer has no device to sign as. Sessions on the person's own keys, and other agents', keep running.
+     */
+    public async endGatewaySessions(): Promise<void> {
+        const { gateway } = this.options;
+
+        if (gateway === undefined) {
+            return;
+        }
+
+        await Promise.all(gateway.live().map(async (sessionId) => await this.sessions.get(sessionId)?.close()));
+        await gateway.settleAll();
     }
 
     /** Ends every open session of one agent: its account is about to change (a sign-out). */
@@ -956,6 +1035,21 @@ export class AcpManager {
         this.previews.close(sessionId);
     }
 
+    /**
+     * The background processes Neore's own agent keeps for the session, when its `s4b` arm is on; empty for any other session. Read from the
+     * agent, never from the page: the page names the session and nothing more.
+     */
+    public async backgroundProcesses(sessionId: string): Promise<ProcessRow[]> {
+        const session = this.require(sessionId);
+
+        return session.processControl ? await session.backgroundProcesses() : [];
+    }
+
+    /** Ends one of them (the agent's own `neore/stopProcess`, not a prompt) and says where it stands. */
+    public async stopBackgroundProcess(sessionId: string, id: string): Promise<ProcessRow> {
+        return await this.require(sessionId).stopBackgroundProcess(id);
+    }
+
     /** Ends one listening server of the session and its own descendants; never the agent (`ports/ports.ts`). */
     public async stopPort(sessionId: string, target: StopTarget): Promise<StopResult> {
         return await this.portsService.stop(this.require(sessionId).agentPid, target);
@@ -974,6 +1068,22 @@ export class AcpManager {
         }
     }
 
+    /**
+     * The id of the record Neore's own agent saved of a session, for deleting it (`device/index.ts`): the window names the app's session and
+     * never the record. A session of another agent has none, and the core judges the id again.
+     */
+    public savedRecordOf(sessionId: string): string {
+        this.require(sessionId);
+
+        const id = this.savedIds.get(sessionId);
+
+        if (id === undefined) {
+            throw new Error(NO_SAVED_RECORD);
+        }
+
+        return id;
+    }
+
     /** Forgets an ended session. */
     public remove(sessionId: string): void {
         const session = this.sessions.get(sessionId);
@@ -984,6 +1094,7 @@ export class AcpManager {
         }
 
         this.previews.forget(sessionId);
+        this.savedIds.delete(sessionId);
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
         this.refusals.delete(sessionId);
@@ -1014,8 +1125,9 @@ export class AcpManager {
     public snapshot(sessionId: string): SessionSnapshot {
         const snapshot = this.require(sessionId).snapshot();
         const refused = this.refusals.get(sessionId);
+        const saved = this.savedIds.has(sessionId);
 
-        return refused === undefined ? snapshot : { ...snapshot, refused };
+        return { ...snapshot, ...refused !== undefined && { refused }, ...saved && { saved } };
     }
 
     /**
@@ -1083,6 +1195,9 @@ export class AcpManager {
             }
         }
 
+        // The tokens go back too, sent and not waited for (`will-quit` cannot await): what is not answered stays in the file of owed revokes for the next launch.
+        this.options.gateway?.releaseAll();
+
         // The turns die with their agents, so this manager no longer keeps the computer awake.
         this.options.sleepLock?.report(this, false);
     }
@@ -1101,6 +1216,19 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    /** Closes every session this computer still runs for the thread. */
+    private async closeSuperseded(threadId: string): Promise<void> {
+        const closing: Promise<void>[] = [];
+
+        for (const session of this.sessions.values()) {
+            if (session.threadId === threadId && session.summary().status !== "ended") {
+                closing.push(session.close());
+            }
+        }
+
+        await Promise.all(closing);
     }
 
     /**
@@ -1127,6 +1255,18 @@ export class AcpManager {
         return false;
     }
 
+    /**
+     * Throws when the platform cannot run the agent as registered. The plan is judged again once it is made (it carries the
+     * same flag), but by then a superseded session may be closed: this first look comes before any of that.
+     */
+    private refuseUnsupported(agentKey: string): void {
+        const registered = this.options.registered?.(agentKey);
+
+        if (registered !== undefined) {
+            requireSupported(registered, this.options.platform);
+        }
+    }
+
     private refuseHeld(agentKey: string): void {
         if (this.held.has(agentKey)) {
             throw new Error("that agent is being signed out; start it again once that ends");
@@ -1145,6 +1285,10 @@ export class AcpManager {
         }
     }
 
+    private isFull(): boolean {
+        return this.summaries().filter((session) => session.status !== "ended").length + this.starting >= MAX_SESSIONS;
+    }
+
     private refuseRetired(): void {
         if (this.retired) {
             throw new Error("that server is being removed");
@@ -1156,7 +1300,7 @@ export class AcpManager {
         // Again: a sign-out can have begun while the superseded sessions were closing.
         this.refuseSpawn(agentKey);
 
-        if (this.summaries().filter((session) => session.status !== "ended").length + this.starting >= MAX_SESSIONS) {
+        if (this.isFull()) {
             throw new Error(`at most ${String(MAX_SESSIONS)} agents at once; close one first`);
         }
     }
@@ -1167,11 +1311,11 @@ export class AcpManager {
      * session it would become is not yet there for `closeUnapproved` to close. `start` runs in the same continuation as the
      * last check, so nothing can revoke the plan between that check and what `start` does with it.
      */
-    private async planCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started): Promise<Started> {
+    private async planCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started, ask?: GatewayStart): Promise<Started> {
         this.planning.set(agentKey, (this.planning.get(agentKey) ?? 0) + 1);
 
         try {
-            return await this.planUntilCurrent(agentKey, folder, start);
+            return await this.planUntilCurrent(agentKey, folder, start, ask);
         } finally {
             const left = (this.planning.get(agentKey) ?? 1) - 1;
 
@@ -1183,11 +1327,24 @@ export class AcpManager {
         }
     }
 
-    private async planUntilCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started): Promise<Started> {
+    /**
+     * The core's plan; for a start that may ask for a gateway token, the plan that carries it. A start that cannot ask is handed the core's own promise, so the
+     * check that the approvals did not change runs in the continuation right after the plan, with nothing awaited between.
+     */
+    private planFor(agentKey: string, folder: string | null, ask: GatewayStart | undefined): Promise<SpawnPlan> | SpawnPlan {
+        return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
+    }
+
+    private async planUntilCurrent<Started>(
+        agentKey: string,
+        folder: string | null,
+        start: (plan: SpawnPlan) => Started,
+        ask?: GatewayStart,
+    ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
             // eslint-disable-next-line no-await-in-loop -- each plan depends on the approvals as they are now
-            const plan = await this.options.plan(agentKey, folder);
+            const plan = await this.planFor(agentKey, folder, ask);
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {
@@ -1483,6 +1640,24 @@ export class AcpManager {
         return { onTurn, recorded };
     }
 
+    /** The agent's own id of the record a session of Neore's own agent saves, listed for a later delete of exactly the sessions this app opened. */
+    private listSavedSession(session: AgentSession): void {
+        const native = session.nativeSessionId;
+
+        if (native === "") {
+            return;
+        }
+
+        this.savedIds.set(session.id, native);
+
+        try {
+            this.options.onSavedSession?.(native);
+        } catch (error) {
+            // The list only decides what a later unpair deletes: a write that failed costs that, never a session that is running.
+            this.options.log?.(`the saved session ${session.id} could not be listed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
     private require(sessionId: string): AgentSession {
         const session = this.sessions.get(sessionId);
 
@@ -1547,8 +1722,8 @@ export class AcpManager {
         );
     }
 
-    private spawn(plan: SpawnPlan, agentKey: string): AgentProcess {
-        const child = this.options.spawn(plan, agentKey);
+    private spawn(plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant): AgentProcess {
+        const child = this.options.spawn(plan, agentKey, ...gateway === undefined ? [] : [gateway]);
 
         this.processes.add(child);
         this.forgetWhenExited(child);

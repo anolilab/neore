@@ -572,6 +572,14 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
     handle(TERMINAL_CHANNEL.ack, (entry, chars) => entry.session?.ack(readAck(chars)));
 
+    // The view draws its text for the eye only; with a screen reader running it also keeps the rows as readable, announced text.
+    handle(TERMINAL_CHANNEL.screenReader, () => app.accessibilitySupportEnabled);
+    app.on("accessibility-support-changed", (_event, active) => {
+        for (const contents of entries.keys()) {
+            send(contents, TERMINAL_EVENT.screenReader, active);
+        }
+    });
+
     // The page has no clipboard of its own (no permission, no `clipboard` module in a sandboxed preload).
     handle(TERMINAL_CHANNEL.copy, (_entry, text) => clipboard.writeText(readCopy(text)));
 

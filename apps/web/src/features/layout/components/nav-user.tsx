@@ -24,6 +24,7 @@ import { useListDeviceSessions } from "@/features/auth/hooks/device-session-mana
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { SIGNED_OUT_PATH } from "@/features/auth/lib/auth-view-paths";
 import { clearLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import useCheckout from "@/features/billing/hooks/use-checkout";
@@ -319,13 +320,14 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                                 // Only once the session ended (a failed sign-out keeps them and their saving), and before the reload,
                                 // which comes before the handler that drops them would run.
                                 clearLastAccountHint();
-                                clearPromptQueues();
+                                clearPromptQueues(departing);
                                 clearClones();
                                 dropStoredDrafts(departing);
                                 resetAnalyticsIdentity();
                                 // Only after the session ends: a failed sign-out keeps the badge.
                                 await setNativeBadge(0);
-                                globalThis.location.reload();
+                                // A full load, as a reload was: it drops every client cache of the old session.
+                                globalThis.location.replace(SIGNED_OUT_PATH);
                             },
                         },
                     });

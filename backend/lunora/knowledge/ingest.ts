@@ -14,10 +14,16 @@ import type { Doc } from "../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../_generated/server";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { fetchWithTimeout, isSafeUrl } from "../chat/tools/utilities";
-import { MARKDOWN_EXTRACTION_MAX_BYTES, MAX_EXTRACTION_DOCUMENT_BYTES, MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "../lib/document-limits";
+import {
+    MARKDOWN_EXTRACTION_MAX_BYTES,
+    MAX_EXTRACTION_DOCUMENT_BYTES,
+    MAX_EXTRACTION_DOCUMENT_MEGABYTES,
+    MAX_EXTRACTION_DOCUMENT_PAGES,
+} from "../lib/document-limits";
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
+import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
-import { PERSONAL_SPACE } from "../chat/lib/policy-space";
+import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
 import {
@@ -116,6 +122,16 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
                 "PAYLOAD_TOO_LARGE",
                 `Documents can be at most ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB to have their text extracted.`,
             );
+        }
+
+        // Refused before parsing, and the same on a plain retry: say why instead of a parser status.
+        if (response?.status === 422 && error?.reason === "too_many_pages") {
+            throw new LunoraError("UNPROCESSABLE", `This document has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages. Split it into smaller files.`);
+        }
+
+        // A document that reads but holds no text: the same verdict as an empty extraction below.
+        if (response?.status === 422 && error?.reason === "no_text") {
+            throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
         }
 
         if (error || !response?.ok || !data) {
@@ -288,10 +304,12 @@ export const ingestFile = internalAction
             // 5. Generate embeddings for all chunks via LLM Gateway. Rules that refuse the embedding model leave the
             // file to keyword search: its chunks are saved without vectors rather than the file failing.
             const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
+            // A file in a collection shared with an organization is held to its model lists; an unreadable policy fails the file, which can be tried again.
+            const space = await knowledgeFileSpace(ctx, file);
+            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, space);
             let embeddings: (number[] | null)[] = chunks.map(() => null);
 
-            if (embeddingModelAllowed(modelFilterRules)) {
+            if (embeddingModelAllowed(modelFilterRules) && (await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
                 const { embedMany } = await import("../agent/client/search");
 
                 ({ embeddings } = await embedMany(ctx, {
@@ -367,7 +385,7 @@ export const ingestFile = internalAction
                 const model = await withUserSensitiveTerms(
                     ctx,
                     args.userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE), userId: args.userId }),
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, space), userId: args.userId }),
                 );
 
                 const summaryResult = await generateText({

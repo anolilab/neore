@@ -122,6 +122,8 @@ interface ComposerInputAreaProps {
     onPromptSearch?: () => boolean;
     /** The queue button's own action: it queues even where Enter would steer (`onSubmit` is the send). */
     onQueue?: () => void;
+    /** Opens the review of the secrets held out of the draft. */
+    onReviewSecrets?: () => void;
     /** Called when a chat is selected from the @ popup, to attach its text */
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
@@ -188,6 +190,7 @@ const ComposerInputArea = ({
     onDraw,
     onHistoryNavigate,
     onPromptSearch,
+    onReviewSecrets,
     isHistoryRecalled,
     onPaste,
     onSelectChat,
@@ -350,6 +353,7 @@ const ComposerInputArea = ({
                         onHistoryNavigate={onHistoryNavigate}
                         onPaste={onPaste}
                         onPromptSearch={onPromptSearch}
+                        onReviewSecrets={onReviewSecrets}
                         onSelectChat={onSelectChat}
                         onSelectFileUpload={onSelectFileUpload}
                         onSelectVaultFile={onSelectVaultFile}
@@ -447,7 +451,7 @@ const ComposerInputArea = ({
                                         onClick={onCancel}
                                         type="button"
                                     >
-                                        <Square className="size-4 animate-pulse text-white" />
+                                        <Square className="size-4 animate-pulse" />
                                     </button>
                                 }
                             />

@@ -1,0 +1,14 @@
+{
+  "id": "s4b-ts-slow-generate",
+  "repo": "ts-tasks",
+  "prompts": [
+    "`node scripts/generate-index.mjs` builds data/index.json from data/seed.json and takes about 20 seconds. Start it without blocking, and while it runs write src/index-data.ts exporting `loadIndex(): { count: number; ids: number[] }`, which reads data/index.json (resolve the path from the file with `import.meta.url`). The check runs the generator itself on your tree, so `loadIndex` must read the file it writes."
+  ],
+  "tags": [
+    "ts",
+    "s4b",
+    "long-running"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 120000
+}

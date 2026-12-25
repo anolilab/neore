@@ -232,7 +232,8 @@ describe("commenting on a turn's diff", () => {
         const region = screen.getByRole("region", { name: "Comments for the agent" });
         const draft = within(region);
 
-        expect(region).toHaveFocus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus is a property of the document, not of a queried node
+        expect(document.activeElement).toBe(region);
         fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]?.[1]).toMatchObject({ fromMessageId: "review-1" });

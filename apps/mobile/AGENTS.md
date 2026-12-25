@@ -33,8 +33,8 @@
   mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
 - **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
   and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
-  `lastReplyAt`, `lastViewedAt`, `snoozedUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
-  an older read refused by its stamp); schema 3 adds the columns to a saved file and keeps its chats. A chat renders once, inside
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schemas 3 and 4 add the columns to a saved file and keep its chats. A chat renders once, inside
   its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
   `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
   loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
@@ -43,6 +43,11 @@
   archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
   out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
   The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
+- **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
+  `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
+  whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
+  (`changeRecentSearches`, `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
+  web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
   - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
   - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
@@ -88,7 +93,7 @@
   write controls wait for `canWrite`, which a live subscription clears only by answering rows; a reconnect that only
   resumes it never does. So a project screen reads its own project once per refresh tick and once per minted token while it
   waits (a tick can come before the renewal lands). Answered → `reportRead("succeeded")`; refused → the screen stays blocked and shows the error; a project the answer says is missing still counts as answered, but its new-chat control stays off until a newer live answer (the read is `primary: true`: a lagging replica must not say a project is gone);
-  a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`.
+  a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`. Sub-agent questions in a chat and a project's "Servers and apps" screen (both online-only writes): `docs/agents/mobile-sub-agent-questions-and-tools.md`.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, `chat-composer.tsx`) — the message box is `K.Input` from `react-native-external-keyboard`
   with `submitBehavior="newline"` (so the on-screen Return key and focus stay as they were). On a hardware Enter without Shift the
   wrapper reports a submit (with the field's text at the key press) AND the field still inserts a newline. Android reports the

@@ -110,13 +110,14 @@ describe("locked thread projection", () => {
             lockedAt: NOW,
             projectId: "p1",
             publicAccessToken: "token",
+            runner: "host",
             status: "active",
             summary: "private",
             tags: ["x"],
             title: "Quarterly salary plan",
         });
 
-        expect(stub).toEqual({ _creationTime: 1, _id: "t1", lockedAt: NOW, status: "active" });
+        expect(stub).toEqual({ _creationTime: 1, _id: "t1", lockedAt: NOW, runner: "host", status: "active" });
         expect(JSON.stringify(stub)).not.toMatch(LEAKED_FIELD);
     });
 
