@@ -165,6 +165,8 @@ export interface RunModel {
     /** Unknown models often reject tool definitions outright; a custom endpoint gets tools only when the user said it supports them. */
     allowTools: boolean;
     customProvider: GatewayCustomProviderConfig | undefined;
+    /** Few tools up front, the rest found on demand (`BuildAgentToolsOptions.lean`): the endpoint's owner chose it. */
+    leanTools: boolean;
 }
 
 /**
@@ -268,7 +270,7 @@ export const resolveRunModel = async (
     if (!customModel) {
         await assertModelAllowed(ctx, model, userId, plan);
 
-        return { allowTools: true, customProvider: undefined };
+        return { allowTools: true, customProvider: undefined, leanTools: false };
     }
 
     const provider = await ctx.runQuery(internal.chat.custom_providers.getDecryptedCustomProvider, { providerId: customModel.providerId, userId });
@@ -293,6 +295,7 @@ export const resolveRunModel = async (
             id: provider.id,
             ...(provider.region && { region: provider.region }),
         },
+        leanTools: provider.leanTools,
     };
 };
 
@@ -2052,7 +2055,7 @@ export const resumeApprovedRun = async (
     const runOrganizationId = config.organizationId ?? config.group?.organizationId ?? null;
     // The rules this continuation runs under, the organization's model list included: its space is the thread's, else the run's.
     const modelFilterRules = await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId, runOrganizationId));
-    const { customProvider } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
+    const { customProvider, leanTools } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
     // A sub-agent child is not interactive: no person is in its chat, so it resumes with the refusals its paused run had
     // (its workers and device calls) and keeps its `ask` tools, which the approval being answered needs.
     const subAgentChild = config.subAgentRunId !== undefined;
@@ -2121,6 +2124,8 @@ export const resumeApprovedRun = async (
                 ...(config.headlessApproved && { headlessApproved: config.headlessApproved }),
                 ...(childBotMode && { unattendedMode: childBotMode }),
             }),
+            // As the paused run: what it had found is in its messages, and stays offered.
+            ...(leanTools && { lean: true }),
             mcpProgress: toolProgressSink(ctx, streamId),
             model: config.model,
             // The person's own chat answering, not a group speaker or a sub-agent child.

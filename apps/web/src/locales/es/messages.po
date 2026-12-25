@@ -17596,6 +17596,10 @@ msgstr "Por motivos de seguridad, confirma tu contraseña para continuar con est
 msgid "For side projects and experimentation."
 msgstr "Para proyectos personales y experimentación."
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "For small models: sends a short list of tools with each request and lets the model search for the others. Shorter prompts, same tools."
+msgstr "Para modelos pequeños: envía una lista corta de herramientas con cada solicitud y deja que el modelo busque las demás. Prompts más cortos, las mismas herramientas."
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "For teams shipping AI products."
 msgstr "Para equipos que lanzan productos de IA."
@@ -37030,6 +37034,10 @@ msgstr "Iniciar ejecución"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "Iniciar prueba"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "Start with a few tools"
+msgstr "Empezar con pocas herramientas"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."

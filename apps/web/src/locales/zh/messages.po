@@ -17596,6 +17596,10 @@ msgstr "出于安全考虑，请确认你的密码以继续此操作。"
 msgid "For side projects and experimentation."
 msgstr "适用于个人项目和实验。"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "For small models: sends a short list of tools with each request and lets the model search for the others. Shorter prompts, same tools."
+msgstr "适用于小模型：每次请求只发送简短的工具列表，其余工具由模型自行搜索。提示更短，工具不变。"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "For teams shipping AI products."
 msgstr "适用于交付 AI 产品的团队。"
@@ -37030,6 +37034,10 @@ msgstr "开始运行"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "开始试运行"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "Start with a few tools"
+msgstr "从少量工具开始"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Start writing..."

@@ -21,6 +21,7 @@ const provider = (overrides: Partial<CustomProviderView> = {}): CustomProviderVi
         enabled: true,
         hasApiKey: false,
         id: "ollama",
+        leanTools: false,
         models: [{ id: "llama3.1:8b" }, { id: "qwen/qwen2.5", name: "Qwen 2.5" }],
         name: "Home Ollama",
         supportsTools: false,
