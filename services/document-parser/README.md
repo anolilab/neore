@@ -415,8 +415,18 @@ Where xberg has no setting, the part is skipped (the rotation retry above).
 A slice event of a PDF or an image carries what became of each of its pages:
 
 ```json
-"pageOutcomes": { "succeeded": 8, "empty": 1, "degraded": 1, "failed": 0,
-  "pages": [{ "page": 2, "outcome": "empty", "reason": "blank" }, { "page": 9, "outcome": "degraded", "reason": "mostly_doubtful" }] }
+{
+    "pageOutcomes": {
+        "succeeded": 8,
+        "empty": 1,
+        "degraded": 1,
+        "failed": 0,
+        "pages": [
+            { "page": 2, "outcome": "empty", "reason": "blank" },
+            { "page": 9, "outcome": "degraded", "reason": "mostly_doubtful" }
+        ]
+    }
+}
 ```
 
 `failed`: xberg recorded an OCR failure no other route recovered (`ocr_failed`), or returned no entry for the page
