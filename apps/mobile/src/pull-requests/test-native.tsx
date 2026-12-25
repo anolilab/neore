@@ -57,6 +57,7 @@ export const nativeStub = (announce: (message: string) => void) => {
                 {slot(ListFooterComponent)}
             </div>
         ),
+        KeyboardAvoidingView: Box,
         Linking: { openURL: async () => {} },
         Modal: Dialog,
         Platform: { OS: "ios", select: (options: { default?: string; ios?: string }) => options.ios ?? options.default },
@@ -67,6 +68,9 @@ export const nativeStub = (announce: (message: string) => void) => {
         ),
         ScrollView: Box,
         Text: ({ children, ...props }: BaseProps) => <span {...ariaOf(props)}>{children}</span>,
+        TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+            <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+        ),
         View: Box,
     };
 };
