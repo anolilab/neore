@@ -1030,7 +1030,7 @@ export const updateThreadVisibility = internalMutation
         /** Who changed it, for the sharing history: this mutation has no session. Both writers (`chat/sharing.ts`, `chat/functions.ts`) pass the caller. */
         actorId: v.string(),
         isPublic: v.optional(v.boolean()),
-        publicAccessToken: v.optional(v.string()),
+        publicAccessToken: v.optional(v.sensitive(v.string())),
         threadId: v.id("threads"),
         /** The caller ran as an administrator acting as the user. */
         viaAdmin: v.optional(v.boolean()),
@@ -1081,7 +1081,7 @@ export const updateThreadVisibility = internalMutation
 // ids). The anonymous share page reads `chat_sharing.getPublicThread`, which
 // projects an allow-list instead.
 export const getThreadByPublicToken = internalQuery
-    .input({ publicAccessToken: v.string() })
+    .input({ publicAccessToken: v.sensitive(v.string()) })
     .output(v.from(v.union(vThreadDocument, v.null())))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db
