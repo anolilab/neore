@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { measureDb } from "../../../test/db-cost";
 import type { Id } from "../../_generated/dataModel";
+import { SNOOZE_NO_END } from "../lib/thread-state-logic";
 
 const { archiveFault, guard, impersonation, sessionFrom } = vi.hoisted(() => {
     // Set while a test acts as an admin impersonating the signed-in user.
@@ -408,6 +409,26 @@ describe("snoozing a collection", () => {
         expect(await thread(ids[1]!)).toHaveProperty("snoozedUntil");
     });
 
+    it("brings every snoozed member back, leaves a newer choice alone, and refuses another person", async () => {
+        const { collectionId, ids } = await filled(3);
+        const chosenAt = Date.now();
+        const unsnooze = async (userId = OWNER, at = chosenAt + 1): Promise<{ unsnoozed: string[] }> =>
+            (await as(userId).mutation(collections.unsnoozeCollectionThreads as never, { chosenAt: at, collectionId } as never)) as { unsnoozed: string[] };
+
+        await asOwner().mutation(collections.snoozeCollectionThreads as never, { chosenAt, collectionId, until: SNOOZE_NO_END } as never);
+        await run(async (ctx) => await ctx.db.patch("threads", ids[2], { snoozeChosenAt: chosenAt + 60_000 }));
+
+        await expect(unsnooze(OTHER)).rejects.toThrow(COLLECTION_NOT_FOUND);
+
+        const { unsnoozed } = await unsnooze();
+
+        expect([...unsnoozed].toSorted(byId)).toEqual(ids.slice(0, 2).toSorted(byId));
+        expect(await thread(ids[0]!)).not.toHaveProperty("snoozedUntil");
+        expect(await thread(ids[2]!)).toMatchObject({ snoozedUntil: SNOOZE_NO_END });
+        // The rest are awake: a second call has nothing to do for them.
+        expect(await unsnooze(OWNER, chosenAt + 2)).toEqual({ unsnoozed: [] });
+    });
+
     it("refuses a time in the past or past a year, and a collection that is not the caller's", async () => {
         const { collectionId } = await filled(1);
         const snooze = async (args: Record<string, unknown>, userId = OWNER) =>
@@ -728,6 +749,10 @@ describe("while an admin impersonates the owner", () => {
         [
             "snoozeCollectionThreads",
             async (c: string) => await as(OWNER).mutation(collections.snoozeCollectionThreads as never, { collectionId: c, until: Date.now() + DAY } as never),
+        ],
+        [
+            "unsnoozeCollectionThreads",
+            async (c: string) => await as(OWNER).mutation(collections.unsnoozeCollectionThreads as never, { collectionId: c } as never),
         ],
         [
             "archiveCollectionThreads",

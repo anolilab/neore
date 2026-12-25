@@ -12,12 +12,13 @@ import CollectionMenuItems from "./collection-menu-items";
 
 interface CollectionHeaderMenuProps {
     collection: CollectionSummary;
+    hasSnoozed: boolean;
     shown: number;
     title: string;
 }
 
 /** A collection header's actions menu. None while an admin acts as the person: the server refuses every collection write then. */
-const CollectionHeaderMenu: FC<CollectionHeaderMenuProps> = ({ collection, shown, title }) => {
+const CollectionHeaderMenu: FC<CollectionHeaderMenuProps> = ({ collection, hasSnoozed, shown, title }) => {
     const { t } = useLingui();
     const isImpersonating = useImpersonating();
 
@@ -49,7 +50,7 @@ const CollectionHeaderMenu: FC<CollectionHeaderMenuProps> = ({ collection, shown
                     </Tooltip>
                 </TooltipProvider>
                 <DropdownMenuContent align="end">
-                    <CollectionMenuItems collection={collection} shown={shown} />
+                    <CollectionMenuItems collection={collection} hasSnoozed={hasSnoozed} shown={shown} />
                 </DropdownMenuContent>
             </DropdownMenu>
         </div>
