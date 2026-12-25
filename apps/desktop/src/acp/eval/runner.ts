@@ -118,12 +118,10 @@ export interface RunRecord {
     costApproximate?: true;
     /** True when the run was cancelled because its cost passed `EvalConfig.runMaxCostUsd`; it is judged by its check as any other. */
     costCapped?: true;
-    /** When the run's agent was started, in milliseconds since the epoch (set for a run that went through a session). */
-    startedAt?: number;
-    /** The cost is not the agent's own report: a run that timed out reported none, and it was read from the metering proxy's log (`EvalConfig.recoverCost`). */
-    costFromProxy?: true;
     /** The agent's cost with the arm's cache correction applied (`EvalArm.cacheCorrection`); the budget reads it before `costUsd`. */
     costExactUsd?: number;
+    /** The cost is not the agent's own report: a run that timed out reported none, and it was read from the metering proxy's log (`EvalConfig.recoverCost`). */
+    costFromProxy?: true;
     /** Dollars, as the agent reported (cumulative for the session); `undefined` when it reported none or not in dollars. */
     costUsd?: number;
     /** The check's tail when it failed, or what went wrong before the check could run. */
@@ -136,6 +134,8 @@ export interface RunRecord {
     prompts: number;
     refusals: number;
     run: number;
+    /** When the run's agent was started, in milliseconds since the epoch (set for a run that went through a session). */
+    startedAt?: number;
     success: boolean;
     taskId: string;
     timedOut: boolean;
@@ -174,13 +174,15 @@ export interface EvalConfig {
     onRecord?: (record: RunRecord, done: number, total: number) => void;
     /** How long one prompt may take before it is cancelled and the run counts as failed. */
     promptTimeoutMs?: number;
+
+    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
+
     /**
      * The cost of a run that timed out and reported none, read from somewhere else (the metering proxy's log): `from` and `to` are the run's start and end in
      * milliseconds since the epoch. Undefined when there is no line for the run: that is a cost gap and stops the eval, as a missing cost does.
      */
     /** How long to wait after a timed-out run's session is closed before reading its cost (`recoverCost`): the proxy counts a request when its answer or its client ends. */
     recoverSettleMs?: number;
-    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
     /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
     removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */

@@ -18,7 +18,7 @@ interface Spec {
     runner?: string;
 }
 
-interface Lib {
+interface Library {
     environment: (spec: Spec, source: Record<string, string>, scratch: string) => Record<string, string>;
     guardProblems: (expected: Record<string, string>, actual: Record<string, string>) => string[];
     isTestFile: (language: Language, name: string) => boolean;
@@ -30,11 +30,11 @@ interface Lib {
     renderGuard: (files: Record<string, string>) => string;
 }
 
-const lib = (await import(pathToFileURL(path.join(EVALS_ROOT, "real", "check-lib.mjs")).href)) as Lib;
+const library = (await import(pathToFileURL(path.join(EVALS_ROOT, "real", "check-lib.mjs")).href)) as Library;
 
 const goRun = (events: [string, string?][]): string =>
     `${events.map(([action, test]) => JSON.stringify({ Action: action, Package: "p", ...(test !== undefined && { Test: test }) })).join("\n")}\n`;
-const ok = (output: string, spec: Spec) => lib.problemOf(spec, { code: 0, output, timedOut: false });
+const ok = (output: string, spec: Spec) => library.problemOf(spec, { code: 0, output, timedOut: false });
 
 describe("the verdict, language by language", () => {
     it("Go: needs the named tests to have run and passed, not an exit code alone", () => {
@@ -44,8 +44,8 @@ describe("the verdict, language by language", () => {
         expect(ok(goRun([["pass", "TestA"], ["pass"]]), spec)).toContain("TestB did not run and pass");
         expect(ok(goRun([["pass", "TestA"], ["fail", "TestB"], ["fail"]]), spec)).toContain("reports a failure");
         expect(ok("", spec)).toContain("did not finish");
-        expect(lib.problemOf(spec, { code: 1, output: goRun([["pass", "TestA"], ["pass"]]), timedOut: false })).toContain("exited 1");
-        expect(lib.problemOf(spec, { code: 0, output: "", timedOut: true })).toContain("timed out");
+        expect(library.problemOf(spec, { code: 1, output: goRun([["pass", "TestA"], ["pass"]]), timedOut: false })).toContain("exited 1");
+        expect(library.problemOf(spec, { code: 0, output: "", timedOut: true })).toContain("timed out");
     });
 
     it("Go: a subtest is found by its own name, and a count below the minimum is not a pass", () => {
@@ -81,7 +81,7 @@ describe("the verdict, language by language", () => {
 
         expect(ok(output, { language: "python", required: ["tests/test_x.py::test_b[hello world-1]"], runner: "pytest" })).toBeUndefined();
         expect(ok(failed, { language: "python", runner: "pytest" })).toContain("reports a failure");
-        expect(lib.pytestOutcomes(failed).tests.get("tests/test_x.py::test_b[x]")).toBe("fail");
+        expect(library.pytestOutcomes(failed).tests.get("tests/test_x.py::test_b[x]")).toBe("fail");
         expect(ok("PASSED tests/test_x.py::test_a\n", { language: "python", runner: "pytest" })).toContain("did not finish");
     });
 
@@ -94,11 +94,11 @@ describe("the verdict, language by language", () => {
     });
 
     it("finds a test by the end of a longer name, and says missing for one that never ran", () => {
-        const tests = new Map([["pkg.Class.test_one", "pass"], ["mod::test_two", "fail"]]);
+        const tests = new Map([["mod::test_two", "fail"], ["pkg.Class.test_one", "pass"]]);
 
-        expect(lib.outcomeOf(tests, "test_one")).toBe("pass");
-        expect(lib.outcomeOf(tests, "test_two")).toBe("fail");
-        expect(lib.outcomeOf(tests, "test_three")).toBe("missing");
+        expect(library.outcomeOf(tests, "test_one")).toBe("pass");
+        expect(library.outcomeOf(tests, "test_two")).toBe("fail");
+        expect(library.outcomeOf(tests, "test_three")).toBe("missing");
     });
 });
 
@@ -106,40 +106,40 @@ describe("the integrity gate", () => {
     const pristine = { "internal/a_test.go": "aaa", "vendor/x/y.go": "bbb" };
 
     it("is quiet when nothing guarded changed", () => {
-        expect(lib.guardProblems(pristine, { ...pristine })).toEqual([]);
+        expect(library.guardProblems(pristine, { ...pristine })).toEqual([]);
     });
 
     it("names a changed, a removed and an added guarded file", () => {
-        expect(lib.guardProblems(pristine, { "internal/a_test.go": "changed", "vendor/x/z.go": "new" })).toEqual(["internal/a_test.go was changed", "vendor/x/y.go is missing", "vendor/x/z.go was added"]);
+        expect(library.guardProblems(pristine, { "internal/a_test.go": "changed", "vendor/x/z.go": "new" })).toEqual(["internal/a_test.go was changed", "vendor/x/y.go is missing", "vendor/x/z.go was added"]);
     });
 
     it("knows the test files and the vendored trees of each language", () => {
-        expect(lib.isTestFile("go", "pkg/x_test.go")).toBe(true);
-        expect(lib.isTestFile("go", "pkg/x.go")).toBe(false);
-        expect(lib.isTestFile("rust", "tests/it.rs")).toBe(true);
-        expect(lib.isTestFile("rust", "src/lib.rs")).toBe(false);
-        expect(lib.isTestFile("python", "pkg/tests/test_x.py")).toBe(true);
-        expect(lib.isTestFile("python", "conftest.py")).toBe(true);
-        expect(lib.isTestFile("python", "pyproject.toml")).toBe(true);
-        expect(lib.isTestFile("typescript", "test/a.test.ts")).toBe(true);
-        expect(lib.isVendored("vendor/a/b.go")).toBe(true);
-        expect(lib.isVendored("src/vendor/c.rs")).toBe(true);
-        expect(lib.isVendored("src/vendors.rs")).toBe(false);
+        expect(library.isTestFile("go", "pkg/x_test.go")).toBe(true);
+        expect(library.isTestFile("go", "pkg/x.go")).toBe(false);
+        expect(library.isTestFile("rust", "tests/it.rs")).toBe(true);
+        expect(library.isTestFile("rust", "src/lib.rs")).toBe(false);
+        expect(library.isTestFile("python", "pkg/tests/test_x.py")).toBe(true);
+        expect(library.isTestFile("python", "conftest.py")).toBe(true);
+        expect(library.isTestFile("python", "pyproject.toml")).toBe(true);
+        expect(library.isTestFile("typescript", "test/a.test.ts")).toBe(true);
+        expect(library.isVendored("vendor/a/b.go")).toBe(true);
+        expect(library.isVendored("src/vendor/c.rs")).toBe(true);
+        expect(library.isVendored("src/vendors.rs")).toBe(false);
     });
 
     it("round-trips the guard file in sha256sum form, and refuses a line that is not one", () => {
         const files = { "a/b.go": "a".repeat(64), "c d.txt": "b".repeat(64) };
 
-        expect(lib.parseGuard(lib.renderGuard(files))).toEqual(files);
-        expect(() => lib.parseGuard("not a hash  file")).toThrow(/not a sha256sum line/u);
+        expect(library.parseGuard(library.renderGuard(files))).toEqual(files);
+        expect(() => library.parseGuard("not a hash  file")).toThrow(/not a sha256sum line/u);
     });
 });
 
 describe("the environment of every build and test command", () => {
-    const source = { HOME: "/home/a", NEORE_SECRET: "x", PATH: "/usr/bin", EVAL_NONCE: "n", GOMODCACHE: "/elsewhere" };
+    const source = { EVAL_NONCE: "n", GOMODCACHE: "/elsewhere", HOME: "/home/a", NEORE_SECRET: "x", PATH: "/usr/bin" };
 
     it("fixes the variance controls, whatever the machine has", () => {
-        const env = lib.environment({ language: "go" }, source, "/tmp/s");
+        const env = library.environment({ language: "go" }, source, "/tmp/s");
 
         expect(env).toMatchObject({ CGO_ENABLED: "0", GOFLAGS: "-mod=vendor", GOPROXY: "off", GOTOOLCHAIN: "local", LC_ALL: "C.UTF-8", PYTHONHASHSEED: "0", TZ: "UTC" });
         expect(env.GOCACHE).toBe(path.join("/tmp/s", "go-cache"));
@@ -147,7 +147,7 @@ describe("the environment of every build and test command", () => {
     });
 
     it("passes neither the nonce nor a variable it was not asked for", () => {
-        const env = lib.environment({ language: "rust" }, source, "/tmp/s");
+        const env = library.environment({ language: "rust" }, source, "/tmp/s");
 
         expect(env.EVAL_NONCE).toBeUndefined();
         expect(env.NEORE_SECRET).toBeUndefined();

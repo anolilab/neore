@@ -40,8 +40,8 @@ dropped, a time limit inside it and the working copy as its one mount. Tracks A 
 | `fetch.mjs`                  | fetches a manifest's repository at the pinned parent, hash-checked before anything is written, and the merge commit's test and source files; links are left out, never followed                                                                            |
 | `build.mjs`                  | builds task folders from manifests into a new folder (`tasks/<id>/`, `repos/<id>/`, `.real-build.json`), vendors dependencies in the one step that has the network, and with `--verify N` runs every check N times on the answer and on the untouched tree |
 | `size.mjs`                   | Track B's size check                                                                                                                                                                                                                                       |
-| `b/<id>/`                    | a long-session task: `manifest.json`, `hidden/`, `scripts/` (`answers.py`, `rules.py`, `notes.py`), `solution-edits.json`                                                                                                                                  |
-| `manifests/*.json`           | one file per Track A task                                                                                                                                                                                                                                  |
+| `b/<id>/`                    | a long-session task (its manifest is in `manifests/`): `hidden/`, `scripts/` (`answers.py`, `rules.py`, `notes.py`), `solution-edits.json`                                                                                                                 |
+| `manifests/*.json`           | one file per Track A and Track B task                                                                                                                                                                                                                      |
 
 ## Selection rules for Track A (held by `manifest.mjs`)
 
@@ -74,3 +74,14 @@ EVAL_ACP_REAL_TRACK=a,b EVAL_ACP_REAL=<built folder> EVAL_CHECK_IMAGE=neore-h2h-
 ```
 
 The pilot (a live run: money) is `../head-to-head/pilot.sh`; its README section says what it does, what each agent's share of the ceiling is, and which gate stops stage two.
+
+## What is verified (2026-12-25)
+
+Built with `build.mjs --verify 5` in the check image: the reference answer passes 5 of 5 and the untouched tree fails 5 of 5 with the named tests failing.
+
+- Track A: `a-py-click-wrap-words`, `a-go-spork-bench-driver-age`, `a-go-spork-engine-gpu-age`. Dropped after a failed check: one Go task whose answer passed 4 of 5 (a test that depends on timing), one whose untouched tree failed
+  with no named test report (the tests need an API the prompt would have to spell out in full), one Rust task whose answer passed 2 of 5 (tests on sockets and threads). About thirty other candidates did not
+  fail-then-pass offline, needed a database or a newer toolchain than the image, or had a build the image cannot do. **Fewer than the plan's six non-calibration tasks and no Rust task survived**; the pilot lists
+  in `../head-to-head/pilot.json` are sized to what survived (10 runs for each agent, 30 in all).
+- Track B: `b-py-click-long-session`, `b-py-click-duration-session` (the same repository at one pin, two different changes).
+- Track C: the sixteen tasks `c-*` (`pnpm --filter @neore/desktop eval:acp:verify`).

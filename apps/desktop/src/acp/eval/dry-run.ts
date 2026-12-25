@@ -26,11 +26,11 @@ import { removeQuietly } from "./workspace";
 export interface DryArmSettings {
     /** Scales the number of tool calls (0.8 is 20% fewer). */
     callScale: number;
+    /** The agent never ends its first turn: the run reaches the prompt limit. */
+    hangs?: boolean;
     id: string;
     /** Chance the reference answer is written on a long-session task. */
     longSuccess: number;
-    /** The agent never ends its first turn: the run reaches the prompt limit. */
-    hangs?: boolean;
     /** The prompts (from 0) whose turn ends as a loop guard ends one: the fake agent answers them with its typed reason. */
     loopStops?: ReadonlyArray<number>;
     /** The agent reports no cost in dollars, as a third-party agent does (the metering proxy knows it). */

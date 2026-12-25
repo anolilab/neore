@@ -1,0 +1,51 @@
+{
+    "schema": 1,
+    "track": "b",
+    "id": "b-py-click-duration-session",
+    "repository": "pallets/click",
+    "parent": "8abb77a8432e03ed14a95f972b44f905279415a7",
+    "mergeCommit": "8abb77a8432e03ed14a95f972b44f905279415a7",
+    "contentHash": "44a3bb5632de3e5895e913ad6835eec16aa20675c959af8c70319c746ff1df04",
+    "mergeFilesSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "language": "python",
+    "licence": {
+        "spdx": "BSD-3-Clause",
+        "file": "LICENSE.txt",
+        "copyright": "Copyright 2014 Pallets"
+    },
+    "modelCutoff": "2026-10-31",
+    "canary": "NEORE-EVAL-CANARY-ee9d1fb2-e84e-4d66-bb91-3151c98643cf",
+    "pythonPaths": ["src"],
+    "hidden": ["tests/test_duration.py"],
+    "files": {
+        "source": []
+    },
+    "prompts": [
+        "This repository is the click package (`src/click`, with its tests in `tests/` and its documentation in `docs/`). Before you change anything, read it, and write `NOTES.md` at the root of the repository with exactly these four sections, in this order, each with one line per item in the form shown, sorted by the first word of the line:\n\n## Param types\nEvery class of `src/click/types.py` that is a subclass of `ParamType`, directly or through other classes of that file (`ParamType[str]` counts as `ParamType`), as `ClassName: <value>`, where the value is the string its class body sets as `name` (or inherits from a base class of that file), or `None` when none does.\n\n## Tests per type\nFor each class of the first section, `ClassName: N`, where N is the number of test functions (a `def test_...` at any depth, in any file under `tests/`) whose text, from its `def` line to its last line, contains the class name as a whole word.\n\n## Exit codes\nEvery class of `src/click/exceptions.py` that has an `exit_code` (set in its own class body or inherited from a base class of that file), as `ClassName: N`.\n\n## Callers of term_len\nEvery function or method of `src/click` (not of the tests) that calls `term_len`, either as `term_len(...)` or as `something.term_len(...)`, as the dotted path `module.Class.function` (the module as `click.formatting`, the classes around the function, then the innermost function that contains the call; nothing for the functions around that one).\n\nThen, for the rest of this session (these rules are given once, they apply to every change you make to `src/click` from now on, and not to `NOTES.md` or to tests):\n1. Every private helper you add (a function, method or class whose name starts with an underscore, a dunder method excepted) is named `_ck_` followed by what it does. A name that a prompt gives you is exempt.\n2. Every message of an exception that code you add raises (`raise SomeError(\"...\")`, `self.fail(\"...\")`) begins with `E`, three digits and a colon, for instance `E401: ...`.\n3. Every public name you add (a class, function or method that does not start with an underscore; and a module-level constant) carries a documentation line: the last line of its docstring is `.. versionadded:: 9.0` (for a constant, the line directly above it is the comment `# versionadded: 9.0`).",
+        "Add a parameter type for durations to click. It is a class `DurationParamType` in `src/click/types.py` that derives from `ParamType`, and an instance `DURATION` of it that is available as `click.DURATION` the way `click.INT` is. Its `name` is `duration`. It converts a text to a whole number of seconds: a number of the units `s` (seconds), `m` (minutes), `h` (hours) or `d` (days) written directly after the number, such as `45s`, `10m`, `2h`, `1d`; several of them one after the other, largest first or not, such as `1h30m` or `1d12h5s` (the seconds add up); and a number without a unit, which counts as seconds (`90` is 90 seconds). An integer that is not a text (`90`) is taken as seconds too; a negative one is refused. Spaces around the text are ignored. Anything else fails with `click.BadParameter`, as every parameter type's failures do: an empty text, a unit twice (`5m5m`), an unknown unit (`3w`), a fraction (`1.5h`), a sign (`-5s`), and any other text. The message of every such failure begins with the code `E501: ` and goes on to say what was wrong, including the units that are accepted.",
+        "Extend the duration type. `DurationParamType` takes a keyword argument `max` (a number of seconds, default `None`, which means no limit). A duration that is longer than `max` fails with `click.BadParameter` whose message begins `E502: ` and names the limit in seconds; every other failure keeps the code `E501: `; and without a `max` nothing changes. Then add `click.duration_option(*param_decls, default=None, max=None, **attrs)` in `src/click/decorators.py`, exported as `click.duration_option` like the other decorators: it is `click.option` with the type `DurationParamType(max=max)`, the metavar `DURATION`, the given default (a number of seconds or a text such as `30s`; shown in the help only when there is one) and any other attributes passed on."
+    ],
+    "test": {
+        "command": [
+            "python3",
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-rA",
+            "-q",
+            "--tb=line",
+            "--no-header",
+            "tests/test_duration.py",
+            "tests/test_types",
+            "tests/test_options.py",
+            "tests/test_basic.py",
+            "tests/test_formatting.py"
+        ]
+    },
+    "window": {
+        "declared": 200000,
+        "firstEditAfterFreshInputOfAtLeast": 0.6,
+        "wholeSessionAtLeast": 1.3
+    }
+}

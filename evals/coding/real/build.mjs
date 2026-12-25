@@ -396,7 +396,8 @@ const main = async () => {
 
     const image = named.image ?? "neore-h2h-check";
     const folder = named.manifests ?? fail("--manifests names the folder of manifest files");
-    const out = named.out ?? fail("--out names a new folder");
+    // A container's working directory must be absolute.
+    const out = path.resolve(named.out ?? fail("--out names a new folder"));
     const only = named.only === undefined ? undefined : named.only.split(",");
 
     if (existsSync(out) && readdirSync(out).length > 0) {
@@ -430,7 +431,6 @@ const main = async () => {
     for (const manifest of manifests) {
         const fetched = path.join(out, ".fetch", manifest.id);
 
-        // eslint-disable-next-line no-await-in-loop -- one task at a time: each downloads and vendors in turn
         const done = await fetchReal(manifest, fetched);
         const { repoDir, taskDir } = manifest.track === "b" ? sessionFiles(manifest, fetched, out) : taskFiles(manifest, fetched, out);
 

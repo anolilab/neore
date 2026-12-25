@@ -325,7 +325,6 @@ export const plainRelative = (value) => {
         value === "" ||
         Buffer.byteLength(value) > 512 ||
         value.startsWith("/") ||
-        // eslint-disable-next-line no-control-regex -- control characters in a name are the thing refused
         /[\\:\u0000-\u001F\u007F]/u.test(value) ||
         value.split("/").some((part) => part === "" || part === "." || part === "..")
     ) {

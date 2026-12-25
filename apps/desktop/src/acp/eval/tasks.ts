@@ -29,11 +29,11 @@ export interface EvalTask {
     prompts: string[];
     /** How long one prompt of this task may run, when it needs another limit than the run's (the harder tracks: 10, 25 and 15 minutes): `promptTimeoutMs` of `task.json`. */
     promptTimeoutMs?: number;
-    /** The most one run of this task may cost, in dollars, when it needs another cap than the run's (`runMaxCostUsd` of `task.json`): a long session costs more than a bug fix. */
-    runMaxCostUsd?: number;
     /** Absolute path of the fixture repository the working copy starts from. */
     repo: string;
     repoName: string;
+    /** The most one run of this task may cost, in dollars, when it needs another cap than the run's (`runMaxCostUsd` of `task.json`): a long session costs more than a bug fix. */
+    runMaxCostUsd?: number;
     tags: string[];
     timeoutMs: number;
 }
@@ -102,7 +102,7 @@ export const loadTasks = (root: string = EVALS_ROOT, options: LoadOptions = {}):
     return readdirSync(tasksFolder, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => parseTask(path.join(tasksFolder, entry.name), root))
-        .filter((task) => options.tracks === true || !task.tags.some((tag) => (TRACK_TAGS as readonly string[]).includes(tag)))
+        .filter((task) => options.tracks === true || task.tags.every((tag) => !(TRACK_TAGS as ReadonlyArray<string>).includes(tag)))
         .toSorted((a, b) => a.id.localeCompare(b.id));
 };
 

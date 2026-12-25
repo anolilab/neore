@@ -135,13 +135,14 @@ export interface FirstPartyOptions {
     /** How the core's data folder and the start probe's folder are removed; a test replaces it with one that fails. */
     removeFolder?: (folder: string) => void;
     route: FirstPartyRoute;
-    /** Where the core's data folder is made; the system's temp folder by default. */
-    tempRoot?: string;
+
     /**
      * Gives each run its own address on the route's server: the route's `baseUrl` with `__` and the name of the run's working copy added to its last path part. The metering
      * proxy names a run by that part, so each run of this agent has a tag of its own (as a third-party agent's has) and the proxy's per-run figures can be read for it.
      */
     tagRuns?: boolean;
+    /** Where the core's data folder is made; the system's temp folder by default. */
+    tempRoot?: string;
     /** The window of the model, in tokens, that a live run tells the agent of (`NEORE_AGENT_CONTEXT`): the declared window of a long-session track (`EVAL_ACP_WINDOW`). */
     windowTokens?: number;
 }
@@ -232,7 +233,7 @@ const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | un
 /** The address of one run on the route's server: the route's own with the working copy's name added (`FirstPartyOptions.tagRuns`). */
 export const runTagged =
     (baseUrl: string) =>
-    (context: SpawnContext): Endpoint => ({ baseUrl: `${baseUrl.replace(/\/$/u, "")}__${path.basename(context.workdir)}` });
+    (context: SpawnContext): Endpoint => { return { baseUrl: `${baseUrl.replace(/\/$/u, "")}__${path.basename(context.workdir)}` }; };
 
 /** The arm for the first-party agent. Nothing starts until `prepare` or the first run. */
 export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.ProcessEnv = process.env): FirstPartyArm => {

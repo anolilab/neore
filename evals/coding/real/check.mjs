@@ -266,7 +266,6 @@ const sessionScripts = async (scratch, env) => {
         }
 
         for (const name of spec.scripts) {
-            // eslint-disable-next-line no-await-in-loop -- the scripts run one after the other, as the check's own commands do
             const result = await run(["python3", "-I", "-B", path.join(".neore-check", name)], env, scratch, 120_000);
 
             say(result.output);

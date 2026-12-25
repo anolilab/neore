@@ -21,7 +21,7 @@ export const REAL_TRACKS = ["a", "b", "c"] as const;
 
 export type RealTrack = (typeof REAL_TRACKS)[number];
 
-export const isRealTrack = (value: string): value is RealTrack => (REAL_TRACKS as readonly string[]).includes(value);
+export const isRealTrack = (value: string): value is RealTrack => (REAL_TRACKS as ReadonlyArray<string>).includes(value);
 
 /** The file `build.mjs` leaves at the top of a built folder: what it built, from which pins. */
 export const MARKER = ".real-build.json";
@@ -96,7 +96,7 @@ export interface RealLoaded {
     tasks: EvalTask[];
 }
 
-const withLimit = (task: EvalTask, track: RealTrack): EvalTask => ({ ...task, promptTimeoutMs: task.promptTimeoutMs ?? PROMPT_LIMITS_MS[track], runMaxCostUsd: task.runMaxCostUsd ?? RUN_CAPS_USD[track] });
+const withLimit = (task: EvalTask, track: RealTrack): EvalTask => { return { ...task, promptTimeoutMs: task.promptTimeoutMs ?? PROMPT_LIMITS_MS[track], runMaxCostUsd: task.runMaxCostUsd ?? RUN_CAPS_USD[track] }; };
 
 /**
  * The tasks of the tracks asked for. Track C is read from the repository; Tracks A and B from `folder` (what `build.mjs` wrote). Throws, naming every problem, when the

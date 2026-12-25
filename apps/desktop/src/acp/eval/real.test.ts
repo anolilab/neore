@@ -19,7 +19,8 @@ const SHA = "a".repeat(40);
 const HASH = "b".repeat(64);
 
 /** A manifest that satisfies every rule; a test breaks one rule at a time. */
-const manifest = (changes: Record<string, unknown> = {}): Record<string, unknown> => ({
+const manifest = (changes: Record<string, unknown> = {}): Record<string, unknown> => {
+ return {
     canary: "NEORE-EVAL-CANARY-0b9c7d2e-1f3a-4c5b-8d6e-7a9f0c1d2e3f",
     changedSourceLines: 30,
     contentHash: HASH,
@@ -31,8 +32,8 @@ const manifest = (changes: Record<string, unknown> = {}): Record<string, unknown
     language: "go",
     licence: { copyright: "Copyright (c) 2012 Alex Ogier", file: "LICENSE", spdx: "BSD-3-Clause" },
     mergeCommit: SHA,
-    mergeFilesSha256: HASH,
     mergedAt: "2026-12-17",
+    mergeFilesSha256: HASH,
     modelCutoff: "2026-10-31",
     parent: SHA,
     passingSample: ["TestParse"],
@@ -44,7 +45,8 @@ const manifest = (changes: Record<string, unknown> = {}): Record<string, unknown
     test: { command: ["go", "test", "-json", "./..."] },
     track: "a",
     ...changes,
-});
+};
+};
 
 describe("the rules a manifest is held to", () => {
     it("accepts one that satisfies them all", () => {
@@ -85,7 +87,7 @@ describe("the tasks of the harder tracks", () => {
 
     afterAll(() => rmSync(folder, { force: true, recursive: true }));
 
-    const build = (name: string, options: { marker?: object | null; manifest?: Record<string, unknown>; spec?: Record<string, unknown>; track?: string } = {}): string => {
+    const build = (name: string, options: { manifest?: Record<string, unknown>; marker?: object | null; spec?: Record<string, unknown>; track?: string } = {}): string => {
         const root = path.join(folder, name);
         const id = "a-go-flag-repeat";
         const task = path.join(root, "tasks", id);

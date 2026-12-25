@@ -4,7 +4,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -62,10 +62,11 @@ const hashOf = (files: Record<string, string>): string => {
     return hash.digest("hex");
 };
 
-const PARENT_FILES = { "LICENSE": "BSD\n", "pkg/code.py": "old\n", "tests/test_a.py": "old test\n" };
-const MERGE_FILES = { "LICENSE": "BSD\n", "pkg/code.py": "new\n", "pkg/other.py": "other\n", "tests/test_a.py": "new test\n", "tests/test_b.py": "added test\n" };
+const PARENT_FILES = { LICENSE: "BSD\n", "pkg/code.py": "old\n", "tests/test_a.py": "old test\n" };
+const MERGE_FILES = { LICENSE: "BSD\n", "pkg/code.py": "new\n", "pkg/other.py": "other\n", "tests/test_a.py": "new test\n", "tests/test_b.py": "added test\n" };
 
-const manifest = (changes: Record<string, unknown> = {}) => ({
+const manifest = (changes: Record<string, unknown> = {}) => {
+ return {
     contentHash: hashOf(PARENT_FILES),
     files: { source: ["pkg/code.py", "pkg/other.py"] },
     hidden: ["tests/test_a.py", "tests/test_b.py"],
@@ -77,7 +78,8 @@ const manifest = (changes: Record<string, unknown> = {}) => ({
     repository: "someone/example",
     track: "a",
     ...changes,
-});
+};
+};
 
 const run = (folder: string, manifestFile: object, parent: Buffer, merge: Buffer, extra: string[] = []) => {
     mkdirSync(folder, { recursive: true });

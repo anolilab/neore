@@ -637,12 +637,12 @@ describe("a run that reaches the prompt limit", () => {
             budget: { maxRuns: 10 },
             // The run's own prompt limit is the task's (700 ms), not this one.
             promptTimeoutMs: 600_000,
-            recoverSettleMs: 10,
             recoverCost: (run) => {
                 recovered.push(run);
 
                 return run.arm === "hangs" ? 0.37 : undefined;
             },
+            recoverSettleMs: 10,
             requireCost: true,
             runs: 1,
             tasks: [task],

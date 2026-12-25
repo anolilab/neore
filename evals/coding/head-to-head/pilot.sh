@@ -1,5 +1,5 @@
 #!/bin/sh
-# The pilot of plan 050: 39 runs (3 agents x 13), the whole of it under a ceiling of 40 US dollars. One invocation of run.sh for each agent and stage, so every invocation has its own
+# The pilot of plan 050: 30 runs (3 agents x 10), the whole of it under a ceiling of 40 US dollars. One invocation of run.sh for each agent and stage, so every invocation has its own
 # proxy, its own caps and its own folder; what a stage may spend is the agent's share less what its earlier stages did (pilot.mjs reads the proxy's own totals).
 #
 #   PILOT_CONFIRM=spend-up-to-40-usd H2H_KEY_FILE=<file holding the key> H2H_OUT=<new folder> EVAL_ACP_REAL=<folder build.mjs wrote> pilot.sh stage1

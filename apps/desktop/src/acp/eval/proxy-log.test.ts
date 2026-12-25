@@ -14,7 +14,7 @@ describe("the cost of a run, from the proxy's log", () => {
     const task = "c-go-02-size-suffix-case";
     const workdirName = `${workdirPrefix(task)}AbC123`;
     const tag = `claude__${workdirName}`;
-    const run = (from: number, to: number, name = workdirName) => ({ from, to, workdirName: name });
+    const run = (from: number, to: number, name = workdirName) => { return { from, to, workdirName: name }; };
 
     it("adds the lines of the run's own working copy inside its time", () => {
         const log = [line(tag, START + 1000, 0.25), line(tag, START + 60_000, 0.5), line(`claude__${workdirPrefix("c-go-01-store-get-ok")}Zz`, START + 2000, 9)].join("\n");

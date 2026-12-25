@@ -1,9 +1,10 @@
 // Run with `node --test evals/coding/head-to-head/pilot.test.mjs`. The pilot's arithmetic on folders the test makes: no proxy, no model, no key.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 
 import { gate, loadPlan, remaining, spentBy } from "./pilot.mjs";
 
@@ -33,7 +34,19 @@ describe("pilot.mjs", () => {
             Object.values(plan.agents).reduce((sum, agent) => sum + agent.shareUsd, 0),
             plan.ceilingUsd,
         );
-        assert.equal(plan.runsPerAgent * Object.keys(plan.agents).length, 39);
+        // The lists name every run of an agent: the first stage, the rest once, the repeated tasks again.
+        assert.equal(plan.stage1.length + plan.stage2.length + plan.repeat.length, plan.runsPerAgent);
+        assert.equal(plan.runsPerAgent * Object.keys(plan.agents).length, 30);
+    });
+
+    it("names only tasks that exist: a manifest of Track A or B, or a task folder of Track C", () => {
+        const coding = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+        for (const id of [...plan.stage1, ...plan.stage2, ...plan.repeat]) {
+            const known = existsSync(path.join(coding, "real", "manifests", `${id}.json`)) || existsSync(path.join(coding, "tasks", id, "task.json"));
+
+            assert.ok(known, `${id} is neither a manifest nor a task folder`);
+        }
     });
 
     it("gives each agent its share less what its earlier invocations spent, as the proxy counted it", () => {
@@ -67,7 +80,7 @@ describe("pilot.mjs", () => {
         const fine = gate(plan, fresh);
 
         assert.equal(fine.ok, true, fine.lines.join("\n"));
-        assert.ok(Math.abs(fine.projectedUsd - (2.1 / 3 + 4 / 3 + 2.4 / 3) * 13) < 1e-9);
+        assert.ok(Math.abs(fine.projectedUsd - (2.1 / 3 + 4 / 3 + 2.4 / 3) * plan.runsPerAgent) < 1e-9);
 
         put(first, 9, 3);
 

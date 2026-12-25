@@ -29,7 +29,7 @@ export const costOfRun = (logText: string, run: { from: number; to: number; work
             continue;
         }
 
-        const at = typeof entry.t === "string" ? Date.parse(entry.t) : Number.NaN;
+        const at = typeof entry.t === "string" ? Date.parse(entry.t) : NaN;
 
         if (typeof entry.tag === "string" && (entry.tag === run.workdirName || entry.tag.endsWith(suffix)) && typeof entry.costUsd === "number" && at >= run.from - BEFORE_MS && at <= run.to + AFTER_MS) {
             total = (total ?? 0) + entry.costUsd;

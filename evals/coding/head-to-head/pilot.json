@@ -1,13 +1,19 @@
 {
     "ceilingUsd": 40,
-    "runsPerAgent": 13,
+    "runsPerAgent": 10,
     "window": 200000,
     "agents": {
-        "neore-s3a": { "shareUsd": 10 },
-        "claude-code-closed-w200k": { "shareUsd": 18 },
-        "opencode-closed-w200k": { "shareUsd": 12 }
+        "neore-s3a": {
+            "shareUsd": 10
+        },
+        "claude-code-closed-w200k": {
+            "shareUsd": 18
+        },
+        "opencode-closed-w200k": {
+            "shareUsd": 12
+        }
     },
     "stage1": ["a-py-click-wrap-words", "b-py-click-long-session", "c-go-01-store-get-ok"],
-    "stage2": [],
-    "repeat": []
+    "stage2": ["a-go-spork-bench-driver-age", "a-go-spork-engine-gpu-age", "b-py-click-duration-session", "c-py-02-fallback-colon", "c-rs-04-alias-recover"],
+    "repeat": ["a-py-click-wrap-words", "a-go-spork-engine-gpu-age"]
 }
