@@ -40,7 +40,8 @@
                 <button type="submit" aria-label="Next match" title="Next match">↓</button>
                 <button type="button" id="find-close" aria-label="Close find" title="Close find">×</button>
             </form>
-            <p id="access" hidden><span id="access-text"></span> <button type="button" id="access-revoke">Stop</button></p>
+            <p id="agent" role="status" aria-live="polite" hidden><span id="agent-text"></span> <button type="button" id="agent-hold"></button></p>
+        <p id="access" hidden><span id="access-text"></span> <button type="button" id="access-revoke">Stop</button></p>
             <!-- What a page needs the person for. The heading names the site as the browser knows it; the page's own words are quoted below it. -->
             <form
                 id="question"

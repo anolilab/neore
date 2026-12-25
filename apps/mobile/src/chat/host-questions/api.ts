@@ -15,8 +15,15 @@ export type QuestionClient = Pick<LunoraClient, "mutation" | "subscribe">;
 
 export type LiveHostQuestion = ReturnOf<typeof api.acp.questions.getHostQuestions>[number];
 
-/** Live: the questions the turn waits on, oldest first. An empty list when the chat is refused; a reload gap (no value) leaves the last answer. */
-export const watchHostQuestions = (client: QuestionClient, threadId: string, onQuestions: (questions: LiveHostQuestion[]) => void): Unsubscribe =>
+/**
+ * Live: the questions the turn waits on, oldest first. An empty list when the chat is refused; a reload gap (no value) leaves the last answer. Any
+ * other failure of the read goes to `onFailed`.
+ */
+export const watchHostQuestions = (
+    client: QuestionClient,
+    threadId: string,
+    { onFailed, onQuestions }: { onFailed: () => void; onQuestions: (questions: LiveHostQuestion[]) => void },
+): Unsubscribe =>
     client.subscribe(
         api.acp.questions.getHostQuestions,
         { threadId: threadId as Id<"threads"> },
@@ -29,6 +36,8 @@ export const watchHostQuestions = (client: QuestionClient, threadId: string, onQ
             onError: (error: unknown) => {
                 if (isThreadRefusal(error)) {
                     onQuestions([]);
+                } else {
+                    onFailed();
                 }
             },
         },

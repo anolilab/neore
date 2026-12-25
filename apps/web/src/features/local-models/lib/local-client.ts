@@ -9,18 +9,22 @@
  * `middleware/security-middleware.ts`) — and never through our servers.
  * Failures surface as the raw error; `local-errors.ts` turns them into advice.
  */
-import { toLocalServerRoot } from "@neore/ai/models";
+import type { LocalModelFacts } from "@neore/ai/models";
+import { parseLlamaCppProps, parseLmStudioModel, parseOllamaShow, toLocalServerRoot } from "@neore/ai/models";
 
 import { LocalHttpError } from "./local-errors";
 import type { PullProgress } from "./ollama-pull";
 import { createLineSplitter, parsePullProgress } from "./ollama-pull";
+import type { LocalTokenCounts, LocalWait } from "./openai-sse";
 import { createSseParser, parseChatCompletionChunk } from "./openai-sse";
 
 /** Listing and probing should be instant on loopback; anything slower is not a running server. */
 const PROBE_TIMEOUT_MS = 5000;
 
+export type LocalChatPart = { image_url: { url: string }; type: "image_url" } | { text: string; type: "text" };
+
 export interface LocalChatMessage {
-    content: string;
+    content: LocalChatPart[] | string;
     role: "assistant" | "system" | "user";
 }
 
@@ -28,6 +32,10 @@ export interface LocalChatResult {
     content: string;
     finishReason?: string;
     reasoning: string;
+    /** The model asked for a tool, which nothing here can run. */
+    toolCall?: true;
+    /** Absent when the server reports none. */
+    usage?: LocalTokenCounts;
 }
 
 export interface OllamaModelInfo {
@@ -96,6 +104,39 @@ export const detectOllama = async (baseUrl: string, fetchImpl: typeof fetch = fe
 
         throw error;
     }
+};
+
+/**
+ * What the server says about `model`, asked on the routes of all three servers at once: whichever knows the model answers.
+ * Never rejects; a server that names nothing leaves every fact unknown.
+ */
+export const readLocalModelFacts = async (baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): Promise<LocalModelFacts> => {
+    const root = toLocalServerRoot(baseUrl);
+    const showModel = async (): Promise<unknown> => {
+        const response = await assertLocalOk(
+            await fetchImpl(`${root}/api/show`, {
+                body: JSON.stringify({ model }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+            }),
+        );
+
+        return await response.json();
+    };
+    const answers = await Promise.all([
+        showModel()
+            .then(parseOllamaShow)
+            .catch(() => undefined),
+        getJson(`${root}/api/v0/models`, fetchImpl)
+            .then((body) => parseLmStudioModel(body, model))
+            .catch(() => undefined),
+        getJson(`${root}/props`, fetchImpl)
+            .then(parseLlamaCppProps)
+            .catch(() => undefined),
+    ]);
+
+    return answers.find((facts) => facts !== undefined) ?? {};
 };
 
 /** `GET /api/tags` body → installed models, largest first. */
@@ -233,8 +274,14 @@ export interface StreamLocalChatOptions {
     onDelta: (delta: { content: string; reasoning: string }) => void;
     /** Called once the server has answered the request, before any token is read. */
     onOpen?: () => void;
+    /** Called while the request waits for a server on the network, about every ten seconds, and with `undefined` as the wait ends. */
+    onWait?: (wait: LocalWait | undefined) => void;
     signal?: AbortSignal;
 }
+
+/** A server that refuses the request because it does not know `stream_options`, the one optional field we send. */
+const refusesStreamOptions = (error: unknown): boolean =>
+    error instanceof LocalHttpError && (error.status === 400 || error.status === 422) && error.message.includes("stream_options");
 
 /**
  * `POST {baseUrl}/chat/completions` with `stream: true`, feeding text to
@@ -251,16 +298,31 @@ export const streamLocalChat = async ({
     model,
     onDelta,
     onOpen,
+    onWait,
     signal,
 }: StreamLocalChatOptions): Promise<LocalChatResult> => {
-    const response = await assertLocalOk(
-        await fetchImpl(`${baseUrl}/chat/completions`, {
-            body: JSON.stringify({ messages, model, stream: true }),
-            headers: { accept: "text/event-stream", "content-type": "application/json" },
-            method: "POST",
-            signal,
-        }),
-    );
+    const request = async (body: Record<string, unknown>): Promise<Response> =>
+        await assertLocalOk(
+            await fetchImpl(`${baseUrl}/chat/completions`, {
+                body: JSON.stringify(body),
+                headers: { accept: "text/event-stream", "content-type": "application/json" },
+                method: "POST",
+                signal,
+            }),
+        );
+    const required = { messages, model, stream: true };
+    let response: Response;
+
+    try {
+        response = await request({ ...required, stream_options: { include_usage: true } });
+    } catch (error) {
+        if (!refusesStreamOptions(error)) {
+            throw error;
+        }
+
+        // The request was refused before the model ran: ask again without the token counts.
+        response = await request(required);
+    }
 
     onOpen?.();
 
@@ -283,6 +345,10 @@ export const streamLocalChat = async ({
 
             const delta = parseChatCompletionChunk(event.data);
 
+            if (delta.wait !== undefined) {
+                onWait?.(delta.wait ?? undefined);
+            }
+
             if (delta.content || delta.reasoning) {
                 result.content += delta.content;
                 result.reasoning += delta.reasoning;
@@ -291,6 +357,15 @@ export const streamLocalChat = async ({
 
             if (delta.finishReason) {
                 result.finishReason = delta.finishReason;
+            }
+
+            if (delta.toolCall) {
+                result.toolCall = true;
+            }
+
+            // Sent once, after the last token (some servers repeat it as it grows): the latest is the total.
+            if (delta.usage) {
+                result.usage = delta.usage;
             }
         }
     };

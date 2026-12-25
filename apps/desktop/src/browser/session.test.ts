@@ -209,6 +209,6 @@ describe("the panel's settings", () => {
         expect(parseSettings('{"enabled":"true"}').enabled).toBe(false);
         expect(parseSettings("null").enabled).toBe(false);
         expect(parseSettings("not json").enabled).toBe(false);
-        expect(parseSettings('{"enabled":true,"width":-4}')).toEqual({ enabled: true, width: 520 });
+        expect(parseSettings('{"enabled":true,"width":-4}')).toEqual({ agents: {}, enabled: true, width: 520 });
     });
 });

@@ -276,8 +276,8 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
 
         assert!(answers("127.0.0.1", port));
-        drop(listener);
-        assert!(!answers("127.0.0.1", port));
+        // Port 1, not the listener's own once it is closed: the system hands that one out again, to another test for example.
+        assert!(!answers("127.0.0.1", 1));
         assert!(!answers("no-such-host.invalid", port));
     }
 

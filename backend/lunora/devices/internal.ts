@@ -197,7 +197,11 @@ export const createDeviceCall = internalMutation
         // but the queries that load the summary and takeover into the prompt run after that snapshot, so a summary committed
         // in between reaches the model unseen by it. The fresh read is unioned in; a row the model never saw only over-asks.
         const taintedBy = mergeTaint(args.taintedBy, await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId));
+        // Each agent has a browser profile of its own on the computer. Read here and not taken from the run: a call must not name another's.
+        const isBrowserCall = device.manifest?.some((tool) => tool.name === toolName && tool.kind === "browser") === true;
+        const bot = isBrowserCall && thread.botId ? await ctx.db.get("bots", thread.botId as Id<"bots">) : null;
         const callId = await insertSignedCall(ctx, {
+            ...(bot?.userId === userId && { agent: { id: bot._id as string, name: bot.name } }),
             device,
             input: args.input,
             now,

@@ -26,6 +26,8 @@ type JobCtx = Pick<MutationCtx, "db">;
 export const insertSignedCall = async (
     ctx: JobCtx,
     args: {
+        /** The agent whose browser profile the call uses. Unset: the plain assistant. */
+        agent?: { id: string; name: string };
         device: Doc<"devices">;
         input: string;
         now: number;
@@ -36,7 +38,7 @@ export const insertSignedCall = async (
         toolName: string;
     },
 ): Promise<Id<"deviceCalls">> => {
-    const { device, input, now, taintedBy, threadId, threadTitle, toolCallId, toolName } = args;
+    const { agent, device, input, now, taintedBy, threadId, threadTitle, toolCallId, toolName } = args;
     const deadline = now + DEVICE_CALL_DEADLINE_MS;
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: the row takes the owner of the device row its caller read for that owner, never request input
     const callId = await ctx.db.insert("deviceCalls", {
@@ -55,6 +57,7 @@ export const insertSignedCall = async (
         ...(toolCallId !== undefined && { toolCallId }),
     });
     const envelope = JSON.stringify({
+        ...(agent !== undefined && { agentId: agent.id, agentName: agent.name.slice(0, 80) }),
         callId,
         deviceId: device._id,
         expiresAt: deadline,

@@ -223,6 +223,9 @@ const assertBackupModelsAllowed = async (context: MutationContext, userId: strin
     }
 };
 
+/** Stands for the person's background model when their settings could not be read: set, so nothing is sent to a cloud model on a guess. */
+const UNREAD_BACKGROUND_MODEL = "unread";
+
 const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, ctx: context }: { args: Record<string, unknown>; ctx: MutationContext }) => {
     const user = await getSessionUser(context);
     const userId = user?.userId;
@@ -1092,6 +1095,21 @@ export const updateUserSettings = authMutation
             throw new LunoraError("FORBIDDEN", "Merged-chat archiving cannot be turned on from an impersonated or grant session");
         }
 
+        // Who writes the person's titles, on their own computer or in the cloud, is theirs to decide: an admin acting as them could
+        // otherwise send every new prompt to a cloud model again.
+        if (
+            options.args.backgroundModel !== undefined &&
+            options.args.backgroundModel !== (before?.backgroundModel ?? "") &&
+            (await callerRestrictsFull(ctx))
+        ) {
+            throw new LunoraError("FORBIDDEN", "Who writes titles cannot be changed from an impersonated or grant session");
+        }
+
+        // Without the question, work moves to another model unasked: only the owner may switch it off. Turning it on is always allowed.
+        if (options.args.askBeforeOtherModel === false && (await callerRestrictsFull(ctx))) {
+            throw new LunoraError("FORBIDDEN", "Asking before another model cannot be turned off from an impersonated or grant session");
+        }
+
         // Turning learned procedures on lets the assistant save text its later runs read: the owner's to turn on, as with the two
         // above. Turning it off is always allowed.
         if (options.args.learnedSkillsEnabled === true && (await callerRestrictsFull(ctx))) {
@@ -1322,6 +1340,7 @@ export const getUserPreferencesQuery = internalQuery
         v.object({
             aboutMe: v.optional(v.string()),
             autoCompactThreshold: v.optional(v.number()),
+            backgroundModel: v.optional(v.string()),
             backupModels: v.array(v.string()),
             customInstructions: v.optional(v.string()),
             dictationLanguage: v.optional(v.string()),
@@ -1356,6 +1375,7 @@ export const getUserPreferencesQuery = internalQuery
             return {
                 aboutMe: userSettings?.aboutMe ?? undefined,
                 autoCompactThreshold: userSettings?.autoCompactThreshold || undefined, // 0 and absent are both off
+                backgroundModel: userSettings?.backgroundModel || undefined, // "" and absent are both Neore's
                 backupModels: storedBackupModels(userSettings),
                 customInstructions: userSettings?.customInstructions ?? undefined,
                 dictationLanguage: userSettings?.dictationLanguage ?? undefined,
@@ -1376,6 +1396,8 @@ export const getUserPreferencesQuery = internalQuery
         } catch {
             return {
                 aboutMe: undefined,
+                // Unknown is not "none": a person who keeps small texts off cloud models must not have one written there.
+                backgroundModel: UNREAD_BACKGROUND_MODEL,
                 backupModels: [],
                 customInstructions: undefined,
                 dictationLanguage: undefined,

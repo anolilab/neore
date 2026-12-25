@@ -84,6 +84,7 @@ beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
     functionsModule = await import("./functions");
     registerFunctions();
+    registerModule(registry, "chat_local_titles", await import("./local-titles"));
     registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
     // The thread write a category delivery makes, failing on demand.
     registry.set(
@@ -162,6 +163,37 @@ describe.each([
         await expect(run()).resolves.toBeUndefined();
 
         expect(getAgent).not.toHaveBeenCalled();
+    });
+});
+
+describe("createTitleChat for an owner whose local model writes titles", () => {
+    const titleOf = async () => {
+        const row = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+
+        return row.title as string;
+    };
+
+    beforeEach(async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSettings", { backgroundModel: "custom:ollama/llama3.2:3b", userId: "user-1" });
+            await ctx.db.insert("messages", {
+                message: { content: "Bake bread", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                text: "Bake bread",
+                threadId,
+                tool: false,
+                userId: "user-1",
+            });
+        });
+    });
+
+    it("reaches no cloud model, and names the chat after its prompt until the local model has", async () => {
+        await expect(runTitle()).resolves.toBeUndefined();
+
+        expect(getAgent).not.toHaveBeenCalled();
+        await expect(titleOf()).resolves.toBe("Bake bread");
     });
 });
 

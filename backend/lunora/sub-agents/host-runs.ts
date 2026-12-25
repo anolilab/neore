@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { hostContextForTurn } from "../acp/lib/host-context-send";
 import { queueHostTurn } from "../acp/lib/send-turn";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -93,9 +94,21 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
     // so the computer never offers "Always allow" for that turn, and save it as the app's text, not the person's typing.
     // One the person typed (`clientId`) is theirs.
     const typed = run.clientId !== undefined;
+    // The worker's own session holds no guidance until its first brief carried it; later briefs carry it only when it changed. The run is the
+    // person's own: a worker belongs to its lead's owner alone.
+    const thread = run.impersonated ? null : await ctx.db.get("threads", session.threadId);
+    const context = thread?.userId === run.userId ? await hostContextForTurn(ctx, { session, thread, userId: run.userId }, now) : undefined;
     const queued = await queueHostTurn(
         ctx,
-        { appWritten: !typed, session, taintedBy: typed ? undefined : LEAD_TASK_TAINT, text: promptOf(run), threadId: session.threadId, userId: run.userId },
+        {
+            appWritten: !typed,
+            context,
+            session,
+            taintedBy: typed ? undefined : LEAD_TASK_TAINT,
+            text: promptOf(run),
+            threadId: session.threadId,
+            userId: run.userId,
+        },
         now,
     );
 

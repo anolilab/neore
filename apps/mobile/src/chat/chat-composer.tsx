@@ -5,20 +5,28 @@ import { K } from "react-native-external-keyboard";
 import { COLORS } from "../lib/colors";
 import { useDictation } from "../voice/use-dictation";
 import { VoiceButton, VoiceStatus } from "../voice/voice-button";
-import { appendTranscript } from "../voice/voice-input";
 import type { DraftStore } from "./draft-store";
 import { useDraft } from "./draft-store";
 import { createHardwareEnter } from "./hardware-enter";
+import { AddSecretButton, ComposerSecretsBar } from "./secrets/composer-secrets-bar";
+import type { SecretClient } from "./secrets/save-secret";
+import { SecretReview } from "./secrets/secret-review";
+import { secretText } from "./secrets/text";
+import { useComposerSecrets } from "./secrets/use-composer-secrets";
 import { stopText } from "./stop-text";
 import { SuggestedPrompt } from "./suggested-prompt/suggested-prompt";
 import { suggestionText } from "./suggested-prompt/text";
 import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
 
 interface ChatComposerProps {
+    /** Where a secret taken out of the message is saved. */
+    client: () => SecretClient;
     /** The composer's write control: off while offline or while a connection is checked. */
     control: { disabled: boolean; reason: string | undefined };
     draft: DraftStore;
     isSendBlocked: boolean;
+    /** Whether the chat is the screen in front. */
+    isShown: boolean;
     onSend: () => void;
     /** The home indicator's inset, which the open keyboard already covers. */
     safeBottom: number;
@@ -34,16 +42,19 @@ interface ChatComposerProps {
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
-export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom, sendReason, stop, suggestion }: ChatComposerProps) => {
+export const ChatComposer = ({ client, control, draft, isSendBlocked, isShown, onSend, safeBottom, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
     // Stop takes Send's place while a reply runs; Send stays beside it only while there is something it could send.
     const isSendShown = stop === undefined || (!isSendBlocked && text.trim() !== "");
+    // A secret stays out of the draft, and a send with one undecided opens its review first.
+    const secrets = useComposerSecrets({ draft, isShown, onSend });
+    const words = secretText();
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.
-    const voice = useDictation({ onText: (heard) => draft.set((current) => appendTranscript(current, heard)) });
+    const voice = useDictation({ onText: secrets.hear });
     // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
     // Android reports the submit before the field inserts the newline; the order on iOS is not known.
     const [hardwareEnter] = useState(() => createHardwareEnter({ canNewlineComeFirst: Platform.OS !== "android" }));
-    const enter = { canSend: !isSendBlocked, draft, send: onSend };
+    const enter = { canSend: !isSendBlocked, draft, send: secrets.send };
     // The suggestion the box has held text beside: taken or typed over, it does not come back when the box is emptied.
     // Known by its reply: the same suggestion is a new object after a send that did not go through.
     const [spentReplyId, setSpentReplyId] = useState<string>();
@@ -64,13 +75,32 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
         if (offered !== undefined && (next === " " || next === "\u{3000}")) {
             accept();
         } else {
-            hardwareEnter.change(next, enter);
+            hardwareEnter.change(secrets.change(next), enter);
         }
     };
 
     return (
         <>
             {offered === undefined ? null : <SuggestedPrompt onAccept={accept} prompt={offered.prompt} text={suggestionText()} />}
+            <ComposerSecretsBar onReview={secrets.open} read={secrets.read} text={text} words={words} />
+            {secrets.review === undefined
+                ? null
+                : (
+                <SecretReview
+                    client={client}
+                    control={control}
+                    isSending={secrets.review.isSending}
+                    // A second review, of what was found once the first was decided, starts with its own rows.
+                    key={[...secrets.review.missing, ...secrets.review.secrets.map(({ id }) => id)].join(" ")}
+                    missing={secrets.review.missing}
+                    onCancel={secrets.close}
+                    onDone={secrets.done}
+                    onSettled={secrets.settle}
+                    savedPlaces={secrets.review.savedPlaces}
+                    secrets={secrets.review.secrets}
+                    text={words}
+                />
+                )}
             <View style={{ flexDirection: "row", gap: 8, padding: 12, paddingBottom: sendReason ? 12 : 12 + safeBottom }}>
                 <K.Input
                     accessibilityHint={control.reason}
@@ -88,6 +118,7 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
                     submitBehavior="newline"
                     value={text}
                 />
+                <AddSecretButton control={control} label={words.add} onPress={secrets.add} />
                 <VoiceButton disabledReason={control.reason} isDisabled={control.disabled} voice={voice} />
                 {stop
                     ? (
@@ -111,7 +142,7 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
                         accessibilityRole="button"
                         accessibilityState={{ disabled: isSendBlocked }}
                         disabled={isSendBlocked}
-                        onPress={onSend}
+                        onPress={secrets.send}
                         style={{ justifyContent: "center", opacity: isSendBlocked ? 0.5 : 1, padding: 12 }}
                     >
                         <Text style={{ fontWeight: "600" }}>Send</Text>

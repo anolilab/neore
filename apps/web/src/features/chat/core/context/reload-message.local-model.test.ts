@@ -11,7 +11,7 @@ vi.mock("@/lib/analytics", () => {
 });
 
 const messages = [
-    { id: "u1", role: "user", text: "write it again" },
+    { id: "u1", parts: [], role: "user", text: "write it again" },
     // A saved local reply records the bare local model id, not the `custom:<provider>/<model>` the composer holds.
     { id: "a1", localReply: true, model: "llama3", role: "assistant", status: "failed" },
 ];

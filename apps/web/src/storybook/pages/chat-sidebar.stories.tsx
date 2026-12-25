@@ -108,7 +108,11 @@ export const AllSections: Story = {
         const root = await sidebar(canvasElement);
 
         await expect(await root.findByRole("link", { name: "Deploy the billing migration" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT)).toHaveAttribute("aria-pressed", "true");
+        const active = await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT);
+
+        await expect(active).toHaveAttribute("aria-pressed", "true");
+        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit.
+        await expect(within(active).getByText("Active")).toBeVisible();
         // Only the live list knows what was read, so this section can come after the rows.
         await expect(await root.findByRole("button", { name: /^To review\s*,\s*3$/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();

@@ -91,6 +91,55 @@ describe("delegateToSubAgent", () => {
         expect(await tool({ name: "Coder", persistent: true, task: "x" }, {})).toBe(false);
     });
 
+    it("asks when the work would run on another model, with the role, the skill and the reply's model in the question", async () => {
+        const runQuery = runQueryReturning(true);
+        const tool = withContext(delegateToSubAgentTool, {
+            agent: { options: { languageModel: { modelId: "openai/gpt-5" } } },
+            organizationId: "org1",
+            runQuery,
+            threadId: "t1",
+            userId: "u1",
+        });
+
+        expect(await tool({ role: "researcher", skill: "notes", task: "x" }, {})).toBe(true);
+        expect(runQuery).toHaveBeenCalledWith(expect.anything(), {
+            organizationId: "org1",
+            parentModel: "openai/gpt-5",
+            role: "researcher",
+            skill: "notes",
+            threadId: "t1",
+            userId: "u1",
+        });
+    });
+
+    it("asks about another model even when the tool is set to run freely, and when a timed allow covers it", async () => {
+        const ctx = { runQuery: runQueryReturning(true), threadId: "t1", userId: "u1" };
+        const describeTool = () => {
+            return { key: "builtin:delegateToSubAgent", source: "builtin" as const };
+        };
+        const tools = { delegateToSubAgent: { ...delegateToSubAgentTool, ctx } } as unknown as ToolSet;
+        const plain = applyToolPermissions(tools, describeTool, { "builtin:delegateToSubAgent": "auto" }).tools.delegateToSubAgent as unknown as {
+            needsApproval: Approval;
+        };
+        const granted = applyToolPermissions(
+            tools,
+            describeTool,
+            { "builtin:delegateToSubAgent": "ask" },
+            { timedGrants: { "builtin:delegateToSubAgent": Date.now() + 60_000 } },
+        ).tools.delegateToSubAgent as unknown as { needsApproval: Approval };
+
+        expect(await plain.needsApproval({ role: "researcher", task: "x" }, {})).toBe(true);
+        expect(await granted.needsApproval({ role: "researcher", task: "x" }, {})).toBe(true);
+    });
+
+    it("does not ask a headless run about the model, which has nobody to answer", async () => {
+        const runQuery = runQueryReturning(true);
+        const tool = withContext(delegateToSubAgentTool, { headless: true, runQuery, threadId: "t1", userId: "u1" });
+
+        expect(await tool({ role: "researcher", task: "x" }, {})).toBe(false);
+        expect(runQuery).not.toHaveBeenCalled();
+    });
+
     it("refuses a computer for a run that is not a worker", async () => {
         const runMutation = vi.fn();
         const tool = withContext(delegateToSubAgentTool, { dispatchOrigin: "lead", runMutation, threadId: "t1", userId: "u1" });
