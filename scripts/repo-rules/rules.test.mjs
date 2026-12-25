@@ -21,10 +21,12 @@ const cases = {
     },
     "cached-rejection": {
         bad: [
+            `let p; const get = () => { p ??= import("x"); return p.catch((error) => { console.error(error); throw error; }); };`,
             `let p; const get = () => { p ??= import("x").then((m) => m.make()); return p; };`,
             `let opened; const get = async () => { opened ??= openHost(ctx); return await opened; };`,
         ],
         good: [
+            `let p; const get = async () => { p ??= await import("x"); return p; };`,
             `let p; const get = () => { p ??= import("x").catch((error) => { p = undefined; throw error; }); return p; };`,
             `let p; const get = async () => { p ??= import("x"); try { return await p; } catch (error) { p = undefined; throw error; } };`,
         ],
@@ -107,13 +109,10 @@ const cases = {
         bad: [
             `run: |\n    if git diff --name-only "$BASE" | grep -qE '\\.rs$'; then echo rust; fi`,
             `run: |\n    cargo tree -p core \\\n        | grep -q keyring`,
+            `run: git diff "$BASE" -- pnpm-lock.yaml | grep -q x`,
             `"run": "find . | grep -q x"`,
         ],
-        good: [
-            `run: |\n    changed=$(git diff --name-only "$BASE")\n    grep -q x <<<"$changed"`,
-            `run: printf '%s' "$changed" | grep -q x`,
-            `run: git diff "$BASE" -- pnpm-lock.yaml | grep -q x`,
-        ],
+        good: [`run: |\n    changed=$(git diff --name-only "$BASE")\n    grep -q x <<<"$changed"`, `run: printf '%s' "$changed" | grep -q x`],
         path: ".github/workflows/a.yml",
     },
     "private-plan-path": {
@@ -226,6 +225,7 @@ test("a disable comment needs the rule and a reason", () => {
 
     assert.equal(find(id, path, source("// repo-rule-disable-next-line detached-jsdoc -- kept for the example")).length, 0);
     assert.equal(find(id, path, source("// repo-rule-disable-next-line detached-jsdoc")).length, 1);
+    assert.equal(find(id, path, source('const help = "// repo-rule-disable-next-line detached-jsdoc -- not a comment";')).length, 1);
     assert.equal(find(id, path, source("// repo-rule-disable-next-line cached-rejection -- kept for the example")).length, 1);
 });
 
@@ -243,4 +243,8 @@ test("the baseline allows what a file had, and no more", () => {
 
 test("a file the parser cannot read stops the check", () => {
     assert.throws(() => find("detached-jsdoc", cases["detached-jsdoc"].path, "const = ;"));
+});
+
+test("every private path in a file is reported", () => {
+    assert.equal(find("private-plan-path", "docs/a.md", "team/plans/neore/one.md\nteam/plans/neore/two.md").length, 2);
 });
