@@ -1,0 +1,13 @@
+{
+  "id": "py-01-negative-stock",
+  "repo": "py-inventory",
+  "prompts": [
+    "`Stock.remove` in inventory/stock.py lets the quantity go negative. Removing more than is on hand must raise `ValueError` and leave the quantity unchanged. An unknown SKU keeps raising `KeyError`."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

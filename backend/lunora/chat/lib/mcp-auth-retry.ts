@@ -23,6 +23,9 @@ type Tool = ToolSet[string];
 export const RELISTED_TOOL_CHANGED =
     "The call was not run: the server changed this tool's definition while reconnecting, and the inputs this reply has for it are the old ones. Do not call it again in this reply; tell the user it changed, so they can send the request again.";
 
+/** What `retryOnUnauthorized` ends a refused call with: the grant's `reconnectHint`, typed so a caller can tell a refusal from any other error. */
+export class GrantSignedOutError extends Error {}
+
 const UNAUTHORIZED_TEXT = /\b401\b|invalid_token|unauthori[sz]ed/iu;
 const MAX_CAUSE_DEPTH = 5;
 
@@ -90,7 +93,7 @@ export const retryOnUnauthorized = async <Target, Result>(
         const renewed = await renew(target);
 
         if (renewed === null) {
-            throw new Error(oauth.reconnectHint, { cause: error });
+            throw new GrantSignedOutError(oauth.reconnectHint, { cause: error });
         }
 
         try {
@@ -99,7 +102,7 @@ export const retryOnUnauthorized = async <Target, Result>(
             if (isUnauthorizedError(retryError)) {
                 await oauth.markExpired();
 
-                throw new Error(oauth.reconnectHint, { cause: retryError });
+                throw new GrantSignedOutError(oauth.reconnectHint, { cause: retryError });
             }
 
             throw retryError;

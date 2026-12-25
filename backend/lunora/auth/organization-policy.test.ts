@@ -33,7 +33,8 @@ const { sessionFrom, sessions, staleRead } = vi.hoisted(() => {
         },
         sessions: sessionByUser,
         // Set by a test to the policy row as an earlier read saw it; the next policy read in a mutation answers with it.
-        staleRead: { current: undefined as undefined | object },
+        // `absent`: the next policy read answers that no row exists, as a read does that ran before another shard's first insert.
+        staleRead: { absent: false, current: undefined as undefined | object },
     };
 });
 
@@ -54,19 +55,20 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
         rateLimitGuard: async (context: any) => {
-            const stale = staleRead.current;
+            const { absent, current: stale } = staleRead;
 
-            if (!stale || context.rateLimitKey !== "organization/policy") {
+            if ((!stale && !absent) || context.rateLimitKey !== "organization/policy") {
                 return;
             }
 
             staleRead.current = undefined;
-            context.db.organizationPolicies.findFirst = async () => stale;
+            staleRead.absent = false;
+            context.db.organizationPolicies.findFirst = async () => (absent ? null : stale);
         },
     };
 });
 
-const { getOrganizationPolicy, setOrganizationPolicy } = await import("./organization-policy");
+const { getOrganizationPolicy, listMemberOrganizationPoliciesQuery, setOrganizationPolicy } = await import("./organization-policy");
 const { deleteOrganizationPolicy, queueOrganizationPolicyErase, sweepOrphanedOrganizationPolicies, sweepOrphanedPolicyPage } =
     await import("./organization-policy-erase");
 
@@ -99,6 +101,7 @@ beforeEach(() => {
     harness = lunoraTest(schema as never);
     sessions.clear();
     staleRead.current = undefined;
+    staleRead.absent = false;
     sessions.set(OWNER, { id: ORG, role: "owner" });
     sessions.set(ADMIN, { id: ORG, role: "admin" });
     sessions.set(MEMBER, { id: ORG, role: "member" });
@@ -146,6 +149,22 @@ describe("setOrganizationPolicy", () => {
         expect(rows).toHaveLength(1);
         expect(JSON.parse(rows[0]!.document)).toEqual(POLICY);
         expect(await rowsOf(OTHER_ORG)).toHaveLength(0);
+    });
+
+    it("schedules the check of the organization's members' gateway tokens, so a lowered cap ends them", async () => {
+        const before = harness.scheduler.list().length;
+
+        await write(OWNER, POLICY);
+
+        const scheduled = harness.scheduler.list().slice(before);
+
+        expect(scheduled).toHaveLength(1);
+        expect(JSON.stringify(scheduled[0])).toContain("fanOutOrganizationHostTokens");
+        expect(JSON.stringify(scheduled[0])).toContain(ORG);
+
+        // A refused write schedules nothing.
+        await expect(write(MEMBER, POLICY)).rejects.toMatchObject(forbidden);
+        expect(harness.scheduler.list()).toHaveLength(before + 1);
     });
 
     it.each([ADMIN, MEMBER])("refuses %s: only the owner writes", async (userId) => {
@@ -301,13 +320,13 @@ describe("getOrganizationPolicy", () => {
     });
 
     it("answers no policy, named for the organization, while the organization has set none", async () => {
-        expect(await read(MEMBER)).toStrictEqual({ organizationId: ORG, policy: null });
+        expect(await read(MEMBER)).toStrictEqual({ canEdit: false, organizationId: ORG, policy: null });
     });
 
     it("never shows another organization's policy, and names the organization its answer is of", async () => {
         await write(OWNER, POLICY);
 
-        expect(await read(OUTSIDER)).toStrictEqual({ organizationId: OTHER_ORG, policy: null });
+        expect(await read(OUTSIDER)).toStrictEqual({ canEdit: false, organizationId: OTHER_ORG, policy: null });
     });
 
     it("answers no policy for the personal space, named by no organization", async () => {
@@ -322,6 +341,285 @@ describe("getOrganizationPolicy", () => {
         await write(OWNER, { permissionCap: "off", schemaVersion: 1 });
 
         expect(await read(MEMBER)).toMatchObject({ policy: { permissionCap: "off", schemaVersion: 1 }, revision: 2 });
+    });
+});
+
+const compareText = (a: string, b: string): number => a.localeCompare(b);
+
+const writeAgainst = async (userId: string, policy: unknown, extra: { expectedRevision?: number; organizationId?: string }) =>
+    await as(userId).mutation(setOrganizationPolicy as never, { document: JSON.stringify(policy), ...extra } as never);
+
+describe("two first saves from different shards", () => {
+    it("lets one create the policy and refuses the other with CONFLICT, writing nothing more", async () => {
+        await write(OWNER, POLICY);
+
+        // The other owner's shard holds a claim of its own and read no row before the first insert landed.
+        await seed(async (db) => {
+            const { page } = await db.idempotencyClaims.findMany({ where: { scope: "organization-policy-create" } });
+
+            for (const claim of page) {
+                await db.delete("idempotencyClaims", claim._id);
+            }
+        });
+        staleRead.absent = true;
+
+        await expect(writeAgainst(OWNER, { permissionCap: "off", schemaVersion: 1 }, { expectedRevision: 0, organizationId: ORG })).rejects.toMatchObject({
+            code: "CONFLICT",
+        });
+
+        const rows = await rowsOf(ORG);
+
+        expect(rows).toHaveLength(1);
+        expect(JSON.parse(rows[0]!.document)).toEqual(POLICY);
+        expect(staleRead.absent).toBe(false);
+    });
+
+    const locksOf = async (organizationId: string): Promise<{ _id: string; createdAt: number }[]> =>
+        await seed(async (db) => {
+            const { page } = await db.organizationPolicyCreations.findMany({ where: { organizationId } });
+
+            return page;
+        });
+
+    it("keeps the one admission to create: a second lock for the organization is refused by the database", async () => {
+        await write(OWNER, POLICY);
+
+        expect(await locksOf(ORG)).toHaveLength(1);
+        await expect(
+            seed(async (db) => {
+                await db.insert("organizationPolicyCreations", { createdAt: 1, organizationId: ORG });
+            }),
+        ).rejects.toThrow();
+        expect(await locksOf(ORG)).toHaveLength(1);
+    });
+
+    it("refuses a first save while another writer's admission is fresh and no row is there yet, and writes nothing", async () => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now(), organizationId: ORG });
+        });
+
+        await expect(write(OWNER, POLICY)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+
+    it("takes over an admission whose writer stopped before inserting the row, once it is older than the claim's lifetime", async () => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicyCreations", { createdAt: Date.now() - 10 * 60_000, organizationId: ORG });
+        });
+
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });
+        expect(await rowsOf(ORG)).toHaveLength(1);
+        expect(await locksOf(ORG)).toHaveLength(1);
+    });
+
+    it("removes the admission with the policy when the organization is erased", async () => {
+        await write(OWNER, POLICY);
+        await eraseOf(ORG);
+
+        expect(await rowsOf(ORG)).toHaveLength(0);
+        expect(await locksOf(ORG)).toHaveLength(0);
+    });
+});
+
+describe("an editor that names what it loaded", () => {
+    it("creates the first policy when it expected none (revision 0), and moves on to revision 1", async () => {
+        await expect(writeAgainst(OWNER, POLICY, { expectedRevision: 0, organizationId: ORG })).resolves.toEqual({ revision: 1 });
+        await expect(writeAgainst(OWNER, { schemaVersion: 1 }, { expectedRevision: 1, organizationId: ORG })).resolves.toEqual({ revision: 2 });
+    });
+
+    it("refuses a save over a revision it did not read, with CONFLICT, and keeps the newer document", async () => {
+        await write(OWNER, POLICY);
+        await write(OWNER, { permissionCap: "off", schemaVersion: 1 });
+
+        await expect(writeAgainst(OWNER, { permissionCap: "auto", schemaVersion: 1 }, { expectedRevision: 1 })).rejects.toMatchObject({ code: "CONFLICT" });
+
+        const rows = await rowsOf(ORG);
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.revision).toBe(2);
+        expect(JSON.parse(rows[0]!.document)).toEqual({ permissionCap: "off", schemaVersion: 1 });
+    });
+
+    it("refuses a first save when a policy exists by now, and a later save when it was deleted", async () => {
+        await write(OWNER, POLICY);
+
+        await expect(writeAgainst(OWNER, { schemaVersion: 1 }, { expectedRevision: 0 })).rejects.toMatchObject({ code: "CONFLICT" });
+        const [kept, ...others] = await rowsOf(ORG);
+
+        expect(others).toHaveLength(0);
+        expect(kept?.revision).toBe(1);
+
+        await eraseOf(ORG);
+
+        await expect(writeAgainst(OWNER, { schemaVersion: 1 }, { expectedRevision: 1 })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+
+    it("takes no create claim for a refused first save", async () => {
+        await expect(writeAgainst(OWNER, { schemaVersion: 1 }, { expectedRevision: 3 })).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });
+    });
+
+    it("refuses an organization other than the session's active one, and stores nothing", async () => {
+        await expect(writeAgainst(OWNER, POLICY, { expectedRevision: 0, organizationId: OTHER_ORG })).rejects.toMatchObject(forbidden);
+
+        expect(await rowsOf(ORG)).toHaveLength(0);
+        expect(await rowsOf(OTHER_ORG)).toHaveLength(0);
+    });
+
+    it("still refuses a non-owner first, whatever it names", async () => {
+        await expect(writeAgainst(ADMIN, POLICY, { expectedRevision: 0, organizationId: ORG })).rejects.toMatchObject(forbidden);
+        await expect(writeAgainst(MEMBER, POLICY, { expectedRevision: 0, organizationId: ORG })).rejects.toMatchObject(forbidden);
+
+        expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+});
+
+describe("a stored policy that no longer parses", () => {
+    const corrupt = async (): Promise<void> => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicies", { document: "{ not json", organizationId: ORG, revision: 7, schemaVersion: 1, updatedAt: 9 });
+        });
+    };
+
+    it("is answered as unreadable with its revision, never as an error or as no policy", async () => {
+        await corrupt();
+
+        expect(await read(OWNER)).toStrictEqual({ canEdit: true, organizationId: ORG, policy: null, revision: 7, unreadable: true, updatedAt: 9 });
+        expect(await read(MEMBER)).toMatchObject({ canEdit: false, policy: null, revision: 7, unreadable: true });
+    });
+
+    it("can be replaced by the owner over its current revision, and by nobody over another", async () => {
+        await corrupt();
+
+        await expect(writeAgainst(OWNER, POLICY, { expectedRevision: 3, organizationId: ORG })).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(writeAgainst(OWNER, POLICY, { expectedRevision: 7, organizationId: ORG })).resolves.toEqual({ revision: 8 });
+        expect(await read(MEMBER)).toMatchObject({ policy: POLICY, revision: 8 });
+        expect((await read(MEMBER)) as { unreadable?: boolean }).not.toHaveProperty("unreadable");
+    });
+});
+
+describe("canEdit on the policy read", () => {
+    it("is true for the owner only, with or without a policy", async () => {
+        expect(await read(OWNER)).toMatchObject({ canEdit: true });
+        expect(await read(ADMIN)).toMatchObject({ canEdit: false });
+        expect(await read(MEMBER)).toMatchObject({ canEdit: false });
+
+        await write(OWNER, POLICY);
+
+        expect(await read(OWNER)).toMatchObject({ canEdit: true, revision: 1 });
+        expect(await read(ADMIN)).toMatchObject({ canEdit: false, revision: 1 });
+        expect(await read(MEMBER)).toMatchObject({ canEdit: false });
+    });
+});
+
+describe("listMemberOrganizationPoliciesQuery (the public API's GET /policy)", () => {
+    const insertOrganization = async (name: string): Promise<string> =>
+        await seed(async (db) => await db.insert("organization", { createdAt: 1, name, slug: name }));
+    const join = async (organizationId: string, userId: string, role: string): Promise<void> => {
+        await seed(async (db) => {
+            await db.insert("member", { createdAt: 1, organizationId, role, userId });
+        });
+    };
+    const policyOf = async (organizationId: string, document: string, revision = 2): Promise<void> => {
+        await seed(async (db) => {
+            await db.insert("organizationPolicies", { document, organizationId, revision, schemaVersion: 1, updatedAt: 5 });
+        });
+    };
+    const page = async (userId: string, extra: { cursor?: string | null; limit?: number; organizationId?: string } = {}) =>
+        (await harness.run(async (context: any) => await context.runQuery(listMemberOrganizationPoliciesQuery, { userId, ...extra }))) as {
+            continueCursor: string | null;
+            entries: unknown[];
+            isDone: boolean;
+        };
+    const list = async (userId: string, organizationId?: string) => {
+        const answer = await page(userId, organizationId ? { organizationId } : {});
+
+        return answer.entries;
+    };
+
+    it("answers each organization the user belongs to, with its policy, revision and the user's role", async () => {
+        const acme = await insertOrganization("acme");
+        const globex = await insertOrganization("globex");
+        const hidden = await insertOrganization("hidden");
+
+        await join(acme, MEMBER, "owner");
+        await join(globex, MEMBER, "member");
+        await join(hidden, OUTSIDER, "owner");
+        await policyOf(acme, JSON.stringify(POLICY));
+        await policyOf(hidden, JSON.stringify(POLICY));
+
+        const entries = (await list(MEMBER)) as {
+            canEdit: boolean;
+            organizationId: string;
+            policy: unknown;
+            revision: number | null;
+            role: string;
+            unreadable: boolean;
+        }[];
+        const byId = new Map(entries.map((entry) => [entry.organizationId, entry]));
+
+        expect(entries).toHaveLength(2);
+        expect(byId.get(acme)).toMatchObject({ canEdit: true, policy: POLICY, revision: 2, role: "owner", unreadable: false });
+        expect(byId.get(globex)).toMatchObject({ canEdit: false, policy: null, revision: null, role: "member", unreadable: false });
+        expect(byId.has(hidden)).toBe(false);
+    });
+
+    it("answers one organization by id, and nothing for one the user is not a member of", async () => {
+        const acme = await insertOrganization("acme");
+        const other = await insertOrganization("other");
+
+        await join(acme, MEMBER, "member");
+        await join(other, OUTSIDER, "owner");
+        await policyOf(other, JSON.stringify(POLICY));
+
+        expect(await list(MEMBER, acme)).toHaveLength(1);
+        expect(await list(MEMBER, other)).toEqual([]);
+        expect(await list(MEMBER, "no-such-organization")).toEqual([]);
+    });
+
+    it("reports a stored policy that no longer parses as unreadable, never as none", async () => {
+        const acme = await insertOrganization("acme");
+
+        await join(acme, MEMBER, "member");
+        await policyOf(acme, "{ not json", 4);
+
+        expect(await list(MEMBER)).toMatchObject([{ policy: null, revision: 4, unreadable: true }]);
+    });
+
+    it("pages through every organization of the user, past a page and past 25 rows, and cuts none", async () => {
+        const ids: string[] = [];
+
+        for (let index = 0; index < 30; index += 1) {
+            const id = await insertOrganization(`org-${String(index)}`);
+
+            ids.push(id);
+            await join(id, MEMBER, "member");
+        }
+
+        // At the default page size, and at the largest the query serves whatever is asked for.
+        for (const limit of [undefined, 2, 1000]) {
+            const seen: string[] = [];
+            let cursor: string | null = null;
+            let done = false;
+            let pages = 0;
+
+            while (!done && pages < 40) {
+                const next = await page(MEMBER, { cursor, ...(limit !== undefined && { limit }) });
+
+                expect(next.entries.length).toBeLessThanOrEqual(25);
+                seen.push(...next.entries.map((entry) => (entry as { organizationId: string }).organizationId));
+                ({ continueCursor: cursor, isDone: done } = next);
+                pages += 1;
+            }
+
+            expect(done).toBe(true);
+            expect(seen.toSorted(compareText)).toEqual(ids.toSorted(compareText));
+        }
+    });
+
+    it("answers a user with no organization an empty list", async () => {
+        expect(await list(MEMBER)).toEqual([]);
     });
 });
 

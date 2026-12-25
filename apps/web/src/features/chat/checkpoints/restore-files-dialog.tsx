@@ -278,7 +278,7 @@ const RestoreBody: FC<BodyProps> = ({ messageId, onClose, onRetry, threadId }) =
                     <p className="text-sm">{t`No files would change.`}</p>
                 ) : (
                     <>
-                        <ul aria-label={t`Files that would change`} className="divide-border max-h-[50vh] divide-y overflow-y-auto">
+                        <ul aria-label={t`Files that would change`} className="ph-no-capture divide-border max-h-[50vh] divide-y overflow-y-auto">
                             {shown.rows.map((row, index) => (
                                 <PlanRowItem
                                     checked={selection.has(index)}

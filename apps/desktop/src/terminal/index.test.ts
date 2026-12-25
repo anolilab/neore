@@ -35,7 +35,7 @@ vi.mock("./hang-up", () => {
 
 const fake = vi.hoisted(() => {
     return {
-        appListeners: new Map<string, (event?: unknown) => void>(),
+        appListeners: new Map<string, (event?: unknown, payload?: unknown) => void>(),
         clipboardText: "from-clipboard",
         copied: [] as string[],
         handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -61,6 +61,7 @@ vi.mock("electron", async () => {
                 listeners.get("closed")?.();
             },
             focus: vi.fn(),
+            isDestroyed: () => false,
             isMinimized: () => false,
             // The page the window loads is the frame's URL, as in Electron.
             loadFile: (file: string) => {
@@ -81,7 +82,7 @@ vi.mock("electron", async () => {
     BrowserWindow.getFocusedWindow = () => null;
 
     return {
-        app: { on: (event: string, listener: (event?: unknown) => void) => fake.appListeners.set(event, listener) },
+        app: { accessibilitySupportEnabled: false, on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,
@@ -116,6 +117,8 @@ const PAGE_URL = pathToFileURL(path.join(__dirname, "terminal-window", "terminal
 
 /** A host that records what it is sent and lets a test play the shell's side. */
 const hosts: { emit: (event: HostEvent) => void; handle: HostHandle; posted: HostRequest[] }[] = [];
+/** A host that cannot start its shell, for the next spawn. */
+let failSpawn = false;
 
 const startHost = (): HostHandle => {
     const posted: HostRequest[] = [];
@@ -130,7 +133,7 @@ const startHost = (): HostHandle => {
             posted.push(request);
 
             if (request.type === "spawn") {
-                queueMicrotask(() => message({ pid: 8999 + hosts.length, type: "started" }));
+                queueMicrotask(() => message(failSpawn ? { message: "spawn failed", type: "error" } : { pid: 8999 + hosts.length, type: "started" }));
             }
         },
     };
@@ -169,6 +172,7 @@ beforeEach(() => {
     fake.appListeners.clear();
     fake.copied.length = 0;
     hosts.length = 0;
+    failSpawn = false;
     terminals = registerTerminalIpc({ startHost });
 });
 
@@ -549,6 +553,21 @@ describe("a session", () => {
         expect(hosts).toHaveLength(2);
     });
 
+    it("tells every open window when a screen reader starts or stops, and no window that closed", async () => {
+        await terminals.open(folder);
+        await terminals.open(path.dirname(folder));
+
+        const [first, second] = fake.windows as FakeWindow[];
+
+        expect(invoke(TERMINAL_CHANNEL.screenReader, pageEvent(first))).toBe(false);
+
+        first?.close();
+        fake.appListeners.get("accessibility-support-changed")?.({}, true);
+
+        expect(second?.webContents.send).toHaveBeenCalledWith(TERMINAL_EVENT.screenReader, true);
+        expect(first?.webContents.send).not.toHaveBeenCalledWith(TERMINAL_EVENT.screenReader, true);
+    });
+
     it("copies to and pastes from the clipboard for the window only", async () => {
         await invoke(TERMINAL_CHANNEL.copy, pageEvent(), "selected text");
 
@@ -881,5 +900,134 @@ describe("ending a terminal", () => {
 
         // Nothing in the controller or the session still points at the text.
         expect(process.memoryUsage().heapUsed - before).toBeLessThan(16 * 1024 * 1024);
+    });
+});
+
+describe.skipIf(process.platform === "win32")("a sign-in terminal", () => {
+    const login = { args: ["--cli", "auth", "login"], command: "/opt/agent/bin/agent", cwd: folder, env: { REGION: "global", TERM: "xterm-256color" }, key: "fake", title: "Sign in to Fake" };
+
+    it("runs the login command it was given in a window of its own, whatever the page asks for", async () => {
+        await terminals.openLogin(login);
+
+        expect(lastWindow().options.title).toBe("Terminal — Sign in to Fake");
+        expect(await invoke(TERMINAL_CHANNEL.start, pageEvent(), { cols: 80, cwd: "/etc", file: "/bin/evil", rows: 24 })).toMatchObject({ shell: "agent" });
+        expect(hosts[0]?.posted[0]).toMatchObject({ args: login.args, cwd: folder, env: login.env, file: login.command, type: "spawn" });
+        // The terminal type is the terminal's own, added here for the login as it is for a shell.
+        expect(hosts[0]?.posted[0]).toMatchObject({ env: { COLORTERM: "truecolor", REGION: "global", TERM: "xterm-256color" } });
+    });
+
+    it("is reachable from its own page only", async () => {
+        await terminals.openLogin(login);
+
+        expect(() => invoke(TERMINAL_CHANNEL.start, siteEvent(), { cols: 80, rows: 24 })).toThrow("terminal: not a terminal window");
+        expect(hosts).toHaveLength(0);
+    });
+
+    it("hands the caller nothing but the end of the command, and the output goes to the window alone", async () => {
+        const handle = await terminals.openLogin(login);
+
+        expect(Object.keys(handle).toSorted((left, right) => left.localeCompare(right))).toEqual(["close", "ended"]);
+        await startShell();
+        hosts[0]?.emit({ data: "Paste code here if prompted > ", type: "data" });
+        expect(lastWindow().webContents.send).toHaveBeenCalledWith(TERMINAL_EVENT.data, "Paste code here if prompted > ");
+    });
+
+    it("tells the caller when the command ended, and keeps the window for the person to read", async () => {
+        const handle = await terminals.openLogin(login);
+        const watched = { ended: false };
+        const watching = (async () => {
+            await handle.ended;
+            watched.ended = true;
+        })();
+
+        await startShell();
+        await Promise.resolve();
+        expect(watched.ended).toBe(false);
+
+        hosts[0]?.emit({ exitCode: 1, signal: 0, type: "exit" });
+        await watching;
+        expect(lastWindow().webContents.send).toHaveBeenCalledWith(TERMINAL_EVENT.exit, { crashed: false, exitCode: 1 });
+        expect(fake.windows).toHaveLength(1);
+    });
+
+    it("runs the login once: a restart is refused, so it never signs in again unasked", async () => {
+        await terminals.openLogin(login);
+        await startShell();
+        hosts[0]?.emit({ exitCode: 0, signal: 0, type: "exit" });
+
+        await expect(startShell()).rejects.toThrow("ran its login once");
+        expect(hosts).toHaveLength(1);
+    });
+
+    it("is not over when its window first loads its page: the page has yet to start the login", async () => {
+        const handle = await terminals.openLogin(login);
+        const watched = { ended: false };
+        const watching = (async () => {
+            await handle.ended;
+            watched.ended = true;
+        })();
+
+        // Electron reports the first load of the page as `did-start-loading` too.
+        loadEvent(lastWindow(), "did-start-loading");
+        await Promise.resolve();
+        expect(watched.ended).toBe(false);
+        await expect(startShell()).resolves.toMatchObject({ shell: "agent" });
+
+        hosts[0]?.emit({ exitCode: 0, signal: 0, type: "exit" });
+        await watching;
+        expect(watched.ended).toBe(true);
+    });
+
+    it("is over when its page reloads, when its window closes, and when the command cannot start", async () => {
+        const reloaded = await terminals.openLogin(login);
+
+        await startShell();
+        loadEvent(lastWindow(), "did-start-loading");
+        await reloaded.ended;
+        expect(hosts[0]?.posted).toContainEqual({ type: "kill" });
+        await expect(startShell()).rejects.toThrow("ran its login once");
+
+        const closedWindow = await terminals.openLogin({ ...login, key: "other" });
+
+        await startShell();
+        closedWindow.close();
+        await closedWindow.ended;
+        expect(hosts[1]?.posted).toContainEqual({ type: "kill" });
+
+        const broken = await terminals.openLogin({ ...login, key: "broken" });
+
+        failSpawn = true;
+        await expect(startShell()).rejects.toThrow("spawn failed");
+        await broken.ended;
+    });
+
+    it("opens one window per agent: a running login of the same agent is refused, and another agent's is not", async () => {
+        await terminals.openLogin(login);
+        await startShell();
+
+        await expect(terminals.openLogin(login)).rejects.toThrow("already open");
+        await terminals.openLogin({ ...login, key: "other" });
+        expect(fake.windows).toHaveLength(2);
+    });
+
+    it("replaces the window of a login that is over, left open only to be read", async () => {
+        await terminals.openLogin(login);
+        await startShell();
+        hosts[0]?.emit({ exitCode: 1, signal: 0, type: "exit" });
+
+        const again = await terminals.openLogin(login);
+
+        expect(fake.windows).toHaveLength(2);
+        await expect(startShell()).resolves.toMatchObject({ shell: "agent" });
+        hosts[1]?.emit({ exitCode: 0, signal: 0, type: "exit" });
+        await again.ended;
+    });
+
+    it("counts a running login as work a quit would stop, though it only waits at a prompt", async () => {
+        await terminals.openLogin(login);
+        expect(terminals.runningCommand()).toBeUndefined();
+
+        await startShell();
+        await expect(terminals.runningCommand()).resolves.toBe(true);
     });
 });

@@ -47,6 +47,37 @@ interface Launch {
     name: string;
 }
 
+/**
+ * An agent's own login command, run in a terminal window of its own in place of a shell (`openLogin`). The sign-in code that
+ * opens it gets back `LoginTerminal` and nothing else: what the command prints goes to the window only, and what the person
+ * types goes from the window to the command only.
+ */
+export interface LoginLaunch {
+    args: string[];
+    /** The program to run, as the agent's spawn plan names it. */
+    command: string;
+    cwd: string;
+    env: Record<string, string>;
+    /** Names the window: one sign-in terminal per agent. */
+    key: string;
+    title: string;
+}
+
+/** What the sign-in code can do with a login terminal: wait for it to end, and end it. No output to read, no input to write. */
+export interface LoginTerminal {
+    close: () => void;
+    ended: Promise<void>;
+}
+
+/** The login a window runs: once, never a shell, and never again after it ended or its page reloaded. */
+interface LoginEntry {
+    end: () => void;
+    launch: Launch;
+    /** The login ended (its command, its window, or a start that failed): a window left open is only to read. */
+    over: boolean;
+    started: boolean;
+}
+
 interface Entry {
     /** Held in memory only: the shell the user allowed to write the clipboard (OSC 52). It counts only while it is the running `session`, so it ends with that shell. */
     clipboardGrant?: TerminalSession;
@@ -55,6 +86,8 @@ interface Entry {
     cwd: string;
     /** Counts the page loads this window has had; a shell belongs to the load it was started for. */
     epoch: number;
+    /** Set for a sign-in terminal: its window runs this login and no shell. */
+    login?: LoginEntry;
     session?: TerminalSession;
     ssh?: SshEntry;
     starting: boolean;
@@ -77,6 +110,8 @@ export interface TerminalOpener {
     availability: Availability;
     /** Opens a terminal for the folder, or asks for one when it is `null`. Rejects with the reason it cannot. */
     open: (folder: string | null) => Promise<void>;
+    /** Opens a terminal that runs an agent's login command and nothing else. Only the sign-in code calls it. Rejects when there is no terminal, or one of this agent is open. */
+    openLogin: (login: LoginLaunch) => Promise<LoginTerminal>;
     /** Opens a terminal on a server. Rejects, and opens no window, when the server cannot be reached or trusted. */
     openSsh: (terminal: SshTerminal) => Promise<void>;
     /** Whether a terminal on a server is offered: not on Windows yet. */
@@ -187,7 +222,12 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         entry.starting = false;
         entry.session?.kill();
         entry.session = undefined;
+
         /* eslint-enable no-param-reassign */
+        // A login that lost its page after it started is over. The first load of the window is not that: its page has yet to start the login.
+        if (entry.login?.started === true) {
+            entry.login.end();
+        }
     };
 
     /** Brings the window that already has this key to the front. */
@@ -208,10 +248,12 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         return true;
     };
 
-    /** `key` names the window: a folder, or a server. */
-    const openWindow = (key: string, cwd: string, title: string, ssh?: SshEntry): void => {
-        if (focusExisting(key)) {
-            return;
+    /** `key` names the window: a folder, a server, or an agent's login. A window already open for the key is brought forward and returned. */
+    const openWindow = (key: string, cwd: string, title: string, ssh?: SshEntry, login?: LoginEntry): BrowserWindowInstance => {
+        const existing = byFolder.get(key);
+
+        if (existing !== undefined && focusExisting(key)) {
+            return existing.window;
         }
 
         if (!lockedDown) {
@@ -240,7 +282,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             width: 780,
         });
         const { webContents } = window;
-        const entry: Entry = { closed: false, cwd, epoch: 0, ssh, starting: false, window };
+        const entry: Entry = { closed: false, cwd, epoch: 0, login, ssh, starting: false, window };
 
         entries.set(webContents, entry);
         byFolder.set(key, entry);
@@ -260,6 +302,8 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             // Closing the window ends its shell and drops everything it held.
             entry.closed = true;
             endShell(entry);
+            // A window closed before its login started has no login to run.
+            entry.login?.end();
             entries.delete(webContents);
 
             if (byFolder.get(key) === entry) {
@@ -267,6 +311,8 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             }
         });
         window.loadFile(TERMINAL_PAGE);
+
+        return window;
     };
 
     const open = async (folder: string | null): Promise<void> => {
@@ -293,6 +339,57 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
             openWindow(cwd, cwd, cwd);
         }
+    };
+
+    const openLogin = async (login: LoginLaunch): Promise<LoginTerminal> => {
+        if (!availability.available) {
+            throw new Error(availability.reason);
+        }
+
+        const key = `login:${login.key}`;
+
+        const existing = byFolder.get(key);
+
+        if (existing !== undefined && !existing.closed) {
+            // A second login of one agent would share its account, so a running one is refused. A window whose login is over is only there to read: it is replaced.
+            if (existing.login?.over !== true) {
+                throw new Error("terminal: a sign-in terminal of this agent is already open");
+            }
+
+            existing.window.close();
+            byFolder.delete(key);
+        }
+
+        let resolveEnded: () => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const ended = new Promise<void>((resolve) => {
+            resolveEnded = resolve;
+        });
+        const entry: LoginEntry = {
+            end: () => {
+                entry.over = true;
+                resolveEnded();
+            },
+            launch: {
+                args: login.args,
+                // The terminal type is the terminal's, as it is for a shell.
+                env: { ...login.env, COLORTERM: "truecolor", TERM: "xterm-256color" },
+                file: login.command,
+                name: path.basename(login.command),
+            },
+            over: false,
+            started: false,
+        };
+        const window = openWindow(key, login.cwd, login.title, undefined, entry);
+
+        return {
+            close: () => {
+                if (!window.isDestroyed()) {
+                    window.close();
+                }
+            },
+            ended,
+        };
     };
 
     /** A server whose connection is being made for a window that is not open yet, so a second click joins it. */
@@ -350,6 +447,17 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         return { args, env: sshEnvironment(), file: resolveSsh(), name: "ssh" };
     };
 
+    const startedLogin = (login: LoginEntry): Launch => {
+        if (login.started) {
+            throw new Error("terminal: this window ran its login once. Close it and sign in again from the device window");
+        }
+
+        // eslint-disable-next-line no-param-reassign -- an entry is this window's mutable record
+        login.started = true;
+
+        return login.launch;
+    };
+
     /** The sender is a terminal window's own main frame, on our page. Returns its entry. */
     const entryOf = (event: IpcMainInvokeEvent): Entry => {
         const entry = entries.get(event.sender);
@@ -394,7 +502,14 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
         try {
             // A local shell starts at once: awaiting first would let a quit or a reload slip in before its host exists.
-            const launch = entry.ssh === undefined ? localLaunch() : await sshLaunch(entry.ssh);
+            // A sign-in window never falls back to a shell, and runs its login once: a restart would sign in again unasked.
+            let launch: Launch;
+
+            if (entry.login === undefined) {
+                launch = entry.ssh === undefined ? localLaunch() : await sshLaunch(entry.ssh);
+            } else {
+                launch = startedLogin(entry.login);
+            }
 
             // Connecting can wait on a prompt for minutes; a window that went away meanwhile gets no login on the server.
             if (entry.closed || entry.epoch !== epoch) {
@@ -416,6 +531,8 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
                     exited = true;
                     entry.session = undefined;
                     send(target, TERMINAL_EVENT.exit, entry.ssh === undefined ? info : { ...info, host: entry.ssh.label });
+                    // The sign-in code is told only that it ended, never how: its exit code is not what decides success.
+                    entry.login?.end();
                 },
                 spawn: { args: launch.args, cols, cwd: entry.cwd, env: launch.env, file: launch.file, rows },
                 startHost: trackedHost,
@@ -432,6 +549,11 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             }
 
             return { cwd: entry.cwd, shell: launch.name };
+        } catch (error) {
+            // A login that never started is over, so the sign-in does not wait out its deadline for it.
+            entry.login?.end();
+
+            throw error;
         } finally {
             if (entry.epoch === epoch) {
                 entry.starting = false;
@@ -449,6 +571,14 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     });
 
     handle(TERMINAL_CHANNEL.ack, (entry, chars) => entry.session?.ack(readAck(chars)));
+
+    // The view draws its text for the eye only; with a screen reader running it also keeps the rows as readable, announced text.
+    handle(TERMINAL_CHANNEL.screenReader, () => app.accessibilitySupportEnabled);
+    app.on("accessibility-support-changed", (_event, active) => {
+        for (const contents of entries.keys()) {
+            send(contents, TERMINAL_EVENT.screenReader, active);
+        }
+    });
 
     // The page has no clipboard of its own (no permission, no `clipboard` module in a sandboxed preload).
     handle(TERMINAL_CHANNEL.copy, (_entry, text) => clipboard.writeText(readCopy(text)));
@@ -529,16 +659,17 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     });
     app.on("will-quit", finishQuit);
 
-    /** Whether quitting now would stop a command: see `busy.ts`. A shell on a server counts while it is open, its commands cannot be seen from here. */
+    /** Whether quitting now would stop a command: see `busy.ts`. A shell on a server and a running login count while they are open. */
     const runningCommand = (): Promise<boolean> | undefined => {
         const pids: number[] = [];
 
-        for (const { session, ssh } of entries.values()) {
+        for (const { login, session, ssh } of entries.values()) {
             if (session === undefined) {
                 continue;
             }
 
-            if (ssh !== undefined) {
+            // A server's commands cannot be seen from here, and a login waits at a prompt of its own, which looks idle to `anyShellBusy`.
+            if (ssh !== undefined || login !== undefined) {
                 return Promise.resolve(true);
             }
 
@@ -551,6 +682,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     return {
         availability,
         open,
+        openLogin,
         openSsh,
         pids: () => {
             const pids: number[] = [];

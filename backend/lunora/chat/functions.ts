@@ -854,7 +854,7 @@ export const createThreadWithInitialMessage = internalMutation
  */
 export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
-    args: { level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
 ): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
     const outcome = await threadGateOutcome(context, args);
 
@@ -880,6 +880,8 @@ export const gateThreadActionHandler = async (
 
 export const gateThreadAction = internalQuery
     .input({
+        /** Admits an organization reader. Only a read-only caller that projects nothing of the chat to the person sets it (`readerPolicySpace`). */
+        allowOrganization: v.optional(v.boolean()),
         level: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
@@ -6252,6 +6254,8 @@ export const generateImage = internalAction
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
         policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The sign-in could not be placed (`/chat/media`): a chat with no organization of its own is refused, never judged personal. */
+        policyOrganizationUnknown: v.optional(v.literal(true)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6291,6 +6295,7 @@ export const generateImage = internalAction
                 numImages: numberImages = 1,
                 organizationId,
                 policyOrganizationId,
+                policyOrganizationUnknown,
                 prompt,
                 promptMessageId,
                 referenceCheckedAt,
@@ -6331,6 +6336,7 @@ export const generateImage = internalAction
                 await assertOrganizationAllowsModel(context, {
                     modelId: modelDefinition.id,
                     organizationId: policyOrganizationId ?? organizationId,
+                    ...(policyOrganizationUnknown && { organizationUnknown: true }),
                     threadId,
                     userId,
                 });
@@ -6686,6 +6692,8 @@ export const generateAudio = internalAction
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
         policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The sign-in could not be placed (`/chat/media`): a chat with no organization of its own is refused, never judged personal. */
+        policyOrganizationUnknown: v.optional(v.literal(true)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6709,14 +6717,33 @@ export const generateAudio = internalAction
     )
     .action(
         async ({
-            args: { charge, jobId, model, organizationId, policyOrganizationId, prompt, promptMessageId, requestedAt, threadId, userId, voice },
+            args: {
+                charge,
+                jobId,
+                model,
+                organizationId,
+                policyOrganizationId,
+                policyOrganizationUnknown,
+                prompt,
+                promptMessageId,
+                requestedAt,
+                threadId,
+                userId,
+                voice,
+            },
             ctx: context,
         }) => {
             const run = mediaRunRefund(context, { charge, jobId, userId });
 
             try {
                 requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
-                await assertOrganizationAllowsModel(context, { modelId: model, organizationId: policyOrganizationId ?? organizationId, threadId, userId });
+                await assertOrganizationAllowsModel(context, {
+                    modelId: model,
+                    organizationId: policyOrganizationId ?? organizationId,
+                    ...(policyOrganizationUnknown && { organizationUnknown: true }),
+                    threadId,
+                    userId,
+                });
                 const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
                 const { mediaModel } = agent.options;
 
@@ -6933,6 +6960,8 @@ export const generateVideo = internalAction
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
         policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The sign-in could not be placed (`/chat/media`): a chat with no organization of its own is refused, never judged personal. */
+        policyOrganizationUnknown: v.optional(v.literal(true)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6972,6 +7001,7 @@ export const generateVideo = internalAction
             model,
             organizationId,
             policyOrganizationId,
+            policyOrganizationUnknown,
             prompt,
             promptMessageId,
             referenceAudioUrls,
@@ -6989,6 +7019,7 @@ export const generateVideo = internalAction
             await assertOrganizationAllowsModel(context, {
                 modelId: modelDefinition.id,
                 organizationId: policyOrganizationId ?? organizationId,
+                ...(policyOrganizationUnknown && { organizationUnknown: true }),
                 threadId,
                 userId,
             });

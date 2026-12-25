@@ -73,15 +73,25 @@ const BRANCH_MAX_BYTES = 200;
 
 export interface GitResult {
     code: number;
+    /** Set when git was stopped for printing more than `maxOutputBytes`: the empty `stdout` is then a cut listing, never a short one. */
+    overflow?: true;
+    /** What git wrote to its error output, only for a step that asked for it (`GitOptions.stderr`). */
+    stderr?: string;
     stdout: string;
 }
 
 export interface GitOptions {
+    /** Read the output as bytes, one character each (`latin1`), so a name that is not UTF-8 can be told from one that is; absent, it is read as UTF-8. */
+    bytes?: boolean;
     cwd: string;
     env: NodeJS.ProcessEnv;
+    /** Text written to git's standard input, then closed (a list of paths for `check-attr --stdin -z`); with `bytes`, one byte per character, as the output is read. */
+    input?: string;
     /** The most output read before git is stopped and the step reads as failed; defaults to {@link MAX_OUTPUT_BYTES}. */
     maxOutputBytes?: number;
     signal?: AbortSignal;
+    /** Give back what git wrote to its error output too (`GitResult.stderr`). */
+    stderr?: boolean;
     timeoutMs: number;
 }
 
@@ -225,7 +235,7 @@ const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
-export const runGitCommand: Git = async (args, { cwd, env, maxOutputBytes = MAX_OUTPUT_BYTES, signal, timeoutMs }) =>
+export const runGitCommand: Git = async (args, { bytes = false, cwd, env, input, maxOutputBytes = MAX_OUTPUT_BYTES, signal, stderr: wantStderr = false, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
         const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
@@ -237,13 +247,15 @@ export const runGitCommand: Git = async (args, { cwd, env, maxOutputBytes = MAX_
         }
 
         // A stop or a deadline ends git with SIGTERM, not SIGKILL: git removes its own lock files on it, and a killed one leaves `index.lock` behind.
-        execFile(
+        const child = execFile(
             program,
             [...args],
-            { cwd, env, killSignal: "SIGTERM", maxBuffer: maxOutputBytes, signal, timeout: timeoutMs, windowsHide: true },
-            (error, stdout) => {
+            { cwd, encoding: bytes ? "latin1" : "utf8", env, killSignal: "SIGTERM", maxBuffer: maxOutputBytes, signal, timeout: timeoutMs, windowsHide: true },
+            (error, stdout, stderr) => {
+                const errors = wantStderr ? { stderr: typeof stderr === "string" ? stderr : "" } : {};
+
                 if (error === null) {
-                    resolve({ code: 0, stdout });
+                    resolve({ code: 0, stdout, ...errors });
 
                     return;
                 }
@@ -262,7 +274,7 @@ export const runGitCommand: Git = async (args, { cwd, env, maxOutputBytes = MAX_
 
                 // A hook that prints more than the buffer holds gets git killed: that is a failed step, not a timeout.
                 if ((error as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
-                    resolve({ code: 1, stdout: "" });
+                    resolve({ code: 1, overflow: true, stdout: "" });
 
                     return;
                 }
@@ -275,9 +287,15 @@ export const runGitCommand: Git = async (args, { cwd, env, maxOutputBytes = MAX_
 
                 const { code } = error as { code?: unknown };
 
-                resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "" });
+                resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "", ...errors });
             },
         );
+
+        if (input !== undefined) {
+            // A git that ends before it reads everything (a bad argument) closes the pipe: its exit code says so, the write error is not news.
+            child.stdin?.on("error", () => {});
+            child.stdin?.end(bytes ? Buffer.from(input, "latin1") : input);
+        }
     });
 
 /**

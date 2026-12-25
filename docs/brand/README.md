@@ -25,7 +25,7 @@ picture. It needs Chromium and ImageMagick.
 - The pieces are drawn for GitHub's 838 px column. In a window under 1280 px they give way to the text.
 - No picture depends on light or dark mode, because GitHub drops the width rules next to a theme rule.
 
-`screens/chats.webp` is the Storybook story `pages-chat-sidebar--mixed-rows` at 1100 by 752 px, 2x, in dark mode, with
-`--primary` set to `#f4f4f2` and `--primary-foreground` and `--primary-label` to `#0e0f11`.
+`screens/chats.webp` is the Storybook story `pages-chat-sidebar--mixed-rows` at 1100 by 752 px, 2x, in dark mode.
 
-The app, its colour tokens and its icons do not use this brand yet.
+The app uses these colours through `packages/ui/src/global.css`. The rules for the whole product are in
+[`DESIGN.md`](../../DESIGN.md). The app icon is the logo in paper on ink.

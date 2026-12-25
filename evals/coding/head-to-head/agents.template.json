@@ -1,0 +1,89 @@
+{
+    "agents": [
+        {
+            "id": "claude-code",
+            "label": "Claude Code (claude-agent-acp 0.119.2, in a container)",
+            "command": "__LAUNCHER__",
+            "args": ["claude"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
+            "id": "opencode",
+            "label": "opencode 2.6.7, in a container",
+            "command": "__LAUNCHER__",
+            "args": ["opencode"],
+            "envNames": ["H2H_PROXY", "H2H_STATE", "H2H_TMPROOT"]
+        },
+        {
+            "id": "neore",
+            "kind": "first-party",
+            "label": "Neore agent, no arms",
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
+        },
+        {
+            "id": "neore-s3a",
+            "kind": "first-party",
+            "label": "Neore agent, cache marks on (arm s3a)",
+            "arms": ["s3a"],
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-s3a",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
+        },
+        {
+            "id": "neore-s3a-medium",
+            "kind": "first-party",
+            "label": "Neore, cache marks on, effort medium",
+            "arms": ["s3a"],
+            "effort": "medium",
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-s3a-medium",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
+        },
+        {
+            "id": "neore-s3a-high",
+            "kind": "first-party",
+            "label": "Neore, cache marks on, effort high",
+            "arms": ["s3a"],
+            "effort": "high",
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-s3a-high",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
+        },
+        {
+            "id": "neore-s3a-s7",
+            "kind": "first-party",
+            "label": "Neore, cache marks and closing check (s3a+s7)",
+            "arms": ["s3a", "s7"],
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-s3a-s7",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
+        }
+    ]
+}

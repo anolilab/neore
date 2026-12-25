@@ -28,6 +28,7 @@ use crate::actions::{
     MAX_ROOTS,
 };
 use crate::agent_host::{self, AgentInput, AgentParams, INPUT_BUDGET};
+use crate::agent_sessions;
 use crate::archive;
 use crate::frame::{read_frame, stream_chunk_of, CHUNK_HEADER_BYTES, CHUNK_TAG};
 use crate::fs;
@@ -37,7 +38,8 @@ use crate::sandbox::{self, Support};
 
 /// 2: the `reap` request. 3: the `list`, `tar` and `cancel` requests and chunk frames. 4: the `browse` and `mkdir`
 /// requests. The `agent` request (S7) is announced by [`Outgoing::Hello::agents`] instead of a new number, so a host
-/// without it still connects.
+/// without it still connects; so is `forget_sessions` (S3b): a host that does not know it answers "unknown op", which the
+/// desktop words as a server that could not be cleaned, and the person's connection is not refused for it.
 pub const PROTOCOL_VERSION: u32 = 4;
 /// Requests being served at once; a further one is refused, not queued behind a ten-minute command.
 const MAX_IN_FLIGHT: usize = 8;
@@ -178,11 +180,7 @@ fn run_request_from(params: RunParams, received: Instant) -> Outcome {
     };
     let shell = ShellSettings {
         allow_unsandboxed: params.allow_unsandboxed_shell,
-        network: if params.allow_shell_network {
-            sandbox::NetworkTier::On
-        } else {
-            sandbox::NetworkTier::Off
-        },
+        network: sandbox::NetworkTier::from_allowed(params.allow_shell_network),
     };
 
     match plan_builtin(&params.tool, &params.input, &roots, shell) {
@@ -329,6 +327,34 @@ fn serve_mkdir(params: Value, id: u64) -> Outgoing {
     answered(id, fs::make_dir(&params.path))
 }
 
+/// Parameters of `forget_sessions`: the ids of saved sessions, or `all: true`. Never a path.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ForgetSessionsParams {
+    #[serde(default)]
+    all: bool,
+    #[serde(default)]
+    sessions: Option<Vec<String>>,
+}
+
+/// Deletes saved sessions of Neore's own agent on this machine, through `agent_sessions::delete` (so a locked file is retried and
+/// only files of the shape that agent makes are taken). Answers `{ removed }`; a failure is a fixed phrase, never a path.
+fn serve_forget_sessions(params: Value, id: u64) -> Outgoing {
+    let Ok(params) = serde_json::from_value::<ForgetSessionsParams>(params) else {
+        return refuse(id, "invalid forget_sessions params");
+    };
+    let which = match (&params.sessions, params.all) {
+        (Some(sessions), false) => agent_sessions::Which::Ids(sessions),
+        (None, true) => agent_sessions::Which::All,
+        _ => return refuse(id, "name saved sessions or all of them"),
+    };
+
+    answered(
+        id,
+        agent_sessions::delete(which).map(|removed| serde_json::json!({ "removed": removed })),
+    )
+}
+
 fn serve_list(params: Value, id: u64) -> Outgoing {
     let Ok(params) = serde_json::from_value::<FilesParams>(params) else {
         return refuse(id, "invalid list params");
@@ -442,6 +468,7 @@ fn serve_request(
         "list" => return serve_list(params, id),
         "browse" => return serve_browse(params, id),
         "mkdir" => return serve_mkdir(params, id),
+        "forget_sessions" => return serve_forget_sessions(params, id),
         "tar" => {
             return match catch_unwind(AssertUnwindSafe(|| {
                 serve_tar(params, id, stream.0, stream.1)

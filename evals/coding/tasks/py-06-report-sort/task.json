@@ -1,0 +1,13 @@
+{
+  "id": "py-06-report-sort",
+  "repo": "py-inventory",
+  "prompts": [
+    "`render` in inventory/report.py sorts by name, but upper-case names come before lower-case ones. Sort case-insensitively, with the SKU as the tie-break."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

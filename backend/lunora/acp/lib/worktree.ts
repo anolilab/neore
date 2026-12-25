@@ -53,6 +53,7 @@ export const WORKTREE_NOT_USED_REASON = "this thread works in the folder itself,
  * `apps/desktop/src/acp/worktree.ts`) and the backend's two above. A phrase that is not here is stored as {@link WORKTREE_OTHER_REASON}.
  */
 export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
+    "a second folder of this worktree, ending in .undo, is beside it and holds work",
     "a start's worktree is not valid",
     "a worktree folder with this name already exists",
     "git could not make or read the worktree",
@@ -102,11 +103,17 @@ export type WorktreeStart = {
     id: string;
 };
 
-/** What a caller that starts a session says about a worktree: only that it wants one (and, for a fork, what it forks). */
+/** What a caller that starts a session says about a worktree: that it wants one (and, for a fork, what it forks), or the id and branch it wants it to have. */
 export interface WorktreeAsk {
-    /** A fork's source branch (`acpSessions.worktreeBranch` of the chat it forks), when that chat's worktree is live on this computer and folder. */
+    /** A fork's source branch (`acpSessions.worktreeBranch` of the chat it forks), when that chat's worktree is live on this computer and folder. Never with `branch`. */
     baseBranch?: string;
+    /** The branch the worktree is to have, for a caller that names its own (with `id`). Only for a thread that has no worktree yet. */
+    branch?: string;
+    /** The worktree's id, for a caller that makes it from more than the thread (eight lower-case hex digits). Only for a thread that has no worktree yet. */
+    id?: string;
 }
+
+const WORKTREE_ID_SHAPE = /^[\da-f]{8}$/u;
 
 /**
  * The branch the thread's worktree has on this computer and folder: the newest session there that reported one. A session that failed before it
@@ -142,21 +149,40 @@ const SESSIONS_LOOKED_AT = 20;
  */
 export const worktreeStartFor = async (
     ctx: Pick<MutationCtx, "db">,
-    args: { ask?: WorktreeAsk; device: Pick<Doc<"devices">, "_id" | "hostProtocol" | "transport" | "viaDeviceId">; folderId: string; threadId: Id<"threads"> },
+    args: {
+        ask?: WorktreeAsk;
+        device: Pick<Doc<"devices">, "_id" | "hostProtocol" | "transport" | "viaDeviceId">;
+        folderId: string;
+        threadId: Id<"threads">;
+    },
 ): Promise<WorktreeStart | undefined> => {
     const earlier: Session | null = await sessionOfThread(ctx, args.threadId);
-    const carried = earlier?.worktreeId;
+    // A newest session marked `reopenInFolder` failed to move into its worktree: whatever starts next (a send, `/clear`, a switch) carries no id and
+    // runs in the folder itself, and every session after it follows.
+    const carried = earlier?.reopenInFolder === true ? undefined : earlier?.worktreeId;
 
     if (carried === undefined && args.ask === undefined) {
         return undefined;
+    }
+
+    const { ask } = args;
+
+    if (
+        carried === undefined &&
+        ask !== undefined &&
+        ((ask.id !== undefined && !WORKTREE_ID_SHAPE.test(ask.id)) ||
+            (ask.branch !== undefined && !isWorktreeBranch(ask.branch)) ||
+            (ask.branch !== undefined && ask.baseBranch !== undefined))
+    ) {
+        throw new LunoraError("BAD_REQUEST", WORKTREE_OTHER_REASON);
     }
 
     if (!isWorktreeCapable(args.device)) {
         throw new LunoraError("BAD_REQUEST", WORKTREE_UNAVAILABLE_NOTICE, { data: { code: WORKTREE_UNAVAILABLE_CODE } });
     }
 
-    const id = carried ?? (await worktreeIdOf(args.threadId));
-    const branch = carried === undefined ? undefined : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId);
+    const id = carried ?? ask?.id ?? (await worktreeIdOf(args.threadId));
+    const branch = carried === undefined ? ask?.branch : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId);
     const baseBranch = carried === undefined ? args.ask?.baseBranch : undefined;
 
     return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }) };

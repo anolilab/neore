@@ -57,7 +57,7 @@ export interface ComposerBaseProps {
 const MODE_TINT = {
     audio: "from-rose-500/[0.03] dark:from-rose-400/[0.05]",
     image: "from-violet-500/[0.03] dark:from-violet-400/[0.05]",
-    text: "from-lime-500/[0.03] dark:from-lime-400/[0.04]",
+    text: "from-foreground/[0.02] dark:from-foreground/[0.03]",
     video: "from-sky-500/[0.03] dark:from-sky-400/[0.05]",
 } as const;
 

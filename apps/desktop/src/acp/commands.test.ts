@@ -1392,3 +1392,78 @@ describe("telling a coding-agent command from a device tool", () => {
         expect(isAcpEnvelope("[]")).toBe(false);
     });
 });
+
+describe("a move", () => {
+    const MOVE: AcpCommand = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "move", mode: "plan", sessionId: "s1" };
+    const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_move" });
+    const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
+    const PLAN = JSON.stringify({ phrase: "planned", rows: [{ change: "new", fate: "copied", path: "secret-name/plan.txt" }], token: "a".repeat(64) });
+    const READY = JSON.stringify({ branch: "neore/0a1b2c3d", phrase: "ready", totals: {} });
+    const APPLY: AcpCommand = { ...MOVE, mode: "apply", token: "a".repeat(64), worktree: { id: "0a1b2c3d" } } as AcpCommand;
+
+    it("signs a plan with its document, which is in no receipt, and a redelivery without it", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return { list: PLAN };
+            },
+        });
+        const first = await commands.execute(move("m1"), "sig");
+        const again = await commands.execute(move("m1"), "sig");
+
+        expect(listOf(first)).toBe(PLAN);
+        expect(listOf(again)).toBeUndefined();
+        expect(attempts).toBe(1);
+        expect(open()).not.toContain("secret-name");
+    });
+
+    it("signs a finished apply's answer again after a lost answer and a restart, and never acts twice", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return { keep: true, list: READY };
+            },
+        });
+        const first = await commands.execute(move("m2", APPLY), "sig");
+        const again = await make([]).execute(move("m2", APPLY), "sig");
+
+        expect(listOf(first)).toBe(READY);
+        expect(listOf(again)).toBe(READY);
+        expect(attempts).toBe(1);
+    });
+
+    it("is refused with its fixed word, the same way on a redelivery", async () => {
+        const commands = make([], {
+            apply: () => {
+                throw new Error("changed_since");
+            },
+        });
+
+        const first = await commands.execute(move("m3", APPLY), "sig");
+        const again = await commands.execute(move("m3", APPLY), "sig");
+
+        expect(outcomeOf(first)).toBe("changed_since");
+        expect(outcomeOf(again)).toBe("changed_since");
+    });
+
+    it.each([APPLY, MOVE])("comes back refused as interrupted, and is not run again, after the app went down inside it (%#)", async (command) => {
+        const first = make([], { apply: killedInside });
+
+        first.execute(move("m4", command), "sig");
+        await vi.waitFor(() => expect(open()).toContain("m4"), { timeout: 20_000 });
+
+        const applied: AcpCommand[] = [];
+        const restarted = make(applied);
+
+        await restarted.recover();
+
+        const again = await restarted.execute(move("m4", command), "sig");
+
+        expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
+        expect(applied).toEqual([]);
+    });
+});

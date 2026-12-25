@@ -21,6 +21,8 @@ export interface SignInAttempt {
     state: AttemptState;
     /** The check that decided `signed_in`. */
     status?: SignInStatus;
+    /** The agent's own login command runs in a terminal window of this app, and the person finishes there. Only while it waits. */
+    terminal?: boolean;
 }
 
 /** How long an agent that was refused a link has to end its own login before it is stopped. */
@@ -90,6 +92,7 @@ export class Attempt {
 
         delete settled.link;
         delete settled.message;
+        delete settled.terminal;
         this.snapshot = settled;
         this.onChange();
     }

@@ -8,7 +8,7 @@
  * handed back, and a later call must pass them again: a container that is a link, or a different folder from the recorded one, is refused.
  *
  * git runs through the one runner the commit uses (`commit.ts`), in the environment `isolatedGitEnvironment` builds, with hooks and the
- * file-system monitor off, every protocol but https off, and the repository's own config held to the allowlist of `settingsArePlain`.
+ * file-system monitor off (`HOOKS_OFF`: the hook files and the events these steps can fire), every protocol but https off, and the repository's own config held to the allowlist of `settingsArePlain`.
  * Large-file filters are not run (`GIT_LFS_SKIP_SMUDGE`), submodules are not initialised or looked into, and nothing from the person's folder is
  * copied or run. Every refusal is a fixed phrase: no path and no git line leaves this module, because the phrase may be stored by the backend.
  *
@@ -17,13 +17,21 @@
  * assume-unchanged, a folder where a submodule would be). Anything git cannot say for sure counts as not clean. The branch is never deleted. A stash is not looked at (it is
  * shared by every worktree of the repository), and neither is whether the branch was merged.
  */
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, lstat, mkdir, open, readdir, realpath, rm, rmdir, statfs } from "node:fs/promises";
+import { access, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, statfs, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
 import { settingsArePlain } from "./git-env";
+
+/**
+ * Hooks off for the steps of the worktree engine: `core.hooksPath=` for the hook files, and the switch of each event a step of ours can fire for
+ * the `hook.<name>.command` entries a global config may hold (git 2.54 and later; an older git ignores the keys). A hook of another event is not covered:
+ * none of these steps fires one.
+ */
+export const HOOKS_OFF = ["-c", "core.hooksPath=", ...["post-checkout", "post-index-change", "reference-transaction"].flatMap((event) => ["-c", `hook.${event}.enabled=false`])];
 
 /** What a folder may hold and how long a step may take; the numbers are provisional, so a caller can narrow them in a test. */
 export interface WorktreeLimits {
@@ -86,6 +94,7 @@ export const WORKTREE_PHRASES = {
     parent_not_writable: "the folder next to the repository is not writable",
     path_too_long: "the worktree's path would be too long",
     remove_failed: "git could not remove the worktree",
+    set_aside: "a second folder of this worktree, ending in .undo, is beside it and holds work",
     settings_refused: SETTINGS_REFUSED,
     size_unknown: "the size of the repository could not be read",
     timed_out: TIMED_OUT,
@@ -215,8 +224,8 @@ const stepIn = (cwd: string, context: Context, signal: AbortSignal | undefined):
         }
 
         try {
-            // Hooks are off for every step, and a status read takes no lock that could race the agent's own git.
-            return await context.git([...SAFE_FLAGS, "-c", "core.hooksPath=", "--no-optional-locks", ...args], { cwd, env: context.env, maxOutputBytes, signal, timeoutMs });
+            // Hooks are off for every step (`HOOKS_OFF`), and a status read takes no lock that could race the agent's own git.
+            return await context.git([...SAFE_FLAGS, ...HOOKS_OFF, "--no-optional-locks", ...args], { cwd, env: context.env, maxOutputBytes, signal, timeoutMs });
         } catch (error) {
             throw new WorktreeRefused(REFUSALS.get(error instanceof Error ? error.message : "") ?? "git_failed");
         }
@@ -226,7 +235,7 @@ const trimmed = (output: string): string => output.replace(NEWLINE_END, "");
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
 
-const exists = async (target: string): Promise<boolean> => {
+const exists = async (target: Buffer | string): Promise<boolean> => {
     try {
         await lstat(target);
 
@@ -696,6 +705,263 @@ export const createWorktree = async (request: CreateRequest, dependencies: Workt
     return { base: chosen.base, branch: chosen.branch, container: made.identity, id: request.id, notices, path: target, status: "created" };
 };
 
+/** Whether the folder this call made is still where it made it: the one folder this app makes for this id, in the container it made it in. */
+const stillInContainer = async (created: Extract<CreateResult, { status: "created" }>, folderPath: string): Promise<boolean> => {
+    try {
+        return created.path === worktreePath(folderPath, created.id) && sameIdentity(await identityOf(containerPath(folderPath)), created.container);
+    } catch {
+        return false;
+    }
+};
+
+/** The name a worktree's folder has while an undo judges it. */
+const asideOf = (folder: string): string => `${folder}.undo`;
+
+/** A name under `root` as git prints it, one character per byte, so a name that is not UTF-8 is still the one on disk. */
+const under = (root: string, raw: string): Buffer => Buffer.concat([Buffer.from(`${root}${path.sep}`), Buffer.from(raw, "latin1")]);
+
+/** What a worktree's folder held when it was listed, by raw name: each file with how it looked, and the folders, one after what it holds. */
+export interface Listing {
+    files: ReadonlyMap<string, string>;
+    folders: ReadonlyArray<string>;
+}
+
+const stampOf = async (target: Buffer): Promise<string> => {
+    const found = await lstat(target, { bigint: true });
+
+    return [found.ino, found.size, found.mtimeNs, found.ctimeNs].join(":");
+};
+
+/** Everything under `root`, the root's `.git` included. No link is followed. */
+const listTree = async (root: string): Promise<Listing> => {
+    const files = new Map<string, string>();
+    const folders: string[] = [];
+    const walk = async (folder: string): Promise<void> => {
+        const entries = await readdir(folder === "" ? root : under(root, folder), { encoding: "buffer", withFileTypes: true });
+
+        for (const entry of entries) {
+            const raw = `${folder === "" ? "" : `${folder}/`}${entry.name.toString("latin1")}`;
+
+            if (entry.isDirectory()) {
+                // eslint-disable-next-line no-await-in-loop -- depth first, so a folder comes after what it holds
+                await walk(raw);
+                folders.push(raw);
+            } else {
+                // eslint-disable-next-line no-await-in-loop -- one look per file
+                files.set(raw, await stampOf(under(root, raw)));
+            }
+        }
+    };
+
+    await walk("");
+
+    return { files, folders };
+};
+
+const GIT_LINK = ".git";
+
+/** A stamp without its last part, the change time, which a rename moves. */
+const withoutChangeTime = (stamp: string): string => stamp.slice(0, stamp.lastIndexOf(":"));
+
+/**
+ * Deletes one listed file, or throws when it is not as it was listed. It is taken to a name of this call's own first and looked at again there: what is
+ * saved to its path meanwhile is a new file, which stays, and one that was replaced or edited just before goes back.
+ */
+const removeUnchanged = async (root: string, raw: string, stamp: string, own: string): Promise<void> => {
+    const target = under(root, raw);
+
+    if ((await stampOf(target)) !== stamp) {
+        throw new Error("a file changed");
+    }
+
+    await rename(target, own);
+
+    if (withoutChangeTime(await stampOf(Buffer.from(own))) !== withoutChangeTime(stamp)) {
+        // Never over something that is at the path again: it then stays in the folder under the other name.
+        if (!(await exists(target))) {
+            await rename(own, target);
+        }
+
+        throw new Error("a file changed");
+    }
+
+    await unlink(own);
+};
+
+/** Deletes exactly what was listed, or throws: at a file that changed since, and at a folder that holds anything new. The `.git` file goes last, and comes back when the folder cannot go. */
+const removeListed = async (root: string, { files, folders }: Listing): Promise<void> => {
+    const own = path.join(root, `.undo-${randomUUID()}`);
+
+    for (const [raw, stamp] of files) {
+        if (raw !== GIT_LINK) {
+            // eslint-disable-next-line no-await-in-loop -- each file is looked at just before it goes
+            await removeUnchanged(root, raw, stamp, own);
+        }
+    }
+
+    for (const raw of folders) {
+        // eslint-disable-next-line no-await-in-loop -- the deepest first
+        await rmdir(under(root, raw));
+    }
+
+    const link = path.join(root, GIT_LINK);
+    const pointer = await readFile(link);
+
+    await removeUnchanged(root, GIT_LINK, files.get(GIT_LINK) ?? "", own);
+
+    try {
+        await rmdir(root);
+    } catch (error) {
+        await writeFile(link, pointer, { flag: "wx" });
+
+        throw error;
+    }
+};
+
+/**
+ * Writes the files of the index that are not there, and no other, as far as it can: a removal that stopped half way leaves a checkout around what it
+ * stopped at. Never under a config this app will not run git under, whose filters a checkout would run. What it could not write is missing, as any
+ * deleted file is, and a removal finds that.
+ */
+const fillIn = async (root: string, context: Context): Promise<void> => {
+    const run = stepIn(root, context, undefined);
+
+    try {
+        const settings = await run(["config", "--local", "--list", "-z"]);
+
+        if (settings.code === 0 && settingsArePlain(settings.stdout)) {
+            await run(["checkout-index", "--all", "--quiet"], { timeoutMs: context.limits.addTimeoutMs });
+        }
+    } catch {
+        // The folder is what matters, and it is there.
+    }
+};
+
+/** Whether the folder was there and empty, and is gone now: a removal that the app stopped in at its very last step. */
+const wasEmpty = async (folder: string): Promise<boolean> => {
+    try {
+        await rmdir(folder);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Gives a worktree's folder its name back when an undo the app stopped in left it under the other one, so that a start and a removal find what it holds.
+ * Only inside the worktree's lock: an undo that runs holds it. Refuses in the app's own words when the container is not the recorded one, and when
+ * something is at the worktree's path too: both folders then stay, and the person is told of the second.
+ */
+export const bringBack = async ({ container, folderPath, id }: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<void> => {
+    const root = worktreePath(folderPath, id);
+    const aside = asideOf(root);
+
+    try {
+        if (!(await exists(aside))) {
+            return;
+        }
+
+        if (!sameIdentity(await identityOf(containerPath(folderPath)), container)) {
+            throw new WorktreeRefused("container_foreign");
+        }
+
+        if (await wasEmpty(aside)) {
+            return;
+        }
+
+        if (await exists(root)) {
+            throw new WorktreeRefused("set_aside");
+        }
+
+        await fillIn(aside, contextOf(dependencies));
+        await rename(aside, root);
+    } catch (error) {
+        throw error instanceof WorktreeRefused ? error : new WorktreeRefused("git_failed");
+    }
+};
+
+/**
+ * Takes away a worktree `createWorktree` made a moment ago and the caller could not finish with (a move whose copy failed). The folder is renamed first, in
+ * its container and in one step, so a file saved to the worktree's path meanwhile cannot land in what is deleted. Then it is listed and judged (`isOurs`),
+ * and exactly what was listed is deleted. A program that runs inside the folder follows the rename: what it saves after the listing stops the removal and
+ * stays, and the files gone by then are written back. What is somebody's is renamed back. Then git's record goes, and the branch while it still points at
+ * the commit it was made at. The registry and the container are the caller's. `false` when the folder was kept. Not covered: a write
+ * through a file that was open already.
+ */
+export const undoCreatedWorktree = async (
+    created: Extract<CreateResult, { status: "created" }>,
+    folderPath: string,
+    isOurs: (aside: string, listing: Listing) => Promise<boolean>,
+    dependencies: WorktreeDependencies = {},
+): Promise<boolean> => {
+    const context = contextOf(dependencies);
+    const aside = asideOf(created.path);
+
+    try {
+        if (!(await stillInContainer(created, folderPath)) || (await exists(aside))) {
+            return false;
+        }
+
+        await rename(created.path, aside);
+    } catch {
+        return false;
+    }
+
+    const takeAway = async (): Promise<boolean> => {
+        let listing: Listing;
+
+        try {
+            listing = await listTree(aside);
+
+            if (!(await isOurs(aside, listing))) {
+                return false;
+            }
+        } catch {
+            return false;
+        }
+
+        try {
+            await removeListed(aside, listing);
+
+            return true;
+        } catch {
+            await fillIn(aside, context);
+
+            return false;
+        }
+    };
+
+    if (!(await takeAway())) {
+        try {
+            // Never over something that is at the path again: the folder then stays under its other name, which the next start or removal tells of.
+            if (!(await exists(created.path))) {
+                await rename(aside, created.path);
+            }
+        } catch {
+            // Kept under its other name.
+        }
+
+        return false;
+    }
+
+    // Something was saved at the path meanwhile: it stays, and so does git's record of it.
+    if (await exists(created.path)) {
+        return false;
+    }
+
+    const step = stepIn(folderPath, context, undefined);
+
+    try {
+        await forgetMissing(step, created.path);
+        await step(["update-ref", "-d", `refs/heads/${created.branch}`, created.base]);
+    } catch {
+        // The next worktree finds the branch taken and names another.
+    }
+
+    return true;
+};
+
 export interface WorktreeRequest {
     /** From the registry: the identity `createWorktree` returned. */
     container: ContainerIdentity;
@@ -724,7 +990,7 @@ export type Inspection =
       };
 
 /** The files git leaves in a git directory while a merge, rebase, cherry-pick, revert or bisect is under way. */
-const IN_PROGRESS = ["BISECT_LOG", "CHERRY_PICK_HEAD", "MERGE_HEAD", "REBASE_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge", "sequencer"];
+export const IN_PROGRESS = ["BISECT_LOG", "CHERRY_PICK_HEAD", "MERGE_HEAD", "REBASE_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge", "sequencer"];
 
 interface Located {
     folder: string;
@@ -969,13 +1235,18 @@ export type RemoveResult =
  */
 export const removeWorktree = async (request: WorktreeRequest, dependencies: WorktreeDependencies = {}): Promise<RemoveResult> => {
     const context = contextOf(dependencies);
+    const folder = await approvedFolder(request.folderPath, context.platform);
+
+    if (isWorktreeId(request.id)) {
+        await bringBack({ ...request, folderPath: folder }, dependencies);
+    }
+
     const inspection = await inspectWith(request, context);
 
     if (inspection.status !== "clean" && inspection.status !== "missing") {
         return { inspection, status: "kept" };
     }
 
-    const folder = await approvedFolder(request.folderPath, context.platform);
     const step = stepIn(folder, context, request.signal);
 
     const root = worktreePath(folder, request.id);

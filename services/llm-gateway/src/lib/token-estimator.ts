@@ -37,37 +37,115 @@ export interface CompressionResult {
 const IMAGE_CHARS = 4000;
 
 /**
- * Count characters in any message content — handles string content, arrays of parts,
- * or unknown objects (JSON-serialised as a fallback).
+ * Calls `onText` with each string a message's content counts as (a string, a part's text, or a part's JSON as a
+ * fallback) and `onImage` for each image part. Handles string content, arrays of parts, or unknown objects
+ * (JSON-serialised as a fallback).
  */
-const countContentChars = (content: unknown): number => {
-    if (typeof content === "string") return content.length;
+const walkContent = (content: unknown, onText: (text: string) => void, onImage: () => void): void => {
+    if (typeof content === "string") {
+        onText(content);
+
+        return;
+    }
 
     if (Array.isArray(content)) {
-        let total = 0;
-
         for (const part of content) {
             if (typeof part === "object" && part !== null) {
                 const { text, type } = part as { text?: unknown; type?: unknown };
 
                 if (type === "image" || type === "image_url") {
-                    total += IMAGE_CHARS;
+                    onImage();
 
                     continue;
                 }
 
-                total += text && typeof text === "string" ? text.length : JSON.stringify(part).length;
+                onText(text && typeof text === "string" ? text : JSON.stringify(part));
             } else {
-                total += String(part).length;
+                onText(String(part));
             }
         }
 
-        return total;
+        return;
     }
 
-    if (content === null || content === undefined) return 0;
+    if (content === null || content === undefined) return;
 
-    return JSON.stringify(content).length;
+    onText(JSON.stringify(content));
+};
+
+/** Count characters in any message content. */
+const countContentChars = (content: unknown): number => {
+    let total = 0;
+
+    walkContent(
+        content,
+        (text) => {
+            total += text.length;
+        },
+        () => {
+            total += IMAGE_CHARS;
+        },
+    );
+
+    return total;
+};
+
+/** Tokens reserved for one image: above the ~1,000 the estimate above counts, since providers differ and high-detail images cost more. */
+const RESERVED_IMAGE_TOKENS = 2000;
+
+/** Characters per token assumed for ASCII text when reserving: code, JSON and digits tokenize at 2 to 3, prose at about 4. */
+const RESERVED_ASCII_CHARS_PER_TOKEN = 2;
+
+/**
+ * Tokens to reserve for a text. A non-ASCII character is charged one token per UTF-8 byte, which no tokenizer
+ * exceeds. ASCII is charged one token per two characters: not a ceiling (random-looking strings such as base64
+ * tokenize at about 1.3 characters a token), so the budget can still be passed by what such a prompt costs above
+ * its reserve.
+ */
+const reservedTextTokens = (text: string): number => {
+    let ascii = 0;
+    let bytes = 0;
+
+    for (const character of text) {
+        const code = character.codePointAt(0) ?? 0;
+
+        if (code < 128) {
+            ascii += 1;
+        } else if (code < 2048) {
+            bytes += 2;
+        } else {
+            // UTF-8 is 3 bytes up to U+FFFF and 4 above it.
+            bytes += code < 65_536 ? 3 : 4;
+        }
+    }
+
+    return Math.ceil(ascii / RESERVED_ASCII_CHARS_PER_TOKEN) + bytes;
+};
+
+/**
+ * Input tokens to reserve against a budget for a call: conservative per character class (`reservedTextTokens`), the
+ * tool definitions included, an image at `RESERVED_IMAGE_TOKENS`, plus the per-message overhead of
+ * `estimateMessageTokens`. Higher than `estimateMessageTokens` on purpose: that one is a pre-flight guess for the
+ * context window, this one decides how much of a budget a call may hold while it runs.
+ */
+export const estimateInputTokensUpperBound = (messages: EstimatorMessage[], tools?: unknown): number => {
+    let total = tools === undefined ? 0 : reservedTextTokens(JSON.stringify(tools));
+
+    for (const message of messages) {
+        // +4 per message for role overhead
+        total += 4;
+        walkContent(
+            message.content,
+            (text) => {
+                total += reservedTextTokens(text);
+            },
+            () => {
+                total += RESERVED_IMAGE_TOKENS;
+            },
+        );
+    }
+
+    return total;
 };
 
 /**

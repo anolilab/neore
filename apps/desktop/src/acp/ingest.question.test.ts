@@ -14,10 +14,10 @@ import { HostPoster, POST_INTERVAL_MS } from "./ingest";
 import type { HostQuestionField } from "./question";
 import { QUESTION_LIMITS } from "./question";
 
-/** What the person and the agent wrote: it appears in no log line and in no file. */
 /** A half of an emoji, which the backend refuses: in unicode mode a pair is one character, so only a lone one matches. */
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
+/** What the person and the agent wrote: it appears in no log line and in no file. */
 const WORDS = /Ada|Which|Your key|Sign in/u;
 
 let scratch: string;

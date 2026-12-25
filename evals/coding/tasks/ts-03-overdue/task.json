@@ -1,0 +1,13 @@
+{
+  "id": "ts-03-overdue",
+  "repo": "ts-tasks",
+  "prompts": [
+    "`isOverdue` in src/dates.ts reports a task that is due today as overdue. Only a task due strictly before `today` is overdue (and a done task never is). Fix it."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

@@ -16,8 +16,9 @@ import { validateVectorDimension, type VectorDimension } from "../agent/vector/t
 import { fetchWithTimeout, isSafeUrl } from "../chat/tools/utilities";
 import { MARKDOWN_EXTRACTION_MAX_BYTES, MAX_EXTRACTION_DOCUMENT_BYTES, MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "../lib/document-limits";
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
+import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
-import { PERSONAL_SPACE } from "../chat/lib/policy-space";
+import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
 import {
@@ -288,10 +289,12 @@ export const ingestFile = internalAction
             // 5. Generate embeddings for all chunks via LLM Gateway. Rules that refuse the embedding model leave the
             // file to keyword search: its chunks are saved without vectors rather than the file failing.
             const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
+            // A file in a collection shared with an organization is held to its model lists; an unreadable policy fails the file, which can be tried again.
+            const space = await knowledgeFileSpace(ctx, file);
+            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, space);
             let embeddings: (number[] | null)[] = chunks.map(() => null);
 
-            if (embeddingModelAllowed(modelFilterRules)) {
+            if (embeddingModelAllowed(modelFilterRules) && (await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
                 const { embedMany } = await import("../agent/client/search");
 
                 ({ embeddings } = await embedMany(ctx, {
@@ -367,7 +370,7 @@ export const ingestFile = internalAction
                 const model = await withUserSensitiveTerms(
                     ctx,
                     args.userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE), userId: args.userId }),
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, space), userId: args.userId }),
                 );
 
                 const summaryResult = await generateText({

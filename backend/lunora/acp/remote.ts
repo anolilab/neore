@@ -35,6 +35,7 @@ import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib
 import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
+import { activeMove, movingError } from "./lib/move-marker";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread, ownHostThread } from "./lib/host-thread";
@@ -362,7 +363,7 @@ export const beginHostFork = internalMutation
                 }
 
                 // A fork whose start lapsed before its agent opened (the session ended still waiting on its fork report) is a fork all the same:
-                // the next message sent to its chat opens a fresh session in it (`reopenFailedFork`), so a retry of the click finds it as any other.
+                // the next message sent to its chat opens a fresh session in it (`reopenUnopenedSession`), so a retry of the click finds it as any other.
                 return { started: false, threadId: first.threadId as string };
             }
         }
@@ -384,6 +385,11 @@ export const beginHostFork = internalMutation
 
         const session = await sessionOfThread(ctx, thread._id);
         const nativeId = session?.nativeSessionId;
+
+        // A chat that is being moved into its own worktree is forked once the move has ended: the agent's session it would copy is about to end.
+        if (activeMove(session, ctx.now) !== undefined) {
+            throw movingError();
+        }
 
         if (!session || session.userId !== userId || nativeId === undefined || !nativeIdFits(nativeId)) {
             throw new LunoraError("BAD_REQUEST", "This chat has no saved agent session to fork yet. Send a message first.");
@@ -555,6 +561,11 @@ export const openHostFork = internalMutation
             !isAvailable(capabilityOf(current.capabilities, "sessions.fork"))
         ) {
             throw new LunoraError("CONFLICT", "This chat's agent changed while it was being forked. Fork it again.");
+        }
+
+        // A move began while the history was copied: the same refusal as at the start, judged again where the fork's session is queued.
+        if (activeMove(current, ctx.now) !== undefined) {
+            throw movingError();
         }
 
         // The agent forks its session when the computer takes the start, later than the copy: a turn that began or was written since the fork
@@ -1616,7 +1627,15 @@ export const cloneRepository = authMutation
             callId: v.optional(v.string()),
             directory: v.optional(v.string()),
             reason: v.optional(
-                v.union(v.literal("busy"), v.literal("ended"), v.literal("invalid"), v.literal("offline"), v.literal("outdated"), v.literal("unpaired")),
+                v.union(
+                    v.literal("busy"),
+                    v.literal("ended"),
+                    v.literal("invalid"),
+                    v.literal("moving"),
+                    v.literal("offline"),
+                    v.literal("outdated"),
+                    v.literal("unpaired"),
+                ),
             ),
             sent: v.boolean(),
         }),
@@ -1639,6 +1658,11 @@ export const cloneRepository = authMutation
 
         if (!session || session.status === "ended") {
             return { reason: "ended" as const, sent: false };
+        }
+
+        // A chat that is being moved into its own worktree takes no clone: the folder it runs in is about to change.
+        if (activeMove(session, ctx.now) !== undefined) {
+            return { reason: "moving" as const, sent: false };
         }
 
         const repo = parseCloneRepo(args.repo);

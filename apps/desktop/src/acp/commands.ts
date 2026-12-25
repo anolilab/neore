@@ -65,6 +65,18 @@ export type AcpCommand =
           /** Set by the core when the call named the thread's worktree and the core found it registered. */
           worktree?: { id: string; path: string };
       }
+      | {
+          agentKey: string;
+          folderId: string;
+          folderLabel: string;
+          folderPath: string;
+          kind: "move";
+          mode: "apply" | "plan";
+          sessionId: string;
+          /** An apply names the plan it confirms and the worktree it asks for; the core judged both. */
+          token?: string;
+          worktree?: { id: string; prefix?: string };
+      }
       | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
       | { kind: "permissionDecline"; requestId: string; sessionId: string }
       /** The person's answer to a form question (`acp_answer`): ids and values only, checked by the core against the question when it is taken. Not replayable and not logged. */
@@ -141,7 +153,7 @@ export interface AppliedCall {
 }
 
 /**
- * `apply` carried out a restore and answers with its closed document (`checkpoints/answer.ts`). A plan's list may hold paths, so it is held in
+ * `apply` carried out a restore or a move and answers with its closed document (`checkpoints/answer.ts`, `move/answer.ts`). A plan's list may hold paths, so it is held in
  * memory until it is signed and no receipt keeps it; an apply's document (a phrase and two counts, `keep`) is kept in the receipt like a commit's
  * detail, so a redelivery after a lost answer signs the same result.
  */
@@ -195,6 +207,9 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 
 /** What a redelivered restore is refused with when the app went down before it ended: files may or may not have been put back. A fixed phrase the backend maps. */
 export const RESTORE_INTERRUPTED = "interrupted";
+
+/** The calls that answer with a closed document the core signs (`acpSignList`): a restore's and a move's. */
+const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_move", "acp_restore"]);
 
 /** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
 const RESTORE_FAILED = "failed";
@@ -364,7 +379,7 @@ export class HostCommands {
         const list = outcome === ACCEPTED ? this.takeList(prepared.callId) : undefined;
 
         // A restore's document: the plan's list held in memory, or an apply's phrase and counts kept in the receipt as the detail.
-        if (list !== undefined || (detail !== undefined && parsedEnvelope(envelope).tool === "acp_restore")) {
+        if (list !== undefined || (detail !== undefined && DOCUMENT_TOOLS.has(String(parsedEnvelope(envelope).tool)))) {
             return await this.signList(prepared.callId, envelope, signature, (list ?? detail) as string);
         }
 
@@ -539,7 +554,7 @@ export class HostCommands {
             ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
-            ...(command.kind === "restore" && { refusal: RESTORE_INTERRUPTED }),
+            ...((command.kind === "restore" || command.kind === "move") && { refusal: RESTORE_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);

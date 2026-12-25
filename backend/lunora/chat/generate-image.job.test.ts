@@ -54,6 +54,7 @@ const state = vi.hoisted(() => {
         onProvider: undefined as undefined | (() => Promise<void>),
         onStore: undefined as undefined | (() => Promise<void>),
         /** When set, the organization's model list refuses the model (what `assertOrganizationAllowsModel` throws then). */
+        orgCalls: [] as unknown[],
         orgRefusal: undefined as undefined | Error,
         provider: undefined as undefined | (() => Promise<unknown>),
         /** How many times the daily-limit refund mutation ran. */
@@ -119,7 +120,9 @@ vi.mock("./lib/thread-helpers", async (importOriginal) => {
 vi.mock("./lib/organization-model-list", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./lib/organization-model-list")>()),
-        assertOrganizationAllowsModel: async () => {
+        assertOrganizationAllowsModel: async (_ctx: unknown, call: unknown) => {
+            state.orgCalls.push(call);
+
             if (state.orgRefusal) {
                 throw state.orgRefusal;
             }
@@ -398,6 +401,7 @@ beforeEach(async () => {
     state.scheduled = [];
     state.failStopSaves = 0;
     state.orgRefusal = undefined;
+    state.orgCalls = [];
     state.objects = new Map([[KEY, { bytes: STORED_BYTES, contentType: "image/png" }]]);
     state.onDownload = undefined;
     state.onMask = undefined;
@@ -503,6 +507,16 @@ describe("an organization whose model list refuses the model", () => {
         expect(state.calls).toHaveLength(0);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
         expect(state.refunds).toBe(1);
+    });
+});
+
+describe("a request whose sign-in could not be placed", () => {
+    it("hands the model check that fact, and nothing when the sign-in was placed", async () => {
+        await generate({ policyOrganizationUnknown: true });
+        await generate({ jobId: "job-2" });
+
+        expect(state.orgCalls[0]).toMatchObject({ organizationUnknown: true, threadId: expect.any(String) });
+        expect(state.orgCalls[1]).not.toHaveProperty("organizationUnknown");
     });
 });
 

@@ -3,13 +3,14 @@ import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { LunoraClient } from "@lunora/client";
 import { connectLiveQueries, createQueryClient, createWsTicketMinter } from "@neore/client-runtime";
-import { createRouter as createTanstackRouter, ErrorComponent } from "@tanstack/react-router";
+import { createRouter as createTanstackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import type { ReactNode } from "react";
 
 import DefaultLoading from "@/components/default-loading";
 import GlobalErrorBoundaryProvider from "@/components/error-boundaries/global-error-boundary-provider";
+import ErrorComponent from "@/components/error-component";
 import NotFound from "@/components/not-found";
 import { createIdentityProbeFetch } from "@/lib/auth/shared-session";
 import env from "@/lib/env";
@@ -89,6 +90,8 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
         defaultPreloadStaleTime: 0,
         defaultStructuralSharing: true,
         defaultViewTransition: true,
+        // The not-found page is a whole page: inside a layout it would stand under a second header, or between the gate's slats.
+        notFoundMode: "root",
         parseSearch,
         rewrite: {
             input: deLocalizeUrl,
