@@ -10,7 +10,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import type { ToolCtx } from "../agent/client/create-tool";
 import { wrapTools } from "../agent/client/create-tool";
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
-import { withholdAgentProposals, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { withholdOwnerOnlyParts, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import schema from "../schema";
 import { projectUpdateOffered, updateProjectFromAgent, updateProjectTool } from "./agent-update";
@@ -257,7 +257,7 @@ describe("a call in a chat other people were let into later", () => {
         const readBy = async (readerId: string | null): Promise<string> =>
             JSON.stringify(
                 await harness.run(
-                    async (ctx: any) => await withholdAgentProposals(ctx, readerId, [{ message: { content: [call, result], role: "assistant" }, threadId }]),
+                    async (ctx: any) => await withholdOwnerOnlyParts(ctx, readerId, [{ message: { content: [call, result], role: "assistant" }, threadId }]),
                 ),
             );
 

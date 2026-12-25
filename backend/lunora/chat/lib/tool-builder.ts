@@ -19,6 +19,7 @@ import {
     canvasAITool,
     codeExecutionTool,
     codeSearchTool,
+    arrangeChatsTool,
     createAgentTool,
     coinDataByContractTool,
     coinDataTool,
@@ -54,6 +55,7 @@ import {
     keepChatAfterMergeTool,
     knowledgeSearchTool,
     linkIssueTool,
+    listChatsTool,
     waitForPersonTool,
     listCurrenciesTool,
     listLanguagesTool,
@@ -401,9 +403,10 @@ export interface ToolBuilderOptions {
  */
 const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.AcademicSearch]: academicSearchTool,
+    [ToolName.ArrangeChats]: arrangeChatsTool,
+
     // Asking the user mid-run
     [ToolName.AskUser]: askUserTool,
-
     // Browser Tools
     [ToolName.Browser]: browserTool,
     // Design Tools
@@ -419,13 +422,13 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.CompanySearch]: companySearchTool,
 
     [ToolName.CreateAgent]: createAgentTool,
-
     [ToolName.CreateDesign]: createDesignTool,
     // Document/Artifact Tools
     [ToolName.CreateDocument]: createDocumentTool,
 
     [ToolName.CreatePresentation]: createPresentationTool,
     [ToolName.CurrencyConverter]: currencyConverterTool,
+
     [ToolName.DateTime]: datetimeTool,
     [ToolName.DeepfakeDetection]: deepfakeDetectionTool,
     // Research Tools
@@ -438,15 +441,15 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.FileOperations]: fileOperationsTool,
     // Location Tools
     [ToolName.FindPlace]: findPlaceTool,
-
     // Travel Tools
     [ToolName.FlightTracker]: flightTrackerTool,
-    [ToolName.Forget]: forgetTool,
 
+    [ToolName.Forget]: forgetTool,
     [ToolName.GithubSearch]: githubSearchTool,
 
     // Image Editing Tools
     [ToolName.ImageEditing]: imageEditingTool,
+
     // Image/Video/Music Generation Tools
     [ToolName.ImageGeneration]: imageGenerationTool,
     // Image/Video Search Tools
@@ -454,10 +457,12 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
     [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
+
     // Knowledge Base Tools
     [ToolName.KnowledgeSearch]: knowledgeSearchTool,
     // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
     [ToolName.LinkIssue]: linkIssueTool,
+    [ToolName.ListChats]: listChatsTool,
     [ToolName.ListCurrencies]: listCurrenciesTool,
     [ToolName.ListLanguages]: listLanguagesTool,
     [ToolName.MergePullRequest]: mergePullRequestTool,
@@ -590,6 +595,8 @@ const TOOLS_BY_CATEGORY = {
         ToolName.SetMcpServerSecret,
         ToolName.ScheduleFollowUp,
         ToolName.CreateAgent,
+        ToolName.ListChats,
+        ToolName.ArrangeChats,
         ToolName.UpdateProject,
         ToolName.WaitForPerson,
     ],
