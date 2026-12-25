@@ -23,7 +23,7 @@ import { createAuth, lunoraD1Adapter } from "@lunora/auth";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { admin, anonymous, captcha, emailOTP, genericOAuth, jwt, magicLink, organization, twoFactor } from "better-auth/plugins";
-import { createShardClient } from "lunorash/runtime";
+import type { ShardNamespaceLike } from "lunorash/runtime";
 
 import { internal } from "./_generated/internal";
 import type { Id } from "./_generated/dataModel";
@@ -69,6 +69,7 @@ import {
     TURNSTILE_SECRET_KEY,
     TURNSTILE_SITE_KEY,
 } from "./env";
+import { appShardClient } from "./lib/app-shard-client";
 import { parseOidcIssuer } from "./lib/env-validation";
 import { handOverGuestMerge, UnrecoverableHandOverError, withRetryRecord } from "./lib/guest-merge-hand-over";
 import { enqueueJob } from "./lib/job-queue";
@@ -77,7 +78,6 @@ import type { ApiKeyAuthApi } from "./public-api/identity";
 import { API_KEY_PREFIX } from "./public-api/identity";
 import { CLI_DEVICE_SCOPES, DEFAULT_API_SCOPES } from "./public-api/scopes";
 import { INVITATION_EXPIRATION_SECONDS, MEMBERSHIP_LIMIT, ORGANIZATION_LIMIT } from "./lib/constants";
-import { routedShardNamespace } from "./lib/shard-namespace";
 
 /** The enterprise OIDC provider's id — its callback is `/api/auth/callback/oidc`. */
 export const OIDC_PROVIDER_ID = "oidc";
@@ -633,7 +633,7 @@ interface AuthEnv {
     BETTER_AUTH_SECRET?: string;
     DB: Parameters<typeof lunoraD1Adapter>[0];
     ENVIRONMENT?: string;
-    SHARD: Parameters<typeof createShardClient>[0];
+    SHARD: ShardNamespaceLike;
     /** DEV-ONLY routing switch, see `lib/shard-namespace.ts`. */
     SHARD_ROUTING?: string;
 }
@@ -714,7 +714,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
      * every request of theirs lands (`src/shard-routing.ts`) and so where their
      * `userSettings` / `aiUserPreferences` rows must be seeded.
      */
-    const shard = createShardClient(routedShardNamespace(env.SHARD, env));
+    const shard = appShardClient(env.SHARD, env);
 
     const config = {
         ...buildAuthOptions({
@@ -862,19 +862,6 @@ export const getAuth = (): ReturnType<typeof createAuth> => {
     }
 
     return cached;
-};
-
-/**
- * Cascade-delete a user's app-owned rows.
- *
- * Not a `user.delete` databaseHook: that hook runs before better-auth's delete and
- * REFUSES it (`auth/user-delete-guard.ts`), so this is called explicitly from the
- * account-deletion flow (`gdpr/`), which removes the `user` row through Lunora.
- */
-export const deleteUserCascade = async (env: AuthEnv, userId: string): Promise<void> => {
-    await createShardClient(routedShardNamespace(env.SHARD, env), { shardKey: userId }).call(internal.auth.hooks.cascadeDeleteUser, {
-        userId: userId as Id<"user">,
-    });
 };
 
 export default buildAuth;

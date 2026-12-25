@@ -1,8 +1,9 @@
 /**
  * Which Durable Object the auth hooks land on is a data-placement property the
  * unit harness cannot see: it is one database, so a hook writing to the wrong
- * shard passes every other test. This drives the REAL `createShardClient` over a
- * fake namespace and records the name each call resolves.
+ * shard passes every other test. This drives the REAL shard client over a
+ * fake namespace and records the name each call resolves, which only the EU half of the namespace answers: the same name un-pinned is
+ * another, empty object (#1207, #1208).
  *
  * The expected shard is the user's own: every request of theirs lands there
  * (`src/shard-routing.ts`), so defaults seeded anywhere else are never read and
@@ -23,16 +24,28 @@ vi.mock("@lunora/auth", async (importOriginal) => {
     };
 });
 
-const fakeShardNamespace = (names: string[]) => {
-    const stub = { fetch: async () => Response.json({ result: null }) };
-
-    return {
+const fakeShardNamespace = (names: string[], result: unknown = null) => {
+    const eu = {
         get: (id: string) => {
             names.push(id);
 
-            return stub;
+            return { fetch: async () => Response.json({ result }) };
         },
         idFromName: (name: string) => name,
+    };
+
+    return {
+        get: () => {
+            throw new Error("reached the un-pinned shard");
+        },
+        idFromName: (name: string) => name,
+        jurisdiction: (jurisdiction: string) => {
+            if (jurisdiction !== "eu") {
+                throw new Error(`reached the ${jurisdiction} shard`);
+            }
+
+            return eu;
+        },
     };
 };
 
@@ -64,11 +77,17 @@ describe("auth hook shard placement", { timeout: 30_000 }, () => {
         expect(names).toStrictEqual(["user-a", "user-a"]);
     });
 
-    it("runs the deletion cascade on the user's shard, where their rows live", async () => {
+    it("crosses into another user's shard in the same half of the namespace, as the cleanup and a machine's signed post do", async () => {
         const names: string[] = [];
-        const { deleteUserCascade } = await import("./auth");
 
-        await deleteUserCascade({ AUTH_SECRET: "test-secret-not-the-default", DB: {} as never, SHARD: fakeShardNamespace(names) as never }, "user-a");
+        vi.doMock("cloudflare:workers", () => {
+            return { env: { SHARD: fakeShardNamespace(names) } };
+        });
+
+        const { callOnShard } = await vi.importActual<typeof import("./lib/cross-shard")>("./lib/cross-shard");
+
+        await callOnShard("auth/hooks:cascadeDeleteUser" as never, { userId: "user-a" } as never, { shardKey: "user-a" });
+        vi.doUnmock("cloudflare:workers");
 
         expect(names).toStrictEqual(["user-a"]);
     });
@@ -117,14 +136,7 @@ describe("auth hook shard placement", { timeout: 30_000 }, () => {
         const { betterAuth } = await import("better-auth");
         const { memoryAdapter } = await import("better-auth/adapters/memory");
         const { buildAuth } = await import("./auth");
-        const namespace = {
-            get: (id: string) => {
-                names.push(id);
-
-                return { fetch: async () => Response.json({ result: { deviceId: "device-1", secret: "s".repeat(64) } }) };
-            },
-            idFromName: (name: string) => name,
-        };
+        const namespace = fakeShardNamespace(names, { deviceId: "device-1", secret: "s".repeat(64) });
         const built = buildAuth({ AUTH_SECRET: "test-secret-not-the-default", DB: {} as never, SHARD: namespace as never }) as unknown as {
             plugins: { id: string }[];
         };
