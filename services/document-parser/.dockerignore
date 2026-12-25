@@ -1,0 +1,10 @@
+target
+build
+dist
+node_modules
+.wrangler
+.dev.vars
+scripts
+*.pdf
+bench-data
+test

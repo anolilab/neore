@@ -10,8 +10,15 @@ description = "Document text extraction as a Cloudflare Worker, on the xberg cra
 # `cargo test` does not need it — the lib's unit tests build their own harness.
 crate-type = [ "cdylib" ]
 
+[[bin]]
+name = "server"
+path = "src/server.rs"
+# Built only for the container image: `cargo build --release --no-default-features --features native --bin server`.
+required-features = [ "native" ]
+
 [features]
 default = [
+  "worker-rt",
   "pdf",
   "office",
   "excel",
@@ -19,6 +26,17 @@ default = [
   "xml",
   "archives" 
 ]
+# The workers-rs entry points (`#[event(fetch)]`); off for the native server.
+worker-rt = [ "dep:worker" ]
+# The native HTTP server (`src/server.rs`). Build with `--no-default-features` so the wasm-only
+# `excel-wasm` and the Worker entry stay out; the native excel reader and tokio come in here.
+native = [
+  "pdf", "office", "html", "xml", "archives",
+  "xberg/excel", "xberg/tokio-runtime",
+  "dep:axum", "dep:tokio", "dep:lopdf",
+]
+# Tesseract OCR (needs libtesseract + libleptonica at build time, tesseract-ocr at run time).
+ocr = [ "native", "xberg/ocr" ]
 # pdf = xberg's pure-Rust `pdf-native` backend (no pdfium on wasm32).
 pdf = [ "xberg/pdf" ]
 office = [ "xberg/office" ]
@@ -28,7 +46,7 @@ xml = [ "xberg/xml" ]
 archives = [ "xberg/archives" ]
 
 [dependencies]
-worker = "=0.9.0"
+worker = { version = "=0.9.0", optional = true }
 futures-util = { version = "0.3", default-features = false }
 serde = { version = "1", features = [ "derive" ] }
 serde_json = "1"
@@ -39,6 +57,11 @@ xberg = { version = "=1.5.5", default-features = false }
 # keep their versions and features in step with its own, so the wasm gets no second copy.
 quick-xml = "0.42"
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
+
+axum = { version = "0.8", default-features = false, features = [ "http1", "tokio", "query" ], optional = true }
+tokio = { version = "1", features = [ "rt-multi-thread", "macros", "fs", "io-util", "process", "net", "sync", "signal" ], optional = true }
+# Same major as the one xberg compiles; used only by the native `slice` subcommand.
+lopdf = { version = "0.47", default-features = false, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # xberg's graph pulls three getrandom majors; each needs its JS backend on wasm32.

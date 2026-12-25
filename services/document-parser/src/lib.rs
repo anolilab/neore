@@ -10,28 +10,36 @@
 //! auth here.
 
 mod diagrams;
-mod shape;
+pub mod shape;
 mod slides;
 #[cfg(test)]
 mod test_fixtures;
 
+#[cfg(feature = "worker-rt")]
 use futures_util::{Stream, StreamExt};
+#[cfg(feature = "worker-rt")]
 use serde::Serialize;
+#[cfg(feature = "worker-rt")]
 use worker::{Context, Env, Method, Request, Response, Result, console_error, event};
 
 use xberg::{
     ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat, PageConfig, SecurityLimits,
 };
 
-use crate::shape::{
-    ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
-    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
-    is_paged, is_slides, may_be_slides, normalize_mime, parse_format, prune_nulls,
-    retry_as_plain_text, strip_heading_attributes, too_large,
+#[cfg(feature = "worker-rt")]
+use self::shape::{
+    ErrorBody, MAX_DOCUMENT_BYTES, body_capacity, declared_length, declared_length_exceeds,
+    normalize_mime, parse_format, too_large,
 };
+use self::shape::{
+    ContentFormat, ExtractResponse, ExtractedPage, ExtractedTable, append_diagram_text, is_docx,
+    is_paged, is_slides, may_be_slides, prune_nulls, retry_as_plain_text, strip_heading_attributes,
+};
+use xberg::cancellation::CancellationToken;
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
 /// high-water mark — the number to hold against the 128 MB per-isolate limit.
+#[cfg(feature = "worker-rt")]
 fn wasm_memory_bytes() -> usize {
     #[cfg(target_arch = "wasm32")]
     {
@@ -43,6 +51,7 @@ fn wasm_memory_bytes() -> usize {
     }
 }
 
+#[cfg(feature = "worker-rt")]
 fn json<T: Serialize>(status: u16, body: &T) -> Result<Response> {
     let response = Response::from_json(body)?.with_status(status);
     let headers = response.headers();
@@ -53,6 +62,7 @@ fn json<T: Serialize>(status: u16, body: &T) -> Result<Response> {
     Ok(response)
 }
 
+#[cfg(feature = "worker-rt")]
 fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> {
     json(status, &ErrorBody::new(error, details))
 }
@@ -140,7 +150,18 @@ async fn run_xberg(
     mime_type: String,
     format: ContentFormat,
 ) -> xberg::Result<xberg::ExtractionResult> {
-    let config = config(format, &mime_type);
+    run_xberg_with(body, mime_type, format, None).await
+}
+
+async fn run_xberg_with(
+    body: Vec<u8>,
+    mime_type: String,
+    format: ContentFormat,
+    cancel: Option<CancellationToken>,
+) -> xberg::Result<xberg::ExtractionResult> {
+    let mut config = config(format, &mime_type);
+
+    config.cancel_token = cancel;
 
     if !retry_as_plain_text(&mime_type) {
         return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config).await;
@@ -166,6 +187,16 @@ pub async fn extract_document(
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    extract_document_with(body, mime_type, format, None).await
+}
+
+/// `extract_document`, stoppable: cancelling `cancel` makes xberg's page loops fail.
+pub async fn extract_document_with(
+    body: Vec<u8>,
+    mime_type: String,
+    format: ContentFormat,
+    cancel: Option<CancellationToken>,
+) -> core::result::Result<ExtractResponse, ExtractFailure> {
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
         diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)
@@ -177,7 +208,7 @@ pub async fn extract_document(
         slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
     }
 
-    let result = run_xberg(body, mime_type.clone(), format)
+    let result = run_xberg_with(body, mime_type.clone(), format, cancel)
         .await
         .map_err(ExtractFailure::Xberg)?;
     let first_error = result.errors.into_iter().next();
@@ -242,6 +273,7 @@ pub async fn extract_document(
 /// instead of being buffered whole first.
 /// Generic over the chunk stream so the cap is tested on the host, without a
 /// workerd request; `handle_extract` passes the request's own `ByteStream`.
+#[cfg(feature = "worker-rt")]
 async fn read_capped<S>(mut stream: S, max: usize, capacity: usize) -> Result<Option<Vec<u8>>>
 where
     S: Stream<Item = Result<Vec<u8>>> + Unpin,
@@ -261,6 +293,7 @@ where
     Ok(Some(body))
 }
 
+#[cfg(feature = "worker-rt")]
 async fn handle_extract(mut req: Request) -> Result<Response> {
     let formats: Vec<String> = req
         .url()?
@@ -315,6 +348,7 @@ async fn handle_extract(mut req: Request) -> Result<Response> {
     }
 }
 
+#[cfg(feature = "worker-rt")]
 #[event(fetch)]
 async fn fetch(req: Request, _env: Env, _ctx: Context) -> Result<Response> {
     let path = req.path();

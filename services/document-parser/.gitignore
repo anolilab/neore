@@ -6,3 +6,5 @@ node_modules/
 # cargo + worker-build output
 /target/
 /build/
+# spike: bench PDFs copied in for docker runs, never committed
+/bench-data/
