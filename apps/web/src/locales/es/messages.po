@@ -46107,6 +46107,11 @@ msgstr "Visto (modificado desde entonces)"
 msgid "Viewed {viewedCount} of {0} files"
 msgstr "Vistos {viewedCount} de {0} archivos"
 
+#. placeholder {0}: listed.length
+#: src/features/develop/components/files-tab.tsx
+msgid "Viewed {viewedCount} of {0} files, kept in Neore"
+msgstr "Vistos {viewedCount} de {0} archivos, guardado en Neore"
+
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Viewing: {selectedNodeId}"
 msgstr "Viendo: {selectedNodeId}"

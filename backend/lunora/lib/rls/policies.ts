@@ -275,6 +275,7 @@ const OWNER_TABLES = [
     "userConnectors",
     "userSettings",
     "userSkills",
+    "viewedFileMarks",
     "watchedRepositories",
     "workflowExecutions",
     "workflowPresence",

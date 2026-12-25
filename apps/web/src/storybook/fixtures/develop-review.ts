@@ -48,6 +48,21 @@ const HOST = {
     requestNoun: "pull request",
 } as const;
 
+/** The same host without viewed marks of its own: Neore keeps them. */
+export const MARKS_KEPT_IN_NEORE = {
+    connected: true,
+    host: {
+        ...HOST,
+        capabilities: {
+            ...HOST.capabilities,
+            groups: {
+                ...HOST.capabilities.groups,
+                review: { ...HOST.capabilities.groups.review, viewedMarks: { degradation: "synthetic", note: "Kept in Neore.", supported: true } },
+            },
+        },
+    },
+};
+
 /** The answer of an account with the connector's host and one server of its own. */
 export const SEVERAL_HOSTS = {
     connected: true,

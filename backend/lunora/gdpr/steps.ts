@@ -1090,6 +1090,8 @@ export const generateExportFile = internalAction
         usageKey: v.optional(v.string()),
         userEmail: v.string(),
         userId: v.string(),
+        // The files marked viewed where the host keeps no marks (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
+        viewedFileMarks: v.optional(v.any()),
         // The user's watched repositories (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         watchedRepositories: v.optional(v.any()),
     })
@@ -1433,6 +1435,7 @@ export const generateExportFile = internalAction
             ...(usageJson === undefined && { organizationReplies: [], organizationRepliesCut: false, usageDaily: activity?.usageDaily ?? [] }),
             // A usage JSON stored before the ledger was in it holds the rows alone: the ledger is then empty, and nothing was cut.
             ...(usageJson?.startsWith("[") && { organizationReplies: [], organizationRepliesCut: false }),
+            viewedFileMarks: args.viewedFileMarks ?? { pullRequests: [] },
             watchedRepositories: args.watchedRepositories ?? { watched: [] },
         };
 

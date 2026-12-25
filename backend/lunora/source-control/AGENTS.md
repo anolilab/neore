@@ -39,8 +39,8 @@
   `unconfirmed` — the host may hold the review, so the UI says to look there before resubmitting.
   Comment lines mean something only on the commit the reviewer saw, so a draft with comments
   refuses edits on a newer head (`head_moved`). A reply and a resolve are written at once (the
-  review call has no place for a reply). Viewed marks are the host's, read and written through
-  GraphQL; a write is never redirected or replayed by the requester.
+  review call has no place for a reply). Viewed marks are the host's; for a driver without `listViewed`/`setViewed` Neore keeps them
+  (`viewed-marks.ts`) by the content id `readFileVersions` names. A write is never redirected or replayed by the requester.
   **Guides** (`guide-*.ts`, table `pullRequestGuides`): a model's or an agent's answer is INPUT, never
   structure. `assembleGuide` (pure) decides the order (core, dependents, mechanical, not covered), which files are
   mechanical (by name, not the model's say-so), that every changed file lands somewhere, which line ranges exist in

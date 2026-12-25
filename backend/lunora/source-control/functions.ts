@@ -230,6 +230,15 @@ export const getPullRequest = authAction
 
         ctx.log.event("source_control.get_pull_request", { status: outcome.status });
 
+        // Nothing tells Neore when a pull request ends, so the marks it keeps for one start to run out here.
+        if (driver.readFileVersions !== undefined && outcome.status === "ok" && outcome.detail.state !== "open") {
+            await ctx.runMutation(internal.source_control.viewed_marks_internal.endViewedMarks, {
+                number: args.number,
+                repository: args.repository,
+                userId: ctx.user.userId,
+            });
+        }
+
         return outcome;
     });
 

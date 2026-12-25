@@ -14,6 +14,7 @@ import {
     DRAFT,
     GUIDE,
     HEAD_SHA,
+    MARKS_KEPT_IN_NEORE,
     MERGE_BLOCKED,
     MERGE_STACKED,
     SEVERAL_HOSTS,
@@ -102,6 +103,16 @@ export const FilesList: Story = {
     args: { levels: LEVELS, url: at("files") },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", FILE_ROW, PAGE_WAIT)).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** A host without viewed marks of its own: the count says where they are. */
+export const FilesViewedKeptInNeore: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({}, lunora(api.source_control.functions.getDevelopHost, MARKS_KEPT_IN_NEORE as never)) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Viewed 1 of 5 files, kept in Neore", undefined, PAGE_WAIT)).toBeVisible();
         await showTabs(canvas);
     },
 };

@@ -21,7 +21,7 @@ import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
 import { gitlabFileReader } from "./gitlab-files";
 import type { GitlabServer } from "./gitlab-host";
-import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, refused, totalOf } from "./gitlab-host";
+import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, projectPathOf, readable, readList, totalOf } from "./gitlab-host";
 import { gitlabInbox } from "./gitlab-inbox";
 import { gitlabIssueReader } from "./gitlab-issues";
 import { gitlabMerge, mergeStateOf } from "./gitlab-merge";
@@ -122,7 +122,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 note: "Needs GitLab 19.2 or later, and a reviewer who may approve the merge request.",
                 supported: true,
             },
-            viewedMarks: NOT_OFFERED,
+            viewedMarks: { degradation: "synthetic", note: "Kept in Neore: GitLab has no viewed marks another app can set.", supported: true },
         },
         reviewers: {
             request: { degradation: "divergent", note: "Projects on GitLab's free tier allow one reviewer.", supported: true },
@@ -150,6 +150,18 @@ const STATS_QUERY = `query ($id: MergeRequestID!) {
   mergeRequest(id: $id) { commitCount diffStatsSummary { additions deletions fileCount } }
 }`;
 const FILE_STATS_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { diffStats { path additions deletions } } }`;
+
+const FILE_VERSIONS_QUERY = `query ($project: ID!, $paths: [String!]!, $base: String!, $head: String!) {
+  project(fullPath: $project) {
+    repository {
+      base: blobs(ref: $base, paths: $paths, first: ${String(GITLAB_PAGE_SIZE)}) { nodes { oid path } }
+      head: blobs(ref: $head, paths: $paths, first: ${String(GITLAB_PAGE_SIZE)}) { nodes { oid path } }
+    }
+  }
+}`;
+
+const blobsSchema = z.object({ nodes: z.array(z.object({ oid: z.string(), path: z.string() })) }).nullable();
+const fileVersionsSchema = z.object({ project: z.object({ repository: z.object({ base: blobsSchema, head: blobsSchema }).nullable() }).nullable() });
 
 const stateOf = (state: string): PullRequestDetail["state"] => (state === "merged" || state === "closed" ? state : "open");
 
@@ -339,10 +351,6 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { files: fitPatches(files), hasMore: hasNextPage(response) && current < MAX_FILE_PAGE, page: current };
         },
-        // GitLab keeps no such marks for its API: its own page has them in the browser alone.
-        listViewed: async () => {
-            return { endCursor: null, hasMore: false, items: [] };
-        },
         normalizeRepository: (input) => {
             const project = pathOnServer(input.trim(), host.server);
 
@@ -354,10 +362,34 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { baseBranch: mergeRequest.target_branch, baseSha: mergeRequest.diff_refs?.start_sha ?? "", headSha: headOf(mergeRequest) };
         },
-        readLogin: host.readLogin,
-        setViewed: async () => {
-            throw refused("GitLab does not keep which files you have viewed.");
+        // GitLab keeps no viewed marks for its API: its own page has them in the browser alone.
+        readFileVersions: async (request, ref, at, paths) => {
+            const mergeRequest = await host.readMergeRequest(request, ref);
+            const versions = new Map<string, string>();
+
+            for (let from = 0; from < paths.length; from += GITLAB_PAGE_SIZE) {
+                const { project } = await host.askGraphql(
+                    request,
+                    FILE_VERSIONS_QUERY,
+                    { base: at.baseSha, head: at.headSha, paths: paths.slice(from, from + GITLAB_PAGE_SIZE), project: projectPathOf(mergeRequest) },
+                    fileVersionsSchema,
+                );
+
+                const before = project?.repository?.base?.nodes ?? [];
+                const after = project?.repository?.head?.nodes ?? [];
+
+                for (const { oid, path } of before) {
+                    versions.set(path, `removed:${oid}`);
+                }
+
+                for (const { oid, path } of after) {
+                    versions.set(path, oid);
+                }
+            }
+
+            return versions;
         },
+        readLogin: host.readLogin,
         view: {
             capabilities: GITLAB_CAPABILITIES,
             connectorSlug: "",
