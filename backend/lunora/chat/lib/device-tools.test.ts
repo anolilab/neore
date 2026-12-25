@@ -9,6 +9,21 @@ import { internal } from "../../_generated/internal";
 import { DEVICE_CALL_DEADLINE_MS, DEVICE_CLAIM_WINDOW_MS, MAX_DEVICE_CALLS_PER_RUN } from "../../devices/lib/constants";
 import { awaitDeviceCall, buildDeviceTools, deviceRuntimeToolName, toDeviceToolOutput } from "./device-tools";
 
+const flag = vi.hoisted(() => {
+    return { asked: 0, isOn: false };
+});
+
+vi.mock("../../devices/lib/extension", async (importOriginal) => {
+    return {
+        ...(await importOriginal<object>()),
+        isOwnBrowserOn: async () => {
+            flag.asked += 1;
+
+            return flag.isOn;
+        },
+    };
+});
+
 type State = { createdAt: number; deadline: number; error?: string; output?: string; status: string };
 
 /** A fake action ctx over one call row whose state the test scripts. */
@@ -133,8 +148,8 @@ describe("buildDeviceTools", () => {
             context: {
                 ...context,
                 devices: [
-                    { ...laptop, unattended: false },
-                    { ...laptop, deviceId: "dev000002", name: "build-box", unattended: true },
+                    { ...laptop, ownBrowser: false, unattended: false },
+                    { ...laptop, deviceId: "dev000002", name: "build-box", ownBrowser: false, unattended: true },
                 ],
             },
         });
@@ -146,16 +161,84 @@ describe("buildDeviceTools", () => {
         expect(decides).not.toContain("approve");
     });
 
-    it("passes on who started the run, and judges a machine nobody sits at by what the owner typed", async () => {
+    it("offers the person's own browser only while its flag is on, and asks for the flag only when there is one", async () => {
+        const [laptop] = context.devices;
+        const names = async (devices: object[]) => {
+            const { tools } = await buildDeviceTools(fakeCtx([], { context: { ...context, devices } }).ctx as never, { threadId: "t", userId: "u" });
+
+            return Object.values(tools).map((built) => (built as { description: string }).description);
+        };
+        const browser = { ...laptop, deviceId: "dev000003", name: "Chrome on macOS", ownBrowser: true, unattended: false };
+
+        await names([{ ...laptop, ownBrowser: false }]);
+        expect(flag.asked).toBe(0);
+        await expect(names([{ ...laptop, ownBrowser: false }, browser])).resolves.toHaveLength(1);
+
+        flag.isOn = true;
+
+        const [, offered] = await names([{ ...laptop, ownBrowser: false }, browser]);
+
+        expect(offered).toContain('own browser "Chrome on macOS", where they are signed in, on sites they allow there');
+    });
+
+    it("counts for the person's own browser what the prompt and the tools bring, and only there", async () => {
+        const [laptop] = context.devices;
+        const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
+        const browser = { ...laptop, ownBrowser: true, unattended: false };
+        const withLocalServer = { ...laptop, deviceId: "dev000004", ownBrowser: false, tools: [{ ...laptop!.tools[0]!, kind: "mcp" }], unattended: false };
+        const taintOf = async (run: { runToolSources?: string[]; runTurn?: { systemContext: string[] } }, devices: object[] = [browser]) => {
+            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices } });
+            const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });
+
+            // As the run does: once its context has loaded, after the tools were built.
+            Object.assign(ctx, run);
+            await (Object.values(tools)[0] as { execute: (input: unknown, options: unknown) => Promise<unknown> }).execute(
+                {},
+                { messages: [{ content: "read it", role: "user" }], toolCallId: "1" },
+            );
+
+            return (created[0] as { taintedBy: string[] }).taintedBy;
+        };
+        const own = { runToolSources: ["builtin", "device"], runTurn: { systemContext: ["instructions", "personalization"] } };
+
+        flag.isOn = true;
+        await expect(taintOf(own)).resolves.toEqual([]);
+
+        for (const kind of [
+            "knowledge",
+            "memories",
+            "project",
+            "team-notes",
+            "skills",
+            "thread-instructions",
+            "learned-procedures",
+            "personalization-impersonated",
+        ]) {
+            await expect(taintOf({ ...own, runTurn: { systemContext: ["instructions", kind] } }), kind).resolves.toEqual(["knowledge"]);
+        }
+
+        await expect(taintOf({ ...own, runToolSources: ["builtin", "mcp"] })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf({ ...own, runToolSources: undefined })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf({ ...own, runTurn: undefined })).resolves.toEqual(["knowledge"]);
+        await expect(taintOf(own, [browser, withLocalServer])).resolves.toEqual(["knowledge"]);
+        // A computer asks its person for what writes or runs something, whatever was read.
+        await expect(taintOf({}, [{ ...laptop, ownBrowser: false, unattended: false }])).resolves.toEqual([]);
+    });
+
+    it("passes on who started the run, and judges a machine nobody sits at and the person's own browser by what the owner typed", async () => {
         const [laptop] = context.devices;
         const answer = [{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output: "body", status: "completed" }];
         const messages = [{ content: [{ providerOptions: { neore: { notTyped: { draft: "promptLink" } } }, text: "read it", type: "text" }], role: "user" }];
 
-        for (const [unattended, taintedBy] of [
-            [false, []],
-            [true, ["files"]],
+        flag.isOn = true;
+
+        for (const [place, taintedBy] of [
+            [{ ownBrowser: false, unattended: false }, []],
+            [{ ownBrowser: false, unattended: true }, ["files"]],
+            // Nothing says what this run's prompt holds either.
+            [{ ownBrowser: true, unattended: false }, ["knowledge", "files"]],
         ] as const) {
-            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, unattended }] } });
+            const { created, ctx } = fakeCtx(answer, { context: { ...context, devices: [{ ...laptop, ...place }] } });
             const { tools } = await buildDeviceTools(ctx as never, { impersonated: false, threadId: "t", userId: "u" });
             const [built] = Object.values(tools) as { execute: (input: unknown, options: unknown) => Promise<unknown> }[];
 

@@ -35,7 +35,8 @@ export const startableComputers = (
     computers: ReadonlyArray<Computer>,
     { now, projectId }: { now: number; projectId: string | undefined },
 ): { computers: StartableComputer[]; hasOnline: boolean } => {
-    const online = computers.filter((computer) => isDeviceOnline(computer.lastSeenAt, now));
+    // The person's own browser is paired like a computer and runs no agent.
+    const online = computers.filter((computer) => computer.transport !== "extension" && isDeviceOnline(computer.lastSeenAt, now));
 
     return {
         computers: online

@@ -10,6 +10,7 @@ export * from "./attachment-type";
 export * from "./auth-errors";
 export * from "./browser-control";
 export * from "./context-reset";
+export * from "./device-relay";
 export * from "./device-start";
 export * from "./host-send";
 export * from "./hydrate-auth-token";

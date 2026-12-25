@@ -10928,6 +10928,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"extension\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"headless\""
             },
             {
