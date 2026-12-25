@@ -30,9 +30,12 @@ interface ComputerSkillsDialogProps {
 
 interface Saved {
     error?: string;
+    key: string;
     name: string;
     warnings: string[];
 }
+
+const isSelectable = (state: ComputerSkillState): boolean => state !== "unreadable" && state !== "same";
 
 /**
  * The skills AI tools keep on one of the person's own computers: which are there, which the account has already and whether either side
@@ -74,7 +77,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
         return { copy, key: placeKey(skill), skill, state };
     });
     // An update that costs nothing is ticked: the text changed there and nobody touched it here.
-    const isTicked = ({ key, state }: (typeof rows)[number]) => state !== "unreadable" && state !== "same" && (ticks[key] ?? state === "changedThere");
+    const isTicked = ({ key, state }: (typeof rows)[number]) => isSelectable(state) && (ticks[key] ?? state === "changedThere");
     const picked = rows.filter((row) => isTicked(row));
     const replacesChanges = picked.some(({ state }) => state === "changedBoth" || state === "changedHere");
     const busy = listing.waiting || reading.waiting || isSaving;
@@ -95,8 +98,9 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
             const outcomes: Saved[] = [];
 
             for (const skill of readAnswer.skills) {
+                const key = placeKey(skill);
                 const label = skill.title ?? skill.name;
-                const row = rows.find(({ key }) => key === placeKey(skill));
+                const row = rows.find((candidate) => candidate.key === key);
 
                 if (skill.status !== "read" || skill.text === undefined || row === undefined) {
                     outcomes.push({
@@ -104,6 +108,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                             skill.status === "left_out"
                                 ? t`It did not fit beside the others. Import it again on its own.`
                                 : (skill.reason ?? t`The computer could not read it.`),
+                        key,
                         name: label,
                         warnings: [],
                     });
@@ -118,10 +123,11 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                         ...(row.copy && { skillId: row.copy.skillId as Id<"skills"> }),
                     });
 
-                    outcomes.push({ name: label, warnings });
+                    outcomes.push({ key, name: label, warnings });
                 } catch (error) {
                     outcomes.push({
                         error: error instanceof Error && error.message ? error.message : t`The skill could not be imported.`,
+                        key,
                         name: label,
                         warnings: [],
                     });
@@ -252,7 +258,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                         <ul className="divide-border/50 divide-y">
                             {rows.map((row) => {
                                 const { copy, key, skill, state } = row;
-                                const selectable = state !== "unreadable" && state !== "same";
+                                const selectable = isSelectable(state);
                                 const ticked = isTicked(row);
 
                                 return (
@@ -305,7 +311,7 @@ const ComputerSkillsDialogBody: FC<Omit<ComputerSkillsDialogProps, "open">> = ({
                     {saved && (
                         <ul aria-label={t`Result`} className="surface-well space-y-1 rounded-lg p-3 text-sm" role="status">
                             {saved.map((outcome) => (
-                                <li key={outcome.name}>
+                                <li key={outcome.key}>
                                     <span className="font-medium">{outcome.name}</span>{" "}
                                     <span className={outcome.error === undefined ? "text-muted-foreground" : "text-destructive"}>
                                         {outcome.error ?? t`Saved`}
