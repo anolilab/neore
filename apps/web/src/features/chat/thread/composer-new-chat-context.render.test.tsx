@@ -296,7 +296,8 @@ const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = (props) => (
 describe("new chat context row", () => {
     it("shows the project, where it runs and Add to task", async () => {
         render(<ComposerContext busy={false} textMode />);
-        await screen.findByRole("button", { name: "Where it runs: Cloud" });
+        // The first look at it also loads its chunk, which a busy runner can hold back for more than the default second.
+        await screen.findByRole("button", { name: "Where it runs: Cloud" }, { timeout: 10_000 });
 
         expect(screen.getByRole("group", { name: "Context" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "File in Billing" })).toBeTruthy();
