@@ -232,6 +232,7 @@ const projectThread = (
         | "category"
         | "collectionId"
         | "inputNeededUntil"
+        | "keepAfterMerge"
         | "lastViewedAt"
         | "model"
         | "orgSharedWith"
@@ -261,6 +262,8 @@ const projectThread = (
         createdAt: thread._creationTime,
         // Until when a background command of the chat waits for the owner. Unset while none does.
         inputNeededUntil: thread.inputNeededUntil,
+        // Whether a merged pull request leaves the chat open, and who decided it: the user or their agent. Unset for a chat with no mark.
+        keepAfterMerge: thread.keepAfterMerge,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
         // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.

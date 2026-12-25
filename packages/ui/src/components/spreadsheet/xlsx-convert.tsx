@@ -10,6 +10,8 @@
 
 import Papa from "papaparse";
 
+import { joinSpacedQuotes } from "../file-renderers/delimited-columns";
+
 /**
  * Read the first sheet of an XLSX/XLS file and return it as a CSV string.
  * @returns `{ csv, sheetCount }` — the CSV string for sheet 1 and the total
@@ -40,13 +42,15 @@ export const xlsxFileToCSV = async (file: File): Promise<{ csv: string; sheetCou
     return { csv, sheetCount };
 };
 
+/** The rows of a CSV string, read as the sheet view and the editor read it, so the file has the cells that were on screen. */
+export const csvToRows = (csv: string): string[][] => Papa.parse<string[]>(joinSpacedQuotes(csv, ","), { delimiter: ",", skipEmptyLines: true }).data;
+
 /**
  * Convert a CSV string to an XLSX workbook and trigger a browser download.
  */
 export const downloadAsXlsx = async (csv: string, filename: string): Promise<void> => {
     const XLSX = await import("xlsx");
-    const result = Papa.parse<string[]>(csv, { skipEmptyLines: true });
-    const ws = XLSX.utils.aoa_to_sheet(result.data);
+    const ws = XLSX.utils.aoa_to_sheet(csvToRows(csv));
     const wb = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(wb, ws, "Sheet 1");

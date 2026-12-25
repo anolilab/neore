@@ -1,99 +1,78 @@
-import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
 
-import { capDelimitedColumns, delimiterForFilename, exceedsRowLimit } from "./delimited-columns";
+import { delimiterForFilename, exceedsRowLimit, joinSpacedQuotes, parseDelimited } from "./delimited-columns";
+
+const LIMITS = { maxChars: 10_000_000, maxColumns: 50, maxRows: 100 };
 
 const wideRow = (columns: number, delimiter = ","): string => Array.from({ length: columns }, (_, index) => `c${index}`).join(delimiter);
 
-describe(capDelimitedColumns, () => {
-    it("returns a table within the cap untouched", () => {
-        const content = "a,b,c\n1,2,3\n";
-
-        expect(capDelimitedColumns(content, 3)).toStrictEqual({ content, delimiter: ",", hiddenColumns: 0 });
+describe(parseDelimited, () => {
+    it("reads the header and every row, the ones longer than the header too", () => {
+        expect(parseDelimited('\n\na,b\n"x,y",2\n\n1,2,3\n', LIMITS)).toStrictEqual({
+            cutColumns: 0,
+            cutRows: false,
+            headers: ["a", "b"],
+            rows: [
+                ["x,y", "2"],
+                ["1", "2", "3"],
+            ],
+        });
     });
 
-    it("keeps the first columns of every row of a wider table and counts the rest", () => {
-        const content = `${wideRow(8)}\n${wideRow(8).replaceAll("c", "v")}\n`;
-        const result = capDelimitedColumns(content, 3);
+    it("keeps the first columns, and counts the rest by the widest row", () => {
+        const sheet = parseDelimited(`a,b\n${wideRow(200_000)}\n1,2\n`, LIMITS);
 
-        expect(result.hiddenColumns).toBe(5);
-        expect(Papa.parse(result.content).data).toStrictEqual([
-            ["c0", "c1", "c2"],
-            ["v0", "v1", "v2"],
-        ]);
+        expect(sheet.cutColumns).toBe(199_950);
+        expect(sheet.rows[0]).toHaveLength(50);
+        expect(sheet.rows[1]).toStrictEqual(["1", "2"]);
     });
 
-    it("keeps a tab-separated table tab-separated", () => {
-        const result = capDelimitedColumns(`${wideRow(5, "\t")}\n`, 2);
+    it("says there are more rows only when there are", () => {
+        const rows = (count: number) => `h\n${"x\n\n".repeat(count)}`;
 
-        expect(result.content.startsWith("c0\tc1")).toBe(true);
-        expect(result.content).not.toContain(",");
+        expect(parseDelimited(rows(100), LIMITS)).toMatchObject({ cutRows: false, rows: { length: 100 } });
+        expect(parseDelimited(rows(101), LIMITS)).toMatchObject({ cutRows: true, rows: { length: 100 } });
     });
 
-    it("keeps a quoted field that contains the delimiter in one piece", () => {
-        const result = capDelimitedColumns('a,b,c,d\n"x,y",2,3,4\n', 2);
-
-        expect(Papa.parse(result.content).data).toStrictEqual([
-            ["a", "b"],
-            ["x,y", "2"],
-        ]);
+    it("reads no further than its share of characters, and leaves out the row it was cut in", () => {
+        expect(parseDelimited("h\none\ntwo\nthree", { ...LIMITS, maxChars: 11 })).toMatchObject({ cutRows: true, rows: [["one"], ["two"]] });
     });
 
-    it("measures the header as the first row with content, as the table does", () => {
-        const result = capDelimitedColumns(`\n\n${wideRow(200)}\n`, 50);
-
-        expect(result.hiddenColumns).toBe(150);
-        expect(Papa.parse(result.content).data[0] as string[]).toHaveLength(50);
-    });
-
-    it("caps a later row that is wider than a narrow header", () => {
-        const result = capDelimitedColumns(`a,b\n${wideRow(60)}\n1,2\n`, 50);
-
-        expect(result.hiddenColumns).toBe(10);
-
-        const rows = Papa.parse<string[]>(result.content).data;
-
-        expect(rows).toHaveLength(3);
-        expect(rows.every((row) => row.length <= 50)).toBe(true);
-        expect(rows[1]?.at(-1)).toBe("c49");
-    });
-
-    it("bounds a table with 200,000 columns to the cap", () => {
-        const result = capDelimitedColumns(`${wideRow(200_000)}\n${wideRow(200_000)}\n`, 50);
-
-        expect(result.hiddenColumns).toBe(199_950);
-        expect(Papa.parse(result.content).data[0] as string[]).toHaveLength(50);
-    });
-
-    it("handles empty content", () => {
-        expect(capDelimitedColumns("", 50)).toStrictEqual({ content: "", delimiter: ",", hiddenColumns: 0 });
-    });
-});
-
-describe("a tab-separated table with commas in its fields", () => {
-    const tsv = 'name\tcity\textra\n"Doe, Jane"\tOslo, Norway\tx\nSmith, Bob\tRome, Italy\ty\n';
-
-    it("keeps the right fields when the tab delimiter is given", () => {
-        const result = capDelimitedColumns(tsv, 2, "\t");
-
-        expect(result.hiddenColumns).toBe(1);
-        expect(Papa.parse(result.content, { delimiter: "\t" }).data).toStrictEqual([
-            ["name", "city"],
-            ["Doe, Jane", "Oslo, Norway"],
-            ["Smith, Bob", "Rome, Italy"],
-        ]);
-    });
-
-    it("picks the tab delimiter for a .tsv name and detects it for any other", () => {
+    it("keeps the fields of a tab-separated text that has commas in them, when told the delimiter", () => {
+        expect(parseDelimited("name\tcity\nDoe, Jane\tOslo, Norway\n", LIMITS, "\t").rows).toStrictEqual([["Doe, Jane", "Oslo, Norway"]]);
         expect(delimiterForFilename("data.TSV")).toBe("\t");
         expect(delimiterForFilename("data.csv")).toBeUndefined();
         expect(delimiterForFilename()).toBeUndefined();
     });
+
+    it("reads a quoted field behind a space as one field", () => {
+        expect(parseDelimited('name, city, state\nAnna, "Berlin, Mitte", ok\n', LIMITS, ",").rows).toStrictEqual([["Anna", "Berlin, Mitte", " ok"]]);
+        expect(parseDelimited('name; city\nAnna;  "Berlin; Mitte"\n', LIMITS).rows).toStrictEqual([["Anna", "Berlin; Mitte"]]);
+    });
+
+    it("handles empty content", () => {
+        expect(parseDelimited("", LIMITS)).toStrictEqual({ cutColumns: 0, cutRows: false, headers: [], rows: [] });
+    });
 });
 
-describe("the delimiter a capped table is in", () => {
-    it("reports the detected delimiter, so the renderer is given the same one", () => {
-        expect(capDelimitedColumns("a;b;c\n1;2;3", 2).delimiter).toBe(";");
+describe(joinSpacedQuotes, () => {
+    it.each([
+        ["a field in quotes behind spaces", 'a,  "b, c" ,d', 'a,"b, c" ,d'],
+        ["the first field of a line", 'a\n "b, c",d', 'a\n"b, c",d'],
+        ["a line break and quotes in it", 'a, "b\n""c"" , d"\ne', 'a,"b\n""c"" , d"\ne'],
+        ["a tab, unless it is the delimiter", 'a,\t"b, c"', 'a,"b, c"'],
+    ])("joins %s", (_name, content, expected) => {
+        expect(joinSpacedQuotes(content, ",")).toBe(expected);
+    });
+
+    it.each([
+        ["a quoted field that has a comma and a quote behind a space", 'a,"b, ""c"" , d",e'],
+        ["a quote in a text", 'a, 5" wide,b, "tall" one,c'],
+        ["a quote that is never closed", 'a, "tall\nAnna,Berlin'],
+        ["one that only the next row's quote would close", 'a, "tall\nAnna,"Berlin, Mitte"'],
+        ["the fields of a tab-separated text", 'a\t "b" c'],
+    ])("leaves %s alone", (_name, content) => {
+        expect(joinSpacedQuotes(content, ",")).toBe(content);
     });
 });
 

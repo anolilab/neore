@@ -61,7 +61,7 @@ interface ComposerInputAreaProps {
     /** Auto focus on mount */
     autoFocus?: boolean;
     /** Banned word error message */
-    bannedWordError?: string | null;
+    bannedWordError?: ReactNode;
     /** Banned word matches for highlighting */
     bannedWordMatches?: BannedWordMatch[];
     /** Content to render before the input row (e.g., attachment previews) */

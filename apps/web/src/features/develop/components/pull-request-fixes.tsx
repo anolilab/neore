@@ -11,7 +11,7 @@ import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { focusIsLost, useReportFocusLoss } from "@/lib/focus-loss";
 
 import type { FixKind, PullRequestProblems } from "../lib/fix-prompts";
-import { buildFixPrompt, fixesFor } from "../lib/fix-prompts";
+import { buildFixPrompt, fixesFor, fixPromptLabel } from "../lib/fix-prompts";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestStatus } from "../lib/use-develop";
 import { useRequestWords } from "../lib/use-request-noun";
@@ -210,7 +210,7 @@ const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problem
                                     disabled={refreshing}
                                     label={rows[kind].action}
                                     onClick={() => {
-                                        prefillComposer(threadId, buildFixPrompt(kind, problems, i18n, requestNoun));
+                                        prefillComposer(threadId, buildFixPrompt(kind, problems, i18n, requestNoun), fixPromptLabel(kind, problems, i18n));
                                         setOpen(false);
                                     }}
                                     onFocusLost={keepFocus}

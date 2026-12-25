@@ -307,7 +307,8 @@ const attemptMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): 
     const candidate = candidateOf(thread);
     const judged = thread.status === "running" ? { ...candidate, status: "active" } : candidate;
 
-    if (!isArchivable(judged, { liveThreadIds: new Set<string>(), pinnedProjectIds })) {
+    // The mark that keeps a chat past its merge (`source-control/merge-keep.ts`) is as final as a pin; the idle archive does not read it.
+    if (thread.keepAfterMerge?.keep === true || !isArchivable(judged, { liveThreadIds: new Set<string>(), pinnedProjectIds })) {
         return "declined";
     }
 

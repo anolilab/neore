@@ -38874,6 +38874,42 @@
           "optional": true,
           "unique": false
         },
+        "keepAfterMerge": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "by": {
+              "kind": "union",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"agent\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"owner\""
+                }
+              ]
+            },
+            "keep": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "language": {
           "kind": "string",
           "nullable": false,

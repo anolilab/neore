@@ -4,6 +4,11 @@
 
 import Papa from "papaparse";
 
+import { joinSpacedQuotes } from "../file-renderers/delimited-columns";
+
+/** What parts the cells of a sheet's text: `univerWorkbookToCsv` writes it, and the sheet view reads it, whatever the cells hold. */
+const DELIMITER = ",";
+
 interface UniverCellData {
     [rowIndex: number]: {
         [colIndex: number]: { v: string | number | boolean };
@@ -29,7 +34,8 @@ export interface UniverWorkbookData {
  * Parse a CSV string into Univer workbook data format.
  */
 export const csvToUniverWorkbook = (csv: string, title?: string): UniverWorkbookData => {
-    const result = Papa.parse<string[]>(csv, {
+    const result = Papa.parse<string[]>(joinSpacedQuotes(csv, DELIMITER), {
+        delimiter: DELIMITER,
         skipEmptyLines: true,
     });
 
@@ -135,5 +141,5 @@ export const univerWorkbookToCsv = (snapshot: UniverWorkbookData): string => {
         rows.push(row);
     }
 
-    return Papa.unparse(rows);
+    return Papa.unparse(rows, { delimiter: DELIMITER });
 };

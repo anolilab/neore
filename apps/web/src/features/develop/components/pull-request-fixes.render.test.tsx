@@ -34,9 +34,10 @@ vi.mock("@lingui/react/macro", () => {
 
 vi.mock("@lingui/core/macro", () => {
     return {
-        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
-            return { id: String.raw({ raw: strings }, ...values) };
+        msg: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) => {
+            return { id: "message" in strings ? strings.message : String.raw({ raw: strings }, ...values) };
         },
+        plural: (_count: number, forms: { other: string }) => forms.other,
     };
 });
 
@@ -142,7 +143,11 @@ describe(PullRequestFixes, () => {
         fireEvent.click(screen.getByRole("button", { name: "Resolve conflicts" }));
 
         expect(prefill).toHaveBeenCalledTimes(1);
-        expect(prefill).toHaveBeenCalledWith("thread-1", expect.stringContaining("Resolve the merge conflicts between pull request octo/hello#7"));
+        expect(prefill).toHaveBeenCalledWith(
+            "thread-1",
+            expect.stringContaining("Resolve the merge conflicts between pull request octo/hello#7"),
+            "Merge conflicts · octo/hello#7",
+        );
     });
 
     it("lists an unresolved comment with the review, and resolves it without leaving the chat", async () => {

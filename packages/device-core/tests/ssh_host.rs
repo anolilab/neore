@@ -22,8 +22,9 @@ use std::time::{Duration, Instant};
 
 use device_core::install::{self, target_for_uname, Bundle, Installed, Remote, Root};
 use device_core::ssh::{
-    control_args, forget_keys, pinned_keys, terminal_args, AgentExit, AgentSink, HostConnection,
-    HostKey, HostLink, Interact, SshError, SshPaths, Target, HOST_VERSION,
+    close_forward, control_args, forget_keys, open_forward, pinned_keys, terminal_args, AgentExit,
+    AgentSink, HostConnection, HostKey, HostLink, Interact, SshError, SshPaths, Target,
+    HOST_VERSION,
 };
 use device_core::store::{self, test_keychain, Host, Pairing, Settings};
 use device_core::test_dir::TestDir;
@@ -707,6 +708,52 @@ fn closing_one_session_leaves_the_others_and_the_master_alone() {
         !master_is_running(&target, &paths),
         "ending the master left it running"
     );
+}
+
+/// A port the server serves to itself is reachable here over the connection that is up, on this computer's own address, until it is closed.
+#[test]
+fn a_port_of_the_server_is_brought_here_over_the_open_connection_and_taken_back() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "forward");
+    let (target, paths) = (server.target("client"), server.paths("a"));
+    let page = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let remote = page.local_addr().unwrap().port();
+
+    assert!(open_forward(&target, &paths, remote)
+        .unwrap_err()
+        .contains("is not up"));
+
+    let connection = connect(&server, &target, &paths, &trusting()).unwrap();
+    let local = open_forward(&target, &paths, remote).unwrap();
+
+    // Never the server's own port: what a browser keeps for it belongs to the person's own projects.
+    assert_ne!(local, remote);
+
+    let greeting = thread::spawn(move || {
+        // The first one only looked whether anything answers.
+        for _ in 0..2 {
+            let (mut stream, _) = page.accept().unwrap();
+            let _ = stream.write_all(b"from the server");
+        }
+    });
+    let mut answer = String::new();
+
+    std::net::TcpStream::connect(("127.0.0.1", local))
+        .unwrap()
+        .read_to_string(&mut answer)
+        .unwrap();
+    greeting.join().unwrap();
+    assert_eq!(answer, "from the server");
+    assert!(std::net::TcpStream::connect(("::1", local)).is_err());
+
+    close_forward(&target, &paths, local, remote);
+    assert!(std::net::TcpStream::connect(("127.0.0.1", local)).is_err());
+
+    // `page` is gone with its thread: ssh takes the connection here all the same, and we say that nothing answers.
+    assert!(open_forward(&target, &paths, remote)
+        .unwrap_err()
+        .contains("nothing answers"));
+    finish(&connection, &target, &paths);
 }
 
 /// Runs the terminal's ssh arguments with a remote command, on a forced tty (the test has none of its own).

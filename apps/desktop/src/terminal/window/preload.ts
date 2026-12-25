@@ -23,6 +23,7 @@ const api: TerminalWindowApi = {
     onData: (handler) => subscribe<string>(TERMINAL_EVENT.data, handler),
     onExit: (handler) => subscribe<TerminalExit>(TERMINAL_EVENT.exit, handler),
     onScreenReader: (handler) => subscribe<boolean>(TERMINAL_EVENT.screenReader, handler),
+    openPage: (address) => ipcRenderer.invoke(TERMINAL_CHANNEL.openPage, address),
     paste: () => ipcRenderer.invoke(TERMINAL_CHANNEL.paste),
     programCopy: (text) => ipcRenderer.invoke(TERMINAL_CHANNEL.programCopy, text),
     resize: (cols, rows) => ipcRenderer.invoke(TERMINAL_CHANNEL.resize, { cols, rows }),
