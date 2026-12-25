@@ -141,6 +141,16 @@ export const extractDocumentText = internalAction
                 throw new LunoraError("PAYLOAD_TOO_LARGE", TOO_LARGE_MESSAGE);
             }
 
+            // A document that reads but holds no text is a verdict on the file, worded as an empty extraction is below.
+            if (response?.status === 422 && error?.reason === "no_text") {
+                await ctx.runMutation(internal.agent.files.markExtractionFailed, {
+                    error: "No text content could be extracted from this file",
+                    fileId: args.fileId,
+                });
+
+                return;
+            }
+
             // `response` is absent when the request never completed (DNS, connect,
             // abort) — the generated client models that now, where the old one
             // asserted a response always existed.

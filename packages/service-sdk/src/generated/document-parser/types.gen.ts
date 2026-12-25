@@ -36,6 +36,16 @@ export type ExtractResponse = {
     metadata: {
         [key: string]: unknown;
     };
+    /**
+     * Stages that degraded without failing the extraction, from the extractor's processing warnings. Absent when there are none.
+     */
+    warnings?: Array<{
+        /**
+         * The stage that produced the warning
+         */
+        source: string;
+        message: string;
+    }>;
 };
 
 export type HealthReport = {
@@ -53,6 +63,14 @@ export type ErrorResponse = {
      * The size cap, on a 413
      */
     maxBytes?: number;
+    /**
+     * A snake_case code to branch on, e.g. `no_text` on a 422
+     */
+    reason?: string;
+    /**
+     * On a `no_text` 422: the document is a PDF with pages, so it is probably a scan
+     */
+    scanned?: boolean;
 };
 
 export type ExtractDocumentData = {
@@ -87,7 +105,15 @@ export type ExtractDocumentErrors = {
      */
     413: ErrorResponse;
     /**
-     * Extraction failed
+     * Unsupported format
+     */
+    415: ErrorResponse;
+    /**
+     * The document could not be parsed (corrupt, or over a limit the parser guards), or it holds no text (`reason: no_text`)
+     */
+    422: ErrorResponse;
+    /**
+     * Extraction failed unexpectedly
      */
     500: ErrorResponse;
 };

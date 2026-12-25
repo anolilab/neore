@@ -1,6 +1,7 @@
 //! Pure request/response shaping — everything here runs (and is tested) on the
 //! host with `cargo test`; nothing touches the Workers runtime.
 
+use encoding_rs::{Encoding, WINDOWS_1252};
 use serde::Serialize;
 
 /// The largest document the parser accepts, in bytes (25 MiB).
@@ -127,6 +128,8 @@ pub fn too_large(max: usize) -> ErrorBody {
         error: "File too large".to_owned(),
         details: Some(format!("Documents can be at most {megabytes} MB.")),
         max_bytes: Some(max),
+        reason: None,
+        scanned: None,
     }
 }
 
@@ -138,6 +141,12 @@ pub struct ErrorBody {
     pub details: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<usize>,
+    /// A snake_case code a caller can branch on, e.g. `no_text`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// On a `no_text` PDF that has pages: it is probably a scan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scanned: Option<bool>,
 }
 
 impl ErrorBody {
@@ -146,8 +155,46 @@ impl ErrorBody {
             error: error.to_owned(),
             details,
             max_bytes: None,
+            reason: None,
+            scanned: None,
         }
     }
+
+    pub fn with_reason(mut self, reason: &str) -> Self {
+        self.reason = Some(reason.to_owned());
+        self
+    }
+
+    pub fn with_scanned(mut self, scanned: bool) -> Self {
+        self.scanned = Some(scanned);
+        self
+    }
+}
+
+/// Decodes a `text/*` body to UTF-8 before xberg reads it, which assumes UTF-8:
+/// a byte-order mark decides first (UTF-8, UTF-16LE, UTF-16BE), then valid UTF-8
+/// is kept as it is, and anything else is read as Windows-1252 (a superset of Latin-1).
+pub fn decode_text(body: Vec<u8>) -> Vec<u8> {
+    if let Some((encoding, bom_length)) = Encoding::for_bom(&body) {
+        let (text, _) = encoding.decode_without_bom_handling(&body[bom_length..]);
+
+        return text.into_owned().into_bytes();
+    }
+
+    if std::str::from_utf8(&body).is_ok() {
+        return body;
+    }
+
+    let (text, _) = WINDOWS_1252.decode_without_bom_handling(&body);
+
+    text.into_owned().into_bytes()
+}
+
+/// One of xberg's `processing_warnings`: a stage that degraded but did not fail.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ExtractWarning {
+    pub source: String,
+    pub message: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -194,6 +241,9 @@ pub struct ExtractResponse {
     pub mime_type: String,
     pub tables: Vec<ExtractedTable>,
     pub metadata: serde_json::Value,
+    /// Stages that degraded without failing the extraction. Absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<ExtractWarning>,
 }
 
 /// xberg's plain-text renderer appends a heading's attributes to its line —
@@ -413,6 +463,7 @@ mod tests {
             mime_type: "application/pdf".to_owned(),
             tables: Vec::new(),
             metadata: serde_json::json!({}),
+            warnings: Vec::new(),
         };
         assert!(serde_json::to_value(&plain).unwrap().get("pages").is_none());
 
@@ -444,5 +495,41 @@ mod tests {
             pruned,
             serde_json::json!({ "b": { "d": 1 }, "e": [null, {}] })
         );
+    }
+
+    #[test]
+    fn decodes_text_by_byte_order_mark_then_utf_8_then_windows_1252() {
+        let text = "Grüße aus Köln";
+        let utf_8_bom = [&[0xEF, 0xBB, 0xBF][..], text.as_bytes()].concat();
+        let utf_16_le: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        let utf_16_be: Vec<u8> = [0xFE, 0xFF]
+            .into_iter()
+            .chain(text.encode_utf16().flat_map(u16::to_be_bytes))
+            .collect();
+        let latin_1: Vec<u8> = text.chars().map(|c| c as u8).collect();
+
+        assert_eq!(decode_text(utf_8_bom), text.as_bytes());
+        assert_eq!(decode_text(utf_16_le), text.as_bytes());
+        assert_eq!(decode_text(utf_16_be), text.as_bytes());
+        assert_eq!(decode_text(text.as_bytes().to_vec()), text.as_bytes());
+        assert_eq!(decode_text(latin_1), text.as_bytes());
+    }
+
+    #[test]
+    fn error_body_skips_reason_and_scanned_when_absent() {
+        let plain = serde_json::to_value(ErrorBody::new("x", None)).unwrap();
+        let reasoned = serde_json::to_value(
+            ErrorBody::new("x", None)
+                .with_reason("no_text")
+                .with_scanned(true),
+        )
+        .unwrap();
+
+        assert!(plain.get("reason").is_none() && plain.get("scanned").is_none());
+        assert_eq!(reasoned["reason"], "no_text");
+        assert_eq!(reasoned["scanned"], true);
     }
 }

@@ -99,13 +99,20 @@ A paged document in Markdown adds `pages` and empties `content`:
 }
 ```
 
-**Error responses** carry `{ "error": string, "details"?: string }`:
+A response carries `warnings: [{ "source": string, "message": string }]` when extraction
+degraded without failing (for example a structured file read as plain text). It is absent
+when there are none.
+
+**Error responses** carry `{ "error": string, "details"?: string, "reason"?: string, "scanned"?: boolean }`:
 
 | Status | Meaning |
 | --- | --- |
 | `400` | Empty request body, or an unknown `format` |
 | `413` | File exceeds 25 MB (`maxBytes` carries the limit) |
-| `500` | Extraction failed (unsupported or corrupt file, or a presentation over the limits on charts, diagrams and notes) |
+| `415` | Unsupported format |
+| `422` | Could not parse this document (corrupt, or a presentation over the limits on charts, diagrams and notes) |
+| `422` with `reason: "no_text"` | The document reads but holds no text. `scanned: true` when it is a PDF with pages, which is probably a scan |
+| `500` | Extraction failed unexpectedly |
 
 ### `GET /health` and `GET /health/live`
 
