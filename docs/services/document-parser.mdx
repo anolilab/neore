@@ -51,7 +51,7 @@ metadata or formula part is left out of the result.
 
 A start tag with more than 4,096 attributes, or a document whose wide start tags (more than 64
 attributes each) together cost more than a fixed budget (about 12 tags of 4,096 attributes, or
-a table of 300 columns and 1,000 rows), in a JATS or
+a table of 300 columns and 1,000 rows; a table of 1,000 columns is refused from about 200 rows), in a JATS or
 DocBook formula, a PowerPoint part, a spreadsheet or any other part read with quick-xml, refuses the
 whole document with a 422, whichever part it is in: the reader would otherwise see a tag without
 its later attributes. (This overrides the part-by-part handling above: a deck with one good slide

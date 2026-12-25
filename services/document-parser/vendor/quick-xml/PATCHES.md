@@ -27,8 +27,12 @@ it reads attributes through ends the tag instead. quick-xml's own duplicate chec
    empty the iterator ends the tag like the cap does. About 4 ns a unit: the pool is about 0.4 s.
    A reader that iterates one tag's attributes again (xberg's generic XML reader does, twice) is
    charged once: the last charged tag is remembered by its buffer address and length. A different
-   tag that reuses that exact buffer right after would be skipped, which needs a reader that copies
-   tags into one reused allocation; xberg's readers borrow from the input.
+   tag that reuses that exact buffer right after is not charged. Readers that read into one reused
+   buffer do exist (xberg's DOCX, PPTX math, Excel and ODS readers, calamine, and our own
+   `slides.rs`), so equal-length tags in a row there share a key and may skip the charge. Those
+   readers scan attributes linearly, so a skipped charge costs linear time only, and the cap of
+   4,096 per tag still applies to every tag. The one quadratic reader known, xberg's formula
+   reader, borrows from the input, so each of its tags has its own address.
    Real tags have a few dozen attributes and never draw; a table of 300 columns and 1,000 rows costs
    45 million.
 3. **`attribute_truncations()`.** A thread-local count of the times a cap cut a tag short (another
