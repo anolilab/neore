@@ -242,13 +242,13 @@ const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projec
 /** The sections that lead the list: what waits on the person, what they have not read, and what is running. */
 const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "toReview", "working"]);
 
+/** The colour a section is shaded in, when its collection asks for it. */
+const tintOf = (group: ThreadGroup): ThreadTagColor | undefined => (group.collection?.tinted ? group.collection.color : undefined);
+
 /**
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
-/** The colour a section is shaded in, when its collection asks for it. */
-const tintOf = (group: ThreadGroup): ThreadTagColor | undefined => (group.collection?.tinted ? group.collection.color : undefined);
-
 type VirtualItem =
     | { group: ThreadGroup; groupType: GroupType; type: "group" }
     | { groupProjectId?: string; groupTint?: ThreadTagColor; index: number; isInToReview: boolean; thread: BranchNode; type: "thread" };
