@@ -842,6 +842,31 @@ mod tests {
     }
 
     #[test]
+    fn answers_422_too_many_pages_before_parsing_a_long_pdf() {
+        let started = std::time::Instant::now();
+        let failure = failure_of(test_fixtures::pdf_with_pages(601), "application/pdf");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(failure.status(), 422, "{failure:?}");
+        assert_eq!(body["reason"], "too_many_pages");
+        assert_eq!(body["maxPages"], 600);
+        assert_eq!(
+            body["details"],
+            "This document has more than 600 pages. Split it into smaller files."
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn reads_a_pdf_at_the_page_cap() {
+        // No text: the refusal is for having none, not for its length.
+        let failure = failure_of(test_fixtures::pdf_with_pages(600), "application/pdf");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(body["reason"], "no_text");
+    }
+
+    #[test]
     fn answers_500_for_an_unexpected_failure() {
         let failure = ExtractFailure::Xberg(xberg::XbergError::Cancelled);
 
