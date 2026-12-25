@@ -12,7 +12,7 @@ import { createCheckCalls } from "./azure-checks";
 import type { AzureServer, Me, Pull } from "./azure-context";
 import { AZURE_HEADERS, azureAuthorization, branchOf, createAzureContext, loginOf, pullSchema, refOf, sameId } from "./azure-context";
 import { AZURE_COMMIT_LIMIT, AZURE_FILE_LIMIT, createFileReads } from "./azure-files";
-import { createMergeCalls, isMerged, mergeStateNow } from "./azure-merge";
+import { createMergeCalls, DESCRIPTION_MAX_CHARS, isMerged, mergeStateNow } from "./azure-merge";
 import { createPolicyReads } from "./azure-policies";
 import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
@@ -244,6 +244,7 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         apiOrigin: context.origin,
         authorization: azureAuthorization,
         compareWithBase: async (request, ref, baseBranch, headSha) => await files.compare(request, ref.repository, baseBranch, headSha),
+        descriptionMaxChars: DESCRIPTION_MAX_CHARS,
         getBranchSha: async (request, repo, branch) => {
             const refName = refOf(branch);
 
@@ -260,6 +261,7 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             return tip;
         },
         getPullRequest,
+        git: { cloneUrl: context.cloneUrl, followRedirects: false, user: "" },
         headers: AZURE_HEADERS,
         isReviewerLogin,
         issues: createWorkItemReader(context),

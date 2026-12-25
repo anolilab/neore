@@ -434,6 +434,11 @@ export const createAzureContext = ({ basePath, origin }: AzureServer) => {
         addressOf,
         ask,
         buildUrl: (project: string, buildId: number): string => `${webRoot}/${encodeURIComponent(project)}/_build/results?buildId=${String(buildId)}`,
+        cloneUrl: (address: string): string => {
+            const { project, repository } = namesOf(address);
+
+            return `${webRoot}/${encodeURIComponent(project)}/_git/${encodeURIComponent(repository)}`;
+        },
         list,
         listAcross,
         namesOf,

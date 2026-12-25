@@ -73,6 +73,10 @@ export const driverForRepo = async (ctx: Pick<QueryCtx, "db">, userId: string, r
  */
 export const filedRepoOf = (repo: string): string => (serverHostOf(repo) === null ? repo : repo.toLowerCase());
 
+/** What a person calls the place a driver's repositories are: the host's name, or the address of the server to connect. */
+export const hostNameOf = ({ view, webOrigin }: Pick<HostDriver, "view" | "webOrigin">): string =>
+    view.connectorSlug === "" ? webOrigin.replace("https://", "") : view.label;
+
 /** The origin rows about a repository are filed under. */
 export const hostOriginOf = (repo: string): string => {
     const host = serverHostOf(repo);
