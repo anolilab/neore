@@ -31,16 +31,18 @@ ingestion.
   under a `Notes:` line, in `content` (plain) and in the slide's page (Markdown). The notes are
   cleaned like comments (control and bidi characters out, line starts that Markdown would read as a
   block escaped), a note that only repeats its slide's text is left out, and notes that would take
-  the text past the content cap are cut with a `notes` warning. The plain text keeps xberg's order
+  the text past the content cap are cut with a `notes` warning. A note line that starts with `Notes:`, `Comments:` or `Diagram text:` is escaped, and a blank slide's notes in plain text are labelled `Notes (slide N):`. The plain text keeps xberg's order
   and spacing; a blank slide's notes are placed by rebuilding the text from the slides.
   A PDF's running header or footer that names the page is cut: a line in the first or last two
-  non-empty lines of a page that holds a page token (a bare number, `- 3 -`, `[3]`, `3/10`, `Page 3`,
-  `Seite 3`, `S. 3`, `p. 3`, `Pag. 3`, `Página 3`, or `3 of 10` / `3 von 10`) and, with each digit
+  non-empty lines of a page that holds a page token and, with each digit
   run replaced by `#`, is in the same band on at least 3 pages and half of the pages. A whole
-  document of 2 to 5 pages needs more than half; a part of a longer document (a slice or a resumed
+  document of 2 to 5 pages needs more than half. The tokens are: `Page 3`, `Seite 3`, `S. 3`, `p. 3`,
+  `Pag. 3`, `Página 3` (also `Page 3 of 10`, `Seite 3 von 10`), the whole line `3 of 10`, and a bare
+  number (`3`, `- 3 -`, `[3]`, `(3)`, `3/10`) only when it is the page's own place in the whole
+  document, a resumed read's offset included, so a list of years or steps is kept. A PDF the
+  container reads in one slice counts as a whole document; a part of a longer document (a slice or a resumed
   read) with fewer than 3 pages cuts nothing. xberg already strips verbatim repeats
-  (`strip_repeating_text`); a page number defeats that. Other lines that change by page (`Invoice No.
-1001`, `§ 2`, `Figure 3`, `Chapter 4`, `Report - 3`) are content and stay, as are table rows,
+  (`strip_repeating_text`); a page number defeats that. Other lines that change by page (`Invoice No. 1001`, `§ 2`, `Figure 3`, `Chapter 4`, `Report - 3`) are content and stay, as are table rows,
   headings, lines over 100 characters or ending like a sentence, and a page is never left empty.
   Plain `content` is rebuilt from the pages (joined by a blank line) only when a line was cut. In
   a sliced read the rule is applied to each slice.

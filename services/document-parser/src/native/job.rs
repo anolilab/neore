@@ -252,6 +252,7 @@ async fn drive(config: &Config, dir: &Path, params: &Params, ctl: &Ctl) -> Resul
             memory_limit: config.memory_limit,
             cpu_limit_secs: config.cpu_limit_secs,
             range,
+            whole: !sliced,
         };
         let result = run_child(config, &child).await;
 

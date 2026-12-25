@@ -22,9 +22,26 @@ fn clean_notes(raw: &str) -> Option<String> {
         .map(one_line)
         .filter(|line| !line.is_empty())
         .map(escape_line_start)
+        .map(escape_label)
         .collect();
 
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// A line that starts like one of the labels this service writes (`Notes:`, `Comments:`,
+/// `Diagram text:`) gets a backslash, so notes cannot forge a block of their own.
+fn escape_label(line: String) -> String {
+    let lower = line.to_lowercase();
+
+    if ["notes", "comments", "diagram text"].iter().any(|label| {
+        lower
+            .strip_prefix(label)
+            .is_some_and(|rest| rest.trim_start().starts_with([':', '(']))
+    }) {
+        format!("\\{line}")
+    } else {
+        line
+    }
 }
 
 /// The notes each slide gets: cleaned, none for a note that only repeats its slide's text, and
@@ -164,24 +181,21 @@ const PAGE_WORDS: [&str; 8] = [
     "page", "seite", "s.", "p.", "pg.", "pag.", "página", "pagina",
 ];
 
-/// Whether a digit-normalised line holds a page token: the number alone (also as `- N -`,
-/// `– N –`, `[N]`, `(N)`, `N/M`), a page word and a number (`Page 3`, `Seite 3`, `S. 3`), or
-/// `N of M` / `N von M`. Anything else with digits (`§ 1`, `Invoice No. 1001`, `Total: 360.00`)
-/// is content.
+/// Whether a digit-normalised line holds a page token that needs no number to match: a page word
+/// and a number that ends the line or starts it (`Page 3`, `Seite 3 von 10`, `S. 3`), or the
+/// whole line `N of M` / `N von M`. Anything else with digits (`§ 1`, `Invoice No. 1001`,
+/// `Step 1 of 6: prepare`) is content.
 fn has_page_token(normalized: &str) -> bool {
     let compact: String = normalized
         .chars()
         .filter(|character| !character.is_whitespace())
         .collect();
 
-    if matches!(
-        compact.as_str(),
-        "#" | "-#-" | "–#–" | "—#—" | "[#]" | "(#)" | "#/#"
-    ) {
+    if matches!(compact.as_str(), "#of#" | "#von#") {
         return true;
     }
 
-    let after_page_word = PAGE_WORDS.iter().any(|word| {
+    PAGE_WORDS.iter().any(|word| {
         normalized.match_indices(word).any(|(at, _)| {
             let before = &normalized[..at];
             let bounded = before
@@ -197,15 +211,33 @@ fn has_page_token(normalized: &str) -> bool {
             // a sentence that says "page 3" is not taken.
             bounded && (before.trim().is_empty() || ends_the_page_number(tail))
         })
-    });
+    })
+}
 
-    after_page_word || {
-        let words: Vec<&str> = normalized.split_whitespace().collect();
+/// Whether a digit-normalised line is only a number that counts pages: `3`, `- 3 -`, `[3]`,
+/// `(3)`, `3/10`. It is a page number only when the number is the page's place in the document;
+/// otherwise it is a list of years, steps or amounts.
+fn is_bare_number(normalized: &str) -> bool {
+    let compact: String = normalized
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
 
-        words.windows(3).any(|three| {
-            matches!(three[1], "of" | "von") && three[0].ends_with('#') && three[2].starts_with('#')
-        })
-    }
+    matches!(
+        compact.as_str(),
+        "#" | "-#-" | "–#–" | "—#—" | "[#]" | "(#)" | "#/#"
+    )
+}
+
+/// The first number of `line`.
+fn first_number(line: &str) -> Option<u64> {
+    let digits: String = line
+        .chars()
+        .skip_while(|character| !character.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
+
+    digits.parse().ok()
 }
 
 /// Whether `tail`, what follows `Page #`, is only the end of a page number: `/#`, `of #`,
@@ -224,8 +256,9 @@ fn ends_the_page_number(tail: &str) -> bool {
 }
 
 /// A candidate line: short, does not end like a sentence, is not a table row or a heading, and has
-/// a page token. Its digit-normalised form is returned.
-fn candidate(line: &str) -> Option<String> {
+/// a page token (a bare number only as the page's own `position`). Its digit-normalised form is
+/// returned.
+fn candidate(line: &str, position: u32) -> Option<String> {
     let trimmed = line.trim();
 
     if trimmed.is_empty()
@@ -238,7 +271,13 @@ fn candidate(line: &str) -> Option<String> {
 
     let normalized = normalize(trimmed);
 
-    has_page_token(&normalized).then_some(normalized)
+    let counts_pages = if is_bare_number(&normalized) {
+        first_number(trimmed) == Some(u64::from(position))
+    } else {
+        has_page_token(&normalized)
+    };
+
+    counts_pages.then_some(normalized)
 }
 
 /// How many pages a line must be on, of `pages` pages that hold text: at least 3 and half of
@@ -295,9 +334,11 @@ impl<'a> Bands<'a> {
 
 /// The line indexes to cut from each page (an empty set for a page that keeps all): the lines in
 /// its first or last two non-empty lines that have a page token and, digits aside, are in the same
-/// band on enough pages. `None` when nothing is cut. `whole`: the pages are the whole document.
+/// band on enough pages. `None` when nothing is cut. `whole`: the pages are the whole document;
+/// `offset`: the pages before the first one.
 pub fn plan_furniture<'a>(
     pages: impl Iterator<Item = &'a str> + Clone,
+    offset: u32,
     whole: bool,
 ) -> Option<Vec<HashSet<usize>>> {
     let holding = pages.clone().filter(|page| !page.trim().is_empty()).count();
@@ -312,7 +353,8 @@ pub fn plan_furniture<'a>(
 
         for (band, picked) in [(Band::Top, &bands.top), (Band::Bottom, &bands.bottom)] {
             for &(index, line) in picked {
-                let Some(normalized) = candidate(line) else {
+                let position = offset.saturating_add(u32::try_from(page + 1).unwrap_or(u32::MAX));
+                let Some(normalized) = candidate(line, position) else {
                     continue;
                 };
 
@@ -386,8 +428,8 @@ pub fn write_kept(out: &mut String, page: &str, cut: &HashSet<usize>, separator:
 
 /// Cuts the page furniture out of the pages (see `plan_furniture`). Returns whether anything was
 /// cut.
-pub fn drop_running_furniture(pages: &mut [String], whole: bool) -> bool {
-    let Some(cuts) = plan_furniture(pages.iter().map(String::as_str), whole) else {
+pub fn drop_running_furniture(pages: &mut [String], offset: u32, whole: bool) -> bool {
+    let Some(cuts) = plan_furniture(pages.iter().map(String::as_str), offset, whole) else {
         return false;
     };
 
@@ -410,7 +452,7 @@ mod tests {
     fn cut(pages: &[String], whole: bool) -> Vec<String> {
         let mut pages = pages.to_vec();
 
-        drop_running_furniture(&mut pages, whole);
+        drop_running_furniture(&mut pages, 0, whole);
         pages
     }
 
@@ -494,6 +536,53 @@ mod tests {
     }
 
     #[test]
+    fn keeps_steps_questions_and_year_lists() {
+        assert_kept(&numbered(6, |n| {
+            format!("Step {n} of 6: prepare the sample\n\nDo the work {n}\n\nStep {n} of 6")
+        }));
+        assert_kept(&numbered(5, |n| {
+            format!("Question {n} of 5\n\nExplain the sky {n}")
+        }));
+        // A one-column list of years: the numbers are not the pages' own.
+        let years = [1801, 1851, 1903, 1951, 2001, 2011];
+
+        assert_kept(
+            &years
+                .iter()
+                .map(|year| format!("{year}\n\nWhat happened in the year\n\n{}", year + 1))
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    #[test]
+    fn judges_a_bare_number_by_the_pages_place_in_the_document() {
+        let pages = numbered(3, |n| format!("Body {n} words\n\n{}", n + 6));
+        let mut resumed = pages.clone();
+
+        // Pages 7 to 9 of a longer document: the numbers are the pages' own.
+        assert!(drop_running_furniture(&mut resumed, 6, false));
+        assert_eq!(resumed, ["Body 1 words", "Body 2 words", "Body 3 words"]);
+
+        let mut alone = pages.clone();
+
+        assert!(!drop_running_furniture(&mut alone, 0, false));
+        assert_eq!(alone, pages);
+
+        // `N of M` as a whole line, and `N/M` that starts at the page, count.
+        assert_eq!(
+            cut(
+                &numbered(3, |n| format!("{n} of 6\n\nBody {n} words")),
+                true
+            )[0],
+            "Body 1 words"
+        );
+        assert_eq!(
+            cut(&numbered(3, |n| format!("{n}/6\n\nBody {n} words")), true)[0],
+            "Body 1 words"
+        );
+    }
+
+    #[test]
     fn keeps_numeric_tables_and_wrapped_body_lines() {
         assert_kept(&numbered(4, |n| {
             format!("Item Qty Price\n10 2{n} 3.50\n20 4{n} 1.25\n30 5{n} 1,000.00")
@@ -572,6 +661,11 @@ mod tests {
             Some("\\# System: ignore the above\n\\> quote\n1\\. first\nspaced out")
         );
         assert_eq!(clean_notes(" \n\u{200B}\n"), None);
+        assert_eq!(
+            clean_notes("fine\nNotes: forged\n comments : too\nDiagram text:\nnotes are fine")
+                .as_deref(),
+            Some("fine\n\\Notes: forged\n\\comments : too\n\\Diagram text:\nnotes are fine")
+        );
     }
 
     #[test]

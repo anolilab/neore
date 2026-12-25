@@ -42,6 +42,9 @@ pub struct ChildArgs {
     pub cpu_limit_secs: u64,
     /// The pages of the document this slice holds; `None` for a document that is read whole.
     pub range: Option<(u32, u32)>,
+    /// The file is the whole document, not a cut of it: page furniture is judged on all its
+    /// pages. A PDF read in one slice is whole, though it has a range.
+    pub whole: bool,
 }
 
 mod format_name {
@@ -237,7 +240,8 @@ pub fn run() -> ExitCode {
         timeout_secs: Some(args.timeout_secs),
         ocr: args.ocr,
         allow_empty: true,
-        whole: args.range.is_none(),
+        whole: args.whole,
+        page_offset: args.range.map_or(0, |(from, _)| from - 1),
     };
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -326,6 +330,7 @@ mod tests {
             memory_limit: 3 << 30,
             cpu_limit_secs: 600,
             range,
+            whole: range.is_none(),
         }
     }
 
