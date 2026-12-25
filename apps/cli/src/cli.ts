@@ -102,6 +102,10 @@ Tasks
                [--skills ID,..]       Limit what its runs may use; "" allows none. --files,
                                       --collections and --rule-files (the project's) are one
                                       limit: naming one leaves out the rest, team notes too.
+               [--check-pages URL,..] [--check-chats ID,..] [--check-model]
+                                      With --cron: look at these at each run's time and run
+                                      only when something in them is new (up to 3). --check-model
+                                      lets a short model call skip a change with nothing to do.
   tasks run <task-id>
   tasks status <task-id>
 
