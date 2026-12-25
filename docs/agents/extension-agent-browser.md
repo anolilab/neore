@@ -36,7 +36,7 @@ page. The question for every rule is what a fully hostile agent could do.
    words are ever cut, in the middle, with all of them one click away. The element is told from others of its name by the words of its own row, with the
    heading above it, and by its number among them when those do not tell it either; a single one by the row, form, dialog or section it is in. The card shows
    both ends of those words. The answer is good for that page (its address and its document), those elements with all of the words around them, and what the
-   page's fields held and its boxes and rows had marked: if any changed while the person was asked, nothing is done. How long ago something was may change.
+   page's fields held and its boxes and rows had marked: if any changed while the person was asked, nothing is done. How long ago something was may grow a little.
    After the first step the page changes by the steps themselves; from then on it is the row of one of several alike that has to stay the same. A yes
    counts only once the last step was on screen.
 4. **Opening and reading ask unless the site is allowed for reading.** Even then they ask when the chat has read anything the person did not write
@@ -93,6 +93,8 @@ page. The question for every rule is what a fully hostile agent could do.
 - What an allowed page says goes into the chat and to the chat's model, like an attached page.
 - After a page was read, the chat's other tools can still act on what it said (search the web with it, for one). Those follow the chat's own rules.
 - "Reading" a page loads it as the person. A site that acts on a plain visit does so.
+- The card shows the words near an element. On some pages what a click is about stands further off: before a payment or a deletion the person should look at
+  the tab. What is compared reaches further than what is shown.
 - Text in the colour of its background is read: what a page says is not trusted in any case.
 - A click is a script's click. A site that takes only real input does not react, and the agent is told what the page looks like afterwards.
 - A person who allows a site to an agent and approves each step can approve a bad one. The words are the defence, so they must stay exact.

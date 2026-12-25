@@ -48,7 +48,7 @@ export type PageAnswer =
 export function pageAgent(command: PageCommand): PageAnswer {
     interface Kept {
         address: string;
-        /** The words around each element of the question, whole, and whether another one has its name. They stay in this world as well. */
+        /** What each element of the question stood in, whole, and whether another one has its name. It stays in this world as well. */
         asked?: Map<Element, { isAlone: boolean; words: string }>;
         elements: Map<number, Element>;
         id: string;
@@ -883,7 +883,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
             if (others.size > 0) {
                 words = around === null ? words : wordsAround(around, element, others, true);
             } else {
-                const whole = "form, dialog, section, article, li, tr, [role=dialog], [role=alertdialog], [role=listitem], [role=row]";
+                // A row and a dialog are about one thing, however little they say.
+                const own = "dialog, li, tr, [role=dialog], [role=alertdialog], [role=listitem], [role=row]";
+                const whole = `form, section, article, ${own}`;
 
                 around = parentOf(element)?.closest(whole) ?? parentOf(element);
 
@@ -892,7 +894,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
                     const said = words.join(" ").replace(name, "").trim().length;
 
-                    if (said >= 40 || (said > 0 && around.matches(whole))) {
+                    if (said >= 200 || (said >= 40 && around.matches(whole)) || (said > 0 && around.matches(own))) {
                         break;
                     }
                 }
@@ -910,6 +912,12 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
         /** Both ends of long words, where a row says who it is of and what it comes to. */
         const short = (words: string): string => (words.length > 1500 ? `${words.slice(0, 1000)} … ${words.slice(-480)}` : words);
+
+        const wideOf = (element: Element): string => {
+            const [before, after] = wordsAround(document.body, element, new Set(), true);
+
+            return `${before.slice(-1000)} … ${after.slice(0, 500)}`;
+        };
 
         const known = new Map<Element, { found: PageElement; isAlone: boolean; words: string } | null>();
 
@@ -946,7 +954,10 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 const isTold = own !== "" && !isMany && !isShared(one, own);
                 const place = alike.length === 1 || isTold ? "" : `${String(alike.indexOf(one) + 1)} of ${String(alike.length)}`;
 
-                known.set(one, { found: { ...(described.get(one) ?? found), near: short(own), place }, isAlone: alike.length === 1, words: own });
+                // A single one is compared by everything near it, whatever of that the card shows: what is paid can stand further off than the terms.
+                const isAlone = alike.length === 1;
+
+                known.set(one, { found: { ...(described.get(one) ?? found), near: short(own), place }, isAlone, words: isAlone ? wideOf(one) : own });
             }
 
             return known.get(element) ?? null;
@@ -1006,12 +1017,120 @@ export function pageAgent(command: PageCommand): PageAnswer {
         };
     }
 
+    /** The seconds of a unit of time, in the languages the app has. */
+    const secondsOf = (unit: string): number | undefined => {
+        const units: ReadonlyArray<readonly [number, ReadonlyArray<string>]> = [
+            [
+                1,
+                [
+                    "s",
+                    "sec",
+                    "secs",
+                    "second",
+                    "seconds",
+                    "sekunde",
+                    "sekunden",
+                    "seconde",
+                    "secondes",
+                    "segundo",
+                    "segundos",
+                    "secondi",
+                    "sekund",
+                    "sekundy",
+                    "秒",
+                ],
+            ],
+            [60, ["m", "min", "mins", "minute", "minutes", "minuten", "minuto", "minutos", "minuti", "minut", "minuty", "分", "分钟"]],
+            [
+                3600,
+                [
+                    "h",
+                    "hr",
+                    "hrs",
+                    "hour",
+                    "hours",
+                    "std",
+                    "stunde",
+                    "stunden",
+                    "heure",
+                    "heures",
+                    "hora",
+                    "horas",
+                    "ora",
+                    "ore",
+                    "godzin",
+                    "godziny",
+                    "時間",
+                    "小时",
+                ],
+            ],
+            [
+                86_400,
+                ["d", "day", "days", "tag", "tage", "tagen", "jour", "jours", "día", "días", "dia", "dias", "giorno", "giorni", "dzień", "dni", "日", "天"],
+            ],
+        ];
+
+        return units.find(([, names]) => names.includes(unit.toLowerCase()))?.[0];
+    };
+
+    /**
+     * Whether words still say the same. How long ago something was may grow while a question is open, by a little: another number tells another thing (the
+     * backup of “300 days ago”), and any that is no such time counts in full (“1 day” of a pass is what is bought).
+     */
+    const isSaidStill = (before: string, now: string): boolean => {
+        const read = (words: string) => {
+            const ages: { age: number; unit: number }[] = [];
+            const rest = words.replaceAll(/(?<!\d)(\d{1,6}) ?(\p{L}+)/gu, (all, count: string, word: string, at: number) => {
+                // The mark of a time that passed stands before the number or after its unit, and sticks to it where no space parts words.
+                const isPast =
+                    word.endsWith("前") ||
+                    /(?<!\p{L})(?:hace|há|il y a|vor) $/iu.test(words.slice(Math.max(0, at - 8), at)) ||
+                    /^ (?:ago|atrás|fa|temu)(?!\p{L})/iu.test(words.slice(at + all.length));
+                const seconds = isPast ? secondsOf(word.replace("前", "")) : undefined;
+
+                if (seconds === undefined) {
+                    return all;
+                }
+
+                ages.push({ age: Number(count) * seconds, unit: seconds });
+
+                return "";
+            });
+
+            return { ages, rest };
+        };
+        const then = read(before);
+        const later = read(now);
+
+        return (
+            then.rest === later.rest &&
+            then.ages.length === later.ages.length &&
+            later.ages.every(({ age, unit }, index) => {
+                const grown = age - (then.ages[index]?.age ?? 0);
+
+                return grown >= 0 && grown <= Math.max(600, unit);
+            })
+        );
+    };
+
+    /** Whether everything the question named still stands in what it stood in. */
+    const isAsAsked = (places: ReturnType<typeof createPlaces>, asked: ReadonlyMap<Element, { words: string }>): boolean => {
+        for (const [element, { words }] of asked) {
+            if (!isSaidStill(words, places(element)?.words ?? "")) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
     const { step } = command;
 
-    // What a field holds or a box says can change while the person reads the question. After the first step it changes by the steps themselves.
-    const isFirst = kept.state !== undefined;
+    const places = createPlaces(kept.elements);
 
-    if (isFirst && kept.state !== stateOf()) {
+    // While the person read the question everything had to stay as it was, for all of its steps and whatever the first one is. From then on the page changes by
+    // the steps themselves.
+    if (kept.state !== undefined && (kept.state !== stateOf() || !isAsAsked(places, kept.asked ?? new Map()))) {
         return { ok: false, reason: "changed" };
     }
 
@@ -1023,99 +1142,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: true };
     }
 
-    /** Words without how long ago something was, which moves by itself. Any other number counts: “1 day” of a pass is what is bought. */
-    const steady = (words: string): string => {
-        const units = new Set([
-            "day",
-            "days",
-            "dia",
-            "día",
-            "dias",
-            "días",
-            "dni",
-            "dzień",
-            "giorni",
-            "giorno",
-            "godzin",
-            "godzinę",
-            "godziny",
-            "heure",
-            "heures",
-            "hora",
-            "horas",
-            "hour",
-            "hours",
-            "hr",
-            "hrs",
-            "jour",
-            "jours",
-            "min",
-            "mins",
-            "minut",
-            "minute",
-            "minutę",
-            "minuten",
-            "minutes",
-            "minuti",
-            "minuto",
-            "minutos",
-            "minuty",
-            "ora",
-            "ore",
-            "sec",
-            "second",
-            "seconde",
-            "secondes",
-            "secondi",
-            "seconds",
-            "secs",
-            "segundo",
-            "segundos",
-            "sekund",
-            "sekunde",
-            "sekundę",
-            "sekunden",
-            "sekundy",
-            "std",
-            "stunde",
-            "stunden",
-            "tag",
-            "tage",
-            "tagen",
-            "分",
-            "分前",
-            "分钟",
-            "分钟前",
-            "天前",
-            "小时",
-            "小时前",
-            "日前",
-            "時間",
-            "時間前",
-            "秒",
-            "秒前",
-        ]);
-        const passed = [
-            /(?<!\d)\d+ ?(?<unit>\p{L}+) (?:ago|atrás|fa|temu)(?!\p{L})/giu,
-            /(?<!\p{L})(?:hace|há|il y a|vor) \d+ ?(?<unit>\p{L}+)/giu,
-            /(?<!\d)\d+ ?(?:[秒分日天]|分钟|小时|時間)前/gu,
-        ];
-        let left = words;
-
-        for (const pattern of passed) {
-            for (const found of words.matchAll(pattern)) {
-                if (found.groups?.unit === undefined || units.has(found.groups.unit.toLowerCase())) {
-                    left = left.replace(found[0], () => "");
-                }
-            }
-        }
-
-        return left.replaceAll(/\s+/g, " ");
-    };
-
     const { expect } = command;
     const element = kept.elements.get(step.ref);
-    const placed = element === undefined ? null : createPlaces(kept.elements)(element);
+    const placed = element === undefined ? null : places(element);
     const now = placed?.found;
     const asked = element === undefined ? undefined : kept.asked?.get(element);
 
@@ -1126,9 +1155,8 @@ export function pageAgent(command: PageCommand): PageAnswer {
         asked === undefined ||
         expect === undefined ||
         (["detail", "filled", "name", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part]) ||
-        // One of several alike is held to its own row through every step: a list moves up when a row of it goes. What stands around a single one is changed by
-        // the steps themselves, as a form's total is by what was typed.
-        ((isFirst || !asked.isAlone) && steady(placed.words) !== steady(asked.words)) ||
+        // One of several alike is held to its own row through every step: a list moves up when a row of it goes.
+        (!asked.isAlone && !isSaidStill(asked.words, placed.words)) ||
         // Told by its number alone, it is that one only while the number is the same.
         (expect.place !== "" && now.place !== expect.place)
     ) {

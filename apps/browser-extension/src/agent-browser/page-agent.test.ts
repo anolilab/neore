@@ -353,6 +353,40 @@ describe("what a question can be worded with", () => {
         }
     });
 
+    it("holds every step to the page of the question, whatever the first step is", () => {
+        document.body.innerHTML = "<div>To: <b>Ada</b></div><div>Amount: 10</div><button>Pay now</button>";
+
+        const { document: id } = read();
+
+        look(id, 1);
+        document.querySelector("b")!.textContent = "Mallory";
+        expect(pageAgent({ do: "step", document: id, step: { direction: "down", do: "scroll" } })).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it("compares what stands further off than the text beside a button", () => {
+        document.body.innerHTML = `<div>To: <b>Ada</b></div><section><p>${"By paying you agree to the terms of service. ".repeat(6)}</p><button>Pay now</button></section>`;
+
+        expect(
+            doTo("Pay now", click, () => {
+                document.querySelector("b")!.textContent = "Mallory";
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it.each([
+        ["1 day ago", "300 days ago"],
+        ["2 hours ago", "1 hour ago"],
+        ["vor 5 Tagen", "vor 9 Tagen"],
+    ])("does not take “%s” for “%s”", (before, after) => {
+        document.body.innerHTML = `<div><p>Backup, ${before}</p><button>Restore</button></div>`;
+
+        expect(
+            doTo("Restore", click, () => {
+                document.querySelector("p")!.textContent = `Backup, ${after}`;
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
     it("takes no heading from the row before", () => {
         document.body.innerHTML =
             "<div><div><h3>Mail from Ada</h3><button>Archive</button></div><div><p>Mail from Bank</p><button>Archive</button></div></div>";
@@ -399,6 +433,7 @@ describe("what a question can be worded with", () => {
         ["il y a 1 heure", "il y a 2 heures"],
         ["hace 5 minutos", "hace 6 minutos"],
         ["3 minuty temu", "5 minut temu"],
+        ["59 minutes ago", "1 hour ago"],
         ["3分前", "4分前"],
         ["34 seconds ago", "2 minutes ago"],
     ])("lets time pass from “%s”", (before, after) => {
