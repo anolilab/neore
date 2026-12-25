@@ -157,7 +157,6 @@ describe("approving from the header", () => {
 
         state.setReview.mockImplementationOnce(
             async () =>
-                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the library this project is typed against
                 await new Promise((resolve) => {
                     saving.finish = resolve;
                 }),
