@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadHomeOverview } from "../../home/overview";
 import schema from "../../schema";
 import { MAX_APPROVAL_ID_LENGTH, recordPendingToolApprovals } from "../tool-permissions";
-import { claimToolApproval, collectApprovalRequestIds } from "./tool-approval-claim";
+import { claimToolApproval, collectApprovalRequestIds, collectConnectorSignIns } from "./tool-approval-claim";
 import { PENDING_APPROVAL_TTL_MS } from "./tool-approval-cleanup";
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -220,6 +220,27 @@ describe("collectApprovalRequestIds", () => {
 
     it("tolerates missing input", () => {
         expect(collectApprovalRequestIds(undefined)).toStrictEqual([]);
+    });
+});
+
+describe("collectConnectorSignIns", () => {
+    it("joins a recorded sign-in call to the approval request of the same tool call, and leaves the other requests out", () => {
+        expect(
+            collectConnectorSignIns(
+                [
+                    { message: { content: "hi", role: "user" } },
+                    { message: assistantWithRequest("a") },
+                    { message: assistantWithRequest("b") },
+                    { message: { content: [{ approvalId: "no-call", type: "tool-approval-request" }], role: "assistant" } },
+                ],
+                { "call-b": "notion" },
+            ),
+        ).toStrictEqual([{ approvalId: "b", slug: "notion" }]);
+    });
+
+    it("finds nothing without a record or without messages", () => {
+        expect(collectConnectorSignIns([{ message: assistantWithRequest("a") }], undefined)).toStrictEqual([]);
+        expect(collectConnectorSignIns(undefined, { "call-a": "notion" })).toStrictEqual([]);
     });
 });
 

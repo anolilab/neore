@@ -1,7 +1,9 @@
 // Bundles the main process, the two sandboxed preloads and the Quick Composer
-// page into `dist/`. The site origin (`NEORE_SITE_URL`) and the backend origin the
-// main process posts coding-agent output to (`NEORE_BACKEND_URL`) are baked in at build
-// time: there is no runtime override, and the page cannot choose where output goes.
+// page into `dist/`. The site origin (`NEORE_SITE_URL`), the backend origin the
+// main process posts coding-agent output to (`NEORE_BACKEND_URL`) and the gateway origin a
+// minted token is handed to the core for (`NEORE_GATEWAY_URL`, optional in a release) are
+// baked in at build time: there is no runtime override, and the page cannot choose where
+// output or a token goes.
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -11,6 +13,7 @@ import * as esbuild from "esbuild";
 
 const DEFAULT_SITE_URL = "http://localhost:5173";
 const DEFAULT_BACKEND_URL = "http://localhost:8788";
+const DEFAULT_GATEWAY_URL = "http://localhost:8787";
 const release = process.env.NEORE_RELEASE === "1";
 
 if (release && !process.env.NEORE_SITE_URL) {
@@ -26,6 +29,11 @@ if (release && new URL(process.env.NEORE_BACKEND_URL).protocol !== "https:") {
     throw new Error("NEORE_BACKEND_URL must be https for a release build");
 }
 
+// The gateway's address goes to the core with a minted token: https only in a release. A release without it has no gateway route (the empty value reads as none).
+if (release && process.env.NEORE_GATEWAY_URL && new URL(process.env.NEORE_GATEWAY_URL).protocol !== "https:") {
+    throw new Error("NEORE_GATEWAY_URL must be https for a release build");
+}
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = path.join(root, "dist");
 
@@ -33,6 +41,7 @@ rmSync(dist, { force: true, recursive: true });
 mkdirSync(path.join(dist, "quick-composer"), { recursive: true });
 mkdirSync(path.join(dist, "device-window"), { recursive: true });
 mkdirSync(path.join(dist, "terminal-window"), { recursive: true });
+mkdirSync(path.join(dist, "browser-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-settings-window"), { recursive: true });
 
@@ -45,6 +54,7 @@ const common = {
     external: ["electron", "electron-updater"],
     define: {
         "process.env.NEORE_BACKEND_URL": JSON.stringify(process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL),
+        "process.env.NEORE_GATEWAY_URL": JSON.stringify(process.env.NEORE_GATEWAY_URL ?? (release ? "" : DEFAULT_GATEWAY_URL)),
         "process.env.NEORE_SITE_URL": JSON.stringify(process.env.NEORE_SITE_URL ?? DEFAULT_SITE_URL),
     },
     sourcemap: !release,
@@ -71,6 +81,7 @@ const preloadEntries = [
     ["Quick Composer preload", path.join(root, "src/quick-composer/preload.ts"), path.join(dist, "quick-composer", "preload.cjs")],
     ["device window preload", path.join(root, "src/device/window/preload.ts"), path.join(dist, "device-window", "preload.cjs")],
     ["terminal window preload", path.join(root, "src/terminal/window/preload.ts"), path.join(dist, "terminal-window", "preload.cjs")],
+    ["browser controls preload", path.join(root, "src/browser/window/preload.ts"), path.join(dist, "browser-window", "preload.cjs")],
     ["dictation window preload", path.join(root, "src/dictation/window/preload.ts"), path.join(dist, "dictation-window", "preload.cjs")],
     [
         "dictation settings window preload",
@@ -139,6 +150,22 @@ copyFileSync(
     path.join(path.dirname(createRequire(import.meta.url).resolve("@xterm/xterm/package.json")), "css", "xterm.css"),
     path.join(dist, "terminal-window", "xterm.css"),
 );
+
+// The browser panel's controls, built like the device window's.
+await esbuild.build({
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    entryPoints: [path.join(root, "src/browser/window/browser.ts")],
+    outfile: path.join(dist, "browser-window", "browser.js"),
+    sourcemap: !release,
+    logLevel: "info",
+});
+
+for (const file of ["browser.html", "browser.css"]) {
+    copyFileSync(path.join(root, "src/browser/window", file), path.join(dist, "browser-window", file));
+}
 
 // The dictation window's page: a classic script too, bundled the same way.
 await esbuild.build({

@@ -129,7 +129,8 @@ import type { vWorkerPolicy } from "./validators";
 import { vDispatchSource, vHostRunnerRequest, vSubAgentRoleName, vSubAgentRunMode, vSubAgentRunRole, vSubAgentRunStatus } from "./validators";
 import type { SubAgentRoleName, SubAgentRunRole } from "./roles";
 import { isRoleModelAllowed, resolveHostRoleLaunch, resolveRoleLaunch } from "./roles";
-import { delegationProjectId, effectiveRoleSettings, roleModelRefusal } from "./role-settings";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
+import { delegationProjectId, effectiveRoleSettings, roleCheckReads, roleModelRefusal } from "./role-settings";
 import { takingReplyOutcome } from "./waits";
 
 type RunDoc = Doc<"subAgentRuns">;
@@ -983,7 +984,7 @@ export const dispatchWorkerRun = async (ctx: MutationCtx, args: WorkerRunArgs): 
  */
 export const resolveRunRole = async (
     ctx: MutationCtx,
-    args: { parentThreadId: string; userId: string },
+    args: { organizationId?: string; parentThreadId: string; userId: string },
     roleName: SubAgentRoleName,
     onHost = false,
 ): Promise<{ error: string } | { role: SubAgentRunRole }> => {
@@ -1001,8 +1002,11 @@ export const resolveRunRole = async (
         return launch;
     }
 
-    // A project's owner set its overrides: the model must also pass this user's own run checks.
-    const refusal = await roleModelRefusal(ctx, args.userId, launch.role.model);
+    // A project's owner set its overrides: the model must also pass this user's own run checks, and the lists of the organization the run
+    // is in (the lead chat's, else the one the run started in, as the admission stamps the row).
+    const parent = await ctx.db.get("threads", args.parentThreadId as Id<"threads">);
+    const organizationId = policyOrganizationOf(parent, args.organizationId);
+    const refusal = await roleModelRefusal(launch.role.model, roleCheckReads(ctx, args.userId, organizationId));
 
     return refusal
         ? {

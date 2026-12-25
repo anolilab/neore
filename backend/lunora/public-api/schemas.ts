@@ -42,6 +42,33 @@ export const zModelSchema = z.object({
     tier: z.string().nullable(),
 });
 
+const zAllowListSchema = z.object({ allowed: z.array(z.string()) });
+
+export const zOrganizationPolicySchema = z.object({
+    maxThreadMode: z.enum(["supervised", "auto"]).optional(),
+    models: zAllowListSchema.optional(),
+    permissionCap: z.enum(["off", "ask", "auto"]).optional(),
+    providers: zAllowListSchema.optional(),
+    schemaVersion: z.literal(1),
+    settings: z.record(z.string(), z.object({ locked: z.boolean(), value: z.boolean() })).optional(),
+});
+
+export const zOrganizationPolicyEntrySchema = z.object({
+    canEdit: z.boolean().meta({ description: "The key's owner is an owner of the organization, the only role that can change its policy." }),
+    organizationId: z.string(),
+    organizationName: z.string(),
+    organizationSlug: z.string().nullable(),
+    policy: zOrganizationPolicySchema.nullable().meta({ description: "`null`: the organization has set no policy (or `unreadable` is true)." }),
+    revision: z.number().nullable(),
+    role: z.string(),
+    unreadable: z.boolean().meta({ description: "A stored policy that no longer parses. Runs treat it as fail-closed." }),
+    updatedAt: z.number().nullable(),
+});
+
+export const zOrganizationPolicyQuerySchema = zListQuerySchema.extend({
+    organization: z.string().optional().meta({ description: "Only this organization (id). Without it, every organization the key's owner belongs to." }),
+});
+
 export const zThreadSchema = z.object({
     createdAt: z.number(),
     id: z.string(),

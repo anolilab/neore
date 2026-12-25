@@ -22,11 +22,11 @@ const Preview: FC<{ mode: "dark" | "light" }> = ({ mode }) => {
     const isDark = mode === "dark";
 
     return (
-        <span aria-hidden="true" className={cn("flex h-full w-full gap-1 p-1.5", isDark ? "bg-[#0e0f11]" : "bg-[#f0efeb]")}>
-            <span className={cn("w-1/4 rounded-sm", isDark ? "bg-[#d6e0ff]/10" : "bg-[#191919]/10")} />
-            <span className={cn("flex flex-1 flex-col gap-1 rounded-sm p-1", isDark ? "bg-[#121316]" : "bg-[#fffefc]")}>
-                <span className={cn("h-1 w-2/3 rounded-full", isDark ? "bg-[#d6e0ff]/40" : "bg-[#191919]/40")} />
-                <span className={cn("h-1 w-1/2 rounded-full", isDark ? "bg-[#d6e0ff]/20" : "bg-[#191919]/20")} />
+        <span aria-hidden="true" className={cn("flex h-full w-full gap-1 p-1.5", isDark ? "bg-[#0e0f11]" : "bg-[#f4f4f2]")}>
+            <span className={cn("w-1/4 rounded-sm", isDark ? "bg-[#d6e0ff]/10" : "bg-[#0e0f11]/10")} />
+            <span className={cn("flex flex-1 flex-col gap-1 rounded-sm p-1", isDark ? "bg-[#121316]" : "bg-[#ffffff]")}>
+                <span className={cn("h-1 w-2/3 rounded-full", isDark ? "bg-[#d6e0ff]/40" : "bg-[#0e0f11]/40")} />
+                <span className={cn("h-1 w-1/2 rounded-full", isDark ? "bg-[#d6e0ff]/20" : "bg-[#0e0f11]/20")} />
             </span>
         </span>
     );

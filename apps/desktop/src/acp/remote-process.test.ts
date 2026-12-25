@@ -9,7 +9,7 @@ import { RemoteAgents } from "./remote-process";
 import type { SpawnPlan } from "./types";
 
 const plan = (overrides: Partial<SpawnPlan> = {}): SpawnPlan => {
-    return { args: ["--acp"], command: "/opt/agent", cwd: "/srv/app", env: { TOKEN: "s3cret-value" }, scratch: false, secretNames: ["TOKEN"], ...overrides };
+    return { args: ["--acp"], command: "/opt/agent", cwd: "/srv/app", env: { TOKEN: "s3cret-value" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: ["TOKEN"], ...overrides };
 };
 
 const b64 = (text: string): string => Buffer.from(text).toString("base64");
@@ -34,6 +34,56 @@ const setup = (start?: RemoteAgentCore["hostAgentStart"]) => {
 
     return { agents, calls, event: (event: RemoteAgentEvent) => agents.dispatch(event) };
 };
+
+describe("a minted gateway token for an agent on a server", () => {
+    /** Obviously fake. */
+    const TOKEN = "gk_test_planted";
+    const grant = { token: TOKEN, url: "https://gateway.test" };
+
+    it("goes to the host in the start's own arguments, and is masked though the server's plan carries none", async () => {
+        const { agents, calls, event } = setup();
+        // The core's plan for a server: no `secrets`, and the token in no variable.
+        const serverPlan = plan({ env: { HOME: "/home/me" }, firstParty: true, secretNames: [] });
+        const child = agents.spawner("srv-1")(serverPlan, "neore", grant);
+
+        expect(calls.start).toEqual([["srv-1", 1, "neore", "/srv/app", TOKEN, "https://gateway.test"]]);
+        // The plan is not changed: the window and the logs never see the token through it.
+        expect(JSON.stringify(serverPlan)).not.toContain(TOKEN);
+
+        event({ data: b64(`started with ${TOKEN}\n`), handle: 1, stream: "stderr", type: "hostAgent" });
+        // A token split across two chunks of text is held back by `secretLength`.
+        expect(child.secretLength).toBe(TOKEN.length);
+        expect(child.scrub(`says ${TOKEN}`)).toBe("says ***");
+        expect(child.stderrTail()).toBe("started with ***\n");
+        event({ code: 1, error: `ssh said ${TOKEN}`, handle: 1, signal: null, type: "hostAgentEnded" });
+        await child.exited;
+        expect(child.stderrTail()).not.toContain(TOKEN);
+    });
+
+    it("is not in the message of a start the core refused", () => {
+        const { agents } = setup(() => {
+            throw new Error(`refused for ${TOKEN}`);
+        });
+
+        expect(() => agents.spawner("srv-1")(plan({ firstParty: true }), "neore", grant)).toThrow("could not start /opt/agent: refused for ***");
+    });
+
+    it("masks a key that is in the plan's `secrets` too, which the length read from `env` alone missed", () => {
+        const { agents } = setup();
+        const child = agents.spawner("srv-1")(plan({ env: {}, secretNames: [], secrets: { ANTHROPIC_API_KEY: "sk-test-planted-key" } }), "neore");
+
+        expect(child.secretLength).toBe("sk-test-planted-key".length);
+        expect(child.scrub("a sk-test-planted-key b")).toBe("a *** b");
+    });
+
+    it("is not sent without a grant: the start is the call it always was", () => {
+        const { agents, calls } = setup();
+
+        agents.spawner("srv-1")(plan({ firstParty: true }), "neore");
+
+        expect(calls.start).toEqual([["srv-1", 1, "neore", "/srv/app"]]);
+    });
+});
 
 describe("an agent on a server as a process", () => {
     it("starts the named agent for the server's device in the planned folder", () => {

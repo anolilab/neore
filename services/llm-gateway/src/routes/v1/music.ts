@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import type { HonoEnv } from "../../env.js";
 import { GatewayError, toSafeErrorPayload, toSafeValidationPayload } from "../../lib/errors.js";
+import { MUSIC_RENDER_SECRET_TTL_SECONDS, musicRenderSecretKvKey } from "../../lib/job-kv-keys.js";
 import { bearerAuth } from "../../middleware/auth.js";
 import { expensiveEndpointRateLimit } from "../../middleware/rate-limit.js";
 import { resolveApiKey } from "../../providers/factory.js";
@@ -23,7 +24,7 @@ import { MUSIC_MODELS } from "../../providers/music-factory.js";
 import type { MusicJobState } from "./music-render.js";
 import { buildContentUrl, buildPollingUrl, fireWebhook, getJob, putJob, RENDER_STALL_THRESHOLD_MS } from "./music-render.js";
 import type { MusicRenderMessage } from "./music-types.js";
-import { MUSIC_RENDER_MESSAGE_VERSION, MUSIC_RENDER_SECRET_TTL_SECONDS, musicRenderSecretKvKey } from "./music-types.js";
+import { MUSIC_RENDER_MESSAGE_VERSION } from "./music-types.js";
 import { resolveCanonicalOrigin } from "./video.js";
 
 const musicRouter = new OpenAPIHono<HonoEnv>();

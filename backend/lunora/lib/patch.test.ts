@@ -11,8 +11,12 @@ const recorder = (unset: Record<string, string[]>) => {
     return {
         calls,
         db: {
-            patch: async (...call: unknown[]) => calls.push(["patch", ...call]),
-            replace: async (...call: unknown[]) => calls.push(["replace", ...call]),
+            patch: async (...call: unknown[]) => {
+                calls.push(["patch", ...call]);
+            },
+            replace: async (...call: unknown[]) => {
+                calls.push(["replace", ...call]);
+            },
             unsetOnNullFields: new Map(Object.entries(unset).map(([table, fields]) => [table, new Set(fields)])),
         } as unknown as Parameters<typeof patchRow>[0],
     };

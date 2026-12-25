@@ -425,7 +425,8 @@ export const discardPausedThreadSecrets = async (
     );
 
     for (const run of abandoned) {
-        if (run.secretRequest === true || legacy.has(run.approvalId)) {
+        // A connector's sign-in request goes with the reply too: nothing waits on it, and a late answer must not resume the reply.
+        if (run.secretRequest === true || run.connectorSignIn !== undefined || legacy.has(run.approvalId)) {
             await patchRow(ctx.db, "toolApprovalRuns", run, { resolvedAt: Date.now(), resolvedBy: APPROVAL_ABANDONED_BY, status: "denied" });
         }
     }

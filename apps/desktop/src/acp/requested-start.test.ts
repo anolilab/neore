@@ -51,7 +51,7 @@ describe("a start the backend asked for", () => {
 
         await runRequestedStart(COMMAND, deps);
 
-        expect(startSession).toHaveBeenCalledWith("claude", "Claude Code", "/code/repo", { guidanceMayBeHeld: false, sessionId: "s1", threadId: "t1" });
+        expect(startSession).toHaveBeenCalledWith("claude", "Claude Code", "/code/repo", { folderId: "f1", guidanceMayBeHeld: false, sessionId: "s1", threadId: "t1" });
         expect(early.opened).toHaveBeenCalledWith("local-1");
         expect(finished).toHaveBeenCalledTimes(1);
     });

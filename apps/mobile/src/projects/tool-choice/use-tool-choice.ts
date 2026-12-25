@@ -1,0 +1,150 @@
+import { useEffect, useState } from "react";
+
+import { useAuth } from "@/auth/auth-state";
+import { withCatch, withFinally } from "@/lib/guarded";
+import { getClient } from "@/lib/lunora";
+import { useOffline, useWriteControl } from "@/offline/offline-context";
+
+import type { SaveFailure, ToolChoiceRead } from "./api";
+import { readToolChoice, saveFailureOf, saveToolChoice } from "./api";
+import type { ServerOption } from "./catalog";
+import { choosableKeys, serverOptionsOf, withToggled } from "./catalog";
+
+type View = { kind: "error"; scope: string } | { kind: "ready"; read: ToolChoiceRead; saved: string[] | undefined; scope: string };
+
+export interface ToolChoiceState {
+    /** Switch between "every server" (no list) and "only these" (every server a key can name alone, to start from). */
+    changeMode: (mode: "all" | "only") => void;
+    /** Why the last save failed; cleared by the next one. */
+    failure: SaveFailure | undefined;
+    /** The controls are off: offline, checking the connection, or a save in flight (a second change is built on the list being saved). */
+    isBlocked: boolean;
+    options: ServerOption[];
+    reason: string | undefined;
+    retry: () => void;
+    /** What the screen shows: the list being saved while a save is out, else the saved one. `undefined` = every server. */
+    shown: string[] | undefined;
+    status: "error" | "loading" | "ready";
+    toggle: (key: string, isOn: boolean) => void;
+}
+
+/** One read of the choice and both server lists, as the view it makes: a failed read is an error view, never "every server". */
+const readView = async (projectId: string, scope: string): Promise<View> =>
+    await withCatch(
+        async (): Promise<View> => {
+            const read = await readToolChoice(getClient(), projectId);
+
+            return { kind: "ready", read, saved: read.saved, scope };
+        },
+        (): View => { return { kind: "error", scope }; },
+    );
+
+/**
+ * A project's tool choice for the signed-in person: read from the server on open and again after each reconnect (`refreshTick`), so a
+ * change is built on what the server holds now (choice, saved servers, connected apps; any failed first read is an error with a
+ * retry, never "every server"), saved at every change as one online-only call. A change waits for the one before it
+ * to answer, so it is always built on the list that was saved. Nothing is kept on the phone: a key holds a server's address.
+ */
+export const useToolChoice = (projectId: string): ToolChoiceState => {
+    const { hasToken, status, user } = useAuth();
+    const { refreshTick, reportRead } = useOffline();
+    const control = useWriteControl("manage");
+    const scope = status === "signed-in" && hasToken && user ? `${user.id}:${projectId}` : undefined;
+    const [view, setView] = useState<View | undefined>(undefined);
+    const [attempt, setAttempt] = useState(0);
+    const [target, setTarget] = useState<{ keys: string[] | undefined } | undefined>(undefined);
+    const [failure, setFailure] = useState<SaveFailure | undefined>(undefined);
+
+    useEffect(() => {
+        if (scope === undefined) {
+            return undefined;
+        }
+
+        let isCancelled = false;
+        const load = async () => {
+            const next = await readView(projectId, scope);
+
+            if (isCancelled) {
+                return;
+            }
+
+            // A read that fails after a good one (a reconnect's) leaves what is shown: its refusal is not a choice.
+            setView((previous) => {
+                if (next.kind === "error" && previous?.kind === "ready" && previous.scope === next.scope) {
+                    return previous;
+                }
+
+                return next;
+            });
+
+            // An answered read proves the connection, which lets the write controls back on after a reconnect.
+            if (next.kind === "ready") {
+                reportRead("succeeded");
+            }
+        };
+
+        load();
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [attempt, projectId, refreshTick, reportRead, scope]);
+
+    const current = view !== undefined && view.scope === scope ? view : undefined;
+    const isBlocked = control.disabled || target !== undefined || current?.kind !== "ready";
+    const options = current?.kind === "ready" ? serverOptionsOf(current.read.catalog) : [];
+
+    const save = async (keys: string[] | undefined) => {
+        if (target !== undefined || current?.kind !== "ready" || control.disabled) {
+            return;
+        }
+
+        const savedScope = current.scope;
+
+        setTarget({ keys });
+        setFailure(undefined);
+
+        await withFinally(
+            async () => {
+                await withCatch(
+                    async () => {
+                        await saveToolChoice(getClient(), projectId, keys);
+                        setView((previous) => {
+                            if (previous?.kind === "ready" && previous.scope === savedScope) {
+                                return { ...previous, saved: keys };
+                            }
+
+                            return previous;
+                        });
+                    },
+                    (error) => setFailure(saveFailureOf(error)),
+                );
+            },
+            () => setTarget(undefined),
+        );
+    };
+
+    const saved = current?.kind === "ready" ? current.saved : undefined;
+    const shown = target === undefined ? saved : target.keys;
+
+    return {
+        changeMode: (mode) => {
+            if ((mode === "only") === (shown === undefined)) {
+                save(mode === "all" ? undefined : choosableKeys(options));
+            }
+        },
+        failure,
+        isBlocked,
+        options,
+        reason: control.reason,
+        retry: () => {
+            setView(undefined);
+            setAttempt((count) => count + 1);
+        },
+        shown,
+        status: current === undefined ? "loading" : current.kind,
+        toggle: (key, isOn) => {
+            save(withToggled(shown, key, isOn));
+        },
+    };
+};

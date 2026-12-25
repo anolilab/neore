@@ -78,6 +78,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchDueWatches", ref: internal.source_control.pr_watch_poll.dispatchDueWatches },
     // Checkpoint rows past their 30 days, and any list of paths a dry run left on its call (`acp/checkpoints.ts`).
     { name: "sweepCheckpoints", ref: internal.acp.checkpoints.sweepCheckpoints },
+    // A revoked gateway token the gateway has not acknowledged, whose queued job gave up (`acp/gateway-token.ts`).
+    { name: "sweepGatewayRevokes", ref: internal.acp.gateway_token.sweepGatewayRevokes },
     { name: "cleanupExpiredPersistentStreams", ref: internal.chat.streaming.persistent.crons.cleanupExpiredStreams },
     { name: "purgeFinishedStreams", ref: internal.chat.streaming.persistent.purge.purgeFinishedStreams },
     { name: "failStaleMediaRows", ref: internal.chat.media_stale.failStaleMediaRows },

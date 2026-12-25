@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Tables for the head-to-head comparison, from the harness files, the proxy logs and the pilot's run table of Neore's own agent.
+
+  python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
+  python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py arms    <ids> <old s3a folder> <new s3a folder> <s3a+s7 folder> <no-arms folder or none> <runs.json out>
+  python3 -I summarize.py targeted <ids, comma-separated> <default folder> <medium folder> <high folder or none> <opencode folders> <claude-pg> <neore final folders> <runs.json out>
+  python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
+  python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
+  python3 -I summarize.py second  <claude-20x5> <opencode-20x5> <pilot runs.json> <neore-s3a-20x3> <pg-neore> <pg-claude> <pg-opencode> <runs.json out>
+
+A run folder is the `H2H_OUT` of one `run.sh`. Third-party runs are joined to their proxy lines by the working copy's name (task id plus a random
+suffix) in the order the runs started. Intervals are 95% bootstrap intervals that resample TASKS (the unit that varies), seed 1, 4000 resamples.
+"""
+import glob
+import json
+import math
+import random
+import sys
+from collections import defaultdict
+
+
+# US dollars per million tokens, the vendor's pricing page (read 2026-12-23): the same table as proxy.mjs. Every cost here is recomputed from the logged
+# token counts with it, so a log written by an older proxy (which priced every model as Sonnet) is priced the same way as a new one.
+PRICES = {
+    "claude-haiku-5-5": [(100_000, 0.10, 0.50, 0.01, 0.125, 0.20), (float("inf"), 0.50, 2.50, 0.05, 0.625, 1.0)],
+    "claude-sonnet-5-6": [(float("inf"), 2.0, 10.0, 0.10, 2.50, 4.0)],
+}
+
+
+def price(line):
+    """The list-price cost of one proxy line, from its token counts; a line of a model with no price is priced as Sonnet and counted by the caller."""
+    tiers = PRICES.get(line.get("model") or "claude-sonnet-5-6", PRICES["claude-sonnet-5-6"])
+    prompt = line.get("in", 0) + line.get("cr", 0) + line.get("cw", 0)
+    _, i, o, cr, w5, w1 = next(t for t in tiers if prompt <= t[0])
+    return (line.get("in", 0) * i + line.get("out", 0) * o + line.get("cr", 0) * cr + line.get("cw5", 0) * w5 + line.get("cw1h", 0) * w1) / 1e6 if line.get("status", 200) < 400 else 0.0
+
+
+def load_third(folder, agent):
+    harness = json.load(open(sorted(glob.glob(f"{folder}/results/baseline-live-*.json"))[-1]))
+    records = [r for r in harness["records"] if r["arm"] == agent]
+    tags = defaultdict(list)
+    lines = defaultdict(list)
+    prefix = {"claude-code": "claude", "opencode": "opencode"}[agent] + "__"
+    for text in open(f"{folder}/proxy.jsonl"):
+        line = json.loads(text)
+        if not line["tag"].startswith(prefix):
+            continue
+        if line["tag"] not in lines:
+            tags[line["tag"].split("__", 1)[1].rsplit("-", 1)[0]].append(line["tag"])
+        lines[line["tag"]].append(line)
+    rows = []
+    for r in sorted(records, key=lambda r: (r["taskId"], r["run"])):
+        key = "neore-eval-" + r["taskId"][:24]
+        tag = tags.get(key, [])
+        mine = lines[tag[r["run"] - 1]] if len(tag) >= r["run"] else []
+        sonnet = [x for x in mine if x.get("model") == "claude-sonnet-5-6"]
+        other = [x for x in mine if x.get("model") and x.get("model") != "claude-sonnet-5-6" and x.get("status") == 200]
+        add = lambda xs, k: sum(x.get(k, 0) for x in xs)
+        rows.append({
+            "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"],
+            "in": add(mine, "in") + add(mine, "cr") + add(mine, "cw"), "uncached": add(mine, "in"), "out": add(mine, "out"), "cr": add(mine, "cr"), "cw": add(mine, "cw"),
+            "cost": sum(price(x) for x in mine), "cost_logged": add(mine, "costUsd"), "cost_sonnet": sum(price(x) for x in sonnet), "cost_other": sum(price(x) for x in other), "cost_other_logged": add(other, "costUsd"), "partial": sum(1 for x in mine if x.get("partial")), "estimated": sum(1 for x in mine if x.get("estimated")), "tokens_other": add(other, "in") + add(other, "cr") + add(other, "cw") + add(other, "out"),
+            "harness_cost": r.get("costUsd"), "requests": sum(1 for x in mine if x.get("model")), "sonnet_requests": len(sonnet), "refused": sum(1 for x in mine if x.get("status") == 403), "limited": sum(1 for x in mine if x.get("status") in (429, 529)),
+            "ended": "timeout" if r.get("timedOut") else ("error" if r.get("error") else "answered"), "pass": r.get("benchmarkPass", r["success"]),
+            "check_error": r.get("checkError"), "error": r.get("error"),
+        })
+    return rows, harness
+
+
+def load_neore_pilot(path):
+    rows = []
+    for r in json.load(open(path)):
+        if r["arm"] != "none":
+            continue
+        rows.append({
+            "task": r["task"], "run": r["run"], "success": bool(r["success"]), "wall": r["wall"], "turns": r["turns"], "in": r["inTok"] + r["cacheRead"] + r["cacheWrite"],
+            "uncached": r["inTok"], "out": r["outTok"], "cr": r["cacheRead"], "cw": r["cacheWrite"], "cost": r["cost"], "harness_cost": r["harnessCost"], "ended": r["end"], "pass": bool(r["success"]),
+        })
+    return rows
+
+
+RESULT_STRINGS = {"not_permitted": "Operation not permitted", "not_read_whole": "not read whole", "unable_to_access": "unable to access"}
+
+
+def result_counts(folder, arm, record):
+    """How many tool results of the run contain each of three messages, from the run's transcript (the agent's own words are not counted). Zero when there is no transcript."""
+    path = f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl"
+    counts = {key: 0 for key in RESULT_STRINGS}
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        return {**counts, "transcript": False}
+    for text in lines:
+        try:
+            update = json.loads(text).get("params", {}).get("update", {})
+        except ValueError:
+            continue
+        if update.get("sessionUpdate") != "tool_call_update":
+            continue
+        body = " ".join(part.get("content", {}).get("text", "") for part in update.get("content", []) if isinstance(part, dict) and isinstance(part.get("content"), dict))
+        for key, needle in RESULT_STRINGS.items():
+            if needle in body:
+                counts[key] += 1
+    return {**counts, "transcript": True}
+
+
+def load_neore_segments(folder, arm="neore"):
+    """Neore's agent carries no per-run tag; each of its runs starts with one model-list request (no model in the answer), which cuts the log into runs.
+    The cut is trusted when there is one segment per record. The cost is the proxy's, repriced; the harness's own figure is kept beside it
+    (it prices cached tokens at the input rate, so it is approximate once the cache marks are on)."""
+    harness = json.load(open(sorted(glob.glob(f"{folder}/results/baseline-live-*.json"))[-1]))
+    records = [r for r in harness["records"] if r["arm"] == arm]
+    segments = []
+    for text in open(f"{folder}/proxy.jsonl"):
+        line = json.loads(text)
+        if not line.get("model") and line.get("status") == 200 and not line.get("partial"):
+            segments.append([])
+        elif segments:
+            segments[-1].append(line)
+    # A run stopped before its first request has no segment; it must be a trailing run that could not run (an `error`), never one in the middle.
+    assert len(segments) <= len(records) and all(r.get("error") for r in records[len(segments):]), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
+    rows = []
+    for r, seg in zip(records, segments):
+        if r.get("error"):
+            # the harness leaves a run that could not run out of its statistics, and so does this
+            continue
+        counts = result_counts(folder, arm, r)
+        add = lambda k: sum(x.get(k, 0) for x in seg)
+        rows.append({
+            "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
+            "harness_cost": r["costUsd"], "in": add("in") + add("cr") + add("cw"), "uncached": add("in"), "out": add("out"), "cr": add("cr"), "cw": add("cw"),
+            "requests": sum(1 for x in seg if x.get("model")), "tool_calls": r.get("toolCalls", 0), **counts, "partial": sum(1 for x in seg if x.get("partial")), "estimated": sum(1 for x in seg if x.get("estimated")),
+            "refused": sum(1 for x in seg if x.get("status") == 403), "limited": sum(1 for x in seg if x.get("status") in (429, 529)),
+            "ended": "timeout" if r.get("timedOut") else ("error" if r.get("error") else "answered"), "pass": r.get("benchmarkPass", r["success"]),
+            "check_error": r.get("checkError"), "error": r.get("error"), "detail": (r.get("detail") or "")[:300],
+        })
+    return rows
+
+
+def mean(xs):
+    return sum(xs) / len(xs) if xs else float("nan")
+
+
+def pct(xs, p):
+    s = sorted(xs)
+    if not s:
+        return float("nan")
+    k = (len(s) - 1) * p
+    lo, hi = math.floor(k), math.ceil(k)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return (float("nan"), float("nan"))
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return (c - h, c + h)
+
+
+def by_task(rows, key):
+    d = defaultdict(list)
+    for r in rows:
+        d[r["task"]].append(r[key] if not isinstance(r[key], bool) else float(r[key]))
+    return {t: mean(v) for t, v in d.items()}
+
+
+def boot(per_task_values, n=4000, seed=1):
+    """95% interval of the mean over tasks, resampling tasks."""
+    rng = random.Random(seed)
+    v = list(per_task_values)
+    ms = sorted(mean([rng.choice(v) for _ in v]) for _ in range(n))
+    return ms[int(0.025 * n)], ms[int(0.975 * n)]
+
+
+def paired(a_rows, b_rows, key):
+    """Mean over shared tasks of (a - b) of the per-task means, with a task-resampled interval."""
+    a, b = by_task(a_rows, key), by_task(b_rows, key)
+    shared = sorted(set(a) & set(b))
+    diffs = [a[t] - b[t] for t in shared]
+    lo, hi = boot(diffs)
+    return mean(diffs), lo, hi, len(shared)
+
+
+def repeat_sd(rows, key):
+    """The run-to-run noise: the standard deviation, over repeats, of the repeat's mean over tasks."""
+    reps = defaultdict(list)
+    for r in rows:
+        reps[r["run"]].append(float(r[key]))
+    ms = [mean(v) for v in reps.values()]
+    if len(ms) < 2:
+        return float("nan")
+    m = mean(ms)
+    return math.sqrt(sum((x - m) ** 2 for x in ms) / (len(ms) - 1))
+
+
+def line(label, rows):
+    n = len(rows)
+    k = sum(1 for r in rows if r["pass"])
+    lo, hi = wilson(k, n)
+    per_rep = defaultdict(list)
+    for r in rows:
+        per_rep[r["run"]].append(1 if r["pass"] else 0)
+    reps = ", ".join(f"{round(100 * mean(v))}%" for _, v in sorted(per_rep.items()))
+    wall = [r["wall"] for r in rows]
+    requests = f"{mean([r['requests'] for r in rows]):.2f}" if all('requests' in r for r in rows) else "not recorded"
+    cost = [r["cost"] for r in rows]
+    cl, ch = boot(by_task(rows, "cost").values())
+    wl, wh = boot(by_task(rows, "wall").values())
+    return (
+        f"| {label} | {k}/{n} ({100 * k / n:.0f}%, {100 * lo:.0f} to {100 * hi:.0f}) | {reps} | {mean([r['turns'] for r in rows]):.2f} | {requests} | {mean(wall):.1f} ({wl:.1f} to {wh:.1f}) / {pct(wall, 0.5):.1f} / {pct(wall, 0.9):.1f} | "
+        f"{mean([r['in'] for r in rows]):,.0f} / {mean([r['out'] for r in rows]):,.0f} | {mean(cost):.4f} ({cl:.4f} to {ch:.4f}) / {pct(cost, 0.9):.4f} | {sum(cost):.2f} |"
+    )
+
+
+HEAD = (
+    "| Agent | Success (95% Wilson) | Per repeat | Turns mean | Model requests per run | Wall s mean (interval) / median / p90 | Input-side / output tokens per run | Cost per run mean (interval) / p90, $ | Total, $ |\n"
+    "|---|---|---|---|---|---|---|---|---|"
+)
+
+
+def pair_table(named, focus=None):
+    names = list(named)
+    out = ["| Pair (a minus b) | Metric | Mean difference over tasks (95% interval) | Tasks | Run-to-run sd of a / b |", "|---|---|---|---|---|"]
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = names[i], names[j]
+            if focus is not None and a not in focus and b not in focus:
+                continue
+            for key, label in (("pass", "success rate"), ("turns", "turns"), ("wall", "wall s"), ("cost", "cost $"), ("out", "output tokens")):
+                try:
+                    m, lo, hi, n = paired(named[a], named[b], key)
+                except KeyError:
+                    continue
+                mark = "differs" if (lo > 0 or hi < 0) else "within noise"
+                out.append(f"| {a} - {b} | {label} | {m:+.4f} ({lo:+.4f} to {hi:+.4f}), {mark} | {n} | {repeat_sd(named[a], key):.4f} / {repeat_sd(named[b], key):.4f} |")
+    return "\n".join(out)
+
+
+def extras(label, rows):
+    fails = defaultdict(int)
+    for r in rows:
+        if not r["pass"]:
+            fails[r["task"]] += 1
+    bad = [r for r in rows if r.get("ended") not in (None, "answered")]
+    other = sum(r.get("cost_other", 0) for r in rows)
+    return (
+        f"- {label}: failed runs by task {dict(fails) or 'none'}; end reasons other than answered: {len(bad)}; check errors: {sum(1 for r in rows if r.get('check_error'))}; "
+        f"requests refused by the proxy: {sum(r.get('refused', 0) for r in rows)}; rate-limited (429/529): {sum(r.get('limited', 0) for r in rows)}; "
+        f"cost of other-model requests (priced at their own rates): ${other:.4f} in {sum(r.get('tokens_other', 0) for r in rows):,} tokens; agent-reported cost sum: "
+        f"${sum(r['harness_cost'] for r in rows if r.get('harness_cost') is not None):.2f} against proxy ${sum(r['cost'] for r in rows):.2f} repriced"
+        f" (as logged ${sum(r.get('cost_logged', r['cost']) for r in rows):.2f}); requests ended early: {sum(r.get('partial', 0) for r in rows)}, counted at an estimate: {sum(r.get('estimated', 0) for r in rows)}"
+    )
+
+
+def first_complete(sets, repeats=2):
+    """Rows of several invocations of one agent, each task taken from the first invocation that has all `repeats` of its runs."""
+    taken = {}
+    for rows in sets:
+        mine = defaultdict(list)
+        for r in rows:
+            mine[r["task"]].append(r)
+        for task, got in mine.items():
+            if task not in taken and len(got) >= repeats:
+                taken[task] = got
+    return [r for task in sorted(taken) for r in taken[task]]
+
+
+def language(task):
+    return task.split("-")[1] if task.startswith("polyglot-") else "pilot"
+
+
+def by_language(named):
+    out = ["| Agent | " + " | ".join(f"{lang} (runs)" for lang in ("go", "py", "rs")) + " |", "|---|---|---|---|"]
+    for name, rows in named.items():
+        cells = []
+        for lang in ("go", "py", "rs"):
+            mine = [r for r in rows if language(r["task"]) == lang]
+            k = sum(1 for r in mine if r["pass"])
+            cells.append(f"{k}/{len(mine)} ({100 * k / len(mine):.0f}%)" if mine else "none")
+        out.append(f"| {name} | " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def disagreements(named):
+    """Per task: the pass rate of each agent over its repeats; the tasks every agent failed every time, and the ones the agents split on."""
+    rates = {n: by_task(rows, "pass") for n, rows in named.items()}
+    tasks = sorted(set.intersection(*(set(r) for r in rates.values())))
+    never = [t for t in tasks if all(rates[n][t] == 0 for n in rates)]
+    split = [t for t in tasks if len({round(rates[n][t], 2) for n in rates}) > 1 and t not in never]
+    lines = [f"- every agent failed every repeat of {len(never)} task(s): {', '.join(never) or 'none'}"]
+    lines.append(f"- the agents' pass rates differ on {len(split)} of {len(tasks)} tasks:")
+    for t in split:
+        lines.append(f"  - {t}: " + ", ".join(f"{n} {rates[n][t]:.0%}" for n in rates))
+    return "\n".join(lines)
+
+
+def second(argv):
+    claude20, _ = load_third(argv[0], "claude-code")
+    opencode20, _ = load_third(argv[1], "opencode")
+    neore_none = load_neore_pilot(argv[2])
+    neore_s3a20 = load_neore_segments(argv[3], "neore-s3a")
+    # Neore's polyglot runs come from several invocations (one stopped early); a task is taken whole from the first folder that ran every repeat of it.
+    neore_pg = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[4].split(",")])
+    claude_pg = load_third(argv[5], "claude-code")[0]
+    opencode_pg = [] if argv[6] == "none" else load_third(argv[6], "opencode")[0]
+    # Only tasks an agent finished in every repeat are paired with another's; a task cut short by the account's usage limit is left out of the pairing.
+    def done(rows, repeats=2):
+        count = defaultdict(int)
+        for r in rows:
+            count[r["task"]] += 1
+        return {t for t, n in count.items() if n >= repeats}
+
+    present = [done(neore_pg), done(claude_pg)] + ([done(opencode_pg)] if opencode_pg else [])
+    common = set.intersection(*present)
+    pg = {"neore-s3a": [r for r in neore_pg if r["task"] in common], "claude-code": [r for r in claude_pg if r["task"] in common]}
+    if opencode_pg:
+        pg["opencode"] = [r for r in opencode_pg if r["task"] in common]
+    pg_all_claude = claude_pg
+    tasks20 = {"neore (no cache marks, first run)": neore_none, "neore-s3a (cache marks on)": neore_s3a20, "claude-code": claude20, "opencode": opencode20}
+    json.dump(
+        [{**r, "set": "pilot20", "agent": a} for a, rows in tasks20.items() for r in rows]
+        + [{**r, "set": "polyglot-common", "agent": a} for a, rows in pg.items() for r in rows]
+        + [{**r, "set": "polyglot-all-91", "agent": "claude-code"} for r in pg_all_claude]
+        + [{**r, "set": "polyglot-neore-all-finished", "agent": "neore-s3a"} for r in neore_pg],
+        open(argv[7], "w"),
+        indent=1,
+    )
+    print("## 20 pilot tasks\n")
+    print(HEAD)
+    for name, rows in tasks20.items():
+        print(line(name, rows))
+    print()
+    print(pair_table(tasks20))
+    print()
+    for name, rows in tasks20.items():
+        print(extras(name, rows))
+    print(f"\n## Polyglot, the {len(common)} exercises every listed agent finished in both repeats\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print(line("claude-code, all 91 exercises", pg_all_claude))
+    print(line(f"neore-s3a, all {len(done(neore_pg))} it finished", neore_pg))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg))
+    print()
+    print(disagreements(pg))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+
+
+def flips(named, a, b):
+    """The exercises on which agent `a` passes more of its repeats than `b`, and those on which it passes fewer."""
+    ra, rb = by_task(named[a], "pass"), by_task(named[b], "pass")
+    shared = sorted(set(ra) & set(rb))
+    up = [t for t in shared if ra[t] > rb[t]]
+    down = [t for t in shared if ra[t] < rb[t]]
+    show = lambda ts: "; ".join(f"{t.replace('polyglot-', '')} {rb[t]:.0%} to {ra[t]:.0%}" for t in ts) or "none"
+    return f"- {a} against {b}: better on {len(up)} exercises ({show(up)}); worse on {len(down)} ({show(down)})"
+
+
+def targeted(argv):
+    """The exercises on which the agents differ, 10 repeats of Neore at each effort setting, next to the earlier 2-repeat runs of the three agents."""
+    ids = argv[0].split(",")
+    settings = {"neore default effort (10)": load_neore_segments(argv[1], "neore-s3a"), "neore effort medium (10)": load_neore_segments(argv[2], "neore-s3a-medium")}
+    if argv[3] != "none":
+        settings["neore effort high (10)"] = load_neore_segments(argv[3], "neore-s3a-high")
+    earlier = {
+        "opencode (2)": latest_runs([load_third(folder, "opencode")[0] for folder in argv[4].split(",")]),
+        "claude-code (2)": load_third(argv[5], "claude-code")[0],
+        "neore default, earlier (2)": first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[6].split(",")]),
+    }
+    named = {**settings, **earlier}
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-targeted", "agent": a} for a, rows in named.items() for r in rows], open(argv[7], "w"), indent=1)
+    print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
+    for task in ids:
+        cells = []
+        for rows in named.values():
+            mine = [r for r in rows if r["task"] == task]
+            cells.append(f"{sum(r['pass'] for r in mine)}/{len(mine)}")
+        print(f"| {task.replace('polyglot-', '')} | " + " | ".join(cells) + " |")
+    print()
+    print(HEAD)
+    for name, rows in named.items():
+        print(line(name, rows))
+    print()
+    print(pair_table({n: named[n] for n in settings}))
+    print()
+    for name, rows in settings.items():
+        print(extras(name, rows))
+
+
+def arms_block(argv):
+    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
+    ids = argv[0].split(",")
+    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
+    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
+    named = {
+        "old build, s3a (10)": load(argv[1], "neore-s3a"),
+        "new build, s3a (10)": load(argv[2], "neore-s3a"),
+        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
+    }
+    if argv[4] != "none":
+        named["new build, no arms (10)"] = load(argv[4], "neore")
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
+    print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
+    for task in ids:
+        cells = []
+        for rows in named.values():
+            mine = [r for r in rows if r["task"] == task]
+            cells.append(f"{sum(r['pass'] for r in mine)}/{len(mine)}")
+        print(f"| {task.replace('polyglot-', '')} | " + " | ".join(cells) + " |")
+    print()
+    print("| Agent | Success (95% Wilson) | Cost per run | Model requests per run | Tool calls per run | Wall s per run | Output tokens per run |\n|---|---|---|---|---|---|---|")
+    for name, rows in named.items():
+        k = sum(r["pass"] for r in rows)
+        lo, hi = wilson(k, len(rows))
+        n = len(rows)
+        print(f"| {name} | {k}/{n} ({100 * k / n:.0f}%, {100 * lo:.0f} to {100 * hi:.0f}) | ${mean([r['cost'] for r in rows]):.4f} | {mean([r['requests'] for r in rows]):.2f} | {mean([r.get('tool_calls', 0) for r in rows]):.2f} | {mean([r['wall'] for r in rows]):.1f} | {mean([r['out'] for r in rows]):,.0f} |")
+    print()
+    print("Tool results that contain a message (runs with at least one / all results; of the runs that have a transcript):\n")
+    print("| Agent | Operation not permitted | not read whole | unable to access |\n|---|---|---|---|")
+    for name, rows in named.items():
+        have = [r for r in rows if r.get("transcript")]
+        cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
+        print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
+    print()
+    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    print("| Pair (a minus b) | Metric | Mean difference over the exercises (95% interval) |\n|---|---|---|")
+    for a, b in pairs:
+        if a not in named or b not in named:
+            continue
+        for key, label in (("pass", "success rate"), ("cost", "cost $"), ("requests", "model requests"), ("tool_calls", "tool calls")):
+            m, lo, hi, n = paired(named[a], named[b], key)
+            print(f"| {a} - {b} | {label} | {m:+.4f} ({lo:+.4f} to {hi:+.4f}), {'excludes 0' if (lo > 0 or hi < 0) else 'contains 0'} |")
+    print()
+    for name, rows in named.items():
+        print(extras(name, rows))
+
+
+def effort(argv):
+    """Neore with a reasoning effort against Neore without one, opencode and Claude Code, on the exercises all of them finished in both repeats."""
+    none = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
+    claude = load_third(argv[1], "claude-code")[0]
+    opencode = latest_runs([load_third(folder, "opencode")[0] for folder in argv[2].split(",")])
+    named = {"neore-s3a (default effort)": none}
+    for arm, folders in (("neore-s3a-medium", argv[3]), ("neore-s3a-high", argv[4])):
+        if folders != "none":
+            named[arm] = first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")])
+    named["opencode"] = opencode
+    named["claude-code"] = claude
+
+    def done(rows, repeats=2):
+        n = defaultdict(int)
+        for r in rows:
+            n[r["task"]] += 1
+        return {t for t, c in n.items() if c >= repeats}
+
+    common = set.intersection(*(done(rows) for rows in named.values()))
+    pg = {n: [r for r in rows if r["task"] in common] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-effort", "agent": a} for a, rows in pg.items() for r in rows], open(argv[5], "w"), indent=1)
+    efforts = [n for n in pg if n.startswith("neore-s3a-")]
+    print(f"## Polyglot, the {len(common)} exercises every row finished in both repeats\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg, focus=set(efforts)))
+    print()
+    print("Exercises that flip:\n")
+    for e in efforts:
+        for other in ["neore-s3a (default effort)", "opencode", "claude-code"] + [x for x in efforts if x != e and x < e]:
+            print(flips(pg, e, other))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+
+
+def latest_runs(sets):
+    """Rows of several invocations of one agent: a run (task and repeat number) comes from the latest invocation that has it."""
+    taken = {}
+    for rows in sets:
+        for r in rows:
+            taken[(r["task"], r["run"])] = r
+    return [taken[key] for key in sorted(taken)]
+
+
+def third(argv):
+    """The three-agent polyglot table, over the exercises every agent finished. An agent's rows come from several invocations: a task is taken from the first one
+    that ran every repeat of it (Neore); an invocation that was stopped and rerun for some tasks gives each run from the latest invocation that has it (opencode)."""
+    neore = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
+    claude = load_third(argv[1], "claude-code")[0]
+    opencode = latest_runs([load_third(folder, "opencode")[0] for folder in argv[2].split(",")])
+
+    def done(rows, repeats=2):
+        n = defaultdict(int)
+        for r in rows:
+            n[r["task"]] += 1
+        return {t for t, c in n.items() if c >= repeats}
+
+    common = done(neore) & done(claude) & done(opencode)
+    named = {"neore-s3a": neore, "claude-code": claude, "opencode": opencode}
+    pg = {n: [r for r in rows if r["task"] in common] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-common", "agent": a} for a, rows in pg.items() for r in rows] + [{**r, "set": "polyglot-all-finished", "agent": a} for a, rows in named.items() for r in rows], open(argv[3], "w"), indent=1)
+    print(f"## Polyglot, the {len(common)} exercises all three agents finished in both repeats\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print()
+    print("Each agent over every exercise it finished:\n")
+    print(HEAD)
+    for name, rows in named.items():
+        print(line(f"{name} ({len(done(rows))} exercises)", rows))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg))
+    print()
+    print(disagreements(pg))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+    print()
+    print("Runs by end reason:", {n: dict(sorted(__import__("collections").Counter(r["ended"] for r in rows).items())) for n, rows in named.items()})
+
+
+def main():
+    if sys.argv[1] == "arms":
+        return arms_block(sys.argv[2:])
+    if sys.argv[1] == "targeted":
+        return targeted(sys.argv[2:])
+    if sys.argv[1] == "effort":
+        return effort(sys.argv[2:])
+    if sys.argv[1] == "third":
+        return third(sys.argv[2:])
+    if sys.argv[1] == "second":
+        return second(sys.argv[2:])
+    mode = sys.argv[1]
+    if mode == "tasks":
+        claude, _ = load_third(sys.argv[2], "claude-code")
+        opencode, _ = load_third(sys.argv[3], "opencode")
+        neore = load_neore_pilot(sys.argv[4])
+    else:
+        claude, _ = load_third(sys.argv[2], "claude-code")
+        opencode, _ = load_third(sys.argv[3], "opencode")
+        neore = load_neore_segments(sys.argv[4])
+    named = {"neore": neore, "claude-code": claude, "opencode": opencode}
+    if len(sys.argv) > 5:
+        json.dump([{**r, "agent": a} for a, rows in named.items() for r in rows], open(sys.argv[5], "w"), indent=1)
+    print(HEAD)
+    for name, rows in named.items():
+        print(line(name, rows))
+    print()
+    print(pair_table(named))
+    print()
+    for name, rows in named.items():
+        print(extras(name, rows))
+
+
+if __name__ == "__main__":
+    main()

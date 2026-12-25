@@ -1,6 +1,6 @@
 # DEVICE CORE KNOWLEDGE BASE — REFERENCE
 
-The rules are summarized in `packages/device-core/AGENTS.md`, which agents load automatically; this file holds the reasoning and detail. Paths are repo-relative where they start at a top-level folder (`packages/…`, `apps/…`, `backend/…`); `device-core/src/…` means `packages/device-core/src/…`, bare Rust file names (`actions.rs`, `ssh.rs`, `engine/…`) live in `packages/device-core/src/`, `tests/…` in `packages/device-core/`, and `ssh-environments.md` is a design doc.
+The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's own agent, `packages/device-core/src/agent/AGENTS.md`), which agents load automatically; this file holds the reasoning and detail. Paths are repo-relative where they start at a top-level folder (`packages/…`, `apps/…`, `backend/…`); `device-core/src/…` means `packages/device-core/src/…`, bare Rust file names (`actions.rs`, `ssh.rs`, `engine/…`) live in `packages/device-core/src/`, `tests/…` in `packages/device-core/`, and `ssh-environments.md` is a design doc.
 
 ## INVARIANTS
 
@@ -17,7 +17,7 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   server-computed, SIGNED `taintedBy` (`devices/lib/taint.ts`, fail-closed):
   it always prompts and never offers "Always allow"; `shell_run`/`fs_write`
   never do either. `shell_run` runs in an OS sandbox (`packages/device-core/src/sandbox.rs`:
-  Landlock / `sandbox-exec`; Windows has none) that writes only the shared
+  Landlock / `sandbox-exec`; on Windows only the first-party agent's tools have one, `src/winconfine/`) that writes only the shared
   folders + a per-run `$TMPDIR` and hides the rest of `$HOME`. Network has three tiers
   (`NetworkTier`: Off default / "Common dependencies only" / On; the settings key
   `shellNetwork`, with `allowShellNetwork` its legacy bool). The middle tier lets a program
@@ -25,11 +25,11 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   list of registries and source hosts, and the proxy requires the TLS ClientHello's server name to
   equal the CONNECT host (no SNI, Encrypted ClientHello or non-TLS bytes end the tunnel); macOS enforces it, **Linux refuses it** (Landlock filters
   by port, not address, so the proxy's port would open on every host) rather than downgrading,
-  and Windows has no sandbox. Off is blocked
+  and Windows (the agent's confinement only) has no filter for single hosts and refuses it. Off is blocked
   on macOS and Linux; on Linux that is a seccomp filter making `socket(2)` fail with `EPERM` for
   every family except `AF_UNIX` and `AF_NETLINK` (and `io_uring_setup`), on little-endian
   x86_64 and aarch64 only (elsewhere the call is refused unless unsandboxed shells are allowed, and then it keeps
-  Landlock and the prompt says the network is NOT blocked); Windows does not restrict it. **Local MCP servers run in the same sandbox**
+  Landlock and the prompt says the network is NOT blocked); on Windows the agent's confinement blocks it in both tiers and allows it for On, and nothing else restricts it. **Local MCP servers run in the same sandbox**
   (`mcp.rs`): listing their tools for the manifest starts one too, so both paths go through
   `actions::plan_mcp_launch`; each has its own tier (default "Common dependencies only" where enforceable, else Off) and a private
   folder `<app data>/mcp/<name>/` holding its `$TMPDIR` and package caches (the user's own `~/.npm`
@@ -162,7 +162,10 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   cancel, on its stdin ending and on SIGTERM. A server's agents and approvals live on its `Host` row, the core picks the secret by
   the DEVICE a payload names (`acp_prepare`/`acp_sign`/`sign_turn`), and a server's poster is its own. `TurnChanges` and media read
   the desktop's disk, so they are off for a server (`folderIsRemote`): a new reader of the agent's folder must stay off for it too.
-  The agent's environment is built on the server, not copied from the desktop.
+  The agent's environment is built on the server, not copied from the desktop. The one thing besides the person's variables that
+  the desktop sends it is the session's minted gateway token and the gateway's address, in two fields of the `agent` request
+  (`AgentParams.gateway_token`, `gateway_url`; "The gateway route" below): the host refuses them for any program but Neore's own
+  agent, and writes the token to that agent's first stdin line.
 
 - **No write waits on a pipe** (`device-core/src/outbox.rs`): `neore-host` writes its stdout, and the desktop writes
   ssh's stdin, through one writer thread with a byte-bounded queue. The host's request reader and the app's synchronous
@@ -272,6 +275,15 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
 
 - **The files view** (`folder_view.rs`, `engine/folder_files.rs`, `apps/desktop/src/host-files/`): the page may look at the folder of an open coding thread without the bytes ever passing through the backend. The page asks the backend for a short ticket (ids and times, never a path), hands it to the desktop over its own channel (`hostLocal.hostFiles`, only the main window's top frame, the same sender check as the MCP import), and the core serves the bytes in the IPC reply. A device-call output would be stored for 30 days; this is not one. Why each check lives where it does: the core, not the desktop, decides that the session is open (`acp_sessions`: opened from the signed start and the desktop's report) because a caller's word is not a control; the desktop adds the one question per folder per app run, because only the app can show a native dialog, and a local audit line (relative path, size, outcome, time) in `<userData>/files-view.log`, never posted and not part of the diagnostics. The ticket is not single-use (one ticket serves many reads for five minutes), so its replay defence is the expiry, the open session and the folder's switch, all judged on every request. A path is never folded (`..` is refused, not resolved) and the walk follows no link; the open handle is then looked at for a regular file with a single name, since a hard link to a key file inside the folder passes name lists and `O_NOFOLLOW`. On Windows the hard-link count (`GetFileInformationByHandle`) and a second look at the handle's real path against the secret list are type-checked for the Windows target but have never run, since the `folder_view` tests are Unix-only. NTFS short names such as `CREDEN~1.JSO` open a file the request does not spell, so a segment with `~<digit>` is refused on Windows before anything opens (the check of the text is tested on every system). Names are compared after Unicode case folding (`.ſsh` is `.ssh` on a case-insensitive macOS volume). The manifest reports `filesFolders` (ids of folders whose switch is on) and the protocol is 8: a build below it has no ticket check, so the backend must never sign a ticket for it (`MIN_FILES_PROTOCOL`).
 
+- **A move of a thread into its own worktree** (`device-core/src/acp_move.rs`, `fs/writer.rs#copy`/`observe`, `apps/desktop/src/acp/move/`, `acp/manager.ts#moveBlocker`/`holdForMove`; the call has no caller yet and `BACKEND_PROTOCOL_VERSION` is unchanged: the backend change that sends it raises it). What to know before changing it:
+  - **The call** is `{ mode: "plan", sessionId }` or `{ mode: "apply", sessionId, token, worktree: { id, prefix? } }` (`id`: eight hex digits, `prefix`: a short branch prefix of letters, digits and `._-/`). Any other key, a path above all, refuses the call, as a restore does. The core finds the session in `acp_sessions` (a start it verified and the desktop reported open), so the folder and the agent are its own record, never the call's: no open session is `session_not_open`, a session already in a worktree `already_in_worktree`, a folder whose worktrees switch is off `not_enabled`, a server is refused. After a restart the record is gone, so a redelivery is answered from the receipt (`interrupted`), never prepared again.
+  - **The answer** is `acp_move::output` through `acp_sign_list` (`acpSignList` routes by tool): `planned` (`rows`, `totals`, `more`, `unnamed`, `terminals`, `hooks`, `token`) or `ready` (`totals`, `branch`). A row is `{ change: changed|new|deleted, fate: copied|stays, path, why? }`; a copied row is judged as a restore's row, and a stay needs a `why` (`hard_linked`, `hidden`, `ignored`, `nested_repository`, `not_a_file`, `secret`, `submodule`). Credential names are listed by name as stays and are the one case judged as text plus "no `.git` segment, and really a credential name" (`writer::judged` would refuse the whole list). A name that is not UTF-8, or that the writer would not take (`:`, a backslash, a NUL, a `.git` segment, over 1,024 bytes), stays and is only counted in `unnamed`. Every other ending is a refusal word from `REFUSALS` (`acpSign`), pinned to the desktop's list by `apply.test.ts`.
+  - **The token** (`move/fingerprint.ts`) is a SHA-256 over the commit and, sorted by raw name, every file the move deals with: a file that is copied with its look on disk (kind, mode, size, mtime, ctime, inode), a file that stays with its name, change and reason only, **and nothing of what git lists as ignored** (a log that keeps growing must not refuse every move; ignored names get no `lstat` and only the first 1,000 are held, the rest are counted exactly in the totals). The plan keeps nothing else, and an apply that lists the folder again with another token is `changed_since`. It covers every file, not only the 200 rows listed. The list is read from `git status --porcelain=v2 -z --no-renames --ignore-submodules=all` (and the same with `--ignored=matching`; a `#` record, which `status.showStash` adds, is skipped, and anything git wrote to its error output, such as an untracked folder it could not read, is `unsafe_state`), `ls-files -v -z` (every skip-worktree and assume-unchanged path is a `hidden` stay and none is opened or hashed; a skip-worktree path that is not on disk is a sparse hole and is left out) and `ls-files -s -z` (every gitlink whose folder holds anything is a `submodule` stay, and no git runs inside it), as bytes (`GitOptions.bytes`), through the engine's git runner with its safe flags and environment; a listing that overflows is `too_many_changes`, never an empty one. A filter other than git-lfs's in the person's own git config (`filter.<name>.clean` or `.process`) that a tracked path names (`check-attr --stdin -z filter`, asked only when such a filter is defined) is `unsafe_state`: a lossy clean filter can make a changed file read as unchanged, and then no list shows it. Bytes are copied, never git objects: `git add` converts line endings, runs filters and aborts on states that are fine for a move. The folder's index, refs and objects are never written.
+  - **An apply** holds the session (`holdForMove`: no turn from the window, the backend or a hook, and the folder's hooks quiet), takes the worktree's lock then the folder's (refusing at once, `work_running`, when the folder's lock is held or a commit, a restore, a clone or another move runs there), lists the folder again, makes the worktree with `createWorktree` and **registers it in the core before copying a byte** (a crash after that leaves a worktree the core and the window know; one made and not registered would leave a container that refuses every later worktree there). Then deleted files go (deepest first, and the folders they empty), the rest is copied by the core, the worktree is read again (bytes, bits, link target; the folder is not read again, the final listing's token covers every look of it) and the folder is listed once more; a session that closed meanwhile is `session_gone`, never `ready`. **The undo** runs inside the worktree's lock (`worktree.ts#undoCreatedWorktree`). It first renames the folder to `<id>.undo` in its container (which must still be the one it was made in, by device and inode), so a file saved to the worktree's path from then on cannot land in what is deleted. Then it lists every file there and judges the folder under that name (`move/undo.ts#holdsOnlyOurs`): HEAD and the branch are still at the commit it was made at, nothing is staged, `ls-files -v` shows no hidden path, every listed file is the root's `.git`, tracked or copied by this call and every folder holds such a file, was made for a copy or is a submodule's empty one (git's status is silent about a repository made in a tracked folder, a pipe and an empty folder), and every path that differs (changed, untracked or ignored) is one this call copied or removed, holding the bytes it wrote. Only then exactly the listed files are deleted, each only while it is as it was listed, and folders only while empty, so what a program inside the folder saves meanwhile stops the removal and stays, and the files already gone are written back from the index (`checkout-index`); each file is taken to a name of the call's own and looked at again before it goes, so a save to its path meanwhile stays; a write through a file already open is not covered. Then go git's record, the branch, the registry entry and an emptied container. Somebody's work is renamed back and stays registered (or keeps the `.undo` name when something is at the path again). An undo the app stopped in leaves the `.undo` name: the next start or removal of that worktree writes its missing files back and gives the folder its own name (`bringBack`), only in the recorded container; when something is at the path too it is refused with a phrase that names the second folder. Whatever refuses keeps the folder, its registration and its branch, and the call answers its original reason; the person finds the worktree in the local window's list. A folder that cannot be removed stays registered and listed. There is no journal and no timer: the crash case is a registered worktree whose copies are partial, which the backend answers `unknown` for and the cleanup lists and never removes. The deadline is the call's own (`expiresAt` less 30 s, kept for the undo and the answer); a plan has the same deadline and, like an apply, runs as work in the folder (`env.run`: a quit asks, an unpair or a withdrawn approval stops it, a commit or clone running there is `work_running`) and ends `session_gone` when its session closes. Every step runs with hooks off: `core.hooksPath=` and `hook.<event>.enabled=false` for the events these steps can fire (`HOOKS_OFF` in `worktree.ts`), since a `hook.<name>.command` of a global config (git 2.54 and later) ignores `core.hooksPath`. An unknown error is logged by its class and step only (`acp_move apply: RangeError in the copy`), never a path or git's text; `createWorktree`'s notices (large files left as pointers, submodules not set up) are not part of the signed `ready` document, whose shape the backend parses.
+  - **Copying is confined in the core** (`writer::copy`, `DeviceState::acp_move_copy`): the source is opened through the approved folder's path one component at a time with `O_NOFOLLOW` (a hard-linked file, a pipe, a device, a folder or a name over 100 MiB is refused, judged on the open handle) and must look as the plan saw it (`SourceLook`: size, mtime in ns, inode, mode; the desktop passes the plan's look with each copy, and a different one is `changed`, answered `changed_since`), the bytes and the permission bits come from that handle, and the destination is written as a restore writes (each component `O_NOFOLLOW`, a temp file made beside the name with the exact bits before the first byte, renamed over it), without a flush for each file (a restore keeps its flush), and a folder the copy makes keeps its source's bits with the owner's rwx always on. It did not fit `checkpoint_*`: those need the checkpoints switch and take bytes from the caller, and the destination takes the source's bits instead of keeping its own. The source is always the approved folder and the destination always a registered worktree of it (`consent_for_id`), and removal reaches worktrees only. A hook, a terminal or a link planted in either tree cannot make a write land outside the two. The writer is Unix only; elsewhere the move answers `unsupported_platform`.
+  - **Not carried** (`stays`): ignored files, credential names, hidden-from-git paths (all of them), nested repositories, submodules (never opened, no git inside), hard-linked files, anything that is not a file or a link, a link whose target is not UTF-8 or over 4,096 bytes and a file this account cannot read (both `not_a_file`, found in the plan and never as a late `copy_failed`). A plan lists what stays and matters first, then the copied files, then the ignored ones, so the 200-row cap never hides the first. A copied file or link over which something stays (a tracked credential below a folder that is now a file) is `unsafe_state`. Refused before anything is made: a merge, rebase, cherry-pick, revert or bisect, unmerged entries, a sparse checkout, a repository whose own settings run programs (`requireRepo`), over 5,000 files, 1 GiB, or one file over 100 MiB (`too_many_changes`, never a partial copy).
+  - **Tests**: `move/states.test.ts` (one row per state of the folder, against real git; the file steps are a plain-`fs` stand-in of the core's in `testing/move-core.ts`), `move/apply.test.ts` (failures leave nothing, the crash case, limits, refusals), `move/review.test.ts` (the token, stays, the undo's checks, stops, hooks), `move/addon.test.ts` (a plan and an apply through the BUILT addon; skipped with its reason where the addon is not built, a failure on Linux in CI, which builds it through `vis affected build`), `fs/writer/tests.rs` (the real confinement), `acp_call.rs` and `acp_move/tests.rs` (the parse table and the signed document). The credential names the stand-in and the core agree on come from one table, `tests/common/secret_names.json`, read by `secret_names.rs` and `testing/move-secret.test.ts`.
+
 - **File checkpoints** (`device-core/src/acp_checkpoint.rs`, `fs/writer.rs`, `apps/desktop/src/acp/checkpoints/`): the engine that records the files of a session root before and after a coding agent's turn and puts them back, wired into turns (protocol 9). What to know before changing it:
   - **The store** is a bare git directory per session root under the app's data (`<userData>/checkpoints/<folderId>[-<worktreeId>]/`), refused when it would be inside any shared folder (`isInside`, shared with the clone staging check). The agent runs as the person and can read or write it: it keeps copies, it is not a security boundary, and the engine maps ids only through its own `index.json`.
   - **A capture never uses `git add`.** The folder is listed here (`capture.ts`): `.git` is a boundary (a nested repository is skipped whole), names on the shared secret-name list (`isSecretPath` through the addon) are skipped, files over 5 MiB, devices, pipes and hard-linked files are skipped, and a name with a newline is skipped. Blob ids are worked out here and the blobs are written here as loose objects, from the bytes that were read and judged (never by handing git a path to open again, which could be a link put there since), so no attribute, line-ending or filter setting can change a byte; a tree is made from a private index (`update-index --index-info`, `write-tree`) and checked against what git kept; a blob is read back with `cat-file`, never checked out. A `.gitignore` is recorded even when a rule ignores it, since the next state is read under the rules of the last one; a path the rules ignore is seen and listed as skipped, so a plan never takes it for a file that is not there. A link whose target is not text is not recorded.
@@ -285,6 +297,467 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   - **A restore the app stopped in** is finished or undone from the local window only (`device/checkpoint-resume.ts`, `LOCAL_CHANNEL.checkpointsInterrupted` / `checkpointsResume`, rows in `window/checkpoint-restores.ts`): the buttons are drawn only for a folder (or worktree) that has an interrupted journal, the window names ids and one of two words, and the main process asks once in a native dialog (Cancel is the default and the cancel button) before `Checkpoints.resume`, which is held to what an apply is held to (refused while a session of the root runs, queues or hands a prompt over or a commit of it runs, folder lock, hooks quiet). The restore an undo itself was cut short in is finished, never undone in turn. The answer is a fixed sentence with counts; a file or git error is never shown. Until one is finished or undone, every plan and apply of the root answers `interrupted`.
   - **Posting** (`host-events.ts#CHECKPOINT_POSTING`): the one switch for recording and posting. A `checkpoint` event goes in a post of its own (`TurnChannel.takeBatch`), after `turn_start` and, for `after`, before `turn_end`; a receiver that refuses a post holding only a checkpoint (an older backend, HTTP 400) costs that event and the rest of that turn's checkpoints, never its output. Turn the constant off BEFORE rolling any ingest receiver back.
 
+## The agent on Windows
+
+- **The agent on Windows: what CI measured** (`powershell.rs`, `shell.rs`, `agent/winproc.rs`). Windows PowerShell 5.1 on a `windows-latest` runner (2 cores, hundreds of modules installed): a cleared start took 17 to 19 s, up to 40 s on a loaded run, because the wrapper's first cmdlet made it analyse every module folder of the machine; with no cmdlet before the four core modules are imported by their `$PSHOME` manifests it takes 0.29 to 0.31 s. `PSModulePath` limited to the system's two folders removes the rest of that cost and keeps a project's or Documents module from loading. The command's timeout counts from the start event (`NEORE_SHELL_STARTED`, a random per-run name with a descriptor that names only the user and SYSTEM); a shell that is not in full language mode or cannot signal exits `20051` and the host reports that the command was not run, only when the event was never set. A runner's administrator account has UAC off, so a plain child holds `SeDebugPrivilege`, which bypasses every descriptor: the tests probe from a restricted copy of the token (no privilege, Administrators deny-only). `NEORE_REQUIRE_SANDBOX` stays unset on Windows (the chat-side tools never have a sandbox there; the agent's confinement has its own CI steps, below); `NEORE_REQUIRE_SHORT_NAMES=1` and `NEORE_REQUIRE_FAST_START=1` make the 8.3 rows and the start-time check failures instead of skipped (the CI steps set them).
+
+- **The Windows host carries its own C runtime.** A clean Windows 10 or 11 has no Visual C++ runtime, and a `neore-host.exe` that imports `VCRUNTIME140.dll` does not start there (`0xC0000135`: a debug build failed so on a clean Windows 11 until the runtime was installed, and a clean Windows 10 lacks the DLL too). The dictation helper links the static runtime for the same reason (CMake's `MultiThreaded`). For cargo that is `-C target-feature=+crt-static`, set in the repository's `.cargo/config.toml` for the two `*-pc-windows-msvc` targets and nowhere else: cargo reads it from the directory it is run in and up, never from `--manifest-path`, so every build that runs inside the repository (CI, `host-bundle.mjs`, `napi build` for the addon) shares it, and one in a subfolder's own `.cargo` would be ignored. Reading an import table needs no Windows, so `apps/desktop/scripts/pe-imports.mjs` does it for `host-bundle.mjs build` (a Windows target fails on `vcruntime140*`, `msvcp140*` or `api-ms-win-crt-*`; `api-ms-win-core-*` is the system's own and fine) and for `host-bundle.mjs imports <file>...`, which the Windows CI jobs run on what they build: the debug host and the addon's `.node` on x64 (`desktop-windows-check`), the debug host on x64 and arm64 and the release host (`--release --locked --features agent`, built natively, no `--target`) on arm64 (the confinement job). A file that is not a PE file or imports nothing fails the check, so an unread table cannot pass. The unit test (`apps/desktop/src/pe-imports.test.ts`) shows the reader; that aws-lc's C objects follow the flag, and that the arm64 agent build compiles at all, only the Windows jobs show.
+- **Not covered: the release.** `desktop.yml`'s `host` matrix has no Windows leg and `aarch64-pc-windows-msvc` is not in `COMPUTER_TARGETS` (`host-bundle.mjs`, `install.rs`), so no release job builds or checks a Windows host for the shipped installer, and arm64 is checked only by the confinement job's own build. The leg would go in that matrix on a `windows-latest` runner (`targets: "x86_64-pc-windows-msvc"`, then arm64 once the triple is a computer target in both lists), where `host-bundle.mjs build` already runs this check.
+
+## The Windows confinement of the agent's tools
+
+- **The Windows confinement of the agent's tools** (`src/winconfine/`): the mechanism, its numbers, the journal and what is not measured are in [windows-confinement.md](windows-confinement.md). In short: one decision picks the process container (Tier A) or an AppContainer with a journalled grant (Tier B) or neither, only the agent's PowerShell asks, and a confinement that cannot be set up for a command is a refusal where "Require sandbox" is on and a run without it, said first in the output, where it is off.
+
+## Starting Neore's own agent
+
+The agent is registered as the command `@neore-host` with exactly the arguments `["agent"]`, under any key (the command is
+its identity, so an app update or a moved app drops no folder approval). `agent_policy.rs` (ungated, so a `neore-host`
+built without `keychain` calls it) holds `first_party`, the sentinel, `check_sentinel` (the one refusal of the name with other
+arguments, called by `validate_agent` for every writer and by a host asked to start one), `is_secret_name` and `prepare`.
+`prepare` is the one assembly of a start for both starters: the policy appended to the saved arguments as `--policy <json>`,
+the variables `is_secret_name` picks (`_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`) removed from the environment, and the first
+stdin line they make (`{}` when there are none: the agent reads a line and refuses to go on without one). `SpawnPlan.secret_names`
+stays the wider masking list.
+
+**Computer** (`acp.rs#acp_spawn_plan`): the sentinel is resolved before a probe makes its scratch folder, to the bundle's
+binary for this machine (`install::Bundle::checked_binary`: the file is hashed against the manifest, must be executable on
+Unix, and the plan runs that same path; no bundle or no entry for this platform means the agent is not offered). The policy
+holds the approved folder as its one root, the person's shell settings, the account shell's `PATH` (`login_path.rs`, read once,
+never from the agent), `secrets: "stdin"` and the app's data folder. The plan carries `first_party`, `secrets` (for masking) and
+`secrets_line` (what the desktop writes, as it is, before any other byte).
+
+**Server**: the desktop awaits `host_agent_check` (the addon's async call, in the server plan step) which runs the status script
+over ssh and refuses anything but `current`. It needs a live connection first, never asks the person anything (a server that needs
+a passphrase and has no shared connection is refused with a plain message) and leaves one pass per check, which one
+`host_agent_start` uses within two minutes; the start itself runs no ssh. `neore-host` (`agent_host/launch.rs`) resolves the name
+to its own `current_exe`, builds the policy from the request's shell flags and its working folder (`dataDir` null, and the one
+root narrower than the folders shared with the server, as on a computer), reads the login `PATH`, and writes the key line before
+it reads any desktop byte.
+
+**The check-then-start window** (a binary swapped between the hash and the start) is **not closed on Linux** (hashing through one
+open descriptor and starting from it would close it, but the desktop starts the child through Node, which takes a path) and **not
+closed on macOS** (no equivalent; the binaries are signed before they are hashed). **On Windows it is not measured**: the system
+may deny a write to a running image, which may close it; nothing has shown that it does. The key notice states it wherever it is
+not measured closed.
+
+
+## The `apply_patch` arm
+
+An arm is a feature of the first-party agent (a tool, notes on a tool's result, or how it manages a long conversation) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
+model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
+the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
+rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
+
+**The patch** (`toolkit/patch.rs`) is a list of changes, each a path and either `content` (a new file) or `edits`
+(`old_string`/`new_string` replacements applied in order, matched as `edit_file` matches them). Every file is planned first with
+the rules of `write_file` and `edit_file` (`Toolkit::write_target`, `editable_text`) and the writer's own checks
+(`fs::batch::check`: size, protected paths, a name that is free, a file that opens for writing, one name when hard links are
+refused), so a patch that could not be written never reaches a question. A text may pass the file limit between two edits but
+never `edit::MAX_WORKING_BYTES`; the approximate match gives up after a fixed number of comparisons and says so. Two changes
+that name one file are refused (compared without regard to case on Windows and macOS).
+
+**What the person is shown.** The request carries `locations` (every file, as a plain path) and, per file, either an ACP `diff`
+(old and new text, only when both are small: a client takes a `diff` for the whole file, as the desktop's summary of a turn's
+changes does) or the text of every hunk (`toolkit/hunks.rs`: every changed place with three lines around it). The request's details
+as the desktop builds them must fit what the window keeps (15 KiB of the 16 KiB `MAX_DETAILS`); a call that cannot is answered with
+"split it" and is not asked about, as is a call that cannot be made (`Tool::preview` returns `Err`). The run applies only a plan
+whose digest is the one the person was shown (`Ctx::approved`).
+
+**All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
+and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
+name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
+in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
+restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
+and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The `search` and `find_files` tools
+
+Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no
+program the platform may lack), reach only the approved folders and never follow a link: one walk through `fs::dir_entries`, then,
+for `search`, `fs::open_regular`, the gate the files view uses too (a regular file with one name, and on Windows a real path that is
+not closed, so a short name or a link cannot hide a secret-looking file). Neither records a read, so a file found by a search is still
+one `write_file` wants `read_file` for.
+
+**What a search never opens or lists**: a name or a path `closed_to_search` (`agent/secrets.rs`: the files view's credential names,
+`.git` included, and `looks_secret`), judged below the approved folder, and counted in the reply, never named. A folder that itself
+looks secret (an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`) is asked about once per call, as `read_file`
+asks about a path (`Toolkit::asks_above_root`, shared with `outline`), not refused: a project under a folder called `gcloud` works after the question. A start
+path that is below the approved folder and closed is refused. A matched line is scrubbed of held keys before it is cut to its width.
+
+**Bounds**, all stated in the reply when they ended it, every one that applied (a skipped deep folder does not hide that the count
+limit was also reached): matches or paths (50 by default, 200 at most), 16 KiB of reply (the byte limit is worded apart from the
+count limit), 20,000 entries (a folder cut by it lists in the volume's own order, so the reply says the listing is incomplete),
+24 folder levels (one folder is passed over, its siblings are not), 5 seconds and the cancel flag (also inside rule matching). A
+file over 1 MiB, or with a NUL anywhere in it, is counted as binary.
+
+**`.gitignore`** is read through the confined open (a link is not followed; text that is not UTF-8 is read lossily; a file over 256 KiB
+is read to its last whole line) and matched by a hand-written subset (`!`, anchored and folder-only patterns, `*`, `?`, `[..]`, `**`,
+nested files and the files of the folders above the start); `.git/info/exclude` and the global file are not read. Rules it cannot use
+(over 256 characters or 6 stars) are counted, a cut file is said, and matching is bounded in steps per entry and per walk, said when
+hit. A model's glob (`find_files`'s pattern, `search`'s `glob`) is read by the same matcher with `{a,b}` (one level), a leading `./`
+dropped and a name with `[` also matched literally; what cannot be read (nested or unclosed braces, an empty alternative, a trailing
+`/`, a leading `!`) is an error, not an empty answer.
+
+**No ignore library.** One was measured (2026-12-22, macOS, release host binary, `--no-default-features --features agent`): 6,117,040
+to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of user CPU for a clean build, licences fine, no keyring or
+dbus; its musl and Windows builds were not tried. About 250 lines do what the tools need, so it was not added; revisit if the subset
+turns out to miss rules people write.
+
+## The `outline` and `plan` tools
+
+Same arm (`s4a`); `toolkit/outline.rs`, `toolkit/plan.rs`, and what the read tools share in `toolkit/confined.rs`.
+
+**`outline`** lists the declarations of one Rust, Python, TypeScript/JavaScript or Markdown file with their line numbers, by line
+rules (`Rules`: words before the keyword, the deepest indentation, the keywords), no parser, and says so in every reply: one in a
+string or comment is shown, one in an unusual layout is missed. Indentation is all it knows of depth: Rust takes 8 columns and
+Python 4, so the items of a module and of an `impl` or class body are listed and so is a nested `fn` or `const` at 4 columns in a
+function body; TypeScript takes the left margin only, so the methods of a class are not listed (the tool's description says so).
+Markdown headings skip code fences (the same mark, at least as long, closes one; a backtick fence's info string cannot hold a
+backtick, so a code span of three backticks opens none) and a YAML block at the top. A byte-order mark and CRLF change nothing.
+
+It holds to what `search` holds to, because it shows lines of a file without asking: `Toolkit::resolve_read` resolves the path
+inside the approved folders (a link is followed as `read_file` follows it, a target outside is refused) and refuses a name
+`closed_to_search` judges BELOW the folder, as the model wrote it and as the real file it leads to, so a link with a harmless name
+cannot open a secret and a link named like a secret is not read either (`search`'s start path is judged the same; `read_file` asks
+about both). The refusal is outright, not a question. The folder itself is asked about as `search` asks
+(`Toolkit::asks_above_root`: an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`). The file is read by
+`confined::read_text`, the one read `search` uses: `fs::open_regular` (a regular file with one name, on Windows a real path that is
+not closed), then 1 MiB at most (said when the file is longer), and a NUL means binary, refused. Bounds: 300 declarations, a line
+cut after 120 characters with an ellipsis, 16 KiB of reply. A line is scrubbed of held keys before the cut.
+
+**`plan`** is the model's checklist: entries with a status (`pending`, `in_progress`, `completed`) and a priority (`high`,
+`medium` default, `low`), the whole list each call, 1 to 25 entries (`PLAN_MAX_ENTRIES`), 300 characters each
+(`PLAN_MAX_CHARS`). Nothing is kept and nothing on the computer changes; the reply is a count, and says when entries are cut. The
+person sees it as the ACP `plan` session update (`schema.json`: `Plan`, `PlanEntry`, status and priority enums exactly). The
+tool only checks the call. `Tool::plan_update` returns typed `PlanEntry` values whose status and priority are closed enums, and
+`acp/out.rs#plan_update`, on the agent's one writer, builds the update from them, takes the first 25, removes held keys BEFORE it
+cuts each text to 300 characters (so no key straddles the cut), and `acp/exec.rs` sends it only for a call that succeeded. A tool
+has no way to name another `session/update`, which is why the hook returns plan entries and not a frame.
+
+## The `process` tool
+
+`process` (arm `s4b`, `toolkit/process.rs`) starts a command in the background and reads, lists and stops it; rules are in `packages/device-core/src/agent/AGENTS.md`, the mechanism is here.
+
+- **One start path.** A start is planned from the same `shell_run` plan `bash` runs from, and `Action::shell_start` turns that plan into a command, a folder and a `shell::SpawnSpec` (sandbox, cleared environment, shell, job): the one value a foreground run (`RunOptions`) and a kept-running one (`TerminalSpec`, `Terminal::start_with`) both take, so a confinement option added there reaches both. `Terminal::start` (the ACP terminal) is unchanged and always sandboxed, and a `shell_run` background job (`jobs.rs`, the chat-side tool) starts through the same `start_with` with a plain `SpawnSpec` and no lifeline; the two have separate tables and limits, since a job belongs to a chat and a signed envelope and a process to an agent session; `start_with` may run unsandboxed when the person allowed it, as `bash` does. The watcher keeps the output's tail and counts the bytes it dropped from the front, so an offset in the whole output is that count plus an index.
+- **Ownership and bounds.** A session reads, lists and stops only its own; 8 per session and 16 in all, 1 MiB of output each, a lifetime of 600 s unless asked and an hour at most. A start lets nothing go to find room (it asks first, without counting the ended ones that were told), `add` lets the oldest such go under the same lock that inserts. A cancel of a turn ends the processes of the session it was sent for and no other's (`Tool::cancel_session`); a `session/cancel` with no turn running ends those of the session it names (`Tool::cancel_idle`); the agent's stop and end end all. The model's `list` and `stop` are the model's; the person has their own (next point).
+- **The person's view.** Two ACP extension requests, answered by the agent for a session it has open and only while a tool keeps processes (`Tool::controls_processes`, true for the `process` tool, so only with the arm): `neore/processes` `{sessionId}` returns `{ processes: [...] }` and `neore/stopProcess` `{sessionId, id}` returns `{ process }`. Each row has `id` (`p1`), `command`, `state` (`running`, `exited` with `exitCode`/`signal`, `stopped`, `timedOut`), `startedAt` (ms since the epoch), `runtimeMs` (it stops growing when the process ends) and `outputBytes` (what the agent HOLDS of its output: the tail it keeps, at most 1 MiB, not everything it ever wrote). The handshake says so with `_meta["neore/processes"] = true`, beside `neore/confinement`; with the arm off it says nothing and both requests answer `-32601` exactly as any method this agent does not have. An unknown session, a missing or foreign id are `-32602`; a session only ever sees its own (the list filter and `Processes::get` both check it). The command is the model's own list line (`shown_command`): the first line of the command with the agent's keys removed from the whole command BEFORE it is cut to 80 characters, so a key that straddles the cut is not left half shown (the model's `list` uses the same function); the answer is scrubbed once more by the agent's scrubber. A stop by the person is not a tool call: nothing is asked, nothing goes through the model's tool path. It is `Entry::request_stop`, the same stop the tool uses (so the lifeline, the process group or job and the book-keeping behave the same), with `Entry::stopper` saying who asked (not the exit signal, which is `None` on Windows). The process is signalled on the main thread and the wait for it to end (at most `STOP_WAIT`, 5 s) runs on a thread of its own, which hands the answer back as `Ev::Frame` for the one writer to send, so a cancel is still heard meanwhile. It does not mark the end as told: the model hears of it, once, on the result of its next call, as `[process p1 was stopped by the person; …]`, and a `read` or `list` says so too. Where the desktop shows it: [desktop-processes.md](desktop-processes.md).
+- **The end of the agent.** On Windows the job the agent joined is closed with it. On Unix each process is started with a watchdog in its own process group (`shell::LIFELINE_WATCHDOG`): the agent holds the write end of a pipe (close-on-exec) and the shell's descriptor 3 is the read end, so when the agent is gone however it went (the desktop's `SIGKILL` of its group on quit leaves the tools' own groups alone) the watchdog reads end-of-file and kills the group. `PR_SET_PDEATHSIG` is not used: it follows the thread that spawned the child, and a tool's thread ends with the call.
+- **Reading is scrubbing a window.** A read asks for the bytes before the offset too, so an offset inside a key shows none of what is left of it; at the front of a tail whose start was dropped a run that is the end of a held key (four bytes or more) is not shown, since nothing says where it began; a cut by size never ends inside a key and, while the process runs, bytes that could be the start of one, or of a character, are held back (the reply says output may still be arriving, which is not the same as more to read now). `Scrubber::safe_end`, `finish_len`, `leading_end`, `trailing_start`.
+- **Not built.** Standard input and a terminal (they contradict rule 1), a command that passes its timeout moving to the background, readiness checks, a stop that tries `TERM` first. On Windows the shell's exit-code trailer is taken off the whole output when the process has ended (so offsets handed out before can shift: a read clamps at the end), the lifetime counts from the shell's own start signal and a shell that never ran the command says so in the output; none of it has run on Windows, only type-checked.
+
+## Parallel calls
+
+The calls a model writes in one reply run together only with the `s4b` arm (`Config::parallel`, set in `agent/mod.rs#equip`); with it off, and for a reply of one call, the loop of `acp/exec.rs` runs them one at a time, exactly as before. Rules are in `packages/device-core/AGENTS.md`, the reasoning is here.
+
+- **One loop, the main thread.** `acp/together.rs` takes the calls in the order written. For each it finds the tool, asks it what it touches (`Tool::footprint`), waits while an earlier call that is still going holds a file this one needs, and only then shows it, asks about it and queues it. So every question is judged on the files as they are after what the call depends on (a patch is planned and shown from the file an earlier edit left, its digest still matches, and a read of a link a command just made asks as it would have), the questions come one at a time in call order, and the main thread stays the only writer. Approved calls run on threads of their own, at most 4 at a time; their results are kept in `Turn::done` (also those that arrive while the person is being asked) and go back in the order of the calls.
+- **The claims** (`locks.rs`). A claim is all of a call's files at once, taken after the person's yes and released when the call ends. A call is blocked only by a claim of an earlier call, so a wait always points to a lower number and there is no cycle; a claim is never waited for by anything that holds one. A call that needs a question also waits until no call holds any file, so no claim exists while a question is open. A consequence worth knowing: with the real tools every write asks, so writes to different files run one after the other; what overlaps is reads, scans (`list`, `search`, `find_files`) and the checklist.
+- **What a call touches** (`toolkit/footprint.rs`, the one table). A file is named by `locks::key` of the path the confinement resolves (`fs::resolve_for_write`), without the `\\?\` prefix and case-folded where the volume folds it, so two spellings of a file are one claim, and a read and a write of one file meet; the patch's "named twice" check uses the same key. A command and every `process` call touch everything (`Exclusive`), and are judged before the session's folder is, so they keep their place when it no longer resolves. Two `plan` calls conflict with each other only, because the plan updates go out in completion order. A path that does not resolve is a scan (a read: scratch files and refusals) or alone (a write). A tool that declares nothing runs alone.
+- **Cancel.** A cancel (or the end of the input) ends the loop at once; every call has a result ("cancelled before it ran" or "finished"), and the claims, which live in the loop, go with it. `Tool::cancel_session` ends the cancelled session's background processes and, because only one turn runs at a time, every command run of the turn; another session's processes are left alone.
+- **Not built.** The sequential path is not folded into this loop (it stays until the arm has been judged); a call that waits for an earlier one holds back the calls after it, since questions must stay in call order.
+
+## The gateway route
+
+The older rule was that no Neore credential reaches a coding agent: a computer gives it the person's own variables, a server
+gets the person's variables and fixed literals, and nothing the backend issued is in either. S5b amends it for Neore's own agent
+and for one credential. **Why that is not an agent login:** a login would be Neore holding or relaying a provider account; this
+is a credential Neore issues itself for its own gateway, scoped to one route (`POST /v1/chat/completions`), capped by a budget
+the backend's ledger holds against the member's credits, valid 8 hours, stored hash-only at the gateway and revoked when the
+session ends. It signs nobody in, refreshes nothing and names no account, and the desktop's rule that Neore reads no agent
+credential store or provider login endpoint (`apps/desktop/AGENTS.md`, "Agent sign-in") is not touched.
+
+- **Who asks.** Only a session the web started in an organization can have a token (the backend's mint judges it:
+  `docs/agents/backend-acp.md`, "Gateway tokens for host sessions"). The person *asks* with `NEORE_MODEL_ROUTE=gateway`, set like
+  any variable of the agent. It is the one `NEORE_`-prefixed name `agent_env::validate_env_var` lets through
+  (`SETTABLE_NEORE_NAMES`); `NEORE_GATEWAY_TOKEN` stays reserved, so no variable of a person's can hold a token.
+- **The core's part.** `SpawnPlan.gateway_route` says the agent is Neore's own and the request is set, which is all the desktop
+  can learn (the view holds names only), and it asks the backend for a token only then. The desktop gives the token and the
+  gateway's address back to `acp_spawn_plan_with` (the addon's `acpSpawnPlanAsync`) or `host_agent_start_with`
+  (`hostAgentStart`); every starter judges the one rule, `agent_policy::check_gateway_start`, and refuses a token for another
+  agent, for a probe, or when the route was not chosen. A variable of every agent's (`NEORE_MODEL_ROUTE` set globally) is left
+  out of another agent's plan, on a computer and on a server. `prepare` puts the token on the first line under
+  `NEORE_GATEWAY_TOKEN` and the address into the policy (`gatewayUrl`), and drops anything the person had under that name in
+  any letter case, so a token only ever comes from a mint. On a computer the plan's `secrets` holds it, so the desktop's masking
+  covers stderr, permission text and recorded frames. A server's plan holds none: the desktop's spawner masks the token it hands the host
+  (`docs/agents/desktop-gateway-token.md`, "Where the token goes").
+- **The address.** `check_gateway_url`: `https://host[:port]`, or `http://` for localhost, `127.0.0.1` or `[::1]`; no user name,
+  path, query or fragment. It is a build constant of the desktop (`NEORE_GATEWAY_URL`), checked by the addon and the host
+  (`GatewayStart::from_parts`, which also refuses a token without an address and the reverse) and by the policy parser
+  (`AgentPolicy::parse` refuses a `gatewayUrl` the check would not return unchanged), so a person's variable, a folder or the
+  page cannot choose where a token goes. The host and port are read by `origin.rs`, which the headless pairing's backend address
+  uses too.
+- **The server.** `host_agent_start_with` puts `gatewayToken` and `gatewayUrl` in the request (the person's variables are capped
+  at `MAX_ENV_VARS`, these are not among them). `plan_launch` refuses them for any other program, either alone, a route that was
+  not chosen and a token the agent would not accept, then `prepare`s as on a computer. `AgentParams` has no `Debug`, and an
+  older host that does not know the fields ignores them, so the agent finds no token and offers no route.
+- **The agent** (`agent/gateway.rs`). The route is a provider named `gateway` that wraps an unchanged OpenAI-compatible client at
+  `<address>/v1`, first in the model list. Its list is the gateway's public `GET /v1/models?mode=text&tools=true&enabled=true` (no
+  key sent; prices per million tokens there, per token in the agent): priced models only (a budgeted key is refused an unpriced
+  one), no legacy one, best `tier` first and then by id, at most 50, so the first is the same every time and a good model is not
+  cut by the cap. It offers no reasoning-effort option (the gateway forwards none; `Provider::has_effort`). It exists only with
+  the request, a token from the line (`Vars::line_secret`, never the environment: a person's own launch cannot give it one) and
+  the policy's address. What the gateway answers is read from the status (`ProviderError::Refused { status, code, .. }`), never
+  from the words: **401 or 403** end the route for the session (no later call is sent with that token and the turn says so);
+  **402** is the gateway holding the call at its worst case and finding no room, so that turn fails and the next may pass;
+  **400 with the guardrail's code** (`prompt_injection_detected`, `pii_detected`) fails the turn as `blocked`, tells the person
+  to rewrite the prompt, and takes the turn (the prompt and what the turn had done) out of the conversation so later turns are
+  not refused for it: the history goes back to the turn's opening prompt (`Session::turn_start`, `leave_turn`), one rule for a
+  live turn and for a load of a record whose turn ended `blocked`, so a turn a load picked up (the next prompt joined it) leaves
+  with its calls and results, and one a compaction moved leaves what the summary holds of it (`fold::turn_start_after`); a stream the gateway ends with `finish_reason: "error"` is a failed call (`openai.rs`), asked again when
+  nothing was shown. The agent does not move a conversation to another provider (a model id only means something to the
+  provider that listed it); a session that outlives the token goes on with a model of the person's own key, chosen by the
+  person, if they set one.
+- **Not closed.**
+  - A token is in the memory of the desktop's main process from the mint until the agent has it and, for a server, crosses the
+    ssh connection to the host as part of the request; neither is more protected than the person's keys on those paths.
+  - **A server's plan holds no `secrets`** (the host moves the keys, on its side), so the token is masked on the desktop by its spawner, which builds the
+    mask from the plan and the token it hands the host (`remote-process.ts`); the agent's own `Scrubber` masks it on the server too.
+  - The gateway's guardrail also **masks personal data** (emails, card-like numbers) in every system and user message, in the
+    person's prompts and in `AGENTS.md`/`CLAUDE.md` guidance too, on this route, with no notice to the person or the model.
+  - The model list is the gateway's, whose tiers and prices are the gateway's own; no list of preferred models is kept here.
+## The `s2` arm
+
+Notes on tool results (plan 046 S2; `toolkit/notes.rs`, `toolkit/notes/walk.rs`). With the arm on, a result gets short facts
+appended after a `[notes <code>]` line; with it off the result is exactly what the tool made. The notes are made on the tool's own
+thread from the agent's state and the file system, with no model and no process (the plan's external checkers for shell, Python,
+JS and Go are not built: they need a sandboxed spawn whose working folder lies outside the approved folders, which `shell_run` does
+not offer). The code in the heading is made at start and announced in the session's first message, so a line in a file or a
+command's output that looks like a heading is not taken for one. Three parts, each a note of its own:
+
+- **Edit check.** After a write of a `.json` file: whether it parses. A failure is said when the file is new, or its text before
+  parsed strictly, or it was said failing before; text that parses once comments and trailing commas are allowed (`.oxlintrc.json`,
+  `tsconfig.json`) is never called broken. The write that clears a failure is said too.
+- **Command list.** The command's status (a failing status is the first line of the result already) and the files created,
+  changed or deleted in the session's folder, from a walk before and after (confined folder reads, no link followed; `.git`,
+  `node_modules` and the other folders of `folder_view::SKIPPED_FOLDERS` are named as not compared where they exist). A file is the
+  same when its size and the SHA-256 of its bytes are (files up to 64 KiB); a larger or unreadable one by its modification time,
+  the one place a quick rewrite on a coarse volume can go unseen. Over 20,000 entries, 8 MiB hashed or 3 s, or on a cancel, there is
+  no snapshot and the note says nothing was compared. Each of created, changed and deleted has a share of the 8 names shown.
+- **Stale read.** A file the model read or wrote (within the session's folder, up to 256 KiB, 32 per session) that differs on disk
+  from what it last saw, by size and the hash of its bytes, never a timestamp. A write made over text that was newer than the
+  model's last read says so; a part of a file read after the file changed leaves the old baseline, so the change is said.
+
+**Said once, and only if delivered.** A note's changes to what is watched (the new baseline, a cleared failure) are applied only
+when the note fits its budget (1,000 bytes a result, 2,400 a reply, errors first; `Tool::begin_batch` starts a reply), and nothing is
+composed for a call whose cancel flag is set. What it cannot close: a cancel that arrives between the notes and the delivery.
+
+**What a note may contain.** Names below the session's folder, quoted and escaped (`"` and `\`, control, line-separator and
+bidirectional characters as `\u{..}`), scrubbed of the agent's secrets before they are cut, cut in the middle when long. A name
+that `looks_secret` is never opened for a note and never named (a command that changed one says only that some did). The `list`
+tool's own output is unchanged by the arm, so its names are still bare.
+## The `s3a` arm
+
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
+(`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
+share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
+the window together refuses a prompt over it.
+
+**Folding** (`acp/fold.rs`, `acp/compact.rs`). Past `fold_at` (60%) the tool results older than the last `keep_recent` (8) become a
+note: the tool's own title (`Tool::title`), the size and the first line. Failures (an error result, or a command whose result starts
+`exit code N`, N not 0) and results under 300 bytes are never folded. The stored history is not rewritten: the session keeps the
+position of each folded result (message and block; a call's id is not unique when a server sends none) and the note is put in place
+per request, so what is sent is the same bytes from call to call. A batch must give back 5% of the room, and one that does not is not
+tried again before a new result. After a fold or a compaction the reasoning blocks of the messages before it are not sent (a block
+is bound to the conversation before it, and a changed history is refused with a 400 on current models); those after it are.
+
+**Compaction.** Past `compact_at` (80%, after folding) `fold::plan_compact` says where to cut: before an assistant message, with at
+least `tail` (25%) of the room after it. The model writes a summary of the stored messages before the cut (no tools, nothing shown, at
+most a quarter of the window in output) and the history is replaced once by `[the lead, the messages after the cut]`. The lead keeps
+the summary and every prompt of the person that a compaction has taken out, as separate fields (`fold::Lead`), so a second compaction
+never nests a summary in a request and the task and each rule they gave outlive the messages that carried them. They are restated
+oldest first: the opening prompt cut at `OPENING_CHARS`, those in the middle at `PROMPT_CHARS` each and `PROMPTS_BUDGET` bytes
+together (the newest kept, and the header says how many are only in the summary), and the last one never cut, since it is the request
+the work is on. The swap is made only if every call still pairs with its result and it gives back 5% of the
+room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
+call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
+50 calls of a prompt and in the usage and cost.
+
+**Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
+(never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
+priced at `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given; otherwise at the input rate, and the
+usage update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). The context meter counts them all.
+
+**Result cap** (`toolkit/spill.rs`). A tool result over `ContextPolicy::result_cap` (`cap_share` of the window at three bytes to a
+token, within `cap_floor` and `cap_ceiling`) reaches the model as its head, its tail and the path of a file that holds the whole.
+The floor is the most a shell result is (`SHELL_RESULT_MAX`, from `bash`'s own cut), so `bash` cuts once. The text is scrubbed
+before it is cut and before it is written; the cut is on characters and whole lines and never between a CR and its LF; the file is
+in the agent's scratch folder (private, under the person's home, never in an approved folder, made again if it is gone), which
+`read_file` may read, and its own read is cut without a second copy. `Kept` bounds the files in total (`MAX_TOTAL`, oldest first) with
+the arm on, and `bash` saves through the same `keep_whole` (its files, and its cut, are as they were with the arm off). A read the
+cap cut covers no lines and blocks nothing, so it cannot license `write_file`. At start `sweep_stale_scratch` removes the folders of
+agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
+names the file and the whole size (`fold::kept_whole`).
+
+**Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the cached-input price of the models the gateway lists,
+compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the file as checked in is a seed with no prices; the
+gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
+and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
+`NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
+default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+`MIN_WINDOW`, and a price only with both halves above zero.
+
+## Saved sessions
+
+What `packages/device-core/AGENTS.md` summarises. S3b of the first-party agent plan; on by default, not an eval arm (it is judged by its tests, not by a gain).
+
+- **Where**: `agent_data_dir()` is `~/.neore/agent` and, on Windows, the user's local application data (`%LOCALAPPDATA%\Neore\agent`, which a roaming profile does not copy). The records are in `sessions/` there (mode 0700, files 0600; an existing folder with wider rights is set to 0700), the agent's scratch folder in `tmp/`. `NEORE_AGENT_SESSIONS_DIR` names another folder (a starter's choice: the eval puts it inside its own data folder, and the test harnesses give each run one of its own). They are on the machine the agent runs on: the computer, or the server for a server session. They are not on the backend.
+- **Format** (`agent/acp/saved.rs`, `Record`): `neore-<32 lowercase hex>.jsonl`, one JSON object per line, `v: 1` in the `header` line. The kinds are `header`, `cfg` (model, effort, mode), `prompt`, `assistant` (the reply, a `message` in the shared block codec of `provider.rs`), `start`, `result`, `end`, `splice` (a compaction: the `cut` and the `lead` the arm `s3a` keeps, from which the first message is made again), `resume`, `abandon`, `stopped`. The file is made at the first prompt. An unknown kind is skipped.
+- **Order**: the reply is written before its calls run, `start` before each call, `result` as each call ends, `end` when the turn is over. A crash can lose only the line being written; a torn last line is dropped and the file cut back to the last whole line before anything is added.
+- **Derived, not stored twice**: `restore` runs every line through one `State::apply`, also the lines a load adds, and gives the *transcript* (everything: what `session/load` replays) and the *history* (what the model is sent: compaction splices applied). The prompt of a turn that was cut off joins the last message in both, by the one function `add_prompt` (so an index in a later `splice` means the same message live and restored). Folds are not recorded: they are made again from the history when the arm `s3a` wants them.
+- **Cut off**: a call with a `start` and no result is told to the model as "interrupted; its effect is unknown; check before repeating it", a call with no `start` as "interrupted before it started; it was not run"; neither is run again. A turn is not given up because it was loaded: a turn that ended the agent and was gone on with, three times in all, is given up at the third load that finds it cut off (`MAX_ENDS`): the model's history is cut back to the turn's first prompt and a note, the transcript keeps everything. Words that open a new turn (the last one ended, or was given up) start the count again.
+- **Not saved**: reasoning blocks (their signatures bind them to the exact request), the person's variables, a server's environment, the first standard-input line, `session/new`'s `mcpServers`. Strings over 512 KiB are cut with a note. A line over 2 MiB or a file over 32 MiB ends the saving of that session (said once on standard error) with a `stopped` line, kept room for; `session/load` refuses such a record, so the host opens a new session and the backend falls back to a full handover.
+- **Loading**: only a session of the exact id shape; another is ACP's not-found error (`-32002`). A model that is not offered any more gives way to the first model **of the same provider** (every model value is `<provider>:<id>`, so the record already says which provider; no new field), and the answer's `_meta["neore/modelChanged"]` `{ from, to }` says so; a model whose provider is set up and whose list did not arrive is kept. When that provider offers no model (it is not set up now, its list arrived empty, or the saved value names no provider) the load is refused with `-32603` and `data: { reason: "model_unavailable", provider }` (`provider` only when it has the shape of a provider name) instead of resuming on another provider: the conversation is never sent to a provider the person did not pick. The refusal comes before the session exists, so nothing is replayed and nothing is written to the record (`tests/agent_saved.rs` compares the file's bytes). The answer has the options and modes (`session_result`), no `sessionId`. A same-provider change is not written to the record, so the note repeats on each load until the person picks a model or the model is offered again.
+- **Loading, on the desktop** (`apps/desktop/src/acp/saved-model.ts`, `session.ts#openAgentSession`): the load answer's options already name the model it runs on, and `reportOptions` hands them to the backend, so the picker and later prompts show it. The person is told once, in the app's words (`<from> is no longer offered; this session now uses <to>.`), as the first lines of the session's first reply: the same one-time notice path as the gateway notice (`sayNotice`; both are said together when both apply). The `model_unavailable` refusal is **not** answered by opening a fresh session (the generic `load_failed` path would hand the conversation to the first model of the list, which may be another provider's): the start fails with a `ModelUnavailableError`, worded by the app from the provider name alone (never the agent's text), and the saved session is untouched, so it stays in the list and opens once its provider is set up. The reason reaches the person only through `EarlySends.failed` (`acp/early-sends.ts`): a message already waiting for the session ends as failed with `the agent did not start, so the message was not sent: <reason>`, and a message that comes within 5 minutes is refused with `the agent did not start: <reason>`; with none waiting it is only logged on the computer. Unlike `agent_signed_out` it has no code of its own on the backend, so a thread whose start was refused says nothing by itself: a follow-up if it should (it needs a backend change). Known limits, none tested: the note is said with the first reply, after the person's next prompt has gone out; a session saved on the `gateway` route that is loaded with no route is refused too (the words then say "set gateway up again"); an import of such a session fails as well, though an import sends nothing to a model; and the model list is cut at `MAX_MODELS`, so a provider whose models all fall past the cut reads as offering none.
+- **Removed**: after 30 days without a write (`RETENTION`, swept at every start of the agent), by the delete of one session or of all (`Folder::remove`, `remove_all`: only regular files of the id shape in that one folder, never a link, a removal that fails is tried again, so a scan or an index holding a file open on Windows does not block it) and, from the desktop, by an unpair and the removal of a server. A thread deleted on the web and a computer unpaired from the web are not signalled to the desktop: their records stay until one of those.
+
+## Privacy: saved sessions
+
+The statement plan 046 requires for S3b. No page of this repository states what a coding agent keeps on a paired computer
+(`docs/privacy.mdx` is the account-data and consent page and says nothing about the computer; `docs/devices.mdx` says only how
+each way of unpairing treats saved sessions; `docs/agents/acp-context.md`, `review-checklist.md` and the `backend/lunora/acp` and
+`devices` AGENTS files state nothing about what stays on a computer), so the statement lives here until the user-facing page is
+written (that page is outside S3b, and it must carry every sentence below, in the words of the person reading it). The window's own
+text (`window/device.html`) says the same in short; `device/saved-sessions-text.test.ts` ties the number of days in both to `RETENTION`.
+
+- **What is kept.** Neore's own agent saves each session as one file on the machine the agent runs on: the conversation (what
+  you wrote, what the agent said, the tools it called and what they returned), the folder, and three settings. It never saves
+  your variables, the token of a Neore-served model, or a server's environment. **Keys the agent itself holds are removed from
+  what it writes. A key you paste into a prompt, or one an approved read of a file such as `.env` shows the agent, is saved as it
+  is, in clear text.** It exists so a thread can pick the conversation up again.
+- **Where.** On the computer: `~/.neore/agent/sessions` (Windows: `%LOCALAPPDATA%\Neore\agent\sessions`). For a server session:
+  the same folder in the server's home. **Never on Neore's servers**: the backend keeps what it keeps for any host thread and
+  none of this.
+- **How long.** Deleted when the agent next starts on that machine after 30 days without a change to the file (`RETENTION`; the
+  sweep runs at each start of the agent, not on a timer, so a machine where it does not start keeps them longer).
+- **How you delete it.** In the desktop's local window: one session ("Delete saved record" on a session of Neore's own agent),
+  every session on this computer ("Delete all saved sessions", which also takes those opened by another copy of the app or
+  another profile of the same user: the confirmation says so), and every session on a connected server (the server's row, the same
+  warning). **Unpairing this computer in the desktop app, and removing a server there, delete only the sessions THIS app opened**
+  (it lists their ids, `saved-session-ids.json` in its data folder), on this computer and, over each connection that is up, on the
+  servers: a second computer or another build that reaches the same account on a server keeps its own. With no list for a place
+  (sessions opened before the list was kept) nothing is deleted there and the window says so. **A server that cannot be reached
+  keeps them**, and so does one whose host software is older than the request or that failed to delete: the window says which, and
+  names the server. A pairing to a different device is an unpair of the account's sessions on this computer, and the servers it
+  kept are gone with it (their sessions stay on them); a pairing again of the same device keeps everything.
+- **What does not delete them.** Two signals the desktop does not get: a thread **deleted on the web** (the desktop learns only
+  from the answer to its own `session_open`), and a computer **unpaired from the web** (`revokeDevice`; there is no signal to the
+  desktop for it). Records of either stay until one of the removals above or the 30 days; delete them in the local window. The
+  removal of an account does not reach a computer either.
+- **A session that is still running** when its record is deleted keeps going and is not saved any more; it is not made again. An
+  unpair ends this computer's sessions of Neore's own agent before it deletes, so none writes a new record afterwards.
+
+**How a delete works** (so a change to it keeps these properties). The mechanism is described once, in the module header of
+`agent_sessions.rs` ("Which folder"). The desktop never names a path: the local window names the app's session id, the main
+process maps it to the record's id (`AcpManager.savedRecordOf`, a session of Neore's own agent only) and the core judges the id
+(`not a saved session id` is the window's "no saved record"). The host request is `forget_sessions` of `neore-host --stdio` (not a
+signed device call and not a backend route; `PROTOCOL_VERSION` is not moved for it); it takes `{ sessions: [ids] }` or
+`{ all: true }`, never a path. A server is reached over its **live** connection only (`host_forget_sessions`): a removal or an unpair
+must never wait for a passphrase, so a server that is not connected is `unreachable`; an older host answers "unknown op" (`outdated`),
+a host that could not delete `failed`: one word each, never the host's text. A removal or an unpair holds the server (`ServerAgents.hold`)
+from the end of its sessions to the core's forgetting of it, so a start the backend sends meanwhile cannot write a record the delete did
+not see. An unpair writes this computer's ids as pending before it changes the pairing and deletes them after, and a start retries a
+marker that was left: a quit in between loses nothing. `NEORE_AGENT_SESSIONS_DIR` is set by the starters (`agent_policy::prepare`), not by
+the person: every `NEORE_` name is reserved against the variables they give an agent (`agent_env.rs#is_reserved_env_name`), so a `HOME`
+they set for the agent's tools moves the agent's tools and not its records. A blank value is no value for both.
+
+## The loop guard arm
+
+`s6` is an arm that adds no tool (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::loop_guard`, off unless named): it ends a turn whose
+model keeps taking the same failing step, which would otherwise run to the cap of 50 model calls (`agent/loop_guard.rs`).
+
+**What counts.** Only a failing step: a tool that answered with an error, or a command that ran and ended non-zero, by a signal or at its
+timeout. The shell tool says so with a typed flag (`Tool::run_checked`, `Ran::command_failed`); its text is never parsed, so a command that
+succeeded and printed `exit code 1` is not a failure. A step is the same when its tool, its arguments and its failure are. The arguments are
+the call's, with object keys sorted and every `path` spelt one way (a leading `./` dropped; on Windows lower case and `/` for `\`), scrubbed of
+the agent's keys, then hashed; a number in them counts, so paging by `offset` is a new step each time. A call whose arguments could not be
+read (cut off, or not JSON) is keyed on what the model sent. The failure is the whole set of the output's lines, in no order, each without
+what changes between two identical runs: durations (`0.5s`, `12 ms`), clock times (`12:00:01`), dates and timestamps, long hex addresses,
+the id of a test thread, a `*_ms` field. Every other number is kept (an assertion's value, `line:column`, a count of errors), so any
+progress in the output is another step, and the path a failure quotes is spelt as the arguments' are. An output that always differs (a
+random name in it) is never found to repeat: a miss, not a false stop. Only digests are kept; nothing of a call is printed.
+
+**Repeat and alternation.** The third identical failing step gets a note on its own result ("this is the third identical failing step;
+change approach") and the fifth ends the turn. Calls that succeed in between do not hide a repeat: a fix that works, or that changes what
+the failure says, is another step; the same failure coming back after an edit is not. One call (the same tool and arguments) that fails two
+ways in turn, A-B-A-B, is warned about at four steps and stopped at six, whatever succeeded between them; two different commands that each
+keep failing the same way are not a pattern.
+
+**How the turn ends.** After the stopping call's result is in the history, every other call of the same reply gets its own "cancelled
+before it ran" result, so nothing is left running and the next prompt of the session finds a whole history. The prompt is answered
+`end_turn` with `_meta["neore/turnFailed"]` reason `loop`, the failed-turn path (never an error answer), with a line to the person in the
+transcript. The desktop keeps the typed reason on the turn (`TurnState.stoppedBy`), and the eval runner reads it from there: a stopped run is
+judged by its check as any other, goes on to its next prompt, and says it was stopped (`RunRecord.loopStopped`).
+
+**With the calls of a reply run together** (arm `s4b` as well): the calls all ran together, so none is cancelled; the guard reads the
+finished calls in the order the model wrote them, once they have all ended, and a stop ends the turn after this reply with every result in
+the history. The turn-failure reason that tells the host a turn was stopped is read in one place in the desktop (`session.ts#turnFailureReason`),
+for the failure sentence the saved-session and eval code read back (`turnFailureCode`) and for `stoppedBy`.
+
+**How the eval judges it.** A 30% bar cannot gate this arm (a stop at the fifth repeat against a run to the cap is about an 80%
+reduction); `arms.ts` holds the rule that judges it instead, once.
+
+## Where the tools say what they do
+
+Two refusals the model met without a way to know in advance, in a measured set of 182 runs, are now answered in the tools' own words (no arm: the
+words changed, what is allowed did not).
+
+**Where a shell command may write.** 51 of 182 runs got "Operation not permitted" from a command that wrote to `/tmp` or `/var/folders`, or
+kept a file in `$TMPDIR` and found it gone. The shell tool's description (`toolkit/mod.rs#SHELL_DESCRIPTION`; on Windows
+`powershell::DESCRIPTION`, which the Windows confinement backs: approved folders and the run's own temp folder are writable, the person's home
+is not) now says it: a command can write only in the approved folders and in a temp folder that is new for each command and gone when it ends
+(the folder is made in `spawn` and dropped with the run, so it is per command, not per session); `/tmp` is not writable, the rest of the home folder
+is hidden, and a file a later command needs belongs in the working folder.
+
+**A file read through the shell.** `write_file` replaces an existing file only when the session read it whole with `read_file`, and the text it
+read is the text on disk now (`Toolkit::was_read`: a digest of what the read returned, whole, complete, unchanged). 8 of 182 runs read the starter
+with `cat` in the shell and were refused. Counting that read was **not** done: it would need the command line parsed to know which file a
+command meant (`cat a b > c`, `head`, a pipe, a heredoc), and a command's output is cut in the middle, scrubbed of secrets, and whatever the command
+chose to print, so it cannot stand in for the file the write replaces. That would change what is allowed. Instead the tool's description and the
+refusal say that a file a shell command printed does not count, and to read it with `read_file` first and write it again (or change part of it with
+`edit_file`), which the model can do in the one next call.
+
+**`git` in the agent's shell.** 30 to 46% of runs of one pilot met "unable to access `~/.gitconfig`: Operation not permitted" from `git`, because
+the sandbox hides the home folder. **Cause (macOS):** the profile denies `file-read*` under `$HOME` and allows only `file-read-metadata`, so the file
+*exists* (a `stat` works) and an `open` is refused with `EPERM`, not "no such file"; `git` treats a missing global config as nothing and a refused
+one as fatal (`access_or_die`), and a refused `~/.config/git/ignore` or `attributes` as a warning on every `status`. Linux (Landlock) answers an
+open of an existing file outside its rules with `EACCES`, which `git` treats the same, and Windows hides the person's profile too (`src/winconfine/`),
+so the same refusal is expected on both (measured on macOS only; the Linux run of the new test is the check).
+
+**Fix, chosen and why.** `Confinement::own_git_config` (set only by the first-party agent's tool path, `agent_policy.rs`; carried as
+`sandbox::Policy::own_git_config` so `bash` and `process` start from one plan) makes `spawn` write an empty file `gitconfig` in the run's own temp
+folder and set `GIT_CONFIG_GLOBAL` to it, `GIT_CONFIG_NOSYSTEM=1`, and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
+(`shell::git_config_env`). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
+same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
+cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
+helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
+`-c user.name=… -c user.email=…` or set them in the repository's own config; `XDG_CONFIG_HOME` is also the empty place for any other tool the run
+starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
+cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
+stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
+the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
+## The closing check arm
+
+`s7` adds no tool and changes no behaviour of the loop (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::closing_check`, set in `equip`, off
+unless named): the system prompt gets one more paragraph (`acp/session.rs#CLOSING_CHECK`) that asks the model, before it finishes, to read the
+task again and check each rule it states and each edge case it names; where the task does not say how something is worded or named (an error
+message, a name, a format), to use the conventional wording of the language's standard library or of the well-known version of the problem; and,
+where the project has its own build or test command, to run it and read what it prints. It names no task and no test, and it is left out in plan
+mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` and `tests/agent_binary.rs` pin it).
+
+**Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: in the runs measured the model's own
+checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph
+may not touch. **How the eval judges it.** On success, not on turns: the exercises where agents differ, with repeats and an interval, and whole-set
+success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reported. It is kept only by the owner's decision.
+
+## A standalone start of the first-party agent
+
+- **A standalone start of the first-party agent** (`device-core/src/agent/launch_policy.rs`, `trusted_config.rs`, `config_dir.rs`; the rules are in `packages/device-core/src/agent/AGENTS.md`). Why it is shaped this way: the policy is what bounds the agent, so every input that can widen it must be one the person alone controls. The order of trust is the launch's flags, then the user-level config file; a file in the project folder is never an input (a project could otherwise grant itself folders or "allow unsandboxed"), and a relative `XDG_*`/`APPDATA` is ignored because it would resolve against the launch directory, which may be the project (the paired host's vault used to accept a relative `APPDATA` or `HOME`; it now shares this one rule and ignores them too, so a relative value can no longer put its record in the launch directory). The file is opened once and judged on that handle (a regular file first, so a pipe cannot block the open; then the owner, then group/other write, and on macOS an extended entry that lets anyone else write, since the mode can say 0600 beside one; on Windows the access list), then read from the same handle up to the size limit, so nothing can swap it between a check and the read. A link to a good file is followed, since dotfile managers link configs, and it is the target that is judged. **A model that can write inside a root can replace the file that sets its own roots**, so a root may not hold the config file by any path it is reached by: the file with its folder resolved, each link on the way, and the place the last link leads to even when nothing is there yet (a dangling link). A root is also refused when it holds the home folder (or a parent), is a whole drive, or holds or lies inside `~/.neore`, the agent's own folder (`agent_sessions::agent_data_dir`, `%LOCALAPPDATA%\Neore\agent` on Windows: the policy's `dataDir`, made 0700 with its existing mode tightened, and where `bash` keeps cut output, which sandboxed commands must not reach). Folders are compared by identity (device and inode; on Windows volume serial and file index) as well as by path, because a second name for one folder survives canonicalisation: `/System/Volumes/Data/...` on macOS, a share name on Windows. `AgentPolicy::resolve` still compares by path: it is also the desktop's path, which this slice does not change. With no root the start fails: the launch directory is never a fallback (that is the CLI's own choice, which passes `--root`). `session/new` is checked against the roots by real path because a launcher that is not the desktop may name any folder; a start with `--policy` is unchanged and its tools still refuse a folder outside the policy when they run. The permission timeout is 300 s: long enough for a person reading a call at a terminal, short enough that a client that never learned `session/request_permission` cannot hold a turn forever; a late answer finds no waiting call and runs nothing. The start's line about shell commands comes from `sandbox::policy_for_call`, the decision the tools themselves make: where a sandbox exists `--allow-unsandboxed` changes nothing and the commands run in it; where none exists the flag is the only way to a shell, and then nothing is confined and the network is not blocked. Hardening diagnostics wait until the start is known to be real, so `--help` and a refusal print nothing else (on Windows hardening always has something to say).
+
+## The agent from outside
+
+- **The agent from outside** (`tests/agent_conformance.rs`, `tests/common/acp_checker.rs`, `tests/fixtures/acp_agent_frames.json`; how to launch it from another client: `docs/agents/standalone-agent-recipes.md`). A second ACP client, written from the protocol's schema and sharing no protocol code with the desktop's client or the other tests' helpers (it reuses `Run`'s process plumbing and the scripted model), starts the binary the way another program would and refuses any line on standard output that the schema does not accept: an extra key outside `_meta`, an enum value, an update outside a turn, a permission request for a call never shown, a key written back. The fixture is the SUBSET of ACP v1 that the agent writes today; `apps/desktop/src/acp/acp-schema-fixture.test.ts` pins it to the SDK's published schema (its fields, required fields and enums), so drift fails there. When the agent writes a new kind of frame, add it to the fixture and the test shows whether the protocol has it. A recipe is by what a client can configure, never by a client's name.
 - **Form questions from a coding agent** (`packages/device-core/src/acp_question.rs`, `apps/desktop/src/acp/{question,session}.ts`, `apps/desktop/src/device/window/question-{card,form}.ts`; ACP `elicitation/create`, form mode, SDK 2.8.0, protocol v1). The reasoning behind the rules in the two AGENTS.md files:
   - **Capability.** `initialize` carries `elicitation.form = {}` for an `AgentSession` whose manager was given a `QuestionGate` (every session of this computer and of a server: new, resumed, forked), `elicitation.url = {}` for a connection opened to sign in and never both, and neither for a probe or an import connection (no turn, nobody to answer). The agent withdraws a request with `$/cancel_request`; `jsonrpc.ts` hands the handler the agent's request id, and `session.ts#withdrawQuestion` cancels that question in the core. The question is in the core's queue as soon as `acpQuestionAsk` has returned its promise (the napi call queues on the calling thread and only the wait runs on the blocking pool; `acpPermissionAsk` does the same), so a Stop or a withdrawal can never find an empty queue and there is no retry.
   - **Which request is posed.** Only a form of this session (`mode: "form"`, our `sessionId`) while a turn runs. A link, a request outside a session and a mode the host does not know are `decline`; a form while no turn runs is `cancel`; a `sessionId` of another session is an `INVALID_PARAMS` error. The turn-ownership races are those of `decide` (turn ended while waiting, Stop, session close, agent exit): `observeUnanswered` closes the open questions as `cancelled` before the turn's end, and a late answer is dropped. A question never waits on a permission request or other traffic: each is its own JSON-RPC request.

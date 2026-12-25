@@ -22,6 +22,7 @@ import {
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
     MAX_OPEN_ACP_CLONES_PER_DEVICE,
     MAX_OPEN_ACP_COMMITS_PER_DEVICE,
+    MAX_OPEN_ACP_MOVES_PER_DEVICE,
     MAX_OPEN_ACP_RESTORES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
@@ -35,6 +36,7 @@ import {
     isDeviceOnline,
     isDeviceOutdated,
     isLongRunningAcpCall,
+    isMoveCapable,
 } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
@@ -44,6 +46,7 @@ export type AcpCallKind =
     | "acp_cancel"
     | "acp_clone"
     | "acp_commit"
+    | "acp_move"
     | "acp_permission_answer"
     | "acp_restore"
     | "acp_send"
@@ -75,6 +78,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_commit": {
             return MAX_OPEN_ACP_COMMITS_PER_DEVICE;
+        }
+        case "acp_move": {
+            return MAX_OPEN_ACP_MOVES_PER_DEVICE;
         }
         case "acp_restore": {
             return MAX_OPEN_ACP_RESTORES_PER_DEVICE;
@@ -175,6 +181,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // A move goes only to a desktop that answers it, for the same reason as a restore.
+    if (kind === "acp_move" && !isMoveCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A cancel is the one command that may wait for a host that is not answering right now.
     if (kind !== "acp_cancel" && !isDeviceOnline(device, now)) {
         return { error: "offline" };
@@ -192,7 +203,8 @@ export const createAcpCall = async (
     // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
     // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
     const limit = openBudgetOf(kind);
-    const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_commit", "acp_restore", "acp_set_config"].includes(name) ? name : "other");
+    const budgetOf = (name: string): string =>
+        ["acp_cancel", "acp_clone", "acp_commit", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
     // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
     const open = await countOpenCalls(
         ctx,

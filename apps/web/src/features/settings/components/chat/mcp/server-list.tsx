@@ -6,24 +6,30 @@ import { Button } from "@neore/ui/components/button";
 import { Switch } from "@neore/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { KeyRound, Loader2, LogOut, PlugZap, Trash2 } from "lucide-react";
+import { KeyRound, Loader2, LogOut, Pencil, PlugZap, Trash2 } from "lucide-react";
 import type { FC } from "react";
 
 import { getServerFaviconUrl, getServerInitials } from "@/features/chat/core/utils/mcp";
 
 import { TrustServerSwitch } from "../trust-server-switch";
 import { StatusIndicator, ToolChips } from "./status-indicator";
-import type { MCPServerConfig, MCPServerSignIn, ServerStatusInfo } from "./types";
+import type { MCPServerConfig, MCPServerOwnClient, MCPServerSignIn, ServerStatusInfo } from "./types";
 import { isSensitiveKey, maskValue, serverKey } from "./utilities";
 
 export interface MCPServerListProps {
     editingIndex: number | null;
     onDelete: (index: number) => void;
     onEdit: (index: number) => void;
+    onEditOwnClient: (server: MCPServerConfig) => void;
+    onRemoveOwnClient: (server: MCPServerConfig) => void;
     onSignIn: (server: MCPServerConfig) => void;
     onSignOut: (server: MCPServerConfig) => void;
     onTest: (server: MCPServerConfig) => void;
     onToggle: (index: number, enabled: boolean) => void;
+    /** Saved OAuth clients by `serverKey`. */
+    ownClients: ReadonlyMap<string, MCPServerOwnClient>;
+    /** Server name currently having its saved OAuth client removed, if any. */
+    removingOwnClient?: string;
     servers: MCPServerConfig[];
     /** Server name currently starting a sign-in, if any. */
     signingIn?: string;
@@ -36,10 +42,14 @@ export const MCPServerList: FC<MCPServerListProps> = ({
     editingIndex,
     onDelete,
     onEdit,
+    onEditOwnClient,
+    onRemoveOwnClient,
     onSignIn,
     onSignOut,
     onTest,
     onToggle,
+    ownClients,
+    removingOwnClient,
     servers,
     signingIn,
     signIns,
@@ -64,6 +74,7 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                 const ownSignIn = signIn && signIn.serverUrl === server.url ? signIn : undefined;
                 const isSignedIn = ownSignIn?.status === "connected";
                 const offerSignIn = !isSignedIn && (statusInfo?.requiresOAuth === true || ownSignIn !== undefined);
+                const ownClient = ownClients.get(key);
 
                 return (
                     <div
@@ -185,6 +196,35 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                 </Button>
                             </div>
                         </div>
+
+                        {ownClient && (
+                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <p className="text-muted-foreground min-w-0 text-xs break-all">
+                                    {ownClient.hasSecret ? t`OAuth client ${ownClient.clientId} · secret saved` : t`OAuth client ${ownClient.clientId}`}
+                                </p>
+                                <Button
+                                    aria-label={t`Edit the OAuth client of ${server.name}`}
+                                    onClick={() => onEditOwnClient(server)}
+                                    size="xs"
+                                    variant="ghost"
+                                >
+                                    <Pencil aria-hidden="true" />
+                                    {t`Edit`}
+                                </Button>
+                                <Button
+                                    aria-busy={removingOwnClient === server.name}
+                                    aria-label={t`Remove the OAuth client of ${server.name}`}
+                                    className="text-destructive hover:text-destructive"
+                                    disabled={removingOwnClient === server.name}
+                                    onClick={() => onRemoveOwnClient(server)}
+                                    size="xs"
+                                    variant="ghost"
+                                >
+                                    <Trash2 aria-hidden="true" />
+                                    {t`Remove`}
+                                </Button>
+                            </div>
+                        )}
 
                         {/* Tool chips — show when we have test results */}
                         {statusInfo?.status === "connected" && statusInfo.tools.length > 0 && <ToolChips tools={statusInfo.tools} />}

@@ -5,9 +5,7 @@
  * build, reads resvg.wasm from the filesystem — no Cloudflare Workers WASM
  * concerns). Runs before `vite build` so Vite copies the file to dist/client.
  *
- * Reads optional env vars:
- *   VITE_APP_TITLE  — app name shown in the image (default: "Neore Chat")
- *   VITE_SITE_URL   — used for the short URL in the footer
+ * The brand's beam on paper, beside the main page's headline (`DESIGN.md`).
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,141 +14,82 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+const WIDTH = 1200;
+const HEIGHT = 630;
+const INK = "#0e0f11";
+const CANVAS = "#f4f4f2";
+/** The slope of the N in the logo, as `LEAN` in `landing-chat/beam-geometry.ts`. */
+const LEAN = 0.65;
+/** Each colour of the spectrum and how wide its slat is. The last one runs off the edge. */
+const SLATS = [
+    ["#3a14b8", 74],
+    ["#2f6df2", 62],
+    ["#4fdcf0", 56],
+    ["#6df09a", 52],
+    ["#f2e04e", 52],
+    ["#f79a2e", 56],
+    ["#e8365c", 400],
+];
+/** Where the first slat starts, at half the height. */
+const BEAM_START = 925;
+
 // ─── Fonts ───────────────────────────────────────────────────────────────────
 // Read directly from the installed geist npm package — no network required.
-const geistRegular = readFileSync(join(__dirname, "../node_modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf"));
-const geistBold = readFileSync(join(__dirname, "../node_modules/geist/dist/fonts/geist-sans/Geist-Bold.ttf"));
+const geistSemiBold = readFileSync(join(__dirname, "../node_modules/geist/dist/fonts/geist-sans/Geist-SemiBold.ttf"));
 
-// ─── Config ──────────────────────────────────────────────────────────────────
-const title = process.env.VITE_APP_TITLE ?? "Neore Chat";
-const siteUrl = (process.env.VITE_SITE_URL ?? "").replace(/\/$/, "");
-const shortUrl = siteUrl ? siteUrl.replace(/^https?:\/\//, "") : undefined;
-const description = "Chat with Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools.";
+// ─── Art ─────────────────────────────────────────────────────────────────────
+const toDataUri = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+
+const logo = toDataUri(readFileSync(join(__dirname, "../src/assets/logo/neore.svg"), "utf8").replaceAll("current-color", INK));
+
+const offset = (LEAN * HEIGHT) / 2;
+let x = BEAM_START;
+const slats = SLATS.map(([colour, width]) => {
+    const [start, end] = [x, x + width + 1];
+
+    x += width;
+
+    return `<polygon fill="${colour}" points="${start + offset},0 ${end + offset},0 ${end - offset},${HEIGHT} ${start - offset},${HEIGHT}"/>`;
+});
+const beam = toDataUri(`<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}">${slats.join("")}</svg>`);
 
 // ─── Element tree ────────────────────────────────────────────────────────────
 // Plain objects accepted by satori (via @vercel/og). No JSX required.
+const line = (children) => {
+    return { props: { children, style: { display: "flex" } }, type: "div" };
+};
+
 const element = {
     props: {
         children: [
-            // Gradient — top-left purple
+            { props: { height: HEIGHT, src: beam, style: { left: 0, position: "absolute", top: 0 }, width: WIDTH }, type: "img" },
             {
                 props: {
-                    style: {
-                        background: "radial-gradient(ellipse at top left, rgba(120, 80, 255, 0.18) 0%, transparent 60%)",
-                        height: "100%",
-                        inset: "0",
-                        position: "absolute",
-                        width: "100%",
-                    },
+                    children: [{ props: { height: 34, src: logo, width: 58 }, type: "img" }, line("Neore")],
+                    style: { alignItems: "center", display: "flex", fontSize: "38px", gap: "16px", letterSpacing: "-1.4px" },
                 },
                 type: "div",
             },
-            // Gradient — bottom-right blue
             {
                 props: {
-                    style: {
-                        background: "radial-gradient(ellipse at bottom right, rgba(60, 160, 255, 0.12) 0%, transparent 60%)",
-                        height: "100%",
-                        inset: "0",
-                        position: "absolute",
-                        width: "100%",
-                    },
+                    children: [line("Many models."), line("One chat.")],
+                    style: { display: "flex", flexDirection: "column", fontSize: "112px", letterSpacing: "-6.2px", lineHeight: 0.96 },
                 },
                 type: "div",
             },
-            // Main content
-            {
-                props: {
-                    children: [
-                        // Badge
-                        {
-                            props: {
-                                children: "AI Chat Platform",
-                                style: {
-                                    background: "rgba(255, 255, 255, 0.06)",
-                                    border: "1px solid rgba(255, 255, 255, 0.12)",
-                                    borderRadius: "100px",
-                                    color: "rgba(255, 255, 255, 0.6)",
-                                    display: "flex",
-                                    fontSize: "14px",
-                                    fontWeight: 400,
-                                    letterSpacing: "0.06em",
-                                    padding: "6px 16px",
-                                    textTransform: "uppercase",
-                                },
-                            },
-                            type: "div",
-                        },
-                        // Title
-                        {
-                            props: {
-                                children: title,
-                                style: {
-                                    color: "#ffffff",
-                                    fontSize: "68px",
-                                    fontWeight: 700,
-                                    letterSpacing: "-0.02em",
-                                    lineHeight: 1.05,
-                                },
-                            },
-                            type: "div",
-                        },
-                        // Description
-                        {
-                            props: {
-                                children: description,
-                                style: {
-                                    color: "rgba(255, 255, 255, 0.55)",
-                                    fontSize: "26px",
-                                    fontWeight: 400,
-                                    lineHeight: 1.5,
-                                    maxWidth: "800px",
-                                },
-                            },
-                            type: "div",
-                        },
-                    ],
-                    style: {
-                        display: "flex",
-                        flex: "1",
-                        flexDirection: "column",
-                        gap: "20px",
-                        justifyContent: "center",
-                        position: "relative",
-                    },
-                },
-                type: "div",
-            },
-            // Footer — short URL
-            ...(shortUrl
-                ? [
-                      {
-                          props: {
-                              children: shortUrl,
-                              style: {
-                                  bottom: "50px",
-                                  color: "rgba(255, 255, 255, 0.35)",
-                                  fontSize: "18px",
-                                  fontWeight: 400,
-                                  letterSpacing: "0.02em",
-                                  position: "absolute",
-                                  right: "70px",
-                              },
-                          },
-                          type: "div",
-                      },
-                  ]
-                : []),
         ],
         style: {
-            background: "#0a0a0a",
+            background: CANVAS,
+            boxSizing: "border-box",
+            color: INK,
             display: "flex",
             flexDirection: "column",
-            fontFamily: "'Geist', sans-serif",
-            height: "100%",
-            padding: "60px 70px",
-            position: "relative",
-            width: "100%",
+            fontFamily: "Geist",
+            fontWeight: 600,
+            height: `${HEIGHT}px`,
+            justifyContent: "space-between",
+            padding: "64px 68px",
+            width: `${WIDTH}px`,
         },
     },
     type: "div",
@@ -162,12 +101,9 @@ const { ImageResponse } = await import("@vercel/og");
 
 const response = new ImageResponse(element, {
     debug: false,
-    fonts: [
-        { data: geistRegular.buffer, name: "Geist", style: "normal", weight: 400 },
-        { data: geistBold.buffer, name: "Geist", style: "normal", weight: 700 },
-    ],
-    height: 630,
-    width: 1200,
+    fonts: [{ data: geistSemiBold.buffer, name: "Geist", style: "normal", weight: 600 }],
+    height: HEIGHT,
+    width: WIDTH,
 });
 
 const buffer = Buffer.from(await response.arrayBuffer());

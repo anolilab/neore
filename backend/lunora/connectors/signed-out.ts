@@ -10,6 +10,7 @@ import { internalQuery } from "../_generated/server";
 import type { ConnectorStatePart } from "../agent/connector-state-shape";
 import { cleanConnectorName } from "../agent/connector-state-shape";
 import { authQuery } from "../lib/crpc";
+import { needsSignInAgain } from "./lib/grant-status";
 
 /** More than a person has signed in to; bounds the read and the card. */
 const MAX_SIGNED_OUT = 20;
@@ -20,17 +21,33 @@ const vSignedOutConnector = v.object({
     slug: v.string(),
 });
 
+/**
+ * Whether the catalogue connector `slug` is signed in for `userId` right now: a grant that does not need the person
+ * (`needsSignInAgain`, the pause's own test) and is not disconnected. Read where a sign-in request is answered, so the run is never
+ * resumed past a connector that still needs the person, nor held for one the pause itself would not have stopped on.
+ */
+export const isConnectorSignedIn = async (ctx: Pick<QueryCtx, "db">, userId: string, slug: string): Promise<boolean> => {
+    const definition = await ctx.db.connectorDefinitions.findFirst({ where: { slug } });
+
+    if (!definition) {
+        return false;
+    }
+
+    const row = await ctx.db
+        .query("userConnectors")
+        .withIndex("by_user_and_definition", (q) => q.eq("userId", userId).eq("connectorDefinitionId", definition._id))
+        .first();
+
+    return row !== null && row.status !== "disconnected" && !needsSignInAgain(row, Date.now());
+};
+
 const signedOutConnectorsOf = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<ConnectorStatePart[]> => {
     const rows = await ctx.db
         .query("userConnectors")
         .withIndex("by_user_and_definition", (q) => q.eq("userId", userId))
         .collect();
     const now = Date.now();
-    // `error` is a failed attempt a run retries, and its token may well still work: it needs the person only once the token is past
-    // its end. `expired` is the provider's refusal, or an access token with no refresh token behind it.
-    const unusable = rows.filter(
-        (row) => row.status === "expired" || (row.status === "error" && row.tokenExpiresAt !== undefined && row.tokenExpiresAt <= now),
-    );
+    const unusable = rows.filter((row) => needsSignInAgain(row, now));
     const found = await Promise.all(
         unusable.map(async (row): Promise<ConnectorStatePart | null> => {
             const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });

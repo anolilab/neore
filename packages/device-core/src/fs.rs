@@ -21,6 +21,7 @@ use serde_json::{json, Value};
 
 use crate::media::{self, Kind};
 
+pub mod batch;
 pub mod writer;
 
 /// Largest file `fs_read` opens and `fs_write` writes.
@@ -134,6 +135,68 @@ enum Open {
     /// Fails if the name exists.
     Create,
     Overwrite,
+    /// Like `Overwrite`, but the file is opened without truncating and refused when it has more than one hard link
+    /// (checked on the open handle, so a link added since planning is seen); only then is it emptied.
+    OverwriteUnlinked,
+    /// An existing file opened for writing and not changed: the way to learn that a write would be allowed. Never creates.
+    Probe,
+}
+
+/// What a caller may add to a write; the default is the chat-side tools' behaviour, unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WriteRules {
+    /// Paths inside the roots that are never written ([`crate::protect::Protect::refuses`], whose lists the macOS
+    /// profile is built from). Judged on the canonical path.
+    pub protect: Option<crate::protect::Protect>,
+    /// Refuse a write to a file with more than one hard link: it could be another name for a protected file. Read from
+    /// the open file on Unix (`st_nlink`) and on Windows (`nNumberOfLinks`); where it cannot be read the write is refused.
+    pub refuse_hard_links: bool,
+}
+
+/// Whether the file has another name, a hard link: `None` where this operating system cannot say (not Unix). Each
+/// caller decides what it makes of that: a refusing one treats `None` as a refusal.
+pub(crate) fn hard_linked(metadata: &fs::Metadata) -> Option<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        Some(metadata.nlink() > 1)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+
+        None
+    }
+}
+
+/// Whether the open file has another name, a hard link, read from the open handle (so a link added since the path was
+/// resolved is seen): the count of names on Unix (`st_nlink`) and on Windows (`nNumberOfLinks`). An error where it cannot be
+/// read; a caller that refuses a hard link treats that as one.
+pub(crate) fn file_has_other_names(file: &fs::File) -> io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        Ok(file.metadata()?.nlink() > 1)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+
+        // SAFETY: an all-zero value is a valid out-parameter.
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+
+        // SAFETY: the handle is open and `info` is the structure the call fills in.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(info.nNumberOfLinks > 1)
+    }
 }
 
 /// `(name, kind, size)` per entry, and whether the listing was cut.
@@ -284,9 +347,65 @@ mod confined {
             Open::Read => libc::O_RDONLY | libc::O_NONBLOCK,
             Open::Create => libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
             Open::Overwrite => libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC,
+            Open::OverwriteUnlinked => libc::O_WRONLY | libc::O_CREAT,
+            Open::Probe => libc::O_WRONLY,
         };
+        let file = openat(dir.as_raw_fd(), name, flags).map(File::from)?;
 
-        openat(dir.as_raw_fd(), name, flags).map(File::from)
+        if matches!(how, Open::OverwriteUnlinked) {
+            // Before anything is emptied: a refusal leaves the file as it was.
+            if super::file_has_other_names(&file)? {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the file has more than one hard link",
+                ));
+            }
+
+            file.set_len(0)?;
+        }
+
+        Ok(file)
+    }
+
+    /// Removes the regular file `path` through the confined walk to its folder: a folder swapped for a link since the path
+    /// was resolved fails the walk, so a name in another folder is never removed.
+    pub fn remove_file(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+        let (parent, name) = path
+            .parent()
+            .zip(path.file_name())
+            .ok_or_else(outside_roots)?;
+        let dir = open_dir(roots, parent, false)?;
+        let name = CString::new(name.as_bytes())
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: an all-zero `stat` is a valid out-parameter; `fstatat` fills it.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+
+        // SAFETY: `dir` is open and `name` is NUL-terminated.
+        if unsafe {
+            libc::fstatat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+
+        if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "is no longer a plain file",
+            ));
+        }
+
+        // SAFETY: as above.
+        if unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(())
     }
 
     /// A folder opened by [`open_dir`] and read through that descriptor.
@@ -611,6 +730,35 @@ mod confined {
                 with_content(file, roots, GENERIC_READ)
             }
             Open::Create => create(roots, path),
+            Open::Probe => {
+                let file = options(true).open(path)?;
+
+                confirm(&file, roots)?;
+
+                with_content(file, roots, GENERIC_WRITE)
+            }
+            // The file is opened without truncating, confirmed inside a root, and its link count is read from the open handle
+            // (a link added since planning is seen); only a file with exactly one name is emptied.
+            Open::OverwriteUnlinked => match options(true).open(path) {
+                Ok(file) => {
+                    confirm(&file, roots)?;
+
+                    let file = with_content(file, roots, GENERIC_WRITE)?;
+
+                    if super::file_has_other_names(&file)? {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            "the file has more than one hard link",
+                        ));
+                    }
+
+                    file.set_len(0)?;
+
+                    Ok(file)
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => create(roots, path),
+                Err(error) => Err(error),
+            },
             Open::Overwrite => match options(true).open(path) {
                 Ok(file) => {
                     // Truncate only once the handle is known to be inside a root.
@@ -647,19 +795,9 @@ mod confined {
     }
 
     /// Deletes the file `file` is open on, through a delete-capable reopen of that same file object, never by path
-    /// (a path could name another file by now). If the reopen is refused the empty file is left behind and logged;
-    /// the call is refused either way.
-    fn remove_through_handle(file: &File) {
-        let reopened = match reopen(file, DELETE, FILE_FLAG_OPEN_REPARSE_POINT) {
-            Ok(reopened) => reopened,
-            Err(error) => {
-                eprintln!(
-                    "[device-core] could not remove a file created outside the shared folders: {error}"
-                );
-
-                return;
-            }
-        };
+    /// (a path could name another file by now).
+    fn delete_through_handle(file: &File) -> io::Result<()> {
+        let reopened = reopen(file, DELETE, FILE_FLAG_OPEN_REPARSE_POINT)?;
         let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
 
         // SAFETY: the handle is open and the buffer is a `FILE_DISPOSITION_INFO` of the size passed.
@@ -673,11 +811,31 @@ mod confined {
         };
 
         if marked == 0 {
+            return Err(io::Error::last_os_error());
+        }
+
+        Ok(())
+    }
+
+    /// [`delete_through_handle`] for a file that was just created outside the roots: if it cannot be removed the empty
+    /// file is left behind and logged; the call is refused either way.
+    fn remove_through_handle(file: &File) {
+        if let Err(error) = delete_through_handle(file) {
             eprintln!(
-                "[device-core] could not mark a file created outside the shared folders for deletion: {}",
-                io::Error::last_os_error()
+                "[device-core] could not remove a file created outside the shared folders: {error}"
             );
         }
+    }
+
+    /// Removes the regular file `path` through a handle that was confirmed to be inside a root and not a link.
+    pub fn remove_file(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+        let file = options(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .open(path)?;
+
+        confirm(&file, roots)?;
+
+        delete_through_handle(&file)
     }
 
     /// Lists the folder through the handle that was checked, so there is no second path to resolve. The directory
@@ -1030,14 +1188,95 @@ pub(crate) fn open_confined(roots: &[PathBuf], path: &Path) -> io::Result<fs::Fi
     confined::open_file(roots, path, Open::Read)
 }
 
+/// Whether this platform's usual volume has one file for `A.txt` and `a.txt` (as `protect.rs` judges names).
+pub(crate) const FOLDS_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// Why a path was not opened as a plain file to read.
+#[derive(Debug)]
+pub(crate) enum Refusal {
+    /// The open itself failed (not found, a link, no permission).
+    Open(io::Error),
+    /// A folder, a pipe or a device.
+    NotAFile,
+    /// The file has another name: a hard link could be a second name for a file that holds a secret.
+    HardLinked,
+    /// Windows: the handle's real path (a short name or a link resolved) is one the caller closes, or is not below a root.
+    Closed,
+}
+
+/// Whether the file an open handle really is lies below a root under a path `closed` refuses. Windows opens `CREDEN~1.JSO`
+/// through the short name of NTFS, which the request's own text does not show; the real path of the handle does. A path
+/// that cannot be read, or does not lie below a root, counts as closed. Elsewhere the names a walk spelled are the names
+/// it opened.
+#[cfg(windows)]
+pub(crate) fn handle_is_closed(
+    file: &fs::File,
+    roots: &[PathBuf],
+    closed: &dyn Fn(&Path) -> bool,
+) -> bool {
+    handle_path(file)
+        .ok()
+        .and_then(|real| {
+            roots
+                .iter()
+                .find_map(|root| real.strip_prefix(root).ok().map(Path::to_path_buf))
+        })
+        .is_none_or(|below| closed(&below))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn handle_is_closed(
+    _file: &fs::File,
+    _roots: &[PathBuf],
+    _closed: &dyn Fn(&Path) -> bool,
+) -> bool {
+    false
+}
+
+/// The one gate of a reader that shows the contents of what a model or a window names inside a shared folder: the open
+/// of [`open_confined`], then the OPEN handle looked at, not the name: a regular file with one name, and (Windows) a real
+/// path `closed` does not refuse. `closed` gets the path below the root.
+pub(crate) fn open_regular(
+    roots: &[PathBuf],
+    path: &Path,
+    closed: &dyn Fn(&Path) -> bool,
+) -> Result<fs::File, Refusal> {
+    let file = open_confined(roots, path).map_err(Refusal::Open)?;
+    let is_file = file.metadata().map_err(Refusal::Open)?.is_file();
+
+    if !is_file {
+        return Err(Refusal::NotAFile);
+    }
+
+    // A count that cannot be read is not "one".
+    if file_has_other_names(&file).unwrap_or(true) {
+        return Err(Refusal::HardLinked);
+    }
+
+    if handle_is_closed(&file, roots, closed) {
+        return Err(Refusal::Closed);
+    }
+
+    Ok(file)
+}
+
 /// The real path of an open handle (Windows), as `confirm` judges it: what short names and links resolved to.
 #[cfg(windows)]
 pub(crate) fn handle_path(file: &fs::File) -> io::Result<PathBuf> {
     confined::final_path(file)
 }
 
-/// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.
-pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
+/// What [`read_text`] found in a file.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Contents {
+    /// The first [`MAX_FILE_BYTES`] of the file, as text (bytes that are not UTF-8 are replaced), and the file's size.
+    Text { text: String, size: u64 },
+    /// A file with a NUL in what was read: its size, not its bytes.
+    Binary(u64),
+}
+
+/// Up to [`MAX_FILE_BYTES`] of a file, opened as every read here is, and told apart as text or binary.
+pub fn read_text(roots: &[PathBuf], path: &Path) -> Result<Contents, String> {
     if roots.iter().any(|root| root == path) {
         return Err("is a folder; use fs_list".into());
     }
@@ -1056,19 +1295,29 @@ pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())?;
 
     if bytes.contains(&0) {
-        return Ok(format!("[binary file, {} bytes]", meta.len()));
+        return Ok(Contents::Binary(meta.len()));
     }
 
-    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(Contents::Text {
+        text: String::from_utf8_lossy(&bytes).into_owned(),
+        size: meta.len(),
+    })
+}
 
-    if meta.len() > MAX_FILE_BYTES {
-        text.push_str(&format!(
-            "\n[… file is {} bytes; only the first {MAX_FILE_BYTES} were read]",
-            meta.len()
-        ));
-    }
+/// Up to [`MAX_FILE_BYTES`] of a file as text. Binary files are described, not dumped.
+pub fn read(roots: &[PathBuf], path: &Path) -> Result<String, String> {
+    Ok(match read_text(roots, path)? {
+        Contents::Binary(size) => format!("[binary file, {size} bytes]"),
+        Contents::Text { mut text, size } => {
+            if size > MAX_FILE_BYTES {
+                text.push_str(&format!(
+                    "\n[… file is {size} bytes; only the first {MAX_FILE_BYTES} were read]"
+                ));
+            }
 
-    Ok(text)
+            text
+        }
+    })
 }
 
 /// `raw` as a path inside `root`, decided on the text alone: `.` and `..` are folded without touching the disk, a
@@ -1216,21 +1465,68 @@ pub fn write(
     content: &str,
     overwrite: bool,
 ) -> Result<String, String> {
+    write_with(roots, path, content, overwrite, &WriteRules::default())
+}
+
+/// The text of a refusal by [`WriteRules::protect`], also the planner's, so the prompt is never reached for it.
+pub fn refuse_protected(path: &Path, rules: &WriteRules) -> Result<(), String> {
+    match &rules.protect {
+        Some(protect) if protect.refuses(path) => Err(format!(
+            "{}: this path is protected (git hooks and configuration, shell start-up files, the agent's settings)",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The file `write_with` writes: made new (`!overwrite`), or opened and emptied, refusing a hard-linked one when the rules
+/// say so. Confined as every open here is.
+pub(crate) fn open_for_write(
+    roots: &[PathBuf],
+    path: &Path,
+    overwrite: bool,
+    rules: &WriteRules,
+) -> io::Result<fs::File> {
+    let how = match (overwrite, rules.refuse_hard_links) {
+        (true, true) => Open::OverwriteUnlinked,
+        (true, false) => Open::Overwrite,
+        (false, _) => Open::Create,
+    };
+
+    confined::open_file(roots, path, how)
+}
+
+/// An existing file opened for writing and left as it is, through the confined walk: whether a write could open it.
+pub(crate) fn open_probe(roots: &[PathBuf], path: &Path) -> io::Result<fs::File> {
+    confined::open_file(roots, path, Open::Probe)
+}
+
+/// Removes the regular file `path`, through the confined walk. For a file this process created and must take back.
+pub(crate) fn remove_created(roots: &[PathBuf], path: &Path) -> io::Result<()> {
+    confined::remove_file(roots, path)
+}
+
+/// [`write`] with the caller's extra rules. The path is the canonical one the planner resolved.
+pub fn write_with(
+    roots: &[PathBuf],
+    path: &Path,
+    content: &str,
+    overwrite: bool,
+    rules: &WriteRules,
+) -> Result<String, String> {
     if content.len() as u64 > MAX_FILE_BYTES {
         return Err("content is larger than 1 MiB".into());
     }
 
-    let how = if overwrite {
-        Open::Overwrite
-    } else {
-        Open::Create
-    };
-    let mut file = confined::open_file(roots, path, how).map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => {
-            "the file exists; pass overwrite: true to replace it".to_owned()
-        }
-        _ => error.to_string(),
-    })?;
+    refuse_protected(path, rules)?;
+
+    let mut file =
+        open_for_write(roots, path, overwrite, rules).map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => {
+                "the file exists; pass overwrite: true to replace it".to_owned()
+            }
+            _ => error.to_string(),
+        })?;
 
     file.write_all(content.as_bytes())
         .map_err(|error| error.to_string())?;
@@ -1560,6 +1856,155 @@ mod tests {
         assert_eq!(read(&roots, &read_path).unwrap(), "hello");
         assert!(write(&roots, &write_path, "x", true).is_ok());
         assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "x");
+    }
+
+    #[cfg(unix)]
+    fn protected_rules(roots: &[PathBuf]) -> WriteRules {
+        WriteRules {
+            protect: Some(crate::protect::Protect {
+                roots: roots.to_vec(),
+                ..Default::default()
+            }),
+            refuse_hard_links: true,
+        }
+    }
+
+    /// `rules` change nothing until a caller sets them: the default writes `.git/config`, a hard-linked file and
+    /// through a link, exactly as before.
+    #[cfg(unix)]
+    #[test]
+    fn default_rules_write_protected_paths_hard_links_and_links_as_before() {
+        let dir = scratch("default-rules");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+
+        assert_eq!(WriteRules::default().protect, None);
+        assert!(!WriteRules::default().refuse_hard_links);
+
+        fs::create_dir_all(dir.join("root/.git/hooks")).unwrap();
+        fs::write(dir.join("root/.git/config"), "[core]").unwrap();
+        fs::hard_link(dir.join("root/a.txt"), dir.join("root/second-name.txt")).unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/hooks"), dir.join("root/hooks-alias"))
+            .unwrap();
+
+        for raw in [
+            ".git/config",
+            "second-name.txt",
+            "hooks-alias/pre-commit",
+            ".zshrc",
+        ] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+
+            assert!(write(&roots, &path, "default", true).is_ok(), "{raw}");
+        }
+
+        assert_eq!(
+            fs::read_to_string(dir.join("root/a.txt")).unwrap(),
+            "default"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("root/.git/hooks/pre-commit")).unwrap(),
+            "default"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn protected_paths_are_refused_on_the_canonical_path() {
+        let dir = scratch("protected");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+        let root = dir.join("root");
+        let rules = protected_rules(&roots);
+
+        fs::create_dir_all(root.join(".git/hooks")).unwrap();
+        fs::create_dir_all(root.join("sub/.git")).unwrap();
+        fs::create_dir_all(root.join(".git/modules/lib")).unwrap();
+        fs::create_dir_all(root.join(".git/worktrees/wt")).unwrap();
+        fs::write(root.join(".git/config"), "[core]").unwrap();
+        fs::write(root.join(".zshrc"), "# rc").unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/hooks"), root.join("hooks-alias")).unwrap();
+        std::os::unix::fs::symlink(roots[0].join(".git/config"), root.join("config-alias"))
+            .unwrap();
+        std::os::unix::fs::symlink(roots[0].join("sub"), root.join("inner-link")).unwrap();
+
+        for raw in [
+            ".git/hooks/pre-commit",
+            ".git/config",
+            ".GIT/CONFIG",
+            "sub/.git/hooks/x",
+            ".git/modules/lib/config",
+            ".git/modules/lib/commondir",
+            ".git/worktrees/wt/config.worktree",
+            ".git/commondir",
+            ".zshrc",
+            // An alias is judged by where it leads.
+            "hooks-alias/pre-commit",
+            "config-alias",
+            "inner-link/.git/config",
+        ] {
+            let resolved = resolve_for_write(raw, &roots);
+
+            // A path that does not exist (`.GIT/CONFIG` on a case-sensitive volume) never reaches the check.
+            let Ok(path) = resolved else { continue };
+            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+
+            assert!(error.contains("protected"), "{raw}: {error}");
+            assert!(refuse_protected(&path, &rules).is_err(), "{raw}");
+        }
+
+        assert_eq!(
+            fs::read_to_string(root.join(".git/config")).unwrap(),
+            "[core]"
+        );
+        assert_eq!(fs::read_to_string(root.join(".zshrc")).unwrap(), "# rc");
+        assert!(!root.join(".git/hooks/pre-commit").exists());
+
+        // The rest of `.git`, ordinary files and a link to a folder inside the root keep working.
+        for raw in [".git/HEAD", "a.txt", ".gitignore", "inner-link/new.txt"] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+
+            assert!(
+                write_with(&roots, &path, "ok", true, &rules).is_ok(),
+                "{raw}"
+            );
+        }
+
+        assert_eq!(fs::read_to_string(root.join("sub/new.txt")).unwrap(), "ok");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_more_than_one_hard_link_is_refused_and_left_untouched() {
+        let dir = scratch("hardlink");
+        let roots = canonical_roots(&[dir.join("root").to_string_lossy().into_owned()]);
+        let rules = WriteRules {
+            protect: None,
+            refuse_hard_links: true,
+        };
+
+        fs::hard_link(dir.join("root/a.txt"), dir.join("root/second-name.txt")).unwrap();
+
+        for raw in ["a.txt", "second-name.txt"] {
+            let path = resolve_for_write(raw, &roots).unwrap();
+            let error = write_with(&roots, &path, "x", true, &rules).unwrap_err();
+
+            assert!(error.contains("hard link"), "{error}");
+        }
+
+        // Refused before the open emptied it.
+        assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "hello");
+
+        // Once the other name is gone it is one name again, and an ordinary file is unaffected.
+        fs::remove_file(dir.join("root/second-name.txt")).unwrap();
+
+        let path = resolve_for_write("a.txt", &roots).unwrap();
+
+        assert!(write_with(&roots, &path, "alone", true, &rules).is_ok());
+        assert_eq!(fs::read_to_string(dir.join("root/a.txt")).unwrap(), "alone");
+
+        let fresh = resolve_for_write("fresh.txt", &roots).unwrap();
+
+        assert!(write_with(&roots, &fresh, "new", false, &rules).is_ok());
+        assert!(write_with(&roots, &fresh, "again", true, &rules).is_ok());
     }
 
     const PNG_HEAD: [u8; 10] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0];

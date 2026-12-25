@@ -21,6 +21,7 @@ import useOnSuccessTransition from "@/features/auth/hooks/use-success-transition
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { fileToBase64, resizeAndCropImage } from "@/features/auth/lib/image-utilities";
 import { withInviteToken } from "@/features/auth/lib/invite-token";
+import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { authCallbackURL, resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
@@ -79,7 +80,8 @@ const SignUpForm = ({
     const contextPasswordValidation = credentials?.passwordValidation;
     const signUpFields = signUpOptions?.fields;
 
-    const passwordValidation = { ...contextPasswordValidation, ...passwordValidationProperty };
+    const passwordValidation = { minLength: MIN_PASSWORD_LENGTH, ...contextPasswordValidation, ...passwordValidationProperty };
+    const { minLength } = passwordValidation;
 
     // Avatar upload state
     const fileInputReference = useRef<HTMLInputElement>(null);
@@ -571,6 +573,8 @@ const SignUpForm = ({
                                 />
                             </field.FormControl>
 
+                            <field.FormDescription className="text-base">{t`At least ${minLength} characters`}</field.FormDescription>
+
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>
                     )}
@@ -678,7 +682,7 @@ const SignUpForm = ({
                             disabled={!canSubmit || isSubmittingState}
                             type="submit"
                         >
-                            {isSubmittingState ? <Loader2 className="animate-spin" /> : t`Sign Up`}
+                            {isSubmittingState ? <Loader2 className="animate-spin" /> : t`Sign up`}
                         </Button>
                     )}
                 </form.Subscribe>
