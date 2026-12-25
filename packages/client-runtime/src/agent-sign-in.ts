@@ -95,17 +95,24 @@ export interface SignInAgentView {
 }
 
 export interface SignInAttemptView {
+    /** Empty while the start's answer has not named the attempt yet: there is nothing to cancel until it does. */
+    attemptId?: string;
     error?: string;
     link?: string;
     message?: string;
     state: "cancelled" | "failed" | "signed_in" | "starting" | "waiting";
 }
 
+/** Why an agent's row has no (working) sign-in button, known from the status data alone. */
+export type SignInRowHint = "offline" | "other_running" | "unchecked";
+
 export interface SignInAgentRow {
     /** The attempt ended without a sign-in: why, as a fixed word (`agentSignInEndReason` knows it, or the caller says "failed"). */
     ended: { reason: string | undefined } | undefined;
     /** A signed-out agent has no way to start from here: the person finishes on the computer (a terminal login, or nothing known yet to start). */
     finishOnComputer: boolean;
+    /** One short reason for a missing or disabled sign-in button; nothing when the row needs none. */
+    hint: SignInRowHint | undefined;
     /** The sign-in the page shows: its link (only a plain https address) and the agent's words, only while the attempt waits. */
     pending: { link: { host: string; href: string } | undefined; message: string | undefined; state: "starting" | "waiting" } | undefined;
     /** Methods whose sign-in a button starts here. */
@@ -116,9 +123,14 @@ export interface SignInAgentRow {
 
 /**
  * Which rows and buttons an agent has. A running sign-in hides the other buttons (only Cancel is left); `inChat` is the chat's own card, which has
- * just found the agent signed out, so a sign-in is offered whatever the stored state says and there is no Sign out.
+ * just found the agent signed out, so a sign-in is offered whatever the stored state says and there is no Sign out. `online` is whether the computer
+ * answers now; `otherRunning` is another agent's sign-in on the same computer (one runs at a time, `signInRunningElsewhere`).
  */
-export const signInAgentRow = (agent: SignInAgentView, attempt: SignInAttemptView | undefined, { inChat = false }: { inChat?: boolean } = {}): SignInAgentRow => {
+export const signInAgentRow = (
+    agent: SignInAgentView,
+    attempt: SignInAttemptView | undefined,
+    { inChat = false, online = true, otherRunning = false }: { inChat?: boolean; online?: boolean; otherRunning?: boolean } = {},
+): SignInAgentRow => {
     const running = attempt?.state === "starting" || attempt?.state === "waiting";
     const remoteMethods = agent.methods.filter((method) => method.remote);
     const hasOtherMethods = agent.methods.some((method) => !method.remote);
@@ -131,12 +143,31 @@ export const signInAgentRow = (agent: SignInAgentView, attempt: SignInAttemptVie
         pending = { link: attempt.link === undefined ? undefined : safeSignInLink(attempt.link), message: attempt.message, state: "waiting" };
     }
 
+    const offersSignIn = inChat || agent.state !== "signed_in";
+    const signInMethods = !running && offersSignIn ? remoteMethods : [];
+    let hint: SignInRowHint | undefined;
+
+    if (!running) {
+        if (!online) {
+            hint = "offline";
+        } else if (otherRunning && signInMethods.length > 0) {
+            hint = "other_running";
+        } else if (agent.checkedAt === undefined && agent.methods.length === 0 && offersSignIn) {
+            hint = "unchecked";
+        }
+    }
+
     return {
         ended,
         finishOnComputer: !running && agent.state === "signed_out" && (remoteMethods.length === 0 || hasOtherMethods),
+        hint,
         pending,
-        signInMethods: !running && (inChat || agent.state !== "signed_in") ? remoteMethods : [],
+        signInMethods,
         showCheck: !running,
         showSignOut: !running && !inChat && agent.state === "signed_in" && agent.canSignOut,
     };
 };
+
+/** Whether another agent's sign-in is running on the computer: the computer runs one at a time, so a start here would be refused. */
+export const signInRunningElsewhere = (attempts: ReadonlyArray<{ agentKey: string; deadline: number; state: string }>, agentKey: string, now: number): boolean =>
+    attempts.some((other) => other.agentKey !== agentKey && (other.state === "starting" || other.state === "waiting") && other.deadline > now);
