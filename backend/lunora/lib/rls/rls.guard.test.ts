@@ -129,6 +129,8 @@ const SYSTEM_DB_IMPORTERS = [
     "sharing-history/record.ts",
     // The wider owner views of the sharing history: each proves the organization or project role first, then reads past the policy.
     "sharing-history/functions.ts",
+    // Which members have no second factor: the owner's role is proved first, and only names come back, never a credential row.
+    "organization-security/functions.ts",
     // The steps of a workflow run, whose rows only the engine writes: read after the caller was found to own the run.
     "workflow/functions.ts",
 ].toSorted(byName);

@@ -85,6 +85,7 @@ the files from the root down to their working directory, so **read the file for 
 | Workflows: the durable engine, step kinds, limits, typed inputs and results       | `backend/lunora/workflow/AGENTS.md`                     |
 | Host-run threads, coding agents on a paired computer                                | `backend/lunora/acp/AGENTS.md`                          |
 | Messenger, memory, knowledge, usage, triggers, evals, sub-agents, pages, notifications, connectors, coding agents, chat import, source control, public API, devices, vault, projects (rule files), skills (learned procedures), sharing history, content proposals | `backend/lunora/<folder>/AGENTS.md`   |
+| Organization security: the sign-in rule and the one access check every request passes | `backend/lunora/organization-security/AGENTS.md`          |
 | AI model registry, prompt optimizer, multi-reference images                         | `packages/ai/AGENTS.md`                                 |
 | LLM gateway, video render queue, FAL media                                          | `services/llm-gateway/AGENTS.md`                        |
 | Web app, frontend lessons, accessibility                                            | `apps/web/AGENTS.md`, `apps/web/src/AGENTS.md`           |
