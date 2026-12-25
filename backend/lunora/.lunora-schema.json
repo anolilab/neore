@@ -39120,6 +39120,13 @@
           ],
           "unique": false
         },
+        "by_user_and_inputNeededUntil": {
+          "fields": [
+            "userId",
+            "inputNeededUntil"
+          ],
+          "unique": false
+        },
         "by_user_and_order": {
           "fields": [
             "userId",
