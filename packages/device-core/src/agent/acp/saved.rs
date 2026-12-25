@@ -86,9 +86,9 @@ fn sealed(scrub: &Scrubber, record: &Record) -> Value {
 }
 
 impl Agent {
-    /// Adds one line to the session's record: **the one writer** (it says whether the line was written). The session is saved from its first prompt; a write that
+    /// Adds one line to the session's record: **the one writer**. The session is saved from its first prompt; a write that
     /// fails, a file at its size limit and a record the person deleted all end the saving of that session (it goes on, and is
-    /// said once), and the record then says so in a last line, which `session/load` refuses.
+    /// said once), and the record then says so in a last line, which `session/load` refuses. Whether the line was written.
     pub(super) fn save(&mut self, session_id: &str, record: Record) -> bool {
         let Some(folder) = self.cfg.sessions.clone() else {
             return false;
