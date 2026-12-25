@@ -48,6 +48,8 @@ export type PageAnswer =
 export function pageAgent(command: PageCommand): PageAnswer {
     interface Kept {
         address: string;
+        /** The words around each element of the question, whole, and whether another one has its name. They stay in this world as well. */
+        asked?: Map<Element, { isAlone: boolean; words: string }>;
         elements: Map<number, Element>;
         id: string;
         /** What the fields held when the person was asked, until the first step. It stays in this world: nobody is told. */
@@ -303,30 +305,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return clean(labelOf(element), 200) || clean(spoken, 200) || clean(element.querySelector(":scope svg title")?.textContent, 200);
     };
 
-    /** The heading an element stands under: the last one before it, in the smallest thing around it that has one. */
-    const headingOf = (element: Element): string => {
-        for (let around = parentOf(element); around !== null; around = parentOf(around)) {
-            const before = [...around.querySelectorAll(":scope h1, :scope h2, :scope h3, :scope h4, :scope h5, :scope h6, :scope [role=heading]")].filter(
-                (heading) =>
-                    // eslint-disable-next-line no-bitwise -- the answer is a set of bits
-                    (heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
-                    !heading.contains(element) &&
-                    // One of another section or row is not above this element, only before it.
-                    heading
-                        .closest("article, aside, dialog, fieldset, form, li, section, tr, [role=dialog], [role=listitem], [role=row]")
-                        ?.contains(element) !== false &&
-                    isVisible(heading),
-            );
-            const text = clean(before.length === 0 ? "" : wordsOf(before.at(-1)!), 80);
-
-            if (text !== "") {
-                return text;
-            }
-        }
-
-        return "";
-    };
-
     /** The words before and after an element in something around it. `others` are of the same name: what stands beyond them is theirs. */
     const wordsAround = (around: Element, element: Element, others: ReadonlySet<Element>, withControls: boolean): [string, string] => {
         const place = "\u{0}";
@@ -357,43 +335,17 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return [before.split(border).at(-1) ?? "", after.split(border, 1)[0] ?? ""].map((part) => part.replaceAll(/\s+/g, " ").trim()) as [string, string];
     };
 
-    /**
-     * The words that tell an element from others, as the person sees them: of its own row when others have its name, else of the smallest thing around it that
-     * says more than it does itself; with the heading above. Never what a field holds.
-     */
-    const nearOf = (element: Element, name: string, others: ReadonlySet<Element> = new Set()): string => {
-        let around = parentOf(element);
+    /** The closest words to a field nobody labelled, which are what it is for. */
+    const closeWordsOf = (element: Element): string => {
+        for (let around = parentOf(element); around !== null && around !== document.documentElement; around = parentOf(around)) {
+            const [before, after] = wordsAround(around, element, new Set(), false);
 
-        if (others.size > 0) {
-            // The row: the largest thing around it with none of the others in it. In a flat list there is none, and the others are the borders.
-            const holdsOther = (outer: Element) => [...others].some((other) => outer.contains(other));
-
-            for (let outer = around; outer !== null && !holdsOther(outer); outer = parentOf(outer)) {
-                around = outer;
-            }
-        } else {
-            for (; around !== null && around !== document.documentElement; around = parentOf(around)) {
-                const [before, after] = wordsAround(around, element, others, false);
-
-                if ((before !== "" || after !== "") && (name === "" || (before !== name && after !== name))) {
-                    break;
-                }
+            if (before !== "" || after !== "") {
+                return `${before.slice(-80)} ${after.slice(0, 40)}`;
             }
         }
 
-        if (around === null || around === document.documentElement) {
-            return "";
-        }
-
-        const [before, after] = wordsAround(around, element, others, true);
-        // Loose on the page, only the closest words say something of it.
-        const reach = around === document.body ? 80 : 160;
-        const start = before.length > reach ? `…${before.slice(-reach)}` : before;
-        const room = start === "" ? reach : 60;
-        const end = after.length > room ? `${after.slice(0, room)}…` : after;
-        const heading = headingOf(element);
-
-        return [start.includes(heading) || end.includes(heading) ? "" : heading, start, end].filter((part) => part !== "").join(" … ");
+        return "";
     };
 
     /** A field for a password, a code or a card, and one for a file: never offered, never typed into. Any doubt counts. */
@@ -432,7 +384,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 .replaceAll(/[_\-.:[\]]+/g, " ")
                 .toLowerCase();
         // A field nobody labelled is what the words beside it say.
-        const spoken = [...labels, hasLabel ? "" : nearOf(element, "")].map((label) => plain(label));
+        const spoken = [...labels, hasLabel ? "" : closeWordsOf(element)].map((label) => plain(label));
         const technical = [field?.getAttribute("autocomplete"), element.getAttribute("name"), element.id, (element as HTMLElement).dataset.testid].map((hint) =>
             plain(hint),
         );
@@ -845,34 +797,160 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: false, reason: command.do === "look" ? "stale" : "changed" };
     }
 
-    /** The element as a question words it: with what tells it from the others the agent was shown. */
-    const describeInPlace = (element: Element, all: Iterable<Element>): PageElement | null => {
-        const found = describe(element);
+    /** Elements as a question words them, among all the agent was shown. For one command: what is worked out once is kept as long. */
+    const createPlaces = (elements: ReadonlyMap<number, Element>) => {
+        // eslint-disable-next-line unicorn/prefer-iterator-to-array -- newer than the oldest browser this runs in
+        const all = [...elements.values()];
+        const described = new Map(all.map((one) => [one, one.isConnected && isVisible(one) ? describe(one) : null]));
+        const alikeOf = (found: PageElement) =>
+            all.filter((one) => {
+                const other = described.get(one);
 
-        if (found === null) {
-            return null;
-        }
+                return other?.role === found.role && other.name === found.name;
+            });
 
-        // A link to another address is told by that.
-        if (element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0]) {
-            return found;
-        }
+        /** The row of each of several alike: the largest thing around it with none of the others in it, or the element itself in a flat list. */
+        const rowsOf = (alike: Element[]): Map<Element, Element> => {
+            const held = new Map<Element, number>();
 
-        const alike = [...all].filter((one) => {
-            const isShown = one.isConnected && isVisible(one);
-            const other = isShown ? describe(one) : null;
+            for (const one of alike) {
+                for (let outer: Element | null = one; outer !== null; outer = parentOf(outer)) {
+                    held.set(outer, (held.get(outer) ?? 0) + 1);
+                }
+            }
 
-            return other !== null && other.role === found.role && other.name === found.name;
-        });
-        const others = new Set(alike.filter((one) => one !== element));
-        const near = nearOf(element, found.name, others);
-        // A few are looked at: past that, its number tells it in any case.
-        const isTold =
-            near !== "" &&
-            alike.length <= 60 &&
-            alike.every((one) => one === element || nearOf(one, found.name, new Set(alike.filter((other) => other !== one))) !== near);
+            return new Map(
+                alike.map((one) => {
+                    let row = one;
 
-        return { ...found, near, place: others.size === 0 || isTold ? "" : `${String(alike.indexOf(element) + 1)} of ${String(alike.length)}` };
+                    for (let outer = parentOf(one); outer !== null && held.get(outer) === 1; outer = parentOf(outer)) {
+                        row = outer;
+                    }
+
+                    return [one, row];
+                }),
+            );
+        };
+
+        /** The heading an element stands under: the last one before it, in the smallest thing around it that has one, and none of another's row. */
+        const headingOf = (element: Element, rows: ReadonlyMap<Element, Element>): string => {
+            const isOfAnother = (heading: Element): boolean => {
+                for (const [one, row] of rows) {
+                    if (one !== element && row.contains(heading)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
+            for (let around = parentOf(element); around !== null; around = parentOf(around)) {
+                const above = [...around.querySelectorAll(":scope h1, :scope h2, :scope h3, :scope h4, :scope h5, :scope h6, :scope [role=heading]")].findLast(
+                    (heading) =>
+                        // eslint-disable-next-line no-bitwise -- the answer is a set of bits
+                        (heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+                        !heading.contains(element) &&
+                        // One of another section or row is not above this element, only before it.
+                        heading
+                            .closest("article, aside, dialog, fieldset, form, li, section, tr, [role=dialog], [role=listitem], [role=row]")
+                            ?.contains(element) !== false &&
+                        !isOfAnother(heading) &&
+                        isVisible(heading),
+                );
+                const text = above === undefined ? "" : clean(wordsOf(above), 200);
+
+                if (text !== "") {
+                    return text;
+                }
+            }
+
+            return "";
+        };
+
+        /**
+         * The words that tell an element from others and say what it is about, whole: of its own row when others have its name, else of the row, form, dialog
+         * or section it is in, or of the smallest thing around it that says enough. With the heading above. Never what a field holds.
+         */
+        const wordsFor = (element: Element, name: string, rows: ReadonlyMap<Element, Element>): string => {
+            const others = new Set(rows.keys());
+
+            others.delete(element);
+
+            const row = rows.get(element);
+            let around = row === undefined || row === element ? parentOf(element) : row;
+            let words: [string, string] = ["", ""];
+
+            if (others.size > 0) {
+                words = around === null ? words : wordsAround(around, element, others, true);
+            } else {
+                const whole = "form, dialog, section, article, li, tr, [role=dialog], [role=alertdialog], [role=listitem], [role=row]";
+
+                around = parentOf(element)?.closest(whole) ?? parentOf(element);
+
+                for (; around !== null && around !== document.documentElement; around = parentOf(around)) {
+                    words = wordsAround(around, element, others, true);
+
+                    const said = words.join(" ").replace(name, "").trim().length;
+
+                    if (said >= 40 || (said > 0 && around.matches(whole))) {
+                        break;
+                    }
+                }
+
+                // Of the whole page only what is near: the rest of it goes on moving.
+                if (around === null || [document.body, document.documentElement].includes(around as HTMLElement)) {
+                    words = [words[0].slice(-1000), words[1].slice(0, 500)];
+                }
+            }
+
+            const heading = headingOf(element, rows);
+
+            return [words.some((part) => part.includes(heading)) ? "" : heading, ...words].filter((part) => part !== "").join(" … ");
+        };
+
+        /** Both ends of long words, where a row says who it is of and what it comes to. */
+        const short = (words: string): string => (words.length > 1500 ? `${words.slice(0, 1000)} … ${words.slice(-480)}` : words);
+
+        const known = new Map<Element, { found: PageElement; isAlone: boolean; words: string } | null>();
+
+        return (element: Element): { found: PageElement; isAlone: boolean; words: string } | null => {
+            const before = known.get(element);
+
+            if (before !== undefined) {
+                return before;
+            }
+
+            const found = described.get(element) ?? null;
+            const isFarLink =
+                element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0];
+
+            if (found === null || isFarLink) {
+                // A link to another address is told by that.
+                const plain = found && { found, isAlone: true, words: "" };
+
+                known.set(element, plain);
+
+                return plain;
+            }
+
+            const alike = alikeOf(found);
+            const rows = alike.length > 1 ? rowsOf(alike) : new Map<Element, Element>();
+            const isMany = alike.length > 20;
+            // Past a few, its number tells it in any case.
+            const asked = isMany ? [element] : alike;
+            const words = new Map(asked.map((one) => [one, wordsFor(one, found.name, rows)]));
+            const isShared = (one: Element, own: string) => asked.some((other) => other !== one && words.get(other) === own);
+
+            for (const one of asked) {
+                const own = words.get(one) ?? "";
+                const isTold = own !== "" && !isMany && !isShared(one, own);
+                const place = alike.length === 1 || isTold ? "" : `${String(alike.indexOf(one) + 1)} of ${String(alike.length)}`;
+
+                known.set(one, { found: { ...(described.get(one) ?? found), near: short(own), place }, isAlone: alike.length === 1, words: own });
+            }
+
+            return known.get(element) ?? null;
+        };
     };
 
     /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
@@ -888,8 +966,12 @@ export function pageAgent(command: PageCommand): PageAnswer {
                     states.push(element.value);
                 } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {
                     states.push(element.textContent ?? "");
-                } else if (element.hasAttribute("aria-checked")) {
-                    states.push(element.getAttribute("aria-checked") ?? "");
+                }
+
+                for (const mark of ["aria-checked", "aria-pressed", "aria-selected"]) {
+                    if (element.hasAttribute(mark)) {
+                        states.push(element.getAttribute(mark) ?? "");
+                    }
                 }
 
                 if (element.shadowRoot !== null) {
@@ -904,13 +986,21 @@ export function pageAgent(command: PageCommand): PageAnswer {
     };
 
     if (command.do === "look") {
+        const place = createPlaces(kept.elements);
+
         kept.state = stateOf();
+        kept.asked = new Map();
 
         return {
             elements: command.refs.map((ref) => {
                 const element = kept.elements.get(ref);
+                const placed = element === undefined ? null : place(element);
 
-                return element === undefined || !isVisible(element) ? null : describeInPlace(element, kept.elements.values());
+                if (element !== undefined && placed !== null) {
+                    kept.asked?.set(element, placed);
+                }
+
+                return placed?.found ?? null;
             }),
             ok: true,
         };
@@ -919,7 +1009,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
     const { step } = command;
 
     // What a field holds or a box says can change while the person reads the question. After the first step it changes by the steps themselves.
-    if (kept.state !== undefined && kept.state !== stateOf()) {
+    const isFirst = kept.state !== undefined;
+
+    if (isFirst && kept.state !== stateOf()) {
         return { ok: false, reason: "changed" };
     }
 
@@ -931,10 +1023,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: true };
     }
 
-    /** Words without how long ago something was, which moves by itself. */
+    /** Words without how long ago something was, which moves by itself. Any other number counts: “1 day” of a pass is what is bought. */
     const steady = (words: string): string => {
         const units = new Set([
-            "d",
             "day",
             "days",
             "dia",
@@ -948,7 +1039,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "godzin",
             "godzinę",
             "godziny",
-            "h",
             "heure",
             "heures",
             "hora",
@@ -959,7 +1049,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "hrs",
             "jour",
             "jours",
-            "m",
             "min",
             "mins",
             "minut",
@@ -973,7 +1062,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "minuty",
             "ora",
             "ore",
-            "s",
             "sec",
             "second",
             "seconde",
@@ -1007,20 +1095,42 @@ export function pageAgent(command: PageCommand): PageAnswer {
             "秒",
             "秒前",
         ]);
+        const passed = [
+            /(?<!\d)\d+ ?(?<unit>\p{L}+) (?:ago|atrás|fa|temu)(?!\p{L})/giu,
+            /(?<!\p{L})(?:hace|há|il y a|vor) \d+ ?(?<unit>\p{L}+)/giu,
+            /(?<!\d)\d+ ?(?:[秒分日天]|分钟|小时|時間)前/gu,
+        ];
+        let left = words;
 
-        return words.replaceAll(/(?<!\d)\d+ ?(\p{L}+)/gu, (all, unit: string) => (units.has(unit.toLowerCase()) ? "" : all)).replaceAll(/\s+/g, " ");
+        for (const pattern of passed) {
+            for (const found of words.matchAll(pattern)) {
+                if (found.groups?.unit === undefined || units.has(found.groups.unit.toLowerCase())) {
+                    left = left.replace(found[0], () => "");
+                }
+            }
+        }
+
+        return left.replaceAll(/\s+/g, " ");
     };
 
     const { expect } = command;
     const element = kept.elements.get(step.ref);
-    const now = element === undefined || !isVisible(element) ? null : describeInPlace(element, kept.elements.values());
+    const placed = element === undefined ? null : createPlaces(kept.elements)(element);
+    const now = placed?.found;
+    const asked = element === undefined ? undefined : kept.asked?.get(element);
 
     if (
         element === undefined ||
-        now === null ||
+        placed === null ||
+        now === undefined ||
+        asked === undefined ||
         expect === undefined ||
-        (["detail", "filled", "name", "place", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part]) ||
-        steady(now.near) !== steady(expect.near)
+        (["detail", "filled", "name", "role", "sendsTo", "submits"] as const).some((part) => now[part] !== expect[part]) ||
+        // One of several alike is held to its own row through every step: a list moves up when a row of it goes. What stands around a single one is changed by
+        // the steps themselves, as a form's total is by what was typed.
+        ((isFirst || !asked.isAlone) && steady(placed.words) !== steady(asked.words)) ||
+        // Told by its number alone, it is that one only while the number is the same.
+        (expect.place !== "" && now.place !== expect.place)
     ) {
         return { ok: false, reason: "changed" };
     }

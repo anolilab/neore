@@ -113,31 +113,42 @@ const readCall = (envelope: string, deviceId: string, now: number): Call => {
 };
 
 /** An address on a card. */
-const MAX_SHOWN_ADDRESS = 500;
+const MAX_SHOWN_ADDRESS = 300;
+
+/** The words around an element say who and what it is about: more of them stand on the card. */
+const MAX_NEAR = 320;
 
 const KINDS: Readonly<Record<string, string>> = { listbox: "the list", textbox: "the text field" };
 
 /** How much of a quoted text stands on a card before the person asks for all of it. */
 const MAX_QUOTE = 160;
 
-/** Words in quotes: whole, or cut in the middle, so that neither end can hide behind the length. */
-const quoteOf = (words: string, isWhole: boolean): string => {
+/** Words whole, or cut in the middle, so that neither end can hide behind the length. */
+const cutTo = (words: string, max: number): string => {
     const all = shown(words);
 
-    return isWhole || all.length <= MAX_QUOTE ? `“${all}”` : `“${all.slice(0, MAX_QUOTE - 50)} … ${all.slice(-40)}” (${String(all.length)} characters)`;
+    return all.length <= max ? all : `${all.slice(0, Math.round(max * 0.65))} … ${all.slice(-Math.round(max * 0.3))}`;
 };
 
-const shownAddress = (address: string): string => {
-    const whole = shown(address);
+const quoteOf = (words: string, isWhole: boolean, max = MAX_QUOTE): string => {
+    const all = shown(words);
 
-    return whole.length > MAX_SHOWN_ADDRESS ? `${whole.slice(0, MAX_SHOWN_ADDRESS)}…` : whole;
+    return isWhole || all.length <= max ? `“${all}”` : `“${cutTo(words, max)}” (${String(all.length)} characters)`;
 };
 
-const linkOf = (address: string): string => {
+const linkOf = (address: string, isWhole: boolean): string => {
     const target = parseAddress(address);
 
     // `https://bank.example@evil.example` is a page of the second.
-    return `, which leads to ${shownAddress(address)}${target?.username ? ` (the site ${target.hostname})` : ""}`;
+    return `, which leads to ${isWhole ? shown(address) : cutTo(address, MAX_SHOWN_ADDRESS)}${target?.username ? ` (the site ${target.hostname})` : ""}`;
+};
+
+/** A line in its two lengths. */
+const inBoth = (word: (isWhole: boolean) => string): Line => {
+    const cut = word(false);
+    const whole = word(true);
+
+    return cut === whole ? { text: cut } : { text: cut, whole };
 };
 
 const plainLineOf = (step: Step, element: PageElement | undefined, isWhole: boolean): string => {
@@ -157,7 +168,7 @@ const plainLineOf = (step: Step, element: PageElement | undefined, isWhole: bool
     // Which row, which dialog: two buttons of one name are told apart by what stands around them, or by their number.
     const which = [
         ...(element.place === "" ? [] : [`number ${element.place} of that name`]),
-        ...(element.near === "" ? [] : [`next to ${quote(element.near)}`]),
+        ...(element.near === "" ? [] : [`next to ${quoteOf(element.near, isWhole, MAX_NEAR)}`]),
     ].join(", ");
     const target = `${KINDS[element.role] ?? `the ${element.role}`} ${element.name === "" ? "without a name" : quote(element.name)}${which === "" ? "" : ` (${which})`}`;
 
@@ -170,7 +181,7 @@ const plainLineOf = (step: Step, element: PageElement | undefined, isWhole: bool
     if (step.do === "click") {
         const state = element.detail === "" ? "" : `, which is ${element.detail} now`;
 
-        return `${element.submits ? "" : sends}Click ${target}${element.role === "link" && element.detail !== "" ? linkOf(element.detail) : state}`;
+        return `${element.submits ? "" : sends}Click ${target}${element.role === "link" && element.detail !== "" ? linkOf(element.detail, isWhole) : state}`;
     }
 
     if (step.submit && !element.submits) {
@@ -187,12 +198,7 @@ const plainLineOf = (step: Step, element: PageElement | undefined, isWhole: bool
     return step.text === "" ? `${before}Delete everything in ${target}${after}` : `${before}Replace everything in ${target} with ${quote(step.text)}${after}`;
 };
 
-const lineOf = (step: Step, element: PageElement | undefined): Line => {
-    const cut = plainLineOf(step, element, false);
-    const whole = plainLineOf(step, element, true);
-
-    return cut === whole ? { text: cut } : { text: cut, whole };
-};
+const lineOf = (step: Step, element: PageElement | undefined): Line => inBoth((isWhole) => plainLineOf(step, element, isWhole));
 
 /** What an element is after a step of ours was done on it, so that the next step on it is held to that and not to what it was before. */
 const afterStep = (step: Step, element: PageElement): PageElement => {
@@ -320,7 +326,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
         const answer = await ports.ask(
             {
-                address: shownAddress(site.address),
+                address: cutTo(site.address, MAX_SHOWN_ADDRESS),
                 agent: shown(call.agent),
                 ...(site.mode === undefined && { allowSite: { origin: originPattern(site.host) } }),
                 chat: shown(call.chat),
@@ -361,7 +367,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         const decision = await decide(
             call,
             { address: "", host: site.host, mode: await ports.modeOf(site.host) },
-            [{ text: `Open ${shown(site.url.href)} and read the page` }],
+            [inBoth((isWhole) => `Open ${isWhole ? shown(site.url.href) : cutTo(site.url.href, MAX_SHOWN_ADDRESS)} and read the page`)],
             false,
         );
 

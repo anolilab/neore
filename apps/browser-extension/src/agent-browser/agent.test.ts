@@ -281,6 +281,17 @@ describe("acting", () => {
         expect(line?.whole).toContain("a".repeat(3000));
     });
 
+    it("shows both ends of a long address, and has all of it", async () => {
+        const url = `https://${MAIL}/?${"a=1&".repeat(300)}confirm=delete-everything`;
+
+        elements = { 1: element({ detail: url, name: "More", role: "link" }) };
+        await send("browser_act", { steps: [{ do: "click", ref: 1 }] });
+
+        expect(asked[0]?.lines[0]?.text).toContain("confirm=delete-everything");
+        expect(asked[0]?.lines[0]?.text.length).toBeLessThan(400);
+        expect(asked[0]?.lines[0]?.whole).toContain(url);
+    });
+
     it("goes back only from the page on the card", async () => {
         const back = vi.spyOn(ports, "goBack");
 
@@ -459,6 +470,7 @@ describe("a call that is over", () => {
 
         answer = async () => {
             await new Promise((resolve) => {
+                // repo-rule-disable-next-line real-delay-in-test -- signing is real cryptography, which fake timers never let finish
                 setTimeout(resolve, 300);
             });
 

@@ -322,14 +322,104 @@ describe("what a question can be worded with", () => {
         expect(JSON.stringify(lookAt("Pay now"))).not.toContain("9999");
     });
 
-    it("lets time pass", () => {
-        document.body.innerHTML = "<div><p>Mail from Ada, <time>34 seconds ago</time></p><button>Archive</button></div>";
+    it("shows both ends of a long row, and compares all of it", () => {
+        const row = (who: string) => `<li><b>${who}</b> <span>${"preview ".repeat(300)}</span> 10:42 <button>Archive</button></li>`;
+
+        document.body.innerHTML = `<ul>${row("Ada")}${row("Bo")}</ul>`;
+
+        const near = lookAt("Archive")?.near ?? "";
+
+        expect(near.startsWith("Ada preview")).toBe(true);
+        expect(near.endsWith("10:42")).toBe(true);
+        expect(
+            doTo("Archive", click, () => {
+                document.querySelector("span")!.textContent = `${"preview ".repeat(150)}CEO ${"preview ".repeat(149)}`;
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it("says for a single button what the page around it says, not only the words closest to it", () => {
+        document.body.innerHTML =
+            "<h1>Review</h1><div><div>To: <b>Ada</b></div><div>Amount: <i>10</i></div></div><div><div>Fee 0 <button>Pay now</button></div></div>";
+
+        expect(lookAt("Pay now")?.near).toContain("To: Ada Amount: 10");
+
+        for (const part of ["b", "i"]) {
+            expect(
+                doTo("Pay now", click, () => {
+                    document.querySelector(part)!.textContent = "9999";
+                }),
+            ).toEqual({ ok: false, reason: "changed" });
+        }
+    });
+
+    it("takes no heading from the row before", () => {
+        document.body.innerHTML =
+            "<div><div><h3>Mail from Ada</h3><button>Archive</button></div><div><p>Mail from Bank</p><button>Archive</button></div></div>";
+
+        const { document: id, text } = read();
+        const [, second] = Array.from(text.matchAll(/\[(\d+)\] button "Archive"/gu), ([, ref]) => look(id, Number(ref)));
+
+        expect(second?.near).toBe("Mail from Bank");
+    });
+
+    it("holds one of several alike to its row through every step, and a single one only up to the first", () => {
+        document.body.innerHTML =
+            "<ul><li><b>Ada</b> <button>Archive</button></li><li><b>Bo</b> <button>Archive</button></li></ul><form><p>Total 10</p><button>Pay</button></form>";
+
+        const { document: id } = read();
+        const looked = pageAgent({ do: "look", document: id, refs: [1, 2, 3] });
+        const [, second, pay] = looked.ok && "elements" in looked ? looked.elements : [];
+        const step = (ref: number, expected: PageElement | null | undefined) =>
+            pageAgent({ do: "step", document: id, step: click(ref), ...(expected && { expect: expected }) });
+
+        expect(pageAgent({ do: "step", document: id, step: { direction: "down", do: "scroll" } })).toEqual({ ok: true });
+        document.querySelector("li:last-child b")!.textContent = "Cleo";
+        document.querySelector("form p")!.textContent = "Total 20";
+        expect(step(2, second)).toEqual({ ok: false, reason: "changed" });
+        expect(step(3, pay)).toEqual({ ok: true });
+    });
+
+    it.each([
+        ["Pass for 1 day", "Pass for 365 days"],
+        ["Transfer 5 M EUR to Ada", "Transfer 900 M EUR to Ada"],
+        ["Vor 3 Personen", "Vor 9 Personen"],
+    ])("does not take “%s” for a time that passed", (before, after) => {
+        document.body.innerHTML = `<div><p>${before}</p><button>Confirm</button></div>`;
+
+        expect(
+            doTo("Confirm", click, () => {
+                document.querySelector("p")!.textContent = after;
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it.each([
+        ["vor 3 Minuten", "vor 4 Minuten"],
+        ["il y a 1 heure", "il y a 2 heures"],
+        ["hace 5 minutos", "hace 6 minutos"],
+        ["3 minuty temu", "5 minut temu"],
+        ["3分前", "4分前"],
+        ["34 seconds ago", "2 minutes ago"],
+    ])("lets time pass from “%s”", (before, after) => {
+        document.body.innerHTML = `<div><p>Mail from Ada, ${before}</p><button>Archive</button></div>`;
 
         expect(
             doTo("Archive", click, () => {
-                document.querySelector("time")!.textContent = "2 minutes ago";
+                document.querySelector("p")!.textContent = `Mail from Ada, ${after}`;
             }),
         ).toEqual({ ok: true });
+    });
+
+    it("does nothing once another row is selected", () => {
+        document.body.innerHTML =
+            '<div role="row" aria-selected="true">Ada</div><div role="row" aria-selected="false">Bo</div><button>Delete selected</button>';
+
+        expect(
+            doTo("Delete selected", click, () => {
+                document.querySelector("[aria-selected=false]")!.setAttribute("aria-selected", "true");
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
     });
 
     it("says where a form goes when that is another host, and what holds text", () => {

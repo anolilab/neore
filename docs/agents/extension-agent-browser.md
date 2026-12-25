@@ -34,8 +34,10 @@ page. The question for every rule is what a fully hostile agent could do.
 3. **Every action asks, every time**, with the words of what it does made from the page as it is then: what is clicked, what is typed, where. No "always".
    The words name what follows from it: that typing replaces what a field holds, and first of all the host a form goes to when it is another one. Only quoted
    words are ever cut, in the middle, with all of them one click away. The element is told from others of its name by the words of its own row, with the
-   heading above it, and by its number among them when those do not tell it either. The answer is good for that page (its address and its document) and those
-   elements with the words around them, and for what the page's fields and boxes held: if any changed while the person was asked, nothing is done. A yes
+   heading above it, and by its number among them when those do not tell it either; a single one by the row, form, dialog or section it is in. The card shows
+   both ends of those words. The answer is good for that page (its address and its document), those elements with all of the words around them, and what the
+   page's fields held and its boxes and rows had marked: if any changed while the person was asked, nothing is done. How long ago something was may change.
+   After the first step the page changes by the steps themselves; from then on it is the row of one of several alike that has to stay the same. A yes
    counts only once the last step was on screen.
 4. **Opening and reading ask unless the site is allowed for reading.** Even then they ask when the chat has read anything the person did not write
    (`taintedBy`, signed by the backend): an address can carry a secret out or press a button (`/logout?confirm=1`). Only what the person typed in the chat

@@ -223,6 +223,9 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         return () => {
             left.abort();
             setIsHolder(false);
+            // The other windows say so until then, also when Stop here ended the work.
+
+            tellWorking(undefined).catch(() => {});
         };
     }, [isOn]);
 
@@ -387,5 +390,7 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         void setPaused(true);
     }, []);
 
-    return { available, isElsewhere: isOn && !isHolder, question, state, stop, working: isHolder ? working : workingElsewhere };
+    const isElsewhere = isOn && !isHolder;
+
+    return { available, isElsewhere, question, state, stop, working: isElsewhere ? workingElsewhere : working };
 };
