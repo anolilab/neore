@@ -77,6 +77,23 @@ export const isOwnFrame = (
 ): boolean =>
     contents !== undefined && event.sender === contents && event.senderFrame != null && event.senderFrame === contents.mainFrame && event.senderFrame.url === pageUrl;
 
+/**
+ * Whether an address is one of a shared preview (`docs/agents/desktop-preview.md`): one host below the build's preview domain, over https. The site shows it in
+ * a frame, whose first answer is a redirect; every other redirect in a frame goes through `classifyUrl`.
+ */
+export const isPreviewFrame = (raw: string, domain: string | undefined): boolean => {
+    const url = URL.parse(raw);
+
+    return (
+        url !== null &&
+        domain !== undefined &&
+        url.protocol === "https:" &&
+        url.port === "" &&
+        url.hostname.endsWith(`.${domain}`) &&
+        !url.hostname.slice(0, -domain.length - 1).includes(".")
+    );
+};
+
 export type UrlClass = "artifact" | "external" | "oauth" | "site";
 
 /**

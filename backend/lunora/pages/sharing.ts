@@ -227,7 +227,7 @@ export const revokePageInvite = authMutation
  */
 export const acceptPageInvite = authAction
     .use(rateLimit("pages/share"))
-    .input({ token: v.string().max(MAX_LENGTH.short) })
+    .input({ token: v.sensitive(v.string().max(MAX_LENGTH.short)) })
     .output(v.object({ ownerId: v.string(), pageId: v.id("pages") }))
     .action(async ({ args, ctx }) => {
         if (args.token.length === 0 || args.token.length > MAX_TOKEN_LENGTH) {
@@ -248,7 +248,7 @@ export const acceptPageInvite = authAction
     });
 
 export const getPageInviteOwner = internalQuery
-    .input({ tokenHash: v.string() })
+    .input({ tokenHash: v.sensitive(v.string()) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args, ctx }) => {
         const invite = await ctx.db.pageInvites.findFirst({ where: { tokenHash: args.tokenHash } });
@@ -258,7 +258,7 @@ export const getPageInviteOwner = internalQuery
 
 /** `acceptPageInvite`'s redeem, on the page owner's shard, for `userId`. */
 export const redeemPageInvite = internalMutation
-    .input({ token: v.string(), userId: v.string() })
+    .input({ token: v.sensitive(v.string()), userId: v.string() })
     .output(v.object({ pageId: v.id("pages") }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = args;
@@ -381,7 +381,7 @@ export const removePageGrant = authMutation
 
 /** The anonymous share page's only read (`/p/$token`). See the module comment. */
 export const getPublicPage = publicAction
-    .input({ publicAccessToken: v.string().max(MAX_LENGTH.short) })
+    .input({ publicAccessToken: v.sensitive(v.string().max(MAX_LENGTH.short)) })
     .use(rateLimit("share/view"))
     .output(v.from(v.union(vPublicPage, v.null())))
     .action(async ({ args: { publicAccessToken }, ctx }): Promise<Infer<typeof vPublicPage> | null> => {
@@ -415,13 +415,13 @@ export const getPublicPage = publicAction
     });
 
 export const getPublicPageOwner = internalQuery
-    .input({ publicAccessToken: v.string() })
+    .input({ publicAccessToken: v.sensitive(v.string()) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { publicAccessToken }, ctx }) => await shardRouteOwner(ctx, "page-public", publicAccessToken));
 
 /** `getPublicPage`'s read, on the page owner's shard. */
 export const readPublicPage = internalQuery
-    .input({ publicAccessToken: v.string() })
+    .input({ publicAccessToken: v.sensitive(v.string()) })
     .output(v.from(v.union(vPublicPage, v.null())))
     .query(async ({ args: { publicAccessToken }, ctx }): Promise<Infer<typeof vPublicPage> | null> => {
         if (publicAccessToken.length === 0 || publicAccessToken.length > MAX_TOKEN_LENGTH) {

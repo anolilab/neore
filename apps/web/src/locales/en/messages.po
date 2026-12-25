@@ -858,7 +858,7 @@ msgstr "{0} of {total} selected"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
 #. placeholder {2}: offer.folderLabel
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/components/runner-choice.tsx
 msgid "{0} on {1}, in {2}"
 msgstr "{0} on {1}, in {2}"
 
@@ -1351,6 +1351,10 @@ msgstr "{hidden} more"
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
+msgstr "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
@@ -2620,6 +2624,10 @@ msgstr "a change is waiting to be read"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
 msgstr "A chat"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "A chat for this issue was open already, so that one was opened and no agent was started."
+msgstr "A chat for this issue was open already, so that one was opened and no agent was started."
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "A chat for this issue was open already, so that one was opened."
@@ -4613,6 +4621,10 @@ msgstr "All events"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "All files ({0})"
 msgstr "All files ({0})"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "All files are collapsed"
+msgstr "All files are collapsed"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "All files removed from knowledge base"
@@ -7579,6 +7591,7 @@ msgstr "Canada"
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
+#: src/features/develop/components/start-on-computer-dialog.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -9225,6 +9238,10 @@ msgstr "Collapse {groupLabel} operations"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Collapse {title}"
 msgstr "Collapse {title}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Collapse all files"
+msgstr "Collapse all files"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Collapse branches"
@@ -11707,6 +11724,10 @@ msgstr "Could not start the fix."
 msgid "Could not start the test drive."
 msgstr "Could not start the test drive."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Could not stop sharing. Try again, or stop it on your computer."
+msgstr "Could not stop sharing. Try again, or stop it on your computer."
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "Could not stop the conversation"
@@ -13672,6 +13693,10 @@ msgstr "Did not pass"
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "Did you mean: {suggestion}?"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Diff view"
+msgstr "Diff view"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Diffs are not available from this host."
@@ -19959,6 +19984,10 @@ msgstr "Hide this side question. It is already being answered and still counts a
 msgid "Hide translation"
 msgstr "Hide translation"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Hide viewed files"
+msgstr "Hide viewed files"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "Hides your name and email from the UI."
@@ -21755,6 +21784,10 @@ msgstr "It may use this tool until the end of the day. Then it asks again."
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "It opened a different session than its own, so the conversation was handed over"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "It reads the issue and its comments. Other people wrote them, and they may try to mislead it."
+msgstr "It reads the issue and its comments. Other people wrote them, and they may try to mislead it."
+
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "It runs this once. Next time, it asks again."
 msgstr "It runs this once. Next time, it asks again."
@@ -21762,6 +21795,10 @@ msgstr "It runs this once. Next time, it asks again."
 #: src/features/chat/host/host-worktree.tsx
 msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
 msgstr "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
+msgstr "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
@@ -26182,6 +26219,10 @@ msgstr "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its so
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore keeps these up to date and tells you when someone asks for your review."
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Neore knows the folder only by its name. The agent is told to check first that it is a checkout of {repository}."
+msgstr "Neore knows the folder only by its name. The agent is told to check first that it is a checkout of {repository}."
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Neore made this from the request beside it."
 msgstr "Neore made this from the request beside it."
@@ -26219,6 +26260,10 @@ msgstr "Neore version not reported"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Neore, from the diff"
 msgstr "Neore, from the diff"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Neore, in a cloud chat"
+msgstr "Neore, in a cloud chat"
 
 #: src/features/marketing/landing-chat/header-parts.tsx
 msgid "Neore, to the main page"
@@ -28853,6 +28898,10 @@ msgstr "Open Graph Image"
 msgid "Open home"
 msgstr "Open home"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a new tab"
+msgstr "Open in a new tab"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
@@ -30906,6 +30955,10 @@ msgstr "Polished Hollywood look"
 msgid "Port"
 msgstr "Port"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Port {port} on your computer, shared with you until {until}"
+msgstr "Port {port} on your computer, shared with you until {until}"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Portrait"
 msgstr "Portrait"
@@ -31282,6 +31335,10 @@ msgstr "Preview of next-gen reasoning capabilities"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Preview of next-generation capabilities"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Preview of port {port} on your computer"
+msgstr "Preview of port {port} on your computer"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
@@ -36760,6 +36817,10 @@ msgstr "Show follow-up suggestions after assistant messages."
 msgid "Show help dialog ({0})"
 msgstr "Show help dialog ({0})"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Show here"
+msgstr "Show here"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Show hidden warnings"
 msgstr "Show hidden warnings"
@@ -37030,6 +37091,10 @@ msgstr "Sign in to {name}"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Sign in to {name} first, then continue."
 msgstr "Sign in to {name} first, then continue."
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Sign in to an account to use an agent on your computer."
+msgstr "Sign in to an account to use an agent on your computer."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."
@@ -38248,6 +38313,10 @@ msgstr "Start {0} in {1}"
 msgid "Start {0} in {1} for {2}"
 msgstr "Start {0} in {1} for {2}"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Start {agentLabel} on {deviceName}?"
+msgstr "Start {agentLabel} on {deviceName}?"
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Start a conversation"
 msgstr "Start a conversation"
@@ -38370,6 +38439,10 @@ msgstr "Start run"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "Start test drive"
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Start the agent"
+msgstr "Start the agent"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Start with a few tools"
@@ -38659,6 +38732,10 @@ msgstr "Stop listening"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Stop reading"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Stop sharing"
+msgstr "Stop sharing"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -40281,7 +40358,7 @@ msgstr "Thanks for rating"
 msgid "Thanks! Your feedback was sent."
 msgstr "Thanks! Your feedback was sent."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That agent session has ended."
 msgstr "That agent session has ended."
 
@@ -40309,11 +40386,15 @@ msgstr "That commit is not one a {requestNoun} can be opened for from here."
 msgid "That commit message is too long."
 msgstr "That commit message is too long."
 
+#: src/features/develop/lib/use-computer-refusals.ts
+msgid "That computer cannot give the agent a copy of the repository of its own. Update the Neore app on it, or let the agent work in the folder itself."
+msgstr "That computer cannot give the agent a copy of the repository of its own. Update the Neore app on it, or let the agent work in the folder itself."
+
 #: src/features/chat/host/start-refusal.ts
 msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
 msgstr "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is busy. Try again in a moment."
 msgstr "That computer is busy. Try again in a moment."
 
@@ -40321,11 +40402,11 @@ msgstr "That computer is busy. Try again in a moment."
 msgid "That computer is no longer paired."
 msgstr "That computer is no longer paired."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is not online."
 msgstr "That computer is not online."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 
@@ -40358,7 +40439,7 @@ msgstr "That folder is already shared with this server."
 msgid "That folder is not a worktree of this repository."
 msgstr "That folder is not a worktree of this repository."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That folder is not offered for this repository on that computer."
 msgstr "That folder is not offered for this repository on that computer."
 
@@ -41829,7 +41910,7 @@ msgstr "The name cannot be used"
 msgid "The name is reserved"
 msgstr "The name is reserved"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "The Neore app on that computer is out of date. Update it, then try again."
 msgstr "The Neore app on that computer is out of date. Update it, then try again."
 
@@ -41944,6 +42025,10 @@ msgstr "The policy was not saved"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
 msgstr "The preview could not be loaded. Try again."
+
+#: src/features/chat/host/host-preview.tsx
+msgid "The preview could not be opened. Try again in a moment."
+msgstr "The preview could not be opened. Try again in a moment."
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -43410,6 +43495,10 @@ msgstr "This invitation has expired"
 msgid "This invite is not valid"
 msgstr "This invite is not valid"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+msgstr "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This is already in the thread."
 msgstr "This is already in the thread."
@@ -43454,6 +43543,10 @@ msgstr "This is your organization's URL namespace"
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This is your own chat. Use Create branch to copy it."
 msgstr "This is your own chat. Use Create branch to copy it."
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "This issue is too large for that computer to take in one message."
+msgstr "This issue is too large for that computer to take in one message."
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "This issue was closed meanwhile, so no chat was opened. Reload the page to see it as it is now."
@@ -44558,7 +44651,7 @@ msgstr "Too many requests right now. Try again in a moment."
 msgid "Too many requests. Please try again in a moment."
 msgstr "Too many requests. Please try again in a moment."
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "Too many requests. Try again in a few minutes."
 msgstr "Too many requests. Try again in a few minutes."
 
@@ -45765,6 +45858,10 @@ msgstr "Update the desktop app on {name} first."
 msgid "Update the desktop app on this computer first."
 msgstr "Update the desktop app on this computer first."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Update the desktop app to see it here, or open this chat in a browser."
+msgstr "Update the desktop app to see it here, or open this chat in a browser."
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "Update the instructions and settings for this skill."
@@ -46870,6 +46967,10 @@ msgstr "View only"
 msgid "View only for members"
 msgstr "View only for members"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "View options"
+msgstr "View options"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"
 msgstr "View Privacy Policy"
@@ -47566,6 +47667,10 @@ msgstr "What is the canvas?"
 msgid "What it evaluates"
 msgstr "What it evaluates"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "What it has to ask you for waits on {deviceName}, as in any chat with it."
+msgstr "What it has to ask you for waits on {deviceName}, as in any chat with it."
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "What it runs on"
@@ -47941,6 +48046,10 @@ msgstr "Who shared, unshared or changed access, kept for 12 months."
 msgid "Who the plan covers"
 msgstr "Who the plan covers"
 
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Who works on it"
+msgstr "Who works on it"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
 msgstr "Whose usage"
@@ -48062,6 +48171,10 @@ msgstr "work"
 #: src/features/chat/host/host-clone.tsx
 msgid "Work in the {0} folder I just cloned."
 msgstr "Work in the {0} folder I just cloned."
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Work in the folder itself, with the changes that are in it now. Otherwise the agent gets a copy of its own (a git worktree)."
+msgstr "Work in the folder itself, with the changes that are in it now. Otherwise the agent gets a copy of its own (a git worktree)."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Work management and team collaboration"
@@ -48195,6 +48308,10 @@ msgstr "world knowledge"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Worth a look"
 msgstr "Worth a look"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Wrap long lines"
+msgstr "Wrap long lines"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"
@@ -48905,6 +49022,10 @@ msgstr "Your bots could not be loaded. Changes to a saved login can be saved onc
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+msgstr "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "Your browser does not say which processor you have, so choose the matching installer above."
@@ -48989,6 +49110,10 @@ msgstr "Your computer did not answer. Check that the desktop app is open, then t
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "Your computer did not take the answer. Send it again."
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Your computer has not answered for a while. The page may not load until it is back."
+msgstr "Your computer has not answered for a while. The page may not load until it is back."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
@@ -49219,7 +49344,7 @@ msgstr "Your old conversations open in Neore, and you go on with any model, not 
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "Your organization does not allow agents on your computer."
 msgstr "Your organization does not allow agents on your computer."
 

@@ -12,6 +12,7 @@ import type { RefObject } from "react";
 import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
+import { useDiffViewStore } from "../lib/diff-view-store";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
@@ -274,7 +275,9 @@ const DiffLineRow = memo(
                         rowActs={rowActs}
                         target={target}
                     />
-                    <span className="block flex-1 px-1 whitespace-pre">{line.text === "" ? " " : line.text}</span>
+                    <span className="block min-w-0 flex-1 px-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                        {line.text === "" ? " " : line.text}
+                    </span>
                 </div>
                 {key !== null && target !== null && (
                     <>
@@ -399,6 +402,7 @@ const ReviewDiff = ({
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
+    const wrapLines = useDiffViewStore((state) => state.wrapLines);
     const { setStop, stop } = useRowStop(
         lines.length,
         (index) => fileLink !== undefined && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
@@ -492,7 +496,7 @@ const ReviewDiff = ({
     );
 
     return (
-        <div className="overflow-x-auto font-mono text-xs leading-5">
+        <div className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
             <CopyLinkStatus outcome={outcome} />
             {openRefused && session !== undefined && (
                 <p className="text-muted-foreground px-4 py-1 font-sans text-xs" role="status">

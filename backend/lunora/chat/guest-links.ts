@@ -459,8 +459,8 @@ export const dismissHeldGuestMessage = authMutation
  */
 export const postGuestMessage = publicAction
     .input({
-        guestToken: v.optional(v.string().max(MAX_LENGTH.short)),
-        linkToken: v.string().max(MAX_LENGTH.short),
+        guestToken: v.optional(v.sensitive(v.string().max(MAX_LENGTH.short))),
+        linkToken: v.sensitive(v.string().max(MAX_LENGTH.short)),
         // The browser's id for this one post, reused by its retry after a lost reply: the same id and text write one note.
         requestId: v.optional(
             v
@@ -551,7 +551,7 @@ export const postGuestMessage = publicAction
 
 /** The guest's own messages on the link and their status. Nothing of the thread. */
 export const getGuestView = publicAction
-    .input({ guestToken: v.string().max(MAX_LENGTH.short), linkToken: v.string().max(MAX_LENGTH.short) })
+    .input({ guestToken: v.sensitive(v.string().max(MAX_LENGTH.short)), linkToken: v.sensitive(v.string().max(MAX_LENGTH.short)) })
     .use(rateLimit("share/view"))
     .output(v.union(vGuestView, v.null()))
     .action(async ({ args: { guestToken, linkToken }, ctx: context }) => {

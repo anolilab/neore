@@ -90,6 +90,7 @@ const reader = DEVELOP_DRIVER.issues as IssueReader;
 let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
+    registerModule(registry, "auth_functions", await import("../auth/functions"));
     registerModule(registry, "source_control_issue_work", await import("./issue-work"));
 });
 
@@ -250,6 +251,15 @@ describe("starting work on an issue", () => {
         vi.mocked(reader.getIssue).mockRejectedValue(error);
 
         expect(await start(A)).toMatchObject(answer);
+        expect(await collect("threads")).toEqual([]);
+    });
+
+    it("starts nothing on a computer that is not the caller's, and says so", async () => {
+        const deviceId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("devices", { createdAt: 0, encryptedSecret: "x", name: "Laptop", platform: "linux", userId: B }),
+        );
+
+        expect(await start(A, { runner: { agentKey: "claude", deviceId, folderId: "f1", worktree: true } })).toEqual({ status: "folder_mismatch" });
         expect(await collect("threads")).toEqual([]);
     });
 

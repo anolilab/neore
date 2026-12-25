@@ -4,6 +4,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
+import type { ShareOutcome } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
 import type { HostAnswer } from "../../acp/question";
 import type { RegistryListing } from "../../acp/registry";
@@ -69,6 +70,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     acpPreviewClose: (sessionId: string) => Promise<void>;
     /** Opens a listed server in an isolated window. Names the process and port the list gave, never an address; the main process re-checks it and builds the address itself. */
     acpPreviewOpen: (sessionId: string, request: PreviewRequest) => Promise<PreviewOutcome>;
+    /** Shares the session's open preview with the person's own other devices. The main process asks them in a question of the system's first. */
+    acpPreviewShare: (sessionId: string) => Promise<ShareOutcome>;
+    /** Whether this build can share at all. */
+    acpPreviewShareOffered: () => Promise<boolean>;
+    acpPreviewUnshare: (sessionId: string) => Promise<void>;
     acpProbe: (agentKey: string) => Promise<ProbeResult>;
     /** The background processes Neore's own agent keeps for the session (its `s4b` arm); empty when it keeps none or the session is not that agent's. */
     acpProcesses: (sessionId: string) => Promise<ProcessRow[]>;

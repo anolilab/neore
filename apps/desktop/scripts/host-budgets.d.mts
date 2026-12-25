@@ -14,7 +14,7 @@ export function median(values: readonly number[]): number;
 export function parseProcStatusRss(text: string): number;
 export function parsePsRss(text: string): number;
 export function parseWorkingSet(text: string): number;
-export function residentBytes(pid: number, platform?: string): number;
+export function residentBytes(pid: number, platform?: string, timeoutMs?: number): number;
 export function compare(measured: Measured, budgets?: Budgets): Result[];
 export function formatReport(target: string, results: readonly Result[]): string;
 export function measure(binary: string, options?: { idleMs?: number; runs?: number; sizeOnly?: boolean }): Promise<Measured>;

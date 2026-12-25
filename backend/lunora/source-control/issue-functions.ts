@@ -19,6 +19,7 @@ import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
+import type { HostView } from "./types";
 import { vFailedStatus, vTextRules } from "./validators";
 
 const vLabel = v.object({ color: v.union(v.string(), v.null()), name: v.string() });
@@ -70,7 +71,7 @@ export const readIssues = async <T extends object>(
     readAs: string,
     /** The repository the read is about, or the server where there is none: it names the host. */
     address: string | undefined,
-    read: (issues: IssueReader, request: HostRequest) => Promise<T>,
+    read: (issues: IssueReader, request: HostRequest, host: HostView) => Promise<T>,
 ): Promise<IssueReadOutcome<T>> => {
     const { driver, readToken } = await openHost(ctx, readAs, address);
 
@@ -85,7 +86,7 @@ export const readIssues = async <T extends object>(
     let retryAt: number | undefined;
     const outcome = await readFromHost(driver, await readToken(), async (request) => {
         try {
-            return await read(issues, request);
+            return await read(issues, request, driver.view);
         } catch (error) {
             retryAt = error instanceof HostApiError ? error.retryAt : undefined;
 

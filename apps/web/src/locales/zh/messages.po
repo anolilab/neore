@@ -859,7 +859,7 @@ msgstr "已选择 {0} / {total}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.deviceName
 #. placeholder {2}: offer.folderLabel
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/components/runner-choice.tsx
 msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
 
@@ -1352,6 +1352,10 @@ msgstr "另外 {hidden} 人"
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
+msgstr "{hiddenCount, plural, other {已隐藏 # 个已查看的文件}}"
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
@@ -2621,6 +2625,10 @@ msgstr "有变更等待查看"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "A chat"
 msgstr "一个对话"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "A chat for this issue was open already, so that one was opened and no agent was started."
+msgstr "此议题已有打开的聊天，因此打开了该聊天，未启动任何智能体。"
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "A chat for this issue was open already, so that one was opened."
@@ -4614,6 +4622,10 @@ msgstr "所有事件"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "All files ({0})"
 msgstr "所有文件（{0}）"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "All files are collapsed"
+msgstr "所有文件已折叠"
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "All files removed from knowledge base"
@@ -7580,6 +7592,7 @@ msgstr "加拿大"
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
+#: src/features/develop/components/start-on-computer-dialog.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -9226,6 +9239,10 @@ msgstr "收起{groupLabel}操作"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Collapse {title}"
 msgstr "折叠 {title}"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Collapse all files"
+msgstr "折叠所有文件"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Collapse branches"
@@ -11708,6 +11725,10 @@ msgstr "无法开始修复。"
 msgid "Could not start the test drive."
 msgstr "无法开始试运行。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Could not stop sharing. Try again, or stop it on your computer."
+msgstr "无法停止共享。请重试，或在你的电脑上停止。"
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "无法停止对话"
@@ -13673,6 +13694,10 @@ msgstr "未通过"
 #: src/features/chat/thread/widgets/wolfram-widget.tsx
 msgid "Did you mean: {suggestion}?"
 msgstr "你是不是想找：{suggestion}？"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Diff view"
+msgstr "差异视图"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Diffs are not available from this host."
@@ -19960,6 +19985,10 @@ msgstr "隐藏此旁支问题。它已在回答中，仍计为一条消息。"
 msgid "Hide translation"
 msgstr "隐藏翻译"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Hide viewed files"
+msgstr "隐藏已查看的文件"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Hides your name and email from the UI."
 msgstr "在界面中隐藏你的姓名和邮箱。"
@@ -21756,6 +21785,10 @@ msgstr "它可以使用此工具到今天结束，之后会再次询问。"
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "它打开的会话与自己的不同，因此已移交对话"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "It reads the issue and its comments. Other people wrote them, and they may try to mislead it."
+msgstr "它会阅读议题及其评论。这些内容由他人撰写，可能会试图误导它。"
+
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "It runs this once. Next time, it asks again."
 msgstr "仅运行这一次。下次会再次询问。"
@@ -21763,6 +21796,10 @@ msgstr "仅运行这一次。下次会再次询问。"
 #: src/features/chat/host/host-worktree.tsx
 msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
 msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
+msgstr "它将立即从文件夹 {folderLabel} 开始。它会被要求修改代码、运行测试、推送分支并创建{requestNoun}。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
@@ -26183,6 +26220,10 @@ msgstr "Neore 由位于德国雷根斯堡的 Anolilab 开发。你可以在 GitH
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore 会让这些内容保持最新，并在有人请求你审查时通知你。"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Neore knows the folder only by its name. The agent is told to check first that it is a checkout of {repository}."
+msgstr "Neore 只知道文件夹的名称。智能体会先检查它是否为 {repository} 的检出副本。"
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Neore made this from the request beside it."
 msgstr "这是 Neore 根据旁边的请求制作的。"
@@ -26220,6 +26261,10 @@ msgstr "未报告 Neore 版本"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Neore, from the diff"
 msgstr "Neore，来自差异"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Neore, in a cloud chat"
+msgstr "Neore，在云端聊天中"
 
 #: src/features/marketing/landing-chat/header-parts.tsx
 msgid "Neore, to the main page"
@@ -28854,6 +28899,10 @@ msgstr "Open Graph 图片"
 msgid "Open home"
 msgstr "打开主页"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a new tab"
+msgstr "在新标签页中打开"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
@@ -30907,6 +30956,10 @@ msgstr "精致的好莱坞风格"
 msgid "Port"
 msgstr "端口"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Port {port} on your computer, shared with you until {until}"
+msgstr "你电脑上的端口 {port}，共享至 {until}"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Portrait"
 msgstr "纵向"
@@ -31283,6 +31336,10 @@ msgstr "预览新一代推理能力"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "预览新一代能力"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Preview of port {port} on your computer"
+msgstr "你电脑上端口 {port} 的预览"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
@@ -36761,6 +36818,10 @@ msgstr "在助手消息后显示后续建议。"
 msgid "Show help dialog ({0})"
 msgstr "显示帮助对话框（{0}）"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Show here"
+msgstr "在此显示"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Show hidden warnings"
 msgstr "显示已隐藏的警告"
@@ -37031,6 +37092,10 @@ msgstr "登录 {name}"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Sign in to {name} first, then continue."
 msgstr "请先登录 {name}，然后继续。"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Sign in to an account to use an agent on your computer."
+msgstr "登录账户后才能使用你电脑上的智能体。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."
@@ -38249,6 +38314,10 @@ msgstr "在 {1} 中启动 {0}"
 msgid "Start {0} in {1} for {2}"
 msgstr "为 {2} 在 {1} 中启动 {0}"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Start {agentLabel} on {deviceName}?"
+msgstr "在 {deviceName} 上启动 {agentLabel}？"
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Start a conversation"
 msgstr "开始对话"
@@ -38371,6 +38440,10 @@ msgstr "开始运行"
 #: src/features/skills/components/skill-builder-test-drive.tsx
 msgid "Start test drive"
 msgstr "开始试运行"
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Start the agent"
+msgstr "启动智能体"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Start with a few tools"
@@ -38660,6 +38733,10 @@ msgstr "停止聆听"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "停止朗读"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Stop sharing"
+msgstr "停止共享"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -40282,7 +40359,7 @@ msgstr "感谢你的评分"
 msgid "Thanks! Your feedback was sent."
 msgstr "谢谢！你的反馈已发送。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That agent session has ended."
 msgstr "该智能体会话已结束。"
 
@@ -40310,11 +40387,15 @@ msgstr "无法从这里为该提交打开{requestNoun}。"
 msgid "That commit message is too long."
 msgstr "该提交信息太长。"
 
+#: src/features/develop/lib/use-computer-refusals.ts
+msgid "That computer cannot give the agent a copy of the repository of its own. Update the Neore app on it, or let the agent work in the folder itself."
+msgstr "该计算机无法为智能体提供独立的仓库副本。请更新其上的 Neore 应用，或让智能体直接在该文件夹中工作。"
+
 #: src/features/chat/host/start-refusal.ts
 msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
 msgstr "那台电脑无法在独立的工作树中运行此对话。请更新它上面的 Neore 应用，或从支持的电脑启动该对话。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is busy. Try again in a moment."
 msgstr "那台电脑正忙。请稍后重试。"
 
@@ -40322,11 +40403,11 @@ msgstr "那台电脑正忙。请稍后重试。"
 msgid "That computer is no longer paired."
 msgstr "该电脑已不再配对。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is not online."
 msgstr "那台电脑不在线。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "该计算机只能在部分项目中使用，而这些项目都不包含此仓库。请将仓库添加到其中一个项目，或在计算机设置中更改其提供范围。"
 
@@ -40359,7 +40440,7 @@ msgstr "该文件夹已与此服务器共享。"
 msgid "That folder is not a worktree of this repository."
 msgstr "该文件夹不是此仓库的工作树。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "That folder is not offered for this repository on that computer."
 msgstr "那台电脑上未提供该文件夹用于此仓库。"
 
@@ -41830,7 +41911,7 @@ msgstr "无法使用该名称"
 msgid "The name is reserved"
 msgstr "该名称已被保留"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "The Neore app on that computer is out of date. Update it, then try again."
 msgstr "那台电脑上的 Neore 应用版本过旧。请更新后重试。"
 
@@ -41945,6 +42026,10 @@ msgstr "策略未保存"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
 msgstr "无法加载预览。请重试。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "The preview could not be opened. Try again in a moment."
+msgstr "无法打开预览。请稍后重试。"
 
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
@@ -43411,6 +43496,10 @@ msgstr "此邀请已过期"
 msgid "This invite is not valid"
 msgstr "此邀请无效"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+msgstr "这是你项目的页面，不是 Neore 的页面。它只从你的电脑加载：它尝试从互联网获取的内容会被阻止。"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This is already in the thread."
 msgstr "这已经在对话中了。"
@@ -43455,6 +43544,10 @@ msgstr "这是你的组织的 URL 命名空间"
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This is your own chat. Use Create branch to copy it."
 msgstr "这是你自己的聊天。请使用“创建分支”来复制。"
+
+#: src/features/develop/components/work-on-issue.tsx
+msgid "This issue is too large for that computer to take in one message."
+msgstr "此 Issue 太大，那台电脑无法在一条消息中接收。"
 
 #: src/features/develop/components/work-on-issue.tsx
 msgid "This issue was closed meanwhile, so no chat was opened. Reload the page to see it as it is now."
@@ -44559,7 +44652,7 @@ msgstr "当前请求过多。请稍后重试。"
 msgid "Too many requests. Please try again in a moment."
 msgstr "请求过多。请稍后再试。"
 
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "Too many requests. Try again in a few minutes."
 msgstr "请求过多。请几分钟后重试。"
 
@@ -45766,6 +45859,10 @@ msgstr "请先更新 {name} 上的桌面应用。"
 msgid "Update the desktop app on this computer first."
 msgstr "请先更新这台电脑上的桌面应用。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Update the desktop app to see it here, or open this chat in a browser."
+msgstr "请更新桌面应用以在此查看，或在浏览器中打开此对话。"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "更新此技能的指令和设置。"
@@ -46871,6 +46968,10 @@ msgstr "仅查看"
 msgid "View only for members"
 msgstr "成员仅可查看"
 
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "View options"
+msgstr "视图选项"
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"
 msgstr "查看隐私政策"
@@ -47567,6 +47668,10 @@ msgstr "画布是什么？"
 msgid "What it evaluates"
 msgstr "评测内容"
 
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "What it has to ask you for waits on {deviceName}, as in any chat with it."
+msgstr "它需要征求你同意的操作会在 {deviceName} 上等待，与平时和它的聊天一样。"
+
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "What it runs on"
 msgstr "用什么运行"
@@ -47942,6 +48047,10 @@ msgstr "记录谁共享、取消共享或更改了访问权限，保留 12 个�
 msgid "Who the plan covers"
 msgstr "方案适用于谁"
 
+#: src/features/develop/components/work-on-issue.tsx
+msgid "Who works on it"
+msgstr "由谁处理"
+
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
 msgstr "谁的用量"
@@ -48063,6 +48172,10 @@ msgstr "工作"
 #: src/features/chat/host/host-clone.tsx
 msgid "Work in the {0} folder I just cloned."
 msgstr "请在我刚克隆的 {0} 文件夹中工作。"
+
+#: src/features/develop/components/start-on-computer-dialog.tsx
+msgid "Work in the folder itself, with the changes that are in it now. Otherwise the agent gets a copy of its own (a git worktree)."
+msgstr "直接在该文件夹中工作，并包含其中现有的更改。否则智能体会获得自己的副本（git worktree）。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Work management and team collaboration"
@@ -48196,6 +48309,10 @@ msgstr "世界知识"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Worth a look"
 msgstr "值得看一下"
+
+#: src/features/develop/components/diff-toolbar.tsx
+msgid "Wrap long lines"
+msgstr "长行自动换行"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"
@@ -48906,6 +49023,10 @@ msgstr "无法加载你的机器人。加载完成后才能保存对已保存登
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "你的浏览器阻止了此网站访问本地网络设备。请在网站设置（地址栏左侧的图标）中允许“本地网络访问”，然后重试。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+msgstr "你的浏览器阻止了新标签页。请允许此网站弹出窗口，然后重试。"
+
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "浏览器不会说明你的处理器类型，请在上方选择匹配的安装程序。"
@@ -48990,6 +49111,10 @@ msgstr "你的电脑没有响应。请确认桌面应用已打开，然后重试
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "你的电脑没有接收该回答。请重新发送。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Your computer has not answered for a while. The page may not load until it is back."
+msgstr "你的电脑已有一段时间没有响应。在它恢复之前，页面可能无法加载。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
@@ -49220,7 +49345,7 @@ msgstr "你以前的对话会在 Neore 中打开，你可以用任何模型继�
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
-#: src/features/develop/components/guide-tab.tsx
+#: src/features/develop/lib/use-computer-refusals.ts
 msgid "Your organization does not allow agents on your computer."
 msgstr "你所在的组织不允许在你的电脑上运行智能体。"
 
