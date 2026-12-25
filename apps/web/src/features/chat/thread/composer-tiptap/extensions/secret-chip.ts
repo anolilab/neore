@@ -40,6 +40,15 @@ export interface SecretChipOptions {
     onReview: () => void;
 }
 
+/** Repaints each drawn chip's label, for chips drawn before a locale change. */
+const repaints = new WeakMap<HTMLElement, () => void>();
+
+export const refreshSecretChipLabels = (root: HTMLElement): void => {
+    for (const chip of root.querySelectorAll<HTMLElement>(":scope [data-secret-chip]")) {
+        repaints.get(chip)?.();
+    }
+};
+
 const idOf = (node: ProseMirrorNode): string => String(node.attrs.id ?? "");
 /** The chip's draft text: the token, never the value. */
 const chipText = (node: ProseMirrorNode): string => secretToken(idOf(node));
@@ -95,6 +104,7 @@ const SecretChip = Node.create<SecretChipOptions>({
                 "bg-muted text-foreground inline-flex items-center rounded-md border border-dashed px-1.5 py-0.5 text-xs hover:underline pointer-coarse:min-h-11";
             button.addEventListener("click", () => onReview());
             paint();
+            repaints.set(dom, paint);
             dom.appendChild(button);
 
             const unsubscribe = useHeldSecretsStore.subscribe(paint);
