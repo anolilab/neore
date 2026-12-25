@@ -4,6 +4,7 @@ import { AudioModule, AudioQuality, getRecordingPermissionsAsync, IOSOutputForma
 import { createRecordingOptions } from "expo-audio/build/utils/options";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { appLock } from "../app-lock/phone-lock";
 import { getClient } from "../lib/lunora";
 import { settleQuietly } from "../offline/quietly";
 import { didClaimSession, lastTeardown, leaveRecordingMode, untilStopped } from "./audio-session";
@@ -322,7 +323,7 @@ export const useVoiceInput = ({ onText }: { onText: (text: string) => void }) =>
 
         try {
             const granted = await getRecordingPermissionsAsync();
-            const permission = granted.granted ? granted : await requestRecordingPermissionsAsync();
+            const permission = granted.granted ? granted : await appLock.handOff(requestRecordingPermissionsAsync);
 
             if (!permission.granted) {
                 report(MIC_DENIED_MESSAGE);

@@ -13,6 +13,7 @@
         },
         "android": {
             "package": "ai.neore.mobile",
+            "blockedPermissions": ["android.permission.READ_MEDIA_IMAGES"],
             "adaptiveIcon": {
                 "foregroundImage": "./assets/adaptive-icon.png",
                 "backgroundColor": "#0e0f11"
@@ -20,7 +21,18 @@
         },
         "plugins": [
             "expo-router",
-            "expo-secure-store",
+            [
+                "expo-secure-store",
+                {
+                    "faceIDPermission": "Neore asks for your face to unlock the app when the app lock is on in Settings."
+                }
+            ],
+            [
+                "expo-local-authentication",
+                {
+                    "faceIDPermission": "Neore asks for your face to unlock the app when the app lock is on in Settings."
+                }
+            ],
             "expo-web-browser",
             "expo-notifications",
             "@bacons/apple-targets",
