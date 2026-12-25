@@ -41877,6 +41877,10 @@ msgstr "Los ajustes propios del agente en este ordenador"
 msgid "The agent's plan"
 msgstr "El plan del agente"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "El plan del agente no llegó con esta solicitud. Aquí puedes rechazarla; para permitirla, responde en tu ordenador."
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "Las llamadas a herramientas del agente"

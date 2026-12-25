@@ -293,6 +293,7 @@ select {
     border-top: 0;
 }
 
+#acp-requests h3,
 #acp-questions h3 {
     margin: 0;
     font-size: 14px;

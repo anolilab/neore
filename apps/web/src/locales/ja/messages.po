@@ -41877,6 +41877,10 @@ msgstr "このコンピュータ上のエージェント自身の設定"
 msgid "The agent's plan"
 msgstr "エージェントのプラン"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "このリクエストにはエージェントの計画が含まれていません。ここでは拒否のみできます。許可するにはコンピューターで回答してください。"
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "エージェントのツール呼び出し"

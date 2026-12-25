@@ -19,8 +19,10 @@ export interface PendingHostRequest {
     /** Set when the request runs a command: the alert cannot show it, so Approve is never sent for it. Only its presence is read, never its text. */
     command?: string;
     options: ReadonlyArray<{ kind: string; optionId: string }>;
+    /** Set when the request proposes a plan, which the alert cannot show either. Only its presence is read. */
+    plan?: string;
     requestId: string;
-    /** The kind the agent gave the tool call, when the computer sent it: `execute` runs a command even with none in `command`. Only compared, never shown. */
+    /** The kind the agent gave the tool call, when the computer sent it: `execute` runs a command even with none in `command`, and `switch_mode` proposes a plan even with none in `plan`. Only compared, never shown. */
     toolKind?: string;
 }
 
@@ -43,6 +45,9 @@ export const HOST_REQUEST_GONE = "HOST_REQUEST_GONE";
 /** The request runs a command, which the alert does not show: Approve is not sent, and the person is told to answer where it is shown. */
 export const HOST_COMMAND = "HOST_COMMAND";
 
+/** The request proposes a plan, which the alert does not show: as {@link HOST_COMMAND}. */
+export const HOST_PLAN = "HOST_PLAN";
+
 /** The pending requests could not be read in time (offline, or no answer): nothing was sent. */
 export const HOST_UNREACHABLE = "HOST_UNREACHABLE";
 
@@ -58,7 +63,7 @@ const REFUSAL_CODES: Readonly<Record<string, string>> = {
 };
 
 export class HostPermissionError extends Error {
-    /** A machine code (`HOST_REQUEST_GONE`, `HOST_UNREACHABLE`, `HOST_COMMAND`, `HOST_BUSY`, `HOST_OFFLINE`, `HOST_OUTDATED`, `HOST_REFUSED`, `HOST_ANSWER_UNKNOWN`), the only part of the failure that is logged. */
+    /** A machine code (`HOST_REQUEST_GONE`, `HOST_UNREACHABLE`, `HOST_COMMAND`, `HOST_PLAN`, `HOST_BUSY`, `HOST_OFFLINE`, `HOST_OUTDATED`, `HOST_REFUSED`, `HOST_ANSWER_UNKNOWN`), the only part of the failure that is logged. */
     public readonly code: string;
 
     public constructor(code: string) {
@@ -146,13 +151,17 @@ export const answerHostPermission = async (client: HostPermissionClient, answer:
         const request = pending.find((candidate) => candidate.requestId === requestId);
         const allow = request?.options.find((option) => option.kind === "allow_once");
 
-        if (allow === undefined) {
-            throw new HostPermissionError(HOST_REQUEST_GONE);
-        }
-
         // The alert shows no command, so it never allows one: refused here before anything is sent (the server refuses it too).
         if (request?.command !== undefined || request?.toolKind === "execute") {
             throw new HostPermissionError(HOST_COMMAND);
+        }
+
+        if (request?.plan !== undefined || request?.toolKind === "switch_mode") {
+            throw new HostPermissionError(HOST_PLAN);
+        }
+
+        if (allow === undefined) {
+            throw new HostPermissionError(HOST_REQUEST_GONE);
         }
 
         call = { channel: "push-action", optionId: allow.optionId, requestId, threadId };
