@@ -5,6 +5,8 @@ import { Button } from "@neore/ui/components/button";
 import type { FC, KeyboardEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 import { MAX_COMMENT_CHARS } from "./diff-comments";
 
 interface DiffCommentFormProps {
@@ -40,7 +42,7 @@ const DiffCommentForm: FC<DiffCommentFormProps> = ({ full, label, onCancel, onSu
             event.preventDefault();
             event.stopPropagation();
             onCancel();
-        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !isImeKey(event.nativeEvent)) {
             event.preventDefault();
             submit();
         }
