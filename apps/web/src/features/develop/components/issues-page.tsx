@@ -2,6 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
+import { hostFor, hostsOf } from "@neore/backend/source-control/develop-hosts";
 import type { IssueFilter } from "@neore/backend/source-control/issue-types";
 import { Button } from "@neore/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@neore/ui/components/empty";
@@ -10,8 +12,6 @@ import cn from "@neore/ui/utils/cn";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import type { DevelopHost } from "../lib/hosts";
-import { hostFor, hostsOf } from "../lib/hosts";
 import type { IssuesSearch } from "../lib/issues-search";
 import { withoutFilters } from "../lib/issues-search";
 import { useDevelopHost } from "../lib/use-develop";
@@ -21,6 +21,7 @@ import { useRequestNoun } from "../lib/use-request-noun";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
+import type { HostInfo } from "./host-info";
 import IssueFilters from "./issue-filters";
 import IssueList from "./issue-list";
 import IssueView from "./issue-view";
@@ -91,8 +92,8 @@ const Issues = ({
     onSearchChange,
     search,
 }: {
-    current: DevelopHost;
-    hosts: ReadonlyArray<DevelopHost>;
+    current: DevelopHost<HostInfo>;
+    hosts: ReadonlyArray<DevelopHost<HostInfo>>;
     onSearchChange: OnSearchChange;
     search: IssuesSearch;
 }) => {
