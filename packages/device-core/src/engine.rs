@@ -558,7 +558,8 @@ impl DeviceState {
         )?;
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
-        self.sudo_settings_changed(Some(sudo_prompts::SudoEnd::Pairing));
+        self.end_saved_sudo(sudo_prompts::SudoEnd::Pairing);
+        self.sudo_settings_changed(true);
         // The window shows the switch off, and the site sends its manifest again.
         self.emit(Event::Changed);
 
@@ -854,7 +855,11 @@ impl DeviceState {
         // Filled by the change below and acted on once it is saved: a save that fails deletes nothing.
         let mut wipe: Vec<String> = Vec::new();
         let unpair = update.unpair;
-        let sudo_end = sudo_prompts::SudoEnd::of(&update);
+
+        if let Some(end) = sudo_prompts::SudoEnd::of(&update) {
+            self.end_saved_sudo(end);
+        }
+
         // What a running background command was approved under: when it narrows, they all stop.
         let shell_policy = |settings: &Settings| {
             (
@@ -1051,7 +1056,7 @@ impl DeviceState {
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
 
-        self.sudo_settings_changed(sudo_end);
+        self.sudo_settings_changed(unpair);
 
         if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
             self.jobs.revoke();

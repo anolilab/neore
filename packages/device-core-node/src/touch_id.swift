@@ -5,6 +5,7 @@
 // The idea of a password behind `biometryCurrentSet`, bound to its target, is from https://github.com/BrennerSpear/t3-approve.
 
 import CryptoKit
+import CryptoTokenKit
 import Foundation
 import LocalAuthentication
 import Security
@@ -20,6 +21,7 @@ enum Code: Int32 {
     case noFingers = 4
     case missing = 5
     case unusable = 6
+    case unsigned = 7
 }
 
 struct Refused: Error {
@@ -36,7 +38,16 @@ func code(of error: Error) -> Code {
 
     let error = error as NSError
 
-    // What macOS says of a finger, a click or the sensor. Everything else is said of the key or the record.
+    // What the Secure Enclave says for the moment. The rest of it is said of the key.
+    if error.domain == TKErrorDomain {
+        switch TKError.Code(rawValue: error.code) {
+        case .canceledByUser: return .cancelled
+        case .communicationError, .authenticationFailed, .authenticationNeeded, .tokenNotFound: return .notNow
+        default: return .unusable
+        }
+    }
+
+    // What macOS says of a finger, a click or the sensor. Everything else is said of the record.
     guard error.domain == LAError.errorDomain else {
         return .unusable
     }
@@ -48,6 +59,36 @@ func code(of error: Error) -> Code {
     default: return .notNow
     }
 }
+
+/// Whether this very process is a signed app that takes in no code of others: a Developer ID or the like, with the hardened runtime and no
+/// exception for foreign libraries. In any other build, a program of the same user (a coding agent is one) can start this app with a
+/// library of its own, read the saved record as the app, and ask for a finger with no command on show.
+func isSealedApp() -> Bool {
+    var code: SecCode?
+    var file: SecStaticCode?
+    var information: CFDictionary?
+
+    guard
+        SecCodeCopySelf([], &code) == errSecSuccess, let code,
+        SecCodeCheckValidity(code, [], nil) == errSecSuccess,
+        SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file,
+        SecCodeCopySigningInformation(file, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
+        let signing = information as? [CFString: Any],
+        signing[kSecCodeInfoTeamIdentifier] is String,
+        let flags = signing[kSecCodeInfoFlags] as? UInt32,
+        SecCodeSignatureFlags(rawValue: flags).isSuperset(of: .runtime)
+    else { return false }
+
+    let entitlements = signing[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]
+
+    return ![
+        "com.apple.security.cs.allow-dyld-environment-variables", "com.apple.security.cs.disable-library-validation",
+        "com.apple.security.get-task-allow",
+    ].contains { entitlements[$0] as? Bool == true }
+}
+
+/// The process does not change its signature.
+let sealedApp = isSealedApp()
 
 /// Takes only a finger that is set up now: no password in its place, no watch, and no finger added later.
 func onlyTheseFingers() throws -> SecAccessControl {
@@ -118,6 +159,7 @@ func copy(_ data: Data, to out: UnsafeMutableRawPointer, room: Int, length: Unsa
 @_cdecl("neore_touch_id_readiness")
 public func readiness(out: UnsafeMutableRawPointer, room: Int, length: UnsafeMutablePointer<Int>) -> Int32 {
     guard SecureEnclave.isAvailable else { return Code.missing.rawValue }
+    guard sealedApp else { return Code.unsigned.rawValue }
 
     let context = LAContext()
     var error: NSError?
@@ -185,7 +227,7 @@ public func openWithTouchId(
 ) -> Int32 {
     let authentication = Unmanaged<LAContext>.fromOpaque(question).takeUnretainedValue()
 
-    authentication.localizedReason = String(decoding: UnsafeRawBufferPointer(start: reason, count: reasonLength), as: UTF8.self)
+    authentication.localizedReason = text(reason, reasonLength)
 
     do {
         var secret = try open(
@@ -197,5 +239,90 @@ public func openWithTouchId(
         return copy(secret, to: out, room: room, length: length) ? Code.done.rawValue : Code.unusable.rawValue
     } catch {
         return code(of: error).rawValue
+    }
+}
+
+/// The one item an account has in the login keychain, or in `keychain` for the tests. That keychain is not synced.
+func item(_ account: String, in keychain: SecKeychain?) -> [CFString: Any] {
+    var query: [CFString: Any] = [
+        kSecClass: kSecClassGenericPassword, kSecAttrService: "dev.neore.sudo", kSecAttrAccount: account,
+    ]
+
+    if let keychain {
+        query[kSecMatchSearchList] = [keychain]
+    }
+
+    return query
+}
+
+/// Only ever makes a new item: one that is there keeps the list of programs that may read it, whoever put it there.
+func keep(_ sealed: Data, account: String, in keychain: SecKeychain? = nil) -> OSStatus {
+    var made = item(account, in: nil)
+
+    made[kSecAttrLabel] = "Neore sudo password"
+    made[kSecValueData] = sealed
+
+    if let keychain {
+        made[kSecUseKeychain] = keychain
+    }
+
+    return SecItemAdd(made as CFDictionary, nil)
+}
+
+func kept(account: String, in keychain: SecKeychain? = nil) -> (OSStatus, Data?) {
+    var query = item(account, in: keychain)
+    var found: CFTypeRef?
+
+    query[kSecReturnData] = true
+
+    let status = SecItemCopyMatching(query as CFDictionary, &found)
+
+    return (status, found as? Data)
+}
+
+/// Deletes without reading, which would need the consent of the item's list of programs, and looks whether it is gone.
+func forget(account: String, in keychain: SecKeychain? = nil) -> OSStatus {
+    let deleted = SecItemDelete(item(account, in: keychain) as CFDictionary)
+
+    guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return deleted }
+
+    let left = SecItemCopyMatching(item(account, in: keychain) as CFDictionary, nil)
+
+    return left == errSecItemNotFound ? errSecSuccess : (left == errSecSuccess ? errSecDuplicateItem : left)
+}
+
+func text(_ bytes: UnsafeRawPointer, _ length: Int) -> String {
+    String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+}
+
+@_cdecl("neore_touch_id_keep")
+public func keepRecord(account: UnsafeRawPointer, accountLength: Int, sealed: UnsafeRawPointer, sealedLength: Int) -> Int32 {
+    keep(Data(bytes: sealed, count: sealedLength), account: text(account, accountLength))
+}
+
+@_cdecl("neore_touch_id_kept")
+public func keptRecord(
+    account: UnsafeRawPointer, accountLength: Int, out: UnsafeMutableRawPointer, room: Int, length: UnsafeMutablePointer<Int>
+) -> Int32 {
+    let (status, record) = kept(account: text(account, accountLength))
+
+    guard status == errSecSuccess else { return status }
+    guard let record, copy(record, to: out, room: room, length: length) else { return errSecDecode }
+
+    return errSecSuccess
+}
+
+@_cdecl("neore_touch_id_forget")
+public func forgetRecord(account: UnsafeRawPointer, accountLength: Int) -> Int32 {
+    forget(account: text(account, accountLength))
+}
+
+/// What a status of the keychain means, in the person's language.
+@_cdecl("neore_touch_id_status_text")
+public func statusText(status: Int32, out: UnsafeMutableRawPointer, room: Int, length: UnsafeMutablePointer<Int>) {
+    let words = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
+
+    if !copy(Data(words.utf8), to: out, room: room, length: length) {
+        length.pointee = 0
     }
 }

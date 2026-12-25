@@ -15,7 +15,7 @@ pub enum Readiness {
     NoFingers,
     /// Not at the moment, in the person's words: the lid is closed, or it is locked after too many tries.
     NotNow(String),
-    /// This Mac has none, in the person's words.
+    /// Not on this Mac or with this build of the app, in the person's words.
     Missing(String),
 }
 
@@ -30,6 +30,8 @@ pub enum Held {
     Unusable,
 }
 
+/// A Mac's Touch ID, Secure Enclave and login keychain. Nothing here may be called while the engine holds a lock that the app's own
+/// thread waits for: macOS can put a question of its own before the person.
 pub trait Sensor: Send + Sync {
     /// Asks nobody.
     fn readiness(&self) -> Readiness;
@@ -47,4 +49,14 @@ pub trait Sensor: Send + Sync {
         reason: &str,
         waiting: &(dyn Fn() -> bool + Sync),
     ) -> Result<Zeroizing<Vec<u8>>, Held>;
+
+    /// Puts `sealed` in the keychain under `account`. Fails where an item is there already: that one keeps its own list of programs
+    /// that may read it, whoever put it there.
+    fn keep(&self, account: &str, sealed: &[u8]) -> Result<(), String>;
+
+    /// What [`Self::keep`] put there.
+    fn kept(&self, account: &str) -> Result<Option<Vec<u8>>, String>;
+
+    /// Deletes the item without reading it, which needs nobody's consent. `Ok` when none is left.
+    fn forget(&self, account: &str) -> Result<(), String>;
 }

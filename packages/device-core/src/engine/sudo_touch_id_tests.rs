@@ -1,6 +1,7 @@
 //! The password saved for Touch ID, with a stand-in for the sensor: the question in the window, the saved record, and everything
 //! that ends it. The Mac's own side is tested in `packages/device-core-node`.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -9,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
-use super::super::sudo_touch_id::SERVICE;
 use super::*;
 use crate::store::{self, Pairing, Settings};
 use crate::test_dir::TestDir;
@@ -19,9 +19,12 @@ const PASSWORD: &str = "correct horse";
 
 type Opened = Box<dyn FnMut(&(dyn Fn() -> bool + Sync)) -> Result<(), Held> + Send>;
 
-/// "Encrypts" by turning the bytes over, and remembers the reason it was asked with.
+/// A keychain, and a sensor that "encrypts" by turning the bytes over, and remembers the reason it was asked with.
 struct Stand {
     fingers: Mutex<Readiness>,
+    /// The keychain: the items by account, and what stands in the way of every change.
+    items: Mutex<HashMap<String, Vec<u8>>>,
+    keychain: Mutex<Result<(), String>>,
     /// What the person does when asked for a finger.
     person: Mutex<Opened>,
     reasons: Mutex<Vec<String>>,
@@ -61,6 +64,33 @@ impl Sensor for Stand {
             sealed[..end].iter().map(|byte| !byte).collect(),
         ))
     }
+
+    fn keep(&self, account: &str, sealed: &[u8]) -> Result<(), String> {
+        self.keychain.lock().unwrap().clone()?;
+
+        let mut items = self.items.lock().unwrap();
+
+        if items.contains_key(account) {
+            return Err("an item is there already".into());
+        }
+
+        items.insert(account.into(), sealed.to_vec());
+
+        Ok(())
+    }
+
+    fn kept(&self, account: &str) -> Result<Option<Vec<u8>>, String> {
+        self.keychain.lock().unwrap().clone()?;
+
+        Ok(self.items.lock().unwrap().get(account).cloned())
+    }
+
+    fn forget(&self, account: &str) -> Result<(), String> {
+        self.keychain.lock().unwrap().clone()?;
+        self.items.lock().unwrap().remove(account);
+
+        Ok(())
+    }
 }
 
 fn ready(fingers: &[u8]) -> Readiness {
@@ -72,6 +102,8 @@ fn ready(fingers: &[u8]) -> Readiness {
 fn stand() -> Arc<Stand> {
     Arc::new(Stand {
         fingers: Mutex::new(ready(b"one")),
+        items: Mutex::default(),
+        keychain: Mutex::new(Ok(())),
         person: Mutex::new(Box::new(|_| Ok(()))),
         reasons: Mutex::default(),
     })
@@ -145,13 +177,9 @@ impl Mac {
         self.state.sudo_touch_id().unwrap()
     }
 
-    /// What the keychain holds for this app's folder.
+    /// What the keychain holds.
     fn item(&self) -> Option<Vec<u8>> {
-        self.entry().get_secret().ok()
-    }
-
-    fn entry(&self) -> keyring::Entry {
-        keyring::Entry::new(SERVICE, &self.vault().account()).unwrap()
+        self.sensor.items.lock().unwrap().values().next().cloned()
     }
 
     fn has_marker(&self) -> bool {
@@ -540,7 +568,13 @@ fn a_record_of_another_pairing_folder_or_shape_is_not_used() {
 
     other.save();
     // Another install's, put in this one's place.
-    mac.entry().set_secret(&other.item().unwrap()).unwrap();
+    *mac.sensor
+        .items
+        .lock()
+        .unwrap()
+        .values_mut()
+        .next()
+        .unwrap() = other.item().unwrap();
     mac.ask(|state, prompt| {
         assert!(!state.prompt_touch_id(prompt.id, false).unwrap().answered);
         typed(state, prompt, false);
@@ -594,26 +628,109 @@ fn what_was_asked_before_a_deletion_saves_nothing_after_it() {
     mac.assert_nothing_is_left();
 }
 
-/// The stand-in for the keychain takes nothing for an account of this name.
 #[test]
 fn a_keychain_that_refuses_leaves_no_password_and_says_so() {
-    store::test_keychain::install();
+    let mac = mac("no-keychain");
+    let refuse = |answer| *mac.sensor.keychain.lock().unwrap() = answer;
 
-    let dir = TestDir::new("touch-id-no-keychain");
-    let settings = Settings {
-        sudo_prompts: true,
-        sudo_touch_id: true,
-        ..Default::default()
+    refuse(Err("it is locked".into()));
+    mac.vault().save(PASSWORD, mac.vault().offer().1);
+    mac.assert_nothing_is_left();
+    assert!(mac
+        .view()
+        .note
+        .unwrap()
+        .contains("was not saved: it is locked"));
+
+    // One that cannot be deleted is not used all the same, and the next start tries again.
+    refuse(Ok(()));
+    mac.save();
+    refuse(Err("it is locked".into()));
+    mac.vault().wipe(Why::Forgotten);
+    assert!(!mac.view().saved && !mac.has_marker() && mac.item().is_some());
+    assert!(mac.view().note.unwrap().contains("did not delete it"));
+    assert!(mac.state.audit_tail()[0].contains("did not delete it"));
+
+    refuse(Ok(()));
+    drop(start(&mac.dir, &mac.sensor, &mac.changes));
+    assert_eq!(mac.item(), None);
+}
+
+/// The app's own thread reads the settings: it must not wait for a question the keychain or the sensor put before the person.
+#[test]
+fn the_settings_are_read_while_the_keychain_and_the_sensor_wait_for_the_person() {
+    let mac = mac("no-freeze");
+    let quick = || {
+        let started = Instant::now();
+
+        mac.state.settings_view();
+        assert!(started.elapsed() < Duration::from_millis(900));
     };
-    let vault =
-        Vault::open(&dir, &dir.join("audit"), &settings, stand()).with_account("unavailable");
 
-    vault.save(PASSWORD, vault.offer().1);
+    mac.save();
 
-    let view = vault.view();
+    let (asked, at_sensor) = mpsc::channel();
+    let (answer, answered) = mpsc::channel::<()>();
 
-    assert!(!view.saved && !dir.join("sudo-touch-id.json").exists());
-    assert!(view.note.unwrap().contains("was not saved"));
+    *mac.sensor.person.lock().unwrap() = Box::new(move |_| {
+        asked.send(()).unwrap();
+        answered.recv().unwrap();
+
+        Ok(())
+    });
+    mac.ask(|state, prompt| {
+        thread::scope(|scope| {
+            let releasing = scope.spawn(|| state.prompt_touch_id(prompt.id, false).unwrap());
+
+            at_sensor.recv().unwrap();
+            quick();
+            answer.send(()).unwrap();
+            assert!(releasing.join().unwrap().answered);
+        });
+    });
+
+    // The keychain answers nobody while this is held.
+    let held = mac.sensor.keychain.lock().unwrap();
+
+    mac.vault().wipe(Why::Forgotten);
+    quick();
+    drop(held);
+
+    let started = Instant::now();
+
+    while mac.item().is_some() {
+        assert!(started.elapsed() < Duration::from_secs(10));
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_chat_that_kept_the_old_password_does_not_end_the_new_one() {
+    let mac = mac("old-copy");
+    let old = mac.ask(|state, prompt| typed(state, prompt, true)).unwrap();
+    let old = old.settled.unwrap();
+
+    old(PASSWORD, true);
+    mac.vault().wipe(Why::Forgotten);
+    mac.save();
+    old(PASSWORD, false);
+    assert!(mac.view().saved);
+}
+
+#[test]
+fn is_forgotten_even_when_the_settings_cannot_be_saved() {
+    let mac = mac("full-disk");
+
+    mac.save();
+    std::fs::remove_file(mac.dir.join("device.json")).unwrap();
+    // Nothing can be put in the place of a folder.
+    std::fs::create_dir_all(mac.dir.join("device.json/in-the-way")).unwrap();
+
+    assert!(mac
+        .state
+        .settings_update(update(serde_json::json!({ "forgetSudoPassword": true })))
+        .is_err());
+    mac.assert_nothing_is_left();
 }
 
 #[test]

@@ -247,7 +247,7 @@ A coding agent on your computer has no terminal to type a password in, so a comm
 
 #### Use Touch ID instead of typing
 
-On a Mac with Touch ID you can save the password and give it with your finger. Turn on **Let me use Touch ID instead of typing the password** in the same place; it is off by default. The next time you type the password for a command, tick **Save it on this Mac for Touch ID**. It is saved once `sudo` accepts it. From then on the window has a **Use Touch ID** button beside the command. You can always type instead.
+On a Mac with Touch ID you can save the password and give it with your finger. This needs a signed build of the desktop app; in one that is not signed the switch stays off and says why. Turn on **Let me use Touch ID instead of typing the password** in the same place; it is off by default. The next time you type the password for a command, tick **Save it on this Mac for Touch ID**. It is saved once `sudo` accepts it. From then on the window has a **Use Touch ID** button beside the command. You can always type instead.
 
 - You see the whole command first. The sensor is asked only after you click the button, for that one command.
 - The password is saved in this Mac's keychain, encrypted with a key that only this Mac's Secure Enclave has and only a finger releases. It is not synced, and a copy of it is worth nothing on another Mac.

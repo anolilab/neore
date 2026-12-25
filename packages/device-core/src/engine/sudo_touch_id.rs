@@ -15,8 +15,10 @@
 //! No text made here holds the password: not a note, an error or a line of the audit log.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::{fs, io};
+use std::time::Duration;
+use std::{fs, io, thread};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -29,7 +31,6 @@ use crate::hmac::to_hex;
 use crate::store::Settings;
 use crate::touch_id::{Held, Readiness, Sensor};
 
-pub(super) const SERVICE: &str = "dev.neore.sudo";
 const MARKER: &str = "sudo-touch-id.json";
 
 /// Why a saved password goes, for the audit log and, where the person did not do it themselves, for the window.
@@ -79,6 +80,9 @@ impl Why {
     }
 }
 
+/// How long whoever has a password deleted waits for the keychain. It is not used any more from the start.
+const DELETE_WAIT: Duration = Duration::from_secs(1);
+
 /// What the settings show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,7 +120,10 @@ pub(super) struct Vault {
     /// One finger at a time.
     sensing: Mutex<()>,
     sensor: Arc<dyn Sensor>,
+    /// Held for a moment only, never while the sensor or the keychain is asked: the app's own thread takes it for the settings.
     state: Mutex<State>,
+    /// Held while the item in the keychain is made or deleted, and taken before `state`.
+    writing: Mutex<()>,
 }
 
 /// The computer's own id, as the system tells it.
@@ -136,24 +143,6 @@ fn computer() -> String {
     }
 
     String::new()
-}
-
-fn entry(account: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, account).map_err(|error| error.to_string())
-}
-
-/// Deletes the item, and looks whether it is gone: the keychain does not say so itself.
-fn delete_item(account: &str) -> Result<(), String> {
-    match entry(account)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {}
-        Err(error) => return Err(error.to_string()),
-    }
-
-    match entry(account)?.get_secret() {
-        Err(keyring::Error::NoEntry) => Ok(()),
-        Err(error) => Err(error.to_string()),
-        Ok(_) => Err("it is still in the keychain".into()),
-    }
 }
 
 fn write_marker(path: &Path, marker: &Marker) -> io::Result<()> {
@@ -179,13 +168,14 @@ impl Vault {
         audit: &Path,
         settings: &Settings,
         sensor: Arc<dyn Sensor>,
-    ) -> Self {
+    ) -> Arc<Self> {
         let marker = data.join(MARKER);
         let saved = fs::read(&marker)
             .ok()
             .and_then(|text| serde_json::from_slice::<Marker>(&text).ok())
             .map(|marker| marker.fingers);
-        let vault = Self {
+        let is_over = !allowed(settings) || saved.is_none();
+        let vault = Arc::new(Self {
             // Two installs on one Mac (a development build beside the released one) each have their own.
             account: to_hex(&Sha256::digest(data.to_string_lossy().as_bytes())[..16]),
             audit: audit.to_owned(),
@@ -198,14 +188,11 @@ impl Vault {
                 saved,
                 ..State::default()
             }),
-        };
+            writing: Mutex::default(),
+        });
 
-        {
-            let mut state = vault.lock();
-
-            if !state.allowed || state.saved.is_none() {
-                vault.delete(&mut state, Why::SwitchedOff);
-            }
+        if is_over {
+            vault.delete(vault.lock(), Why::SwitchedOff);
         }
 
         vault
@@ -242,22 +229,41 @@ impl Vault {
         )
     }
 
-    fn delete(&self, state: &mut State, why: Why) {
+    /// Ends the use of the saved password at once, and has the keychain delete it.
+    fn delete(self: &Arc<Self>, mut state: MutexGuard<State>, why: Why) {
         let had = state.saved.take().is_some();
-        let deleted = delete_item(&self.account);
 
         state.epoch += 1;
-        // Gone or not, it is not used any more, and the next start tries again.
+        state.note = why.note().filter(|_| had).map(str::to_owned);
+        // Without it nothing is read, and the next start deletes what the keychain did not.
         let _ = fs::remove_file(&self.marker);
-        state.note = match &deleted {
-            Ok(()) => why.note().filter(|_| had).map(str::to_owned),
-            Err(error) => Some(format!(
-                "The saved password is not used any more, but the keychain did not delete it ({error}). Neore tries again when it starts. You can delete “{SERVICE}” in Keychain Access."
-            )),
-        };
+        drop(state);
+
+        let (vault, (done, deleted)) = (Arc::clone(self), channel());
+
+        thread::spawn(move || {
+            vault.delete_item(had, why);
+            let _ = done.send(());
+        });
+
+        let _ = deleted.recv_timeout(DELETE_WAIT);
+    }
+
+    fn delete_item(&self, had: bool, why: Why) {
+        let _writing = self.writing.lock().unwrap();
+
+        // Another one was saved meanwhile, and took this one's place.
+        if self.lock().saved.is_some() {
+            return;
+        }
+
+        let deleted = self.sensor.forget(&self.account);
 
         if let Err(error) = &deleted {
             eprintln!("[sudo] the saved password could not be deleted: {error}");
+            self.lock().note = Some(format!(
+                "The saved password is not used any more, but the keychain did not delete it ({error}). Neore tries again when it starts. You can delete “Neore sudo password” in Keychain Access."
+            ));
         }
 
         if had {
@@ -282,8 +288,9 @@ impl Vault {
     }
 
     /// Deletes a password whose fingerprints are not the ones of this Mac any more. Why it cannot be read now, if so.
-    fn look(&self, state: &mut State) -> Option<String> {
+    fn look(self: &Arc<Self>) -> Option<String> {
         let readiness = self.sensor.readiness();
+        let state = self.lock();
         let changed = match (&readiness, &state.saved) {
             (Readiness::Ready { fingers }, Some(saved)) => {
                 self.fingers(&state.device, fingers) != *saved
@@ -306,9 +313,9 @@ impl Vault {
         }
     }
 
-    pub(super) fn view(&self) -> TouchIdView {
-        let mut state = self.lock();
-        let unavailable = self.look(&mut state);
+    pub(super) fn view(self: &Arc<Self>) -> TouchIdView {
+        let unavailable = self.look();
+        let state = self.lock();
 
         TouchIdView {
             allowed: state.allowed,
@@ -319,9 +326,11 @@ impl Vault {
     }
 
     /// What the question for a password offers, and the epoch it is asked under.
-    pub(super) fn offer(&self) -> (Option<TouchId>, u64) {
-        let mut state = self.lock();
-        let offered = (state.allowed && self.look(&mut state).is_none()).then(|| {
+    pub(super) fn offer(self: &Arc<Self>) -> (Option<TouchId>, u64) {
+        // Asked only for those who switched it on.
+        let ready = self.lock().allowed && self.look().is_none();
+        let state = self.lock();
+        let offered = (ready && state.allowed).then(|| {
             if state.saved.is_some() {
                 TouchId::Release
             } else {
@@ -332,135 +341,147 @@ impl Vault {
         (offered, state.epoch)
     }
 
-    /// The settings were changed. `why`: the change ends what is saved, whatever they say by now. They are read here, so that of
-    /// two changes at once the last one counts.
-    pub(super) fn settings_changed(&self, why: Option<Why>, settings: impl FnOnce() -> Settings) {
+    /// The settings were changed. They are read here, so that of two changes at once the last one counts.
+    pub(super) fn settings_changed(self: &Arc<Self>, settings: impl FnOnce() -> Settings) {
         let mut state = self.lock();
         let settings = settings();
         let (now, device) = (allowed(&settings), device(&settings));
-
-        if let Some(why) = why
-            .or((device != state.device).then_some(Why::Pairing))
-            .or((state.allowed && !now).then_some(Why::SwitchedOff))
-        {
-            self.delete(&mut state, why);
-        }
+        let why = if device != state.device {
+            Some(Why::Pairing)
+        } else if state.allowed && !now {
+            Some(Why::SwitchedOff)
+        } else {
+            None
+        };
 
         state.allowed = now;
         state.device = device;
+
+        if let Some(why) = why {
+            self.delete(state, why);
+        }
     }
 
-    pub(super) fn wipe(&self, why: Why) {
-        self.delete(&mut self.lock(), why);
+    pub(super) fn wipe(self: &Arc<Self>, why: Why) {
+        self.delete(self.lock(), why);
+    }
+
+    /// `sudo` refused the password that was asked for under `epoch`. One saved since is another one.
+    pub(super) fn refused(self: &Arc<Self>, epoch: u64) {
+        let state = self.lock();
+
+        if state.epoch == epoch {
+            self.delete(state, Why::Refused);
+        }
     }
 
     /// Saves `password`, which `sudo` just accepted, unless anything was switched off or deleted since `epoch`.
     pub(super) fn save(&self, password: &str, epoch: u64) {
+        let _writing = self.writing.lock().unwrap();
+        let device = {
+            let state = self.lock();
+
+            if !state.allowed || state.epoch != epoch {
+                return;
+            }
+
+            state.device.clone()
+        };
+        let sealed = self.seal(password, &device);
         let mut state = self.lock();
-
-        if !state.allowed || state.epoch != epoch {
-            return;
-        }
-
-        match self.try_save(&state, password) {
-            Ok(fingers) => {
+        let saved = sealed.and_then(|fingers| {
+            // Before the marker nothing uses the item, and whoever moved the epoch waits to delete it.
+            if state.epoch == epoch {
+                write_marker(
+                    &self.marker,
+                    &Marker {
+                        fingers: fingers.clone(),
+                    },
+                )
+                .map_err(|error| error.to_string())?;
                 state.saved = Some(fingers);
+            }
+
+            Ok(())
+        });
+
+        match saved {
+            Ok(()) if state.saved.is_some() => {
                 state.note = None;
                 self.record("saved");
             }
+            Ok(()) => {}
             Err(error) => {
-                self.delete(&mut state, Why::Unusable);
-
-                // A failed deletion is the more important thing to say.
-                if state.note.is_none() {
-                    state.note = Some(format!("The password was not saved: {error}."));
-                }
+                state.note = Some(format!("The password was not saved: {error}."));
+                drop(state);
+                let _ = fs::remove_file(&self.marker);
+                let _ = self.sensor.forget(&self.account);
             }
         }
     }
 
-    fn try_save(&self, state: &State, password: &str) -> Result<String, String> {
+    /// The password into the keychain. Which fingerprints it belongs to.
+    fn seal(&self, password: &str, device: &str) -> Result<String, String> {
         let Readiness::Ready { fingers } = self.sensor.readiness() else {
             return Err("Touch ID is not ready".into());
         };
         let sealed = self
             .sensor
-            .seal(password.as_bytes(), &self.binding(&state.device))?;
-        let fingers = self.fingers(&state.device, &fingers);
+            .seal(password.as_bytes(), &self.binding(device))?;
 
-        // An item that is there already keeps the list of programs that may read it, whoever put it there.
-        delete_item(&self.account)?;
-        entry(&self.account)?
-            .set_secret(&sealed)
-            .map_err(|error| error.to_string())?;
-        write_marker(
-            &self.marker,
-            &Marker {
-                fingers: fingers.clone(),
-            },
-        )
-        .map_err(|error| error.to_string())?;
+        self.sensor.forget(&self.account)?;
+        self.sensor.keep(&self.account, &sealed)?;
 
-        Ok(fingers)
+        Ok(self.fingers(device, &fingers))
     }
 
     /// Asks for a finger and gives the saved password for it, as long as something is `waiting`.
     pub(super) fn release(
-        &self,
+        self: &Arc<Self>,
         reason: &str,
         waiting: &(dyn Fn() -> bool + Sync),
     ) -> Result<Zeroizing<String>, Held> {
         let Ok(_one) = self.sensing.try_lock() else {
             return Err(Held::NotNow("Touch ID is asked already.".into()));
         };
-        let (sealed, binding, epoch) = {
-            let mut state = self.lock();
 
-            if let Some(reason) = self.look(&mut state) {
-                return Err(Held::NotNow(reason));
-            }
+        if let Some(reason) = self.look() {
+            return Err(Held::NotNow(reason));
+        }
+
+        let (binding, epoch) = {
+            let state = self.lock();
 
             if !state.allowed || state.saved.is_none() {
                 return Err(Held::Unusable);
             }
 
-            match entry(&self.account).and_then(|entry| match entry.get_secret() {
-                Ok(sealed) => Ok(Some(sealed)),
-                Err(keyring::Error::NoEntry) => Ok(None),
-                Err(error) => Err(error.to_string()),
-            }) {
-                Ok(Some(sealed)) => (sealed, self.binding(&state.device), state.epoch),
-                Ok(None) => {
-                    self.delete(&mut state, Why::Unusable);
-
-                    return Err(Held::Unusable);
-                }
-                // The person said no to the keychain, or it is locked: nothing is wrong with what is saved.
-                Err(error) => {
-                    return Err(Held::NotNow(format!(
-                        "The keychain did not give the saved password ({error})."
-                    )));
-                }
-            }
+            (self.binding(&state.device), state.epoch)
         };
-        let is_current = || self.lock().epoch == epoch;
-        // Not under the lock: whoever deletes the password must not wait for a finger.
-        let opened = self
-            .sensor
-            .open(&sealed, &binding, reason, &|| waiting() && is_current());
-        let mut state = self.lock();
-
-        if state.epoch != epoch {
-            return Err(Held::Cancelled);
-        }
+        let opened = match self.sensor.kept(&self.account) {
+            Ok(Some(sealed)) => self.sensor.open(&sealed, &binding, reason, &|| {
+                waiting() && self.lock().epoch == epoch
+            }),
+            Ok(None) => Err(Held::Unusable),
+            // The person said no to the keychain, or it is locked: nothing is wrong with what is saved.
+            Err(error) => Err(Held::NotNow(format!(
+                "The keychain did not give the saved password ({error})."
+            ))),
+        };
 
         // A key whose fingerprints changed says only that it did not work.
         if opened.is_err() {
-            self.look(&mut state);
+            self.look();
+        }
 
-            if state.saved.is_none() {
-                return Err(Held::Unusable);
-            }
+        let state = self.lock();
+
+        if state.epoch != epoch {
+            return Err(if state.allowed && state.saved.is_none() {
+                Held::Unusable
+            } else {
+                Held::Cancelled
+            });
         }
 
         match opened
@@ -468,24 +489,12 @@ impl Vault {
         {
             Ok(Ok(password)) => Ok(password),
             Ok(Err(_)) | Err(Held::Unusable) => {
-                self.delete(&mut state, Why::Unusable);
+                self.delete(state, Why::Unusable);
 
                 Err(Held::Unusable)
             }
             Err(held) => Err(held),
         }
-    }
-}
-
-#[cfg(test)]
-impl Vault {
-    pub(super) fn account(&self) -> String {
-        self.account.clone()
-    }
-
-    pub(super) fn with_account(mut self, account: &str) -> Self {
-        self.account = account.to_owned();
-        self
     }
 }
 

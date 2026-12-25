@@ -53,6 +53,8 @@ const state: {
     countdownTimer?: ReturnType<typeof setInterval>;
     current: Prompt | null;
     expiryTimer?: ReturnType<typeof setInterval>;
+    /** Gives the buttons of the prompt on show back (`guardClicks`). */
+    guardTimer?: ReturnType<typeof setTimeout>;
     /** What each guidance switch's last failed save said, shown by that switch until it is saved or tried again. */
     guidanceErrors: GuidanceFailures;
     saves: Promise<void>;
@@ -94,7 +96,8 @@ const guardClicks = (id: number): void => {
         button.disabled = true;
     }
 
-    setTimeout(() => {
+    clearTimeout(state.guardTimer);
+    state.guardTimer = setTimeout(() => {
         if (state.current?.id === id) {
             for (const button of buttons) {
                 button.disabled = false;

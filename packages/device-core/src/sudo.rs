@@ -833,6 +833,8 @@ impl Served {
                 }
                 Ok(Checked::Failed(reason)) => {
                     state.session(&job.session, |session| session.kept = None);
+                    // Where `sudo` takes one try only (`passwd_tries`), this is how a wrong password ends.
+                    settle(false);
 
                     return Err(reason);
                 }

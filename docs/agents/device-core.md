@@ -1045,31 +1045,39 @@ its button in a page, its port on the loopback and its sending of passwords to o
   `WhenUnlockedThisDeviceOnly`: no password, watch or later finger in place of the ones set up. The password is AES-GCM under what that key
   and a key used once agree on (HKDF). The binding (user id, hardware id, the app's data folder, the paired device id) is part of the
   key's derivation and of what is authenticated.
+- **Only in a signed build.** `readiness` answers "missing" unless the running process has a team's signature, the hardened runtime and
+  no entitlement that lets foreign libraries in (`touch_id.swift#isSealedApp`); the switch then says why it stays off. An agent runs as the
+  same user. It can start an app without the hardened runtime with a library of its own (`DYLD_INSERT_LIBRARIES`), read the item as
+  that app, and ask for the finger itself with no command on show. macOS builds are not signed yet (`.github/workflows/desktop.yml`),
+  so **nobody can switch this on before they are**. Do not loosen this for a development build.
 - **The place.** One item in the login keychain (service `dev.neore.sudo`, account: a hash of the data folder), which does not sync. The
-  keychain gives an item only to the app that made it, so another program of the same user needs the person's consent there and
-  a finger after it. An item is deleted before it is written again: one that somebody planted would keep its own list of programs.
+  keychain gives an item's data only to the app that made it, so another program of the same user needs the person's consent there and
+  a finger after it. An item is only ever added, never written into: one that somebody planted would keep its own list of programs.
+  Deleting does not read it, since reading can ask the person.
 - **The marker.** `sudo-touch-id.json` beside `device.json` says that a saved password may be used and holds a hash that stands for the
   fingerprints. Without it nothing is read, and a start deletes what is left. No reader needs the keychain to show the settings.
 - **When it goes.** `Vault::delete`, the one way: either switch off, a pairing (the same device again too), an unpair, "Forget", a refusal by
-  `sudo` (also of the copy a chat kept), other fingerprints, or a record that cannot be read. Each deletion moves the epoch, and what
-  was asked under an older one neither saves nor releases. The keychain call says nothing about a failed deletion, so it is looked at
-  again; one that stays is told to the person, is not used, and is tried again at the next start. A cancel, a wrong finger, a lockout or
-  a closed lid deletes nothing.
+  `sudo` (also of the copy a chat kept, and where `passwd_tries` is 1), other fingerprints, or a record that cannot be read. It ends the use
+  first (the marker and the epoch) and the item after that; "Forget" and a switch that goes off do so even when the settings cannot be saved.
+  What was asked under an older epoch neither saves, releases nor deletes. An item the keychain does not delete is told to the person, is not
+  used, and is tried again at the next start. A cancel, a wrong finger, a lockout, a closed lid or an Enclave that does not answer deletes nothing.
+- **No lock over a question.** macOS can put a dialog of its own before the person in any keychain call, and the app's own thread reads the
+  settings. So `state` is never held while the sensor or the keychain is asked, and whoever deletes waits a second at most.
 - **Other fingerprints** are noticed when the settings or a question are shown, and at the latest by the key, which then does not work.
-- **Signing.** A key the keychain itself holds needs an entitlement and so a provisioning profile, which this app has not. CryptoKit's
-  wrapped key needs neither: it was tried with an ad-hoc signature, with and without the hardened runtime and
-  `apps/desktop/build/entitlements.mac.plist`. The price is that a wrapped key is not tied to this app: whoever has the item can have
-  macOS ask for the finger under another name. That is why the item is in the keychain. `neore-host` links none of this and needs
-  nothing.
-- **What only a signed build can prove.** That the notarized app loads the addon with the Swift parts of macOS under library validation;
-  that macOS names "Neore" in its question; and that the keychain knows the app again after an update. An unsigned build is another
-  app to the keychain after each update, so macOS asks once whether it may read the item (it does that for the pairing's
-  secret too).
-- **What only a finger can prove.** No test gives one. `packages/device-core-node` tests the encryption with a real key of the
-  Secure Enclave that wants no finger, and that a key that wants the person refuses without them; the rules around it are tested with a
+- **The key and signing.** A key the keychain itself holds needs an entitlement and so a provisioning profile, which this app has not.
+  CryptoKit's wrapped key needs neither: it was tried with an ad-hoc signature, with and without the hardened runtime and
+  `apps/desktop/build/entitlements.mac.plist`. The price is that a wrapped key is not tied to this app: whoever has the item can have macOS
+  ask for the finger under another name. That is why the item is in the keychain and the build must be signed. `neore-host` links none of
+  this and needs nothing.
+- **What only a signed build can prove.** That `isSealedApp` says yes to Neore (its rule was tried on other signed apps); that the notarized
+  app loads the addon with the Swift parts of macOS under library validation; that macOS names "Neore" in its question; and that the
+  keychain knows the app again after an update.
+- **What only a finger can prove.** No test gives one. `packages/device-core-node` tests the keychain calls in a keychain of its own,
+  the encryption with a real key of the Secure Enclave that wants no finger, and that a key that wants the person refuses without them; the rules around it are tested with a
   stand-in for the sensor. A person has to try once: save, use, cancel, a wrong finger, and add a fingerprint.
 - **CryptoKit ends the process** over some damaged wrapped keys instead of throwing, so the record carries a checksum that is looked at first.
-- **What it does not protect from.** The same as a password typed here, and someone whose finger is set up on this Mac.
+- **What it does not protect from.** The same as a password typed here, and someone whose finger is set up on this Mac. A saved copy also is
+  something to go for where before there was none: the signature, the keychain and the finger stand before it.
 
 ## The headless service
 

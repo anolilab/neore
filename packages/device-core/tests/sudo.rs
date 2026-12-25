@@ -702,11 +702,13 @@ fn tells_what_sudo_said_of_each_password() {
         ]
     );
 
-    // The person changed their password meanwhile: what the chat keeps is refused, and that is told too.
+    // The person changed their password meanwhile: what the chat keeps is refused, and that is told too, also where `sudo` takes one
+    // try only.
     let sudo = fixture.state().join("sudo");
     let changed = fs::read_to_string(&sudo)
         .unwrap()
-        .replace("= 'right'", "= 'new'");
+        .replace("= 'right'", "= 'new'")
+        .replace("in 1 2 3", "in 1");
 
     fs::write(&sudo, changed).unwrap();
     run(&env, "sudo echo 3");

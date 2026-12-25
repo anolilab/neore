@@ -19,7 +19,7 @@ use crate::sudo::{Answer, Question, Settled, Source};
 #[cfg(unix)]
 use crate::touch_id::{Held, Sensor};
 
-/// A change that ends what is kept or saved, whatever the settings say by the time that is looked at.
+/// A change of the settings that ends the password saved for Touch ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SudoEnd {
     /// The person has the saved password forgotten.
@@ -111,7 +111,7 @@ fn ask_person(
 
         Arc::new(move |password, accepted| {
             if !accepted {
-                vault.wipe(Why::Refused);
+                vault.refused(epoch);
             } else if save {
                 vault.save(password, epoch);
             }
@@ -133,12 +133,12 @@ impl DeviceState {
     #[cfg(unix)]
     #[must_use]
     pub fn with_touch_id(mut self, sensor: Arc<dyn Sensor>) -> Self {
-        self.sudo.vault = Some(Arc::new(Vault::open(
+        self.sudo.vault = Some(Vault::open(
             &self.data_dir(),
             &self.audit_path,
             &self.settings(),
             sensor,
-        )));
+        ));
 
         self
     }
@@ -343,22 +343,33 @@ impl DeviceState {
         let _ = session;
     }
 
-    /// The settings were changed: wipes what they no longer allow, and what `end` ends. The passwords the chats keep go with the
-    /// switch or the account behind it, and so does the one saved for Touch ID.
-    pub(super) fn sudo_settings_changed(&self, end: Option<SudoEnd>) {
+    /// Deletes the password saved for Touch ID, whether or not the settings can be saved after it.
+    pub(super) fn end_saved_sudo(&self, end: SudoEnd) {
         #[cfg(unix)]
-        {
-            if end == Some(SudoEnd::Pairing) || !self.settings().sudo_prompts {
-                self.sudo.broker.lock().unwrap().take();
-            }
-
-            if let Some(vault) = &self.sudo.vault {
-                vault.settings_changed(end.map(Why::from), || self.settings());
-            }
+        if let Some(vault) = &self.sudo.vault {
+            vault.wipe(end.into());
         }
 
         #[cfg(not(unix))]
         let _ = end;
+    }
+
+    /// The settings were changed: wipes what they no longer allow. The passwords the chats keep go with the switch or the account
+    /// behind it (`pairing`: that was changed), and so does the one saved for Touch ID.
+    pub(super) fn sudo_settings_changed(&self, pairing: bool) {
+        #[cfg(unix)]
+        {
+            if pairing || !self.settings().sudo_prompts {
+                self.sudo.broker.lock().unwrap().take();
+            }
+
+            if let Some(vault) = &self.sudo.vault {
+                vault.settings_changed(|| self.settings());
+            }
+        }
+
+        #[cfg(not(unix))]
+        let _ = pairing;
     }
 }
 

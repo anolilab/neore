@@ -13,6 +13,10 @@ const LOCKED_OUT: i32 = 2;
 const NOT_NOW: i32 = 3;
 const NO_FINGERS: i32 = 4;
 const MISSING: i32 = 5;
+const UNSIGNED: i32 = 7;
+
+/// `errSecItemNotFound`.
+const NO_ITEM: i32 = -25300;
 
 /// Room for what stands for the fingerprints, and for a sealed password: the wrapped key is some 400 bytes.
 const FINGERS_ROOM: usize = 256;
@@ -24,7 +28,24 @@ const LOCKED: &str =
     "Touch ID is locked after too many tries. Unlock this Mac with its password to use it again.";
 const RESTS: &str = "Touch ID cannot be used at the moment, for example because the lid is closed.";
 
+const UNSIGNED_BUILD: &str = "Touch ID works only in a signed build of Neore, and this one is not. Another program could pose as it and ask for your finger.";
+
 extern "C" {
+    fn neore_touch_id_keep(
+        account: *const u8,
+        account_length: usize,
+        sealed: *const u8,
+        sealed_length: usize,
+    ) -> i32;
+    fn neore_touch_id_kept(
+        account: *const u8,
+        account_length: usize,
+        out: *mut u8,
+        room: usize,
+        length: *mut usize,
+    ) -> i32;
+    fn neore_touch_id_forget(account: *const u8, account_length: usize) -> i32;
+    fn neore_touch_id_status_text(status: i32, out: *mut u8, room: usize, length: *mut usize);
     fn neore_touch_id_readiness(out: *mut u8, room: usize, length: *mut usize) -> i32;
     fn neore_touch_id_seal(
         secret: *const u8,
@@ -72,6 +93,24 @@ impl Drop for Question {
     }
 }
 
+/// What a status of the keychain means.
+fn keychain(status: i32) -> Result<(), String> {
+    if status == 0 {
+        return Ok(());
+    }
+
+    let mut words = vec![0u8; 1024];
+    let mut length = 0;
+
+    // SAFETY: a buffer of the size given, and a live integer.
+    unsafe {
+        neore_touch_id_status_text(status, words.as_mut_ptr(), words.len(), &raw mut length);
+    }
+    words.truncate(length);
+
+    Err(String::from_utf8_lossy(&words).into_owned())
+}
+
 pub struct TouchId;
 
 impl Sensor for TouchId {
@@ -90,8 +129,50 @@ impl Sensor for TouchId {
             LOCKED_OUT => Readiness::NotNow(LOCKED.into()),
             NO_FINGERS => Readiness::NoFingers,
             MISSING => Readiness::Missing("This Mac has no Touch ID.".into()),
+            UNSIGNED => Readiness::Missing(UNSIGNED_BUILD.into()),
             _ => Readiness::NotNow(RESTS.into()),
         }
+    }
+
+    fn keep(&self, account: &str, sealed: &[u8]) -> Result<(), String> {
+        // SAFETY: both pointers are to live buffers of the size given with them.
+        keychain(unsafe {
+            neore_touch_id_keep(
+                account.as_ptr(),
+                account.len(),
+                sealed.as_ptr(),
+                sealed.len(),
+            )
+        })
+    }
+
+    fn kept(&self, account: &str) -> Result<Option<Vec<u8>>, String> {
+        let mut sealed = vec![0u8; SEALED_ROOM];
+        let mut length = 0;
+        // SAFETY: both pointers are to live buffers of the size given with them, and `length` is a live integer.
+        let status = unsafe {
+            neore_touch_id_kept(
+                account.as_ptr(),
+                account.len(),
+                sealed.as_mut_ptr(),
+                sealed.len(),
+                &raw mut length,
+            )
+        };
+
+        if status == NO_ITEM {
+            return Ok(None);
+        }
+
+        keychain(status)?;
+        sealed.truncate(length);
+
+        Ok(Some(sealed))
+    }
+
+    fn forget(&self, account: &str) -> Result<(), String> {
+        // SAFETY: a live buffer of the size given.
+        keychain(unsafe { neore_touch_id_forget(account.as_ptr(), account.len()) })
     }
 
     fn seal(&self, secret: &[u8], context: &[u8]) -> Result<Vec<u8>, String> {
@@ -192,14 +273,10 @@ mod tests {
 
     use super::*;
 
-    /// The encryption itself, with a key of the real Secure Enclave that wants no finger: the same Swift, and a `main` of its own.
+    /// The encryption with a key of the real Secure Enclave that wants no finger, and a keychain made for the test: the same Swift,
+    /// and a `main` of its own.
     #[test]
-    fn seals_and_opens_with_the_secure_enclave_and_only_under_the_same_context() {
-        if matches!(TouchId.readiness(), Readiness::Missing(_)) {
-            eprintln!("skipping: this Mac has no Secure Enclave with Touch ID");
-            return;
-        }
-
+    fn the_secure_enclave_and_the_keychain_do_what_is_said_of_them() {
         let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src/touch_id.swift");
         let test = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/touch-id/main.swift");
         let program =
@@ -238,17 +315,9 @@ mod tests {
         }
     }
 
+    /// A test is no signed app, on any Mac: anybody could put a library of their own into it.
     #[test]
-    fn a_password_can_be_sealed_exactly_when_a_finger_is_set_up() {
-        let sealed = TouchId.seal(b"secret", b"context");
-
-        match TouchId.readiness() {
-            Readiness::Ready { fingers } => {
-                assert!(!fingers.is_empty());
-                assert!(!sealed.unwrap().windows(6).any(|window| window == b"secret"));
-            }
-            Readiness::NoFingers | Readiness::Missing(_) => assert!(sealed.is_err()),
-            Readiness::NotNow(_) => {}
-        }
+    fn a_build_without_a_signature_offers_nothing() {
+        assert!(matches!(TouchId.readiness(), Readiness::Missing(_)));
     }
 }

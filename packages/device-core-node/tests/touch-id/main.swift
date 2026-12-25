@@ -1,6 +1,8 @@
-// Run by `src/touch_id.rs`: the encryption of `src/touch_id.swift` with a real key of the Secure Enclave that wants no finger, which no
+// Run by `src/touch_id.rs`: the keychain and the encryption of `src/touch_id.swift` with a real key of the Secure Enclave that wants no finger, which no
 // test can give. A key that wants the person must refuse when nobody may be asked.
 
+import CryptoKit
+import CryptoTokenKit
 import Foundation
 import LocalAuthentication
 import Security
@@ -25,6 +27,54 @@ func refusal(_ sealed: Data, _ context: Data, _ authentication: LAContext = LACo
     } catch {
         return code(of: error)
     }
+}
+
+// A keychain of the test's own. The person's is neither read nor asked about.
+SecKeychainSetUserInteractionAllowed(false)
+
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("neore-touch-id-\(getpid())")
+
+try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+var made: SecKeychain?
+
+check(
+    SecKeychainCreate(folder.appendingPathComponent("test.keychain").path, 4, "test", false, nil, &made) == errSecSuccess,
+    "a keychain for the test")
+
+let keychain = made!
+let (first, second) = (Data([1, 2]), Data([3]))
+
+check(kept(account: "a", in: keychain).0 == errSecItemNotFound && forget(account: "a", in: keychain) == errSecSuccess, "none is there")
+check(keep(first, account: "a", in: keychain) == errSecSuccess && kept(account: "a", in: keychain).1 == first, "it is kept")
+check(keep(second, account: "b", in: keychain) == errSecSuccess, "another account has its own")
+check(keep(second, account: "a", in: keychain) == errSecDuplicateItem, "an item that is there is not written into")
+check(kept(account: "a", in: keychain).1 == first, "nor changed")
+check(forget(account: "a", in: keychain) == errSecSuccess && kept(account: "a", in: keychain).0 == errSecItemNotFound, "it is deleted")
+check(kept(account: "b", in: keychain).1 == second, "and only it")
+
+// An item that lets no program read it without asking the person, as another build's does.
+let foreign = Process()
+
+foreign.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+foreign.arguments = [
+    "add-generic-password", "-s", "dev.neore.sudo", "-a", "c", "-w", "x", "-T", "", folder.appendingPathComponent("test.keychain").path,
+]
+try foreign.run()
+foreign.waitUntilExit()
+check(foreign.terminationStatus == 0, "an item of another program")
+check(kept(account: "c", in: keychain).0 != errSecSuccess, "its data is not for this program")
+check(forget(account: "c", in: keychain) == errSecSuccess, "and it is deleted without asking for that")
+SecKeychainDelete(keychain)
+try FileManager.default.removeItem(at: folder)
+
+check(!isSealedApp(), "a program without a team is not a sealed app")
+check(code(of: TKError(.canceledByUser)) == .cancelled && code(of: TKError(.communicationError)) == .notNow, "what passes keeps the record")
+check(code(of: TKError(.corruptedData)) == .unusable && code(of: CryptoKitError.authenticationFailure) == .unusable, "what lasts does not")
+
+guard SecureEnclave.isAvailable else {
+    print("skipped: no Secure Enclave")
+    exit(0)
 }
 
 let secret = Data("correct horse".utf8)
