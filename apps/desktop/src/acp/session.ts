@@ -2569,6 +2569,10 @@ export class AgentSession {
                 throw error;
             }
 
+            if (asked.withdrawn.aborted) {
+                throw new RpcError(REQUEST_CANCELLED, "the request was withdrawn");
+            }
+
             // The core's refusal names no value the agent did not send; it is still masked like the rest.
             throw new RpcError(INTERNAL_ERROR, this.options.process.scrub(error instanceof Error ? error.message : "the terminal could not start"));
         }

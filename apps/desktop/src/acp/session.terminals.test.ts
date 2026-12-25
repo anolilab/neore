@@ -409,6 +409,29 @@ describe("a session's terminals", () => {
         expect(host.kill).toHaveBeenCalledWith(41);
     });
 
+    it("answers a withdrawn request as withdrawn when its command also fails to start", async () => {
+        let refuse: (error: Error) => void = () => {};
+        const { host } = fakeHost();
+
+        host.start.mockImplementation(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+                await new Promise((_resolve, reject) => {
+                    refuse = reject;
+                }),
+        );
+
+        const { agent, session } = await open({ gate: allow([]), host });
+
+        await busy(agent, session);
+        create(agent, 5);
+        await expect.poll(() => host.start.mock.calls.length).toBe(1);
+        agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
+        refuse(new Error("the folder is gone"));
+
+        expect(await answerTo(agent, 5)).toMatchObject({ error: { code: -32_800 } });
+    });
+
     it("start nothing more once the turn hit the usage limit, while the running ones are being ended", async () => {
         const { finish, host } = fakeHost();
         let startedWith: (id: number) => void = () => {};
