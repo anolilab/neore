@@ -177,6 +177,7 @@ export const startHostTurn = async (
     const sent = await sendToHostFor(ctx, {
         appWritten: true,
         hostContext: target.impersonated !== true,
+        impersonated: target.impersonated,
         organizationId: target.organizationId,
         plan: turn.plan,
         requestId: ctx.newId(),

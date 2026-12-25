@@ -36,6 +36,7 @@ pub use self::recall::Recall;
 use self::saved::{Record, Saving};
 use self::session::*;
 use super::catalog::Catalog;
+use super::connected;
 use super::loop_guard::{self, LoopGuard};
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,

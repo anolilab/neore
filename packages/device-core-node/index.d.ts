@@ -17,6 +17,8 @@ export declare class DeviceCore {
    * Resolves `false` when declined or unanswered.
    */
   pair(deviceId: string, secret: string, accountLabel: string): Promise<boolean>
+  /** The program that connects a coding agent to this app's own MCP server: the shipped host binary, after it was hashed. */
+  mcpBridgeProgram(): Promise<string>
   /**
    * The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
    * is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they

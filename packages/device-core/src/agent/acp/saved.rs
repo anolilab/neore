@@ -258,7 +258,13 @@ impl Agent {
             }
         };
         let stamp = self.instruction_stamp(cwd);
-        let mut session = Session::new(cwd, self.session_context(cwd), models, Saving::On);
+        let mut session = Session::new(
+            cwd,
+            self.session_context(cwd),
+            models,
+            self.session_tools(params),
+            Saving::On,
+        );
 
         session.instruction_stamp = stamp;
         session.model = model;
@@ -394,7 +400,11 @@ impl Agent {
                         self.chunk(session_id, "agent_message_chunk", text);
                     }
                     (Role::Assistant, Block::ToolUse { id, name, input }) => {
-                        let tool = tools::find(&self.cfg.tools, name).cloned();
+                        let tool = self
+                            .sessions
+                            .get(session_id)
+                            .and_then(|session| tools::find(&session.tools, name))
+                            .cloned();
                         let (title, kind) = tool.as_ref().map_or_else(
                             || (name.clone(), "other"),
                             |tool| (tool.title(input), tool.kind()),
