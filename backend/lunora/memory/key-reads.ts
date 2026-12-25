@@ -3,7 +3,8 @@
  *
  * Narrower than the settings list: only the user's own current facts. A bot's or a project's row, a row learned in an
  * organization (a key names none), a retired row, an unpinned fact past its end date and a fact learned in a chat that is
- * locked now are all left out, each answered like a row that does not exist. A key has no passcode, so a locked chat's facts stay behind it.
+ * locked now are all left out, each answered like a row that does not exist. A key has no passcode, so a locked chat's facts stay
+ * behind it.
  */
 import { type Infer, LunoraError, v } from "lunorash/server";
 

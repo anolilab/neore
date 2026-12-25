@@ -17,7 +17,7 @@
 import { v } from "lunorash/server";
 
 /** The organization a row was learned in; `null` = the person's own. */
-export const rowOrganization = (row: { organizationId?: string | null }): string | null => row.organizationId ?? null;
+const rowOrganization = (row: { organizationId?: string | null }): string | null => row.organizationId ?? null;
 
 /** Whether a run in `organizationId` (`null`, `undefined`: the person's own space) may read the row: a personal row, or one of that organization. */
 export const readableInOrganization = (row: { organizationId?: string | null }, organizationId: string | null | undefined): boolean => {

@@ -365,7 +365,7 @@ const toMemoryView = (m: Doc<"memories">, botNames: ReadonlyMap<string, string>,
         importedFrom: m.importedFrom ?? undefined,
         lastConfirmedAt: lastConfirmedOf(m),
         memory: m.memory,
-        // Set on a memory learned in an organization: used only inside it, so the list can say it is not the person's own.
+        // The organization the memory was learned in; unset is the person's own.
         organizationId: m.organizationId ?? undefined,
         pinned: m.pinned === true,
         ...factDatesOf(m),

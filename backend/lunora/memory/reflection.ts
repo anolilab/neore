@@ -302,17 +302,17 @@ export const loadReflectionInputs = internalQuery
         // A row the person brought back recently is not reflection's to plan at all: not merged, revised, decayed or promoted,
         // and never a merge's survivor either (`RESTORED_PROTECTION_MS`).
         const live = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now));
-        const planned = live.map((m) => toReflectionRow(m));
         // What an organization owns stays out of the model's input, its merges and promotions: a memory is used only inside the
         // organization it was learned in. Those rows are marked (they still expire and decay), and their chats' titles dropped. A row
         // names its organization; one saved before that is placed by the chat it was learned in.
         const unplaced = [...new Set(live.flatMap((m) => (!m.organizationId && m.threadId ? [m.threadId as string] : [])))];
         const placedByChat = await threadsOfOrganizations(ctx, userId, unplaced);
         const withheld = new Set([...placedByChat, ...live.flatMap((m) => (m.organizationId && m.threadId ? [m.threadId as string] : []))]);
-        const liveById = new Map(live.map((m) => [m._id as string, m]));
-        const isHeld = (m: (typeof planned)[number]): boolean =>
-            liveById.get(m.id)?.organizationId ? true : m.threadId !== undefined && placedByChat.has(m.threadId);
-        const memories = planned.map((m) => (isHeld(m) ? { ...m, held: true as const } : m));
+        const memories = live.map((m) => {
+            const row = toReflectionRow(m);
+
+            return m.organizationId || (row.threadId !== undefined && placedByChat.has(row.threadId)) ? { ...row, held: true as const } : row;
+        });
 
         // "The day's threads": the ones that produced a memory in the last day.
         const since = now - DAY_MS;

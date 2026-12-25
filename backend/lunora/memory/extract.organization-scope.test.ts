@@ -37,9 +37,6 @@ vi.mock("../chat/lib/policy-space", async (importOriginal) => {
 
             return await original.jobPolicySpace(...args);
         },
-        threadPolicySpace: async () => {
-            return { organizationId: space.current };
-        },
     };
 });
 vi.mock("../chat/lib/model-filter-rules", () => {

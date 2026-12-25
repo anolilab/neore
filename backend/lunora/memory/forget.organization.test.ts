@@ -11,43 +11,12 @@ import schema from "../schema";
 import { saveMemoryBatch } from "./functions";
 import { forgetFor } from "./forget";
 
-const { createGatewayEmbeddingModel, embedMany, generateText, registry, searchVectors } = vi.hoisted(() => {
-    return {
-        createGatewayEmbeddingModel: vi.fn(() => {
-            return {};
-        }),
-        embedMany: vi.fn(),
-        generateText: vi.fn(),
-        registry: new Map<string, unknown>(),
-        searchVectors: vi.fn(),
-    };
+const { embedMany, registry, searchVectors } = vi.hoisted(() => {
+    return { embedMany: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
 });
 
-// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
-vi.mock("../chat/lib/policy-space", async (importOriginal) => {
-    return {
-        ...(await importOriginal<Record<string, unknown>>()),
-        jobPolicySpace: async () => {
-            return { organizationId: null };
-        },
-        threadPolicySpace: async () => {
-            return { organizationId: null };
-        },
-    };
-});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
-vi.mock("ai", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("ai")>()), generateText };
-});
-vi.mock("../lib/utility-model", () => {
-    return {
-        getUtilityModel: async () => {
-            return {};
-        },
-        NoAllowedUtilityModelError: class extends Error {},
-    };
-});
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {
@@ -69,14 +38,13 @@ vi.mock("../agent/vector/index", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../agent/vector/index")>()), searchVectors };
 });
 vi.mock("../chat/lib/gateway-embedding-model", () => {
-    return { createGatewayEmbeddingModel, embeddingModelAllowed: () => true };
+    return {
+        createGatewayEmbeddingModel: () => {
+            return {};
+        },
+        embeddingModelAllowed: () => true,
+    };
 });
-vi.mock("../agent/table-writes", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../agent/table-writes")>();
-
-    return { ...original, deleteVectorRow: vi.fn(original.deleteVectorRow) };
-});
-
 const USER = "user-a";
 const REPLY = "stream-1";
 
@@ -87,10 +55,7 @@ beforeAll(async () => {
     registerModule(registry, "memory_functions", await import("./functions"));
     registerModule(registry, "memory_forget", await import("./forget"));
     registerModule(registry, "memory_retrieve", await import("./retrieve"));
-    registerModule(registry, "memory_extract", await import("./extract"));
     registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
-    registerModule(registry, "lib_claim_once", await import("../lib/claim-once"));
-    registerModule(registry, "memory_remember", await import("./remember"));
 });
 
 beforeEach(() => {
