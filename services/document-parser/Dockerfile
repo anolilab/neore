@@ -23,7 +23,7 @@ RUN mkdir -p /opt/xberg-models \
     && if [ "$OCR" = 1 ]; then \
          dir=/opt/xberg-models/hub/models--xberg-io--paddleocr-onnx-models/snapshots/$ORIENTATION_REVISION/v2/classifiers \
          && mkdir -p "$dir" \
-         && curl --fail --silent --show-error --location --retry 3 \
+         && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 \
               --output "$dir/PP-LCNet_x1_0_doc_ori.onnx" \
               "https://huggingface.co/xberg-io/paddleocr-onnx-models/resolve/$ORIENTATION_REVISION/v2/classifiers/PP-LCNet_x1_0_doc_ori.onnx" \
          && echo "$ORIENTATION_SHA256  $dir/PP-LCNet_x1_0_doc_ori.onnx" | sha256sum --check --strict - \

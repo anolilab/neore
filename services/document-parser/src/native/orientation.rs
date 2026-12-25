@@ -12,8 +12,13 @@ const REPO_DIR: &str = "models--xberg-io--paddleocr-onnx-models";
 const REVISION: &str = "bc5ec866cf0e798e667808dfa51b0ba8ad0dafc8";
 const FILE: &str = "v2/classifiers/PP-LCNet_x1_0_doc_ori.onnx";
 const SIZE: u64 = 6_785_465;
+/// Checked only by the Dockerfiles and the CI step, and by a test that they all name the same pin.
+#[cfg(test)]
+const SHA256: &str = "6b742aebce6f0f7f71f747931ac7becfc7c96c51641e14943b291eeb334e7947";
 
-/// The Hugging Face hub cache directory, by the precedence hf-hub uses.
+/// The Hugging Face hub cache directory, by hf-hub's precedence, for the variables the child process keeps
+/// (`clean_env`): `HOME` and `XDG_CACHE_HOME` are not among them, so a model found through them would not be
+/// found by the child.
 fn hub_cache(var: &impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let set = |name: &str| {
         var(name)
@@ -24,8 +29,6 @@ fn hub_cache(var: &impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     set("HF_HUB_CACHE")
         .or_else(|| set("HUGGINGFACE_HUB_CACHE"))
         .or_else(|| set("HF_HOME").map(|home| home.join("hub")))
-        .or_else(|| set("XDG_CACHE_HOME").map(|cache| cache.join("huggingface").join("hub")))
-        .or_else(|| set("HOME").map(|home| home.join(".cache").join("huggingface").join("hub")))
 }
 
 /// Whether Hugging Face network access is switched off, as xberg reads it.
@@ -136,10 +139,7 @@ mod tests {
             Some(PathBuf::from("/a"))
         );
         assert_eq!(cache(&[("HF_HOME", "/b")]), Some(PathBuf::from("/b/hub")));
-        assert_eq!(
-            cache(&[("HOME", "/c")]),
-            Some(PathBuf::from("/c/.cache/huggingface/hub"))
-        );
+        assert_eq!(cache(&[("HOME", "/c")]), None);
         assert_eq!(cache(&[]), None);
     }
 
@@ -164,6 +164,42 @@ mod tests {
             super::super::super::test_fixtures::block_on(probe(|name| std::env::var(name).ok()));
 
         assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// The Dockerfiles and the CI job fetch the model this file looks for: same revision, same SHA-256.
+    #[test]
+    fn the_images_and_ci_pin_the_same_model() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
+        let pinned = |text: &str, key: &str| {
+            text.lines()
+                .filter_map(|line| line.trim().strip_prefix(key))
+                .map(|value| value.trim_matches('"').to_owned())
+                .collect::<Vec<_>>()
+        };
+
+        for dockerfile in ["Dockerfile", "Dockerfile.ocr"] {
+            let text = read(dockerfile);
+
+            assert_eq!(
+                pinned(&text, "ARG ORIENTATION_REVISION="),
+                [REVISION],
+                "{dockerfile}"
+            );
+            assert_eq!(
+                pinned(&text, "ARG ORIENTATION_SHA256="),
+                [SHA256],
+                "{dockerfile}"
+            );
+        }
+
+        // The workflow is not in the Docker build context, so a checkout without it skips this half.
+        let workflow = read("../../.github/workflows/test.yml");
+
+        if !workflow.is_empty() {
+            assert_eq!(pinned(&workflow, "REV: "), [REVISION]);
+            assert_eq!(pinned(&workflow, "SHA: "), [SHA256]);
+        }
     }
 
     #[test]

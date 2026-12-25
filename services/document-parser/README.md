@@ -407,7 +407,10 @@ What is set, and where it comes from (`ocr_config` in `src/lib.rs`):
   start** (`src/native/orientation.rs`), so a turned page is never left unstraightened without a word; with the switch
   off it logs that the model is downloaded on first use. Slight skew (a degree or two) is not this model's job and is
   left to Tesseract. Tesseract's own orientation detection (`psm: 1`) is not on: as a setting for every page it was
-  slower (1.4 against 0.9 s a page) and made one degraded scan worse (68% against 93%).
+  slower (1.4 against 0.9 s a page) and made one degraded scan worse (68% against 93%). One limit: xberg records the
+  orientation once per document, and a classifier that fails on one page only logs a `tracing` warning and reads that page
+  as it lies, so the response cannot say which page went unrotated. The startup probe covers the common cause (a model
+  that cannot load at all), not a failure on a single page.
 - **Cancel.** xberg's `cancel_token` is honoured between pages (a test cancels 300 ms into a 3-page PDF and gets
   `Cancelled`; the page in hand finishes first), and the server kills the child as soon as the client leaves or the
   job is deleted, so a cancel never waits for a slice. What a slice timeout (`extraction_timeout_secs`) loses is the
@@ -415,7 +418,6 @@ What is set, and where it comes from (`ocr_config` in `src/lib.rs`):
   a 10-page slice is about 20 s of the 120 s budget (2.35 s a page was the 150 DPI figure of the plan 041 spike).
   Cutting a slice with qpdf cost 22 ms from a 1,000-page file. A 2,000-page job is 200 slices, and
   `services/document-jobs` keeps 200 small entries.
-
 
 ### Page outcomes
 
