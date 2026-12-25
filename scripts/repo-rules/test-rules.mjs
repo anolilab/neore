@@ -1,5 +1,5 @@
 /** Rules for how a test sets up and cleans up. */
-import { calleeName, chain, isCall, memberName } from "./ast.mjs";
+import { chain, isCall } from "./ast.mjs";
 import { walk } from "./engine.mjs";
 import { isTest } from "./general-rules.mjs";
 

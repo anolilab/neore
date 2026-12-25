@@ -29,7 +29,7 @@ export const sliceSplitsPair = {
 
         const target = unwrap(node.callee.object);
 
-        // The result of `filter`, `map` and the like is an array, and a base64 string is cut by what it holds.
+        // The result of `filter`, `map` and the like is an array, not text.
         const makesArray = isCall(target) && /^(?:filter|map|flatMap|sort|toSorted|concat|split)$/u.test(memberName(target.callee) ?? "");
 
         if (target.type !== "ArrayExpression" && !makesArray && !NOT_TEXT.test(file.textOf(target).split(".").pop())) {
