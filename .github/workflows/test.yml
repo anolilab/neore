@@ -84,9 +84,10 @@ jobs:
             matrix:
                 shard: [1, 2, 3]
         env:
-            # Surfaced as env because the `secrets` context is not available in a
-            # step-level `if:` — see the codecov step below.
-            CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN }}"
+            # The `secrets` context is not available in a step-level `if:`, so the
+            # codecov step reads this flag. It holds only 'true' or 'false', never
+            # the token, which only the upload step receives (through `with:`).
+            HAS_CODECOV_TOKEN: "${{ secrets.CODECOV_TOKEN != '' }}"
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
@@ -212,13 +213,13 @@ jobs:
               shell: "bash"
               run: "pnpm exec vitest run --root scripts/vitest"
 
-            # Skipped when CODECOV_TOKEN is unavailable, which is the normal case
+            # Skipped when the token is unavailable, which is the normal case
             # for a pull_request from a fork: secrets are not exposed there, so
             # the upload would fail for a reason that has nothing to do with the
             # code under test. The base report PRs are diffed against comes from
             # `full-test.yml` (push to main).
             - name: "Upload code coverage to codecov"
-              if: "env.CODECOV_TOKEN != ''"
+              if: "env.HAS_CODECOV_TOKEN == 'true'"
               continue-on-error: true
               uses: "codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5" # v7.1.1
               with:
