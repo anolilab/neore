@@ -3,6 +3,7 @@ import { buttonVariants } from "@ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
 import cn from "@ui/utils/cn";
 import {
+    Bot,
     BoxSelect,
     Brain,
     ChevronDown,
@@ -13,8 +14,11 @@ import {
     Expand,
     File,
     GitBranch,
+    Hourglass,
     Image,
+    ListChecks,
     Maximize2,
+    MessageCircleQuestion,
     Mic,
     Monitor,
     Palette,
@@ -80,7 +84,11 @@ const TOOLBAR_ENTRIES: ToolbarEntry[] = [
     },
     // Standalone utility nodes
     { icon: Type, type: "text" },
+    { icon: ListChecks, type: "input" },
     { icon: Brain, type: "ai" },
+    { icon: Bot, type: "agent" },
+    { icon: MessageCircleQuestion, type: "ask" },
+    { icon: Hourglass, type: "wait" },
     { icon: Code, type: "code" },
     { icon: File, type: "file" },
     { icon: Monitor, type: "output" },

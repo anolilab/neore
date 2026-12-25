@@ -21,6 +21,7 @@ import { applyLimit } from "../lib/rate-limiter-mutations";
 import { MAX_LENGTH } from "../lib/validators";
 import { loadTaskAccount } from "../tasks/account";
 import { type ExecutionContext, getLastOutput, type NodeExecutionResult, type WorkflowNode } from "./core";
+import { checkValue, parseValueSchema } from "./value-schema";
 
 export const CODE_STEP_MESSAGES = {
     anonymous: "Create an account to run code in a workflow.",
@@ -187,7 +188,7 @@ export const executeCodeNode = async (
     actionContext: Pick<ActionCtx, "runAction">,
     userId: string,
 ): Promise<NodeExecutionResult> => {
-    const data = node.data as { code?: string; language?: string };
+    const data = node.data as { code?: string; language?: string; outputSchema?: unknown };
     const { error, output } = await actionContext.runAction(internal.workflow.code_step.runCodeStep, {
         code: data.code ?? "",
         data: { input: getLastOutput(context), nodeOutputs: context.nodeOutputs, variables: context.variables },
@@ -196,5 +197,16 @@ export const executeCodeNode = async (
         userId,
     });
 
-    return error === undefined ? { output, success: true } : { error, success: false };
+    if (error !== undefined) {
+        return { error, success: false };
+    }
+
+    if (data.outputSchema === undefined) {
+        return { output, success: true };
+    }
+
+    const schema = parseValueSchema(data.outputSchema);
+    const checked = schema.ok ? checkValue(schema.value, output, { extraFields: "drop" }) : schema;
+
+    return checked.ok ? { output: checked.value, success: true } : { error: `The code's result does not fit its type: ${checked.error}`, success: false };
 };

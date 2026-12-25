@@ -57,6 +57,7 @@ import { eraseSystemPromptPresetsForUser } from "../../system-prompts/gdpr";
 import {
     eraseWorkflowExecutionsForProject,
     eraseWorkflowExecutionsForUser,
+    eraseWorkflowPoolsForUser,
     eraseWorkflowVersionsAndPresenceForProject,
     eraseWorkflowVersionsAndPresenceForUser,
 } from "../../workflow/gdpr";
@@ -411,6 +412,10 @@ export const deleteUserWorkflowData = internalMutation
         const userVersions = await eraseWorkflowVersionsAndPresenceForUser(context, userId);
 
         hasMore ||= userVersions.hasMore;
+
+        const pools = await eraseWorkflowPoolsForUser(context, userId);
+
+        hasMore ||= pools.hasMore;
 
         // Repository rows by owner: also one whose project is already gone (a project delete that failed part way). Not
         // the rule files: `deleteUserProjects` erases them once the projects are gone, so a deletion stopped between the

@@ -28,6 +28,18 @@ export const eraseWorkflowVersionsAndPresenceForUser = async (ctx: MutationCtx, 
     return { hasMore: full(versions) || full(presence) };
 };
 
+/** The shared limits the user named. */
+export const eraseWorkflowPoolsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
+    const pools = await ctx.db
+        .query("workflowPools")
+        .withIndex("by_user_and_name", (q) => q.eq("userId", userId))
+        .take(BATCH);
+
+    await Promise.all(pools.map((row) => ctx.db.delete("workflowPools", row._id)));
+
+    return { hasMore: full(pools) };
+};
+
 /** Versions and presence (including other people's) attached to one project. */
 export const eraseWorkflowVersionsAndPresenceForProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<BatchResult> => {
     const [versions, presence] = await Promise.all([
@@ -88,7 +100,7 @@ export const eraseWorkflowExecutionsForUser = async (ctx: MutationCtx, userId: s
 export const eraseWorkflowExecutionsForProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<BatchResult> => {
     const executions = await ctx.db
         .query("workflowExecutions")
-        .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId))
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
         .take(BATCH);
 
     const hasMore = await eraseExecutionBatch(ctx, executions);

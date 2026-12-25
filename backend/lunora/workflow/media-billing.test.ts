@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
@@ -22,7 +19,9 @@ const account = (overrides: Partial<RunAccount> = {}): RunAccount => {
 /** Every step type, with the quota its node draws on. */
 const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "advanced-controls": undefined,
+    agent: undefined,
     ai: undefined,
+    ask: undefined,
     audio: "Audio",
     "background-removal": "Image",
     branch: undefined,
@@ -34,6 +33,7 @@ const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     "image-to-video": "Video",
     img2img: "Image",
     inpaint: "Image",
+    input: undefined,
     "object-editor": "Image",
     outpaint: "Image",
     output: undefined,
@@ -43,20 +43,14 @@ const KIND_BY_CASE: Record<string, ReturnType<typeof mediaKindOf>> = {
     transcription: "Audio",
     upscale: "Image",
     video: "Video",
+    wait: undefined,
 };
 
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
-/** The `case` labels of the streaming route's own dispatcher. */
-const caseLabelsOf = (file: string): string[] =>
-    [...readFileSync(join(import.meta.dirname, file), "utf8").matchAll(/^ +case "([\w-]+)":/gm)].map((match) => match[1] as string).toSorted(byName);
-
 describe(mediaKindOf, () => {
     it("classifies every step type a run knows", () => {
-        const types = Object.keys(KIND_BY_CASE).toSorted(byName);
-
-        expect([...STEP_TYPES].toSorted(byName)).toStrictEqual(types);
-        expect(caseLabelsOf("http.ts")).toStrictEqual(types);
+        expect([...STEP_TYPES].toSorted(byName)).toStrictEqual(Object.keys(KIND_BY_CASE).toSorted(byName));
     });
 
     it.each(Object.entries(KIND_BY_CASE))("%s → %s", (type, kind) => {

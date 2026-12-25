@@ -42,6 +42,10 @@ const VALID_NODE_TYPES = [
     "file",
     "output",
     "branch",
+    "input",
+    "agent",
+    "ask",
+    "wait",
 ] as const;
 
 const nodeSchema = z.object({
@@ -86,6 +90,12 @@ Available node types and their purposes:
 - "file": File input. Data: { label }
 - "output": Display results. Data: { label, outputType: "text"|"image"|"video"|"audio"|"json" }
 - "branch": Conditional branching. The first branch whose predicate holds is taken; a branch with no predicate is the else branch. Data: { label, branches: [{ id: string, label: string, predicate?: { left: "input" or "input.<field>", op: "eq"|"ne"|"gt"|"lt"|"contains"|"exists", right?: string|number|boolean } }] }
+- "input": The fields a run is started with; at most one, with no incoming edge. Data: { label, schema: { type: "object", properties: { <field>: { type: "string"|"number"|"boolean", description?: string } }, required?: string[] } }
+- "agent": An agent that works on its own with reading tools (web search, reading pages). Data: { label, prompt: string, tools?: ("webSearch"|"retrieve"|"academicSearch"|"codeSearch"|"githubSearch"|"knowledgeSearch"|"dateTime")[], outputSchema?: a schema like the input node's }
+- "ask": Asks the person a question and waits for the answer, { answered, choice?, text? }. Data: { label, question: string, choices?: string[], onTimeout?: "fail"|"continue" }
+- "wait": Goes on after a while. Data: { label, mode: "duration", minutes: number }
+
+In an agent's "prompt" and a question, \`{{<node id>}}\` or \`{{<node id>.<field>}}\` is the result of an earlier node, and \`{{inputs.<field>}}\` an input.
 
 Rules:
 1. Generate unique node IDs like "node-1", "node-2", etc.

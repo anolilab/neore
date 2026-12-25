@@ -14,7 +14,6 @@ import {
     MAX_MCP_TOOL_BODY_BYTES,
     MAX_OPTIMIZER_BODY_BYTES,
     MAX_SAVED_PROMPT_BODY_BYTES,
-    MAX_WORKFLOW_RUN_BODY_BYTES,
 } from "./chat/lib/body-limits";
 import { ENVIRONMENT, PUBLIC_ORIGIN, SITE_URL, TURNSTILE_SECRET_KEY, TURNSTILE_SITE_KEY } from "./env";
 import { assertEnv } from "./lib/env-validation";
@@ -125,10 +124,6 @@ app.post(
 app.post(
     "/prompts/optimize",
     httpAction(withBodyLimit(MAX_SAVED_PROMPT_BODY_BYTES, onCallerShard(lazy(async () => await import("./prompts/http"), "default")))),
-);
-app.post(
-    "/workflow/stream",
-    httpAction(withBodyLimit(MAX_WORKFLOW_RUN_BODY_BYTES, onCallerShard(lazy(async () => await import("./workflow/http"), "default")))),
 );
 
 // MCP Apps proxy endpoints — fetch ui:// resources and call tools on behalf of the browser
