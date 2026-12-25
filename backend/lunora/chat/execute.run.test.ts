@@ -649,6 +649,26 @@ describe("runStreamingAgent: a project's rule files read when needed", () => {
     });
 });
 
+describe("runStreamingAgent: readDocument", () => {
+    it("tells the model how to read a cut document only while the run offers readDocument", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = { readDocument: { description: "read", inputSchema: jsonSchema({ properties: {}, type: "object" }) } };
+
+        await run();
+
+        expect(firstCall().system).toContain("readDocument");
+    });
+
+    it("says nothing of it when the tools' own gates removed the tool", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = {} as never;
+
+        await run();
+
+        expect(firstCall().system).not.toContain("readDocument");
+    });
+});
+
 describe("runStreamingAgent: the owner's learned procedures", () => {
     const rows = [{ _id: "p1", title: "Release the app", whenToUse: "when asked to ship" }];
     const block = buildLearnedProceduresContext(
