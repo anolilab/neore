@@ -13,6 +13,7 @@ export const vRunFeature = v.union(
     v.literal("sub_agent"),
     v.literal("task"),
     v.literal("trigger"),
+    v.literal("workflow"),
 );
 
 export type RunFeature = Infer<typeof vRunFeature>;
