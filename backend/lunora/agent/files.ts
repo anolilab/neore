@@ -471,7 +471,7 @@ export const endFileAttach = internalMutation
     });
 
 /** The file `args.userId` may read (see {@link getFileForUser}); `null` otherwise. */
-const fileForUser = async (ctx: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
+export const fileForUser = async (ctx: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
     const row = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
     const file = row
         ? {
