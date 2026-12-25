@@ -290,7 +290,7 @@ export const findNextRecurrenceAt = (cronExpression: string, after: number, time
 const isIntervalHours = (field: string): boolean =>
     field.startsWith("*") ||
     field.split(",").some((part) => {
-        const [from, to] = part.split("-");
+        const [from, to] = part.split("-", 2);
 
         return to !== undefined && from !== to;
     });
