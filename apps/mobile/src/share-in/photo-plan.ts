@@ -1,0 +1,43 @@
+import type { LocalFile } from "@/chat/attachments/file-rules";
+
+/** Above this a photo is made smaller before it is sent: the tightest provider takes 5 MB of base64 an image. The web app uses the same numbers (`apps/web/src/lib/upload/image-downscale.ts`). */
+export const MAX_PHOTO_BYTES = Math.floor(3.4 * 1024 * 1024);
+
+/** The longest side of a photo that is saved again. */
+export const MAX_PHOTO_EDGE = 2048;
+
+const HEIC_TYPES: ReadonlySet<string> = new Set(["image/heic", "image/heif"]);
+const JPEG_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/jpg"]);
+const HEIC_NAME = /\.hei[cf]$/iu;
+
+/** What a photo is saved again as, or `undefined` for a file that is sent as it is. A PNG stays one, for its transparency. */
+export const photoFormatOf = ({ name, size, type }: Pick<LocalFile, "name" | "size" | "type">): "jpeg" | "png" | undefined => {
+    const lowered = type.toLowerCase();
+
+    // The iPhone's own format, which the server does not take whatever its size.
+    if (HEIC_TYPES.has(lowered) || (HEIC_NAME.test(name) && !JPEG_TYPES.has(lowered))) {
+        return "jpeg";
+    }
+
+    if (size <= MAX_PHOTO_BYTES) {
+        return undefined;
+    }
+
+    if (JPEG_TYPES.has(lowered)) {
+        return "jpeg";
+    }
+
+    return lowered === "image/png" ? "png" : undefined;
+};
+
+/** The size a photo is saved at: its own, or with its longest side at the limit. One side is given; the other follows. */
+export const photoSizeOf = ({ height, width }: { height: number; width: number }): { height: number } | { width: number } | undefined => {
+    if (Math.max(height, width) <= MAX_PHOTO_EDGE) {
+        return undefined;
+    }
+
+    return width >= height ? { width: MAX_PHOTO_EDGE } : { height: MAX_PHOTO_EDGE };
+};
+
+/** The name of a photo that is a JPEG now. */
+export const jpegNameOf = (name: string): string => name.replace(HEIC_NAME, ".jpg");

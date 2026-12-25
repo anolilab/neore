@@ -7,14 +7,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChunkBatcher, ShownRow } from "./chunk-batcher";
 import { appendTexts, createChunkBatcher } from "./chunk-batcher";
+import type { ChatFile } from "./files/chat-files";
+import type { OpenOutcome } from "./files/open-file";
 import { MessageRowView } from "./message-row";
 
 const textRenders: string[] = [];
 
+// eslint-disable-next-line no-restricted-syntax -- the phone's files are native modules
+vi.mock(import("./files/file-tools"), () => ({ chatPictures: { get: async ({ url }: { url: string }) => `file:///shown/${url.split("/").at(-1) ?? ""}` } } as never));
+
 // The native primitives as plain DOM elements; `Text` records what it rendered, so a skipped row shows as no entry.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
-    Pressable: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    AccessibilityInfo: { announceForAccessibility: () => {} },
+    Image: ({ source }: { source: { uri: string } }) => <img alt="" src={source.uri} />,
+    Pressable: ({ accessibilityLabel, children, onPress }: { accessibilityLabel?: string; children: ReactNode; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} onClick={onPress} type="button">
+                {children}
+            </button>
+    ),
     Text: ({ children }: { children: ReactNode }) => {
         textRenders.push(String(children));
 
@@ -28,6 +39,7 @@ const row = (id: string, text: string): ShownRow => {
 };
 
 const onShare = () => {};
+const onOpenFile = vi.fn<(file: ChatFile) => Promise<OpenOutcome>>();
 /** Commits of the chat: rows have no state of their own, so the list commits exactly when the screen renders. */
 const screenRenders = { count: 0 };
 const frame: { run?: () => void } = {};
@@ -68,7 +80,7 @@ const Chat = ({ initial }: { initial: ShownRow[] }) => {
         <Profiler id="chat" onRender={countScreenRender}>
             <ul>
                 {rows.map((shown) => (
-                    <MessageRowView key={shown.id} onShare={onShare} row={shown} />
+                    <MessageRowView key={shown.id} onOpenFile={onOpenFile} onShare={onShare} row={shown} />
                 ))}
             </ul>
         </Profiler>
@@ -113,5 +125,40 @@ describe(MessageRowView, () => {
         expect(textRenders.filter((text) => text === "Why?")).toHaveLength(1);
         expect(textRenders.filter((text) => text === "An earlier answer")).toHaveLength(1);
         expect(textRenders.filter((text) => text === "Because it is.")).toHaveLength(1);
+    });
+
+    it("shows an agent's files: a picture drawn from a file of ours, a document as a card that says why it could not be opened", async () => {
+        const picture: ChatFile = { isImage: true, mediaType: "image/png", name: "chart.png", url: "https://api.neore.test/chart" };
+        const report: ChatFile = { isImage: false, mediaType: "application/pdf", name: "report.pdf", url: "https://api.neore.test/report" };
+
+        onOpenFile.mockResolvedValue("expired");
+        await act(async () => {
+            mounted.root?.render(<Chat initial={[{ ...row("reply", ""), files: [picture, report], status: "success" }]} />);
+            await Promise.resolve();
+        });
+
+        // The reply is its files: nothing is still to come.
+        expect(mounted.container?.textContent).not.toContain("...");
+        expect(mounted.container?.querySelector("img")?.getAttribute("src")).toBe("file:///shown/chart");
+
+        await act(async () => {
+            mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='File: report.pdf']")?.click();
+            await Promise.resolve();
+        });
+
+        expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(report);
+        expect(mounted.container?.textContent).toContain("The link to this file has ended.");
+    });
+
+    it("neither draws nor opens a picture the server holds back, and says why", () => {
+        const held: ChatFile = { held: "blocked", isImage: true, mediaType: "image/png", name: "chart.png", url: "https://api.neore.test/chart" };
+
+        act(() => {
+            mounted.root?.render(<Chat initial={[{ ...row("reply", ""), files: [held], status: "success" }]} />);
+        });
+
+        expect(mounted.container?.querySelector("img")).toBeNull();
+        expect(mounted.container?.querySelector("button")).toBeNull();
+        expect(mounted.container?.textContent).toContain("flagged for review");
     });
 });

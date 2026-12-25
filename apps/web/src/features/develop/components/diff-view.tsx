@@ -1,11 +1,11 @@
 "use client";
 
+import type { DiffLineKind } from "@neore/client-runtime";
+import { diffLineTarget, numberDiffLines } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
-import type { DiffLineKind } from "../lib/diff";
-import { diffLineTarget, numberDiffLines } from "../lib/diff";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 

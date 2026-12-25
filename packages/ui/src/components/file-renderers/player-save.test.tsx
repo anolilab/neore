@@ -7,10 +7,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AudioWaveformPlayer from "./audio-waveform-player";
 import VideoPlayer from "./video-player";
 
-const { saveFromUrl, waveHandlers } = vi.hoisted(() => {
+const { saveFromUrl, waveHandlers, waveOptions } = vi.hoisted(() => {
     return {
         saveFromUrl: vi.fn((_url: string, _filename?: string, _fallbackName?: string) => Promise.resolve()),
         waveHandlers: new Map<string, () => void>(),
+        waveOptions: [] as object[],
     };
 });
 
@@ -73,7 +74,9 @@ vi.mock("hls.js", () => {
 // The waveform is not under test: a stub that records its event handlers, so a test can raise an error.
 // eslint-disable-next-line no-restricted-syntax -- vi.mock is hoisted; the waveform is not under test
 vi.mock("wavesurfer.js", () => {
-    const create = () => {
+    const create = (options: object) => {
+        waveOptions.push(options);
+
         return {
             destroy() {},
             getDuration: () => 0,
@@ -160,5 +163,19 @@ describe("audio player save control", () => {
         act(() => save?.click());
 
         expect(saveFromUrl).toHaveBeenCalledWith("https://files.test/voice.mp3", "voice.mp3", "audio");
+    });
+
+    it("offers no save for a recording that is not sent, and plays it from its peaks without fetching it", () => {
+        render(<AudioWaveformPlayer duration={2} peaks={[0, 1]} showSave={false} url="blob:note" />);
+
+        expect(host.querySelector("button[aria-label^='Download']")).toBeNull();
+        expect(waveOptions.at(-1)).toMatchObject({ duration: 2, peaks: [[0, 1]], url: "blob:note" });
+    });
+
+    it("gives the canvas colours, which cannot read a CSS variable", () => {
+        document.documentElement.style.setProperty("--color-muted-foreground", "gray");
+        render(<AudioWaveformPlayer url="https://files.test/tone.wav" />);
+
+        expect(waveOptions.at(-1)).toMatchObject({ waveColor: "gray" });
     });
 });

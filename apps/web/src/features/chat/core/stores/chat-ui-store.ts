@@ -8,6 +8,7 @@
  */
 
 import { stripHiddenText } from "@neore/ai/utils";
+import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { forgetPdfUrls } from "@neore/ui/utils/pdf-preview-event";
 import { create } from "zustand";
@@ -15,6 +16,7 @@ import { devtools, subscribeWithSelector } from "zustand/middleware";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
+import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
 import { updateParkedAttachment } from "@/features/chat/split/composer-drafts";
 
 /**
@@ -108,6 +110,8 @@ export interface PendingAttachment {
     revision?: number;
     status: "pending" | "uploading" | "complete" | "error";
     type: "image" | "file" | "document";
+    /** Set on a recorded voice note: its words, which go with it. */
+    voiceNote?: VoiceNote;
 }
 
 /** Content added to a draft from elsewhere: text to follow what is typed, uploaded files, and the text's not-typed mark. */
@@ -322,6 +326,8 @@ export const useChatUIStore = create<ChatUIStore>()(
                         name: file.name,
                         status: "pending",
                         type: attachmentKindOf(file.type),
+                        // However it got here (recorded, dropped, from the vault), a recording is a note: its card says what a model gets of it.
+                        ...(file.type === VOICE_NOTE_MIME_TYPE && { voiceNote: { transcript: "" } }),
                     };
 
                     set((state) => {
