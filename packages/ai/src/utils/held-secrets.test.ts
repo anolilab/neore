@@ -288,6 +288,15 @@ describe("holdSecrets", () => {
         expect(text.match(/hunter22/gu)).toHaveLength(1);
     });
 
+    it("reads thousands of copies of a decided value in reasonable time", () => {
+        const long = "hunter22XYZ";
+        const start = performance.now();
+
+        hold(`${labelled("hunter22")}\n${`${long} `.repeat(80_000)}`, { settled: [long] });
+
+        expect(performance.now() - start).toBeLessThan(1500);
+    });
+
     it("reads a value that ends in thousands of brackets in reasonable time", () => {
         const start = performance.now();
         const { held } = hold(labelled(`${"a".repeat(200_000)}${")".repeat(200_000)}`));

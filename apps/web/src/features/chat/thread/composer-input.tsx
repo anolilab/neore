@@ -1101,16 +1101,19 @@ const ComposerInput = ({
     // A send pressed while uploads run waits for them here; `settleUploadWait` decides when it goes out or stops.
     const [uploadWait, setUploadWait] = useState<UploadWait | null>(null);
     // Whether the draft's text is being converted to a file; it leaves the draft once that upload succeeds.
-    const [isConverting, setIsConverting] = useState(false);
+    const [conversionsRunning, setConversionsRunning] = useState(0);
+    const isConverting = conversionsRunning > 0;
     // That text as the draft has it now (a secret decided meanwhile changes both), and what stays of it once the file has it: what
     // took the place of its secrets, since the file holds their tokens alone.
-    const conversion = useRef<{ rest: string; text: string } | null>(null);
+    // One entry for each conversion that runs: a second can start before the first upload has ended.
+    const conversions = useRef(new Set<{ rest: string; text: string }>());
     const settleDraftSecret = useCallback(
         (id: string, replacement: "typed" | { line: string }): void => {
             const line = settleSecret(id, replacement);
 
-            if (conversion.current !== null) {
-                conversion.current = { rest: settleSecretToken(conversion.current.rest, id, line), text: settleSecretToken(conversion.current.text, id, line) };
+            for (const conversion of conversions.current) {
+                conversion.rest = settleSecretToken(conversion.rest, id, line);
+                conversion.text = settleSecretToken(conversion.text, id, line);
             }
         },
         [settleSecret],
@@ -1865,7 +1868,7 @@ const ComposerInput = ({
 
             // Text being converted to a file leaves the draft once its upload succeeds, so the wait is for the file alone.
             // Read from the ref: a review that ends with this very press has changed both, and no render has come since.
-            const waitedText = draftText === conversion.current?.text ? conversion.current.rest : draftText;
+            const waitedText = [...conversions.current].find((conversion) => conversion.text === draftText)?.rest ?? draftText;
 
             if (pendingAttachments.length > 0) {
                 const failed = pendingAttachments.find((a) => a.status === "error");
@@ -2670,12 +2673,14 @@ const ComposerInput = ({
 
         // The text stays in the draft (and in its chat) until the upload succeeds. Meanwhile a send waits for the file alone
         // and settles once the conversion ends: with the text cleared it sends the file, and a failure leaves the text.
-        conversion.current = { rest: secretChipsOf(draft), text: draft };
-        setIsConverting(true);
+        const conversion = { rest: secretChipsOf(draft), text: draft };
+
+        conversions.current.add(conversion);
+        setConversionsRunning((running) => running + 1);
 
         if (await attachGeneratedFile(file, t`Conversion failed`)) {
             // As the decisions made during the upload left them.
-            const { rest, text: converted } = conversion.current ?? { rest: "", text: draft };
+            const { rest, text: converted } = conversion;
 
             if (useChatUIStore.getState().composerText === converted) {
                 // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them. So does what took the
@@ -2688,8 +2693,8 @@ const ComposerInput = ({
             }
         }
 
-        conversion.current = null;
-        setIsConverting(false);
+        conversions.current.delete(conversion);
+        setConversionsRunning((running) => running - 1);
     }, [text, attachGeneratedFile, holdDraftSecrets, setText, t]);
 
     // "@" a chat: read it through the thread view's own query (so the usual access and lock checks apply), then attach its text.

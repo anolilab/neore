@@ -233,7 +233,17 @@ const withoutCopies = (text: string, tokens: ReadonlyMap<string, string>, settle
 
     return besideTokens(text, (part) => {
         const decided = occurrences(part, settled).filter((span) => VALUE_START.test(part[span.start - 1] ?? "") && VALUE_EDGE.test(part[span.end] ?? ""));
-        const isDecided = (start: number, end: number): boolean => decided.some((span) => span.start <= start && span.end >= end);
+        const starts = decided.toSorted((a, b) => a.start - b.start);
+        let seen = 0;
+        let decidedUntil = 0;
+        // Asked from left to right, so each span is looked at once: what counts is how far the ones begun by now reach.
+        const isDecided = (start: number, end: number): boolean => {
+            for (; seen < starts.length && (starts[seen]?.start ?? 0) <= start; seen += 1) {
+                decidedUntil = Math.max(decidedUntil, starts[seen]?.end ?? 0);
+            }
+
+            return decidedUntil >= end;
+        };
         let result = "";
         let at = 0;
         let index = 0;

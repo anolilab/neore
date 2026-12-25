@@ -48,9 +48,9 @@ export const useComposerSecretReview = ({ getChatKey, setText, threadId }: Compo
     const [attaching, setAttaching] = useState<Pick<SecretReview, "epoch" | "isCurrent" | "threadId"> | null>(null);
     const [review, setReview] = useState<SecretReview | null>(null);
 
-    const { data: sessionData, isPending } = useAuthSession();
-    // `undefined` while it is not known who is signed in; nobody counts as an account of its own.
-    const account = sessionData?.user?.id ?? (isPending ? undefined : "");
+    const { data: sessionData, error: sessionError, isPending } = useAuthSession();
+    // `undefined` while it is not known who is signed in, a failed read included; nobody counts as an account of its own.
+    const account = sessionData?.user?.id ?? (isPending || sessionError ? undefined : "");
 
     // Before the first paint of a composer that another account uses now.
     useLayoutEffect(() => {
