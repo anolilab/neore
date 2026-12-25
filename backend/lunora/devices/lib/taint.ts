@@ -46,6 +46,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "updateDocument",
     "updateSlide",
     "videoGeneration",
+    "waitForPerson",
 ]);
 
 const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "listChats", "procedure_read", "remember", "searchMemory", "searchPastChats"]);

@@ -2399,6 +2399,10 @@ msgstr "聊天需要你的输入或批准"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "使用自定义端点的聊天无法开启侧边聊天。"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "聊天打开时，最后发送给助手的消息位于顶部，便于从头阅读回复。关闭后，聊天将在末尾打开。仅保存在此浏览器中。"
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "聊天回复失败"
@@ -2427,6 +2431,10 @@ msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "A collection holds at most 25 chats."
 msgstr "一个集合最多包含 25 个对话。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "你电脑上的一个命令需要你操作"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -6537,6 +6545,10 @@ msgstr "机器人"
 msgid "Bots that may use it"
 msgstr "可以使用它的机器人"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "底部"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
 msgstr "底部"
@@ -7397,6 +7409,10 @@ msgstr "变化（分）"
 msgid "Change colors"
 msgstr "更改颜色"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "更改图标：{icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "在设置中更改"
@@ -7563,7 +7579,7 @@ msgstr "聊天智能体"
 msgid "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM and most proxies."
 msgstr "Chat Completions（/v1/chat/completions）——Ollama、LM Studio、vLLM 及大多数代理。"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Chat copied to clipboard as Markdown"
 msgstr "已将聊天以 Markdown 格式复制到剪贴板"
 
@@ -7586,6 +7602,10 @@ msgstr "对话导入失败"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Chat import finished"
 msgstr "对话导入完成"
+
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
+msgid "Chat link copied"
+msgstr "已复制聊天链接"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -7911,6 +7931,10 @@ msgstr "选择一个 Token，生成 EncodingAESKey，并将消息加解密方式
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "选择一个唯一的用户名"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "选择图标"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -8488,6 +8512,7 @@ msgstr "因不在计划内而关闭"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "云端"
@@ -10068,13 +10093,21 @@ msgstr "复制"
 msgid "Copy {0} to clipboard"
 msgstr "复制 {0} 到剪贴板"
 
+#: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "复制为 Markdown"
 
 #: src/features/chat/thread/message-item.tsx
 msgid "Copy as plain text"
 msgstr "复制为纯文本"
+
+#: src/components/command-palette.tsx
+#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Copy chat link"
+msgstr "复制聊天链接"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Copy command: {label}"
@@ -10231,6 +10264,10 @@ msgstr "复制你未保存的版本"
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Copying was not allowed. Show the secret and select it instead."
 msgstr "不允许复制。请显示密钥并手动选择。"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Copying..."
+msgstr "正在复制..."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -10491,6 +10528,7 @@ msgid "Could not copy the secret. Select it and copy it manually."
 msgstr "无法复制密钥。请选中后手动复制。"
 
 #: src/features/auth/components/settings/api-key/use-copy-to-clipboard.ts
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
 #: src/features/chat/thread/copy-last-code-block.tsx
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not copy to the clipboard"
@@ -10838,8 +10876,8 @@ msgid "Could not remove the participant"
 msgstr "无法移除参与者"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "无法重命名集合，请重试。"
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "无法重命名集合，请重试。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -11049,6 +11087,7 @@ msgstr "无法撤销。请重试。"
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "无法取消暂时搁置该对话。请重试。"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "无法更新集合，请重试。"
@@ -13793,6 +13832,7 @@ msgstr "编辑用例"
 msgid "Edit case {0}"
 msgstr "编辑用例 {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -15072,6 +15112,10 @@ msgstr "包含团队版的全部功能"
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "所有内容已暂停。继续之前不会开始任何新任务。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "所有位置"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
 msgstr "完全匹配"
@@ -15669,7 +15713,7 @@ msgstr "连接 {name} 失败"
 msgid "Failed to copy"
 msgstr "复制失败"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Failed to copy chat"
 msgstr "复制聊天失败"
 
@@ -16924,7 +16968,7 @@ msgstr "文件已部分恢复到此消息之前的状态"
 msgid "Files restored to before this message"
 msgstr "文件已恢复到此消息之前的状态"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "常包含密钥或密码的文件会显示在列表中，但绝不会被打开。"
 
@@ -19409,6 +19453,7 @@ msgstr "冰岛语"
 msgid "Icelandic (Iceland)"
 msgstr "冰岛语（冰岛）"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "图标"
@@ -20215,6 +20260,10 @@ msgstr "输入图像"
 msgid "Input is required"
 msgstr "请输入内容"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed for a command on your computer"
+msgstr "你电脑上的命令需要你输入"
+
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
 msgstr "输入或生成图像"
@@ -20672,7 +20721,7 @@ msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "它不存在，或你的 {label} 账号看不到它。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
 
@@ -20682,15 +20731,15 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "大小为 {0}，且不是文本、图片或 PDF，因此文件视图无法显示。"
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "大小为 {0}，超出了文件视图可打开的上限。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "它是链接、设备，或电脑无法读取的文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "超出了文件视图可打开的上限。"
 
@@ -20710,7 +20759,7 @@ msgstr "它会加密保存在你的设置中，从你的下一条消息开始使
 msgid "It may have been deleted, or you no longer have access."
 msgstr "它可能已被删除，或者你已无权访问。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "它可能已被移动或删除。请重新加载文件夹。"
 
@@ -20805,7 +20854,7 @@ msgstr "分支仍然存在。下一条消息会根据该分支重新创建文件
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "文件视图无法读取它的路径。"
 
@@ -24704,6 +24753,10 @@ msgstr "名称"
 msgid "Name (A to Z)"
 msgstr "名称（A 到 Z）"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "名称和图标"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Name and instructions of {0}"
@@ -25532,6 +25585,10 @@ msgstr "无上限"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "这里没有运行中的聊天"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "还没有对话，在上方开始一个吧。"
@@ -25937,6 +25994,10 @@ msgstr "没有在线的已配对电脑。请在“设置”的“设备”中配
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "还没有配对的电脑。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "没有已配对的电脑"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -26360,6 +26421,10 @@ msgstr "没有活跃的"
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
 msgstr "此聊天的文件都没有可提交的更改。"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "None of your latest chats run here"
+msgstr "你最近的对话都不在这里运行"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
@@ -27394,6 +27459,11 @@ msgstr "打开聊天"
 msgid "Open chats"
 msgstr "已打开的对话"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at the last message sent"
+msgstr "从最后发送的消息处打开聊天"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "打开“代码”"
@@ -27671,7 +27741,7 @@ msgstr "打开子代理的对话"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "打开对话列表搜索并聚焦（{0}）"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "请在桌面应用中打开此聊天"
 
@@ -29522,6 +29592,10 @@ msgstr "葡萄牙语（葡萄牙）"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "姿态检测"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "位置"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -31596,7 +31670,7 @@ msgstr "使用 Kling 久经验证的上一代技术，为复杂场景提供可�
 msgid "Reload"
 msgstr "重新加载"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "请稍后重新加载。"
 
@@ -31813,6 +31887,10 @@ msgstr "从星标中移除"
 msgid "Remove header"
 msgstr "移除请求头"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "移除图标"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "移除"
@@ -31969,14 +32047,13 @@ msgstr "移除："
 msgid "Removing the host…"
 msgstr "正在移除主机…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "重命名"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "重命名集合"
+#~ msgid "Rename collection"
+#~ msgstr "重命名集合"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -33149,6 +33226,10 @@ msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 �
 msgid "Runs of {0}"
 msgstr "{0} 的运行"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "运行位置"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "运行在 Cloudflare Workers 上——冷启动低于 50ms，全球 300+ 个边缘节点。"
@@ -33323,6 +33404,10 @@ msgstr "保存并关闭"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Save 25%"
 msgstr "节省 25%"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "保存副本"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
@@ -33517,6 +33602,10 @@ msgstr "已保存到“{0}”"
 msgid "Saved."
 msgstr "已保存。"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "正在保存副本…"
+
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "保存会锁定此流程：助手不会改写它，也不会为腾出空间而将其归档。"
@@ -33659,6 +33748,10 @@ msgstr "屏幕截取失败。请重试。"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "截图"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "滚动"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"
@@ -34399,7 +34492,7 @@ msgstr "请先发送一条消息，目前还没有可复刻的内容。"
 msgid "Send a message to begin"
 msgstr "发送一条消息开始"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "发送一条消息以重新启动智能体，然后重新加载。"
 
@@ -34423,6 +34516,10 @@ msgstr "发送回答"
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Send anyway"
 msgstr "仍然发送"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "Send as a new message"
+msgstr "作为新消息发送"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -34453,6 +34550,10 @@ msgstr "在任何模式下发送"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
 msgstr "从任何模式发送(在聊天中:{0})"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "Send from here"
+msgstr "从这里发送"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -35094,6 +35195,10 @@ msgstr "显示全部 {changes} 项"
 msgid "Show all {lines} lines"
 msgstr "显示全部 {lines} 行"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "显示所有聊天"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
 msgstr "显示“{title}”的全部说明"
@@ -35277,7 +35382,7 @@ msgstr "显示第 {0}-{1} 个提示词，共 {2} 个"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "显示第 {firstShown} 至 {lastShown} 行，共 {totalRows} 行"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "已拒绝显示文件"
 
@@ -38738,6 +38843,7 @@ msgid "That message is no longer waiting."
 msgstr "该消息已不在等待中。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "该消息过长，无法从这里发送。"
 
@@ -38941,7 +39047,7 @@ msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "智能体已退出登录。请打开设备设置进行登录。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "智能体正在启动"
 
@@ -39228,6 +39334,10 @@ msgstr "无法复制该聊天"
 msgid "The chat could not be found."
 msgstr "找不到该聊天。"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
+msgstr "聊天将从这条消息继续：之后的内容会从聊天中移除。智能体仍会记得这些内容，其文件保持不变。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is archived."
 msgstr "该聊天已归档。"
@@ -39362,7 +39472,7 @@ msgstr "电脑没有响应。"
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "电脑没有显示这些文件"
 
@@ -39439,7 +39549,7 @@ msgstr "描述未保存：{hostLabel} 已将其截短，因此无法从这里发
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "桌面应用让助手使用你共享的文件夹。它在行动之前会先询问。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "桌面应用版本过旧"
 
@@ -39586,19 +39696,19 @@ msgstr "自列表生成后，你文件夹中的文件已发生变化。请重新
 msgid "The files of a folder you shared"
 msgstr "你共享的文件夹中的文件"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "目前无法显示此文件夹中的文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "电脑重新上线后，文件将再次显示。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "文件保留在你的电脑上，因此只有 Neore 桌面应用才能显示它们。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "此文件夹的文件视图已关闭"
 
@@ -40643,6 +40753,10 @@ msgstr "积分已用完，无法回答。请充值积分后重试。"
 msgid "There are no items to display."
 msgstr "没有可显示的项目。"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
+msgstr "草稿评论过多，无法同时打开此审查。请先发送或丢弃这些草稿评论。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "工作树太多了，请先删除一个。"
@@ -40719,6 +40833,10 @@ msgstr "这些规则文件在此期间已被更改。请放弃你的更改以查
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "这些技能"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
+msgstr "这些评论将取代你之前的审查：之后的内容会从聊天中移除。智能体仍会记得这些内容。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
@@ -41232,7 +41350,7 @@ msgstr "这台电脑已不再配对。请在 设置 → 设备 中重新配对�
 msgid "This computer is not paired yet."
 msgstr "此计算机尚未配对。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "这台电脑已离线"
 
@@ -41268,6 +41386,10 @@ msgstr "此电脑须先完成配对。"
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "这台电脑：{viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "无法加载这台电脑的聊天，因此已移除筛选。"
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
@@ -41369,11 +41491,11 @@ msgstr "无法读取此文件。"
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "无法上传此文件。请检查其类型和大小，然后重试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "此文件已不存在"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "此文件已保持私密"
 
@@ -41390,11 +41512,11 @@ msgstr "此文件不是可读取的 ZIP 压缩包。"
 msgid "This file is not a workflow export."
 msgstr "此文件不是工作流导出文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "不显示此文件"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "此文件太大"
 
@@ -41412,6 +41534,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "此文件过大，无法复制。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "此文件过大，无法从这里保存。请从电脑上的文件夹中复制。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -41658,6 +41784,10 @@ msgstr "此消息超过 {limit} 个字符的上限。请缩短它。"
 msgid "This message is too long to copy as a prompt link."
 msgstr "此消息过长，无法复制为提示词链接。"
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+msgstr "这条消息发送给了智能体之前的会话，因此聊天无法从它继续。请将其作为新消息发送。"
+
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "此消息将在 {value, plural, other {# 秒}} 后关闭"
@@ -41881,7 +42011,7 @@ msgstr "此服务器的地址已更改。请检查服务器后重试。"
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "此服务器的注册表条目要求填写以下值，它们将填入 URL 和请求头。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "此会话已结束"
 
@@ -42314,6 +42444,10 @@ msgstr "时区"
 msgid "Timezone updated"
 msgstr "时区已更新"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "为整个分区着色"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/projects/components/project-form-dialog.tsx
@@ -42580,7 +42714,7 @@ msgstr "开启此功能的项目太多了。请先在其中一个项目中关闭
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 msgstr "最近打开的拉取请求太多。分支已推送；请稍后再试。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "请求过多"
 
@@ -43161,7 +43295,7 @@ msgstr "开启记忆"
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为此文件夹开启文件视图。"
 
@@ -43768,7 +43902,7 @@ msgstr "请更新 {0} 上的 Neore 应用，以便从这里登录其编程智能
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "请更新这台电脑上的 Neore 应用，以便从这里登录。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "请更新这台电脑上的 Neore 桌面应用，以便在此查看其文件。"
 
@@ -45033,7 +45167,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
 
@@ -46509,7 +46643,7 @@ msgstr "你已不再控制此浏览器。"
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该套餐，其成员将失去 Team 功能："
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore 询问时你选择了拒绝。重启 Neore 应用后会再次询问。"
 

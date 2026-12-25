@@ -11,6 +11,7 @@ import {
     FileDown,
     FlaskConical,
     GitPullRequest,
+    Hand,
     HelpCircle,
     Hourglass,
     Import,
@@ -44,6 +45,7 @@ export interface NotificationItem {
 
 const TYPE_ICONS: Record<NotificationType, ComponentType<{ className?: string }>> = {
     ask_user: HelpCircle,
+    input_needed: Hand,
     chat_import: Import,
     coding_agent: Bot,
     connector_sign_in: Plug,

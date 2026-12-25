@@ -315,6 +315,10 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
                 clientSide.acceptSuggestionWithTab = prefs.acceptSuggestionWithTab;
             }
 
+            if ("openAtLastMessage" in prefs) {
+                clientSide.openAtLastMessage = prefs.openAtLastMessage;
+            }
+
             if ("showTimestamps" in prefs) {
                 clientSide.showTimestamps = prefs.showTimestamps;
             }

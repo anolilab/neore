@@ -118,6 +118,34 @@ export const AllSections: Story = {
     },
 };
 
+const INPUT_NEEDED_THREAD = thread({
+    _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+    inputNeededUntil: ago(-20 * MINUTE),
+    status: "running",
+    title: "Publish the package",
+    updatedAt: ago(MINUTE),
+});
+
+/** A command the assistant left running waits for the person: the chat says so while its reply goes on. */
+export const InputNeeded: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] })),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("link", { name: "Publish the package" }, PAGE_WAIT)).toBeInTheDocument();
+        // Said to a screen reader too, so the text is there more than once: the last one is the row's second line.
+        const said = await root.findAllByText("Input needed for a command on your computer", undefined, PAGE_WAIT);
+
+        await expect(said.at(-1)).toBeVisible();
+    },
+};
+
 /** A click on one section shows only that section; the open thread stays in view. */
 export const ArchivedOnly: Story = {
     play: async ({ canvasElement }) => {
@@ -269,6 +297,41 @@ export const RowActions: Story = {
         await expect(root.getByRole("button", { name: "Snooze thread: Pricing page copy" })).toBeInTheDocument();
         await expect(root.getByRole("button", { name: "Archive thread: Pricing page copy" })).toBeInTheDocument();
         await expect(root.getByRole("button", { name: "Thread options: Pricing page copy" })).toBeInTheDocument();
+    },
+};
+
+const HOST_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000031", runner: "host", title: "Refactor the billing worker" });
+/** On another computer: the filter leaves it out. */
+const SERVER_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000032", runner: "host", title: "Nightly build triage" });
+
+/** "Runs on" narrows the list to the chats of one paired computer. */
+export const FilterByComputer: Story = {
+    beforeEach: () => () => useThreadListUIStore.setState({ selectedRunner: undefined }),
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: [THREADS.main, HOST_THREAD, SERVER_THREAD] }),
+                    lunora(api.devices.functions.listDevices, [
+                        { _id: "device_nova", createdAt: ago(60 * DAY), name: "nova", platform: "linux", toolNames: [], updateRequired: false },
+                    ] as never),
+                    lunora(api.acp.computer_threads.listComputerThreads, { threads: [HOST_THREAD] } as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+        const menu = within(document.body);
+
+        await userEvent.click(await root.findByRole("button", { name: "Search filters" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitem", { name: "Runs on" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitemradio", { name: "nova" }, PAGE_WAIT));
+
+        await waitFor(() => expect(root.queryByRole("link", { hidden: true, name: "Nightly build triage" })).not.toBeInTheDocument(), PAGE_WAIT);
+        await expect(root.getByRole("link", { hidden: true, name: "Refactor the billing worker" })).toBeInTheDocument();
     },
 };
 
@@ -829,7 +892,7 @@ export const SharedChats: Story = {
 const COLLECTION_IDS = { empty: "0193c1b2-7d1e-7a3c-9f00-0000000000c2", release: "0193c1b2-7d1e-7a3c-9f00-0000000000c1" } as const;
 
 const COLLECTIONS = [
-    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), name: "Release", updatedAt: ago(DAY) },
+    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), icon: "rocket", name: "Release", tinted: true, updatedAt: ago(DAY) },
     { _id: COLLECTION_IDS.empty, color: "violet", createdAt: ago(4 * DAY), name: "Later", updatedAt: ago(4 * DAY) },
 ] as ReturnOf<typeof api.chat.composite.getThreadListData>["threadCollections"];
 

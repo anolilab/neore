@@ -354,7 +354,8 @@ const siteCapabilities = (isMain: boolean): string[] => {
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
-        capabilities.push("device", "mcp-import", "host-files");
+        // `host-files-save`: the core answers `save` with a whole file; a page of a newer build asks for nothing an older app lacks.
+        capabilities.push("device", "mcp-import", "host-files", "host-files-save");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.

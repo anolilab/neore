@@ -325,7 +325,16 @@ interface ThreadListDataResult {
     tags: { _id: string; color: ThreadTagColor; name: string; order: number }[];
     temporaryThreads: PaginationResult<ThreadDoc>;
     /** The person's collections, oldest first: the sidebar's section headers. Only ever the caller's own (`where: { userId }`). */
-    threadCollections: { _id: string; color: ThreadTagColor; createdAt: number; name: string; pinnedAt?: number; updatedAt: number }[];
+    threadCollections: {
+        _id: string;
+        color: ThreadTagColor;
+        createdAt: number;
+        icon?: string;
+        name: string;
+        pinnedAt?: number;
+        tinted?: boolean;
+        updatedAt: number;
+    }[];
     threadOrders: ThreadDoc[];
     threads: PaginationResult<ThreadDoc>;
 }

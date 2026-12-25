@@ -35,6 +35,7 @@ import {
     ChevronDown,
     ChevronRight,
     CircleStop,
+    ClipboardCopyIcon,
     DownloadIcon,
     ExternalLink,
     Folder,
@@ -60,6 +61,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import ThreadCollectionMenuItems from "@/features/chat/collections/thread-collection-menu-items";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
@@ -92,7 +94,7 @@ import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply } from "./lib/thread-state-rules";
+import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -277,6 +279,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isActive = useLocation({ select: (location) => location.pathname.match(CHAT_THREAD_PATH_RE)?.[1] === node.threadId });
     const isKeyboardSelected = useIsKeyboardSelected(node.threadId);
     const queryClient = useQueryClient();
+    const { copyMarkdown, isCopying: isCopyingMarkdown } = useCopyChatMarkdown();
     const { mutateAsync: convertToPermanent } = useMutation(crpc.chat.functions.convertTemporaryToPermanent.mutationOptions());
     const { isPending: isStopping, mutate: stopThreadStream } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
     const toastStopError = useStopErrorToast();
@@ -373,8 +376,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isStreaming = node.status === "running";
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
-    const needsYou = isStreaming ? undefined : node.awaitingInput;
-    const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
+    const needsYou = waitOf(node, clock);
+    const waitingWords = {
+        action: t`Input needed for a command on your computer`,
+        approval: t`Waiting for your approval`,
+        question: t`Waiting for your answer`,
+    };
+    const waitingFor = needsYou && waitingWords[needsYou];
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     const { snoozedUntil } = node;
@@ -704,6 +712,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         )}
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
+            )}
+            {(!isLocked || isUnlocked) && (
+                <DropdownMenuItem
+                    aria-label={named(isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`)}
+                    disabled={isCopyingMarkdown}
+                    onClick={() => copyMarkdown(node.threadId)}
+                >
+                    {isCopyingMarkdown ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" />}
+                    {isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`}
+                </DropdownMenuItem>
             )}
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download thread`)} disabled={isDownloading}>

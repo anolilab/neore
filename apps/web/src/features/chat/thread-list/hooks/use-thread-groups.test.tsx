@@ -35,6 +35,15 @@ const lingui = vi.hoisted(() => {
     return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
 });
 
+// The "Runs on" filter's own read is not part of these tests: off unless a test sets its answer.
+const runner = vi.hoisted(() => {
+    return { answer: { filter: undefined, isPending: false, threadIds: undefined, threads: [] } as Record<string, unknown> };
+});
+
+vi.mock("./use-runner-filter", () => {
+    return { useRunnerFilter: () => runner.answer };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         // One `t` for every render, as Lingui's is for a locale.
@@ -707,6 +716,42 @@ describe("node identity across rebuilds", () => {
 
         expect(shareCalls.count).toBe(1);
         expect(nodesOf(result.current.threadGroups).get("c")?.status).toBe("running");
+    });
+});
+
+describe("the chats of one computer", () => {
+    const off = runner.answer;
+    const kid = { _creationTime: NOW, _id: "kid", createdAt: NOW, runner: "host", status: "running", title: "On the laptop" };
+    const listedTitles = (): (string | undefined)[] => {
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+
+        return result.current.threadGroups.flatMap((group) => group.threads.map((thread) => thread.title));
+    };
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        composite.relationships = [{ branchPoint: 0, branchType: "continuation", parentThreadId: "root", threadId: "kid" }] as never;
+        runner.answer = { filter: "laptop", isPending: false, threadIds: new Set(["kid"]), threads: [kid] };
+    });
+
+    afterEach(() => {
+        composite.relationships = [];
+        runner.answer = off;
+    });
+
+    it("keeps the cloud chat a chat on that computer goes on from", () => {
+        composite.threads.page = [
+            { _creationTime: NOW, _id: "root", createdAt: NOW, status: "active", title: "Handed over" },
+            { _creationTime: NOW, _id: "cloud", createdAt: NOW, status: "active", title: "Cloud only" },
+        ] as never;
+
+        expect(listedTitles()).toEqual(["Handed over"]);
+    });
+
+    it("lists that chat as a row of its own when the one it came from is past the page", () => {
+        composite.threads.page = [];
+
+        expect(listedTitles()).toEqual(["On the laptop"]);
     });
 });
 

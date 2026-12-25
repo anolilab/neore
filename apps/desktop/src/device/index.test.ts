@@ -2940,6 +2940,10 @@ describe("the page's question about the files of an open thread", () => {
         expect([...reply.bytes]).toStrictEqual([104, 105]);
         expect(core.folderFiles).toHaveBeenCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "read", rel: "src/a.ts" }));
 
+        // A whole file for a copy goes the same way.
+        await invoke(DEVICE_CHANNEL.hostFiles, siteEvent(), request({ op: "save" }));
+        expect(core.folderFiles).toHaveBeenLastCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "save", rel: "src/a.ts" }));
+
         // And the device window can see when the page last looked.
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());
         const last = invoke(LOCAL_CHANNEL.hostFilesLast, localEvent()) as Record<string, number>;

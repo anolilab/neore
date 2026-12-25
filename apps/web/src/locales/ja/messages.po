@@ -2399,6 +2399,10 @@ msgstr "チャットがあなたの入力または承認を待っています"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "カスタムエンドポイント上のチャットではサイドチャットを開始できません。"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "アシスタントに最後に送信したメッセージが一番上に表示された状態でチャットが開き、返信を最初から読めます。オフの場合は末尾で開きます。このブラウザーにのみ保存されます。"
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "チャットの返信が失敗しました"
@@ -2427,6 +2431,10 @@ msgstr "コーディングエージェントのチャットはお使いのコン
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "A collection holds at most 25 chats."
 msgstr "コレクションに入れられるチャットは最大 25 件です。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "パソコンで実行中のコマンドがあなたの操作を待っています"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
@@ -6537,6 +6545,10 @@ msgstr "ボット"
 msgid "Bots that may use it"
 msgstr "使用できるボット"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "末尾"
+
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
 msgstr "下"
@@ -7397,6 +7409,10 @@ msgstr "変化（ポイント）"
 msgid "Change colors"
 msgstr "色を変更"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "アイコンを変更: {icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "設定で変更"
@@ -7563,7 +7579,7 @@ msgstr "チャットエージェント"
 msgid "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM and most proxies."
 msgstr "Chat Completions（/v1/chat/completions）— Ollama、LM Studio、vLLM およびほとんどのプロキシ。"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Chat copied to clipboard as Markdown"
 msgstr "チャットを Markdown としてクリップボードにコピーしました"
 
@@ -7586,6 +7602,10 @@ msgstr "チャットのインポートに失敗しました"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Chat import finished"
 msgstr "チャットのインポートが完了しました"
+
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
+msgid "Chat link copied"
+msgstr "チャットのリンクをコピーしました"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -7911,6 +7931,10 @@ msgstr "Token を決め、EncodingAESKey を生成し、メッセージの暗号
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "一意のユーザー名を選んでください"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "アイコンを選択"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -8488,6 +8512,7 @@ msgstr "対応予定なしとしてクローズ"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "クラウド"
@@ -10068,13 +10093,21 @@ msgstr "コピー"
 msgid "Copy {0} to clipboard"
 msgstr "{0} をクリップボードにコピー"
 
+#: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "Markdown としてコピー"
 
 #: src/features/chat/thread/message-item.tsx
 msgid "Copy as plain text"
 msgstr "プレーンテキストとしてコピー"
+
+#: src/components/command-palette.tsx
+#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Copy chat link"
+msgstr "チャットのリンクをコピー"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Copy command: {label}"
@@ -10231,6 +10264,10 @@ msgstr "未保存のバージョンをコピー"
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "Copying was not allowed. Show the secret and select it instead."
 msgstr "コピーは許可されませんでした。シークレットを表示して選択してください。"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Copying..."
+msgstr "コピー中..."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -10491,6 +10528,7 @@ msgid "Could not copy the secret. Select it and copy it manually."
 msgstr "シークレットをコピーできませんでした。選択して手動でコピーしてください。"
 
 #: src/features/auth/components/settings/api-key/use-copy-to-clipboard.ts
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
 #: src/features/chat/thread/copy-last-code-block.tsx
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not copy to the clipboard"
@@ -10838,8 +10876,8 @@ msgid "Could not remove the participant"
 msgstr "参加者を削除できませんでした"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "コレクション名を変更できませんでした。もう一度お試しください。"
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "コレクション名を変更できませんでした。もう一度お試しください。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -11049,6 +11087,7 @@ msgstr "元に戻せませんでした。もう一度お試しください。"
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "スレッドのスヌーズを解除できませんでした。もう一度お試しください。"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "コレクションを更新できませんでした。もう一度お試しください。"
@@ -13793,6 +13832,7 @@ msgstr "ケースを編集"
 msgid "Edit case {0}"
 msgstr "ケース {0} を編集"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -15072,6 +15112,10 @@ msgstr "Team のすべての機能"
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "すべて一時停止中です。再開するまで新しい処理は始まりません。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "すべての場所"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
 msgstr "完全一致"
@@ -15669,7 +15713,7 @@ msgstr "{name} に接続できませんでした"
 msgid "Failed to copy"
 msgstr "コピーできませんでした"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Failed to copy chat"
 msgstr "チャットをコピーできませんでした"
 
@@ -16924,7 +16968,7 @@ msgstr "ファイルをこのメッセージより前の状態に一部復元し
 msgid "Files restored to before this message"
 msgstr "ファイルをこのメッセージより前の状態に復元しました"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "鍵やパスワードを含むことが多いファイルは一覧に表示されますが、開かれることはありません。"
 
@@ -19409,6 +19453,7 @@ msgstr "アイスランド語"
 msgid "Icelandic (Iceland)"
 msgstr "アイスランド語（アイスランド）"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "アイコン"
@@ -20215,6 +20260,10 @@ msgstr "入力画像"
 msgid "Input is required"
 msgstr "入力は必須です"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed for a command on your computer"
+msgstr "パソコンのコマンドに入力が必要です"
+
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
 msgstr "画像を入力または生成"
@@ -20672,7 +20721,7 @@ msgstr "存在しないか、お使いの {hostLabel} アカウントでは表�
 msgid "It does not exist, or your {label} account cannot see it."
 msgstr "存在しないか、お使いの {label} アカウントでは表示できません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "コンピューター上の別の場所に別名があるため、ここでは開きません。"
 
@@ -20682,15 +20731,15 @@ msgid "It is {0} and is not text, an image or a PDF, so the files view cannot sh
 msgstr "サイズは {0} で、テキスト・画像・PDF のいずれでもないため、ファイルビューでは表示できません。"
 
 #. placeholder {0}: formatFileSize(size)
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is {0}, more than the files view opens."
 msgstr "サイズは {0} で、ファイルビューで開ける上限を超えています。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "リンク、デバイス、またはコンピューターが読み取れなかったファイルです。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It is more than the files view opens."
 msgstr "ファイルビューで開ける上限を超えています。"
 
@@ -20710,7 +20759,7 @@ msgstr "設定に暗号化して保存され、次のメッセージから使わ
 msgid "It may have been deleted, or you no longer have access."
 msgstr "削除されたか、アクセス権がなくなった可能性があります。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "It may have been moved or removed. Reload the folder."
 msgstr "移動または削除された可能性があります。フォルダーを再読み込みしてください。"
 
@@ -20805,7 +20854,7 @@ msgstr "ブランチは残っています。次のメッセージで、そのブ
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
 
@@ -24704,6 +24753,10 @@ msgstr "名前"
 msgid "Name (A to Z)"
 msgstr "名前（A から Z）"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "名前とアイコン"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Name and instructions of {0}"
@@ -25532,6 +25585,10 @@ msgstr "上限なし"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "使えるチャットモデルがなくなります。リストにある ID のうち、許可されたプロバイダーのチャットモデルがひとつもないため、メンバーはチャットできません。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "ここで実行されているチャットはありません"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "まだチャットはありません。上から始めましょう。"
@@ -25937,6 +25994,10 @@ msgstr "オンラインのペアリング済みコンピューターがありま
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "ペアリング済みのコンピュータはまだありません。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "ペアリングされたコンピューターはありません"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -26360,6 +26421,10 @@ msgstr "アクティブなし"
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
 msgstr "このチャットのファイルには、コミットする変更がありません。"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "None of your latest chats run here"
+msgstr "最近のチャットでここで実行中のものはありません"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
@@ -27394,6 +27459,11 @@ msgstr "チャットを開く"
 msgid "Open chats"
 msgstr "開いているチャット"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at the last message sent"
+msgstr "最後に送信したメッセージからチャットを開く"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "コードを開く"
@@ -27671,7 +27741,7 @@ msgstr "サブエージェントのスレッドを開く"
 msgid "Open the thread list search and focus it ({0})"
 msgstr "スレッドリストの検索を開いてフォーカスする（{0}）"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Open this chat in the desktop app"
 msgstr "このチャットをデスクトップアプリで開いてください"
 
@@ -29522,6 +29592,10 @@ msgstr "ポルトガル語（ポルトガル）"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "ポーズ検出"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "位置"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -31596,7 +31670,7 @@ msgstr "Kling の実績ある前世代技術を使った、複雑なシーンの
 msgid "Reload"
 msgstr "再読み込み"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Reload in a moment."
 msgstr "少し待ってから再読み込みしてください。"
 
@@ -31813,6 +31887,10 @@ msgstr "スターを外す"
 msgid "Remove header"
 msgstr "ヘッダーを削除"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "アイコンを削除"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "削除する"
@@ -31969,14 +32047,13 @@ msgstr "削除："
 msgid "Removing the host…"
 msgstr "ホストを削除しています…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "名前を変更"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "コレクション名を変更"
+#~ msgid "Rename collection"
+#~ msgstr "コレクション名を変更"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -33149,6 +33226,10 @@ msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使�
 msgid "Runs of {0}"
 msgstr "{0} の実行"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "実行場所"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "Cloudflare Workers で動作 — コールドスタート 50ms 未満、世界 300 以上のエッジロケーション。"
@@ -33323,6 +33404,10 @@ msgstr "保存して閉じる"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Save 25%"
 msgstr "25% お得"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "コピーを保存"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
@@ -33517,6 +33602,10 @@ msgstr "「{0}」に保存しました"
 msgid "Saved."
 msgstr "保存しました。"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "コピーを保存中…"
+
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "保存するとこの手順はロックされます。アシスタントは書き換えず、空きを作るためにアーカイブすることもありません。"
@@ -33659,6 +33748,10 @@ msgstr "画面のキャプチャに失敗しました。もう一度お試しく
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "スクリーンショット"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "スクロール"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"
@@ -34399,7 +34492,7 @@ msgstr "先にメッセージを送信してください。フォークするも
 msgid "Send a message to begin"
 msgstr "メッセージを送信して始めましょう"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Send a message to start the agent again, then reload."
 msgstr "メッセージを送信してエージェントを再起動し、再読み込みしてください。"
 
@@ -34423,6 +34516,10 @@ msgstr "回答を送信"
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Send anyway"
 msgstr "そのまま送信"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "Send as a new message"
+msgstr "新しいメッセージとして送信"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Send Backward"
@@ -34453,6 +34550,10 @@ msgstr "どのモードからでも送信"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
 msgstr "どのモードからでも送信(チャットでは: {0})"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "Send from here"
+msgstr "ここから送信"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -35094,6 +35195,10 @@ msgstr "{changes}件すべてを表示"
 msgid "Show all {lines} lines"
 msgstr "{lines} 行すべてを表示"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "すべてのチャットを表示"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
 msgstr "「{title}」の指示をすべて表示"
@@ -35277,7 +35382,7 @@ msgstr "{2} 件中 {0}〜{1} 件のプロンプトを表示中"
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "{totalRows} 行中 {firstShown}〜{lastShown} 行を表示"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Showing files was declined"
 msgstr "ファイルの表示が拒否されました"
 
@@ -38738,6 +38843,7 @@ msgid "That message is no longer waiting."
 msgstr "そのメッセージはもう保留中ではありません。"
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/thread/edit-composer.tsx
 msgid "That message is too long to send from here."
 msgstr "そのメッセージは長すぎて、ここから送信できません。"
 
@@ -38941,7 +39047,7 @@ msgstr "このエージェントは自分だけが利用でき、最初は無効
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "エージェントはサインアウトしています。デバイス設定を開いてサインインしてください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The agent is starting"
 msgstr "エージェントを起動しています"
 
@@ -39228,6 +39334,10 @@ msgstr "チャットをコピーできませんでした"
 msgid "The chat could not be found."
 msgstr "チャットが見つかりませんでした。"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are."
+msgstr "チャットはこのメッセージから続きます。これより後のやり取りはチャットから消えますが、エージェントは引き続き覚えており、ファイルはそのまま残ります。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is archived."
 msgstr "チャットはアーカイブされています。"
@@ -39362,7 +39472,7 @@ msgstr "コンピューターから応答がありませんでした。"
 msgid "The computer did not answer. Check the repository there before trying again."
 msgstr "コンピューターが応答しませんでした。再試行する前に、そのコンピューターのリポジトリを確認してください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The computer did not show the files"
 msgstr "コンピューターがファイルを表示しませんでした"
 
@@ -39439,7 +39549,7 @@ msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮
 msgid "The desktop app gives the assistant the folders you share. It asks before it acts."
 msgstr "デスクトップアプリでは、共有したフォルダーをアシスタントが使えます。実行する前に確認します。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The desktop app is too old"
 msgstr "デスクトップアプリのバージョンが古すぎます"
 
@@ -39586,19 +39696,19 @@ msgstr "リストの作成後に、フォルダー内のファイルが変更さ
 msgid "The files of a folder you shared"
 msgstr "共有したフォルダのファイル"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files of this folder cannot be shown right now."
 msgstr "このフォルダーのファイルは現在表示できません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files show again once the computer is back online."
 msgstr "コンピューターがオンラインに戻ると、ファイルが再び表示されます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files stay on your computer, so only the Neore desktop app can show them."
 msgstr "ファイルはお使いのコンピューターに残るため、Neore のデスクトップアプリでのみ表示できます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "The files view is off for this folder"
 msgstr "このフォルダーではファイルビューがオフです"
 
@@ -40643,6 +40753,10 @@ msgstr "これに回答するためのクレジットが残っていません。
 msgid "There are no items to display."
 msgstr "表示するアイテムがありません。"
 
+#: src/features/chat/thread/edit-composer.tsx
+msgid "There are too many drafted comments to open this review beside them. Send or discard those first."
+msgstr "下書きのコメントが多すぎるため、このレビューを一緒に開けません。先にそれらを送信または破棄してください。"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "There are too many worktrees; remove one first."
 msgstr "ワークツリーが多すぎます。先に1つ削除してください。"
@@ -40719,6 +40833,10 @@ msgstr "これらのルールファイルはその間に変更されました。
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "These skills"
 msgstr "これらのスキル"
+
+#: src/features/chat/host/diff-comments-draft.tsx
+msgid "These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it."
+msgstr "これらのコメントは以前のレビューを置き換えます。それより後のやり取りはチャットから消えますが、エージェントは引き続き覚えています。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "These tools run without asking until the time shown. Revoke one to be asked again from your next message."
@@ -41232,7 +41350,7 @@ msgstr "このコンピューターはペアリングされていません。設
 msgid "This computer is not paired yet."
 msgstr "このコンピューターはまだペアリングされていません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This computer is offline"
 msgstr "このコンピューターはオフラインです"
 
@@ -41268,6 +41386,10 @@ msgstr "先にこのコンピューターをペアリングする必要があり
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "このコンピュータ: {viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "このコンピューターのチャットを読み込めなかったため、フィルターを解除しました。"
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
@@ -41369,11 +41491,11 @@ msgstr "このファイルを読み込めませんでした。"
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "このファイルをアップロードできませんでした。種類とサイズを確認して、もう一度お試しください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is gone"
 msgstr "このファイルは存在しません"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is kept private"
 msgstr "このファイルは非公開です"
 
@@ -41390,11 +41512,11 @@ msgstr "このファイルは読み取り可能な ZIP アーカイブではあ�
 msgid "This file is not a workflow export."
 msgstr "このファイルはワークフローのエクスポートではありません。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is not shown"
 msgstr "このファイルは表示されません"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This file is too large"
 msgstr "このファイルは大きすぎます"
 
@@ -41412,6 +41534,10 @@ msgstr "このファイルは大きすぎ（約 {0} トークン）、モデル�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "このファイルは大きすぎてコピーできません。"
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "このファイルは大きすぎるため、ここからは保存できません。コンピューターのフォルダーからコピーしてください。"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This file type is not supported, so its text could not be read."
@@ -41658,6 +41784,10 @@ msgstr "このメッセージは {limit} 文字の上限を超えています。
 msgid "This message is too long to copy as a prompt link."
 msgstr "このメッセージは長すぎて、プロンプトのリンクとしてコピーできません。"
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "This message went to an earlier session of the agent, so the chat cannot go on from it. Send it as a new message."
+msgstr "このメッセージはエージェントの以前のセッションに送信されたため、ここからチャットを続けることはできません。新しいメッセージとして送信してください。"
+
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "このメッセージは{value, plural, other {# 秒}}後に閉じます"
@@ -41881,7 +42011,7 @@ msgstr "このサーバーのアドレスが変わりました。サーバーを
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
 msgstr "このサーバーのレジストリエントリでは、以下の値が求められます。URL とヘッダーに入力されます。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "This session has ended"
 msgstr "このセッションは終了しました"
 
@@ -42314,6 +42444,10 @@ msgstr "タイムゾーン"
 msgid "Timezone updated"
 msgstr "タイムゾーンを更新しました"
 
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "セクション全体に色を付ける"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/projects/components/project-form-dialog.tsx
@@ -42580,7 +42714,7 @@ msgstr "これをオンにしているプロジェクトが多すぎます。先
 msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
 msgstr "最近開かれたプルリクエストが多すぎます。ブランチはプッシュ済みです。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Too many requests"
 msgstr "リクエストが多すぎます"
 
@@ -43161,7 +43295,7 @@ msgstr "メモリをオンにする"
 msgid "Turn on memory to import a file."
 msgstr "ファイルをインポートするには、メモリをオンにしてください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Neore アプリのコンピューターウィンドウの「フォルダー機能」で、このフォルダーのファイルビューをオンにしてください。"
 
@@ -43768,7 +43902,7 @@ msgstr "ここから {0} のコーディングエージェントにサインイ�
 msgid "Update the Neore app on this computer to sign in from here."
 msgstr "ここからサインインするには、このコンピューターの Neore アプリを更新してください。"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Update the Neore desktop app on this computer to see its files here."
 msgstr "このコンピューターの Neore デスクトップアプリを更新すると、ここでそのファイルを表示できます。"
 
@@ -45033,7 +45167,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "幅"
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "Wait a moment, then try again."
 msgstr "しばらく待ってから、もう一度お試しください。"
 
@@ -46509,7 +46643,7 @@ msgstr "このブラウザーの操作権はもうありません。"
 msgid "You pay for the Team plan of these organizations. Deleting your account cancels it immediately, and their members lose Team features:"
 msgstr "これらの組織の Team プランはあなたが支払っています。アカウントを削除すると直ちに解約され、メンバーは Team の機能を利用できなくなります："
 
-#: src/features/chat/files/files-notice.tsx
+#: src/features/chat/files/use-files-words.ts
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore の確認で「許可しない」を選択しました。もう一度確認するには、Neore アプリを再起動してください。"
 

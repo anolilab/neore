@@ -11,7 +11,7 @@ const byName = (a: string, b: string): number => a.localeCompare(b);
 
 describe("pushEventOf", () => {
     it("puts a run that waits for the person under input, whatever its outcome", () => {
-        for (const type of ["tool_approval", "ask_user", "secret_request"]) {
+        for (const type of ["tool_approval", "ask_user", "input_needed", "secret_request"]) {
             expect(pushEventOf(type, undefined)).toBe("input");
             expect(pushEventOf(type, "success")).toBe("input");
             expect(pushEventOf(type, "failure")).toBe("input");
@@ -47,7 +47,18 @@ describe("pushEventOf", () => {
         const source = readFileSync(join(import.meta.dirname, "validators.ts"), "utf8");
         const block = NOTIFICATION_TYPE_UNION.exec(source)?.[1] ?? "";
         const declared = [...block.matchAll(LITERAL)].map((match) => match[1] ?? "");
-        const classified = ["ask_user", "coding_agent", "eval", "secret_request", "sub_agent", "task", "teammate_message", "tool_approval", "trigger"];
+        const classified = [
+            "ask_user",
+            "coding_agent",
+            "eval",
+            "input_needed",
+            "secret_request",
+            "sub_agent",
+            "task",
+            "teammate_message",
+            "tool_approval",
+            "trigger",
+        ];
         const always = ["chat_import", "connector_sign_in", "daily_brief", "data_export", "device_paired", "review_request", "task_stuck", "usage_alert"];
 
         expect(declared.toSorted(byName)).toStrictEqual([...classified, ...always].toSorted(byName));

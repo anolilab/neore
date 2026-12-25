@@ -15,13 +15,18 @@
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 import cn from "@neore/ui/utils/cn";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 import { useChatIsStreaming, useChatMessages } from "@/features/chat/core/context/chat-context";
+import { scrollToMessage } from "@/features/chat/core/utils/scroll-to-message";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { useSetIsAtBottom } from "./at-bottom-context";
+import { jumpTargetId } from "./jump-to-last-message";
 
 interface ThreadViewportProps {
+    /** The chat whose message list this shows; none for a media gallery, which has no messages to open at. */
+    listThreadId?: string;
     children: ReactNode;
     className?: string;
 }
@@ -43,6 +48,9 @@ const PRESS_GROWTH_WINDOW_MS = 1000;
 // Distance from the top of content at which we pre-fetch older messages.
 // Large enough that messages are loaded before the user reaches them.
 const LOAD_MORE_THRESHOLD = 600;
+
+/** How the address names a message to open at. */
+const MESSAGE_HASH = "#message-";
 
 /** Keys that scroll the view up when nothing else takes them. */
 const UPWARD_KEYS = new Set(["ArrowUp", "Home", "PageUp"]);
@@ -79,16 +87,19 @@ const ScrollBar = ({ className, orientation = "vertical", ...props }: ScrollArea
  * Main ThreadViewport component
  * Wraps content with ScrollArea and custom stick-to-bottom logic.
  */
-const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { ref?: React.RefObject<ThreadViewportRef | null> }) => {
+const ThreadViewport = ({ children, className, listThreadId, ref }: ThreadViewportProps & { ref?: React.RefObject<ThreadViewportRef | null> }) => {
     const viewportRef = useRef<HTMLDivElement>(null);
     const setIsAtBottom = useSetIsAtBottom();
     const { loadMore, messages, messagesReady, messagesStatus } = useChatMessages();
     const { activeStreamId } = useChatIsStreaming();
+    const opensAtLastMessage = useUIStateStore((state) => state.preferences.openAtLastMessage === true);
 
     // Track scroll state
     const isAtBottomRef = useRef(true);
     const userScrolledRef = useRef(false);
     const hasInitialScrolledRef = useRef(false);
+    // The chat was opened up at the last message sent, and the reader has not scrolled since.
+    const openedAboveEndRef = useRef(false);
     // Where the last scroll event left the view, and whether a smooth scroll to the bottom is on its way there.
     const lastScrollTopRef = useRef(0);
     const smoothToBottomRef = useRef(false);
@@ -337,6 +348,8 @@ const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { re
             pressedRowRef.current = row ? { at: performance.now(), height: row.getBoundingClientRect().height, row } : null;
         };
         const handleWheel = (event: WheelEvent) => {
+            openedAboveEndRef.current = false;
+
             if (event.deltaY < 0) {
                 markUpward();
             }
@@ -345,6 +358,7 @@ const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { re
             press(event);
 
             if (isUpwardKey(event)) {
+                openedAboveEndRef.current = false;
                 markUpward();
             }
         };
@@ -353,6 +367,8 @@ const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { re
         };
         const handleTouchMove = (event: TouchEvent) => {
             const y = event.touches[0]?.clientY ?? touchY;
+
+            openedAboveEndRef.current = false;
 
             // A finger moving down drags the content down: the view scrolls up.
             if (y > touchY) {
@@ -380,6 +396,65 @@ const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { re
         };
     }, [followGrowth, handleScroll]);
 
+    // The person's choice (off by default): the chat opens with the last message they sent at the top, so the reply reads from its start.
+    // From the bottom, where the chat has just been put: a reply short enough to fit is all in view there, and nothing moves.
+    const openAtLastPrompt = useEffectEvent(() => {
+        const viewport = viewportRef.current;
+
+        // An address that names a message (a search hit, a shared link) opens at that one.
+        if (!viewport || !opensAtLastMessage || listThreadId === undefined || globalThis.location.hash.startsWith(MESSAGE_HASH)) {
+            return;
+        }
+
+        const targetId = jumpTargetId(messages);
+
+        if (targetId === undefined) {
+            return;
+        }
+
+        const row = viewport.querySelector(`[data-list-message-id="${CSS.escape(targetId)}"]`);
+
+        if (!row) {
+            // Above what a long reply mounts: the list brings it in, and leaves the focus alone.
+            scrollToMessage(targetId, { focus: false, threadId: listThreadId });
+            openedAboveEndRef.current = true;
+
+            return;
+        }
+
+        if (row.getBoundingClientRect().top >= viewport.getBoundingClientRect().top) {
+            return;
+        }
+
+        row.scrollIntoView({ behavior: "instant", block: "start" });
+        lastScrollTopRef.current = viewport.scrollTop;
+
+        // The reader is up in the chat now, as if they had scrolled there: content that grows below does not pull them down.
+        if (!checkIsAtBottom()) {
+            userScrolledRef.current = true;
+            isAtBottomRef.current = false;
+            setIsAtBottom(false);
+            openedAboveEndRef.current = true;
+        }
+    });
+
+    // A message sent from where the chat opened goes to the end, as it does from the end: the reader never chose to stay up here.
+    const newestPromptId = messages.findLast((message) => message.role === "user")?.id;
+
+    const followSend = useEffectEvent(() => {
+        if (openedAboveEndRef.current) {
+            openedAboveEndRef.current = false;
+            userScrolledRef.current = false;
+            scrollToBottom("instant");
+        }
+    });
+
+    useEffect(() => {
+        if (hasInitialScrolledRef.current && newestPromptId !== undefined) {
+            followSend();
+        }
+    }, [newestPromptId]);
+
     // Initial scroll to bottom when messages become ready
     useEffect(() => {
         if (messagesReady && messages.length > 0 && !hasInitialScrolledRef.current) {
@@ -387,12 +462,14 @@ const ThreadViewport = ({ children, className, ref }: ThreadViewportProps & { re
             // Small delay to ensure content is rendered
             requestAnimationFrame(() => {
                 scrollToBottom("instant");
+                openAtLastPrompt();
             });
         }
 
         // Reset on thread change
         if (!messagesReady) {
             hasInitialScrolledRef.current = false;
+            openedAboveEndRef.current = false;
             userScrolledRef.current = false;
             pressedRowRef.current = null;
             loadMoreTriggeredRef.current = false;

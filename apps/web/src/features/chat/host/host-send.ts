@@ -14,6 +14,7 @@ import env from "@/lib/env";
 export type HostSendError =
     | "busy"
     | "context_unsupported"
+    | "earlier_session"
     | "fork_pending"
     | "left_organization"
     | "locked"
@@ -40,6 +41,7 @@ export type HostSendResult = { duplicate?: boolean; ok: true; streamId?: string 
 const KNOWN: ReadonlySet<string> = new Set([
     "busy",
     "context_unsupported",
+    "earlier_session",
     "fork_pending",
     "left_organization",
     "locked",
@@ -88,7 +90,8 @@ const acceptedOf = async (response: Response): Promise<HostSendResult> => {
 };
 
 export const sendHostMessage = async (
-    input: { draftFrom?: DraftFrom; requestId: string; text: string; threadId: string },
+    /** `fromMessageId` sends the text in place of that earlier prompt: the chat goes on from there. */
+    input: { draftFrom?: DraftFrom; fromMessageId?: string; requestId: string; text: string; threadId: string },
     options: { fetch?: typeof fetch; token?: () => Promise<string | null | undefined> } = {},
 ): Promise<HostSendResult> => {
     try {

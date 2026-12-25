@@ -57,6 +57,7 @@ describe(latchTools, () => {
         "messageWorker",
         "delegateToCodingAgent",
         "linkIssue",
+        "waitForPerson",
         "requestSecret",
         "saveSecretAsProviderKey",
         "setMcpServerSecret",
