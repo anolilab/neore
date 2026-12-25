@@ -522,6 +522,12 @@ environment (`login_path::extend_path`, on a computer and on a server), the shel
 entries and ones inside the agent's folder are left out, so a repository cannot answer for `node` or for the agent itself. A `PATH` the
 person set for the agent, or for all agents, is the last word. The list of variables an agent is given (`BUILT_ENV_NAMES`) did not grow.
 
+**The person's ssh agent** (`Settings.acp_ssh_agent`, off by default, `login_path::agent_socket`) is a switch of the local window and no entry of
+that list: with `SSH_AUTH_SOCK` every command an agent runs, unasked by Neore, can log in with every key loaded there. The person chose a switch
+over passing it on always and over leaving it out (2026-12-25). It goes to agents other than Neore's own, in a folder, never to a version probe;
+a pairing or an unpair switches it off; a server has `forward_agent`. The socket is the one of the person's terminal: macOS gives every app an
+empty default agent of its own (`com.apple.launchd…`), so the login shell's wins over that one, and over that one only.
+
 ## The `search` and `find_files` tools
 
 Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no

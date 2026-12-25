@@ -217,6 +217,8 @@ export interface SettingsView {
     acpContext: boolean;
     /** Whether the person's other devices may check, start and cancel a coding agent's sign-in on this computer. Off until the person turns it on here. */
     acpRemoteSignIn: boolean;
+    /** Whether this computer's coding agents may use the person's ssh agent (`SSH_AUTH_SOCK`). Off until the person turns it on here. */
+    acpSshAgent: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;

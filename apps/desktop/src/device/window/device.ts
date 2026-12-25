@@ -953,7 +953,7 @@ const renderSudoSwitch = (view: SettingsView): void => {
     );
 };
 
-/** The switches that let agents use what this app drives. The core refuses one if the pairing changed while the question was open. */
+/** The switches that let agents use what this app drives, or what is the person's. The core refuses one if the pairing changed while the question was open. */
 const AGENT_SWITCHES = [
     {
         id: "browser-agents",
@@ -967,14 +967,22 @@ const AGENT_SWITCHES = [
             "Let agents in your chats use the simulators and emulators on this computer? You are asked before every action. What they see there goes to the model of that chat.",
         setting: "simulatorTools",
     },
+    {
+        id: "ssh-agent",
+        question:
+            "Let coding agents on this computer use your SSH keys? Any command an agent runs can then use every key loaded in your SSH agent, to push or to log in to your servers, and Neore does not ask each time. The keys themselves cannot be copied. It applies to agents you start from now on.",
+        setting: "acpSshAgent",
+        withoutPairing: true,
+    },
 ] as const;
 
 const renderAgentSwitches = (view: SettingsView): void => {
-    for (const { id, setting } of AGENT_SWITCHES) {
+    for (const { id, setting, ...rest } of AGENT_SWITCHES) {
         const failed = state.guidanceErrors.message(id);
 
         ($(id) as HTMLInputElement).checked = view[setting];
-        ($(id) as HTMLInputElement).disabled = !view.paired;
+        // An agent this window starts needs no account, unlike the agents of the app's chats.
+        ($(id) as HTMLInputElement).disabled = !view.paired && !("withoutPairing" in rest);
         setText(`${id}-error`, failed === undefined ? "" : failureText(failed, state.unverified));
         setHidden(`${id}-error`, failed === undefined);
     }
