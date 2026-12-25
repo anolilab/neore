@@ -8885,7 +8885,7 @@ msgstr "选择在聊天中发送消息的方式。Cmd/Ctrl+Enter 始终可发送
 msgid "Choose how turns are handed out: supervisor (a routing step picks who speaks), round-robin, mention-only, parallel, or debate."
 msgstr "选择发言轮次的分配方式：主管（由路由步骤决定谁发言）、轮流、仅被提及、并行或辩论。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Choose how you review this before you submit it."
 msgstr "提交前，请选择审查此项的方式。"
 
@@ -11473,7 +11473,7 @@ msgstr "无法确认批准是否已发布。请先在 {hostLabel} 上检查再�
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "无法确认机器人的工具是否已保存。请检查后重试。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Could not confirm that the review was submitted. Check on {hostLabel} before you try again. Your review is kept here."
 msgstr "无法确认审查是否已提交。请先在 {hostLabel} 上确认，再重试。你的审查保留在此处。"
 
@@ -21002,7 +21002,7 @@ msgstr "闲置至少"
 msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
 msgstr "如果其中任何一个或基准分支在你批准之前发生了变化，则不会合并任何内容。合并进行期间所做的更改不会被检查，最上面的那个除外。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "如果它将审查保留为待处理状态，请先在那里提交或删除。"
 
@@ -43975,7 +43975,7 @@ msgstr "你的电脑没有足够的可用磁盘空间来保存文件。请释放
 msgid "There is nothing to compact yet."
 msgstr "目前还没有可压缩的内容。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "没有可提交的内容。"
 
@@ -45337,7 +45337,7 @@ msgstr "对话继续后，此请求已关闭"
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "此请求过长，无法完整显示。你可以在这里拒绝它；若要允许，请在你的电脑上回答。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "This review is already being submitted, maybe from another device."
 msgstr "此审查已在提交中，可能来自另一台设备。"
 
@@ -49809,7 +49809,7 @@ msgstr "写入"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "为电商网站写一段有吸引力的产品描述"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "提交此审查之前，请写一段摘要或添加一条评论。"
 
@@ -50371,7 +50371,7 @@ msgstr "你上次使用"
 msgid "You stopped this preview."
 msgstr "你已停止此预览。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "确认此审查时，你登录的是另一个账号。没有发布任何内容。"
 
@@ -50662,7 +50662,7 @@ msgstr "无法加载你的电脑。"
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Your connection ended before this review was posted. Nothing was posted."
 msgstr "此审查发布之前，你的连接已结束。没有发布任何内容。"
 
@@ -50973,7 +50973,7 @@ msgstr "你的审查正在提交。请在完成后重试。"
 msgid "Your review is being submitted. Wait for it to finish."
 msgstr "你的审查正在提交。请等待其完成。"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Your review is kept."
 msgstr "你的审查已保留。"
 

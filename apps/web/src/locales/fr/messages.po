@@ -8885,7 +8885,7 @@ msgstr "Choisissez comment envoyer les messages dans le chat. Cmd/Ctrl+Entrée e
 msgid "Choose how turns are handed out: supervisor (a routing step picks who speaks), round-robin, mention-only, parallel, or debate."
 msgstr "Choisissez comment les tours sont attribués : superviseur (une étape de routage choisit qui parle), tour à tour, mention uniquement, parallèle ou débat."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Choose how you review this before you submit it."
 msgstr "Choisissez comment relire ceci avant de l’envoyer."
 
@@ -11473,7 +11473,7 @@ msgstr "Impossible de confirmer que l’approbation a été publiée. Vérifiez 
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "Impossible de confirmer que les outils du bot ont été enregistrés. Vérifiez-les et réessayez."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Could not confirm that the review was submitted. Check on {hostLabel} before you try again. Your review is kept here."
 msgstr "Impossible de confirmer que la revue a été envoyée. Vérifiez sur {hostLabel} avant de réessayer. Votre revue est conservée ici."
 
@@ -21002,7 +21002,7 @@ msgstr "Inactives depuis au moins"
 msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
 msgstr "Si l'un d'eux, ou la branche de base, a changé avant votre approbation, rien n'est fusionné. Les changements faits pendant la fusion ne sont pas vérifiés, sauf sur celui du haut."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "Si la revue a été conservée en attente, envoyez-la ou supprimez-la d’abord là-bas."
 
@@ -43975,7 +43975,7 @@ msgstr "Il n'y a pas assez d'espace disque libre sur votre ordinateur pour enreg
 msgid "There is nothing to compact yet."
 msgstr "Il n'y a encore rien à compacter."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "Il n’y a rien à envoyer."
 
@@ -45337,7 +45337,7 @@ msgstr "Cette demande a été fermée quand la conversation a continué"
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Cette demande était trop longue pour être affichée en entier. Vous pouvez la refuser ici ; pour l’autoriser, répondez sur votre ordinateur."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "This review is already being submitted, maybe from another device."
 msgstr "Cette revue est déjà en cours d’envoi, peut-être depuis un autre appareil."
 
@@ -49809,7 +49809,7 @@ msgstr "Écriture"
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Rédiger une description produit convaincante pour un site e-commerce"
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "Rédigez un résumé ou ajoutez un commentaire avant d’envoyer cette revue."
 
@@ -50371,7 +50371,7 @@ msgstr "Vous vous êtes connecté avec"
 msgid "You stopped this preview."
 msgstr "Vous avez arrêté cet aperçu."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "Vous étiez connecté à un autre compte lorsque vous avez confirmé cette revue. Rien n'a été publié."
 
@@ -50662,7 +50662,7 @@ msgstr "Vos ordinateurs n’ont pas pu être chargés."
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Your connection ended before this review was posted. Nothing was posted."
 msgstr "Votre connexion s'est terminée avant la publication de cette revue. Rien n'a été publié."
 
@@ -50973,7 +50973,7 @@ msgstr "Votre revue est en cours d’envoi. Réessayez quand ce sera terminé."
 msgid "Your review is being submitted. Wait for it to finish."
 msgstr "Votre revue est en cours d’envoi. Attendez la fin."
 
-#: src/features/develop/lib/use-submit-feedback.ts
+#: src/features/develop/components/review-panel.tsx
 msgid "Your review is kept."
 msgstr "Votre revue est conservée."
 
