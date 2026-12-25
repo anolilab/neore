@@ -19,21 +19,17 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * `waitForPerson` says that a command on the person's computer needs them: a run nobody is at has no such command.
  * `listChats` and `arrangeChats` read and move the chats of the owner's sidebar, for the owner who asked.
  */
-<<<<<<< HEAD
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["arrangeChats", "createAgent", "forget", "linkIssue", "listChats", "remember", "scheduleFollowUp", "sendSecret", "waitForPerson"]);
-||||||| 397ecd500
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createAgent", "forget", "linkIssue", "remember", "scheduleFollowUp", "sendSecret", "waitForPerson"]);
-=======
 export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "createAgent",
     "forget",
     "linkIssue",
+    "listChats",
     "remember",
     "scheduleFollowUp",
     "sendSecret",
     "waitForPerson",
 ]);
->>>>>>> feat/host-file-save
 
 /**
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it

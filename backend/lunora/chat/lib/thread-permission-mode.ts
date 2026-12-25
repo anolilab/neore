@@ -35,20 +35,15 @@ export const isThreadPermissionMode = (value: unknown): value is ThreadPermissio
  * the model chose to a third party. `supervised` leaves these at their own mode. An allowlist: a built-in not named
  * here asks. `waitForPerson` only marks the chat for its own owner. A search, a lookup, or a memory query that reaches a provider (even one of the app's own, billed per request) asks.
  */
-<<<<<<< HEAD
-export const BUILTIN_TOOLS_READ_ONLY: ReadonlySet<string> = new Set(["dateTime", "instruction_read", "listChats", "listLanguages", "procedure_read", "readDocument", "waitForPerson"]);
-||||||| 397ecd500
-export const BUILTIN_TOOLS_READ_ONLY: ReadonlySet<string> = new Set(["dateTime", "instruction_read", "listLanguages", "procedure_read", "readDocument", "waitForPerson"]);
-=======
 export const BUILTIN_TOOLS_READ_ONLY: ReadonlySet<string> = new Set([
     "dateTime",
     "instruction_read",
+    "listChats",
     "listLanguages",
     "procedure_read",
     "readDocument",
     "waitForPerson",
 ]);
->>>>>>> feat/host-file-save
 
 /**
  * The mode a new chat is created with, from the owner's default (`userSettings.defaultPermissionMode`). `undefined` stores nothing,
