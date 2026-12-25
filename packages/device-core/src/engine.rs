@@ -25,6 +25,7 @@ use crate::actions::{
     Action, McpLaunch, ShellSettings, MAX_ROOTS,
 };
 use crate::approval::{Answer, Prompt, PromptBody, Prompts, SandboxState};
+use crate::browser_call;
 use crate::envelope::{self, Domain, NonceSet, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
@@ -35,6 +36,7 @@ use crate::sandbox::{self, NetworkTier};
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
 
+mod browser;
 mod folder_files;
 mod host_agents;
 mod hosts;
@@ -74,6 +76,9 @@ pub enum Event {
     AcpQuestion { agent: String },
     /// A question left the queue (answered from the web, cancelled, expired): the device window should read it again.
     AcpQuestionsChanged,
+    /// A question for the browser panel: `{ id, phase, … }` with phase `describe`, `run` or `cancel`. Answered with
+    /// [`DeviceState::browser_answer`].
+    Browser { request: Value },
     /// Output of a coding agent on a server: `data` is base64 (unpadded) of its stdout or stderr bytes, in order.
     HostAgent {
         data: String,
@@ -113,6 +118,8 @@ struct PlannedImport {
 }
 
 pub struct DeviceState {
+    /// What the browser panel was asked and has not answered (`engine/browser.rs`).
+    browser: browser::BrowserLink,
     /// The `shell_run` commands left running in the background.
     jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
@@ -224,6 +231,7 @@ impl DeviceState {
         );
 
         DeviceState {
+            browser: browser::BrowserLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
@@ -493,6 +501,7 @@ impl DeviceState {
                 self.jobs.revoke();
             },
         )?;
+        self.browser_stop_unless_allowed();
         self.drop_stale_connections();
         self.end_sudo_prompts();
         // The window shows the switch off, and the site sends its manifest again.
@@ -688,6 +697,7 @@ impl DeviceState {
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
+            browser_tools: settings.browser_tools,
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
             mcp_import: settings.mcp_import,
@@ -804,6 +814,7 @@ impl DeviceState {
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
                 || update.sudo_prompts == Some(true)
+                || update.browser_tools == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -824,6 +835,8 @@ impl DeviceState {
                     "signing in from other devices"
                 } else if update.sudo_prompts == Some(true) {
                     "asking for your password"
+                } else if update.browser_tools == Some(true) {
+                    "the agents' browser"
                 } else {
                     "guidance"
                 };
@@ -886,6 +899,10 @@ impl DeviceState {
                 settings.sudo_prompts = allowed;
             }
 
+            if let Some(allowed) = update.browser_tools {
+                settings.browser_tools = allowed;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -933,6 +950,7 @@ impl DeviceState {
             },
         )?;
         self.mcp.forget(&wipe);
+        self.browser_stop_unless_allowed();
         self.drop_stale_connections();
 
         if !self.settings().sudo_prompts {
@@ -1025,7 +1043,26 @@ impl DeviceState {
         let outcome = match planned {
             Err(error) => Outcome::failed("denied", error),
             Ok(action) => {
-                detail = shell_jobs::detail(&action, &call);
+                // A browser call is worded by the panel, from the page it is about. What it cannot say is not asked.
+                let browser = match &action {
+                    Action::Browser(request) => match self.describe_browser(request, &call) {
+                        Ok(described) => Some(described),
+                        Err(error) => {
+                            return Ok(self.signed_result(
+                                (&pairing.secret, &pairing.device_id, None),
+                                &call,
+                                &detail,
+                                Outcome::failed("rule", error),
+                            ));
+                        }
+                    },
+                    _ => None,
+                };
+
+                detail = browser.as_ref().map_or_else(
+                    || shell_jobs::detail(&action, &call),
+                    |described| described.detail.clone(),
+                );
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
@@ -1136,6 +1173,16 @@ impl DeviceState {
                     }
                     _ => {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
+
+                        if let Some(described) = &browser {
+                            return Ok(self.signed_result(
+                                (&pairing.secret, &pairing.device_id, None),
+                                &call,
+                                &detail,
+                                self.run_browser(described, deadline, decision),
+                            ));
+                        }
+
                         self.run_job_action(action, &call, jobs_epoch, deadline, decision)
                             .unwrap_or_else(|action| {
                                 run_action(self, action, deadline, decision, (&pairing, call.thread_id.as_deref()))
@@ -1345,6 +1392,11 @@ impl DeviceState {
             run["inputSchema"]["properties"]["background"] = json!({ "type": "boolean" });
             tools.extend(shell_jobs::tools());
         }
+
+        if settings.browser_tools {
+            tools.extend(browser_call::tools());
+        }
+
         let mut mcp_tools = HashMap::new();
 
         let roots = shareable_roots(&settings.roots);
@@ -1544,6 +1596,7 @@ fn drop_rules_of_changed_servers(
 /// Tools that may never skip the prompt: they change things irreversibly.
 pub fn can_always_allow(tool: &str) -> bool {
     !matches!(tool, "shell_run" | "fs_write")
+        && !tool.starts_with("browser_")
         && !global_instructions::is_global_instructions_tool(tool)
 }
 
@@ -1617,6 +1670,14 @@ fn plan(
 ) -> Result<Action, String> {
     if let Some(planned) = shell_jobs::plan(tool, input) {
         return planned;
+    }
+
+    if let Some(planned) = browser_call::plan(tool, input) {
+        return if settings.browser_tools {
+            planned.map(Action::Browser)
+        } else {
+            Err(browser::SWITCHED_OFF.into())
+        };
     }
 
     let roots = shareable_roots(&settings.roots);
@@ -1930,6 +1991,8 @@ pub struct SettingsView {
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
     pub audit_path: String,
+    /// The person lets agents use the browser panel, each action after a prompt.
+    pub browser_tools: bool,
     /// `None` when the "common dependencies only" tier can be enforced here, else why not.
     pub dependencies_unavailable: Option<String>,
     pub hosts: Vec<hosts::HostView>,
@@ -2006,6 +2069,8 @@ pub struct SettingsUpdate {
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
+    /// Lets agents use the browser panel. Only the local window sends a settings update.
+    pub browser_tools: Option<bool>,
     /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
     /// not the current one. Absent, nothing is checked (switching off never is).
     pub expect_pairing_epoch: Option<u64>,
@@ -2032,6 +2097,7 @@ fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_remote_sign_in = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
+    settings.browser_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
 

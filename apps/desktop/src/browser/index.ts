@@ -5,21 +5,42 @@
  * The site has no channel to it. Its controls are a LOCAL page with its own sandboxed preload and in-memory session, the only sender
  * these handlers admit; a web page in a tab has no preload at all, and lives in its profile's session, never the site's.
  */
+import { execFile } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
-import { app, ipcMain, session, WebContentsView } from "electron";
+import { app, dialog, ipcMain, session, View, WebContentsView } from "electron";
 
+import { markAsDownloaded } from "../copy-file.js";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
+import type { AgentTab, BrowserQuestion } from "./agent/agent-browser.js";
+import { AgentBrowser } from "./agent/agent-browser.js";
+import { PageDriver } from "./agent/driver.js";
 import { BROWSER_CHANNEL, BROWSER_EVENT, GO_ACTIONS } from "./channels.js";
+import type { DownloadIo } from "./downloads.js";
+import { clearDownloads } from "./downloads.js";
+import type { ImportResult } from "./import/import-cookies.js";
+import { CookieImporter, readImportRequest } from "./import/import-cookies.js";
+import { clearCookieCopies, readCookies } from "./import/read-cookies.js";
+import { readSafeStorage } from "./import/safe-storage.js";
+import { cookieSources } from "./import/sources.js";
 import type { Size } from "./layout.js";
 import type { PageView } from "./page-view.js";
 import { isCommand, openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
-import { createSettingsStore } from "./settings.js";
+import { isProfileId } from "./profile.js";
+import type { ProfileView } from "./profiles.js";
+import { clearProfile, listProfiles } from "./profiles.js";
+import { readAnswer } from "./questions.js";
+import { profileSession } from "./session.js";
+import { createSettingsStore, MAX_AGENTS } from "./settings.js";
+import { siteAccess } from "./site-access.js";
 
 const WINDOW_DIR = path.join(__dirname, "browser-window");
 const PAGE = path.join(WINDOW_DIR, "browser.html");
@@ -27,17 +48,31 @@ const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
 /** In memory (no `persist:` prefix), and its own: the controls load nothing but their own files. */
 const CONTROLS_PARTITION = "browser-controls";
 const SWEEP_MS = 60_000;
+const MAX_FIND = 500;
 
 export interface Browser {
+    /** Answers a question of the core about an agent's call; undefined for one that takes no answer. */
+    agent: (question: BrowserQuestion) => Promise<object | undefined>;
+    /** Signs a profile out everywhere and empties it, after the person confirms. `false` when they do not. */
+    clearProfile: (profile: unknown) => Promise<boolean>;
     /** Whether the person has switched the panel on. */
     enabled: () => boolean;
+    /** Ends what agents did here for an account that no longer has this computer. Their profiles stay, for when it comes back. */
+    forgetAgents: () => void;
+    /** Copies the person's login for one site from another browser here, after they confirm; undefined when they do not. */
+    importCookies: (request: unknown) => Promise<ImportResult | undefined>;
+    /** The browsers a login can be copied from. */
+    importSources: () => { id: string; label: string }[];
     /** Opens a web page in a new tab of the person's profile. `false` when the panel is off, so the caller uses the system browser. */
     open: (url: URL) => boolean;
+    profiles: () => ProfileView[];
     setEnabled: (enabled: boolean) => void;
     toggle: () => void;
 }
 
 export interface BrowserOptions {
+    /** A native question with Cancel as its default. */
+    confirm: (question: { accept: string; detail: string; message: string }) => Promise<boolean>;
     /** Shows the main window; the panel opens in it. */
     focusMain: () => void;
     log: (message: string) => void;
@@ -61,6 +96,12 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
         },
     });
     let shown: PageView | undefined;
+    const beneath = new Set<PageView>();
+    /** Lies between a tab with no page yet and the agents' pages under it, which would otherwise show through. */
+    const cover = new View();
+
+    cover.setBackgroundColor("#808080");
+
     const { webContents } = controls;
 
     webContents.setWindowOpenHandler(() => {
@@ -70,13 +111,16 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
     webContents.on("will-redirect", (event) => event.preventDefault());
     webContents.on("will-attach-webview", (event) => event.preventDefault());
     webContents.on("before-input-event", (event, input) => {
-        // Taken before the app menu, whose Close would hide the whole window.
-        if (!(input.type === "keyDown" && isCommand(input) && input.key.toLowerCase() === "w")) {
-            return;
-        }
+        const key = input.type === "keyDown" && isCommand(input) ? input.key.toLowerCase() : "";
 
-        event.preventDefault();
-        onCloseTab();
+        if (key === "w") {
+            // Taken before the app menu, whose Close would hide the whole window.
+            event.preventDefault();
+            onCloseTab();
+        } else if (key === "f") {
+            event.preventDefault();
+            webContents.send(BROWSER_EVENT.find);
+        }
     });
     webContents.loadFile(PAGE);
 
@@ -93,6 +137,31 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
 
         if (page !== undefined) {
             win.contentView.addChildView(page.view);
+        }
+    };
+
+    /** The pages agents work in, under everything else. */
+    const setBeneath = (pages: PageView[]): void => {
+        for (const page of beneath) {
+            if (pages.includes(page)) {
+                continue;
+            }
+
+            beneath.delete(page);
+
+            // The one that has just come on screen is already where it belongs.
+            if (page !== shown) {
+                win.contentView.removeChildView(page.view);
+            }
+        }
+
+        for (const page of pages) {
+            if (beneath.has(page)) {
+                continue;
+            }
+
+            beneath.add(page);
+            win.contentView.addChildView(page.view, 0);
         }
     };
 
@@ -124,15 +193,29 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
             webContents.focus();
             webContents.send(BROWSER_EVENT.focusAddress);
         },
+        focusFind: () => {
+            webContents.focus();
+            webContents.send(BROWSER_EVENT.find);
+        },
         hide: () => {
             replace(undefined);
+            setBeneath([]);
+            win.contentView.removeChildView(cover);
             win.contentView.removeChildView(controls);
             setSiteRoom(undefined);
             win.webContents.focus();
         },
-        show: (layout, page) => {
+        show: (layout, page, agentPages) => {
             if (!win.contentView.children.includes(controls)) {
+                win.contentView.addChildView(cover);
                 win.contentView.addChildView(controls);
+            }
+
+            cover.setBounds(layout.page);
+            setBeneath(agentPages);
+
+            for (const agentPage of agentPages) {
+                agentPage.view.setBounds(layout.page);
             }
 
             controls.setBounds(layout.controls);
@@ -164,6 +247,20 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         ses.setPermissionCheckHandler(() => false);
     };
 
+    const downloads: DownloadIo = {
+        folder: path.join(app.getPath("userData"), "browser-downloads"),
+        mark: async (file) => await markAsDownloaded(file, { now: Date.now, platform: process.platform, run: promisify(execFile), writeFile }),
+        pickPath: async (name) => {
+            const dialogOptions = { defaultPath: path.join(app.getPath("downloads"), name) };
+            const { canceled, filePath } =
+                current === undefined ? await dialog.showSaveDialog(dialogOptions) : await dialog.showSaveDialog(current.win, dialogOptions);
+
+            return canceled || filePath === "" ? undefined : filePath;
+        },
+    };
+
+    clearDownloads(downloads.folder);
+
     const panel = new BrowserPanel({
         now: Date.now,
         onChange: () => {
@@ -173,11 +270,78 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 contents.send(BROWSER_EVENT.changed);
             }
         },
-        openPage,
+        onTabClosed: (id) => agents.forget(id),
+        openPage: (profile) => openPage(profile, downloads),
+        revokeAccess: (profile, origin) => siteAccess.revokeMedia(profile, origin),
         saveWidth: (width) => settings.update({ width }),
         width: () => settings.get().width,
         window: () => current?.panel,
     });
+
+    const cookieCopies = path.join(app.getPath("userData"), "browser-import");
+    const profiles = (): ProfileView[] => listProfiles(app.getPath("userData"), settings.get().agents);
+    const profileLabel = (id: string): string => profiles().find((profile) => profile.id === id)?.label ?? id;
+
+    clearCookieCopies(cookieCopies);
+    app.on("will-quit", () => {
+        clearCookieCopies(cookieCopies);
+        clearDownloads(downloads.folder);
+    });
+
+    const importer = new CookieImporter({
+        confirm: options.confirm,
+        now: Date.now,
+        profileLabel,
+        read: async (source, site) => await readCookies(source, site, { folder: cookieCopies, password: readSafeStorage, platform: process.platform }),
+        session: (profile) => profileSession(profile, downloads),
+        sources: () => cookieSources({ home: homedir(), platform: process.platform }),
+    });
+
+    const drivers = new WeakMap<PageView, PageDriver>();
+    const agentTab = (id: string, page: PageView): AgentTab => {
+        const driver = drivers.get(page) ?? new PageDriver(page.contents);
+
+        drivers.set(page, driver);
+
+        return {
+            driver,
+            id,
+            isAsking: () => page.state().question !== undefined,
+            load: async (url) => await page.load(url),
+            url: () => page.state().url,
+        };
+    };
+    const agents = new AgentBrowser(
+        {
+            mark: (id, mark) => panel.markAgent(id, mark),
+            peek: (id) => {
+                const page = panel.peek(id);
+
+                return page === undefined ? undefined : agentTab(id, page);
+            },
+            show: (id, profile) => {
+                const shown = settings.get().enabled && attach() ? panel.agentTab(id, profile) : undefined;
+
+                return shown === undefined ? undefined : agentTab(shown.id, shown.page);
+            },
+        },
+        {
+            now: Date.now,
+            onProfile: (profile, name) => {
+                const { [profile]: before, ...others } = settings.get().agents;
+
+                if (before !== name) {
+                    settings.update({ agents: Object.fromEntries([...Object.entries(others), [profile, name]].slice(-MAX_AGENTS)) });
+                }
+            },
+        },
+    );
+
+    const requireEnabled = (): void => {
+        if (!settings.get().enabled) {
+            throw new Error("switch on the browser panel first");
+        }
+    };
 
     const closeActiveTab = (): void => {
         const active = panel.view().tabs.find((tab) => tab.active);
@@ -287,6 +451,15 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             options.openExternally(url);
         }
     });
+    handle(BROWSER_CHANNEL.answer, (id, questionId, answer) => panel.answer(tabId(id), tabId(questionId), readAnswer(answer)));
+    handle(BROWSER_CHANNEL.hold, (id, isHeld) => agents.hold(tabId(id), isHeld === true));
+    handle(BROWSER_CHANNEL.revokeAccess, (id) => panel.revokeAccess(tabId(id)));
+    handle(BROWSER_CHANNEL.find, (id, text, forward) => panel.search(tabId(id), tabId(text).slice(0, MAX_FIND), forward !== false));
+    handle(BROWSER_CHANNEL.height, (height) => {
+        if (typeof height === "number") {
+            panel.setControlsHeight(height);
+        }
+    });
     handle(BROWSER_CHANNEL.resize, (width, isDone) => {
         if (typeof width === "number") {
             panel.resize(width, isDone === true);
@@ -294,9 +467,55 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     });
 
     return {
+        agent: async (question) => {
+            if (question.phase !== "cancel" && !settings.get().enabled) {
+                return { error: "The browser panel is switched off on this computer." };
+            }
+
+            return await agents.answer(question);
+        },
+        clearProfile: async (profile) => {
+            requireEnabled();
+
+            if (!isProfileId(profile)) {
+                throw new TypeError("that is not a profile");
+            }
+
+            const label = profileLabel(profile);
+            const agreed = await options.confirm({
+                accept: "Sign out and clear",
+                detail: "Its open tabs close, and every site there forgets it. This cannot be undone.",
+                message: `Clear the browser profile “${label}”?`,
+            });
+
+            if (agreed) {
+                panel.closeProfile(profile);
+                await clearProfile(profile, profileSession(profile, downloads));
+            }
+
+            return agreed;
+        },
         enabled: () => settings.get().enabled,
+        forgetAgents: () => {
+            agents.reset();
+            panel.closeAgentTabs();
+        },
+        importCookies: async (request) => {
+            requireEnabled();
+
+            const result = await importer.run(readImportRequest(request));
+
+            if (result !== undefined) {
+                // A count, and no site: a log is read by more people than the window is.
+                options.log(`[browser] a login was copied: ${String(result.imported)} cookies`);
+            }
+
+            return result;
+        },
+        importSources: () => importer.sources(),
         // An address the panel would refuse is the caller's to open elsewhere.
         open: (url) => parsePageUrl(url.href) !== undefined && ready() && panel.newTab(url) !== undefined,
+        profiles,
         setEnabled: (enabled) => {
             settings.update({ enabled });
 

@@ -5,7 +5,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { forgetUnlockProof, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
+import { forgetUnlockProof, isSnoozed, isSnoozedWithoutEnd, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
@@ -92,8 +92,9 @@ import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
+import { hasUnreadReply } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
+import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
@@ -586,15 +587,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {t`Snooze thread`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
-                        <DropdownMenuItem onClick={() => snooze(node.threadId, "hour", node.snoozedUntil)}>{t`Snooze 1 hour`}</DropdownMenuItem>
-                        <DropdownMenuItem
-                            onClick={() => snooze(node.threadId, "tomorrow", node.snoozedUntil)}
-                        >{t`Snooze until tomorrow 09:00`}</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => snooze(node.threadId, "nextWeek", node.snoozedUntil)}>{t`Snooze until next week`}</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSnoozeThreadId(node.threadId)}>{t`Snooze until…`}</DropdownMenuItem>
-                        {isSnoozed(snoozedUntil, clock) && (
-                            <DropdownMenuItem onClick={() => unsnooze(node.threadId, node.snoozedUntil)}>{t`Unsnooze`}</DropdownMenuItem>
-                        )}
+                        <SnoozeMenuItems
+                            onPickTime={() => setSnoozeThreadId(node.threadId)}
+                            onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
+                            onUnsnooze={isSnoozed(snoozedUntil, clock) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                        />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )}
@@ -1093,7 +1090,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {isSnoozedMember && (
                         <span className="inline-flex shrink-0 items-center gap-1">
                             <AlarmClock aria-hidden="true" className="size-3" />
-                            {t`Snoozed until ${when}`}
+                            {isSnoozedWithoutEnd(snoozedUntil) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`}
                         </span>
                     )}
                     {isTemporary && (
@@ -1227,17 +1224,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 e.stopPropagation();
                             }}
                         >
-                            <DropdownMenuItem onClick={() => snooze(node.threadId, "hour", node.snoozedUntil)}>{t`Snooze 1 hour`}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => snooze(node.threadId, "tomorrow", node.snoozedUntil)}>
-                                {t`Snooze until tomorrow 09:00`}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() => snooze(node.threadId, "nextWeek", node.snoozedUntil)}
-                            >{t`Snooze until next week`}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setSnoozeThreadId(node.threadId)}>{t`Snooze until…`}</DropdownMenuItem>
-                            {isSnoozed(snoozedUntil, snoozeMenuNow) && (
-                                <DropdownMenuItem onClick={() => unsnooze(node.threadId, node.snoozedUntil)}>{t`Unsnooze`}</DropdownMenuItem>
-                            )}
+                            <SnoozeMenuItems
+                                onPickTime={() => setSnoozeThreadId(node.threadId)}
+                                onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
+                                onUnsnooze={isSnoozed(snoozedUntil, snoozeMenuNow) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                            />
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
