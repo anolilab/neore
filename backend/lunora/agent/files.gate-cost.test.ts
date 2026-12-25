@@ -60,41 +60,41 @@ describe(fileGatedByLockedChat, () => {
     it("reads only the passcode index for a user with no locked chat (positive)", async () => {
         const { context, tables } = fakeContext([], []);
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(false);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(false);
         expect(tables).toStrictEqual(["threadPasscodes"]);
     });
 
     it("gates a file whose link exists in a locked chat, with one point lookup and no message read (positive)", async () => {
         const { context, tables } = fakeContext([{ threadId: "locked-1" }], ["locked-1"], { "locked-1": { lockedAt: 1 } });
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(true);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(true);
         expect(tables).toStrictEqual(["threadPasscodes", "chatFileThreads"]);
     });
 
     it("does not gate a file that no link places in an indexed locked chat, and reads no message", async () => {
         const { context, tables } = fakeContext([{ filesIndexedAt: 1, threadId: "locked-1" }], [], { "locked-1": { lockedAt: 1 } });
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(false);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(false);
         expect(tables).not.toContain("messages");
     });
 
     it("gates a file one of an unindexed locked chat's messages carries, with no link (positive)", async () => {
         const { context, tables } = fakeContext([{ threadId: "locked-1" }], [], { "locked-1": { lockedAt: 1 } }, [{ fileIds: [FILE] }]);
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(true);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(true);
         expect(tables).toStrictEqual(["threadPasscodes", "chatFileThreads", "messages"]);
     });
 
     it("does not gate a file no message of an unindexed locked chat carries (negative)", async () => {
         const { context } = fakeContext([{ threadId: "locked-1" }], [], { "locked-1": { lockedAt: 1 } }, [{ fileIds: ["other"] }]);
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(false);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(false);
     });
 
     it("skips a locked chat whose row is no longer locked, so it looks up no link (positive)", async () => {
         const { context, tables } = fakeContext([{ threadId: "unlocked-1" }], ["unlocked-1"], { "unlocked-1": {} });
 
-        await expect(fileGatedByLockedChat(context, { fileId: FILE, userId: "u" })).resolves.toBe(false);
+        await expect(fileGatedByLockedChat(context, { fileId: FILE, unlockProof: undefined, userId: "u" })).resolves.toBe(false);
         expect(tables).not.toContain("chatFileThreads");
     });
 });

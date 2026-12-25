@@ -873,7 +873,7 @@ describe("an organization reader is signed only the chat's own files", () => {
 describe("a gate that does not project refuses an organization reader", () => {
     it("denies a read-level gate, and admits the owner and a grantee", async () => {
         const gate = async (userId: string) =>
-            await run(async (ctx) => await threadGateOutcome(ctx, { level: "read", threadId: ids.threadId as never, userId }));
+            await run(async (ctx) => await threadGateOutcome(ctx, { level: "read", threadId: ids.threadId as never, unlockProof: undefined, userId }));
 
         expect(await gate(MEMBER)).toBe("denied");
         expect(await gate(OWNER)).toBe("ok");

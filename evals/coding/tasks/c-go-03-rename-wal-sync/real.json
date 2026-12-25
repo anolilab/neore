@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "cmd/kvd/hidden_test.go",
+    "internal/config/config_test.go",
+    "internal/config/hidden_test.go"
+  ],
+  "required": [
+    "TestDefaultsAreValid",
+    "TestEnvOverrides",
+    "TestEveryKeyHasHelp",
+    "TestHiddenDocumentationMatchesTheKey",
+    "TestHiddenEnvironmentNames",
+    "TestHiddenHelpListsTheNewKey",
+    "TestHiddenKeysAndHelp",
+    "TestHiddenNewKeyIsAccepted",
+    "TestHiddenOldKeyIsRefusedWithItsNewName",
+    "TestHiddenSampleFileMatchesTheKey",
+    "TestParseErrors",
+    "TestParseFile",
+    "TestSizeUnits",
+    "TestValidateRelations"
+  ],
+  "minPassed": 58
+}

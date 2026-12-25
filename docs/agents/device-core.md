@@ -378,7 +378,7 @@ not measured closed.
 
 ## The `apply_patch` arm
 
-An arm is a feature of the first-party agent (a tool, notes on a tool's result, or how it manages a long conversation) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+An arm is a feature of the first-party agent (a tool, notes on a tool's result, how it manages a long conversation, the loop guard, or a paragraph of the system prompt) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
 list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
@@ -768,7 +768,9 @@ compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the 
 gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
 and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
-default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes
+before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
+mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
 `MIN_WINDOW`, and a price only with both halves above zero.
 
 ## Saved sessions
@@ -900,17 +902,33 @@ so the same refusal is expected on both (measured on macOS only; the Linux run o
 
 **Fix, chosen and why.** `Confinement::own_git_config` (set only by the first-party agent's tool path, `agent_policy.rs`; carried as
 `sandbox::Policy::own_git_config` so `bash` and `process` start from one plan) makes `spawn` write an empty file `gitconfig` in the run's own temp
-folder and set `GIT_CONFIG_GLOBAL` to it, `GIT_CONFIG_NOSYSTEM=1`, and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
-(`shell::git_config_env`). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+folder and set `GIT_CONFIG_GLOBAL` to it and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
+(`shell::git_config_env`, built on `shell::empty_global_git_env`, which a local MCP server's environment uses too, with `/dev/null` as the global
+file: it only reads). **The machine's system file is kept** (no `GIT_CONFIG_NOSYSTEM`): the sandbox never hid it (Linux lists `/etc` as readable, the
+macOS profile denies reads only under `$HOME`), so its filters, `core.autocrlf`, `safe.directory` and credential helper still apply, and
+`GIT_CONFIG_GLOBAL` alone cures the refusal. The code sets it on every platform, Windows included (nothing turns `own_git_config` off there), but
+**on Windows none of this matters today: `git` does not run in the confinement at all** (see the end of this section). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
 path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
 same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
 cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
 helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
-`-c user.name=… -c user.email=…` or set them in the repository's own config; `XDG_CONFIG_HOME` is also the empty place for any other tool the run
+`-c user.name=… -c user.email=…`. Setting them in the repository's own config does not work where `.git/config` is protected (macOS, `protect.rs`: exit
+255), and `git config --global` writes the run's own file, which is lost with the temp folder though it exits 0. The Unix tool's description says all
+of this (the person's global settings are not applied; pass the identity with `-c`); the PowerShell one makes no such promise (below). A person with a `~/.gitconfig` used to see `git` fail loudly
+and now sees it succeed without their global ignore file, hooks path or signing; the description is how the model learns it. `XDG_CONFIG_HOME` is also the empty place for any other tool the run
 starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
 cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
 stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
-the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+a `shell.rs` unit test (macOS) plants a home of its own with a `.gitconfig`, so the control does not depend on the host; the machine's system
+config is read in the confined run as it is outside it; the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
+**On Windows `git` does not run in the confinement (measured, not caused by the variables above).** On Windows 11 Pro 26200 and Windows 10 Pro 19045
+(x64, a standard user, Tier B; Tier A is not available on either) every `git` call of the agent's `powershell` tool exits 128 with
+`fatal: could not open '/dev/null' for reading and writing: Permission denied`, with git for Windows 2.56.1 installed; the numbers, the variants
+and the unconfined control are in `windows-confinement-measurements.md`, "Git inside the confinement". It is not diagnosed why the `NUL` device cannot
+be opened there. The PowerShell tool's description therefore says that git does not run in the sandbox and promises nothing about an identity or a
+global configuration; a person who allows commands outside the sandbox gets git as usual. This predates the git variables and affects every Windows
+run of the agent's shell today.
 
 ## The closing check arm
 
@@ -919,7 +937,7 @@ unless named): the system prompt gets one more paragraph (`acp/session.rs#CLOSIN
 task again and check each rule it states and each edge case it names; where the task does not say how something is worded or named (an error
 message, a name, a format), to use the conventional wording of the language's standard library or of the well-known version of the problem; and,
 where the project has its own build or test command, to run it and read what it prints. It names no task and no test, and it is left out in plan
-mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` and `tests/agent_binary.rs` pin it).
+mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` pins the text itself); `tests/agent_binary.rs` checks through the binary only that the paragraph is in the prompt with `NEORE_AGENT_ARMS=s7` and not without it.
 
 **Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: in the runs measured the model's own
 checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph

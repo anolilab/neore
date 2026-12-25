@@ -1,5 +1,6 @@
 import { throwBadRequest, throwUnauthorized } from "../lib/error-helpers";
 import { DEFAULT_PROMPT_IMPROVEMENT_MODEL } from "@neore/ai/constants";
+import { stripHiddenText } from "@neore/ai/utils";
 import { v } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
 import z from "zod/v4";
@@ -1817,7 +1818,8 @@ ${content.trim()}
 
         const { object: optimizedPromptObject } = await thread.generateObject(
             {
-                prompt: systemPrompt,
+                // The person's text is in it, with any characters a model reads and a person does not see.
+                prompt: stripHiddenText(systemPrompt).text,
                 schema: z.object({ optimizedPrompt: z.string() }).strict(),
             },
             {

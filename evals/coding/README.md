@@ -69,6 +69,21 @@ process adds calls, and the model calls that a parallel pair would save are not 
 
 `ts`, `py` and `rs` mark the repository. `alternating` marks the A-B-A-B fixtures, `long-running` the two slow-process tasks.
 
+### The harder tracks (`ta`, `tb`, `tc`)
+
+The tags above are at the ceiling for every agent measured, so they cannot say whether an agent's tools and context handling matter. Three harder tracks have their own tags and are
+**left out of the default set** (`loadTasks()` returns them only with `{ tracks: true }`; `EVAL_ACP_REAL_TRACK=a,b,c` selects them):
+
+| Tag  | Where its tasks are                                                                                    | What it stands for                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `ta` | `real/manifests/a-*.json`, built on demand into a folder (`EVAL_ACP_REAL`); no upstream code committed | A bug-fix pull request merged after the model's cutoff, at its parent, with its tests withheld.                      |
+| `tb` | `real/manifests/b-*.json` and `real/b/<id>/`, built the same way                                       | A long session of three prompts over a repository too large for the declared window (200,000 tokens).                |
+| `tc` | `tasks/c-*` and `repos/{go-kvd,rs-ledgerx,py-ingest,ts-relay}`, in the repository                      | A first-party fixture: a broken build, a long failing log behind a shared bug, a rename, a red build then a feature. |
+
+Their check is `real/check.mjs` (hidden tests, an integrity gate over visible tests and vendored code, a build gate, a fixed test command; a pass needs the run's own output to name every
+test that must pass), and Tracks A and B run it in a container with no network (`EVAL_CHECK_IMAGE`). How they are selected, built and verified, and which tasks survived:
+[`real/README.md`](real/README.md). The closed task network, the window records and the pilot: [`head-to-head/README.md`](head-to-head/README.md).
+
 ## Running it
 
 `pnpm --filter @neore/desktop eval:acp` runs the eval as a plain program (`scripts/eval-acp.mjs` bundles `src/acp/eval/main.ts` and

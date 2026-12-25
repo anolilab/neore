@@ -501,6 +501,13 @@ impl Agent {
     /// The context size in tokens of the session's model, as the usage update reports it.
     pub(super) fn window(&mut self, turn: &Turn) -> usize {
         let default = self.cfg.default_context;
+
+        // A window the starter named is the window of the model it runs, whatever the provider's list says of that model: a
+        // model with a long-context mode lists 1,000,000, and every threshold of arm `s3a` is a share of this figure.
+        if self.cfg.default_context_named {
+            return default as usize;
+        }
+
         let session = self.session(turn);
 
         session

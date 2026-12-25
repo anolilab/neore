@@ -101,7 +101,10 @@ const readers: [string, (viewer: string | undefined) => Promise<unknown>][] = [
     [
         "checkThreadAccessBatchHandler",
         async (viewer) =>
-            await harness.run((async (ctx: any) => await checkThreadAccessBatchHandler(ctx, { threadId: threadId as never, userId: viewer ?? "" })) as never),
+            await harness.run(
+                (async (ctx: any) =>
+                    await checkThreadAccessBatchHandler(ctx, { threadId: threadId as never, unlockProof: undefined, userId: viewer ?? "" })) as never,
+            ),
     ],
     [
         "streamRunThreadHandler",

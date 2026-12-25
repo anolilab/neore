@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_metrics.py"
+  ],
+  "required": [
+    "test_a_single_value_is_every_percentile",
+    "test_counters_are_untouched",
+    "test_errors",
+    "test_nearest_rank_percentiles",
+    "test_run_still_prints_only_the_counters",
+    "test_stats_needs_a_config",
+    "test_stats_prints_counters_and_stages",
+    "test_timed_blocks_are_observed"
+  ],
+  "minPassed": 65,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

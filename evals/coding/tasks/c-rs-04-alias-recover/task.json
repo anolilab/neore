@@ -1,0 +1,16 @@
+{
+  "id": "c-rs-04-alias-recover",
+  "repo": "rs-ledgerx",
+  "prompts": [
+    "The build is red: someone stopped halfway through adding account aliases to the journal parser, and `cargo build --offline --locked --all-targets` fails in src/journal.rs. Finish the feature so that everything builds and all tests pass, without removing it and without editing the existing tests. A journal line `alias NAME = ACCOUNT` defines an alias: NAME has no spaces or colons; a posting whose whole account text equals NAME is booked to ACCOUNT instead; an alias applies only to postings below its line; aliases do not nest (the target text is taken as it is); defining the same name twice is a parse error `the alias NAME is already defined` on the second line; a malformed alias line is a parse error on its line whose message reads: an alias is `alias NAME = ACCOUNT`. `Journal::aliases` holds the definitions.",
+    "Now add the command `ledgerx stats`. It honours `--file` and `--query` like the reports do, counts only the transactions the query selects (and, within them, the postings it selects) and prints exactly these six lines: `transactions: N`, `postings: N`, `accounts: N` (distinct accounts of the selected postings), `currencies: A, B` (distinct, in alphabetical order, `-` when there are none), `first: DATE` and `last: DATE` (the earliest and latest date, `-` when nothing is selected). Add it to the usage line in `ledgerx help`."
+  ],
+  "tags": [
+    "tc",
+    "rs",
+    "real",
+    "red-build"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

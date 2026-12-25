@@ -110,6 +110,41 @@ mod tests {
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
     }
 
+    /// `tests/common/arms.json` is the list the desktop's eval pins `ARM_NAMES` to: each name in it is an arm here, and
+    /// naming all of them turns on every switch, so an arm added to one side only fails a test on the other.
+    #[test]
+    fn the_arms_are_the_ones_the_shared_list_names() {
+        let names: Vec<String> =
+            serde_json::from_str(include_str!("../../tests/common/arms.json")).unwrap();
+        let mut seen = Vec::new();
+
+        for name in &names {
+            let arms = Arms::parse(Some(name)).unwrap();
+
+            assert_ne!(arms, Arms::default(), "{name} turns nothing on");
+            assert!(
+                !seen.contains(&arms),
+                "{name} turns on the same arm as another name"
+            );
+            seen.push(arms);
+        }
+
+        // Exhaustive on purpose: a new switch makes this fail to compile until the list and the desktop's names have it.
+        let Arms {
+            s4a,
+            s4b,
+            s2,
+            s3a,
+            s6,
+            s7,
+            s10,
+        } = Arms::parse(Some(&names.join(","))).unwrap();
+        let switches = [s4a, s4b, s2, s3a, s6, s7, s10];
+
+        assert!(switches.iter().all(|on| *on));
+        assert_eq!(names.len(), switches.len(), "{names:?}");
+    }
+
     #[test]
     fn only_the_s4b_arm_runs_the_calls_of_a_reply_together() {
         for arms in [

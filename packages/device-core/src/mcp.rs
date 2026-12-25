@@ -27,7 +27,9 @@
 //! - Toolchains (`node`, `python`, `uv`…) stay readable where they live, through the
 //!   policy's `HOME_TOOLCHAINS` list (`sandbox.rs`); user and global `.npmrc` are
 //!   pointed at files in the state folder so a hidden `~/.npmrc` is never consulted, and
-//!   git is told to use no global config for the same reason.
+//!   git is told to use no global config for the same reason (`GIT_CONFIG_GLOBAL=/dev/null`
+//!   and an empty `config/` as `XDG_CONFIG_HOME`; the server's own `env` is applied after
+//!   these, so it can still name its own).
 //! - It is removed when the server is removed or its command changes.
 //!
 //! A server keeps the app's working directory, sandboxed or not, so a relative command or argument resolves
@@ -288,8 +290,13 @@ fn sandbox_env(state: &Path, policy: &Policy) -> Vec<(String, std::ffi::OsString
             .into_iter()
             .map(|(name, path)| (name.to_owned(), path.into_os_string())),
     );
-    // The user's `~/.gitconfig` is hidden, and git treats an unreadable one as fatal rather than absent.
-    env.push(("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".into()));
+    // The user's `~/.gitconfig` is hidden, and git treats an unreadable one as fatal rather than absent. `/dev/null` here, not the
+    // per-run file of a shell (`shell::git_config_env`, which keeps one so `git config --global` works): a server only reads.
+    env.extend(
+        shell::empty_global_git_env("/dev/null".into(), state.join("config"))
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value)),
+    );
     env.push((
         "npm_config_userconfig".to_owned(),
         state.join("npmrc").into_os_string(),
@@ -1144,6 +1151,24 @@ sleep 1"#
 
         assert!(state.join("cache").join("npm").join("x").join("c").exists());
         assert!(state.join("tmp").join("t").exists());
+    }
+
+    #[test]
+    fn a_sandboxed_server_gets_git_with_an_empty_global_config_and_no_system_switch() {
+        let state = Path::new("/state/server");
+        let env = sandbox_env(state, &Policy::for_roots(&[], None));
+        let get = |name: &str| {
+            env.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, v)| v.clone())
+        };
+
+        assert_eq!(get("GIT_CONFIG_GLOBAL"), Some("/dev/null".into()));
+        assert_eq!(
+            get("XDG_CONFIG_HOME"),
+            Some(state.join("config").into_os_string())
+        );
+        assert_eq!(get("GIT_CONFIG_NOSYSTEM"), None);
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

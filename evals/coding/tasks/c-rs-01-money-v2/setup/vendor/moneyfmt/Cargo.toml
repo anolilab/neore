@@ -1,0 +1,6 @@
+[package]
+name = "moneyfmt"
+version = "2.0.0"
+edition = "2021"
+description = "Money amounts: parsing and formatting (vendored; do not edit)"
+publish = false

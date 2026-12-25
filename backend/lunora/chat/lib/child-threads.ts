@@ -15,7 +15,10 @@ const MAX_CHILD_THREADS = 200;
  * Throws `FORBIDDEN` for a parent another person owns; answers `[]` for one the caller does not own, and for a locked parent read
  * without its proof, whose branches are its content.
  */
-export const readChildThreads = async (ctx: Pick<QueryContext, "db">, args: { parentThreadId: Id<"threads">; unlockProof?: string | null; userId: string }) => {
+export const readChildThreads = async (
+    ctx: Pick<QueryContext, "db">,
+    args: { parentThreadId: Id<"threads">; unlockProof: string | null | undefined; userId: string },
+) => {
     const { parentThreadId, unlockProof, userId } = args;
     const parent = await ctx.db.get("threads", parentThreadId);
 

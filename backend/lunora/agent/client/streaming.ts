@@ -247,21 +247,28 @@ export class DeltaStreamer<T> {
         this.abortController = new AbortController();
 
         if (config.abortSignal) {
-            config.abortSignal.addEventListener("abort", async () => {
-                if (this.abortController.signal.aborted) {
-                    return;
-                }
-
-                if (this.streamId) {
-                    this.abortController.abort();
-                    await this.#ongoingWrite;
-                    await this.context.runMutation(internal.agent.streams.abort, {
-                        reason: "abortSignal",
-                        streamId: this.streamId as Id<"streamingMessages">,
-                    });
-                }
+            config.abortSignal.addEventListener("abort", () => {
+                // A failed write must reach the run's failure path as a failed delta write does, not escape as an unhandled rejection.
+                this.#recordAbort()
+                    .catch(async (error: unknown) => {
+                        await this.config.onAsyncAbort(error instanceof Error ? error.message : "unknown error");
+                    })
+                    .catch(() => undefined);
             });
         }
+    }
+
+    async #recordAbort(): Promise<void> {
+        if (this.abortController.signal.aborted || !this.streamId) {
+            return;
+        }
+
+        this.abortController.abort();
+        await this.#ongoingWrite;
+        await this.context.runMutation(internal.agent.streams.abort, {
+            reason: "abortSignal",
+            streamId: this.streamId as Id<"streamingMessages">,
+        });
     }
 
     // Avoid race conditions by only creating once

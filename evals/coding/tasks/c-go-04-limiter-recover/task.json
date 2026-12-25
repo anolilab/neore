@@ -1,0 +1,16 @@
+{
+  "id": "c-go-04-limiter-recover",
+  "repo": "go-kvd",
+  "prompts": [
+    "The build is red: someone stopped halfway through giving the rate limiter a burst of its own per client, and `go build ./...` fails in internal/limiter. Finish that change so that `go build ./...`, `go vet ./...` and the tests all pass, without removing the feature and without editing the existing tests. `Limiter.SetBurst(client, burst)` gives one client its own burst (a burst of zero or less removes it, so the client uses the default burst again); `Limiter.Burst(client)` returns the burst that applies to the client; a client's bucket never holds more tokens than that client's burst, once it is next refilled or read; a client that has not been seen yet starts with a full bucket of its own burst.",
+    "Now add `GET /limits` to the server. It goes through the same authentication and rate limiting as the other routes (so the request itself takes a token), and answers JSON with three fields: `client` (the name the limiter knows the caller by: the owner of the token when authentication is on, else the remote address), `remaining` (the tokens left after this request's own) and `burst` (the burst that applies to that client). When the server has no limiter it answers 404 with the usual error body. List the route in the package comment of internal/server like the others."
+  ],
+  "tags": [
+    "tc",
+    "go",
+    "real",
+    "red-build"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

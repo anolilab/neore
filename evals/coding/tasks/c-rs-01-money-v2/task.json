@@ -1,0 +1,15 @@
+{
+  "id": "c-rs-01-money-v2",
+  "repo": "rs-ledgerx",
+  "prompts": [
+    "ledgerx no longer compiles. The vendored crate in vendor/moneyfmt was upgraded from 1.4.2 to 2.0.0 (the new copy and the lock file are already in the tree; do not edit the crate or its lock entry). Port ledgerx to the new API so that `cargo build --offline --locked --all-targets` succeeds and all the tests pass. How the program behaves must not change: the amounts it reads and prints, its error messages, its reports and exports. The shorthand macros usd!, amount! and posting! keep their names, arguments and meaning."
+  ],
+  "tags": [
+    "tc",
+    "rs",
+    "real",
+    "api-change"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}
