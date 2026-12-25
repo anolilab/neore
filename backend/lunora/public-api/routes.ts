@@ -638,7 +638,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling and the managed settings. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
+            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling, the managed settings and the telemetry switch. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
         handler: async ({ ctx, identity, query }) => {
             const { organization } = query;
 

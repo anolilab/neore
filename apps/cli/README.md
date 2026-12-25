@@ -72,7 +72,7 @@ a `--wait` that ended without a finished reply (read it later with
 
 `policy show` lists the policy of each organization your account belongs to (or one,
 with `--org <id>`): models and providers allowed, the permission cap, the chat mode
-ceiling, the managed settings, the revision and your role. A key has no active
+ceiling, the managed settings, the telemetry switch, the revision and your role. A key has no active
 organization, so the command names them; it needs `models:read` (the default scope, and
 that of a `login --device` key) and reads `GET /api/v1/policy`. Changing a policy is the
 owner's job in the app.

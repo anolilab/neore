@@ -897,6 +897,7 @@ describe("policy show", () => {
             providers: { allowed: ["openrouter", "cloudflare"] },
             schemaVersion: 1,
             settings: { memoryEnabled: { locked: true, value: false } },
+            telemetry: "off",
         },
         revision: 3,
         role: "owner",
@@ -931,6 +932,7 @@ describe("policy show", () => {
         expect(out).toContain("models:        gpt-5");
         expect(out).toContain("providers:     openrouter, cloudflare");
         expect(out).toContain("setting memoryEnabled: locked off");
+        expect(out).toContain("telemetry:     off for every member");
         expect(out).toContain('"bge-m3"');
     });
 

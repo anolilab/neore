@@ -51,6 +51,7 @@ export const zOrganizationPolicySchema = z.object({
     providers: zAllowListSchema.optional(),
     schemaVersion: z.literal(1),
     settings: z.record(z.string(), z.object({ locked: z.boolean(), value: z.boolean() })).optional(),
+    telemetry: z.enum(["off", "on"]).optional(),
 });
 
 export const zOrganizationPolicyEntrySchema = z.object({

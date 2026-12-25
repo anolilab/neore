@@ -7019,6 +7019,7 @@ msgstr "Canada"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -13697,6 +13698,10 @@ msgstr "Modifica {title}"
 msgid "Edit and run"
 msgstr "Modifica ed esegui"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "Modifica come JSON"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Modifica caso"
@@ -13851,6 +13856,10 @@ msgstr "Modifica attività"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "Modifica il client OAuth di {0}"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "Modifica la policy come JSON"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -21914,6 +21923,10 @@ msgstr "Carica un modello, poi usa questo URL di base:"
 msgid "Load earlier messages"
 msgstr "Carica messaggi precedenti"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "Carica da un file"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -21959,6 +21972,10 @@ msgstr "Carica la policy attuale"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "Carica i messaggi precedenti, poi riprova: il messaggio che ha generato questa risposta non è caricato."
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "Carica la policy da un file o copiala come testo."
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -25679,6 +25696,10 @@ msgstr "Non più condiviso con l'organizzazione"
 msgid "No longer shared with your organization"
 msgstr "Non più condivisa con la tua organizzazione"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "Non più in uso e omesso dalla policy: {ignored}."
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
@@ -29277,6 +29298,11 @@ msgstr "Poimandres (predefinito)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "Polonia"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "Documento della policy"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -38041,6 +38067,10 @@ msgstr "Telegram, WhatsApp, Slack e Discord — scrivi al tuo agente"
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram, WhatsApp, Slack o Discord"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "Fino ad allora la telemetria è disattivata per tutti i membri."
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "Teleobiettivo"
@@ -39178,6 +39208,10 @@ msgstr "Il diff com’era quando il turno è terminato. Le modifiche successive 
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Il diff è troppo grande per essere conservato. Vengono mostrati i file e il numero delle loro righe."
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "Il documento è valido."
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "I documenti da cui dovrebbe essere recuperata la risposta. Usati per hit rate, MRR, precisione e recall."
@@ -39240,6 +39274,10 @@ msgstr "Il file è cambiato dopo questo suggerimento, che non può più essere a
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "Il file è cambiato dopo questo suggerimento. Chiedine uno nuovo."
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "Impossibile leggere il file."
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -39260,6 +39298,10 @@ msgstr "Il file supera i 512 KB."
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "Il file è ancora allegato e verrà inviato con il tuo messaggio."
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "Il file è troppo grande per una policy."
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -40245,6 +40287,10 @@ msgstr "La voce con cui la modalità a mani libere legge le risposte. Una skill 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
 msgstr "L'intera risposta, esattamente"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "L'intera policy in un unico documento, da conservare in un file o copiare in un'altra organizzazione. Nulla cambia finché non salvi la policy."
 
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
@@ -42772,6 +42818,10 @@ msgstr "Attiva la vista dei file per questa cartella nella finestra del computer
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "Attiva i worktree per questa cartella in «Funzioni della cartella», nell'app desktop di Neore su quel computer. Fino ad allora i nuovi thread di un progetto che richiede i worktree non possono partire lì."
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "Disattiva la telemetria per i membri"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
 msgstr "Disattivato per questa chat"
@@ -43784,6 +43834,10 @@ msgstr "Usa queste scorciatoie da tastiera per muoverti e interagire con la grig
 #: src/features/devices/components/devices-settings.tsx
 msgid "Use this computer for agent tools"
 msgstr "Usa questo computer per gli strumenti dell'agente"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "Usa questo documento"
 
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
@@ -45212,6 +45266,10 @@ msgstr "Quando i file corrispondono"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "Quando serve"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "Se attivo, non vengono inviati analisi di utilizzo, registrazioni o rapporti di arresto anomalo su ciò che i membri fanno qui, qualunque sia la loro scelta. Disattivo: decide la scelta di ogni membro."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."

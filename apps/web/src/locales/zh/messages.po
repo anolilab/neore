@@ -7019,6 +7019,7 @@ msgstr "加拿大"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -13697,6 +13698,10 @@ msgstr "编辑 {title}"
 msgid "Edit and run"
 msgstr "编辑并运行"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "以 JSON 编辑"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "编辑用例"
@@ -13851,6 +13856,10 @@ msgstr "编辑任务"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "编辑 {0} 的 OAuth 客户端"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "以 JSON 编辑策略"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -21914,6 +21923,10 @@ msgstr "加载一个模型，然后使用此基础 URL："
 msgid "Load earlier messages"
 msgstr "加载更早的消息"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "从文件加载"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -21959,6 +21972,10 @@ msgstr "加载当前策略"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "请先加载更早的消息，然后重试：此回复对应的提问尚未加载。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "从文件加载策略，或将其作为文本复制。"
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -25679,6 +25696,10 @@ msgstr "已停止与组织共享"
 msgid "No longer shared with your organization"
 msgstr "已不再与你的组织共享"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "已不再使用，并从策略中省略：{ignored}。"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
@@ -29277,6 +29298,11 @@ msgstr "Poimandres（默认）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "波兰"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "策略文档"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -38041,6 +38067,10 @@ msgstr "Telegram、WhatsApp、Slack 和 Discord——给你的智能体发消息
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram、WhatsApp、Slack 或 Discord"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "在此之前，所有成员的遥测均处于关闭状态。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "长焦"
@@ -39178,6 +39208,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "文档有效。"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "答案应检索自的文档。用于计算命中率、MRR、精确率和召回率。"
@@ -39240,6 +39274,10 @@ msgstr "提出建议后文件已发生变化，无法再应用。"
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "提出建议后文件已发生变化。请让对方重新提出。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "无法读取文件。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -39260,6 +39298,10 @@ msgstr "文件大于 512 KB。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "文件仍在附件中，会随你的消息一起发送。"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "文件过大，不能作为策略。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -40245,6 +40287,10 @@ msgstr "免提模式朗读回复时使用的语音。带有自有语音的技能
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
 msgstr "完整答案，完全一致"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "以单个文档呈现整个策略，可保存为文件或复制到其他组织。在你保存策略之前，不会有任何更改。"
 
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
@@ -42772,6 +42818,10 @@ msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为�
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "请在那台电脑的 Neore 桌面应用的“文件夹功能”中，为此文件夹开启工作树。在此之前，要求使用工作树的项目中的新对话无法在那里启动。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "为成员关闭遥测"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
 msgstr "已在此聊天中关闭"
@@ -43784,6 +43834,10 @@ msgstr "使用这些键盘快捷键更高效地浏览和操作数据表格。"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Use this computer for agent tools"
 msgstr "将此计算机用于智能体工具"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "使用此文档"
 
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
@@ -45212,6 +45266,10 @@ msgstr "文件匹配时"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "需要时"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "开启后，无论成员自己如何选择，都不会发送有关他们在此处操作的使用分析、录制内容或崩溃报告。关闭：由每位成员自己的选择决定。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."

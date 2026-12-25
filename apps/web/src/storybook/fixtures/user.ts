@@ -75,6 +75,9 @@ export const userFixtures = (
         lunora(api.auth.organization_policy.getOrganizationPolicy, () => {
             return { organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null, policy: null };
         }),
+        lunora(api.auth.organization_policy.getTelemetryPolicy, () => {
+            return { off: false, organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null };
+        }),
         // Unless a story says otherwise, these follow the persona.
         lunora(api.auth.admin.isCurrentUserAdmin, () => {
             return { isAdmin: options.isAdmin ?? getActivePersona() === "admin" };

@@ -68,7 +68,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-const { getOrganizationPolicy, listMemberOrganizationPoliciesQuery, setOrganizationPolicy } = await import("./organization-policy");
+const { getOrganizationPolicy, getTelemetryPolicy, listMemberOrganizationPoliciesQuery, setOrganizationPolicy } = await import("./organization-policy");
 const { deleteOrganizationPolicy, queueOrganizationPolicyErase, sweepOrphanedOrganizationPolicies, sweepOrphanedPolicyPage } =
     await import("./organization-policy-erase");
 
@@ -111,6 +111,56 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("getTelemetryPolicy", () => {
+    const join = async (userId: string, organizationId: string): Promise<void> => {
+        await seed(async (db) => await db.insert("member", { createdAt: 0, organizationId, role: "member", userId }));
+    };
+
+    const telemetry = async (userId: string, args: { anyOrganization?: boolean } = {}) => await as(userId).query(getTelemetryPolicy as never, args as never);
+
+    it("is off for a member while the active organization's policy says so, and on again once it does not", async () => {
+        await join(MEMBER, ORG);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: ORG });
+
+        await write(OWNER, { ...POLICY, telemetry: "off" });
+
+        expect(await telemetry(MEMBER)).toEqual({ off: true, organizationId: ORG });
+
+        await write(OWNER, POLICY);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: ORG });
+    });
+
+    it("is off when the stored document cannot be read", async () => {
+        await join(MEMBER, ORG);
+        await seed(
+            async (db) =>
+                await db.insert("organizationPolicies", {
+                    document: '{"schemaVersion":1,"telemetry":"later"}',
+                    organizationId: ORG,
+                    revision: 1,
+                    schemaVersion: 1,
+                    updatedAt: 0,
+                }),
+        );
+
+        expect(await telemetry(MEMBER)).toEqual({ off: true, organizationId: ORG });
+    });
+
+    it("asks every organization of a caller who has no active one to report from", async () => {
+        await join(MEMBER, ORG);
+        await join(MEMBER, OTHER_ORG);
+        await write(OWNER, { ...POLICY, telemetry: "off" });
+        sessions.set(MEMBER, null);
+
+        expect(await telemetry(MEMBER)).toEqual({ off: false, organizationId: null });
+        expect(await telemetry(MEMBER, { anyOrganization: true })).toEqual({ off: true, organizationId: null });
+        // Not a member of the organization that turned it off.
+        expect(await telemetry(OUTSIDER, { anyOrganization: true })).toEqual({ off: false, organizationId: OTHER_ORG });
+    });
 });
 
 describe("providers in the stored policy", () => {
