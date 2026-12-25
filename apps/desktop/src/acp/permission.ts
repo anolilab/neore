@@ -59,6 +59,8 @@ interface DescribedRequest {
     folder: string;
     localOnly: boolean;
     options: { kind: string; name: string; optionId: string }[];
+    /** The plan the agent proposes, when it asks to leave its plan mode. */
+    plan?: string;
     requestId: string;
     sessionId: string;
     target?: string;
@@ -99,6 +101,27 @@ const targetOf = (toolCall: Record<string, unknown>): string | undefined => {
 };
 
 /**
+ * The plan of a request to leave plan mode (ACP's `switch_mode`): the agent's own `plan` input, else the text it sent as the call's content.
+ * No other request has one, whatever its input is called.
+ */
+const planOf = ({ content, kind, rawInput }: Record<string, unknown>): string | undefined => {
+    if (kind !== "switch_mode") {
+        return undefined;
+    }
+
+    const plan = isRecord(rawInput) ? stringOf(rawInput.plan) : undefined;
+
+    if (plan !== undefined || !Array.isArray(content)) {
+        return plan;
+    }
+
+    const texts = content.flatMap((part: unknown) =>
+        (isRecord(part) && part.type === "content" && isRecord(part.content) && part.content.type === "text" ? stringOf(part.content.text) ?? [] : []));
+
+    return stringOf(texts.join("\n\n"));
+};
+
+/**
  * What the user is shown for a request: the tool, its target and command, and every detail the agent sent.
  * A request that carried nothing beyond a title has no details to read, and is never approved in a batch.
  */
@@ -121,6 +144,7 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
         localOnly: request.localOnly === true,
         // Ids are the agent's to match and stay as sent; only the names the user reads are scrubbed.
         options: offeredOptions(request.params).map((option) => { return { ...option, name: request.scrub(option.name) }; }),
+        plan: shown(planOf(toolCall)),
         requestId: request.requestId ?? "",
         sessionId: request.sessionId,
         target: shown(request.terminal === true ? cwd : targetOf(toolCall)),

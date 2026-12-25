@@ -23,6 +23,8 @@ import { showError } from "@/lib/toast";
 const WHITESPACE_RE = /\s+/;
 const KEYBOARD_SELECTION_DELAY_MS = 150;
 const ANNOUNCE_MS = 3000;
+/** What a selection can be quoted from: a message, or text that is in no message yet, such as an agent's plan (`data-quotable`). */
+const QUOTABLE = "[data-message-id], [data-quotable]";
 
 /**
  * Parse a markdown string into top-level blocks (split on blank lines,
@@ -293,10 +295,10 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
         const range = sel.getRangeAt(0);
         const rect = range.getBoundingClientRect();
 
-        // Find closest ancestor with data-message-id
+        // The message, or the text outside any message, the selection is in
         const container = range.commonAncestorContainer as Node;
         const element = (container.nodeType === Node.TEXT_NODE ? container.parentElement : container) as HTMLElement | null;
-        const messageElement = element?.closest("[data-message-id]") as HTMLElement | null;
+        const messageElement = element?.closest(QUOTABLE) as HTMLElement | null;
 
         if (!messageElement) {
             setSelection(null);
@@ -371,7 +373,7 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
             if (
                 event.key === "Tab" &&
                 !event.shiftKey &&
-                globalThis.getSelection()?.anchorNode?.parentElement?.closest("[data-message-id]") &&
+                globalThis.getSelection()?.anchorNode?.parentElement?.closest(QUOTABLE) &&
                 !menuRef.current?.contains(target)
             ) {
                 const buttons = menuRef.current?.querySelectorAll("button");
@@ -477,7 +479,8 @@ const TextSelectionMenu: FC<TextSelectionMenuProps> = ({ isTextModel = true, thr
     const left = selection ? selection.rect.left + selection.rect.width / 2 : 0;
 
     // A pin keeps its text on the server, where nothing marks it as lines of a file: a selection in a prompt that quotes some is not pinned.
-    const canPin = isTextModel && selection?.fileText !== true;
+    // Text outside any message has nothing to pin it to.
+    const canPin = isTextModel && selection?.fileText !== true && selection?.messageId !== "";
     // Roving tabindex positions follow the buttons actually rendered (Pin is absent for non-text models).
     const quoteIndex = canPin ? 1 : 0;
 

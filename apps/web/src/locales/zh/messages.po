@@ -2132,6 +2132,10 @@ msgstr "{serverName} 需要你自己的 OAuth 客户端。请从此列表登录�
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 msgstr "已将 {shortened, plural, other {# 个名称}}缩短为 {titleLimit} 个字符。"
 
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "{shown} pixels"
+msgstr "{shown} 像素"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "{shown}. {queuedNote}"
 msgstr "{shown}。{queuedNote}"
@@ -4933,7 +4937,7 @@ msgstr "允许 1 小时"
 msgid "Allow for today"
 msgstr "允许今天"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "Allow once"
 msgstr "允许一次"
 
@@ -8217,6 +8221,7 @@ msgstr "聊天"
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
@@ -9511,6 +9516,10 @@ msgstr "日期着色依据"
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
 msgstr "第 {index} 列"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "columns"
+msgstr "列"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
@@ -12850,7 +12859,7 @@ msgid "Decision"
 msgstr "决策"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
@@ -16462,6 +16471,7 @@ msgid "Experience"
 msgstr "经历"
 
 #: src/features/marketing/data/models-data.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "experimental"
 msgstr "实验性"
 
@@ -17896,6 +17906,10 @@ msgstr "特色图片"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Features"
 msgstr "功能"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Features still being tried out. They may change or go away."
+msgstr "仍在试用的功能，可能会更改或移除。"
 
 #. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -21297,7 +21311,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "涉及 {0, plural, other {# 个文件}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "位于 {0}"
 
@@ -21343,6 +21357,10 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgstr "在分屏视图中，每个聊天保持自己的宽度，聊天行可横向滚动，上方显示概览。最多可容纳八个聊天。仅适用于此浏览器。"
 
 #: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
@@ -22573,6 +22591,11 @@ msgstr "标签"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Labels and reviewers"
 msgstr "标签和审查者"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Labs"
+msgstr "实验功能"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -30339,6 +30362,14 @@ msgstr "用你自己的 API 密钥替代默认的 AI 提供商。你的密钥将
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "用你自己的 API 密钥替代默认的搜索和检索提供商，用于网络搜索和 URL 内容提取。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "overview"
+msgstr "概览"
+
+#: src/features/chat/split/pane-overview.tsx
+msgid "Overview of the open panes"
+msgstr "已打开窗格概览"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Overwrite"
 msgstr "覆盖"
@@ -30487,6 +30518,10 @@ msgstr "巴拿马"
 #: src/features/code/components/code-workspace.tsx
 msgid "Pane {0}"
 msgstr "窗格 {0}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "panes"
+msgstr "窗格"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Paraguay"
@@ -32338,6 +32373,10 @@ msgstr "提出修改"
 msgid "Proposed changes ready for review"
 msgstr "修改建议已就绪，等待审阅"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Proposed plan"
+msgstr "提议的计划"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Pros & cons debate"
 msgstr "正反辩论"
@@ -32698,6 +32737,10 @@ msgstr "引用到消息中"
 msgid "Quote in reply"
 msgstr "引用到回复"
 
+#: src/features/chat/host/quote-plan-button.tsx
+msgid "Quote plan"
+msgstr "引用计划"
+
 #: src/features/chat/files/use-file-quote-messages.ts
 msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
 msgstr "一次最多可引用 {maxLines} 行或 {maxKiB} KiB。请缩小选择范围后重试。"
@@ -32707,6 +32750,7 @@ msgid "Quoted diff lines will be shortened to fit; your comments are sent in ful
 msgstr "被引用的差异行将缩短以适应；你的评论会完整发送。"
 
 #: src/features/chat/files/file-quote-bar.tsx
+#: src/features/chat/host/quote-plan-button.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "已引用到输入框"
@@ -35800,6 +35844,19 @@ msgstr "滚动到底部"
 msgid "Scroll up one page"
 msgstr "向上滚动一页"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Scrolling Panes"
+msgstr "滚动窗格"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes disabled"
+msgstr "已停用滚动窗格"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes enabled"
+msgstr "已启用滚动窗格"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 msgid "Seamless Loop"
 msgstr "无缝循环"
@@ -37475,6 +37532,10 @@ msgstr "显示向工具提出的请求及其返回结果，机密信息已隐藏
 msgid "shrink"
 msgstr "缩小"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "side by side"
+msgstr "并排"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "侧边聊天"
@@ -38641,6 +38702,7 @@ msgid "Split right"
 msgstr "向右拆分"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Split View"
 msgstr "分屏视图"
 
@@ -43637,6 +43699,10 @@ msgstr "此聊天太长，无法复制。"
 msgid "This chat is too long to share as a snapshot."
 msgstr "此聊天过长，无法作为快照分享。"
 
+#: src/features/chat/split/chat-split-view.tsx
+msgid "This chat loads when it is in view."
+msgstr "此聊天在可见时加载。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上，因此无法在此恢复。"
@@ -44461,7 +44527,7 @@ msgstr "此仓库自身的 git 设置不是此应用会用来运行 git 的设�
 msgid "This request was closed when the conversation moved on"
 msgstr "对话继续后，此请求已关闭"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "此请求过长，无法完整显示。你可以在这里拒绝它；若要允许，请在你的电脑上回答。"
 
@@ -44535,11 +44601,11 @@ msgstr "此会话已结束。请从桌面应用开始新的会话。"
 msgid "this session is not open"
 msgstr "此会话未打开"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 msgstr "此会话收到了你自己的话之外的内容。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "此会话是从之前的会话恢复的，因此这里无法得知它已经掌握了什么。你可以在这里拒绝此请求；若要允许，请在你的电脑上回答。"
 
@@ -45861,6 +45927,10 @@ msgstr "开启记忆"
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgstr "请先在上方启用分屏视图。之后每个聊天保持自己的宽度，聊天行可横向滚动。"
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为此文件夹开启文件视图。"
@@ -46032,6 +46102,7 @@ msgid "UAE"
 msgstr "阿联酋"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "UI Preferences"
 msgstr "界面偏好"
 
@@ -47992,6 +48063,7 @@ msgid "Waiting for you to sign in"
 msgstr "正在等待你登录"
 
 #: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -48007,6 +48079,7 @@ msgstr "正在“{0}”中等待你的回答"
 msgid "Waiting for your answer in the Neore window on {name}…"
 msgstr "正在等待你在 {name} 的 Neore 窗口中回应…"
 
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -48793,6 +48866,10 @@ msgstr "宽横幅"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "宽度"
+
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "Width of pane {position}"
+msgstr "窗格 {position} 的宽度"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Will be added at the reply's next step."

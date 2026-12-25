@@ -2132,6 +2132,10 @@ msgstr "{serverName} には自分の OAuth クライアントが必要です。�
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 msgstr "{shortened, plural, other {# 件の名前}}を {titleLimit} 文字に短縮しました。"
 
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "{shown} pixels"
+msgstr "{shown} ピクセル"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "{shown}. {queuedNote}"
 msgstr "{shown}。{queuedNote}"
@@ -4933,7 +4937,7 @@ msgstr "1 時間許可"
 msgid "Allow for today"
 msgstr "今日は許可"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "Allow once"
 msgstr "一度だけ許可"
 
@@ -8217,6 +8221,7 @@ msgstr "チャット"
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
@@ -9511,6 +9516,10 @@ msgstr "日の色分け基準"
 #: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
 msgstr "列 {index}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "columns"
+msgstr "列"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
@@ -12850,7 +12859,7 @@ msgid "Decision"
 msgstr "決定事項"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
@@ -16462,6 +16471,7 @@ msgid "Experience"
 msgstr "経験"
 
 #: src/features/marketing/data/models-data.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "experimental"
 msgstr "実験的"
 
@@ -17896,6 +17906,10 @@ msgstr "アイキャッチ画像"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Features"
 msgstr "機能"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Features still being tried out. They may change or go away."
+msgstr "試験中の機能です。変更または廃止されることがあります。"
 
 #. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -21297,7 +21311,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "In {0}"
 msgstr "{0} 内"
 
@@ -21343,6 +21357,10 @@ msgstr "設定 > API キーで、「メッセンジャーボットキー」に A
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "設定 > API キーで、「メッセンジャーボットキー」に AppID、AppSecret、Token、EncodingAESKey を追加してください。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgstr "分割ビューで各チャットの幅を保ち、チャットの並びを横にスクロールします。上に一覧が表示され、最大 8 件のチャットを並べられます。このブラウザーにのみ適用されます。"
 
 #: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
@@ -22573,6 +22591,11 @@ msgstr "ラベル"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Labels and reviewers"
 msgstr "ラベルとレビュアー"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Labs"
+msgstr "Labs"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -30339,6 +30362,14 @@ msgstr "ご自身の API キーで既定の AI プロバイダーを上書きし
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "Web 検索と URL のコンテンツ抽出について、既定の検索・取得プロバイダーをご自身の API キーで上書きします。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "overview"
+msgstr "一覧"
+
+#: src/features/chat/split/pane-overview.tsx
+msgid "Overview of the open panes"
+msgstr "開いているペインの一覧"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Overwrite"
 msgstr "上書き"
@@ -30487,6 +30518,10 @@ msgstr "パナマ"
 #: src/features/code/components/code-workspace.tsx
 msgid "Pane {0}"
 msgstr "ペイン {0}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "panes"
+msgstr "ペイン"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Paraguay"
@@ -32338,6 +32373,10 @@ msgstr "変更を提案"
 msgid "Proposed changes ready for review"
 msgstr "提案された変更を確認できます"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "Proposed plan"
+msgstr "提案された計画"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Pros & cons debate"
 msgstr "賛否ディベート"
@@ -32698,6 +32737,10 @@ msgstr "メッセージに引用"
 msgid "Quote in reply"
 msgstr "引用して返信"
 
+#: src/features/chat/host/quote-plan-button.tsx
+msgid "Quote plan"
+msgstr "計画を引用"
+
 #: src/features/chat/files/use-file-quote-messages.ts
 msgid "Quote up to {maxLines} lines or {maxKiB} KiB at a time. Select less and try again."
 msgstr "一度に引用できるのは最大 {maxLines} 行または {maxKiB} KiB です。選択範囲を減らして、もう一度お試しください。"
@@ -32707,6 +32750,7 @@ msgid "Quoted diff lines will be shortened to fit; your comments are sent in ful
 msgstr "引用された差分の行は収まるように短縮されますが、コメントは全文が送信されます。"
 
 #: src/features/chat/files/file-quote-bar.tsx
+#: src/features/chat/host/quote-plan-button.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
 msgid "Quoted in composer"
 msgstr "コンポーザーに引用済み"
@@ -35800,6 +35844,19 @@ msgstr "一番下までスクロール"
 msgid "Scroll up one page"
 msgstr "1 ページ上にスクロール"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Scrolling Panes"
+msgstr "スクロールするペイン"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes disabled"
+msgstr "スクロールするペインをオフにしました"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes enabled"
+msgstr "スクロールするペインをオンにしました"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 msgid "Seamless Loop"
 msgstr "シームレスループ"
@@ -37475,6 +37532,10 @@ msgstr "ツールへの依頼内容と返された結果を表示します。機
 msgid "shrink"
 msgstr "縮小"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "side by side"
+msgstr "横並び"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "サイドチャット"
@@ -38641,6 +38702,7 @@ msgid "Split right"
 msgstr "右に分割"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Split View"
 msgstr "分割ビュー"
 
@@ -43637,6 +43699,10 @@ msgstr "このチャットは長すぎてコピーできません。"
 msgid "This chat is too long to share as a snapshot."
 msgstr "このチャットは長すぎて、スナップショットとして共有できません。"
 
+#: src/features/chat/split/chat-split-view.tsx
+msgid "This chat loads when it is in view."
+msgstr "このチャットは表示されると読み込まれます。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "このチャットは保存された状態とは別のフォルダまたは別のコンピュータで実行されているため、ここでは復元できません。"
@@ -44461,7 +44527,7 @@ msgstr "このリポジトリ独自の git 設定は、このアプリが git �
 msgid "This request was closed when the conversation moved on"
 msgstr "このリクエストは会話が先に進んだため終了しました"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -44535,11 +44601,11 @@ msgstr "このセッションは終了しました。デスクトップアプリ
 msgid "this session is not open"
 msgstr "このセッションは開いていません"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションには、あなた自身の言葉以外の内容が渡されています。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-permission-card.tsx
 msgid "This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer."
 msgstr "このセッションは以前のセッションから再開されたため、すでに何を知っているかここでは分かりません。このリクエストはここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -45861,6 +45927,10 @@ msgstr "メモリをオンにする"
 msgid "Turn on memory to import a file."
 msgstr "ファイルをインポートするには、メモリをオンにしてください。"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgstr "使用するには上の分割ビューをオンにしてください。各チャットの幅が保たれ、チャットの並びが横にスクロールします。"
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Neore アプリのコンピューターウィンドウの「フォルダー機能」で、このフォルダーのファイルビューをオンにしてください。"
@@ -46032,6 +46102,7 @@ msgid "UAE"
 msgstr "アラブ首長国連邦"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "UI Preferences"
 msgstr "UI の設定"
 
@@ -47992,6 +48063,7 @@ msgid "Waiting for you to sign in"
 msgstr "あなたのサインインを待っています"
 
 #: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -48007,6 +48079,7 @@ msgstr "{0} であなたの回答を待っています"
 msgid "Waiting for your answer in the Neore window on {name}…"
 msgstr "{name} の Neore ウィンドウでの回答を待っています…"
 
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -48793,6 +48866,10 @@ msgstr "ワイドバナー"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "幅"
+
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "Width of pane {position}"
+msgstr "ペイン {position} の幅"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Will be added at the reply's next step."
