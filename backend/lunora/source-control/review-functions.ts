@@ -310,6 +310,72 @@ export const setReviewThreadResolved = authAction
     });
 
 /**
+ * Posts an approval of the version the reviewer saw, with no text and no comment, in one host call. It neither reads its verdict from the
+ * review draft nor writes to it, so it can take nothing along that was not meant to go: with a review under way it is refused
+ * (`review_started`), and a comment saved while it is on its way stays in the draft.
+ */
+export const approvePullRequest = authAction
+    .use(rateLimit("sourceControl/write"))
+    // `confirmedBy` as in `submitReview`: a post that waited and resumes under another sign-in is refused.
+    .input({ ...vRef, confirmedBy: v.string().max(MAX_LENGTH.id), expected: vExpectedComparison })
+    .output(
+        v.union(
+            v.object({ reviewUrl: v.union(v.string(), v.null()), status: v.literal("ok") }),
+            v.object({ status: v.literal("review_started") }),
+            vWriteFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (args.confirmedBy !== userId) {
+            ctx.log.event("source_control.approve", { status: "account_changed" });
+
+            return { reason: "You were signed in to another account when you confirmed this approval. Nothing was posted.", status: "rejected" as const };
+        }
+
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
+
+        requireCapability(driver, "review.verdictApprove");
+
+        if (await ctx.runQuery(internal.source_control.review_internal.hasReviewUnderWay, { number: args.number, repository: args.repository, userId })) {
+            ctx.log.event("source_control.approve", { status: "review_started" });
+
+            return { status: "review_started" as const };
+        }
+
+        const token = await readToken();
+        const startedAt = Date.now();
+        let postSent = false;
+        const written = await writeToHost(driver, token, async (request) => {
+            // A retry after a token renewal starts afresh.
+            postSent = false;
+            // As in `submitReview`: the host's call names only the commit, so a retarget is caught here, right before it.
+            await requireComparison(driver, request, args, args.expected);
+            postSent = true;
+
+            return {
+                review: await driver.submitReview(request, args, {
+                    body: "",
+                    comments: [],
+                    commitId: args.expected.headSha,
+                    startBy: startedAt + SUBMIT_POST_BY_MS,
+                    verdict: "approve",
+                }),
+            };
+        });
+
+        ctx.log.event("source_control.approve", { status: written.status });
+
+        if (written.status === "ok") {
+            return { reviewUrl: written.review.url, status: "ok" as const };
+        }
+
+        // A server error from the comparison read comes before anything was sent: a plain host error, not an approval to go and check.
+        return !postSent && written.status === "unconfirmed" ? { status: "host_error" as const } : written;
+    });
+
+/**
  * Posts the draft as ONE review. The draft is claimed first (so a second device cannot post
  * it twice) and cleared only once the host confirmed the review: a refusal, a host that
  * cannot be reached and an answer that never came all keep it.

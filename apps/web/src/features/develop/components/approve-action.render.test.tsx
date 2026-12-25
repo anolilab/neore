@@ -1,6 +1,6 @@
 /** Approving from the header: who is offered it, that it takes two presses, and that it never sends a review already started. */
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,10 +11,7 @@ const HEAD = "a".repeat(40);
 const state = vi.hoisted(() => {
     return {
         draft: null as { body: string; comments: { id: string }[]; submitting: boolean; verdict: string | null } | null | undefined,
-        setReview: vi.fn(async (_input: unknown) => {
-            return { status: "ok" };
-        }),
-        submit: vi.fn(async (_input: unknown): Promise<{ reason?: string; reviewUrl?: string | null; status: string }> => {
+        approve: vi.fn(async (_input: unknown): Promise<{ reason?: string; reviewUrl?: string | null; status: string }> => {
             return { reviewUrl: null, status: "ok" };
         }),
         viewer: { login: "me", verdict: "none" } as { login: string; verdict: string } | null,
@@ -35,11 +32,8 @@ vi.mock("@neore/backend/source-control/capabilities", () => {
 
 vi.mock("../lib/use-review", () => {
     return {
-        useDraftMutations: () => {
-            return { setReview: { mutateAsync: state.setReview } };
-        },
         useReviewActions: () => {
-            return { submit: { mutateAsync: state.submit } };
+            return { approve: { mutateAsync: state.approve } };
         },
         useReviewDraft: () => {
             return { data: state.draft };
@@ -48,10 +42,6 @@ vi.mock("../lib/use-review", () => {
             return { data: { status: "ok", viewer: state.viewer }, isError: false };
         },
     };
-});
-
-vi.mock("../lib/session-live", () => {
-    return { isSessionUnder: () => true };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -81,8 +71,7 @@ const button = (name: string) => screen.queryByRole("button", { name });
 beforeEach(() => {
     state.draft = null;
     state.viewer = { login: "me", verdict: "none" };
-    state.setReview.mockClear();
-    state.submit.mockClear();
+    state.approve.mockClear();
     onFinishReview.mockClear();
 });
 
@@ -92,13 +81,23 @@ describe("approving from the header", () => {
 
         render(element());
         await user.click(screen.getByRole("button", { name: "Approve" }));
-        expect(state.setReview).not.toHaveBeenCalled();
+        expect(state.approve).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole("button", { name: "Confirm approval" }));
 
-        await waitFor(() => expect(state.submit).toHaveBeenCalledTimes(1));
-        expect(state.setReview.mock.lastCall?.[0]).toMatchObject({ body: "", commitId: HEAD, verdict: "approve" });
-        expect(state.submit.mock.lastCall?.[0]).toMatchObject({ confirmedBy: "user", expected: { baseBranch: "main", baseSha: "base", headSha: HEAD } });
+        await waitFor(() => expect(state.approve).toHaveBeenCalledTimes(1));
+        expect(state.approve.mock.lastCall?.[0]).toMatchObject({ confirmedBy: "user", expected: { baseBranch: "main", baseSha: "base", headSha: HEAD } });
+    });
+
+    it("does not take a double-click for the confirmation, and takes a key press for it", async () => {
+        const user = userEvent.setup();
+
+        render(element());
+        await user.dblClick(screen.getByRole("button", { name: "Approve" }));
+        expect(state.approve).not.toHaveBeenCalled();
+
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(state.approve).toHaveBeenCalledTimes(1));
     });
 
     it("forgets the first press once the focus leaves the button", async () => {
@@ -109,7 +108,7 @@ describe("approving from the header", () => {
         await user.tab();
 
         expect(button("Approve")).not.toBeNull();
-        expect(state.setReview).not.toHaveBeenCalled();
+        expect(state.approve).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -148,31 +147,19 @@ describe("approving from the header", () => {
         expect(button("Approve")).toBeNull();
         await userEvent.setup().click(screen.getByRole("button", { name: "Finish review" }));
         expect(onFinishReview).toHaveBeenCalledTimes(1);
-        expect(state.submit).not.toHaveBeenCalled();
+        expect(state.approve).not.toHaveBeenCalled();
     });
 
-    it("says why nothing was posted, and does not post when the page went stale meanwhile", async () => {
+    it("says why nothing was posted when the server knows of a review this page does not", async () => {
         const user = userEvent.setup();
-        const saving: { finish?: (value: { status: string }) => void } = {};
 
-        state.setReview.mockImplementationOnce(
-            async () =>
-                await new Promise((resolve) => {
-                    saving.finish = resolve;
-                }),
-        );
-
-        const { rerender } = render(element());
-
+        state.approve.mockResolvedValueOnce({ status: "review_started" });
+        render(element());
         await user.click(screen.getByRole("button", { name: "Approve" }));
         await user.click(screen.getByRole("button", { name: "Confirm approval" }));
-        await waitFor(() => expect(state.setReview).toHaveBeenCalled());
-        rerender(element({ stale: true }));
-        await act(async () => saving.finish?.({ status: "ok" }));
 
         const alert = await screen.findByRole("alert");
 
-        expect(alert.textContent).not.toBe("");
-        expect(state.submit).not.toHaveBeenCalled();
+        expect(alert.textContent).toContain("under way");
     });
 });
