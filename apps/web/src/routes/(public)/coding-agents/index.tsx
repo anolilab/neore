@@ -23,7 +23,7 @@ export const Route = createFileRoute("/(public)/coding-agents/")({
                 ),
                 image: `${siteUrl}/og.png`,
                 keywords: "Claude Code, OpenAI Codex, coding agents, agentic development environment, ADE, cloud coding agent",
-                title: i18n._(msg`Coding agents — Claude Code and Codex in one window | Neore`),
+                title: i18n._(msg`Coding agents — Claude Code and Codex in one window`),
                 url: page.url,
             }),
         };

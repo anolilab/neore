@@ -180,7 +180,8 @@ disagree, `global.css` is what ships: fix one of them.
   used.
 - **The spectrum** runs violet to red, always in that order. It is art: never a button, a link, a focus ring or a state.
 - **One colour for each kind of public page.** The header and the title stand on it, the content on plain ground: models blue, use
-  cases yellow, tutorials orange, download green, the gateway cyan. The coding page is ink, with the beam. Documentation and legal
+  cases yellow, tutorials orange, download green, the gateway cyan, switching from another assistant red. The coding page and
+  comparing models are ink. Prices are plain, as they are read like a table. Documentation and legal
   pages stay plain. `public-page.tsx` in `apps/web/src/features/marketing/components` draws the coloured ones, `legal-page.tsx`
   the legal ones.
 - **A page opened by a link someone sent** has our name and what they shared, and nothing else to look at: `plain-page.tsx` in

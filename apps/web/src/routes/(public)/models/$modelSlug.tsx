@@ -62,20 +62,20 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
         // Interpolated through a member expression, as in `ModelDetailPage`, so
         // the FAQ below shares that page's positional `{1}` catalog entries.
         const copy = { comparisonNoun: "text" };
-        let pageTitle = i18n._(msg`${name} — AI Text Generation Model | Neore`);
+        let pageTitle = i18n._(msg`${name} — AI Text Generation Model`);
         let pageDescription = i18n._(msg`${name} — ${description}. Available on Neore with ${totalModels}+ other AI text generation models. Try it free.`);
 
         if (model.mode === "image") {
             modeLabel = "AI Image Generation";
             category = "ImageGenerationApplication";
             copy.comparisonNoun = "image generation";
-            pageTitle = i18n._(msg`${name} — AI Image Generation Model | Neore`);
+            pageTitle = i18n._(msg`${name} — AI Image Generation Model`);
             pageDescription = i18n._(msg`${name} — ${description}. Available on Neore with ${totalModels}+ other AI image generation models. Try it free.`);
         } else if (model.mode === "video") {
             modeLabel = "AI Video Generation";
             category = "VideoGenerationApplication";
             copy.comparisonNoun = "video generation";
-            pageTitle = i18n._(msg`${name} — AI Video Generation Model | Neore`);
+            pageTitle = i18n._(msg`${name} — AI Video Generation Model`);
             pageDescription = i18n._(msg`${name} — ${description}. Available on Neore with ${totalModels}+ other AI video generation models. Try it free.`);
         }
 
