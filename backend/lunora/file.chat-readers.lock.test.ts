@@ -11,7 +11,7 @@ import { mintUnlockProof, newPasscodeEpoch } from "./lib/thread-lock";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { changeMessageFiles } from "./agent/files";
-import { getChatFileExtraction, getChatFileImageUrl } from "./file";
+import { getChatFileExtraction, getChatFileImageUrl, retryChatFileExtraction } from "./file";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -164,5 +164,62 @@ describe("getChatFileImageUrl and a locked chat's file", () => {
         const args = { fileId: secretFileId, threadId: lockedId, unlockProof: await proofFor(lockedId) };
 
         await expect(as(OWNER).query(getChatFileImageUrl as never, args as never)).rejects.toThrow(STORAGE_UNAVAILABLE);
+    });
+});
+
+const failWith = async (fileId: string, extractionReason: string) =>
+    await run(async (ctx) => {
+        await ctx.db.patch("chatFiles", fileId, { extractionError: "worded", extractionReason, extractionStatus: "failed" });
+    });
+const statusOf = async (fileId: string) => {
+    const row = await run(async (ctx) => await ctx.db.chatFiles.findFirst({ where: { _id: fileId } }));
+
+    return row.extractionStatus;
+};
+
+describe("a failed extraction's reason and its retry", () => {
+    it("tells the holder why a document failed, and reads a failure from before reasons existed as a plain failure", async () => {
+        await failWith(openFileId, "scanned");
+        await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({
+            reason: "scanned",
+            status: "failed",
+        });
+
+        await run(async (ctx) => {
+            await ctx.db.patch("chatFiles", openFileId, { extractionReason: null });
+        });
+        await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ reason: "failed", status: "failed" });
+    });
+
+    it("reads a failed reading again once for a reason that was the reader's, however often it is asked", async () => {
+        await failWith(openFileId, "timeout");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(true);
+        expect(await statusOf(openFileId)).toBe("pending");
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+    });
+
+    it("does not retry a failure that is the file's (negative)", async () => {
+        await failWith(openFileId, "unreadable");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+        expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    it("does not retry for someone with no grant on the file (negative)", async () => {
+        await failWith(openFileId, "unavailable");
+
+        await expect(as("someone-else").mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(false);
+        expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    it("does not retry a file on a locked chat without that chat's proof (negative), and does with it (positive)", async () => {
+        await failWith(secretFileId, "timeout");
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: secretFileId } as never)).resolves.toBe(false);
+
+        const args = { fileId: secretFileId, threadId: lockedId, unlockProof: await proofFor(lockedId) };
+
+        await expect(as(OWNER).mutation(retryChatFileExtraction as never, args as never)).resolves.toBe(true);
     });
 });

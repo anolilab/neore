@@ -26073,6 +26073,10 @@ msgstr "Brak tekstu na tym slajdzie"
 msgid "No text to show."
 msgstr "Brak tekstu do wyświetlenia."
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "No text was found in this document."
+msgstr "W tym dokumencie nie znaleziono tekstu."
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No thread has worked on this {requestNoun} yet."
 msgstr "Żaden wątek nie pracował jeszcze nad tym {requestNoun}."
@@ -30863,6 +30867,10 @@ msgstr "Kolejność czytania"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "Odczytywanie folderu na Twoim komputerze…"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "Odczytywanie tego dokumentu trwało zbyt długo."
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -39182,6 +39190,10 @@ msgstr "Diff w stanie z chwili zakończenia tury. Późniejsze zmiany tych plik�
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Diff jest zbyt duży, aby go zachować. Pokazano pliki i liczby ich wierszy."
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "The document reader is not available right now."
+msgstr "Czytnik dokumentów jest teraz niedostępny."
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "Dokumenty, z których powinna zostać pobrana odpowiedź. Używane do obliczania współczynnika trafień, MRR, precyzji i pokrycia."
@@ -40979,6 +40991,18 @@ msgstr "Ten plik CSV wydaje się pusty lub nieprawidłowy."
 msgid "This diff is cut short."
 msgstr "Ten diff jest ucięty."
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read."
+msgstr "Nie udało się odczytać tego dokumentu."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read. It may be damaged or protected."
+msgstr "Nie udało się odczytać tego dokumentu. Może być uszkodzony lub zabezpieczony."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document is too large to be read."
+msgstr "Ten dokument jest zbyt duży, aby go odczytać."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "To wygląda nieprawidłowo: musi zaczynać się od {prefix}."
@@ -41054,6 +41078,10 @@ msgstr "Ten plik jest za duży (~{0} tokenów) i przekracza okno kontekstu model
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "Ten plik jest zbyt duży, aby go skopiować."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This file type is not supported, so its text could not be read."
+msgstr "Ten typ pliku nie jest obsługiwany, więc nie udało się odczytać jego tekstu."
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
@@ -41220,6 +41248,10 @@ msgstr "Ten login został zmieniony w innym miejscu i został wczytany ponownie.
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "Ten login został zmieniony w innym miejscu. Odśwież stronę, aby go zobaczyć, zanim zapiszesz ponownie."
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This looks like a scan without a text layer, so it could not be read."
+msgstr "Wygląda na skan bez warstwy tekstowej, więc nie udało się go odczytać."
 
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "This looks like a secret. Save it, remove it, or send it anyway."
@@ -42622,6 +42654,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -42661,6 +42694,10 @@ msgstr "Spróbuj ponownie"
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
 msgstr "Spróbuj ponownie za {retryMinutes} min"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Try again to read {name}"
+msgstr "Spróbuj ponownie odczytać {name}"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"

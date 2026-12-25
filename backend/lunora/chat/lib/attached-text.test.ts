@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTextPart, isAttachedContentText, isStoredAttachmentText, messagesCarryAttachedText } from "./attached-text";
+import { documentTextPart, isAttachedContentText, isStoredAttachmentText, messagesCarryAttachedText, unreadDocumentPart } from "./attached-text";
 import { formatPageContextPart } from "./page-context";
 
 describe("documentTextPart", () => {
@@ -11,6 +11,30 @@ describe("documentTextPart", () => {
 
     it("keeps the label on one line, whatever the file is called", () => {
         expect(documentTextPart("a\nb  c.pdf", "body").text).toBe("[Document: a b c.pdf]\n\nbody");
+    });
+});
+
+describe("unreadDocumentPart", () => {
+    const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    it("stands in for a DOCX whose text could not be read, with the reason and the document label", () => {
+        const part = unreadDocumentPart("plan.docx", { extractionReason: "no_text", extractionStatus: "failed", mediaType: DOCX });
+
+        expect(part).toEqual({ text: "[Document: plan.docx]\n\nplan.docx could not be read: it contains no text", type: "text" });
+        expect(isAttachedContentText(part!.text)).toBe(true);
+    });
+
+    it("words a failure with no stored reason as a plain failure, never from the stored error", () => {
+        expect(unreadDocumentPart("a.pptx", { extractionStatus: "failed", mediaType: "application/vnd.ms-powerpoint" })?.text).toContain(
+            "could not be read: reading it failed",
+        );
+    });
+
+    it("leaves images, PDFs, and documents that were read or are still being read alone", () => {
+        expect(unreadDocumentPart("a.pdf", { extractionStatus: "failed", mediaType: "application/pdf" })).toBeUndefined();
+        expect(unreadDocumentPart("a.png", { extractionStatus: "failed", mediaType: "image/png" })).toBeUndefined();
+        expect(unreadDocumentPart("a.docx", { extractionStatus: "completed", mediaType: DOCX })).toBeUndefined();
+        expect(unreadDocumentPart("a.docx", { extractionStatus: "pending", mediaType: DOCX })).toBeUndefined();
     });
 });
 

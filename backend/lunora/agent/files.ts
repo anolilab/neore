@@ -16,6 +16,7 @@ import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
+import { vExtractionReason } from "../lib/extraction-reason-validator";
 import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
@@ -490,6 +491,8 @@ export const getFileForUser = internalQuery
             v.object({
                 _id: v.id("chatFiles"),
                 extractedText: v.optional(v.string()),
+                extractedTextKey: v.optional(v.string()),
+                extractionReason: v.optional(vExtractionReason),
                 extractionStatus: v.optional(
                     v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
                 ),
@@ -507,6 +510,8 @@ export const getFileForUser = internalQuery
             ? {
                   _id: row._id,
                   extractedText: row.extractedText,
+                  extractedTextKey: row.extractedTextKey,
+                  extractionReason: row.extractionReason,
                   extractionStatus: row.extractionStatus,
                   filename: row.filename,
                   hash: row.hash,
@@ -822,9 +827,9 @@ const deleteFileRowWithMetadata = async (context: MutationContext, fileId: Id<"c
  */
 const discardFileRow = async (
     context: MutationContext,
-    file: { _id: Id<"chatFiles">; discardingAt?: number; hash: string; storageId: string },
+    file: { _id: Id<"chatFiles">; discardingAt?: number; extractedTextKey?: string; extractionStatus?: string; hash: string; storageId: string },
     where: Record<string, unknown>,
-): Promise<{ deleteId: Id<"chatFileObjectDeletes"> | null } | null> => {
+): Promise<{ deleteIds: Id<"chatFileObjectDeletes">[] } | null> => {
     const { now } = context;
     const { applied } = await context.db.patchIf("chatFiles", file._id, {
         patch: { discardingAt: now },
@@ -835,14 +840,30 @@ const discardFileRow = async (
         return null;
     }
 
-    const deleteId =
-        isUniqueChatFileKey(file.storageId) || !(await isStorageKeyNamed(context, file.storageId))
-            ? ((await context.db.insert("chatFileObjectDeletes", {
-                  deleteAfter: now + OBJECT_DELETE_RETRY_MS,
-                  kind: "delete",
-                  storageId: file.storageId,
-              })) as Id<"chatFileObjectDeletes">)
-            : null;
+    const deleteIds: Id<"chatFileObjectDeletes">[] = [];
+    const record = async (storageId: string) => {
+        deleteIds.push(
+            (await context.db.insert("chatFileObjectDeletes", {
+                deleteAfter: now + OBJECT_DELETE_RETRY_MS,
+                kind: "delete",
+                storageId,
+            })) as Id<"chatFileObjectDeletes">,
+        );
+    };
+
+    if (isUniqueChatFileKey(file.storageId) || !(await isStorageKeyNamed(context, file.storageId))) {
+        await record(file.storageId);
+    }
+
+    // The extracted text object (`lib/extracted-text.ts`) goes with the row. An extraction still running may have written its key since
+    // this row was read; it refuses a row the mark above has taken (`saveExtractedText`), so the key is read again, past the mark.
+    const running = file.extractionStatus === "pending" || file.extractionStatus === "processing";
+    const current = running ? await context.db.chatFiles.findFirst({ consistency: "primary", where: { _id: file._id } }) : file;
+    const textKey = current?.extractedTextKey;
+
+    if (textKey) {
+        await record(textKey);
+    }
 
     const { page: grants } = await context.db.chatFileAccess.findMany({ where: { fileId: file._id } });
 
@@ -852,7 +873,7 @@ const discardFileRow = async (
 
     await deleteFileRowWithMetadata(context, file._id);
 
-    return { deleteId };
+    return { deleteIds };
 };
 
 /**
@@ -894,9 +915,7 @@ export const deleteFiles = internalMutation
 
             deleted.push(fileId);
 
-            if (outcome.deleteId) {
-                deleteIds.push(outcome.deleteId);
-            }
+            deleteIds.push(...outcome.deleteIds);
         }
 
         if (deleteIds.length > 0) {
@@ -932,8 +951,8 @@ export const discardUnsavedFiles = internalMutation
 
             const outcome = await discardFileRow(ctx, file, { refcount: 0, reusedAt: null });
 
-            if (outcome?.deleteId) {
-                deleteIds.push(outcome.deleteId);
+            if (outcome) {
+                deleteIds.push(...outcome.deleteIds);
             }
         }
 
@@ -1029,43 +1048,66 @@ export const markExtractionProcessing = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
 
         if (!file) {
             return null;
         }
 
-        await ctx.db.patch("chatFiles", args.fileId, { extractionStatus: "processing" });
+        // A retry starts from a clean row: the last failure's wording goes while it reads again.
+        await patchRow(ctx.db, "chatFiles", file, { extractionError: undefined, extractionReason: undefined, extractionStatus: "processing" });
 
         return null;
     });
 
+/**
+ * Keep a file's extracted text: the preview in the row and, when the whole text went to R2 (`lib/extracted-text.ts`), its key and
+ * length. `false` when the row is gone or a delete has marked it, so the caller takes back the object it wrote. A text that now fits the
+ * row clears an older object's key and deletes that object.
+ */
 export const saveExtractedText = internalMutation
     .input({
-        extractedText: v.string(),
+        extractedChars: v.number(),
+        extractedText: v.string().max(MAX_LENGTH.document),
+        extractedTextKey: v.optional(v.string()),
         fileId: v.id("chatFiles"),
     })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } }));
 
-        if (!file) {
-            return null;
+        if (!file || file.discardingAt !== undefined) {
+            return false;
         }
 
         await patchRow(ctx.db, "chatFiles", file, {
+            extractedChars: args.extractedChars,
             extractedText: args.extractedText,
+            extractedTextKey: args.extractedTextKey,
             extractionError: undefined,
+            extractionReason: undefined,
             extractionStatus: "completed",
         });
 
-        return null;
+        if (file.extractedTextKey && file.extractedTextKey !== args.extractedTextKey) {
+            // Recorded, like a file's own object, so the sweep takes it up again if the delete fails.
+            const deleteId = (await ctx.db.insert("chatFileObjectDeletes", {
+                deleteAfter: ctx.now + OBJECT_DELETE_RETRY_MS,
+                kind: "delete",
+                storageId: file.extractedTextKey,
+            })) as Id<"chatFileObjectDeletes">;
+
+            await ctx.scheduler.runAfter(0, internal.agent.files.deleteStoredObjectsJob, { deleteIds: [deleteId] });
+        }
+
+        return true;
     });
 
 export const markExtractionFailed = internalMutation
     .input({
         error: v.string(),
         fileId: v.id("chatFiles"),
+        reason: vExtractionReason,
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -1077,6 +1119,7 @@ export const markExtractionFailed = internalMutation
 
         await ctx.db.patch("chatFiles", args.fileId, {
             extractionError: args.error,
+            extractionReason: args.reason,
             extractionStatus: "failed",
         });
 

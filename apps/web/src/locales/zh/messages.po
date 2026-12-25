@@ -26073,6 +26073,10 @@ msgstr "此幻灯片无文本内容"
 msgid "No text to show."
 msgstr "无可显示的文本。"
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "No text was found in this document."
+msgstr "在此文档中未找到文本。"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "No thread has worked on this {requestNoun} yet."
 msgstr "还没有对话处理过此{requestNoun}。"
@@ -30863,6 +30867,10 @@ msgstr "阅读顺序"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "正在读取你电脑上的文件夹…"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Reading this document took too long."
+msgstr "读取此文档耗时过长。"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -39182,6 +39190,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "The document reader is not available right now."
+msgstr "文档读取服务目前不可用。"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "答案应检索自的文档。用于计算命中率、MRR、精确率和召回率。"
@@ -40979,6 +40991,18 @@ msgstr "此 CSV 文件似乎为空或无效。"
 msgid "This diff is cut short."
 msgstr "此差异已被截断。"
 
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read."
+msgstr "无法读取此文档。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document could not be read. It may be damaged or protected."
+msgstr "无法读取此文档。它可能已损坏或受保护。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This document is too large to be read."
+msgstr "此文档太大，无法读取。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This does not look right: it must start with {prefix}."
 msgstr "看起来不对：必须以 {prefix} 开头。"
@@ -41054,6 +41078,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "此文件过大，无法复制。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This file type is not supported, so its text could not be read."
+msgstr "不支持此文件类型，因此无法读取其文本。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
@@ -41220,6 +41248,10 @@ msgstr "此登录信息已在别处更改，并已重新加载。你对用户名
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere. Reload the page to see it before saving again."
 msgstr "此登录信息已在别处更改。请先刷新页面查看，再重新保存。"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "This looks like a scan without a text layer, so it could not be read."
+msgstr "这看起来是没有文本层的扫描件，因此无法读取。"
 
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "This looks like a secret. Save it, remove it, or send it anyway."
@@ -42622,6 +42654,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/attachment-extraction-notice.tsx
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
@@ -42661,6 +42694,10 @@ msgstr "重试"
 #: src/features/chat/thread/chat-error.tsx
 msgid "Try again in {retryMinutes}m"
 msgstr "{retryMinutes} 分钟后重试"
+
+#: src/features/chat/thread/attachment-extraction-notice.tsx
+msgid "Try again to read {name}"
+msgstr "重新尝试读取 {name}"
 
 #: src/features/vault/components/empty-states.tsx
 msgid "Try another search term"

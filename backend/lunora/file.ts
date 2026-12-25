@@ -22,12 +22,15 @@
  */
 import { v } from "lunorash/server";
 
+import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/internal";
 import { internalAction, internalMutation } from "./_generated/server";
 import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
-import { authAction, authQuery, rateLimit } from "./lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit } from "./lib/crpc";
+import { RETRYABLE_EXTRACTION_REASONS, extractionReasonOf } from "./lib/extraction-reason";
+import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { displayUrlExpiresInSeconds } from "./lib/storage-ref";
 import { currentUserShard } from "./lib/shard-context";
 import { MAX_LENGTH } from "./lib/validators";
@@ -93,6 +96,8 @@ export const getChatFileExtraction = authQuery
         v.union(
             v.null(),
             v.object({
+                /** Why a `failed` extraction failed (a row from before reasons existed reads `failed`). */
+                reason: v.optional(vExtractionReason),
                 status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
             }),
         ),
@@ -106,7 +111,62 @@ export const getChatFileExtraction = authQuery
 
         const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
 
-        return file ? { status: file.extractionStatus ?? "pending" } : null;
+        if (!file) {
+            return null;
+        }
+
+        return file.extractionStatus === "failed"
+            ? { reason: extractionReasonOf(file.extractionReason), status: "failed" as const }
+            : { status: file.extractionStatus ?? ("pending" as const) };
+    });
+
+/**
+ * Read a chat attachment again after a failure that was the reader's, not the file's (`timeout`, `unavailable`). Only the holder of
+ * a `chatFileAccess` grant may ask, and only for a file whose last try failed for such a reason: the row goes back to `pending` in one
+ * conditional write, so a double click schedules one run. Answers whether a run was scheduled.
+ */
+export const retryChatFileExtraction = authMutation
+    .use(rateLimit("chat/attachmentUpload"))
+    .input({
+        fileId: v.id("chatFiles"),
+        threadId: v.optional(v.id("threads")),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
+
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, userId: ctx.user.userId }))) {
+            return false;
+        }
+
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+
+        if (
+            !file ||
+            file.discardingAt !== undefined ||
+            file.extractionStatus !== "failed" ||
+            !RETRYABLE_EXTRACTION_REASONS.has(extractionReasonOf(file.extractionReason))
+        ) {
+            return false;
+        }
+
+        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
+            patch: { extractionStatus: "pending" },
+            where: { discardingAt: null, extractionStatus: "failed" },
+        });
+
+        if (!applied) {
+            return false;
+        }
+
+        await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
+            fileId: file._id as Id<"chatFiles">,
+            mediaType: file.mediaType,
+            storageId: file.storageId,
+        });
+
+        return true;
     });
 
 /**

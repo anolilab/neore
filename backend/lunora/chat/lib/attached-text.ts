@@ -7,6 +7,7 @@
  * Recognised by the label each shape opens with (so history saved before this existed is covered) and, for a page,
  * by its structural marker. A person typing a label by hand is refused too, which only ever asks them.
  */
+import { extractionFailureNote } from "../../lib/extraction-reason";
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
@@ -22,6 +23,25 @@ export const documentTextPart = (filename: string | undefined, extractedText: st
     const label = name ? `${DOCUMENT_LABEL_PREFIX} ${name}]` : ATTACHED_DOCUMENT_LABEL;
 
     return { text: `${label}\n\n${extractedText}`, type: "text" };
+};
+
+/** Types a model reads as the file itself, so a failed extraction still sends them whole. */
+const READ_AS_FILE = /^(?:image\/|application\/pdf$)/u;
+
+/**
+ * The note that replaces a document whose text could not be read, so the model is told rather than handed a DOCX, PPTX, ODT or
+ * XLSX it may not open. `undefined` for a document that was read, one still being read, and an image or PDF (models read those).
+ * It opens with the document label, so it counts as attached text like the text it stands in for (`isAttachedLine`).
+ */
+export const unreadDocumentPart = (
+    filename: string | undefined,
+    file: { extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
+): { text: string; type: "text" } | undefined => {
+    if (file.extractionStatus !== "failed" || READ_AS_FILE.test(file.mediaType ?? "")) {
+        return undefined;
+    }
+
+    return documentTextPart(filename, extractionFailureNote(filename, file.extractionReason));
 };
 
 /** Whether one line opens with an attachment's label. */

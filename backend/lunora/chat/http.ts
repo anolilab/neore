@@ -53,7 +53,7 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
-import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart } from "./lib/attached-text";
+import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
@@ -1141,22 +1141,34 @@ const runChatStartOnShard = async (
 
             const fileResults = await Promise.all(
                 body.fileIds.map(async (fileId) => {
-                    const { extractedText, file, filePart, imagePart } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                        ...(attachThreadId && { threadId: attachThreadId }),
-                        unlockProof: body.unlockProof,
-                        userId,
-                    });
+                    const { extractedText, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
+                        context as HttpActionCtx & { storage: Signer },
+                        fileId,
+                        {
+                            ...(attachThreadId && { threadId: attachThreadId }),
+                            unlockProof: body.unlockProof,
+                            userId,
+                        },
+                    );
 
-                    return { extractedText, filename: file.filename, filePart, imagePart };
+                    return {
+                        extractedText,
+                        filename: file.filename,
+                        filePart,
+                        imagePart,
+                        unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                    };
                 }),
             );
 
-            for (const { extractedText, filename, filePart, imagePart } of fileResults) {
+            for (const { extractedText, filename, filePart, imagePart, unread } of fileResults) {
                 if (imagePart && Object.keys(imagePart).length > 0) {
                     messageContent.push(imagePart);
                 } else if (extractedText) {
                     messageContent.unshift(documentTextPart(filename, extractedText));
                     documentTexts.push(extractedText);
+                } else if (unread) {
+                    messageContent.unshift(unread);
                 } else if (filePart && Object.keys(filePart).length > 0) {
                     messageContent.push(filePart);
                 }
@@ -2413,23 +2425,36 @@ const editMessageAttached = async (
                     fileIds.map(async (fileId) => {
                         // Same check as `/chat/start`: the caller stored it, or it is
                         // already on a message in this thread.
-                        const { extractedText, file, filePart, imagePart } = await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
-                            threadId: threadId as string,
-                            unlockProof,
-                            userId,
-                        });
+                        const { extractedText, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
+                            context as HttpActionCtx & { storage: Signer },
+                            fileId,
+                            {
+                                threadId: threadId as string,
+                                unlockProof,
+                                userId,
+                            },
+                        );
 
-                        return { extractedText, fileId, filename: file.filename, filePart, imagePart };
+                        return {
+                            extractedText,
+                            fileId,
+                            filename: file.filename,
+                            filePart,
+                            imagePart,
+                            unread: unreadDocumentPart(file.filename, { extractionReason, extractionStatus, mediaType: filePart.mediaType }),
+                        };
                     }),
                 );
 
                 keepsRecording = fileResults.some(({ fileId, filePart }) => isRecording(filePart) && message.fileIds?.includes(fileId as Id<"chatFiles">));
 
-                for (const { extractedText, filename, filePart, imagePart } of fileResults) {
+                for (const { extractedText, filename, filePart, imagePart, unread } of fileResults) {
                     if (imagePart && Object.keys(imagePart).length > 0) {
                         messageContent.push(imagePart);
                     } else if (extractedText) {
                         messageContent.push(documentTextPart(filename, extractedText));
+                    } else if (unread) {
+                        messageContent.push(unread);
                     } else if (filePart && Object.keys(filePart).length > 0) {
                         messageContent.push(filePart);
                     }
