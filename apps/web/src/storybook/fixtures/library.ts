@@ -432,6 +432,7 @@ const task = (
         skillId: null,
         successCriteria: null,
         updatedAt: ago(HOUR),
+        waitAfterRunMinutes: null,
         ...overrides,
     } as unknown as TaskBoard["tasks"][number];
 };
