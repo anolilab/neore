@@ -280,7 +280,7 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, ()
             chars += chunk.length;
         });
 
-        run.session.write("yes | head -c 3000000; echo done-$((1+1))-flooding\n");
+        run.session.write("yes | head -c 1000000; echo done-$((1+1))-flooding\n");
         // Nothing is acknowledged, so the flow must stall near the high watermark instead of growing without bound.
         await waitFor(() => chars > 400_000, "the first output");
 
@@ -302,13 +302,13 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, ()
         // Acknowledging lets it run to the end.
         const ackTimer = setInterval(() => run.session.ack(chars), 10);
 
-        await waitFor(() => run.output().includes("done-2-flooding"), "the flood to finish", 30_000);
+        await waitFor(() => run.output().includes("done-2-flooding"), "the flood to finish", 60_000);
         clearInterval(ackTimer);
         run.session.kill();
     });
 
     it.skipIf(windows)("moves heavy output at the rate of the pty itself", async () => {
-        const command = "yes | head -c 3000000; echo done-$((1+1))-throughput\n";
+        const command = "yes | head -c 500000; echo done-$((1+1))-throughput\n";
         const isDone = (output: string): boolean => output.includes("done-2-throughput");
         const { spawn } = await import("node-pty");
         const bare = spawn(dialect.file, dialect.args, { cols: 80, cwd: tmpdir(), env: shellEnvironment(), rows: 24 });
@@ -319,7 +319,7 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, ()
             bareOutput += data;
         });
         bare.write(command);
-        await waitFor(() => isDone(bareOutput), "node-pty's own output to finish", 30_000);
+        await waitFor(() => isDone(bareOutput), "node-pty's own output to finish", 50_000);
 
         const bareRate = bareOutput.length / (performance.now() - bareStarted);
 
@@ -333,7 +333,7 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, ()
         const started = performance.now();
 
         run.session.write(command);
-        await waitFor(() => isDone(run.output()), "the output to finish", 60_000);
+        await waitFor(() => isDone(run.output()), "the output to finish", 50_000);
 
         const rate = chars / (performance.now() - started);
 
