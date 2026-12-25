@@ -50,7 +50,7 @@ streams).
 
 | Area      | Commands                                                                                                                                                                 |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Account   | `login`, `logout`, `whoami`, `doctor`                                                                                                                                    |
+| Account   | `login`, `logout`, `whoami`, `doctor`, `usage [--days N] [--by day\|model\|project\|skill]`                                                                              |
 | Chat      | `chat [prompt]` (no prompt opens an interactive session), `models`                                                                                                       |
 | Code      | `code [prompt] [--agent-path FILE]` (the local agent, see below)                                                                                                         |
 | Threads   | `thread start <prompt> [--effort N] [--wait]`, `thread send <id> <prompt> [--effort N] [--fresh] [--wait]`, `threads ls`, `threads show <id>`, `threads rm <id> [--yes]` |

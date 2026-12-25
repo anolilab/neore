@@ -56,6 +56,8 @@ import {
     zTriggerExecutionSchema,
     zTriggerSchema,
     zTriggerUpdateRequestSchema,
+    zUsageQuerySchema,
+    zUsageSchema,
 } from "./schemas";
 import type { ApiAction, ApiResource } from "./scopes";
 import { scopesToStrings } from "./scopes";
@@ -69,6 +71,7 @@ import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { collectUnlockedThreads } from "./thread-page";
+import { readUsage } from "./usage";
 
 export interface RouteInput {
     body: unknown;
@@ -608,6 +611,27 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         response: zMeSchema,
         scopes: [],
         summary: "Describe the calling API key",
+        tag: "Account",
+    },
+    {
+        description:
+            "Replies, tokens and cost of the account over a period, day by day, with what is left of today's limits. The same figures as Settings > Usage: a reply counts on the day it was made, and usage of an organization's other members is never included.",
+        handler: async ({ ctx, query }) => {
+            return { data: await readUsage(ctx, query, Date.now()) };
+        },
+        mcp: [
+            {
+                description: `Read this account's Neore usage: replies, tokens and cost (in millionths of a US dollar) per day over a period, an optional breakdown by model, project or skill, and what is left of today's limits. ${USER_DATA_NOTE}`,
+                tool: "get_usage",
+            },
+        ],
+        method: "get",
+        operationId: "getUsage",
+        path: "/usage",
+        query: zUsageQuerySchema,
+        response: zUsageSchema,
+        scopes: [["usage", "read"]],
+        summary: "Read usage and limits",
         tag: "Account",
     },
     {
