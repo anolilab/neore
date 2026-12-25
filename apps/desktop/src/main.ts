@@ -262,8 +262,9 @@ const canHideOnClose = (): boolean => process.platform === "darwin" || state.tra
 const openInBrowser = async (url: string): Promise<void> => {
     try {
         await shell.openExternal(url);
-    } catch (error) {
-        log(`could not open the browser: ${String(error)}`);
+    } catch {
+        // The system's own words can hold the address, which can hold a sign-in.
+        log("could not open the browser");
     }
 };
 
@@ -1601,7 +1602,7 @@ const registerIpc = (): void => {
     });
 
     // The terminal has no site-facing channel at all: it is opened from the device window or the tray menu.
-    state.terminals = registerTerminalIpc();
+    state.terminals = registerTerminalIpc({ openPage: openWebLink });
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
     state.deviceReady = registerDeviceIpc({
