@@ -8431,6 +8431,7 @@ msgstr "因不在计划内而关闭"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "云端"
@@ -14971,6 +14972,10 @@ msgstr "包含团队版的全部功能"
 #: src/features/chat/thread/paused-banner.tsx
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "所有内容已暂停。继续之前不会开始任何新任务。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "所有位置"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -25405,6 +25410,10 @@ msgstr "无上限"
 msgid "No chat model would be usable: no id on the lists is a chat model from an allowed provider, so members could not chat."
 msgstr "将没有可用的聊天模型：列表中没有任何 ID 是允许的提供商的聊天模型，成员将无法聊天。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "这里没有运行中的聊天"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "还没有对话，在上方开始一个吧。"
@@ -25813,6 +25822,10 @@ msgstr "没有在线的已配对电脑。请在“设置”的“设备”中配
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "还没有配对的电脑。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "没有已配对的电脑"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -26228,6 +26241,10 @@ msgstr "没有活跃的"
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
 msgstr "此聊天的文件都没有可提交的更改。"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "None of your latest chats run here"
+msgstr "你最近的对话都不在这里运行"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
@@ -32957,6 +32974,10 @@ msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 �
 msgid "Runs of {0}"
 msgstr "{0} 的运行"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "运行位置"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "运行在 Cloudflare Workers 上——冷启动低于 50ms，全球 300+ 个边缘节点。"
@@ -34895,6 +34916,10 @@ msgstr "显示全部 {changes} 项"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "显示全部 {lines} 行"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "显示所有聊天"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -40926,6 +40951,10 @@ msgstr "此电脑须先完成配对。"
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "这台电脑：{viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "无法加载这台电脑的聊天，因此已移除筛选。"
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
