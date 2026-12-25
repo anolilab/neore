@@ -2650,6 +2650,10 @@ msgstr "聊天需要你的输入或批准"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "使用自定义端点的聊天无法开启侧边聊天。"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "聊天打开时，最后发送给助手的消息位于顶部，便于从头阅读回复。关闭后，聊天将在末尾打开。仅保存在此浏览器中。"
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "聊天回复失败"
@@ -7004,6 +7008,10 @@ msgstr "机器人"
 #: src/features/vault/components/site-logins.tsx
 msgid "Bots that may use it"
 msgstr "可以使用它的机器人"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "底部"
 
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
@@ -28858,6 +28866,11 @@ msgstr "打开聊天"
 msgid "Open chats"
 msgstr "已打开的对话"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at the last message sent"
+msgstr "从最后发送的消息处打开聊天"
+
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open checks"
 msgstr "打开检查"
@@ -31029,6 +31042,10 @@ msgstr "葡萄牙语（葡萄牙）"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "姿态检测"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "位置"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -35321,6 +35338,10 @@ msgstr "屏幕截取失败。请重试。"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "截图"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "滚动"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"

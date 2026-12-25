@@ -2649,6 +2649,10 @@ msgstr "A chat needs your input or approval"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "A chat on a custom endpoint cannot start a side chat."
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "A chat reply failed"
@@ -7003,6 +7007,10 @@ msgstr "Bots"
 #: src/features/vault/components/site-logins.tsx
 msgid "Bots that may use it"
 msgstr "Bots that may use it"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "bottom"
 
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
@@ -28857,6 +28865,11 @@ msgstr "Open chat"
 msgid "Open chats"
 msgstr "Open chats"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at the last message sent"
+msgstr "Open chats at the last message sent"
+
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open checks"
 msgstr "Open checks"
@@ -31028,6 +31041,10 @@ msgstr "Portuguese (Portugal)"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "Pose Detection"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "position"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -35320,6 +35337,10 @@ msgstr "Screen capture failed. Please try again."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "Screenshot"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "scroll"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"
