@@ -248,7 +248,11 @@ const writeAll = (out, parsed, pin) => {
 
 const download = async (sha) => {
     // The address is built from a checked 40-hex string alone: nothing else of the caller's reaches it.
-    const response = await fetch(`https://codeload.github.com/${REPOSITORY}/tar.gz/${sha}`, { redirect: "follow" });
+    const response = await fetch(`https://codeload.github.com/${REPOSITORY}/tar.gz/${sha}`, {
+        redirect: "follow",
+        // Covers the body too: the archive is capped at 64 MB, so two minutes is generous and a stalled download fails instead of hanging the run.
+        signal: AbortSignal.timeout(120_000),
+    });
 
     if (!response.ok) {
         fail(`the download answered ${String(response.status)}`);
