@@ -1739,6 +1739,11 @@ const start = (): void => {
     state.dictation = dictation;
 
     state.browser = createBrowser({
+        confirm: async ({ accept, detail, message }) => {
+            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
+
+            return response === 1;
+        },
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
