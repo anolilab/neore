@@ -2,7 +2,7 @@ import { isSnoozed, isSnoozedWithoutEnd } from "@neore/client-runtime";
 
 import type { BranchNode } from "../types";
 import { lastActivityAt } from "./elapsed";
-import { hasUnseenReply } from "./thread-state-rules";
+import { hasUnseenReply, waitOf } from "./thread-state-rules";
 
 export interface DerivedSections {
     /** Threads waiting for an approval or an answer, most recent activity first. */
@@ -17,7 +17,7 @@ export interface DerivedSections {
     working: BranchNode[];
 }
 
-type Candidate = Pick<BranchNode, "awaitingInput" | "isPinned" | "lastReplyAt" | "lastViewedAt" | "snoozedUntil" | "status" | "threadId">;
+type Candidate = Pick<BranchNode, "awaitingInput" | "inputNeededUntil" | "isPinned" | "lastReplyAt" | "lastViewedAt" | "snoozedUntil" | "status" | "threadId">;
 
 /** What decides To review besides the thread itself. */
 export interface ReviewContext {
@@ -35,7 +35,7 @@ export const isToReview = (thread: Candidate, { heldReplyAt, openThreadId, since
     thread.lastReplyAt >= since &&
     (thread.threadId === openThreadId ? thread.lastReplyAt === heldReplyAt : hasUnseenReply(thread));
 
-type IdleCandidate = Pick<BranchNode, "awaitingInput" | "lastReplyAt" | "lastUserMessageAt" | "scheduled" | "snoozedUntil" | "status">;
+type IdleCandidate = Pick<BranchNode, "awaitingInput" | "inputNeededUntil" | "lastReplyAt" | "lastUserMessageAt" | "scheduled" | "snoozedUntil" | "status">;
 
 /**
  * A finished thread that nothing will resume: its last turn replied and the run is over, nothing waits on the owner,
@@ -51,7 +51,7 @@ export const isIdleThread = (thread: IdleCandidate, now: number): boolean =>
     thread.status === "active" &&
     thread.lastReplyAt !== undefined &&
     (thread.lastUserMessageAt === undefined || thread.lastReplyAt >= thread.lastUserMessageAt) &&
-    thread.awaitingInput === undefined &&
+    waitOf(thread, now) === undefined &&
     thread.scheduled === false &&
     !isSnoozed(thread.snoozedUntil, now);
 
@@ -69,13 +69,13 @@ const sectionOf = (thread: Candidate, now: number, review: ReviewContext): keyof
         return "rest";
     }
 
-    // A run in flight shows as streaming on its row, so it belongs under Working even if it also asks something.
-    if (thread.status === "running") {
-        return "working";
+    // A run in flight shows as streaming on its row, so it belongs under Working, unless a command it left running waits for the owner.
+    if (waitOf(thread, now) !== undefined) {
+        return "needsYou";
     }
 
-    if (thread.awaitingInput !== undefined) {
-        return "needsYou";
+    if (thread.status === "running") {
+        return "working";
     }
 
     return isToReview(thread, review) ? "toReview" : "rest";
@@ -84,8 +84,8 @@ const sectionOf = (thread: Candidate, now: number, review: ReviewContext): keyof
 export type ThreadState = "idle" | "needsYou" | "other" | "snoozed" | "working";
 
 /**
- * A thread's single state for the command palette's `#` filters: a snooze wins, then a run in flight, then waiting
- * for the owner, then idle. Pins do not change it, so a pinned running thread is still working.
+ * A thread's single state for the command palette's `#` filters: a snooze wins, then waiting for the owner, then a
+ * run in flight, then idle. Pins do not change it, so a pinned running thread is still working.
  */
 export const threadStateOf = (thread: IdleCandidate, now: number): ThreadState => {
     // Archived threads leave every active section, whatever their run or snooze fields still say, so they carry no state tag.
@@ -97,12 +97,12 @@ export const threadStateOf = (thread: IdleCandidate, now: number): ThreadState =
         return "snoozed";
     }
 
-    if (thread.status === "running") {
-        return "working";
+    if (waitOf(thread, now) !== undefined) {
+        return "needsYou";
     }
 
-    if (thread.awaitingInput !== undefined) {
-        return "needsYou";
+    if (thread.status === "running") {
+        return "working";
     }
 
     return isIdleThread(thread, now) ? "idle" : "other";
@@ -126,8 +126,8 @@ export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now
     return sections;
 };
 
-/** The next moment a snooze in `threads` ends, or undefined when none is pending. A snooze with no end needs no timer. */
-export const nextSnoozeWake = (threads: ReadonlyArray<Pick<BranchNode, "snoozedUntil">>, now: number): number | undefined => {
+/** The next moment a snooze in `threads` ends, or a wait for a background command runs out; undefined when neither is pending. A snooze with no end needs no timer. */
+export const nextSnoozeWake = (threads: ReadonlyArray<Pick<BranchNode, "inputNeededUntil" | "snoozedUntil">>, now: number): number | undefined => {
     let earliest: number | undefined;
 
     for (const thread of threads) {
@@ -137,6 +137,12 @@ export const nextSnoozeWake = (threads: ReadonlyArray<Pick<BranchNode, "snoozedU
             (earliest === undefined || (thread.snoozedUntil ?? 0) < earliest)
         ) {
             earliest = thread.snoozedUntil;
+        }
+
+        const { inputNeededUntil } = thread;
+
+        if (inputNeededUntil !== undefined && inputNeededUntil > now && (earliest === undefined || inputNeededUntil < earliest)) {
+            earliest = inputNeededUntil;
         }
     }
 

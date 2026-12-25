@@ -63,6 +63,8 @@ const COMMENTS: IssueComment[] = [
 const readAs = (): string => sessionFor(getActivePersona())?.user.id ?? "";
 
 export interface IssueFixtureOptions {
+    /** The chats already linked to the opened issue. */
+    chats?: ReturnOf<typeof api.source_control.issue_work.listChatsForIssue>;
     /** What the opened issue and its first comment say, instead of the usual text. */
     bodies?: { comment: string; issue: string };
     connected?: boolean;
@@ -73,6 +75,7 @@ export interface IssueFixtureOptions {
 
 export const issueFixtures = ({
     bodies,
+    chats = [],
     connected = true,
     list,
     repositories = [ISSUE_REPOSITORY, "acme/billing", "acme/docs"],
@@ -134,6 +137,8 @@ export const issueFixtures = ({
             status: "ok",
         };
     }),
+    lunora(api.source_control.issue_work.listChatsForIssue, chats),
+    lunora(api.devices.functions.listDevices, []),
     lunora(api.source_control.issue_functions.getIssueComments, (): ReturnOf<Procedures["getIssueComments"]> => {
         return {
             comments: { endCursor: null, hasMore: false, items: [{ ...(COMMENTS[0] as IssueComment), body: "Fixed on my branch.", id: "c3" }] },

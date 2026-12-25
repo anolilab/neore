@@ -9,12 +9,14 @@ import {
     ISSUE_TEXT_MAX_CHARS,
 } from "@neore/backend/source-control/issue-types";
 
-import { repoOf } from "./search";
+import { repoOf, serverOf } from "./search";
 
 /** What the address of the Issues page holds: the repository, the filters over it, and which issue is open. */
 export interface IssuesSearch {
     assignee?: string;
     author?: string;
+    /** The connected server whose repositories are offered; left out for the connector's host. A repository names its own. */
+    host?: string;
     labels?: string[];
     number?: number;
     /** Words to look for. */
@@ -37,9 +39,10 @@ const labelsOf = (value: unknown): string[] => {
 /** Reads the address leniently: a part that does not fit is dropped, never an error. Filters mean nothing without a repository. */
 export const validateIssuesSearch = (search: { [Key in keyof IssuesSearch]?: unknown }): IssuesSearch => {
     const repo = repoOf(search.repository);
+    const host = serverOf(search.host);
 
     if (repo === undefined) {
-        return {};
+        return host === undefined ? {} : { host };
     }
 
     const assignee = personOf(search.assignee, ISSUE_NOBODY);
@@ -53,6 +56,7 @@ export const validateIssuesSearch = (search: { [Key in keyof IssuesSearch]?: unk
     return {
         ...(assignee !== undefined && { assignee }),
         ...(author !== undefined && { author }),
+        ...(host !== undefined && { host }),
         ...(labels.length > 0 && { labels }),
         ...(Number.isSafeInteger(number) && number > 0 && number <= ISSUE_NUMBER_MAX && { number }),
         ...(text !== "" && { q: text }),
@@ -66,6 +70,6 @@ export const activeFilters = (search: IssuesSearch): number =>
     [search.assignee, search.author, search.q].filter((value) => value !== undefined).length + (search.labels?.length ?? 0);
 
 /** The address without its narrowing filters: the repository, the state and the open issue stay. */
-export const withoutFilters = ({ number, repository: repo, state }: IssuesSearch): IssuesSearch => {
-    return { number, repository: repo, state };
+export const withoutFilters = ({ host, number, repository: repo, state }: IssuesSearch): IssuesSearch => {
+    return { ...(host !== undefined && { host }), number, repository: repo, state };
 };

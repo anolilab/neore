@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
+import type { DiffTarget } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Check, Link as LinkIcon } from "lucide-react";
 import type { FocusEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
@@ -597,10 +598,10 @@ const RevealedLineLink = ({
     onCopy: (url: string) => void;
     onFocusLost?: () => void;
     rowActs: boolean;
-    target: { line: number; side: DiffSide };
+    target: DiffTarget;
 }) => {
     const { t } = useLingui();
-    const url = diffLineUrl(fileLink, target.side, target.line);
+    const url = diffLineUrl(fileLink, target);
     const { line } = target;
     const label = target.side === "old" ? t`Copy link to the old file, line ${line}` : t`Copy link to the new file, line ${line}`;
 
@@ -638,7 +639,7 @@ export const DiffLineLink = ({
     /** The row itself is the keyboard and screen-reader control (see {@link useRowReveal}), so this button is for a pointer only. */
     rowActs?: boolean;
     /** The line and side this row stands for; `null` for a row that is not a line of either file. */
-    target: { line: number; side: DiffSide } | null;
+    target: DiffTarget | null;
 }) => {
     if (target === null || fileLink === undefined || !revealed) {
         return <span aria-hidden className={GUTTER} />;

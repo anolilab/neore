@@ -5,7 +5,7 @@
  * Offered only for a step the repository itself can break. A fix run goes through
  * the same steps before its agent starts, so a step outside the repository's
  * control would fail it again the same way:
- * - `clone`, `rev-parse`: the URL, the branch, the GitHub connection or the network.
+ * - `clone`, `rev-parse`: the URL, the branch, the connection to the host or the network.
  * - `install`: our pinned agent CLI, installed in npm's global mode, which reads no
  *   project `.npmrc`; nothing in the repository reaches it.
  * - `repo-setup`: the repository's own committed setup script. A fix run must skip

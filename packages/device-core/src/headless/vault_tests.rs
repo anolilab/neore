@@ -770,3 +770,16 @@ fn the_record_that_is_read_is_the_one_that_was_checked_even_if_the_path_is_swapp
     // And a record that is a link when it is opened is refused.
     assert!(read_trusted(&path).unwrap_err().contains("plain file"));
 }
+
+#[test]
+fn a_released_lock_is_free_although_a_starting_child_has_a_copy_of_it() {
+    let dir = scratch("lock-copy");
+    let lock = Lock::acquire(&dir).unwrap();
+    // What a child between its fork and its exec holds.
+    let copy = lock.file.try_clone().unwrap();
+
+    assert!(Lock::acquire(&dir).is_err());
+    drop(lock);
+    assert!(Lock::acquire(&dir).is_ok());
+    drop(copy);
+}

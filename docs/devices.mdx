@@ -13,11 +13,13 @@ a **device** paired to your account.
 Nothing runs silently. Every action is shown to you in a window on
 that computer, and it runs only after you allow it there. The web page
 can pass requests to your computer, but it cannot approve them, and
-neither can Neore's servers.
+neither can Neore's servers. The one exception is a machine you set up
+yourself to work without you: there, rules you write on that machine
+decide instead ([A machine without the desktop app](#a-machine-without-the-desktop-app)).
 
-> **Note:** Devices need the desktop app on macOS, Windows or Linux.
-> A browser tab cannot be paired, and the mobile apps do not support
-> devices.
+> **Note:** Apart from such a machine, devices need the desktop app on
+> macOS, Windows or Linux. A browser tab cannot be paired, and the
+> mobile apps do not support devices.
 
 ## Quick start
 
@@ -70,6 +72,20 @@ line under the header shows where the action is:
 
 _device_ is the name of your device, or "your computer" while it is
 not known yet.
+
+### When a command waits for you
+
+A command that keeps running in the background can come to a point where
+only you can go on: it opened a sign-in page, asks for a code, or shows a
+prompt on your screen. The assistant can then mark the chat. The sidebar
+and the chat's tab say **Input needed**, even while the reply is still
+going on, a snoozed chat wakes, and you get one notification
+("A command on your computer needs you"). If push notifications are on,
+it follows the setting for replies that need your input.
+
+The mark goes away when the assistant sees that the command went on or
+ended, when you write in the chat again, and when you press Stop. If none
+of these happens, it goes at the latest when the command's time is up. Only you see it, and only a reply you started can set it.
 
 ## Pairing a computer
 
@@ -310,6 +326,88 @@ with either **Sandboxed** and what the command can reach, or
 **NOT sandboxed** as a warning that the command would run with your
 full access to the computer. The web app cannot change this setting.
 
+## A machine without the desktop app
+
+A server or a small box with no screen can be a device too, with the
+`neore-host` program instead of the desktop app. Nobody sits at it to
+answer an approval window, so you decide beforehand, on that machine,
+what may run. **Nothing is allowed until you say so.** Your Neore
+server has to have this switched on (`HEADLESS_HOST_SERVICE`).
+
+1. Pair it. The command shows a code; approve it in the web app:
+   `neore-host pair --backend https://neore.ai`
+2. Say what may run there, for example reading one folder:
+   `neore-host allow --folder ~/projects/site --tool fs_list --tool fs_read`
+3. In the web app, under **Settings → Chat → Devices**, choose the
+   projects whose chats may use it. A new machine starts with none.
+4. Start it: `neore-host run` in a terminal, or keep it running with
+   `neore-host service install --now`
+
+### What you allow
+
+| Command                          | Meaning                                                        |
+| -------------------------------- | -------------------------------------------------------------- |
+| `neore-host allow --folder PATH` | Shares a folder and everything in it                            |
+| `neore-host allow --tool NAME`   | Allows a tool: `fs_list`, `fs_read`, `fs_write` or `shell_run`  |
+| `neore-host allow --network`     | Lets shell commands use the network                             |
+| `neore-host disallow …`          | Takes any of these back                                         |
+| `neore-host rules`               | Shows what is allowed now                                       |
+
+An allowed action runs **without asking anyone**, so allow only what
+you would accept unseen. `fs_write` can replace files in a shared
+folder. A shared folder that is replaced later, by a link or by another
+folder with the same name, is not used until you allow it again. A
+change holds from the next action on; no restart is needed.
+
+Shell commands always run in the sandbox, and are refused on a machine
+that has none. There a command:
+
+- **writes** only the shared folders and a temporary folder of its own
+- **reads** the shared folders, the system's own files and the
+  toolchains in your home folder (such as `~/.nvm`). The rest of your
+  home folder is hidden. On macOS it can also read files outside your
+  home folder that your user may read
+- **cannot use local services** to act for it: not systemd or launchd,
+  not Docker, not the keychain or an SSH agent
+- has **no network** unless you allow it. With `--network` it has all
+  of it, including anything that listens on this machine's own ports
+
+Only what **you typed in that chat yourself** reaches the machine. An
+action is refused, whatever you allowed, once the chat holds
+**outside content**: a web page, a file you attached, the result of
+an earlier device action, or a message you did not type, such as one
+from a link, a saved prompt someone else wrote, a suggestion you
+clicked or the browser extension. A long chat whose beginning was
+summarized counts too. On a computer with the desktop app you would
+be asked; here there is nobody to ask. In practice the assistant can
+send several actions at once, but cannot look at a result and then ask
+the machine for more. Start a new chat for the next piece of work.
+
+### Keeping it running
+
+`neore-host service install` writes a service of your own user (never
+of the whole system, never with `sudo`) and starts nothing.
+`neore-host service install --now` also enables and starts it.
+
+| Command                        | What it does                                              |
+| ------------------------------ | --------------------------------------------------------- |
+| `neore-host service status`    | Says whether it is installed, enabled, running and paired |
+| `neore-host service uninstall` | Stops it and removes its file                             |
+
+- **Linux** needs systemd. The service runs while you are logged in;
+  run `loginctl enable-linger` once to have it run from boot and after
+  you log out.
+- **macOS** runs it while you are logged in at the Mac.
+- **Windows** has no service; `neore-host run` works in a terminal.
+
+The program has to be in a lasting place that only you and the system
+can write to, such as `~/.local/bin`, not in a temporary folder.
+After an update that moved it, run `service install --now` again. The
+machine only connects out to Neore; it opens no port.
+
+If you remove the machine in the web app, it stops by itself. Run
+`neore-host unpair` on it to erase its secret and its rules.
+
 ## Limits
 
 | Limit                                          | Value           |
@@ -388,6 +486,19 @@ You can end a pairing from either side:
   shared or group chat.
 - **Solution:** Share at least one folder; without one, the file and
   shell tools are not offered.
+
+**Issue:** A machine without the desktop app stays **Offline**
+- **Solution:** Run `neore-host service status` on it, or
+  `neore-host run` to see what it says. It names a clock that is
+  wrong, a server that does not have this switched on, and a pairing
+  that was removed.
+
+**Issue:** A machine without the desktop app is **Online**, but the
+assistant does not use it
+- **Solution:** Run `neore-host rules` on it: at least one folder and
+  one tool have to be allowed.
+- **Solution:** Choose the chat's project for that device in
+  **Settings → Chat → Devices**.
 
 **Issue:** Shell commands are refused with "shell commands must run
 sandboxed"

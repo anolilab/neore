@@ -90,7 +90,7 @@ fn main() -> ExitCode {
         return device_core::agent::main();
     }
 
-    // A machine that pairs itself by code (`pair`, `run`, `unpair`): a build with the `headless` feature only.
+    // A machine that pairs itself by code (`pair`, `run`, `service` and the rest of `headless::cli`): a build with the `headless` feature only.
     #[cfg(feature = "headless")]
     {
         let first = std::env::args().nth(1);

@@ -40,6 +40,11 @@ export declare class DeviceCore {
    */
   signWorktreeState(payload: string): string
   /**
+   * Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
+   * this paired computer, or that holds anything but the ids of the session and the share and a port.
+   */
+  signPreview(payload: string): string
+  /**
    * Reads a file that an agent's reply refers to, if it is inside the folder the agent was approved for and an
    * allowed type. The pair must be an approved one; the path is checked and opened in Rust, never in the page.
    * Runs on the blocking pool: the file can be large.

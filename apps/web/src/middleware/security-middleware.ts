@@ -75,6 +75,8 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
     const posthogDomain = env.VITE_POSTHOG_HOST ? new URL(env.VITE_POSTHOG_HOST).hostname : "eu.i.posthog.com";
     const posthogAssetsDomain = posthogDomain.replace(POSTHOG_REGION_HOST_RE, "$1-assets.i.");
     const gatewayDomain = new URL(env.VITE_LLM_GATEWAY_URL).hostname;
+    // One share, one host below this domain, which serves nothing else (`features/chat/host/host-preview.tsx`).
+    const previewHosts = env.VITE_PREVIEW_DOMAIN ? [`https://*.${env.VITE_PREVIEW_DOMAIN}`] : [];
     const consentOrigin = env.VITE_C15T_BACKEND_URL ? new URL(env.VITE_C15T_BACKEND_URL).origin : undefined;
 
     const directives: Record<string, string[]> = {
@@ -120,10 +122,12 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
         "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
 
         // Form submissions
-        "form-action": ["'self'"],
+        // The app posts a ticket to a shared preview, into its frame or a new tab: never in an address
+        "form-action": ["'self'", ...previewHosts.map((host) => `${host}/__neore/enter`)],
 
-        // Frame ancestors (who can embed this site)
-        "frame-ancestors": ["'self'"],
+        // Frame ancestors (who can embed this site): nobody, this site included. A page in one of its own frames (a shared preview) could send
+        // itself to an address of the app and catch a click meant for itself on a button of ours. The artifact preview shell has a policy of its own.
+        "frame-ancestors": ["'none'"],
 
         // Frames
         "frame-src": [
@@ -138,6 +142,8 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
             "https://proxy.mcpui.dev",
             // Read-only live view of the agent's cloud browser (`features/chat/browser-live-view`)
             "https://live.browser.run",
+            // A dev server on the person's own computer, on a domain of its own
+            ...previewHosts,
         ],
 
         // Images — any https host. Chat renders images from anywhere: model
@@ -215,7 +221,7 @@ export const withSecurityHeaders = (
     headers.set("X-Content-Type-Options", "nosniff");
 
     // Prevent clickjacking
-    headers.set("X-Frame-Options", "SAMEORIGIN");
+    headers.set("X-Frame-Options", "DENY");
 
     // Enable XSS filter (legacy browsers)
     headers.set("X-XSS-Protection", "1; mode=block");

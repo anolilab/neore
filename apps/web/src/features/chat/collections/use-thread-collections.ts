@@ -8,6 +8,7 @@ export interface ThreadCollection {
     _id: string;
     color: ThreadTagColor;
     createdAt: number;
+    icon?: string;
     name: string;
     pinnedAt?: number;
     updatedAt: number;

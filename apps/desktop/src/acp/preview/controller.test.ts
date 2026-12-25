@@ -18,6 +18,8 @@ class FakeWindow implements PreviewWindowHandle {
 
     public focuses = 0;
 
+    public readonly shared: boolean[] = [];
+
     public url = "";
 
     private listener: (() => void) | undefined;
@@ -32,6 +34,10 @@ class FakeWindow implements PreviewWindowHandle {
 
     public onClosed(listener: () => void): void {
         this.listener = listener;
+    }
+
+    public setShared(isShared: boolean): void {
+        this.shared.push(isShared);
     }
 
     /** The person closes the window. */
@@ -77,6 +83,7 @@ const setup = (over: Partial<PreviewDependencies> = {}) => {
             return { complete: true, listeners: world.listeners };
         },
         log,
+        now: () => 1000,
         onChange,
         openWindow: (target) => {
             const window = new FakeWindow();
@@ -313,6 +320,50 @@ describe("opening a preview", () => {
         t.world.listFails = false;
 
         expect(await t.open()).toEqual({ opened: true });
+    });
+});
+
+describe("what a share needs of an open preview", () => {
+    it("says whether the server is still the same one: by the guard's last look, or a new one when that is too long ago", async () => {
+        let clock = 0;
+        const onEnded = vi.fn();
+        const t = setup({ now: () => clock, onEnded });
+
+        expect(t.controller.current("s1")).toBeUndefined();
+        await t.open();
+
+        const open = t.controller.current("s1");
+
+        expect(open?.url).toBe("http://127.0.0.1:5173/");
+        clock = 9000;
+        t.world.rows = [AGENT_ROW];
+        await expect(open?.stillServes()).resolves.toBe(true);
+        // The computer slept: nobody has looked since.
+        clock = 60_000;
+        await expect(open?.stillServes()).resolves.toBe(false);
+        expect(onEnded).toHaveBeenCalledExactlyOnceWith("s1");
+        expect(t.controller.current("s1")).toBeUndefined();
+    });
+
+    it("lets everybody who asks after a sleep wait for the same look, and answers them all", async () => {
+        let clock = 0;
+        const t = setup({ now: () => clock });
+
+        await t.open();
+
+        const open = t.controller.current("s1");
+
+        clock = 60_000;
+        await expect(Promise.all([open?.stillServes(), open?.stillServes(), open?.stillServes()])).resolves.toEqual([true, true, true]);
+    });
+
+    it("puts the share on the row of the open preview only", async () => {
+        const t = setup();
+        const share = { connected: true, state: "shared", until: 5 } as const;
+
+        expect(t.controller.mark("s1", t.world.rows, share)).toEqual(t.world.rows);
+        await t.open();
+        expect(t.controller.mark("s1", t.world.rows, share)).toEqual([AGENT_ROW, { ...SERVER, preview: { share, state: "open" } }]);
     });
 });
 

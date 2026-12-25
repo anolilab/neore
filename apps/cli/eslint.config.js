@@ -36,6 +36,8 @@ export default createConfig(
             "no-await-in-loop": "off",
             "no-bitwise": "off",
             "sonarjs/cognitive-complexity": "warn",
+            // Unsatisfiable with `@typescript-eslint/member-ordering`: one wants private members first, the other public ones.
+            "unicorn/consistent-class-member-order": "off",
             "unicorn/no-break-in-nested-loop": "off",
             "unicorn/no-null": "off",
             "unicorn/no-top-level-side-effects": "off",

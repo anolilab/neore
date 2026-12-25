@@ -5,6 +5,7 @@
  * and check names, patches) is untrusted text: render it as text.
  */
 import type { HostCapabilityReport } from "./capabilities";
+import type { HostApiError } from "./origin-fetch";
 
 export const INBOX_SECTIONS = ["needsMyReview", "mine", "readyToMerge", "drafts"] as const;
 
@@ -69,10 +70,17 @@ export interface PullRequestDetail extends PullRequestRef {
      */
     headInBaseRepository: boolean;
     headSha: string;
+    labels?: string[];
+    /** Set when the host counts no changed lines: `additions` and `deletions` are then 0 and say nothing. */
+    lineCountsUnknown?: true;
+    /** Whether the repository's maintainers may push to the branch. Only on an open pull request from another repository, where the host has it. */
+    maintainerEdits?: boolean;
     /** When the host merged it, if it did. Absent until then. */
     mergedAt?: number;
     /** Whether it merges cleanly, when the host says so on this same read (`unknown` while the host still works it out). */
     mergeState?: MergeState;
+    /** Who is asked for a review, by login; on a host that drops a reviewer once they answered, the ones still to come. */
+    reviewers?: string[];
     state: "closed" | "merged" | "open";
     title: string;
     updatedAt: number;
@@ -188,9 +196,17 @@ export interface BranchComparison {
 /** What the host says of the change's mergeability; the host's rules, not ours, decide at merge time. */
 export type MergeState = "behind" | "blocked" | "clean" | "conflicting" | "draft" | "unknown" | "unstable";
 
+/**
+ * What a merge does to the branch it came from. `none`: it stays, and deleting it is not offered (another repository's, protected or
+ * the default one). `offered`: the person may have it deleted. `chosen`: the same, and the pull request is set to it already.
+ * `always`: the repository deletes it by itself.
+ */
+export type BranchDeletion = "always" | "chosen" | "none" | "offered";
+
 export interface MergeStatus {
     autoMergeAllowed: boolean;
     autoMergeEnabled: boolean;
+    branchDeletion: BranchDeletion;
     /** The methods the repository's settings allow. */
     methods: MergeMethod[];
     /** The stack the pull request is in, read with it; `null` when it is in none, `unreadable` when its listing cannot be trusted. */
@@ -199,6 +215,10 @@ export interface MergeStatus {
 }
 
 export interface MergeRequest {
+    /** The title and text of the commit a squash makes; left out, the host words it. Passed over by any other method. */
+    commit?: { body: string; title: string };
+    /** Whether the source branch goes with the merge; left out, whatever is set on the host stands. */
+    deleteSourceBranch?: boolean;
     /** The commit the person looked at: the host refuses the merge when the head has moved since. */
     headSha: string;
     method: MergeMethod;
@@ -206,6 +226,24 @@ export interface MergeRequest {
 
 export interface MergedPullRequest {
     sha: string | null;
+    /** What became of a branch that was to be deleted, where the host says so. */
+    sourceBranch?: "deleted" | "kept";
+}
+
+/** Names to add to a pull request's labels and reviewers and to take from them; every other one stays as it is. */
+export interface LabelsAndReviewersChange {
+    addLabels: string[];
+    addReviewers: string[];
+    removeLabels: string[];
+    removeReviewers: string[];
+}
+
+/** The labels and reviewers as the host has them once a change was sent. */
+export interface LabelsAndReviewers {
+    labels: string[];
+    /** Why the host did not take a part of the change, when it took another; its own words, untrusted. */
+    refusal?: string;
+    reviewers: string[];
 }
 
 /** One pull request of a stack, as the host lists it. Its title is untrusted text. */
@@ -312,11 +350,25 @@ export interface ReviewSubmission {
     body: string;
     comments: LineComment[];
     commitId: string;
+    /** A host that takes a review in parts starts none after this time (epoch ms): the draft may be another submit's by then. */
+    startBy?: number;
     verdict: ReviewVerdict;
+}
+
+/**
+ * Why a review that goes out in parts stopped, and which of its comments the host holds. The rest is to be sent again, the verdict and
+ * the summary with it: a driver sends those so that a second time does no harm.
+ */
+export interface StoppedReview {
+    error: HostApiError;
+    /** Positions in {@link ReviewSubmission.comments}. */
+    postedComments: number[];
 }
 
 export interface SubmittedReview {
     id: string;
+    /** Set when only some of the comments were taken. A driver answers this way, instead of throwing, once one of them is on the host. */
+    stopped?: StoppedReview;
     url: string | null;
 }
 
@@ -331,6 +383,8 @@ export interface PullRequestReview {
     /** Empty when the host names no reviewer (a deleted account). */
     authorLogin: string;
     body: string;
+    /** The head commit the verdict was given on. Left out when the host does not say, or no longer has that commit. */
+    commitSha?: string;
     id: string;
     state: ReviewState;
     submittedAt: number;
@@ -346,6 +400,8 @@ export interface ThreadComment {
     createdAt: number;
     /** The host's id for the comment: the one a reply addresses. */
     id: string;
+    /** Set when the host says that no person has the account; a host that does not say leaves it out. */
+    isBot?: true;
     /** The comment's page on the host, when the host gives one on its own web origin. */
     url?: string;
 }
@@ -358,6 +414,8 @@ export interface Discussion {
     canUnresolve: boolean;
     comments: ThreadComment[];
     id: string;
+    /** Whether the host tracks it as something to settle, whoever may settle it. One it does not is a remark, never a finding. */
+    isResolvable: boolean;
     isResolved: boolean;
 }
 
@@ -383,6 +441,8 @@ export interface CursorPage<T> {
     endCursor: string | null;
     hasMore: boolean;
     items: T[];
+    /** Notes the host wrote itself on this page ("added 2 commits"), which are not among the items; left out where that is not told. */
+    systemNotes?: number;
     /** How many there are in all, when the host says. */
     total?: number;
 }
@@ -390,6 +450,42 @@ export interface CursorPage<T> {
 export interface ViewedFile {
     path: string;
     state: ViewedState;
+}
+
+/**
+ * How the text of a pull request or issue reads on its host, as data: a page turns it into links and pictures without knowing the
+ * host. `{id}` in an address stands for what was matched.
+ */
+export interface HostTextRules {
+    /** Whether a line break in a text is one on the host's page, or only a space. */
+    lineBreaks: boolean;
+    references: {
+        /** The page of a commit; `null` where there is none. */
+        commit: string | null;
+        /** `#12` or `!12`, and the page it means. */
+        numbers: { prefix: "!" | "#"; url: string }[];
+        /** The page of an account named `@name`. */
+        person: string | null;
+    };
+    /** Where the text's own uploads are. `prefixes`: what their addresses start with; `root`: what one that starts with a slash is under. */
+    uploads: { prefixes: string[]; root: string | null };
+}
+
+/** Every address a repository is cloned from: over https a host and path, over ssh the two apart. */
+export interface HostRemotes {
+    https: string[];
+    ssh: { host: string; path: string }[];
+}
+
+/**
+ * How git reaches a pull request in a clone of its repository, as data: a page writes commands from it without knowing the host.
+ * The names are as the host has them; whoever puts one in a command first makes sure that it is plain.
+ */
+export interface HostCheckout {
+    /** The host's own command line program, the server as it names it, and the repository there. */
+    cli: { name: "az" | "gh" | "glab"; repository: string; server: string };
+    /** The ref the repository keeps the head under, for a fork's too; `null` where only the source branch itself can be fetched. */
+    headRef: string | null;
 }
 
 /** What a UI needs to word and gate a host without naming it. */

@@ -13,6 +13,7 @@
  *
  * The worktree's id is eight hex digits of the thread's id AND the request's id, so a second try never meets the first one's folder.
  */
+import { taintOfSession } from "./lib/session-taint";
 import { LunoraError, v } from "lunorash/server";
 import type { Infer } from "lunorash/server";
 
@@ -733,7 +734,7 @@ export const getMoveOption = authQuery
         }
 
         const canMove = canMoveReasonOf(row, device, thread, ctx.now);
-        const remoteAllowEnds = canMove === true && (row.taintedBy ?? []).length === 0 && (await carriesConversation(ctx, thread));
+        const remoteAllowEnds = canMove === true && taintOfSession(row).length === 0 && (await carriesConversation(ctx, thread));
 
         ctx.log.event("acp.get_move_option", { canMove: canMove === true ? "yes" : canMove, remoteAllowEnds });
 

@@ -80,7 +80,7 @@ export const runCloudGuide = internalAction
 
             return null;
         };
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, row.repository);
         const token = await readToken();
         const read = await readFromHost(
             driver,

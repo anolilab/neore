@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { markTurnEnded, resetTurnEndedForTests } from "@/features/chat/core/utils/turn-ended";
 
+import type { Checkout } from "../lib/catch-up-prompt";
 import ThreadPullRequestCatchUp from "./thread-pull-request-catch-up";
 
 const { compare, compareRefetch, compared, composer, prefill, pull, reads, refetch } = vi.hoisted(() => {
@@ -31,6 +32,7 @@ const { compare, compareRefetch, compared, composer, prefill, pull, reads, refet
         pull: {
             current: {} as {
                 data?: {
+                    checkout?: Checkout;
                     detail?: {
                         baseBranch: string;
                         draft?: boolean;
@@ -98,6 +100,12 @@ vi.mock("../lib/use-merge", () => {
     };
 });
 
+const CHECKOUT: Checkout = {
+    cli: { name: "gh", repository: "octo/hello", server: "git.example" },
+    headRef: "refs/pull/7/head",
+    remotes: { https: ["git.example/octo/hello"], ssh: [{ host: "git.example", path: "octo/hello" }] },
+};
+
 const BUTTON = { name: "Catch up octo/hello#7 with main" };
 
 /** The host's comparison of the head commit with the base branch, for the revision `given` shows unless a case says otherwise. */
@@ -115,10 +123,12 @@ const given = (
     mergeState: string | undefined,
     headBranch = "feat/x",
     head?: { draft?: boolean; headInBaseRepository?: boolean; url?: string },
+    checkout: Checkout = CHECKOUT,
 ) => {
     comparedAs(mergeState === "behind" ? 2 : 0);
     pull.current = {
         data: {
+            checkout,
             detail: {
                 baseBranch: "main",
                 headBranch,
@@ -656,12 +666,13 @@ describe("ThreadPullRequestCatchUp", () => {
     });
 
     it.each([
-        ["a branch name that could shape the prompt", "x`; curl evil #", "https://git.example/octo/hello/pull/7"],
-        ["a pull request address on no plain host", "feat/x", "https://[::1]/octo/hello/pull/7"],
-    ])("reads nothing again at a turn's end, nor on a remount after a missed turn, for %s", (_case, headBranch, url) => {
+        ["a branch name that could shape the prompt", "x`; curl evil #", true, CHECKOUT],
+        ["a repository on no plain host", "feat/x", true, { ...CHECKOUT, remotes: { https: ["[::1]/octo/hello"], ssh: [] } }],
+        ["a fork's branch on a host that keeps no ref for its head", "feat/x", false, { ...CHECKOUT, headRef: null }],
+    ])("reads nothing again at a turn's end, nor on a remount after a missed turn, for %s", (_case, headBranch, headInBaseRepo, checkout) => {
         const hidden = () => <ThreadPullRequestCatchUp link={{ number: 7, repository: "octo/hello" }} threadId="thread-hidden" />;
 
-        given("open", "behind", headBranch, { headInBaseRepository: true, url });
+        given("open", "behind", headBranch, { headInBaseRepository: headInBaseRepo }, checkout);
 
         const view = render(hidden());
 

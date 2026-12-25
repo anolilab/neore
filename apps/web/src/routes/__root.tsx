@@ -39,6 +39,7 @@ import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/cha
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
 import OfflineBanner from "@/features/connection/components/offline-banner";
+import RequestNounSync from "@/features/develop/components/request-noun-sync";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab } from "@/features/settings/lib/settings-navigation";
@@ -557,6 +558,7 @@ const RootComponent = () => {
                                                         </Suspense>
                                                     )}
                                                     <AppearanceSync />
+                                                    <RequestNounSync />
                                                     <Suspense fallback={null}>
                                                         <ChangelogCard />
                                                     </Suspense>

@@ -10,4 +10,10 @@ export default defineConfig({
             "@neore/ai/organization-policy": fileURLToPath(new URL("../../packages/ai/src/organization-policy/index.ts", import.meta.url)),
         },
     },
+    test: {
+        // `code/tui/app.test.ts` runs the real program on a pseudo-terminal: it waits for what is on the screen, never for a time,
+        // and a busy machine takes its time to start one.
+        hookTimeout: 60_000,
+        testTimeout: 30_000,
+    },
 });

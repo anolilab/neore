@@ -6,6 +6,8 @@
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { HooksView } from "../../acp/hooks/types";
+import type { PortRow } from "../../acp/preview/controller";
+import type { ShareMark } from "../../acp/preview/share";
 import type { ProcessRow } from "../../acp/processes";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
@@ -1439,7 +1441,7 @@ const PORTS_POLL_MS = 5000;
 const MAX_QUIET_SKIPS = 5;
 
 /** The newest port read. A read that finishes after a newer one is dropped, so an older answer never replaces a newer one. */
-const portsRead = { busy: false, latest: 0, previews: new Map<string, string>(), quiet: 0, shown: undefined as string | undefined, skip: 0 };
+const portsRead = { busy: false, canShare: false, latest: 0, previews: new Map<string, string>(), quiet: 0, shown: undefined as string | undefined, skip: 0 };
 
 /**
  * The one place the open session changes. The previous session's ports must not stay on screen under the new one:
@@ -1484,6 +1486,35 @@ const portsQuiet = (quiet: boolean): void => {
 
 const ALL_INTERFACES: ReadonlySet<string> = new Set(["0.0.0.0", "*", "::"]);
 
+/** What a row says of the share of its preview. The end is a time of day: the row is not drawn again as the minutes pass. */
+const shareWords = (share: ShareMark | undefined): string => {
+    if (share === undefined) {
+        return "";
+    }
+
+    if (share.state === "unshared") {
+        return `, no longer shared: ${share.reason}`;
+    }
+
+    const until = new Date(share.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    return share.connected ? `, shared with your other devices until ${until}` : ", connecting to share it with your other devices…";
+};
+
+/** The button that shares an open preview, or stops that. None in a build that cannot share. */
+const shareButton = (selected: string | undefined, port: PortRow): HTMLElement[] => {
+    if (!portsRead.canShare) {
+        return [];
+    }
+
+    const hasFocus = (): boolean => $("acp-ports-list").contains(document.activeElement);
+    const server = `${port.name} on port ${String(port.port)}`;
+
+    return port.preview?.state === "open" && port.preview.share?.state === "shared"
+        ? [button("Stop sharing", `Stop sharing the preview of ${server} with your other devices`, () => guarded(() => unsharePreview(selected, hasFocus())))]
+        : [button("Share…", `Share the preview of ${server} with your other devices`, () => guarded(() => sharePreview(selected, port, hasFocus())))];
+};
+
 const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeof globalThis.neoreDevice.acpPorts>>): void => {
     portsQuiet(ports.length === 0);
 
@@ -1523,10 +1554,11 @@ const showPorts = (selected: string | undefined, ports: Awaited<ReturnType<typeo
                 // A preview opens in its own window on this computer; the main process checks the server again and builds the address itself.
                 if (port.preview?.state === "open") {
                     return item(
-                        `${label}${reach}, preview open`,
+                        `${label}${reach}, preview open${shareWords(port.preview.share)}`,
                         button("Close preview", `Close the preview of ${port.name} on port ${String(port.port)}`, () => {
                             guarded(() => closePreview(selected, $("acp-ports-list").contains(document.activeElement)));
                         }),
+                        ...shareButton(selected, port),
                         stop,
                     );
                 }
@@ -1609,6 +1641,46 @@ const openPreview = async (
     } finally {
         previewing.delete(key);
     }
+};
+
+const readPortsAgain = async (hadFocus: boolean): Promise<void> => {
+    portsRead.quiet = 0;
+    portsRead.shown = undefined;
+    await refreshPorts();
+    keepListFocus(hadFocus);
+};
+
+/** Asks the main process to share the open preview; it asks the person in a question of the system's. A refusal says why in the status line. */
+const sharePreview = async (selected: string | undefined, port: PortRow, hadFocus: boolean): Promise<void> => {
+    if (selected === undefined || state.selected !== selected) {
+        return;
+    }
+
+    const result = await globalThis.neoreDevice.acpPreviewShare(selected);
+
+    // Another session was opened meanwhile: its window is not the place for this.
+    if (state.selected !== selected) {
+        return;
+    }
+
+    await readPortsAgain(hadFocus);
+
+    if (state.selected === selected) {
+        setPortsStatus(
+            result.shared
+                ? `The preview of port ${String(port.port)} is shared. Open this chat on your other device to see it.`
+                : `The preview of port ${String(port.port)} was not shared: ${result.reason}.`,
+        );
+    }
+};
+
+const unsharePreview = async (selected: string | undefined, hadFocus: boolean): Promise<void> => {
+    if (selected === undefined || state.selected !== selected) {
+        return;
+    }
+
+    await globalThis.neoreDevice.acpPreviewUnshare(selected);
+    await readPortsAgain(hadFocus);
 };
 
 const closePreview = async (selected: string | undefined, hadFocus: boolean): Promise<void> => {
@@ -1719,7 +1791,14 @@ const refreshPorts = async (): Promise<void> => {
     let outcome: { error: unknown } | { ports: Awaited<ReturnType<typeof globalThis.neoreDevice.acpPorts>> };
 
     try {
-        outcome = { ports: selected === undefined ? [] : await globalThis.neoreDevice.acpPorts(selected) };
+        const [ports, canShare] = await Promise.all([
+            selected === undefined ? [] : globalThis.neoreDevice.acpPorts(selected),
+            globalThis.neoreDevice.acpPreviewShareOffered(),
+        ]);
+
+        // The same for the whole life of the app: a build has a domain for shared previews, or it has none.
+        portsRead.canShare = canShare;
+        outcome = { ports };
     } catch (error: unknown) {
         outcome = { error };
     }

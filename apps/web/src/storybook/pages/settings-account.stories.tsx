@@ -1,6 +1,6 @@
 import { ConsentProvider, local } from "@c15t/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { screen } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
@@ -90,6 +90,28 @@ export const Connectors: Story = {
     args: openAt("connectors"),
     play: async () => {
         await settingsDialog();
+    },
+};
+
+const firstButtonOf = (headingId: string): HTMLButtonElement => {
+    const button = document.querySelector<HTMLButtonElement>(`section[aria-labelledby="${CSS.escape(headingId)}"] button`);
+
+    if (button === null) {
+        throw new Error(`No button in the section ${headingId}`);
+    }
+
+    return button;
+};
+
+/** Connecting a Git server with an access token. */
+export const ConnectGitServer: Story = {
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures(), ...connectorFixtures()) } } },
+    args: openAt("connectors"),
+    play: async () => {
+        await settingsDialog();
+        // By place, not by text: the page's words follow the locale toolbar.
+        await userEvent.click(await waitFor(() => firstButtonOf("settings-git-servers"), PAGE_WAIT));
+        await expect(await screen.findByLabelText(/./, { selector: "input[type=password]" }, PAGE_WAIT)).toBeVisible();
     },
 };
 

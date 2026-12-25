@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hasUnreadReply, hasUnseenReply } from "./thread-state-rules";
+import { hasUnreadReply, hasUnseenReply, waitOf } from "./thread-state-rules";
 
 const idle = { isOpen: false, isStreaming: false };
 
@@ -27,5 +27,18 @@ describe("hasUnseenReply", () => {
         expect(hasUnseenReply({ lastReplyAt: 10, lastViewedAt: 5 })).toBe(true);
         expect(hasUnseenReply({ lastReplyAt: 10, lastViewedAt: 10 })).toBe(false);
         expect(hasUnseenReply({})).toBe(false);
+    });
+});
+
+describe("waitOf", () => {
+    it("says a command waits for the owner even while the reply runs, until the command must have ended", () => {
+        expect(waitOf({ inputNeededUntil: 101, status: "running" }, 100)).toBe("action");
+        expect(waitOf({ inputNeededUntil: 101, status: "active" }, 100)).toBe("action");
+        expect(waitOf({ inputNeededUntil: 100, status: "running" }, 100)).toBeUndefined();
+    });
+
+    it("lets a pause go first, and shows none while a reply runs", () => {
+        expect(waitOf({ awaitingInput: "approval", inputNeededUntil: 101, status: "active" }, 100)).toBe("approval");
+        expect(waitOf({ awaitingInput: "question", status: "running" }, 100)).toBeUndefined();
     });
 });
