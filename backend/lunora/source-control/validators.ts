@@ -31,6 +31,17 @@ export const vCachedRequest = v.object({
     url: v.string(),
 });
 
+/** One comment as a driver reads it: every key it sends is declared, since `.output()` refuses any other. */
+export const vThreadComment = v.object({
+    authorLogin: v.string(),
+    body: v.string(),
+    bodyTruncated: v.optional(v.literal(true)),
+    canEdit: v.optional(v.boolean()),
+    createdAt: v.number(),
+    id: v.string(),
+    url: v.optional(v.string()),
+});
+
 /** The hosts a person connects with an access token of their own (`host-connections.ts`). */
 export const vConnectedHostKind = v.literal("gitlab");
 

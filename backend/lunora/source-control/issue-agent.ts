@@ -7,7 +7,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { CHILD_RUN_TAGS } from "../chat/lib/private-chat";
+import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { MAX_LENGTH } from "../lib/validators";
 import { addIssueLinks, linkedThreadOf } from "./issue-links";
 import { issueReferenceOf, readAgentIssueLink } from "./issue-reference";
@@ -20,7 +20,7 @@ import { agentThread } from "./pr-agent";
 const issueThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await agentThread(ctx, threadId, userId);
 
-    return thread && !thread.isTemporary && thread.deletingAt === undefined && (thread.tags ?? []).every((tag) => !CHILD_RUN_TAGS.has(tag)) ? thread : null;
+    return thread && !thread.isTemporary && thread.deletingAt === undefined && !isChildRunThread(thread) ? thread : null;
 };
 
 /** Whether a run in this thread is offered the tool. */

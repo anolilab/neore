@@ -15,6 +15,7 @@ export default defineModule({
         "presentationSlides",
         "presentations",
         "requestedSecrets",
+        "sentSecrets",
         "threadFollows",
         "threadGoals",
         "threadGuestLinks",

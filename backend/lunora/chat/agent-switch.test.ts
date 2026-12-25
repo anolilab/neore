@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { adoptForkAgentOf, pathExceedsColdStart, runAgentModelOf, syncActiveAgent } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { buildBranchTree, resolveActivePath } from "../agent/branch-tree";
-import { descendFrom, getThreadRow } from "../agent/branch-rows";
+import { resolveLeafRow } from "../agent/branch-rows";
 import { listActivePathPage, setActiveLeafHandler } from "../agent/branches";
 import { docsToModelMessages } from "../agent/mapping";
 import { addMessagesHandler } from "../agent/messages";
@@ -512,7 +512,7 @@ describe("the agent of each branch", () => {
     const pointAt = async (name: string) => {
         // The switcher: the leaf reached from the clicked message, then the cache follows it.
         await run(async (ctx) => {
-            const leaf = await descendFrom(ctx, threadId as never, (await getThreadRow(ctx, threadId as never, ids[name]!))!);
+            const leaf = (await resolveLeafRow(ctx, threadId as never, ids[name]!))!;
 
             await ctx.db.patch("threads", threadId, { activeLeafMessageId: leaf._id });
             await syncActiveAgent(ctx, threadId as never, leaf._id);

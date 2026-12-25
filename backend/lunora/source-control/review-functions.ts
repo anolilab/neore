@@ -22,7 +22,7 @@ import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
-import { vDiffSide, vFailed, vWriteFailed } from "./validators";
+import { vDiffSide, vFailed, vThreadComment, vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
 
 /** The comparison the reviewer saw. Never an empty base commit: one the reviewer did not see cannot hold a write to a revision. */
@@ -31,8 +31,6 @@ const vExpectedComparison = v.object({
     baseSha: v.string().min(1).max(MAX_LENGTH.short),
     headSha: v.string().max(MAX_LENGTH.short),
 });
-
-const vThreadComment = v.object({ authorLogin: v.string(), body: v.string(), createdAt: v.number(), id: v.string(), url: v.optional(v.string()) });
 
 /** One review thread as the driver reads it: every key it sends is declared, since `.output()` refuses any other. */
 export const vThread = v.object({
@@ -60,6 +58,11 @@ const vOk = v.object({ status: v.literal("ok") });
 const vRef = {
     number: v.number(),
     repository: v.string().max(MAX_LENGTH.short),
+};
+
+const vRefOptional = {
+    number: v.optional(v.number()),
+    repository: v.optional(v.string().max(MAX_LENGTH.short)),
 };
 
 const requireText = (text: string): void => {
@@ -172,13 +175,14 @@ export const replyToReviewThread = authAction
 
 export const setReviewThreadResolved = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
+    // The pull request the thread is on: it names the host. Optional, since an earlier client did not send it; its host is the connector's.
+    .input({ ...vRefOptional, resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         const { driver, readToken } = await openHost(ctx, ctx.user.userId);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
-            await driver.setThreadResolved(request, args.threadId, args.resolved);
+            await driver.setThreadResolved(request, { number: args.number ?? 0, repository: args.repository ?? "" }, args.threadId, args.resolved);
 
             return {};
         });

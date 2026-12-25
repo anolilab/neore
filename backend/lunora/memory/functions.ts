@@ -36,6 +36,8 @@ import {
     sourceKeysWith,
     vEvidenceStatus,
 } from "./evidence-status";
+import { memoryOrganizationOf } from "./organization-member";
+import { inOrganizationReach, sameOrganization, vOrganizationReach } from "./organization-scope";
 import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import {
@@ -363,6 +365,8 @@ const toMemoryView = (m: Doc<"memories">, botNames: ReadonlyMap<string, string>,
         importedFrom: m.importedFrom ?? undefined,
         lastConfirmedAt: lastConfirmedOf(m),
         memory: m.memory,
+        // The organization the memory was learned in; unset is the person's own.
+        organizationId: m.organizationId ?? undefined,
         pinned: m.pinned === true,
         ...factDatesOf(m),
         source: m.source ?? undefined,
@@ -433,6 +437,7 @@ export const listUserMemories = authQuery
                 importedFrom: v.optional(vImportApp),
                 lastConfirmedAt: v.number(),
                 memory: v.string(),
+                organizationId: v.optional(v.string()),
                 pinned: v.boolean(),
                 source: v.optional(v.string()),
                 status: v.optional(vEvidenceStatus),
@@ -1765,6 +1770,8 @@ const vMemoryInsertFields = {
     importance: v.optional(v.number()),
     importedFrom: v.optional(vImportApp),
     memory: v.string(),
+    /** The organization the memory is learned in (`organization-scope.ts`): the run's space, resolved by the job; unset is the person's own. */
+    organizationId: v.optional(v.string()),
     source: v.optional(
         v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"), v.literal("requested")),
     ),
@@ -1784,6 +1791,8 @@ type MemoryInsert = {
     importance?: number;
     importedFrom?: ImportApp;
     memory: string;
+    /** The organization the memory is learned in; unset is the person's own. */
+    organizationId?: string;
     projectId?: Id<"projects">;
     source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
     /** The sources of rows this one is folded from (compression); otherwise the row's own quote or import names its source. */
@@ -1822,6 +1831,7 @@ export const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: num
         importedFrom: mem.importedFrom,
         lastConfirmedAt: now,
         memory,
+        organizationId: mem.organizationId,
         projectId: mem.projectId,
         source: mem.source ?? "auto",
         sourceKeys: mem.sourceKeys ?? initialSourceKeys(mem),
@@ -1858,12 +1868,19 @@ export const textKey = (text: string): string => text.replaceAll(WHITESPACE_RUN_
  * The active rows of one scope in effect on the save's day, newest first: a requested fact whose text one already holds
  * (spaces and case aside) confirms it, whether a parallel save wrote it or a near match hid it from the action's dedup.
  */
-const activeRowsOn = async (ctx: Pick<MutationCtx, "db">, userId: string, botId: string | undefined, today: string) => {
+const activeRowsOn = async (ctx: Pick<MutationCtx, "db">, userId: string, botId: string | undefined, today: string, organizationId?: string) => {
     const { page } = await ctx.db.memories.findMany({
         limit: KNOWN_TEXT_READ_ROWS,
         orderBy: [{ _creationTime: "desc" }],
-        // `projectId` unset too: a project's row names no bot, and is never the user's own.
-        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), projectId: { isNull: true }, supersededBy: { isNull: true }, userId },
+        // `projectId` unset too: a project's row names no bot, and is never the user's own. Only the rows of the fact's own
+        // organization (or the person's own): a fact learned in one never confirms a row of another.
+        where: {
+            botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">),
+            organizationId: organizationId === undefined ? { isNull: true } : organizationId,
+            projectId: { isNull: true },
+            supersededBy: { isNull: true },
+            userId,
+        },
     });
 
     return page.filter((row) => row.pinned === true || !isExpired(row, today));
@@ -1908,7 +1925,13 @@ export const saveMemoryBatch = internalMutation
 
             const { userId } = args.requested;
 
-            activeRows = await activeRowsOn(ctx, userId, args.memories[0]?.botId, localDayOf(now, await userTimeZone(ctx, userId)));
+            activeRows = await activeRowsOn(
+                ctx,
+                userId,
+                args.memories[0]?.botId,
+                localDayOf(now, await userTimeZone(ctx, userId)),
+                args.memories[0]?.organizationId,
+            );
         }
 
         const originals = args.compressedFrom === undefined ? undefined : await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
@@ -1918,7 +1941,13 @@ export const saveMemoryBatch = internalMutation
             // saved, so the summary never stands beside the row it was written to replace.
             const stillCompressible = originals.every(
                 (row) =>
-                    row && row.userId === owner && !row.supersededBy && row.pinned !== true && !recentlyRestored(row, now) && !hasFactDates(factDatesOf(row)),
+                    row &&
+                    row.userId === owner &&
+                    sameOrganization(row, args.memories[0]?.organizationId) &&
+                    !row.supersededBy &&
+                    row.pinned !== true &&
+                    !recentlyRestored(row, now) &&
+                    !hasFactDates(factDatesOf(row)),
             );
 
             if (!stillCompressible) {
@@ -1948,6 +1977,7 @@ export const saveMemoryBatch = internalMutation
                 supersedesBase !== undefined &&
                 target.userId === mem.userId &&
                 sameScope(target, rowScope(mem)) &&
+                sameOrganization(target, mem.organizationId) &&
                 !target.supersededBy &&
                 target.pinned !== true &&
                 target.memory === supersedesBase &&
@@ -1994,7 +2024,13 @@ export const saveMemoryBatch = internalMutation
             // Only a source still active, in the new memory's scope, and still reading the text the fact was made from: a
             // superseded input's quote is obsolete, and a row revised since would lend its newer quote to older wording.
             const current = sources?.flatMap(({ memory, row }) =>
-                row?.userId === mem.userId && !row.supersededBy && sameScope(row, rowScope(mem)) && row.memory === memory ? [row] : [],
+                row?.userId === mem.userId &&
+                !row.supersededBy &&
+                sameScope(row, rowScope(mem)) &&
+                sameOrganization(row, mem.organizationId) &&
+                row.memory === memory
+                    ? [row]
+                    : [],
             );
             const evidence = current ? newestEvidence(current) : mem.evidence;
             // A summary is backed by every source it folds in; one that names none, by the rows the compression read.
@@ -2122,7 +2158,11 @@ export const saveImportedMemoryBatch = internalMutation
 
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
-            row?.userId === args.userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
+            row?.userId === args.userId &&
+            sameScope(row, USER_SCOPE) &&
+            sameOrganization(row, null) &&
+            !row.supersededBy &&
+            (row.pinned === true || !isExpired(row, today));
         // Every line of this save comes from one import: a repeat import from a named app is no new source.
         const importKey = importSourceKey(args.app, args.importId ?? String(now));
 
@@ -2131,7 +2171,14 @@ export const saveImportedMemoryBatch = internalMutation
         const { page: own } = await ctx.db.memories.findMany({
             limit: IMPORT_WIDE_WINDOW_ROWS,
             orderBy: [{ _creationTime: "desc" }],
-            where: { botId: { isNull: true }, projectId: { isNull: true }, supersededBy: { isNull: true }, userId: args.userId },
+            // A pasted fact is the person's own: never matched against, confirmed into or merged with a row of an organization.
+            where: {
+                botId: { isNull: true },
+                organizationId: { isNull: true },
+                projectId: { isNull: true },
+                supersededBy: { isNull: true },
+                userId: args.userId,
+            },
         });
         // Every active row by its text: two rows may hold one text, and retiring or rewording one leaves the other.
         // The last id of a text is the one a match confirms, the most recently indexed.
@@ -2418,7 +2465,15 @@ export const reviseExtractedMemory = internalMutation
 
         const row = await ctx.db.get("memories", args.memoryId);
 
-        if (!row || row.userId !== args.userId || !sameScope(row, rowScope(args)) || row.supersededBy || row.pinned === true) {
+        // The run's organization is the revision's: a row of another one (or a personal row, from an organization's chat) is never reworded.
+        if (
+            !row ||
+            row.userId !== args.userId ||
+            !sameScope(row, rowScope(args)) ||
+            !sameOrganization(row, args.organizationId) ||
+            row.supersededBy ||
+            row.pinned === true
+        ) {
             return false;
         }
 
@@ -2511,6 +2566,8 @@ export const confirmMemories = internalMutation
     .input({
         // `asked`: a fact a remember request asked for, confirmed even from a prompt a `forget` call marked.
         confirms: v.array(v.object({ asked: v.optional(v.boolean()), base: v.string(), evidence: v.optional(vMemoryEvidence), memoryId: v.id("memories") })),
+        // The organization of the run that matched the rows: only rows of it (none: the person's own) are confirmed.
+        organizationId: v.optional(v.string()),
         // A request's confirmations: nothing is confirmed unless the request may still be written (`checkRequestedSource`).
         requested: v.optional(vRequestedSource),
         userId: v.string(),
@@ -2537,7 +2594,7 @@ export const confirmMemories = internalMutation
 
             const memory = await ctx.db.get("memories", memoryId);
 
-            if (memory?.userId === args.userId && !memory.supersededBy && memory.memory === base) {
+            if (memory?.userId === args.userId && sameOrganization(memory, args.organizationId) && !memory.supersededBy && memory.memory === base) {
                 // A restatement brings its quote to a memory that has none (a legacy row); a quote it already has stays.
                 await ctx.db.patch(
                     "memories",
@@ -2579,6 +2636,9 @@ export const getActiveMemoriesForUser = internalQuery
         includeUserWide: v.optional(v.boolean()),
         limit: v.optional(v.number()),
         newestFirst: v.optional(v.boolean()),
+        // The organization the rows may belong to (`organization-scope.ts`): none reads the person's own alone, and a run in
+        // an organization passes it to read its rows beside them. A write passes `organizationOnly` too, to match only its own.
+        ...vOrganizationReach,
         /** The day of `activeOn` is read in this timezone; without it, in the user's stored one. */
         timeZone: v.optional(v.string()),
         userId: v.string(),
@@ -2633,7 +2693,7 @@ export const getActiveMemoriesForUser = internalQuery
 
                     // An empty page still counts, so the loop always ends.
                     read += Math.max(page.page.length, 1);
-                    range.kept.push(...page.page.filter((m) => isUsableOn(m, today)));
+                    range.kept.push(...page.page.filter((m) => isUsableOn(m, today) && inOrganizationReach(m, args)));
                     range.done = page.isDone;
                     range.cursor = page.continueCursor;
                 }
@@ -2666,6 +2726,7 @@ export const getActiveMemoriesForUser = internalQuery
                 importance: m.importance,
                 lastConfirmedAt: lastConfirmedOf(m),
                 memory: m.memory,
+                organizationId: m.organizationId ?? undefined,
                 pinned: m.pinned === true,
                 type: m.type,
                 ...factDatesOf(m),
@@ -2704,6 +2765,8 @@ const retrievalRowOf = (memory: Doc<"memories">) => {
         importance: memory.importance,
         lastConfirmedAt: lastConfirmedOf(memory),
         memory: memory.memory,
+        // Without it a row of an organization would read as the person's own (`readableInOrganization`).
+        organizationId: memory.organizationId,
         pinned: memory.pinned === true,
         // The scope is the pair: without it a project's hit would read as the user's own (`sameScope`).
         projectId: memory.projectId,
@@ -2717,6 +2780,8 @@ export const getMemoriesByEmbeddingIds = internalQuery
         /** As in `getActiveMemoriesForUser`: an unpinned fact past its end date on that day is left out. */
         activeOn: v.optional(v.number()),
         embeddingIds: v.array(v.string()),
+        // As in `getActiveMemoriesForUser`: a vector of a row of another organization is no hit.
+        ...vOrganizationReach,
         timeZone: v.optional(v.string()),
         userId: v.string(),
     })
@@ -2732,6 +2797,7 @@ export const getMemoriesByEmbeddingIds = internalQuery
                 if (
                     !memory ||
                     memory.userId !== args.userId ||
+                    !inOrganizationReach(memory, args) ||
                     memory.supersededBy ||
                     (today !== undefined && memory.pinned !== true && isExpired(memory, today))
                 ) {
@@ -2756,6 +2822,8 @@ export const searchMemoriesByKeyword = internalQuery
         activeOn: v.optional(v.number()),
         botId: v.optional(v.string()),
         includeUserWide: v.optional(v.boolean()),
+        /** The organization the run is in (`organization-scope.ts`): its rows count beside the person's own; unset, the person's own alone. */
+        organizationId: v.optional(v.string()),
         /** `keywordLookupTerms`: the index is asked for every token of a term, so an identifier is looked up whole. */
         terms: v.array(v.object({ code: v.boolean(), term: v.string(), tokens: v.array(v.string()) })),
         timeZone: v.optional(v.string()),
@@ -2780,6 +2848,7 @@ export const searchMemoriesByKeyword = internalQuery
                         importance: v.optional(v.number()),
                         lastConfirmedAt: v.number(),
                         memory: v.string(),
+                        organizationId: v.optional(v.string()),
                         pinned: v.boolean(),
                         projectId: v.optional(v.id("projects")),
                         type: vMemoryType,
@@ -2806,7 +2875,12 @@ export const searchMemoriesByKeyword = internalQuery
                                 .take(KEYWORD_LOOKUP_LIMIT),
                     ),
                 );
-                const lookup = keywordLookupOf(term, pages, { botId: args.botId, includeUserWide: args.includeUserWide }, today);
+                const lookup = keywordLookupOf(
+                    term,
+                    pages,
+                    { botId: args.botId, includeUserWide: args.includeUserWide, organizationId: args.organizationId },
+                    today,
+                );
 
                 return { ...lookup, hits: lookup.hits.map((m) => retrievalRowOf(m)) };
             }),
@@ -2910,6 +2984,11 @@ export const getMemoryRetrievalGate = internalQuery
     .output(
         v.object({
             enabled: v.boolean(),
+            /**
+             * The organization whose memories this run may use beside the person's own: the run's space when the person is a
+             * member of it now, else none (a person who left it, a chat that could not be read, a membership read that failed).
+             */
+            memoryOrganizationId: v.union(v.string(), v.null()),
             /** The space the run is in, for the embedding and rerank models' lists: the chat's organization, else the one the run started in. */
             organizationId: v.union(v.string(), v.null()),
             /** A chat that was named could not be read: no organization's list can be ruled out. */
@@ -2920,8 +2999,16 @@ export const getMemoryRetrievalGate = internalQuery
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) => {
         const policy = await readMemoryPolicy(ctx, userId, { organizationId, policyUserId, threadId });
         const scopeFilter = policy.enabled && (await memoryVectorScopeDoneAt(ctx, userId)) !== null && (await isMemoryVectorScopeVerified(ctx, userId));
+        // Read only for a run in an organization with memory on; a chat that could not be read places no organization, so no one's memories.
+        const memoryOrganizationId = policy.enabled && !policy.organizationUnknown ? await memoryOrganizationOf(ctx, userId, policy.organizationId) : null;
 
-        return { enabled: policy.enabled, organizationId: policy.organizationId, organizationUnknown: policy.organizationUnknown, scopeFilter };
+        return {
+            enabled: policy.enabled,
+            memoryOrganizationId,
+            organizationId: policy.organizationId,
+            organizationUnknown: policy.organizationUnknown,
+            scopeFilter,
+        };
     });
 
 /** A retrieval merges at most a bot's window and the user-wide one. */

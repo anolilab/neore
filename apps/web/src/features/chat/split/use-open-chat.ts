@@ -32,6 +32,36 @@ const showPaneQuietly = async (threadId: string, isLatest: () => boolean): Promi
     }
 };
 
+/** Opens a chat in the main view from the keyboard, whatever place the setting names for links. With the split view on, its pane is shown and takes focus. */
+export const useOpenChatInMainView = (): ((threadId: string) => void) => {
+    const navigate = useNavigate();
+
+    return useCallback(
+        (threadId) => {
+            openIntents.latest += 1;
+            const intent = openIntents.latest;
+            const isLatest = (): boolean => intent === openIntents.latest;
+
+            const open = async (): Promise<void> => {
+                const isShown = isSplitViewOnNow() && (await showPaneQuietly(threadId, isLatest));
+
+                if (!isLatest()) {
+                    return;
+                }
+
+                if (isShown) {
+                    requestComposerFocus(threadId);
+                }
+
+                await navigate({ params: { threadId }, search: {}, to: "/chat/$threadId" });
+            };
+
+            void open();
+        },
+        [navigate],
+    );
+};
+
 /**
  * The click handler for any link to a chat; a `Link` takes it through `useOpenChatLinkProps`. The place setting keeps its
  * old stored key, `subAgentOpenPlace`. It subscribes to the setting, the split view and the breakpoint, so

@@ -373,6 +373,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
     const needsYou = isStreaming ? undefined : node.awaitingInput;
+    const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     const { snoozedUntil } = node;
@@ -1006,8 +1007,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {sharedWith !== undefined && <p className="text-muted-foreground mt-1 text-xs">{sharedWith}</p>}
                         {isStreaming && <p className="text-muted-foreground mt-1 text-xs">{t`Streaming...`}</p>}
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
-                        {needsYou === "approval" && <p className="mt-1 text-xs">{t`Waiting for your approval`}</p>}
-                        {needsYou === "question" && <p className="mt-1 text-xs">{t`Waiting for your answer`}</p>}
+                        {needsYou !== undefined && <p className="mt-1 text-xs">{waitingFor}</p>}
                     </TooltipContent>
                 </Tooltip>
 
@@ -1020,8 +1020,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                 {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
                 <span className="sr-only" role="status">
-                    {needsYou === "approval" && t`Waiting for your approval`}
-                    {needsYou === "question" && t`Waiting for your answer`}
+                    {needsYou !== undefined && waitingFor}
                 </span>
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
@@ -1029,18 +1028,19 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {node.participants !== undefined && sharedWith !== undefined && (
                         <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
                     )}
-                    {needsYou !== undefined && (
-                        <span className={cn("text-[11.5px] font-medium", NEEDS_YOU_TEXT_CLASS)}>{needsYou === "approval" ? t`Approval` : t`Question`}</span>
-                    )}
-                    <time className="text-muted-foreground text-xs tabular-nums" dateTime={new Date(lastActiveAt).toISOString()}>
-                        {timeLabel}
-                    </time>
+                    {/* In front of the time, so the times of all rows end on one line. */}
                     {isUnread && (
                         <>
                             <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />
                             <span className="sr-only">{t`Unread`}</span>
                         </>
                     )}
+                    <time
+                        className={cn("text-xs tabular-nums", needsYou === undefined ? "text-muted-foreground" : NEEDS_YOU_TEXT_CLASS)}
+                        dateTime={new Date(lastActiveAt).toISOString()}
+                    >
+                        {timeLabel}
+                    </time>
                 </span>
 
                 {/* A touch screen has no hover to reveal the action strip: the options menu shows there by itself, in the row's flow, so it
@@ -1139,6 +1139,14 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                             </Tooltip>
                         )}
                     </span>
+                </div>
+            )}
+
+            {/* The last line of a waiting chat: what it wants. Under the title, not beside it, so the title keeps the row's width. The
+                status above says the same words to a screen reader. */}
+            {needsYou !== undefined && (
+                <div aria-hidden="true" className="border-attention text-muted-foreground mt-0.5 truncate border-l-2 pl-2 text-xs leading-[18px]">
+                    {waitingFor}
                 </div>
             )}
 

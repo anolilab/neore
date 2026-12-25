@@ -19,7 +19,7 @@ export const deleteStoredObjects = async (
         return;
     }
 
-    let objects: { deleteId: Id<"chatFileObjectDeletes">; storageId: string }[];
+    let objects: { deleteId: Id<"chatFileObjectDeletes">; named: boolean; storageId: string }[];
 
     try {
         objects = await ctx.runQuery(internal.agent.files.objectDeleteKeys, { deleteIds });
@@ -29,9 +29,13 @@ export const deleteStoredObjects = async (
         return;
     }
 
-    for (const { deleteId, storageId } of objects) {
+    for (const { deleteId, named, storageId } of objects) {
         try {
-            await ctx.storage.delete(storageId);
+            // A key a live row names again (a re-extraction wrote it) is not deleted; the record just ends.
+            if (!named) {
+                await ctx.storage.delete(storageId);
+            }
+
             await ctx.runMutation(internal.agent.files.endObjectDelete, { deleteId });
         } catch (error) {
             console.error(`Failed to delete stored file ${storageId}; the sweep retries it:`, error);

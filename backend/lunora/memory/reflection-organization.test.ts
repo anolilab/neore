@@ -1,7 +1,7 @@
 /**
- * What an organization that limits models owns stays out of the nightly reflection's model call: a memory learned in a chat of such an
- * organization is not shown to the model, merged or promoted, and its chat's title is not in the digest prompt. It still expires like any
- * row. An organization with no list is left as it was, and a person with no organization chat makes no policy read.
+ * What an organization owns stays out of the nightly reflection's model call: a memory learned in an organization (it names it, or, saved
+ * before that, was learned in a chat filed under one) is not shown to the model, merged or promoted, and its chat's title is not in the
+ * digest prompt, whether or not the organization lists models. It still expires and decays like any row. No policy is read.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,15 +158,15 @@ describe("what the reflection reads", () => {
         expect(memories.find((memory) => memory.id === filedMemory)?.held).toBe(true);
     });
 
-    it("leaves an organization with no list, or no policy, as it was", async () => {
+    it("withholds a memory of an organization with no list, or no policy: it is used only inside the organization", async () => {
         const { filedMemory } = await seed();
 
         await joinOrganization(NO_LIST);
 
         const read = await inputs();
 
-        expect(read.memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
-        expect(read.threadTitles).toContain("Acme merger");
+        expect(read.memories.find((memory) => memory.id === filedMemory)?.held).toBe(true);
+        expect(read.threadTitles).not.toContain("Acme merger");
 
         await harness.run(async (ctx: any) => {
             const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
@@ -176,19 +176,29 @@ describe("what the reflection reads", () => {
 
         const after = await inputs();
 
-        expect(after.memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
+        expect(after.memories.find((memory) => memory.id === filedMemory)?.held).toBe(true);
     });
 
-    it("makes no policy read for a person with no organization chat", async () => {
-        const personal = await insertThread({ title: "Garden plans" });
+    it("withholds a memory that names its organization, whatever its chat is, and drops the chat's title", async () => {
+        const chat = await insertThread({ title: "Acme merger" });
+        const stamped = await insertMemory("User leads the Acme merger", chat, { organizationId: ORG });
+        const unchatted = await insertMemory("User prefers Acme's tone", undefined, { organizationId: ORG });
+        const own = await insertMemory("User grows tomatoes", undefined);
 
-        await insertMemory("User grows tomatoes", personal);
+        const { memories, threadTitles } = await inputs();
+        const byId = new Map(memories.map((memory) => [memory.id, memory]));
+
+        expect(byId.get(stamped)?.held).toBe(true);
+        expect(byId.get(unchatted)?.held).toBe(true);
+        expect(byId.get(own)).not.toHaveProperty("held");
+        expect(threadTitles).not.toContain("Acme merger");
+    });
+
+    it("makes no policy read at all: an organization's content is withheld whether or not it lists models", async () => {
+        await seed();
         await joinOrganization(LIST);
+        await inputs();
 
-        const { memories } = await inputs();
-
-        expect(memories).toHaveLength(1);
-        expect(memories[0]).not.toHaveProperty("held");
         expect(policyReads).toEqual([]);
     });
 });
@@ -206,13 +216,25 @@ describe("what the reflection sends to its model", () => {
         expect(sentToTheModel()).not.toContain("Acme");
     });
 
-    it("sends it for an organization that lists no models", async () => {
+    it("leaves it out for an organization that lists no models too", async () => {
         await seed();
         await joinOrganization(NO_LIST);
         await reflect();
 
-        expect(sentToTheModel()).toContain("User leads the Acme merger");
+        expect(generateText).toHaveBeenCalled();
         expect(sentToTheModel()).toContain("User grows tomatoes");
+        expect(sentToTheModel()).not.toContain("Acme");
+    });
+
+    it("leaves out a memory that names its organization", async () => {
+        const chat = await insertThread({ title: "Garden plans" });
+
+        await insertMemory("User leads the Acme merger", chat, { organizationId: ORG });
+        await insertMemory("User grows tomatoes", chat);
+        await reflect();
+
+        expect(sentToTheModel()).toContain("User grows tomatoes");
+        expect(sentToTheModel()).not.toContain("Acme");
     });
 
     it("still decays a stale activity of such a chat, which needs no model, and leaves it out of the model's input", async () => {

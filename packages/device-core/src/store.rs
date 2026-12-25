@@ -50,6 +50,9 @@ pub struct Host {
     #[serde(default)]
     pub acp_context: bool,
     pub address: String,
+    /// The server's other addresses, tried before `address` (`ssh_route.rs`). Set only in the local window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternates: Vec<String>,
     /// "Allow network for shell commands" turned ON for this server.
     #[serde(default)]
     pub allow_shell_network: bool,
@@ -88,6 +91,10 @@ pub struct Settings {
     /// Environment variables every agent gets, on top of the built environment. Values are secrets.
     #[serde(default)]
     pub acp_env: EnvVars,
+    /// The person lets their other devices check, start and cancel a coding agent's sign-in here (`acp_auth_*`). Off unless switched on in
+    /// the local window; a signed call cannot change it, and a pairing or an unpair switches it off.
+    #[serde(default)]
+    pub acp_remote_sign_in: bool,
     /// The git worktrees the desktop made for threads of the approved folders, by this computer's registry
     /// (`acp_worktree.rs`). Only the main process writes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -597,6 +604,7 @@ mod tests {
             acp_consents: Vec::new(),
             acp_context: false,
             address: "build.example.com".into(),
+            alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
             device_id: device_id.into(),

@@ -21,6 +21,7 @@ import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend, withd
  * session is over: with it gone, a redelivered open would make a new thread. Idempotent, so every delete path and a
  * paged hard delete may call it again.
  *
+ * The agent's process is not ended from here: its computer asks, and is told a moment later (`session-over.ts`), so an Undo finds it running.
  * A soft delete can be undone (`restoreHostThread`); a hard delete cannot.
  */
 export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads">, "_id" | "runner">, now: number): Promise<void> => {
@@ -84,7 +85,7 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
  * A soft-deleted host thread was restored (undo). The session the delete ended comes back `offline`: not live, but no
  * longer a tombstone, so a desktop that still holds the session posts its next turn into the thread again (a post
  * moves the status on) and a redelivered `session_open` is no longer told the session is over. Whether the host is
- * still there is not known here; a session the desktop had closed itself stays `offline` too, and nothing posts to
+ * still there is not known here, except when it was told to end the agent (`agentStoppedAt`), which leaves the session ended; a session the desktop had closed itself stays `offline` too, and nothing posts to
  * it. The turn the delete cut short stays ended. Idempotent.
  * A session of a device that was removed since stays ended.
  */
@@ -98,6 +99,11 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
     // A session whose start failed (`openFailed`) was ended by that failure, not by the delete: it stays ended and marked, so the restored chat
     // goes on with the next send (`canReopenSession`). Brought back `offline` it would wait for an agent that never opened, and every send would fail.
     if (session?.openFailed === true) {
+        return;
+    }
+
+    // The computer was told to end the agent, so nothing is there to take a turn: the session stays ended, as one closed at the computer.
+    if (session?.agentStoppedAt !== undefined) {
         return;
     }
 

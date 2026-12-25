@@ -42,7 +42,10 @@ vi.mock("@/lib/lunora/crpc", () => {
 
     return {
         useCRPC: () => {
-            return { chat: { functions: { getFullThreadForExport: query } } };
+            return { chat: { functions: { getThreadExportPage: query } } };
+        },
+        useLunora: () => {
+            return {};
         },
     };
 });
@@ -59,7 +62,7 @@ vi.mock("@/lib/agent", () => {
 
 const { default: ThreadStatsDialog } = await import("./thread-stats-dialog");
 
-const renderDialog = () => render(<ThreadStatsDialog model="gpt-4o" onOpenChange={() => undefined} open threadId="thread-1" />);
+const renderDialog = () => render(<ThreadStatsDialog onOpenChange={() => undefined} open threadId="thread-1" />);
 
 interface RowFields {
     _id: string;

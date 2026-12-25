@@ -4,29 +4,14 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import {
-    AlarmClock,
-    Archive,
-    Calendar,
-    ChevronDown,
-    ChevronRight,
-    CircleAlert,
-    Folder,
-    GripVertical,
-    Hammer,
-    Hourglass,
-    Loader2,
-    MoreVertical,
-    Pin,
-    TriangleAlert,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, CircleAlert, Folder, GripVertical, Hammer, Loader2, MoreVertical, Pin, TriangleAlert } from "lucide-react";
 import type { FC } from "react";
 
 import CollectionHeaderMenu from "@/features/chat/collections/collection-header-menu";
 import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 
 import ProjectIcon from "./project-icon";
-import type { GroupType, ThreadGroup } from "./types";
+import type { ThreadGroup } from "./types";
 import { getGroupType, isGroupFullySelected } from "./utilities";
 
 interface GroupHeaderProperties {
@@ -44,20 +29,6 @@ interface GroupHeaderProperties {
     projectPinnedAt?: number | null;
     selectedThreadIds: Set<string>;
 }
-
-/** The small icon in front of a derived or dated group's label. Project groups show their own tile instead. */
-const GROUP_ICONS: Partial<Record<GroupType, FC<{ "aria-hidden"?: boolean; className?: string }>>> = {
-    archived: Archive,
-    last7days: Calendar,
-    lastMonth: Calendar,
-    needsYou: CircleAlert,
-    older: Calendar,
-    pinned: Pin,
-    snoozed: AlarmClock,
-    temporary: Hourglass,
-    today: Calendar,
-    working: Hammer,
-};
 
 const GroupHeader: FC<GroupHeaderProperties> = ({
     dragListeners,
@@ -81,7 +52,6 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
     const isPinned = !!projectPinnedAt;
 
     const needsAttention = groupType === "needsYou";
-    const GroupIcon = GROUP_ICONS[groupType];
     const { collection } = group;
 
     // A collection's most urgent state, shown collapsed or not: a person reads it without opening the section.
@@ -142,15 +112,14 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             );
         }
 
-        return GroupIcon ? <GroupIcon aria-hidden className="size-3.5 shrink-0" /> : null;
+        // A derived or dated section is its name alone: its rows show the state.
+        return null;
     };
 
     return (
         <div
-            className={cn(
-                "group/action-item hover:text-foreground flex items-center gap-2 px-2 pt-3 pb-1 font-mono text-xs font-medium",
-                needsAttention ? "text-attention hover:text-attention" : "text-muted-foreground",
-            )}
+            // The label starts where the row titles below it do.
+            className="group/action-item text-muted-foreground hover:text-foreground flex items-center gap-2 px-3 pt-4 pb-1 text-xs font-medium"
         >
             {isSelectionMode && (
                 <Checkbox
@@ -181,11 +150,10 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
             {isReordering && <Loader2 className="text-muted-foreground h-3 w-3 animate-spin" />}
             <button
                 aria-expanded={!isCollapsed}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
                 onClick={onToggleCollapse}
                 type="button"
             >
-                {isCollapsed ? <ChevronRight aria-hidden className="size-3 shrink-0" /> : <ChevronDown aria-hidden className="size-3 shrink-0" />}
                 {renderLeading()}
                 <span className="truncate">{group.title}</span>
                 {isPinned && isProjectGroup && (
@@ -199,17 +167,24 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                 {collection?.pinnedAt !== undefined && <Pin aria-hidden className="size-3 shrink-0 fill-current" />}
                 {statusMark !== null && (
                     <>
-                        {/* The hidden comma and the space keep the spoken name "Release, Needs you, 1 waiting, 3". */}
-                        <span className="sr-only">,</span> {statusMark}
+                        {/* The hidden comma and the space keep the spoken name "Release, Needs you, 1 waiting, 3". On screen the mark sits at
+                            the row's end, so its number is never read together with the chat count. */}
+                        <span className="sr-only">,</span> <span className="order-last ml-auto flex shrink-0">{statusMark}</span>
                     </>
                 )}
-                {/* The hidden comma and the space (a flex row draws no gap for it) keep the name "Pinned, 1", not "Pinned1". */}
-                <span className="sr-only">,</span> <span className="ml-auto tabular-nums">{group.threads.length}</span>
+                {!group.isEmptiedBySections && (
+                    <>
+                        {/* The hidden comma and the space (a flex row draws no gap for it) keep the name "Pinned, 1", not "Pinned1". */}
+                        <span className="sr-only">,</span>{" "}
+                        <span className={cn("tabular-nums", needsAttention && "text-attention")}>{group.threads.length}</span>
+                    </>
+                )}
                 {collection && group.threads.length === 0 && collection.archivedCount > 0 && (
                     <span className="shrink-0">
                         <span aria-hidden="true">·</span> {t`all archived`}
                     </span>
                 )}
+                {isCollapsed ? <ChevronRight aria-hidden className="size-3 shrink-0" /> : <ChevronDown aria-hidden className="size-3 shrink-0" />}
             </button>
             {collection && <CollectionHeaderMenu collection={collection} shown={group.threads.length} title={group.title} />}
             {isProjectGroup && group.projectId && (
