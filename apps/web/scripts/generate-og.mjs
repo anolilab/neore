@@ -72,7 +72,7 @@ const element = {
             },
             {
                 props: {
-                    children: [line("Many models."), line("One chat.")],
+                    children: [line("Go to bed."), line("It’s done.")],
                     style: { display: "flex", flexDirection: "column", fontSize: "112px", letterSpacing: "-6.2px", lineHeight: 0.96 },
                 },
                 type: "div",

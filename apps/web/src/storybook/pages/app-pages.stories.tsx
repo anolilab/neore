@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { screen } from "storybook/test";
-import { expect, waitFor } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 
+import { handOffTask, readTaskHandOff, takeTaskHandOff } from "@/features/tasks/lib/task-hand-off";
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as CodeRoute } from "@/routes/_shortcut/code/index";
 import { Route as DevelopRoute } from "@/routes/_shortcut/develop/index";
@@ -82,6 +82,8 @@ export const Skills: Story = {
     parameters: { msw: { handlers: handlers(...skillsFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Weekly update", undefined, PAGE_WAIT)).toBeVisible();
+        // The rail's link is named by the text it shows, and marks the page it is on (`hidden`: a phone has no rail on screen).
+        await expect(canvas.getByRole("link", { hidden: true, name: "Skills" })).toHaveAttribute("aria-current", "page");
     },
 };
 
@@ -123,6 +125,37 @@ export const Tasks: Story = {
     parameters: { msw: { handlers: handlers(...tasksFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Review the pricing page copy", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** A task described on the main page before signing up waits here as a filled-in form, once. */
+export const TaskFromMainPage: Story = {
+    args: { levels: [SHORTCUT, { path: "tasks", route: TasksRoute }], url: "/tasks" },
+    beforeEach: () => {
+        handOffTask({ cronExpression: "0 2 * * *", instructions: "Read the new support tickets and write a summary" });
+
+        return () => {
+            takeTaskHandOff();
+        };
+    },
+    parameters: { msw: { handlers: handlers(...tasksFixtures({ goals: [], tasks: [] })) } },
+    play: async () => {
+        const form = within(await screen.findByRole("dialog", { name: "New task" }, PAGE_WAIT));
+
+        await expect(form.getAllByDisplayValue("Read the new support tickets and write a summary")).toHaveLength(2);
+        await waitFor(() => expect(form.getByText(/^First run: /u)).toBeVisible());
+        await expect(takeTaskHandOff()).toBeUndefined();
+    },
+};
+
+/** A guest cannot save a task: theirs stays, and the page says what it needs. */
+export const TaskWaitsForAccount: Story = {
+    ...TaskFromMainPage,
+    parameters: { ...TaskFromMainPage.parameters, persona: "guest" },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Your task is waiting", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(screen.queryByRole("dialog")).toBeNull();
+        await expect(readTaskHandOff()).toBeDefined();
     },
 };
 

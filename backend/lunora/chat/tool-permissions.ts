@@ -58,6 +58,7 @@ import { activeGrants, grantExpiry, isGrantableKey, MAX_TOOL_GRANTS } from "./li
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
 import { claimToolApproval, findPendingApprovalOnLatestTurn, SUB_AGENT_RUN_ENDED_BY } from "./lib/tool-approval-claim";
 import { denyToolApprovalRun, purgeExpiredToolApprovalRunsForUser } from "./lib/tool-approval-cleanup";
+import { QUESTION_PREVIEW_MAX } from "./lib/request-preview";
 import { isSendOrPayKey, isSendOrPayTool } from "./lib/send-pay-tools";
 import { listBuiltInTools } from "./lib/tool-builder";
 import type { ToolPermissionMode } from "./lib/tool-permissions";
@@ -832,6 +833,11 @@ export const recordPendingToolApprovals = internalMutation
         config: vToolRunConfig,
         // The requests that wait for a connector's sign-in rather than a decision (`chat/lib/connector-sign-in-pause.ts`): the connector's slug only.
         connectorSignIns: v.optional(v.array(v.object({ approvalId: v.string().max(MAX_LENGTH.id), slug: v.string().max(MAX_LENGTH.short) }))),
+        // The first question of each `askUser` request (`chat/lib/request-preview.ts`), for the sidebar row. It is chat text, so
+        // it stays out of the request log. Kept only for an id of `askUserApprovalIds` that is not a secret card or a sign-in.
+        questionPreviews: v.optional(
+            v.sensitive(v.array(v.object({ approvalId: v.string().max(MAX_LENGTH.id), preview: v.string().max(QUESTION_PREVIEW_MAX) }))),
+        ),
         // The run that records: refused here, in this mutation and before any row or notification, once a newer run holds its stream.
         run: v.optional(vRunHold),
         // The subset that are `requestSecret` cards: answered with a value, not approved, so they notify as their own thing.
@@ -852,6 +858,7 @@ export const recordPendingToolApprovals = internalMutation
                 awaitingInput,
                 config,
                 connectorSignIns,
+                questionPreviews,
                 run,
                 secretApprovalIds,
                 streamId,
@@ -880,18 +887,23 @@ export const recordPendingToolApprovals = internalMutation
             const uniqueIds = new Set(approvalIds);
             const secretIds = new Set(secretApprovalIds);
             const signInSlugs = new Map((connectorSignIns ?? []).map((entry) => [entry.approvalId, entry.slug]));
+            const questionIds = new Set(askUserApprovalIds);
+            const previews = new Map((questionPreviews ?? []).map((entry) => [entry.approvalId, entry.preview]));
             // Every row of this pause carries the same id, so the reminder can tell this pause from another in the same millisecond.
             const [pauseId] = uniqueIds;
             const recordedIds: Id<"toolApprovalRuns">[] = [];
 
             for (const approvalId of uniqueIds) {
                 const signInSlug = signInSlugs.get(approvalId);
+                // Only a plain question carries one: never an approval, a secret card or a sign-in, whatever the caller names.
+                const preview = signInSlug === undefined && questionIds.has(approvalId) && !secretIds.has(approvalId) ? previews.get(approvalId) : undefined;
                 const recordedId = await ctx.db.insert("toolApprovalRuns", {
                     approvalId,
                     config: snapshot,
                     ...(signInSlug !== undefined && { connectorSignIn: { slug: signInSlug, source: "connector" as const } }),
                     createdAt,
                     ...(pauseId !== undefined && { pauseId }),
+                    ...(preview !== undefined && { preview }),
                     // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.
                     ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
@@ -921,7 +933,6 @@ export const recordPendingToolApprovals = internalMutation
 
             // One `approval.requested` per request, in this mutation: a refused pause (above) records none. The kind is what the
             // person is asked for: a requestSecret card, an askUser question, or a plain tool approval.
-            const questionIds = new Set(askUserApprovalIds);
             const kindOf = (approvalId: string): ApprovalKind => {
                 if (secretIds.has(approvalId)) {
                     return "secret";

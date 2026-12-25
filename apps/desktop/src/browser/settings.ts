@@ -2,17 +2,22 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "./layout.js";
+import { isProfileId } from "./profile.js";
 
 export interface BrowserSettings {
+    /** The names of the agents that have used the panel, by their profile: what the person knows a profile by. */
+    agents: Record<string, string>;
     /** The browser panel is there at all. Opt-in: anything but `true` means off. */
     enabled: boolean;
     /** The panel's width as the person last dragged it. */
     width: number;
 }
 
-export const DEFAULT_SETTINGS: BrowserSettings = { enabled: false, width: DEFAULT_PANEL_WIDTH };
+export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, width: DEFAULT_PANEL_WIDTH };
 
 const MAX_WIDTH = 10_000;
+
+export const MAX_AGENTS = 200;
 
 /** Each field falls back on its own, so one bad value never turns a switch on. */
 export const parseSettings = (raw: string): BrowserSettings => {
@@ -24,9 +29,14 @@ export const parseSettings = (raw: string): BrowserSettings => {
         return DEFAULT_SETTINGS;
     }
 
-    const { enabled, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+    const { agents, enabled, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
 
     return {
+        agents: Object.fromEntries(
+            Object.entries(typeof agents === "object" && agents !== null ? agents : {})
+                .filter((entry): entry is [string, string] => isProfileId(entry[0]) && typeof entry[1] === "string")
+                .slice(0, MAX_AGENTS),
+        ),
         enabled: enabled === true,
         width: typeof width === "number" && width >= MIN_PANEL_WIDTH && width <= MAX_WIDTH ? Math.round(width) : DEFAULT_PANEL_WIDTH,
     };

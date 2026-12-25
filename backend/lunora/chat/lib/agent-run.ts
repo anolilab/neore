@@ -54,6 +54,7 @@ import { injectsUntrustedContext } from "./low-risk-approval";
 import { TEAMMATE_STEERING } from "../../env";
 import { isRunReplaced } from "./run-epoch";
 import { type RunLatch, toolsUnderLatch } from "./run-latch";
+import { createLiveToolCalls } from "./live-tool-calls";
 import type { McpToolLabels } from "./mcp-tool-labels";
 import { labelMcpToolCalls } from "./mcp-tool-labels";
 import { closeMCPClients } from "./mcp-tools";
@@ -74,6 +75,7 @@ import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { collectApprovalRequestIds, collectAskUserApprovalIds, collectConnectorSignIns } from "./tool-approval-claim";
+import { collectQuestionPreviews } from "./request-preview";
 import type { SearchMode } from "./tool-builder";
 import type { ToolRunConfig } from "./tool-run-config";
 import { policyOrganizationOf } from "../../auth/lib/run-settings";
@@ -1778,12 +1780,14 @@ export const finishRun = async (
     if (approvalIds.length > 0) {
         const secretApprovalIds = collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME);
         const connectorSignIns = collectConnectorSignIns(savedMessages, connectorSignInCalls);
+        const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
 
         const recorded = await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
             approvalIds,
             ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
             config: snapshot,
             ...(connectorSignIns.length > 0 && { connectorSignIns }),
+            ...(questionPreviews.length > 0 && { questionPreviews }),
             ...(run && { run }),
             streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
@@ -2453,7 +2457,10 @@ export const resumeApprovedRun = async (
         let piped: PipedStream;
 
         try {
-            piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, { steeredBefore: steering?.steeredBefore });
+            piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, {
+                liveCalls: createLiveToolCalls(toolProgressSink(ctx, streamId), { labels: toolResult.mcpLabels }),
+                steeredBefore: steering?.steeredBefore,
+            });
         } catch (error) {
             return await stoppedAt(error);
         }

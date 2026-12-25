@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { HostQuestionField } from "@neore/backend/acp/question-answers";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { HostQuestionView } from "./host-question-card";
@@ -33,12 +33,15 @@ const BRANCH = /Branch name/u;
 const RELEASE_DATE = /Release date/u;
 const FACTOR = /Factor/u;
 const RETRIES = /Retries/u;
+const UNTIL = Date.now() + 30 * 60_000;
 const OFFLINE = "Your computer is offline. Open Neore on it and try again.";
 
 const setup = (extra: Partial<Parameters<typeof HostQuestionCard>[0]> = {}) => {
     const onAnswer = vi.fn();
     const onDecline = vi.fn();
-    const view = render(<HostQuestionCard agent="Claude Code" onAnswer={onAnswer} onDecline={onDecline} question={QUESTION} send="idle" {...extra} />);
+    const view = render(
+        <HostQuestionCard agent="Claude Code" onAnswer={onAnswer} onDecline={onDecline} question={QUESTION} send="idle" until={UNTIL} {...extra} />,
+    );
 
     return { onAnswer, onDecline, view };
 };
@@ -125,6 +128,7 @@ describe("HostQuestionCard", () => {
                     }),
                 }}
                 send="idle"
+                until={UNTIL}
             />,
         );
 
@@ -139,7 +143,7 @@ describe("HostQuestionCard", () => {
         expect((screen.getByLabelText(BRANCH) as HTMLInputElement).disabled).toBe(true);
         expect(screen.getByText("Sending your answer…")).toBeTruthy();
 
-        view.rerender(<HostQuestionCard agent="Claude Code" onAnswer={vi.fn()} onDecline={vi.fn()} question={QUESTION} send="sent" />);
+        view.rerender(<HostQuestionCard agent="Claude Code" onAnswer={vi.fn()} onDecline={vi.fn()} question={QUESTION} send="sent" until={UNTIL} />);
 
         expect(screen.getByText("Answer sent — continuing")).toBeTruthy();
     });
@@ -151,7 +155,7 @@ describe("HostQuestionCard", () => {
             { choices: ["a", "b"], id: "f2", kind: "multi_choice", label: "Targets", required: true },
         ];
 
-        render(<HostQuestionCard agent="Claude Code" onAnswer={vi.fn()} onDecline={vi.fn()} question={{ ...QUESTION, fields }} send="idle" />);
+        render(<HostQuestionCard agent="Claude Code" onAnswer={vi.fn()} onDecline={vi.fn()} question={{ ...QUESTION, fields }} send="idle" until={UNTIL} />);
 
         const wrong = () => [...screen.getAllByRole("radiogroup"), ...screen.getAllByRole("checkbox")].map((node) => node.getAttribute("aria-invalid"));
 
@@ -179,6 +183,27 @@ describe("HostQuestionCard", () => {
 
         expect(item.hasAttribute("role")).toBe(false);
         expect(within(item).getByRole("group", { name: "Claude Code has a question" })).toBeTruthy();
+    });
+
+    it("counts down to the end of the wait, warns in its last minutes and says when the time is up", () => {
+        vi.useFakeTimers();
+
+        try {
+            setup({ until: Date.now() + 6 * 60_000 });
+            expect(screen.getByText("Expires in 6:00")).toBeTruthy();
+            expect(screen.getByText("More than 5 minutes left to answer.")).toBeTruthy();
+
+            act(() => vi.advanceTimersByTime(61_000));
+            expect(screen.getByText("Answer soon: expires in 4:59")).toBeTruthy();
+            expect(screen.getByText("Less than 5 minutes left to answer.")).toBeTruthy();
+
+            act(() => vi.advanceTimersByTime(5 * 60_000));
+            expect(screen.getByText("The time to answer is up. You can still send, but the agent may have moved on.")).toBeTruthy();
+            // The computer decides when it is over: the card stays open until it says so.
+            expect((screen.getByRole("button", { name: "Send answer" }) as HTMLButtonElement).disabled).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("treats a half-typed date as an error, not as unanswered", () => {

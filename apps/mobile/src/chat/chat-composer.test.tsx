@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer } from "./chat-composer";
 import type { DraftStore } from "./draft-store";
 import { createDraftStore } from "./draft-store";
+import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
 
 // The native primitives as plain DOM elements: what is measured here is which components render, not how they look.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
@@ -32,6 +33,9 @@ interface KeyboardInputProps {
 const keyboard = vi.hoisted(() => {
     return { props: undefined as KeyboardInputProps | undefined };
 });
+
+// eslint-disable-next-line no-restricted-syntax -- native module
+vi.mock(import("expo-crypto"), () => ({ getRandomValues: (values: Uint32Array) => values } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- the keyboard wrapper is a native view; the box is a plain textarea here, and the wrapper's own events are called by the tests
 vi.mock(import("react-native-external-keyboard"), () => ({
@@ -86,8 +90,12 @@ const keepStore = (store: DraftStore) => {
 /** Stands in for the message list. */
 const MessageList = () => <ul />;
 
+const noClient = () => {
+    throw new Error("No secret is saved in these tests.");
+};
+
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
-const ChatScreen = ({ isSendBlocked = false, onSend, onStop }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void }) => {
+const ChatScreen = ({ isSendBlocked = false, onSend, onStop, suggestion }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; suggestion?: Suggestion }) => {
     const [draft] = useState(createDraftStore);
 
     useEffect(() => {
@@ -99,7 +107,7 @@ const ChatScreen = ({ isSendBlocked = false, onSend, onStop }: { isSendBlocked?:
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} />
+            <ChatComposer client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
         </>
     );
 };
@@ -185,7 +193,7 @@ describe(ChatComposer, () => {
         mount(onSend);
         typeInto(messageBox(), "Hi");
         act(() => {
-            mounted.container?.querySelector("button")?.click();
+            [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send")?.click();
         });
 
         expect(onSend).toHaveBeenCalledOnce();
@@ -218,7 +226,7 @@ describe("while a reply runs", () => {
         });
     });
 
-    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.textContent ?? "");
+    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button:not([aria-label='Add a secret'])") ?? []].map((button) => button.textContent ?? "");
 
     it("shows Stop where Send is, and Send beside it only while it could send the typed text", () => {
         const onStop = vi.fn();
@@ -331,5 +339,78 @@ describe(createDraftStore, () => {
 
         expect(listener).toHaveBeenCalledTimes(2);
         expect(store.get()).toBe("c");
+    });
+});
+
+describe("the suggested next prompt", () => {
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+    });
+
+    const suggestion: Suggestion = { prompt: "Add a test for it", replyId: "a1" };
+    const type = (value: string) => {
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(messageBox(), value);
+            messageBox().dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+    const offer = (offered: Suggestion | undefined, onSend: () => void = () => {}) => {
+        act(() => {
+            mounted.root?.render(<ChatScreen onSend={onSend} suggestion={offered} />);
+        });
+    };
+    const chip = () => mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Suggested next message: Add a test for it']");
+
+    it("puts it in the box on a press, marked as not typed, and sends nothing", () => {
+        const onSend = vi.fn<() => void>();
+
+        offer(suggestion, onSend);
+        act(() => {
+            chip()?.click();
+        });
+
+        expect(messageBox().value).toBe("Add a test for it");
+        expect(rendered.store?.draftFrom()).toBe("suggestion");
+        expect(onSend).not.toHaveBeenCalled();
+        expect(chip()).toBeNull();
+    });
+
+    it.each([
+        ["a space", " "],
+        ["a full-width space", "\u{3000}"],
+    ])("takes it on %s in the empty box, and only there", (_name, space) => {
+        offer(suggestion);
+        type(space);
+
+        expect(messageBox().value).toBe("Add a test for it");
+
+        type("");
+        type(space);
+
+        expect(messageBox().value).toBe(space);
+    });
+
+    it("does not come back once the person typed something of their own, until a newer reply brings one", () => {
+        offer(suggestion);
+        type("No, ");
+        type("");
+
+        // The same suggestion after a send that failed: a new object, not a new suggestion.
+        offer(undefined);
+        offer({ ...suggestion });
+
+        expect(chip()).toBeNull();
+
+        offer({ ...suggestion, replyId: "a2" });
+
+        expect(chip()).not.toBeNull();
     });
 });

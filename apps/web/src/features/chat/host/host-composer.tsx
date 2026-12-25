@@ -12,7 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
-import { useUnlockProof } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -63,8 +63,9 @@ import {
 import HostQuoteChips from "./host-quote-chips";
 import type { HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
-import { MAX_HOST_PROMPT_CHARS, sendHostMessage } from "./host-send";
+import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
+import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
@@ -293,7 +294,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         isFetchedAfterMount: devicesFetched,
         refetch: refetchDevices,
     } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
-    const computerOutdated = session?.deviceId !== undefined && devices?.find((device) => device._id === session.deviceId)?.updateRequired === true;
+    const sessionDevice = session ? devices?.find((device) => device._id === session.deviceId) : undefined;
+    const computerOutdated = sessionDevice?.updateRequired === true;
     // A locked chat answers its stream query only with the passcode proof, so the proof goes with it; otherwise a turn that
     // is running reads as idle and the queue retries against it.
     const unlockProof = useUnlockProof(threadId);
@@ -311,8 +313,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // The device list as this mount read it: one cached from before can predate a computer paired or renamed since.
     const devicesConfirmed = devicesAt > mountedAt || (devicesFetched && !devicesFailed);
     // Removed only on a list this mount read: a cached or failed one keeps the name it has, or says nothing, rather than "removed".
-    const sessionDeviceName = session ? devices?.find((device) => device._id === session.deviceId)?.name : undefined;
-    const deviceName = sessionDeviceName ?? (devices && devicesConfirmed ? null : undefined);
+    const deviceName = sessionDevice?.name ?? (devices && devicesConfirmed ? null : undefined);
     // What the context row may show: an answer since the mount. A failed refetch also counts as fetched, but leaves the cached
     // session, perhaps the agent from before a switch.
     const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
@@ -497,9 +498,22 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // the device settings), the chat is not this person's, or the session simply ended.
     const agentName = session?.agentLabel ?? "";
     const computerName = deviceName ?? "";
+    // The flow is for the owner of an unlocked chat that takes a message again (a locked chat and a participant never get this far); a chat that
+    // cannot reopen keeps the sentence that sends them to the computer.
+    const ownerSignIn = session?.signedOut === "sign_in" && computerName !== "";
+    const inlineSignIn = ownerSignIn && reopens;
+    const signIn = useHostSignIn(
+        inlineSignIn
+            ? { agentKey: session.agentKey, deviceId: session.deviceId, deviceName: computerName, since: session.lastEventAt ?? session.createdAt }
+            : undefined,
+    );
     let signedOutText: string | undefined;
 
-    if (session?.signedOut === "sign_in" && computerName !== "") {
+    if (inlineSignIn && signIn.kind === "signed_in") {
+        signedOutText = t`${agentName} is signed in on ${computerName}. Your next message starts it.`;
+    } else if (inlineSignIn && signIn.kind === "flow") {
+        signedOutText = t`${agentName} is signed out on ${computerName}.`;
+    } else if (ownerSignIn) {
         signedOutText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
     } else if (session?.signedOut !== undefined) {
         // A locked chat, or a computer whose name is not known (removed, or the list has not answered): no name to put in a sentence.
@@ -1271,6 +1285,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 <p className="text-muted-foreground text-sm" role="status">
                     {signedOutText ?? t`The agent did not start. Your next message starts it again.`}
                 </p>
+            )}
+            {inlineSignIn && signIn.kind !== "signed_in" && (
+                <HostSignIn deviceId={session.deviceId} deviceName={computerName} lastSeenAt={sessionDevice?.lastSeenAt} view={signIn} />
             )}
             {computerOutdated && (
                 <p className="text-destructive text-sm" role="status">

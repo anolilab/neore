@@ -3634,6 +3634,7 @@ mod tests {
             acp_consents: Vec::new(),
             acp_context: false,
             address: "build.example.com".into(),
+            alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
             device_id: id.into(),
@@ -3651,6 +3652,8 @@ mod tests {
         });
         let command = state.acp_auth_command(
             &CallEnvelope {
+                agent_id: None,
+                agent_name: None,
                 call_id: "c1".into(),
                 device_id: "dev-host".into(),
                 expires_at: 0,

@@ -223,6 +223,10 @@ vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
 });
 
+vi.mock("@/features/local-models/hooks/use-local-title", () => {
+    return { default: () => async () => "kept" };
+});
+
 vi.mock("@/features/projects/hooks/use-projects", () => {
     const mutation = { mutateAsync: async () => {} };
     const projectList = { isAnswered: true, projects: [] };

@@ -1,7 +1,8 @@
+import type { SnoozeChoice } from "@neore/client-runtime";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 
-import type { SnoozeChoice } from "./thread-actions";
+import { SNOOZE_CHOICES, threadText } from "./thread-text";
 
 /** What the bar asks for. `snooze` carries its choice; `delete` is confirmed by the screen. */
 export type BarAction = { choice: SnoozeChoice; kind: "snooze" } | { kind: "archive" | "delete" | "pin" | "unpin" | "unsnooze" };
@@ -20,12 +21,6 @@ interface ThreadSelectionBarProps {
     /** Why the actions are off; read out with them. */
     reason: string | undefined;
 }
-
-const SNOOZE_CHOICES: ReadonlyArray<{ choice: SnoozeChoice; label: string }> = [
-    { choice: "hour", label: "1 hour" },
-    { choice: "tomorrow", label: "Tomorrow" },
-    { choice: "nextWeek", label: "Next week" },
-];
 
 const BarButton = ({ disabled, expanded, label, onPress }: { disabled: boolean; expanded?: boolean; label: string; onPress: () => void }) => (
     <Pressable
@@ -76,11 +71,11 @@ export const ThreadSelectionBar = ({ addToCollectionLabel, count, disabled, onAc
             {isChoosingSnooze && !disabled
                 ? (
                 <View accessibilityLabel="Snooze until" style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                    {SNOOZE_CHOICES.map(({ choice, label }) => (
+                    {SNOOZE_CHOICES.map((choice) => (
                         <BarButton
                             disabled={false}
                             key={choice}
-                            label={label}
+                            label={threadText()[choice]}
                             onPress={() => {
                                 setIsChoosingSnooze(false);
                                 onAction({ choice, kind: "snooze" });

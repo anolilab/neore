@@ -144,6 +144,7 @@ interface ModelStoreActions {
     /** Makes the store describe `threadId` again with the choices set aside when its pane lost focus. */
     restoreParkedState: (threadId: string, parked: ParkedModelState) => void;
     setActiveFilters: (filters: Set<ModelFilterCapability> | ((previous: Set<ModelFilterCapability>) => Set<ModelFilterCapability>)) => void;
+    /** The person's own default for new chats. A new chat on screen takes it too, unless a model was picked in it. */
     setActualDefaultModel: (model: ModelId) => void;
     setAudioSettings: (settings: Partial<AudioGenerationSettings>) => void;
     setCinemaPanelOpen: (open: boolean) => void;
@@ -422,7 +423,15 @@ export const useModelStore = create<ModelStore>()(
                 },
 
                 setActualDefaultModel: (model) => {
-                    set({ actualDefaultModel: model }, undefined, "setActualDefaultModel");
+                    set(
+                        ({ selectedModel, selectedModelThreadId, userChangedModel }) => {
+                            const isUntouchedNewChat = selectedModelThreadId === undefined && !userChangedModel;
+
+                            return { actualDefaultModel: model, selectedModel: isUntouchedNewChat ? model : selectedModel };
+                        },
+                        undefined,
+                        "setActualDefaultModel",
+                    );
                 },
 
                 setAudioSettings: (settings) => {

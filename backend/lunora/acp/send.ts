@@ -50,7 +50,8 @@ import { reopenUnopenedSession } from "./lib/session-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
-const SEND_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+/** A year, as a saved cloud send keeps its claim (`CHAT_START_SAVED_TTL_MS`): the phone holds a message whose answer was lost until its person resends it, however late. */
+const SEND_CLAIM_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /** The prompt on the wire. The signed call carries it whole and caps its input at 32 KiB, which is what refuses a longer one. */
 const MAX_SEND_CHARS = 30_000;
 /** A prompt of that many characters is at most four bytes each; the rest of the body is three short fields. */
@@ -90,7 +91,7 @@ export interface SendToHostInput {
     appWritten?: boolean;
     /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
     fromMessageId?: string;
-    /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
+    /** The turn may carry the person's account guidance (`lib/host-context-send.ts`): their own send and the pull-request guide's, unless an admin is acting as them. */
     hostContext?: boolean;
     /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
@@ -342,7 +343,7 @@ export const sendToHost = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(vSendResult)
-    // This is the person's own send, from `/hosts/send`: the one send that carries their account guidance, unless an admin is acting as them.
+    // This is the person's own send, from `/hosts/send`: it carries their account guidance, unless an admin is acting as them.
     .mutation(async ({ args: { impersonated, ...args }, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true }));
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
