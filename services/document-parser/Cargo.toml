@@ -38,6 +38,9 @@ xberg = { version = "=1.5.5", default-features = false }
 # For the SmartArt text of a DOCX (`src/diagrams.rs`). Both are what xberg already compiles:
 # keep their versions and features in step with its own, so the wasm gets no second copy.
 quick-xml = "0.42"
+# Reads a text body that is not UTF-8 (`shape::decode_text`). The version and default features are
+# xberg's own, so the wasm gets no second copy.
+encoding_rs = "0.8.44"
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

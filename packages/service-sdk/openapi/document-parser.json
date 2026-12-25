@@ -86,8 +86,28 @@
                             }
                         }
                     },
+                    "415": {
+                        "description": "Unsupported format",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The document could not be parsed (corrupt, or over a limit the parser guards), or it holds no text (`reason: no_text`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
                     "500": {
-                        "description": "Extraction failed",
+                        "description": "Extraction failed unexpectedly",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -209,6 +229,23 @@
                         "type": "object",
                         "additionalProperties": true,
                         "description": "xberg document metadata (null members dropped)"
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "description": "Stages that degraded without failing the extraction. Absent when there are none. `source` is the stage; `message` is fixed wording per source, never the parser's own text.",
+                        "items": {
+                            "type": "object",
+                            "required": ["source", "message"],
+                            "properties": {
+                                "source": {
+                                    "type": "string",
+                                    "description": "The stage that produced the warning"
+                                },
+                                "message": {
+                                    "type": "string"
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -237,6 +274,14 @@
                     "maxBytes": {
                         "type": "number",
                         "description": "The size cap, on a 413"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "A snake_case code to branch on, e.g. `no_text` on a 422"
+                    },
+                    "scanned": {
+                        "type": "boolean",
+                        "description": "On a `no_text` 422: the document is a PDF with pages, so it is probably a scan"
                     }
                 }
             }

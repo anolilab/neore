@@ -36,7 +36,7 @@ ingestion.
 - A presentation is checked before xberg sees it (`src/slides.rs`), because
   xberg reads a chart or SmartArt part again for every frame that shows it, and
   a notes part for every slide that names it. It is refused like any other
-  unreadable document (a 500) with more than 4,096 chart and SmartArt frames,
+  unreadable document (a 422) with more than 4,096 chart and SmartArt frames,
   with frames and notes that together reread more than xberg's archive limit
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
@@ -44,6 +44,20 @@ ingestion.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
+- A failure carries a status a caller can branch on, never xberg's own wording
+  (that stays in the Worker log): `415` for a format it cannot read, `422` for a
+  document that is corrupt or refused, `422` with `reason: "no_text"` when the
+  document reads but holds no text (a PDF with pages adds `scanned: true`), and
+  `500` only for what was not expected. xberg's `processing_warnings` come back
+  as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
+  per source, never xberg's text (that goes to the log).
+- Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
+  and for a `text/*` type xberg has no reader for (read as plain text): by
+  byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
+  mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
+  mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
+  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).

@@ -17,17 +17,18 @@ mod test_fixtures;
 
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
-use worker::{Context, Env, Method, Request, Response, Result, console_error, event};
+use worker::{Context, Env, Method, Request, Response, Result, console_error, console_log, event};
 
 use xberg::{
     ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat, PageConfig, SecurityLimits,
 };
 
 use crate::shape::{
-    ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
-    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
-    is_paged, is_slides, may_be_slides, normalize_mime, parse_format, prune_nulls,
-    retry_as_plain_text, strip_heading_attributes, too_large,
+    ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
+    MAX_DOCUMENT_BYTES, append_diagram_text, body_capacity, declared_length,
+    declared_length_exceeds, decode_text, is_docx, is_paged, is_slides, may_be_slides,
+    normalize_mime, parse_format, prune_nulls, retry_as_plain_text, strip_heading_attributes,
+    too_large, warning_message,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
@@ -106,23 +107,85 @@ pub enum ExtractFailure {
     Xberg(xberg::XbergError),
     /// The package was not handed to xberg, for this reason.
     Refused(&'static str),
+    /// The document was read, and holds no text. `scanned`: a PDF that has pages.
+    NoText {
+        scanned: bool,
+    },
+}
+
+/// What kind of failure it is, and so which status the caller gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FailureKind {
+    Unsupported,
+    Unreadable,
+    NoText,
+    Unexpected,
 }
 
 impl ExtractFailure {
-    /// What the caller sees; xberg's own wording stays in the log.
-    fn message(&self) -> &'static str {
-        let unsupported = match self {
-            Self::Empty(item) => item
-                .as_ref()
-                .is_some_and(|item| item.error_type == "unsupported_format"),
-            Self::Xberg(error) => matches!(error, xberg::XbergError::UnsupportedFormat(_)),
-            Self::Refused(_) => false,
+    fn kind(&self) -> FailureKind {
+        // xberg's labels, as `XbergError::extraction_error_type` gives them.
+        let readable = |label: &str| match label {
+            "unsupported_format" => FailureKind::Unsupported,
+            // The document is at fault: it is damaged, or past a limit xberg guards.
+            "parsing" | "validation" | "security" => FailureKind::Unreadable,
+            _ => FailureKind::Unexpected,
         };
 
-        if unsupported {
-            "Unsupported format"
-        } else {
-            "Could not parse this document"
+        match self {
+            Self::Empty(item) => item
+                .as_ref()
+                .map_or(FailureKind::Unexpected, |item| readable(&item.error_type)),
+            Self::Xberg(error) => match error {
+                xberg::XbergError::UnsupportedFormat(_) => FailureKind::Unsupported,
+                // `Validation` is also xberg's error for a bad config; this assumes ours is
+                // valid, so here it means the document broke a rule it checks.
+                xberg::XbergError::Parsing { .. }
+                | xberg::XbergError::Validation { .. }
+                | xberg::XbergError::Security { .. } => FailureKind::Unreadable,
+                _ => FailureKind::Unexpected,
+            },
+            Self::Refused(_) => FailureKind::Unreadable,
+            Self::NoText { .. } => FailureKind::NoText,
+        }
+    }
+
+    fn status(&self) -> u16 {
+        match self.kind() {
+            FailureKind::Unsupported => 415,
+            FailureKind::Unreadable | FailureKind::NoText => 422,
+            FailureKind::Unexpected => 500,
+        }
+    }
+
+    /// What the caller sees; xberg's own wording stays in the log.
+    fn message(&self) -> &'static str {
+        match self.kind() {
+            FailureKind::Unsupported => "Unsupported format",
+            FailureKind::Unreadable => "Could not parse this document",
+            FailureKind::NoText => "No text in this document",
+            FailureKind::Unexpected => "Extraction failed",
+        }
+    }
+
+    fn body(&self) -> ErrorBody {
+        match self {
+            Self::NoText { scanned } => {
+                let details = if *scanned {
+                    "This PDF has pages but no text; it may be a scan."
+                } else {
+                    "This document has no text."
+                };
+                let body =
+                    ErrorBody::new(self.message(), Some(details.to_owned())).with_reason("no_text");
+
+                if *scanned {
+                    body.with_scanned(true)
+                } else {
+                    body
+                }
+            }
+            _ => ErrorBody::new(self.message(), None),
         }
     }
 
@@ -131,6 +194,7 @@ impl ExtractFailure {
             Self::Empty(item) => item.as_ref().map(|item| format!("{item:?}")),
             Self::Xberg(error) => Some(error.to_string()),
             Self::Refused(reason) => Some((*reason).to_owned()),
+            Self::NoText { .. } => None,
         }
     }
 }
@@ -141,6 +205,15 @@ async fn run_xberg(
     format: ContentFormat,
 ) -> xberg::Result<xberg::ExtractionResult> {
     let config = config(format, &mime_type);
+
+    if mime_type == "text/plain" {
+        // xberg reads text as UTF-8; hand it that (`decode_text`).
+        return xberg::extract(
+            ExtractInput::from_bytes(decode_text(body), mime_type, None),
+            &config,
+        )
+        .await;
+    }
 
     if !retry_as_plain_text(&mime_type) {
         return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config).await;
@@ -154,7 +227,13 @@ async fn run_xberg(
     .await
     {
         Err(xberg::XbergError::UnsupportedFormat(_)) => {
-            xberg::extract(ExtractInput::from_bytes(body, "text/plain", None), &config).await
+            // A type xberg has no reader for: decoded only now, so the types it does read
+            // (HTML, XML, CSV) keep their bytes and detect their own charset.
+            xberg::extract(
+                ExtractInput::from_bytes(decode_text(body), "text/plain", None),
+                &config,
+            )
+            .await
         }
         other => other,
     }
@@ -185,13 +264,15 @@ pub async fn extract_document(
         return Err(ExtractFailure::Empty(first_error));
     };
 
+    let has_pages = document.counts.pages > 0;
+
     // xberg fills `pages` for DOCX too (one page, no real pagination), so only
     // the paged formats take their pages from it. Slides keep plain text, so
     // their pages are plain too (see `shape::is_slides`). The pages are moved
     // out, not copied: a paged document's text is held once.
     let markdown = format == ContentFormat::Markdown && !is_slides(&mime_type);
     let paged = format == ContentFormat::Markdown && is_paged(&mime_type);
-    let (mut content, pages) = match document.pages.take() {
+    let (mut content, pages): (String, Option<Vec<ExtractedPage>>) = match document.pages.take() {
         Some(pages) if paged && !pages.is_empty() => (
             String::new(),
             Some(
@@ -219,6 +300,17 @@ pub async fn extract_document(
         append_diagram_text(&mut content, &diagrams);
     }
 
+    let has_text = !content.trim().is_empty()
+        || pages
+            .as_ref()
+            .is_some_and(|pages| pages.iter().any(|page| !page.content.trim().is_empty()));
+
+    if !has_text {
+        return Err(ExtractFailure::NoText {
+            scanned: mime_type == "application/pdf" && has_pages,
+        });
+    }
+
     Ok(ExtractResponse {
         content,
         pages,
@@ -234,6 +326,15 @@ pub async fn extract_document(
         metadata: serde_json::to_value(&document.metadata)
             .map(prune_nulls)
             .unwrap_or(serde_json::Value::Null),
+        warnings: document
+            .processing_warnings
+            .into_iter()
+            .map(|warning| ExtractWarning {
+                message: warning_message(&warning.source).to_owned(),
+                source: warning.source.into_owned(),
+                detail: warning.message.into_owned(),
+            })
+            .collect(),
     })
 }
 
@@ -304,13 +405,24 @@ async fn handle_extract(mut req: Request) -> Result<Response> {
     }
 
     match extract_document(body, mime_type, format).await {
-        Ok(response) => json(200, &response),
+        Ok(response) => {
+            // xberg's wording stays in the log: it can quote the document.
+            for warning in &response.warnings {
+                console_log!(
+                    "extraction warning [{}]: {}",
+                    warning.source,
+                    warning.detail
+                );
+            }
+
+            json(200, &response)
+        }
         Err(failure) => {
             if let Some(details) = failure.details() {
                 console_error!("extraction failed: {details}");
             }
 
-            error(500, "Extraction failed", Some(failure.message().to_owned()))
+            json(failure.status(), &failure.body())
         }
     }
 }
@@ -669,6 +781,208 @@ mod tests {
 
         assert!(failure.details().is_some());
         assert_eq!(failure.message(), "Unsupported format");
+    }
+
+    fn failure_of(body: Vec<u8>, mime: &str) -> ExtractFailure {
+        block_on(extract_document(
+            body,
+            mime.to_owned(),
+            ContentFormat::Plain,
+        ))
+        .unwrap_err()
+    }
+
+    #[test]
+    fn answers_415_for_an_unsupported_format() {
+        let failure = failure_of(vec![0, 1, 2, 3], "application/x-unknown");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(failure.status(), 415);
+        assert_eq!(body["error"], "Unsupported format");
+        assert!(body.get("reason").is_none());
+    }
+
+    #[test]
+    fn answers_422_for_a_corrupt_document() {
+        let failure = failure_of(b"%PDF-1.4 not a pdf".to_vec(), "application/pdf");
+
+        assert_eq!(failure.status(), 422, "{failure:?}");
+        assert_eq!(failure.message(), "Could not parse this document");
+        // xberg's wording stays in the log, not in the body.
+        assert!(failure.body().details.is_none());
+    }
+
+    #[test]
+    fn answers_500_for_an_unexpected_failure() {
+        let failure = ExtractFailure::Xberg(xberg::XbergError::Cancelled);
+
+        assert_eq!(failure.status(), 500);
+        assert_eq!(failure.message(), "Extraction failed");
+    }
+
+    #[test]
+    fn answers_422_no_text_and_scanned_for_an_image_only_pdf() {
+        let failure = failure_of(fixture("scanned.pdf"), "application/pdf");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(failure.status(), 422, "{failure:?}");
+        assert_eq!(body["reason"], "no_text");
+        assert_eq!(body["scanned"], true);
+    }
+
+    #[test]
+    fn answers_422_no_text_without_scanned_for_an_empty_text_document() {
+        let failure = failure_of(b"  \n\t ".to_vec(), "text/plain");
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(failure.status(), 422, "{failure:?}");
+        assert_eq!(body["reason"], "no_text");
+        assert!(body.get("scanned").is_none());
+    }
+
+    #[test]
+    fn reads_latin_1_text() {
+        let (bytes, _, _) = encoding_rs::WINDOWS_1252.encode("Grüße aus Köln");
+        let response = extract_bytes(bytes.into_owned(), "text/plain", ContentFormat::Plain);
+
+        assert_eq!(response.content.trim(), "Grüße aus Köln");
+    }
+
+    #[test]
+    fn reads_utf_16_text_with_a_byte_order_mark() {
+        for (bom, encode) in [
+            ([0xFF, 0xFE], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+            ([0xFE, 0xFF], u16::to_be_bytes as fn(u16) -> [u8; 2]),
+        ] {
+            let mut bytes = bom.to_vec();
+
+            bytes.extend("Grüße aus Köln".encode_utf16().flat_map(encode));
+
+            let response = extract_bytes(bytes, "text/plain", ContentFormat::Plain);
+
+            assert_eq!(response.content.trim(), "Grüße aus Köln");
+        }
+    }
+
+    #[test]
+    fn reads_other_text_types_in_their_encoding_too() {
+        let (bytes, _, _) = encoding_rs::WINDOWS_1252.encode("Grüße aus Köln");
+        let response = extract_bytes(bytes.into_owned(), "text/x-python", ContentFormat::Plain);
+
+        assert_eq!(response.content.trim(), "Grüße aus Köln");
+    }
+
+    fn encode(label: &str, text: &str) -> Vec<u8> {
+        let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).unwrap();
+
+        encoding.encode(text).0.into_owned()
+    }
+
+    #[test]
+    fn leaves_a_csv_to_xbergs_own_charset_detection() {
+        let response = extract_bytes(
+            encode("shift_jis", "名前,年齢\n山田,42\n"),
+            "text/csv",
+            ContentFormat::Plain,
+        );
+
+        assert!(response.content.contains("名前"), "{}", response.content);
+        assert!(response.content.contains("山田"), "{}", response.content);
+    }
+
+    #[test]
+    fn leaves_xml_to_its_declared_encoding() {
+        let mut xml = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>".to_vec();
+
+        xml.extend(encode("iso-8859-1", "Grüße"));
+        xml.extend(b"</a>");
+
+        let response = extract_bytes(xml, "text/xml", ContentFormat::Plain);
+
+        assert!(response.content.contains("Grüße"), "{}", response.content);
+    }
+
+    #[test]
+    fn leaves_html_to_its_meta_charset() {
+        let mut html = b"<html><head><meta charset=\"windows-1251\"></head><body>".to_vec();
+
+        html.extend(encode("windows-1251", "Привет мир"));
+        html.extend(b"</body></html>");
+
+        let response = extract_bytes(html, "text/html", ContentFormat::Plain);
+
+        assert!(
+            response.content.contains("Привет мир"),
+            "{}",
+            response.content
+        );
+    }
+
+    #[test]
+    fn keeps_the_good_text_of_utf_8_with_one_stray_byte_and_says_so() {
+        let mut bytes = "Grüße aus Köln, ".repeat(20).into_bytes();
+
+        bytes.push(0xFF);
+
+        let response = extract_bytes(bytes, "text/plain", ContentFormat::Plain);
+
+        assert!(
+            response.content.contains("Grüße aus Köln"),
+            "{}",
+            response.content
+        );
+        assert!(!response.content.contains("Ã"), "{}", response.content);
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|warning| warning.source == "text"),
+            "{:?}",
+            response.warnings
+        );
+    }
+
+    #[test]
+    fn reads_an_unsupported_text_type_in_latin_1() {
+        let response = extract_bytes(
+            encode("windows-1252", "# Grüße"),
+            "text/x-python",
+            ContentFormat::Plain,
+        );
+
+        assert_eq!(response.content.trim(), "# Grüße");
+    }
+
+    #[test]
+    fn returns_xbergs_warnings() {
+        // Malformed JSON is recovered as plain text, and xberg says so.
+        let response = extract_bytes(
+            b"{\"a\": ".to_vec(),
+            "application/json",
+            ContentFormat::Plain,
+        );
+
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|warning| warning.source == "parse-fallback"),
+            "{:?}",
+            response.warnings
+        );
+        assert!(serde_json::to_value(&response).unwrap()["warnings"][0]["message"].is_string());
+    }
+
+    #[test]
+    fn omits_warnings_when_there_are_none() {
+        let response = extract("sample.pdf", "application/pdf");
+
+        assert!(
+            serde_json::to_value(&response)
+                .unwrap()
+                .get("warnings")
+                .is_none()
+        );
     }
 
     #[test]
