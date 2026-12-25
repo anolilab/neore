@@ -2565,17 +2565,22 @@ export class AgentSession {
 
             return terminalId;
         } catch (error) {
-            if (error instanceof RpcError) {
-                throw error;
-            }
-
-            if (asked.withdrawn.aborted) {
-                throw new RpcError(REQUEST_CANCELLED, "the request was withdrawn");
-            }
-
-            // The core's refusal names no value the agent did not send; it is still masked like the rest.
-            throw new RpcError(INTERNAL_ERROR, this.options.process.scrub(error instanceof Error ? error.message : "the terminal could not start"));
+            throw this.startFailure(error, asked);
         }
+    }
+
+    /** What the agent is told when its command did not start. */
+    private startFailure(error: unknown, asked: AgentRequest): RpcError {
+        if (error instanceof RpcError) {
+            return error;
+        }
+
+        if (asked.withdrawn.aborted) {
+            return new RpcError(REQUEST_CANCELLED, "the request was withdrawn");
+        }
+
+        // The core's refusal names no value the agent did not send; it is still masked like the rest.
+        return new RpcError(INTERNAL_ERROR, this.options.process.scrub(error instanceof Error ? error.message : "the terminal could not start"));
     }
 
     /** A terminal printed more or ended: each tool call that shows it is reported again, with its output and, once it ended, how. */
