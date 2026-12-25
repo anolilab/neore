@@ -2902,6 +2902,10 @@ msgstr "Um time de software"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Um chat sem estado não pode ser compartilhado com a sua organização."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Um subagente que seria executado em um modelo diferente do da resposta que o inicia aguarda sua aprovação, mesmo quando você permite que o assistente inicie subagentes por conta própria."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Um submódulo"
@@ -4465,6 +4469,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Permitir \"{tool}\" de {server}?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Permitir que “{tool}” seja executado em {modelName}?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Permitir \"{tool}\"?"
@@ -4828,6 +4836,10 @@ msgstr "Outro chat desta pasta está trabalhando. Tente novamente quando ele ter
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Outro chat desta pasta estava trabalhando."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "outro modelo"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5556,6 +5568,14 @@ msgstr "Pergunte qualquer coisa a todos os modelos..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Pergunte qualquer coisa para iniciar um novo chat…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Perguntar antes de usar outro modelo"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "perguntar primeiro"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10976,6 +10996,10 @@ msgstr "Não foi possível salvar a página"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Não foi possível salvar a função"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Não foi possível salvar a configuração"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."

@@ -2902,6 +2902,10 @@ msgstr "Zespół programistów"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Subagent, który działałby na innym modelu niż uruchamiająca go odpowiedź, czeka na Twoją zgodę, także gdy pozwalasz asystentowi samodzielnie uruchamiać subagentów."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Podmoduł"
@@ -4465,6 +4469,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Zezwolić na „{tool}” z {server}?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Zezwolić, aby „{tool}” działało na modelu {modelName}?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Zezwolić na „{tool}”?"
@@ -4828,6 +4836,10 @@ msgstr "Inny czat w tym folderze pracuje. Spróbuj ponownie, gdy skończy."
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Inny czat w tym folderze pracował."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "inny model"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5556,6 +5568,14 @@ msgstr "Zapytaj wszystkie modele o cokolwiek..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Zapytaj o cokolwiek, aby rozpocząć nowy czat…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Pytaj przed użyciem innego modelu"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "najpierw zapytaj"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10976,6 +10996,10 @@ msgstr "Nie udało się zapisać strony"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Nie udało się zapisać roli"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Nie udało się zapisać ustawienia"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."

@@ -42307,6 +42307,12 @@
           "optional": true,
           "unique": false
         },
+        "askBeforeOtherModel": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "autoArchiveAfterDays": {
           "kind": "number",
           "nullable": false,
