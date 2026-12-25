@@ -23,7 +23,7 @@ import { internalAction } from "../_generated/server";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
-import { runHeadlessAgent } from "../chat/lib/headless-run";
+import { type HeadlessRunResult, runHeadlessAgent } from "../chat/lib/headless-run";
 import { loadTeamNotes, NO_TEAM_NOTES } from "../project-notes/load";
 import { wrapUntrusted } from "../coding-agents/agent-output";
 import { chainSourceKey } from "../sub-agents/logic";
@@ -31,6 +31,7 @@ import type { VerifierVerdict } from "./logic";
 import { buildTaskPrompt, buildVerifierPrompt, isPassingFallback, parseVerifierOutput, resolveTaskModel, VERIFIER_SYSTEM_PROMPT } from "./logic";
 import { stopsRecurrence, TaskRunError, taskErrorMessage } from "./run-error";
 import { vTaskRunOrigin } from "./validators";
+import { compactWhileWarm } from "./warm-compaction";
 
 const VERIFIER_TIMEOUT_MS = 60_000;
 
@@ -104,9 +105,9 @@ const runAgent = async (
     onThread: (threadId: string) => void,
     onModel: (model: string) => void,
     /** `keepLastThread` is set when this round falls back for a passing reason (`isPassingFallback`). */
-    round: { cycle: string; index: number; keepLastThread: boolean; taskId: Id<"tasks"> },
+    round: { cycle: string; index: number; keepLastThread: boolean; runId: Id<"taskRuns">; taskId: Id<"tasks"> },
     onToolsUnavailable: (tools: string[]) => Promise<void>,
-): Promise<{ answer: string; threadId: string }> => {
+): Promise<{ answer: string; lastRequest?: HeadlessRunResult["lastRequest"]; threadId: string }> => {
     const { userId } = claim;
     const skill = claim.skillId
         ? await ctx.runQuery(internal.tasks.internal.resolveTaskSkill, { organizationId: claim.organizationId, skillId: claim.skillId, userId })
@@ -170,17 +171,20 @@ const runAgent = async (
     // Re-read right before the run uses it: access lost since the claim files nothing and gives no instructions.
     const project = claim.projectId ? await ctx.runQuery(internal.tasks.internal.runProjectFor, { taskId: round.taskId }) : null;
     // The project's team notes, matched against what the task asks; a task reads no personal memory.
-    const teamNotes = project
-        ? await loadTeamNotes(ctx, { besideMemory: false, projectId: project.projectId, searchText: claim.instructions, userId })
-        : NO_TEAM_NOTES;
+    const teamNotes =
+        project && !project.withoutTeamNotes
+            ? await loadTeamNotes(ctx, { besideMemory: false, projectId: project.projectId, searchText: claim.instructions, userId })
+            : NO_TEAM_NOTES;
     const withTeamNotes = (context: string | undefined): string | undefined =>
         [context === undefined ? undefined : `PROJECT CONTEXT:\n${context}`, teamNotes.block].filter(Boolean).join("\n\n") || undefined;
     const system = withTeamNotes(project?.context);
 
-    const { text, threadId } = await runHeadlessAgent(ctx, {
+    const { lastRequest, text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
         chainSource: chainSourceKey("task", round.taskId),
-        ...(claim.freshContext && "threadId" in thread && { freshContext: true }),
+        chainTaskRunId: round.runId,
+        feature: "task",
+        ...("threadId" in thread && (claim.freshContext ? { freshContext: true } : { keepLastRequest: true })),
         memory: false,
         model,
         onThread: async (id) => {
@@ -223,7 +227,7 @@ const runAgent = async (
         userId,
     });
 
-    return { answer: text, threadId };
+    return { answer: text, lastRequest, threadId };
 };
 
 /**
@@ -383,7 +387,8 @@ export const runTaskRound = internalAction
         let threadId: string | undefined;
         let model: string | undefined;
         let answer: string;
-        const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, taskId: args.taskId };
+        let lastRequest: HeadlessRunResult["lastRequest"];
+        const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, runId: claim.runId, taskId: args.taskId };
         const onToolsUnavailable = async (tools: string[]): Promise<void> => {
             await ctx.runMutation(internal.tasks.internal.recordUnavailableTools, { runId: claim.runId, tools });
         };
@@ -403,6 +408,7 @@ export const runTaskRound = internalAction
             );
 
             answer = run.answer.trim();
+            lastRequest = run.lastRequest;
 
             if (answer.length === 0) {
                 throw new TaskRunError("The agent finished without producing an answer.");
@@ -431,6 +437,18 @@ export const runTaskRound = internalAction
             title: claim.title,
             userId: claim.userId,
         });
+
+        // After the verdict: a repair round continues the thread at once, and reads the cached context as it is.
+        if (lastRequest && model !== undefined && threadId !== undefined) {
+            await compactWhileWarm(ctx, {
+                lastRequest,
+                model,
+                ...(claim.organizationId && { organizationId: claim.organizationId }),
+                runId: claim.runId,
+                threadId,
+                userId: claim.userId,
+            });
+        }
 
         return null;
     });

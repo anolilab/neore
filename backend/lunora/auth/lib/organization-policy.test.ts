@@ -66,6 +66,27 @@ describe("parseOrganizationPolicy providers", () => {
     });
 });
 
+describe("parseOrganizationPolicy retention", () => {
+    it.each([30, 90, 365])("accepts a window of %i days, and keeps it through the stored text", (archivedDays) => {
+        const result = parse({ retention: { archivedDays }, schemaVersion: 1 });
+
+        expect(result).toEqual({ ok: true, policy: { retention: { archivedDays }, schemaVersion: 1 } });
+        expect(result.ok && parse(serializeOrganizationPolicy(result.policy))).toEqual(result);
+    });
+
+    it.each([[0], [7], [89], [-30], ["90"], [null], [true], [90.5]])("refuses the window %j", (archivedDays) => {
+        expect(rejected({ retention: { archivedDays }, schemaVersion: 1 })).toContain("retention.archivedDays must be one of 30, 90, 365");
+    });
+
+    it("refuses any other shape, so a slip never reads as a window", () => {
+        expect(rejected({ retention: 90, schemaVersion: 1 })).toContain("retention must be an object");
+        expect(rejected({ retention: null, schemaVersion: 1 })).toContain("retention must be an object");
+        expect(rejected({ retention: {}, schemaVersion: 1 })).toContain("retention.archivedDays");
+        expect(rejected({ retention: { archivedDays: 90, extra: 1 }, schemaVersion: 1 })).toContain("unknown key");
+        expect(rejected('{"retention":{"archivedDays":365},"retention":{"archivedDays":30},"schemaVersion":1}')).toContain("repeats a key");
+    });
+});
+
 describe("parseOrganizationPolicyForSave providers", () => {
     const save = (providers: ReadonlyArray<string>) => parseOrganizationPolicyForSave(JSON.stringify({ providers: { allowed: providers }, schemaVersion: 1 }));
 
@@ -254,6 +275,15 @@ describe("parseOrganizationPolicy", () => {
             }
 
             expect(rejected({ maxThreadMode: "full", schemaVersion: 1 })).toContain("maxThreadMode must be one of supervised, auto");
+        });
+
+        it("accepts telemetry off or on, and rejects anything else", () => {
+            expect(parse({ schemaVersion: 1, telemetry: "off" })).toEqual({ ok: true, policy: { schemaVersion: 1, telemetry: "off" } });
+            expect(parse({ schemaVersion: 1, telemetry: "on" })).toEqual({ ok: true, policy: { schemaVersion: 1, telemetry: "on" } });
+
+            for (const bad of [false, true, null, "", "Off", "none", ["off"], { off: true }]) {
+                expect(rejected({ schemaVersion: 1, telemetry: bad })).toContain("telemetry must be one of off, on");
+            }
         });
 
         it("rejects settings that are not an object, and a rule that is not an object", () => {

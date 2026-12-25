@@ -283,6 +283,16 @@ msgstr "（不可用）"
 msgid "(valid until {pairingValidUntil})"
 msgstr "（有效期至 {pairingValidUntil}）"
 
+#. placeholder {0}: scope.skillIds.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no skills for sub-agents} one {# skill for sub-agents} other {# skills for sub-agents}}"
+msgstr "{0, plural, =0 {子代理无可用技能} other {子代理可用 # 个技能}}"
+
+#. placeholder {0}: scope.tools.length
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{0, plural, =0 {no tools} one {# listed tool} other {# listed tools}}"
+msgstr "{0, plural, =0 {无工具} other {列表中的 # 个工具}}"
+
 #. placeholder {0}: model.activeDays
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{0, plural, one {# active day} other {# active days}}"
@@ -419,6 +429,11 @@ msgstr "{0, plural, other {# 项可选检查失败。}}"
 #: src/features/develop/components/files-tab.tsx
 msgid "{0, plural, one {# pending comment} other {# pending comments}}"
 msgstr "{0, plural, other {# 条待提交评论}}"
+
+#. placeholder {0}: gone.length
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "{0, plural, one {# picked entry is not available here: deleted, switched off, or from another project or organization. Runs get nothing from it.} other {# picked entries are not available here: deleted, switched off, or from another project or organization. Runs get nothing from them.}}"
+msgstr "{0, plural, other {所选的 # 个条目在此处不可用：已删除、已关闭，或属于其他项目或组织。运行不会从中获得任何内容。}}"
 
 #. placeholder {0}: prompts.length
 #: src/features/chat/thread/composer-prompt-search.tsx
@@ -1034,6 +1049,10 @@ msgstr "{characterCount, plural, other {# 个字符}}"
 msgid "{characterCount}/{maxLength} characters"
 msgstr "{characterCount}/{maxLength} 个字符"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
+msgstr "{chats, plural, other {# 个聊天。打开即可查看或保留。}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 个节点}}"
@@ -1049,6 +1068,10 @@ msgstr "{comparisonCount, plural, other {# 个模型}}"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "已连接 {connectedCount} 个"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {# archived chat would be deleted.} other {# archived chats would be deleted.}}"
+msgstr "{count, plural, other {将删除 # 个已归档聊天。}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# archived chat} other {# archived chats}}"
@@ -1117,6 +1140,10 @@ msgstr "{count, plural, other {已删除 # 个对话。}}"
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
 msgstr "{count, plural, other {另有 # 个}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {At least # archived chat would be deleted.} other {At least # archived chats would be deleted.}}"
+msgstr "{count, plural, other {将至少删除 # 个已归档聊天。}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
@@ -1253,6 +1280,10 @@ msgstr "{fileCount, plural, other {更改（# 个文件）}}"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 msgid "{fileCount, plural, one {Failed to upload # file} other {Failed to upload # files}}"
 msgstr "{fileCount, plural, other {# 个文件上传失败}}"
+
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "{files, plural, =0 {no files} one {# file or collection} other {# files or collections}}"
+msgstr "{files, plural, =0 {无文件} other {# 个文件或集合}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstLabel} ×{firstCount}"
@@ -1485,6 +1516,10 @@ msgstr "还有 {left} 个"
 msgid "{local} your time today"
 msgstr "今天是你的当地时间 {local}"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
+msgstr "{locked, plural, other {其中 # 个已锁定，此处不显示名称。}}"
+
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, other {一次最多请求 # 位审查者。}}"
@@ -1541,6 +1576,10 @@ msgstr "{more, plural, other {另有 # 个工具未列出。}}"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {另外 # 个}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{more, plural, one {And # more.} other {And # more.}}"
+msgstr "{more, plural, other {还有 # 个。}}"
 
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
@@ -1963,6 +2002,10 @@ msgstr "{userName} 正在编辑"
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, other {# 秒后}}"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{value} days"
+msgstr "{value} 天"
+
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
 msgstr "{wait, plural, other {如果您不阻止，# 秒后将添加。}}"
@@ -2351,6 +2394,7 @@ msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "一个机器人在此最多可列出 {MAX_ENABLED_SKILLS} 个技能。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "内置工具用其名称，服务器的工具用 server:tool，整个服务器用 server:*。"
 
@@ -2389,6 +2433,10 @@ msgstr "聊天回复已完成"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "在你的电脑上运行的聊天无法开启侧边聊天。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
+msgstr "编码代理无法遵守此任务对工具、文件和技能的限制。保存后这些限制会被移除。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -2496,6 +2544,10 @@ msgstr "仅所有者可读取的文件（无可用的钥匙串）"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "按需读取的文件需要一行说明何时读取它。"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "A fixed time zone"
+msgstr "固定时区"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "A follow-up is waiting for the chat owner to approve."
@@ -2835,6 +2887,10 @@ msgstr "软件团队"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "A stored setting could not be read, so nothing is deleted. Choose again to replace it."
+msgstr "无法读取已保存的设置，因此不会删除任何内容。请重新选择以替换它。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
@@ -3528,6 +3584,10 @@ msgstr "添加文本"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Add the search models"
 msgstr "添加搜索模型"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Add the tool you typed, or clear the field, before saving."
+msgstr "保存前请添加已输入的工具，或清空该字段。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Add this as a webhook on the repository (content type JSON). Choose individual events and tick Pull requests and Pull request reviews: without them a new review request waits for the next poll, up to 30 minutes. The secret is shown once."
@@ -4392,6 +4452,14 @@ msgstr "允许“{tool}”吗？"
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "允许草稿服务器的“delete_files”吗？"
 
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion"
+msgstr "允许删除"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion of {title}"
+msgstr "允许删除 {title}"
+
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for 1 hour"
 msgstr "允许 1 小时"
@@ -4441,6 +4509,7 @@ msgid "Allowed Regions"
 msgstr "允许的地区"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Allowed tools"
 msgstr "允许的工具"
 
@@ -4990,6 +5059,10 @@ msgstr "应用方式"
 msgid "Applies to"
 msgstr "适用于"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
+msgstr "适用于属于此组织的聊天，绝不影响成员的个人聊天。成员若选择了更短的时间，则保持不变。每位成员会在聊天删除前一周收到通知。"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "适用于此账号每台设备上的推送、手机和桌面提醒。铃铛仍会列出所有通知。"
@@ -5271,10 +5344,24 @@ msgstr "归档于 {archivedOn}"
 msgid "Archived chats"
 msgstr "已归档聊天"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats are kept"
+msgstr "已归档聊天将保留"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archived chats stay searchable, and you can restore them from the archive."
 msgstr "已归档的对话仍可搜索，你可以从归档中恢复。"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats will be deleted after {days} days"
+msgstr "已归档聊天将在 {days} 天后删除"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Archived chats will be deleted in a week"
+msgstr "已归档聊天将在一周后删除"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Archived for at least"
@@ -5772,6 +5859,10 @@ msgstr "只要聊天关联的拉取请求仍处于打开状态，自动归档就
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Auto-archive turned off"
 msgstr "已关闭自动归档"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "auto-delete"
+msgstr "自动删除"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Auto-Delete Active"
@@ -7019,6 +7110,7 @@ msgstr "加拿大"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -7083,6 +7175,7 @@ msgstr "加拿大"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -7631,6 +7724,10 @@ msgstr "聊天会看到名称和这一行，并在适用时读取该文件。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "使用其模型的聊天将无法工作，直到你选择其他模型。"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Chats that would be deleted"
+msgstr "将被删除的聊天"
 
 #: src/features/chat/shared/shared-view-switch.tsx
 msgid "Chats to show"
@@ -8676,6 +8773,7 @@ msgid "Collection deleted. Its chats stay."
 msgstr "集合已删除，其中的对话保留。"
 
 #: src/features/chat/header/kb-attachment-button.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Collections"
 msgstr "集合"
 
@@ -10545,6 +10643,10 @@ msgstr "无法加载此对话的统计数据。"
 msgid "Could not load the agent's questions."
 msgstr "无法加载智能体的问题。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "无法加载将被删除的聊天。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "无法加载关联的 Issue。"
@@ -11009,9 +11111,17 @@ msgstr "无法加载可添加的模型。"
 msgid "Counted in whole weeks (Monday to Sunday, UTC) once each week has ended, so this week's usage shows next week."
 msgstr "按完整的周（周一至周日，UTC）在每周结束后统计，因此本周的用量下周才会显示。"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Counting the chats that would be deleted…"
+msgstr "正在统计将被删除的聊天…"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "country"
 msgstr "国家/地区"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Counts from the day a chat was archived, or from its last activity after that."
+msgstr "从聊天归档之日或之后的最后一次活动开始计算。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -11395,13 +11505,17 @@ msgstr "克罗地亚语"
 msgid "Croatian (Croatia)"
 msgstr "克罗地亚语（克罗地亚）"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Cron expression"
+msgstr "Cron 表达式"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron Expression"
 msgstr "Cron 表达式"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Cron expression (UTC)"
-msgstr "Cron 表达式（UTC）"
+#~ msgid "Cron expression (UTC)"
+#~ msgstr "Cron 表达式（UTC）"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Cron presets"
@@ -11756,12 +11870,20 @@ msgid "Day"
 msgstr "日期"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of every month at {time} UTC"
-msgstr "每月{monthDay}日 {time} UTC"
+msgid "Day {monthDay} of every month at {time} ({zone})"
+msgstr "每月 {monthDay} 日 {time}（{zone}）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Day {monthDay} of the months that have one, at {time} UTC"
-msgstr "每个有该日期的月份的 {monthDay} 日 {time} UTC"
+#~ msgid "Day {monthDay} of every month at {time} UTC"
+#~ msgstr "每月{monthDay}日 {time} UTC"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Day {monthDay} of the months that have one, at {time} ({zone})"
+msgstr "在有 {monthDay} 日的月份，{monthDay} 日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Day {monthDay} of the months that have one, at {time} UTC"
+#~ msgstr "每个有该日期的月份的 {monthDay} 日 {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "days"
@@ -12163,6 +12285,16 @@ msgstr "全部删除"
 msgid "Delete API Key"
 msgstr "删除 API 密钥"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Delete archived chats after"
+msgstr "删除已归档聊天的时间"
+
+#. placeholder {0}: picked ?? 0
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Delete archived chats after {0} days?"
+msgstr "在 {0} 天后删除已归档聊天？"
+
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 msgid "Delete Avatar"
@@ -12229,6 +12361,12 @@ msgstr "删除模型？"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Delete node"
 msgstr "删除节点"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Delete old archived chats"
+msgstr "删除旧的已归档聊天"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Delete open thread"
@@ -12390,6 +12528,10 @@ msgstr "{0, plural, other {已删除 # 个提示词}}"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
 msgstr "已删除的聊天"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
+msgstr "删除的聊天无法恢复。会先发送通知，并且在通知后一周内不会删除任何内容。已置顶的聊天、你保留的聊天以及仍在使用的聊天绝不会被删除。"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -13706,6 +13848,10 @@ msgstr "编辑 {title}"
 msgid "Edit and run"
 msgstr "编辑并运行"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "以 JSON 编辑"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "编辑用例"
@@ -13860,6 +14006,10 @@ msgstr "编辑任务"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "编辑 {0} 的 OAuth 客户端"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "以 JSON 编辑策略"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -14861,8 +15011,12 @@ msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the
 msgstr "发往 {0} 的事件将停止。其订阅会被删除，重新批准该主机也不会恢复它们。"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every {weekday} at {time} UTC"
-msgstr "每{weekday} {time} UTC"
+msgid "Every {weekday} at {time} ({zone})"
+msgstr "每{weekday} {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Every {weekday} at {time} UTC"
+#~ msgstr "每{weekday} {time} UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every 6 hours"
@@ -14876,15 +15030,22 @@ msgstr "此机器人的每次聊天和计划运行只获得这些工具。你的
 msgid "Every chat, unless its project sets the role."
 msgstr "所有聊天，除非其项目设置了该角色。"
 
-#: src/features/marketing/landing-chat/schedule-answer.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Every day at {time} ({zone})"
+msgstr "每天 {time}（{zone}）"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Every day at {time} UTC"
 msgstr "每天 {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Every day at 09:00"
+msgstr "每天 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Every day at 09:00 UTC"
-msgstr "每天 09:00 UTC"
+#~ msgid "Every day at 09:00 UTC"
+#~ msgstr "每天 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every day at 8 AM"
@@ -14930,6 +15091,10 @@ msgstr "所有提供商，一个 SDK。"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "每个请求都必须签名。请发送 <0>X-Neore-Timestamp</0>（当前 Unix 时间，单位为秒）和 <1>X-Signature-256: sha256=<hex></1>，即以密钥对 <2><timestamp>.<raw body></2> 计算的 HMAC-SHA256。超过 5 分钟、未签名或重放的请求会被拒绝，<3>X-Hub-Signature-256</3> 同样如此。"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Every run, repair round and sub-agent of this task is held to these. They never give a run more than it would have."
+msgstr "此任务的每次运行、修复轮次和子代理都受其约束。它们绝不会让运行获得比原本更多的权限。"
 
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Every server and app, including ones I add later"
@@ -17234,6 +17399,12 @@ msgstr "已关闭后续建议"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Follow-up suggestions enabled"
 msgstr "已开启后续建议"
+
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/tasks/components/task-card.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
+msgid "follows your time zone"
+msgstr "跟随你的时区"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/features/appearance/components/appearance-controls.tsx
@@ -20848,6 +21019,22 @@ msgstr "哈萨克语（哈萨克斯坦）"
 msgid "Kazakhstan"
 msgstr "哈萨克斯坦"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "保留 {savedZone}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "keep"
+msgstr "保留"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep"
+msgstr "保留"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep {title}"
+msgstr "保留 {title}"
+
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "继续接受旧密钥 24 小时"
@@ -20928,6 +21115,10 @@ msgstr "肯尼亚"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "已保留为你的"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Kept from deletion"
+msgstr "已保留，不会删除"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Kept private, not opened"
@@ -21020,6 +21211,10 @@ msgstr "知识库来源"
 #: src/features/knowledge/components/project-knowledge-collections.tsx
 msgid "Knowledge collections"
 msgstr "知识集合"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Knowledge files"
+msgstr "知识文件"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Knowledge files to search"
@@ -21686,9 +21881,25 @@ msgstr "使用阿里巴巴小模型及思考能力的轻量推理任务"
 msgid "Like General, but also specifies output format, validation rules, and examples."
 msgstr "与“通用”类似，但还会指定输出格式、验证规则和示例。"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit files"
+msgstr "限制文件"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
 msgstr "限制长代码块的高度"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit skills"
+msgstr "限制技能"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limit tools"
+msgstr "限制工具"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Limits"
+msgstr "限制"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Line"
@@ -21955,6 +22166,10 @@ msgstr "加载一个模型，然后使用此基础 URL："
 msgid "Load earlier messages"
 msgstr "加载更早的消息"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "从文件加载"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22000,6 +22215,10 @@ msgstr "加载当前策略"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "请先加载更早的消息，然后重试：此回复对应的提问尚未加载。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "从文件加载策略，或将其作为文本复制。"
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -22367,6 +22586,7 @@ msgstr "正在加载..."
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 #: src/routes/auth/extension.tsx
 msgid "Loading…"
 msgstr "正在加载…"
@@ -22442,6 +22662,7 @@ msgstr "已锁定"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
 msgstr "已锁定的聊天"
 
@@ -24148,9 +24369,13 @@ msgid "Mon"
 msgstr "周一"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Mondays at 09:00"
+msgstr "每周一 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Mondays at 09:00 UTC"
-msgstr "每周一 09:00 UTC"
+#~ msgid "Mondays at 09:00 UTC"
+#~ msgstr "每周一 09:00 UTC"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Mongolia"
@@ -24566,6 +24791,10 @@ msgstr "我的 MCP 服务器"
 msgid "My skills"
 msgstr "我的技能"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "My time zone, wherever I am ({personZone})"
+msgstr "我的时区，随我所在地变化（{personZone}）"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "My Windows PC"
 msgstr "我的 Windows 电脑"
@@ -24649,6 +24878,10 @@ msgstr "名称最多 32 个字符"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
 msgstr "标签 {0} 的名称"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Name of the time zone"
+msgstr "时区名称"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
@@ -24953,6 +25186,7 @@ msgid "never"
 msgstr "从未"
 
 #: src/features/code/components/host-details.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Never"
 msgstr "从不"
 
@@ -25277,6 +25511,11 @@ msgstr "下一个问题"
 msgid "Next run for you: {nextRunText}"
 msgstr ""
 
+#: src/features/tasks/components/task-detail-dialog.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Next run: {moment}"
+msgstr "下次运行：{moment}"
+
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
@@ -25390,6 +25629,10 @@ msgstr "没有 API 密钥。创建一个开始使用吧。"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx
 msgid "No API permissions"
 msgstr "无 API 权限"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "No archived chat is that old yet. Nothing would be deleted now."
+msgstr "还没有这么旧的已归档聊天。现在不会删除任何内容。"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "No archived chats match “{query}”."
@@ -25720,6 +25963,10 @@ msgstr "已停止与组织共享"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "No longer shared with your organization"
 msgstr "已不再与你的组织共享"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "已不再使用，并从策略中省略：{ignored}。"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -26339,6 +26586,10 @@ msgstr "未附加："
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付款，因此需要你的批准，而当时无人批准。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Not before {when}"
+msgstr "不早于 {when}"
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
@@ -26723,6 +26974,10 @@ msgstr "默认关闭。当聊天上下文达到模型窗口的这一比例时，
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "默认关闭。长聊天闲置时，会将较早的消息浓缩为笔记，让助手始终记得。会消耗少量积分。关闭后会删除已生成的摘要。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
+msgstr "默认关闭，需要你手动开启。任何聊天删除前一周你都会收到通知，并可逐个保留。"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Off until you pick a model."
@@ -29321,6 +29576,11 @@ msgstr "Poimandres（默认）"
 msgid "Poland"
 msgstr "波兰"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "策略文档"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
 msgstr "波兰语"
@@ -30099,6 +30359,10 @@ msgstr "项目所有者"
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Project repository"
 msgstr "项目仓库"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Project rule files"
+msgstr "项目规则文件"
 
 #. placeholder {0}: projectFilter.title
 #: src/components/command-palette.tsx
@@ -31888,12 +32152,16 @@ msgstr "重复"
 
 #. placeholder {0}: task.cronExpression
 #: src/features/tasks/components/task-card.tsx
-msgid "Repeats ({0} UTC)"
-msgstr "重复（{0} UTC）"
+#~ msgid "Repeats ({0} UTC)"
+#~ msgstr "重复（{0} UTC）"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Repeats ({cronExpression} UTC)"
-msgstr "重复（{cronExpression} UTC）"
+#~ msgid "Repeats ({cronExpression} UTC)"
+#~ msgstr "重复（{cronExpression} UTC）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+msgid "Repeats ({cronExpression}, {zone})"
+msgstr "重复（{cronExpression}，{zone}）"
 
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -32378,6 +32646,10 @@ msgstr "已恢复其自身会话"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resuming your latest chat"
 msgstr "正在继续最近的对话"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "retention"
+msgstr "保留期限"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Retention period updated to {hours} hours"
@@ -32992,6 +33264,10 @@ msgstr "将在当前回复结束后运行。"
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "在此发送的每条消息都会运行，每条最多 {maxRounds} 轮审查，直到你清除为止。"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs get only the tools you list. With none listed, they get no tools."
+msgstr "运行只能使用你列出的工具。未列出任何工具时，将没有工具可用。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 → API 密钥）运行最多 20 分钟。私有 GitHub 仓库需要 GitHub 连接器。"
@@ -33003,6 +33279,10 @@ msgstr "在隔离的沙盒中运行。读取 <0>input</0>，并用 <1>return</1>
 #: src/features/workflow/components/nodes/code-node.tsx
 msgid "Runs in an isolated sandbox. Read <0>input</0> and set <1>output</1> to the result."
 msgstr "在隔离的沙盒中运行。读取 <0>input</0>，并将结果赋给 <1>output</1>。"
+
+#: src/features/tasks/components/task-scope-summary.tsx
+msgid "Runs may use only"
+msgstr "运行只能使用"
 
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
@@ -33027,6 +33307,10 @@ msgstr "在你的电脑上运行"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任务。"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Runs read only the knowledge and project files you pick, and no team notes. With none picked, they read none. A collection someone else shares is read only while the task's project has it attached."
+msgstr "运行只读取你选择的知识文件和项目文件，不读取团队笔记。未选择时，不读取任何文件。他人共享的集合仅在附加到该任务的项目时才会被读取。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Runs treat this organization as restricted until an organization owner replaces it."
@@ -33453,12 +33737,17 @@ msgstr "场景描述"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/components/chat/trigger-type-picker.tsx
+#: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Schedule"
 msgstr "计划"
 
 #: src/features/chat/thread/follow-up-details.tsx
-msgid "Schedule (UTC): {cron}"
-msgstr ""
+msgid "Schedule ({scheduleZone}): {cron}"
+msgstr "计划（{scheduleZone}）：{cron}"
+
+#: src/features/chat/thread/follow-up-details.tsx
+#~ msgid "Schedule (UTC): {cron}"
+#~ msgstr ""
 
 #. placeholder {0}: trigger.schedule ?? ""
 #: src/features/skills/components/bundle-export-dialog.tsx
@@ -35024,6 +35313,7 @@ msgstr "收起“{title}”的说明"
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Show more"
 msgstr "展开"
@@ -35569,6 +35859,7 @@ msgstr "技能"
 #: src/features/sharing-history/components/history-filters.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/skill-header.tsx
+#: src/features/tasks/components/task-scope-fields.tsx
 msgid "Skills"
 msgstr "技能"
 
@@ -37255,6 +37546,10 @@ msgstr "子代理未获批准。"
 msgid "Sub-agents"
 msgstr "子代理"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "Sub-agents of this task may run only as the skills you pick. The agent above is not affected."
+msgstr "此任务的子代理只能以你选择的技能运行。上方的代理不受影响。"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
 msgstr "副标题"
@@ -37621,6 +37916,10 @@ msgstr "甜点对焦，梦幻感"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Swirly bokeh, vintage"
 msgstr "旋涡状焦外，复古"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Switch"
+msgstr "切换"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
@@ -38098,6 +38397,10 @@ msgstr "Telegram、WhatsApp、Slack 和 Discord——给你的智能体发消息
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram、WhatsApp、Slack 或 Discord"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "在此之前，所有成员的遥测均处于关闭状态。"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
@@ -39007,6 +39310,10 @@ msgstr "找不到该聊天。"
 msgid "The chat is archived."
 msgstr "该聊天已归档。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "The chat is kept"
+msgstr "聊天已保留"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is locked."
 msgstr "该聊天已锁定。"
@@ -39034,6 +39341,10 @@ msgstr "聊天所有者已暂停此机器人。恢复后你可以再次发送。
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "无法读取聊天状态，因此排队的消息等待中。"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "The chats could not be counted, so this cannot be turned on now. Try again."
+msgstr "无法统计聊天数量，因此现在无法开启。请重试。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -39081,8 +39392,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "无法停止该命令。请重试。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识和记忆拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识、记忆和用量拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
@@ -39237,6 +39548,10 @@ msgstr "本轮结束时的差异。之后对这些文件的编辑不包含在内
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差异过大，无法保留。这里显示文件及其行数。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "文档有效。"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "答案应检索自的文档。用于计算命中率、MRR、精确率和召回率。"
@@ -39299,6 +39614,10 @@ msgstr "提出建议后文件已发生变化，无法再应用。"
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "提出建议后文件已发生变化。请让对方重新提出。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "无法读取文件。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -39319,6 +39638,10 @@ msgstr "文件大于 512 KB。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "文件仍在附件中，会随你的消息一起发送。"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "文件过大，不能作为策略。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -39809,6 +40132,10 @@ msgstr "你正在写的笔记尚未保存。关闭后会丢失。"
 msgid "The operating system keychain"
 msgstr "操作系统钥匙串"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
+msgstr "无法读取已保存的组织策略，因此不会删除任何聊天。请先在“组织策略”卡片中替换它。"
+
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
@@ -40101,6 +40428,10 @@ msgstr "此回合的已保存状态已过期。"
 msgid "The saved state for this turn is gone."
 msgstr "此回合的已保存状态已不存在。"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "The schedule keeps its time of day when your time zone changes. A run whose time has already passed there happens once, right away."
+msgstr "你的时区变化时，计划保持当天的时刻不变。如果该时刻在新时区已过，则会立即运行一次。"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "The screenshot could not be saved."
 msgstr "无法保存屏幕截图。"
@@ -40304,6 +40635,10 @@ msgstr "免提模式朗读回复时使用的语音。带有自有语音的技能
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
 msgstr "完整答案，完全一致"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "以单个文档呈现整个策略，可保存为文件或复制到其他组织。在你保存策略之前，不会有任何更改。"
 
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
@@ -40681,6 +41016,10 @@ msgstr "此聊天已在其专属工作树中工作。"
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它发送消息。"
 
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "This chat can be deleted again. You get a notice first."
+msgstr "此聊天可以再次被删除。删除前你会收到通知。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "此聊天无法压缩。"
@@ -41042,6 +41381,10 @@ msgstr "此对话不可用"
 msgid "This CSV file appears to be empty or invalid."
 msgstr "此 CSV 文件似乎为空或无效。"
 
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "This device is in the time zone {deviceZone}."
+msgstr "此设备位于时区 {deviceZone}。"
+
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "此差异已被截断。"
@@ -41276,6 +41619,10 @@ msgstr "此链接不完整。请索取完整链接。"
 msgid "This link is not taking messages right now. Try again later."
 msgstr "此链接目前不接收消息。请稍后再试。"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This list could not be loaded. What you picked before stays."
+msgstr "无法加载此列表。你之前的选择会保留。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "This list is full: remove a tool before adding another."
 msgstr "此列表已满：请先移除一个工具，再添加新的。"
@@ -41438,6 +41785,10 @@ msgstr "此项目属于其他组织：只有在那里开始的与此机器人的
 msgid "This project has as many suggestions waiting as it can."
 msgstr "此项目的待审核建议已达上限。"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "This project has no rule files."
+msgstr "此项目没有规则文件。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "This project holds as many decisions as it can. Retire one first."
 msgstr "此项目的决策数量已达上限。请先停用一项。"
@@ -41540,6 +41891,10 @@ msgstr "此审查过长，无法保留：最多包含 100 条评论和约 1 MB �
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "此运行已不可用。"
+
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "This schedule never runs."
+msgstr "此计划永远不会运行。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -41981,6 +42336,10 @@ msgstr "移轴"
 msgid "time zone"
 msgstr "时区"
 
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Time zone"
+msgstr "时区"
+
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "timed out"
 msgstr "已超时"
@@ -41998,7 +42357,6 @@ msgid "Timestamps enabled"
 msgstr "已开启时间戳"
 
 #: src/features/settings/components/account/account-settings.tsx
-#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Timezone"
 msgstr "时区"
@@ -42580,6 +42938,10 @@ msgstr "面向法律、金融和技术任务的透明思考"
 msgid "Trashed, temporary, being deleted or orphaned"
 msgstr "已移至回收站、临时、正在删除或孤立"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "travel"
+msgstr "旅行"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Triangle"
 msgstr "三角形"
@@ -42725,6 +43087,7 @@ msgstr "重试"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "重试"
@@ -42831,6 +43194,10 @@ msgstr "在此聊天中关闭"
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
 msgstr ""
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Turn on"
+msgstr "开启"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
 msgstr "开启记忆"
@@ -42846,6 +43213,10 @@ msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为�
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "请在那台电脑的 Neore 桌面应用的“文件夹功能”中，为此文件夹开启工作树。在此之前，要求使用工作树的项目中的新对话无法在那里启动。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "为成员关闭遥测"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -43352,6 +43723,8 @@ msgstr "无标题"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Untitled chat"
 msgstr "未命名对话"
 
@@ -43395,6 +43768,11 @@ msgstr "更新时长"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Update failed"
 msgstr "更新失败"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Update my time zone automatically"
+msgstr "自动更新我的时区"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Update Project"
@@ -43749,6 +44127,11 @@ msgstr "用 {VARIABLE_PLACEHOLDER} 表示技能运行时提供的值。"
 msgid "Use {VARIABLE_PLACEHOLDER} syntax to add dynamic content. Example: \"Hello {EXAMPLE_PLACEHOLDER}!\""
 msgstr "使用 {VARIABLE_PLACEHOLDER} 语法添加动态内容。示例：“Hello {EXAMPLE_PLACEHOLDER}!”"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/schedule-zone-field.tsx
+msgid "Use a time zone name such as Europe/Berlin or UTC."
+msgstr "请使用时区名称，例如 Europe/Berlin 或 UTC。"
+
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "Use AI to optimize your prompt for better results. Optionally provide specific instructions for how you'd like it improved."
 msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以提供具体的改进要求。"
@@ -43796,8 +44179,12 @@ msgid "Use Drawing"
 msgstr "使用绘图"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
-msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
+msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00"
+msgstr "请使用五个 cron 字段，例如 \"0 9 * * 1\" 表示每周一 09:00"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+#~ msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
+#~ msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
@@ -43860,6 +44247,10 @@ msgstr "使用这些键盘快捷键更高效地浏览和操作数据表格。"
 msgid "Use this computer for agent tools"
 msgstr "将此计算机用于智能体工具"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "使用此文档"
+
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
 msgstr "改用这个"
@@ -43888,6 +44279,10 @@ msgstr "使用了 {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "用于按钮、高亮和焦点环。每个选项在浅色和深色模式下都能保持文字清晰可读。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Used for the dates and times the assistant works with, and for schedules that follow your time zone."
+msgstr "用于助手处理的日期和时间，以及跟随你时区的计划。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Used in this chat"
@@ -45012,13 +45407,21 @@ msgid "Wed"
 msgstr "周三"
 
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at {time} UTC"
-msgstr "工作日 {time} UTC"
+msgid "Weekdays at {time} ({zone})"
+msgstr "工作日 {time}（{zone}）"
+
+#: src/features/tasks/hooks/use-schedule-label.ts
+#~ msgid "Weekdays at {time} UTC"
+#~ msgstr "工作日 {time} UTC"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Weekdays at 09:00"
+msgstr "工作日 09:00"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
-msgid "Weekdays at 09:00 UTC"
-msgstr "工作日 09:00 UTC"
+#~ msgid "Weekdays at 09:00 UTC"
+#~ msgstr "工作日 09:00 UTC"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Weekdays at 8 AM"
@@ -45260,6 +45663,10 @@ msgstr "WhatsApp 验证令牌"
 msgid "When"
 msgstr "何时"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first."
+msgstr "当你使用的设备进入另一个时区时，你的账户会随之更新并告知你。关闭时会先询问你。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
 msgstr "当新事实与旧事实冲突时，旧记忆会被更新、取代，或忽略新事实。"
@@ -45291,6 +45698,10 @@ msgstr "文件匹配时"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "需要时"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "开启后，无论成员自己如何选择，都不会发送有关他们在此处操作的使用分析、录制内容或崩溃报告。关闭：由每位成员自己的选择决定。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."
@@ -45509,6 +45920,10 @@ msgstr "将在回复的下一步添加。"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Will be added switched off"
 msgstr "将以关闭状态添加"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Will be deleted"
+msgstr "将被删除"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Will be saved as your {provider} API key"
@@ -46090,6 +46505,10 @@ msgstr "你已接管控制。请在实时视图中完成验证，然后把浏览
 msgid "You have left the team"
 msgstr "你已离开团队"
 
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no collections."
+msgstr "你没有集合。"
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "You have no eval datasets yet."
 msgstr "你还没有评测数据集。"
@@ -46101,6 +46520,10 @@ msgstr "你没有群聊。"
 #: src/features/evals/components/run-dialog.tsx
 msgid "You have no indexed knowledge files yet."
 msgstr "你还没有已索引的知识文件。"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no knowledge files."
+msgstr "你没有知识文件。"
 
 #: src/features/projects/components/project-tools-option.tsx
 msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
@@ -46121,6 +46544,10 @@ msgstr "你没有计划任务或 webhook。"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "You have no skills of your own yet."
 msgstr "你还没有自己的技能。"
+
+#: src/features/tasks/components/task-scope-fields.tsx
+msgid "You have no skills switched on."
+msgstr "你没有启用任何技能。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "You have no skills yet."
@@ -46178,6 +46605,10 @@ msgstr "这些组织的 Team 套餐由你付费。删除账户会立即取消该
 #: src/features/chat/files/files-notice.tsx
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore 询问时你选择了拒绝。重启 Neore 应用后会再次询问。"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "你只能看到将删除多少个聊天，看不到它们属于谁或叫什么。"
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -46268,6 +46699,10 @@ msgstr "你的账户已达 API 密钥数量上限，因此命令行未登录。�
 #: src/features/auth/components/settings/account/delete-account-card.tsx
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your account uses {savedZone}. Schedules that follow your time zone move when you switch."
+msgstr "你的账户使用 {savedZone}。切换后，跟随你时区的计划也会随之调整。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
@@ -46590,6 +47025,10 @@ msgstr "你的下一条消息将开始一个阅后即焚的聊天。"
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "你的组织会在 {organizationDays} 天后删除属于组织的已归档聊天。对这些聊天，以较短的时间为准。你的个人聊天不受影响。"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/develop/components/guide-tab.tsx
@@ -46784,17 +47223,34 @@ msgstr "你的团队笔记仍在保存中。"
 msgid "Your Team plans will be cancelled"
 msgstr "你的 Team 套餐将被取消"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone could not be changed."
+msgstr "无法更改你的时区。"
+
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone is not known yet."
 msgstr ""
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Your time zone is now {deviceZone}."
+msgstr "你的时区现在是 {deviceZone}。"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone no longer updates automatically"
+msgstr "你的时区不再自动更新"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Your time zone now updates automatically"
+msgstr "你的时区现在会自动更新"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx
-msgid "Your timezone (IANA timezone identifier)."
-msgstr "你的时区（IANA 时区标识符）。"
+#~ msgid "Your timezone (IANA timezone identifier)."
+#~ msgstr "你的时区（IANA 时区标识符）。"
 
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Your turn"
