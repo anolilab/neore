@@ -204,7 +204,19 @@ describe("the transcript", () => {
             title: "Run",
             toolCallId: "t",
         });
-        expect(rowsOf(conversation, 120)[1]).toContain('a part that is not shown here: {"terminalId":"x1"');
+        expect(rowsOf(conversation, 120)[1]).toBe(":   [a part that is not shown here: terminal]");
+    });
+
+    it("takes an output nested deeper than the stack", () => {
+        const conversation = new Conversation("s");
+        let deep: unknown = "x";
+
+        for (let level = 0; level < 100_000; level += 1) {
+            deep = [deep];
+        }
+
+        conversation.update({ content: [{ data: deep, type: "resource" }], rawInput: { a: deep }, sessionUpdate: "tool_call", title: "Run", toolCallId: "t" });
+        expect(rowsOf(conversation)[1]).toContain("resource");
     });
 
     it("finds a key in the agent's log that arrives in pieces during an answer", () => {

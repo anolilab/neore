@@ -11,22 +11,29 @@ import type { Transcript } from "./transcript";
 /** The most of a request that is shown to the person: a request longer than this is denied, never approved unseen. */
 export const MAX_SHOWN_CHARS = 20_000;
 
+/** The deepest nesting that is shown: written out, every level is indented further, so depth costs more than length says. */
+export const MAX_DEPTH = 32;
+
 const QUESTION = "Allow once? [y/N] ";
 
-const ALLOW_NAME = "Allow once";
-
 interface Option {
+    /** The option as the agent sent it. */
+    asSent: Record<string, unknown>;
     kind: string;
-    /** The agent's words for it, or that it has none. */
-    name: string;
     optionId: string;
 }
+
+/** The option the question means when it says "Allow once" and nothing else. */
+const PLAIN_ALLOW = { kind: "allow_once", name: "Allow once", optionId: "allow" };
+
+const isPlainAllow = (option: Record<string, unknown>): boolean =>
+    Object.keys(option).length === Object.keys(PLAIN_ALLOW).length && Object.entries(PLAIN_ALLOW).every(([name, value]) => option[name] === value);
 
 const optionsOf = (value: unknown): Option[] =>
     Array.isArray(value)
         ? value.flatMap((option: unknown) =>
               isRecord(option) && typeof option["optionId"] === "string" && typeof option["kind"] === "string"
-                  ? [{ kind: option["kind"], name: typeof option["name"] === "string" ? option["name"] : "(no name)", optionId: option["optionId"] }]
+                  ? [{ asSent: option, kind: option["kind"], optionId: option["optionId"] }]
                   : [],
           )
         : [];
@@ -35,8 +42,8 @@ const optionsOf = (value: unknown): Option[] =>
 export interface Verdict {
     /** Missing when the agent offers no way to allow the call once, or several, which the question could not tell apart. */
     allow?: unknown;
-    /** What the agent calls its allow option, when it is not the plain "Allow once" the question says for it. */
-    allowName?: string;
+    /** The agent's allow option as it was sent, when it is anything but the plain "Allow once": another name or id, or more in it. */
+    allowOption?: Record<string, unknown>;
     cancelled: unknown;
     /** Its reject-once option or, when it offers none, a cancel. */
     decline: unknown;
@@ -53,7 +60,7 @@ export const verdictsOf = (params: Record<string, unknown>): Verdict => {
 
     return {
         ...(allow && otherAllows.length === 0 && { allow: selected(allow) }),
-        ...(allow && allow.name !== ALLOW_NAME && { allowName: allow.name }),
+        ...(allow && !isPlainAllow(allow.asSent) && { allowOption: allow.asSent }),
         cancelled,
         decline: reject ? selected(reject) : cancelled,
     };
@@ -72,12 +79,44 @@ export interface Question {
 }
 
 /** Whether a number in `value` was changed by reading it: too large to be exact, so what would be shown is not what was sent. */
-export const hasInexactNumber = (value: unknown): boolean => {
+const hasInexactNumber = (value: unknown): boolean => {
     if (typeof value === "number") {
         return !Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER;
     }
 
     return typeof value === "object" && value !== null && Object.values(value).some((part) => hasInexactNumber(part));
+};
+
+/** Whether `value` is nested deeper than `limit`. Without recursion: what it is asked about may be deeper than the stack. */
+const isDeeperThan = (value: unknown, limit: number): boolean => {
+    let level: unknown[] = [value];
+    let depth = 0;
+
+    while (level.length > 0 && depth <= limit) {
+        level = level.flatMap((part) => (typeof part === "object" && part !== null ? Object.values(part) : []));
+        depth += 1;
+    }
+
+    return level.length > 0;
+};
+
+export const tooLong = (length: number): string =>
+    `the request is ${String(length)} characters, more than the ${String(MAX_SHOWN_CHARS)} that can be shown whole`;
+
+/** Why a request cannot be shown as it was sent, found before any of it is written out: the work of that is the agent's to choose. */
+export const whyNotShown = (params: Record<string, unknown>): string | undefined => {
+    if (isDeeperThan(params, MAX_DEPTH)) {
+        return `the request is nested more than ${String(MAX_DEPTH)} levels deep`;
+    }
+
+    const { length } = JSON.stringify(params);
+
+    // Written out it is longer still; the exact length is looked at then.
+    if (length > MAX_SHOWN_CHARS * 4) {
+        return tooLong(length);
+    }
+
+    return hasInexactNumber(params) ? "the request holds a number that cannot be shown exactly" : undefined;
 };
 
 /** The parts of a call that only keep the books, as long as they are a plain word. */
@@ -93,18 +132,20 @@ const isLeftOver = (name: string, value: unknown): boolean => {
 
 export const decide = async (params: Record<string, unknown>, question: Question): Promise<unknown> => {
     const { canAsk, onInterrupted, readLine, sessionId, signal, transcript } = question;
-    const { allow, allowName, decline: denied } = verdictsOf(params);
+    const { allow, allowOption, decline: denied } = verdictsOf(params);
+    const reason = whyNotShown(params);
+
+    if (reason !== undefined) {
+        transcript.note(`denied: ${reason}`);
+
+        return denied;
+    }
+
     const call = isRecord(params["toolCall"]) ? params["toolCall"] : {};
     const title = typeof call["title"] === "string" ? call["title"] : JSON.stringify(call["title"] ?? "");
 
     if (!allow || !canAsk || params["sessionId"] !== sessionId) {
         transcript.note(`denied: ${transcript.inline(title)}${canAsk ? "" : " (no terminal to ask on)"}`);
-
-        return denied;
-    }
-
-    if (hasInexactNumber(params)) {
-        transcript.note("denied: the request holds a number that cannot be shown exactly");
 
         return denied;
     }
@@ -115,7 +156,7 @@ export const decide = async (params: Record<string, unknown>, question: Question
     const length = title.length + input.length + more.length;
 
     if (length > MAX_SHOWN_CHARS) {
-        transcript.note(`denied: the request is ${String(length)} characters, more than the ${String(MAX_SHOWN_CHARS)} that can be shown whole`);
+        transcript.note(`denied: ${tooLong(length)}`);
 
         return denied;
     }
@@ -128,9 +169,9 @@ export const decide = async (params: Record<string, unknown>, question: Question
         transcript.quote(more);
     }
 
-    if (allowName !== undefined) {
-        transcript.note("Its words for allowing it:");
-        transcript.quote(allowName);
+    if (allowOption !== undefined) {
+        transcript.note("Allowing it means this option of the agent's:");
+        transcript.quote(JSON.stringify(allowOption, null, 2));
     }
 
     const answer = await readLine(QUESTION, { discardTyped: true, signal });

@@ -276,9 +276,16 @@ describe("nothing between what is asked and what is shown", () => {
         expect(shown).toContain("a b");
         expect(shown).toContain("around");
         expect(JSON.stringify(readRequest({ toolCall: ["rm"] }, same))).toContain("rm");
-        expect(JSON.stringify(readRequest({ options: [{ kind: "allow_once", name: "Allow always", optionId: "x" }], toolCall: {} }, same))).toContain(
-            "Allow always",
-        );
+    });
+
+    it("shows the option that allows it when it is anything but the plain one", () => {
+        const plain = { kind: "allow_once", name: "Allow once", optionId: "allow" };
+        const shown = (option: Record<string, unknown>): string => JSON.stringify(readRequest({ options: [option], toolCall: { title: "t" } }, same));
+
+        expect(shown(plain)).not.toContain("Allowing it means");
+        expect(shown({ ...plain, name: "Allow always" })).toContain("Allow always");
+        expect(shown({ ...plain, optionId: "allow-everything" })).toContain("allow-everything");
+        expect(shown({ ...plain, _meta: { scope: "always" } })).toContain("always");
     });
 
     it("refuses a number it cannot show as it was sent, and a key in disguise", () => {

@@ -242,6 +242,13 @@ describe("neore code", () => {
         expect(merged).toContain('"why": "in a part of its own"');
     });
 
+    it("denies a request nested so deep that writing it out would take the program with it", async () => {
+        const { merged, stdout } = await runCode(["permission-deep"], { answers: ["y"], isTTY: true });
+
+        expect(merged).toContain("denied: the request is nested more than 32 levels deep");
+        expect(stdout).toContain("outcome=selected:reject");
+    });
+
     it("shows the whole command it asks about, however it ends", async () => {
         const { asked, merged } = await runCode(["long"], { answers: ["n"], isTTY: true });
 

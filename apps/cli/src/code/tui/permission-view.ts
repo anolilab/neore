@@ -14,7 +14,7 @@
  * Pure: the app draws the frame, asks the terminal and passes on its answers.
  */
 import { isRecord } from "../acp";
-import { hasInexactNumber, MAX_SHOWN_CHARS, verdictsOf } from "../permission";
+import { MAX_SHOWN_CHARS, tooLong, verdictsOf, whyNotShown } from "../permission";
 import type { Key } from "./keys";
 import type { Role, Span } from "./style";
 import { isDrawnWhole, span, wrap } from "./style";
@@ -67,6 +67,13 @@ class Collector {
     }
 
     public theirs(name: string, text: string): void {
+        this.length += text.length;
+
+        // Already too long: the rest is counted and not worked on, since cleaning and laying out cost far more than the text did.
+        if (this.length > MAX_SHOWN_CHARS) {
+            return;
+        }
+
         const safe = this.redact(text);
         const shown = reveal(safe);
 
@@ -75,7 +82,7 @@ class Collector {
         this.isKeyDisguised ||= isKeyDisguised(safe, this.redact);
         this.hidden += shown.hidden;
         this.isRightToLeft ||= shown.isRightToLeft;
-        this.length += shown.text.length;
+        this.length += shown.text.length - text.length;
 
         for (const [index, line] of shown.text.split("\n").entries()) {
             this.lines.push({ isOurs: false, number: index + 1, text: line });
@@ -122,18 +129,10 @@ const readContent = (collector: Collector, item: unknown): void => {
  */
 export const readRequest = (params: Record<string, unknown>, redact: (text: string) => string): ReadRequest | { refusal: string } => {
     const call = isRecord(params["toolCall"]) ? params["toolCall"] : {};
-    const tooLong = (length: number): { refusal: string } => {
-        return { refusal: `the request is ${String(length)} characters, more than the ${String(MAX_SHOWN_CHARS)} that can be shown whole` };
-    };
-    // Before anything is laid out: a huge request must not cost the work of showing it.
-    const raw = JSON.stringify(params).length;
+    const reason = whyNotShown(params);
 
-    if (raw > MAX_SHOWN_CHARS * 4) {
-        return tooLong(raw);
-    }
-
-    if (hasInexactNumber(params)) {
-        return { refusal: "it holds a number that cannot be shown exactly" };
+    if (reason !== undefined) {
+        return { refusal: reason };
     }
 
     const collector = new Collector(redact);
@@ -192,10 +191,10 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
         collector.value("More about this request", Object.fromEntries(around));
     }
 
-    const { allowName } = verdictsOf(params);
+    const { allowOption } = verdictsOf(params);
 
-    if (allowName !== undefined) {
-        collector.theirs("The agent's words for allowing it", allowName);
+    if (allowOption !== undefined) {
+        collector.value("Allowing it means this option", allowOption);
     }
 
     if (collector.isKeyDisguised) {
@@ -203,7 +202,7 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
     }
 
     if (collector.length > MAX_SHOWN_CHARS) {
-        return tooLong(collector.length);
+        return { refusal: tooLong(collector.length) };
     }
 
     collector.ours("End of the request.", "dim");

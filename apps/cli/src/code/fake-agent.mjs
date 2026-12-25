@@ -173,6 +173,15 @@ const turns = {
     // What a person could not see in it.
     "permission-hidden": (id) =>
         askThenTell(id, "Run: ls", { command: "ls \u202E;fr- mr\u200B\r\u001B[2K", note: "a\nb" }, { _meta: { why: "in a part of its own" } }),
+    "permission-deep": (id) => {
+        let deep = "x";
+
+        for (let level = 0; level < 3000; level += 1) {
+            deep = [deep];
+        }
+
+        askThenTell(id, "bash", { command: deep });
+    },
     // Letters that a terminal, and a careless layout, merge with what follows them.
     "permission-joined": (id) => askThenTell(id, "Run: echo ok", { command: `echo ok ${"\u0D4E".repeat(25)}; echo HIDDEN-SECOND-COMMAND` }),
     rich: (id) => {

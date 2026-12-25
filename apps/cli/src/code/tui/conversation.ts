@@ -178,13 +178,16 @@ const sizeOf = (body: BlockBody): number => {
     return body.kind === "plan" ? body.entries.reduce((sum, entry) => sum + entry.text.length, 0) : body.text.length;
 };
 
-/** The text of one part of an output. A change is shown by itself; any other part is named, so nothing is missing without a word. */
+/**
+ * The text of one part of an output. A change is shown by itself; any other part is named, so nothing is missing without a word.
+ * Only by its type: writing out something nested very deep would fail.
+ */
 const partOf = (item: Record<string, unknown>): string[] => {
     if (item["type"] === "content" && isRecord(item["content"]) && typeof item["content"]["text"] === "string") {
         return [item["content"]["text"]];
     }
 
-    return item["type"] === "diff" && typeof item["newText"] === "string" ? [] : [`[a part that is not shown here: ${label(JSON.stringify(item), 200)}]`];
+    return item["type"] === "diff" && typeof item["newText"] === "string" ? [] : [`[a part that is not shown here: ${label(text(item["type"]), 40)}]`];
 };
 
 const outputOf = (content: unknown): string =>
