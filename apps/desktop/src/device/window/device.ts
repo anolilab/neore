@@ -207,7 +207,7 @@ const renderPrompt = (prompt: Prompt | null): void => {
                 "prompt-context",
                 `The Neore account “${body.accountLabel}” wants to use this computer for agent tools.${replaces} Every action will still ask you here first, and you can unpair at any time.`,
             );
-            setText("prompt-detail", "Nothing runs now. Pairing only lets the agent ASK.");
+            setText("prompt-detail", "Nothing runs now. Pairing only lets the agent ASK. The browser panel starts empty: its tabs close, it is signed out everywhere and its recordings are deleted.");
             setText("once", "Pair");
             setText("deny", "Cancel");
 
@@ -1593,7 +1593,7 @@ $("copy-diagnostics").addEventListener("click", () => {
 
 $("unpair").addEventListener("click", async () => {
     if (await globalThis.neoreDevice.confirm(
-            "Unpair this computer? The agent will no longer be able to ask for anything here. The saved agent sessions this app opened, on this computer and on the servers it can reach, are deleted. Unpairing from the Neore app on the web deletes none.",
+            "Unpair this computer? The agent will no longer be able to ask for anything here. The saved agent sessions this app opened, on this computer and on the servers it can reach, are deleted. The browser panel is signed out everywhere and its recordings are deleted. Unpairing from the Neore app on the web deletes none of this.",
         )) {
         await update(() => {
             return { unpair: true };

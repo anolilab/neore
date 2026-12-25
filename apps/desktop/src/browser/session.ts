@@ -11,6 +11,7 @@ import type { DownloadIo } from "./downloads.js";
 import { runDownload } from "./downloads.js";
 import { partitionOf, PERSON_PROFILE } from "./profile.js";
 import type { SiteAnswer, SiteQuestion } from "./questions.js";
+import { isLateAnswer, requestEnded, requestSent, roundOf } from "./request-rounds.js";
 import type { MediaAccess } from "./site-access.js";
 import { siteAccess } from "./site-access.js";
 
@@ -72,7 +73,7 @@ const systemAllows = async (access: MediaAccess): Promise<string | undefined> =>
 };
 
 /** Camera and microphone: asked once per site while the app runs, for the page itself and never for a frame of another site in it. */
-const decideMedia = async (profile: string, contents: WebContents, request: MediaAccess, asking: string | undefined): Promise<boolean> => {
+const decideMedia = async (ses: Session, profile: string, contents: WebContents, request: MediaAccess, asking: string | undefined): Promise<boolean> => {
     const origin = originOf(contents.getURL());
     const host = hosts.get(contents);
 
@@ -80,6 +81,7 @@ const decideMedia = async (profile: string, contents: WebContents, request: Medi
         return false;
     }
 
+    const round = roundOf(ses);
     const allowed = devicesOf(siteAccess.mediaOf(profile, origin));
 
     if (devicesOf(request).some((device) => !allowed.includes(device))) {
@@ -98,6 +100,11 @@ const decideMedia = async (profile: string, contents: WebContents, request: Medi
         return false;
     }
 
+    // The profile was signed out while the person or the system was asked.
+    if (round !== roundOf(ses)) {
+        return false;
+    }
+
     siteAccess.allowMedia(profile, origin, request);
 
     return true;
@@ -105,6 +112,8 @@ const decideMedia = async (profile: string, contents: WebContents, request: Medi
 
 const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void => {
     ses.webRequest.onBeforeRequest((details, callback) => {
+        requestSent(ses, details.id);
+
         // The tab's own page is judged as a navigation (`page-view.ts`), which knows whose profile it is.
         const allowed =
             details.resourceType === "mainFrame"
@@ -119,6 +128,9 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
 
         callback({ cancel: isServiceWorker });
     });
+    ses.webRequest.onHeadersReceived((details, callback) => callback({ cancel: isLateAnswer(ses, details.id) }));
+    ses.webRequest.onCompleted(({ id }) => requestEnded(ses, id));
+    ses.webRequest.onErrorOccurred(({ id }) => requestEnded(ses, id));
     ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
         if (permission === "clipboard-sanitized-write") {
             // A copy button. Only for the page that has the keyboard, so one in the background cannot change what is pasted.
@@ -130,7 +142,7 @@ const lockDown = (ses: Session, profile: string, downloads: DownloadIo): void =>
         const { mediaTypes = [], requestingUrl } = details as MediaAccessPermissionRequest;
         const request = { camera: mediaTypes.includes("video"), microphone: mediaTypes.includes("audio") };
 
-        callback(permission === "media" && (await decideMedia(profile, contents, request, originOf(requestingUrl))));
+        callback(permission === "media" && (await decideMedia(ses, profile, contents, request, originOf(requestingUrl))));
     });
     // Chromium asks this first and makes a request when the answer is no.
     ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {

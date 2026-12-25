@@ -68,6 +68,23 @@ test.beforeAll(async () => {
             return;
         }
 
+        // A site that keeps its visitor signed in: every answer renews the cookie, a slow one too.
+        if (request.url === "/late") {
+            setTimeout(() => {
+                response.setHeader("set-cookie", "sid=ada; Path=/; Max-Age=86400");
+                response.end("ok");
+            }, 700);
+
+            return;
+        }
+
+        if (request.url === "/signed-in") {
+            response.setHeader("set-cookie", "sid=ada; Path=/; Max-Age=86400");
+            html(response, "<script>localStorage.setItem('user', 'ada')</script>signed in");
+
+            return;
+        }
+
         if (request.url === "/report.txt") {
             response.setHeader("content-disposition", "attachment");
             response.end("the report");
@@ -134,6 +151,62 @@ const go = async (controls: Page, address: string): Promise<void> => {
     await controls.fill("#address", address);
     await controls.press("#address", "Enter");
 };
+
+test("a sign-out leaves no login behind, also when a request of the page is answered after it", async () => {
+    const { app, done } = await launch(true);
+    const cookies = async () =>
+        await app.evaluate(async ({ session }) => {
+            const kept = await session.fromPartition("persist:neore-browser-person").cookies.get({});
+
+            return kept.map(({ name }) => name);
+        });
+
+    try {
+        await pressMenu(app);
+
+        const controls = await find(app, (url) => CONTROLS.test(url));
+
+        await go(controls, `${web}/signed-in`);
+
+        const page = await find(app, (url) => url.endsWith("/signed-in"));
+
+        await expect.poll(cookies).toContain("sid");
+        await page.evaluate(() => {
+            // eslint-disable-next-line unicorn/prefer-await -- it is answered after the page is gone
+            fetch("/late", { keepalive: true }).catch(() => {});
+            navigator.sendBeacon("/late");
+        });
+        // Long enough for both to have left, and not for either to be answered.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 200);
+        });
+        await app.evaluate(async () => {
+            await (globalThis as unknown as { neoreShell: { signOutBrowser: () => Promise<void> } }).neoreShell.signOutBrowser();
+        });
+
+        expect(await cookies()).toEqual([]);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 1500);
+        });
+
+        expect(await cookies()).toEqual([]);
+
+        // The panel is there for whoever comes next, signed in nowhere.
+        await pressMenu(app);
+
+        const next = await find(app, (url) => CONTROLS.test(url));
+
+        await go(next, `${web}/after`);
+
+        const after = await find(app, (url) => url.endsWith("/after"));
+
+        await expect(after.locator("p")).toHaveText("no cookie");
+        expect(await after.evaluate(() => localStorage.getItem("user"))).toBeNull();
+    } finally {
+        await done();
+    }
+});
 
 test("a frame from elsewhere inside a local page reaches no other local port, and closing an opener keeps its tab", async () => {
     let reached = 0;
