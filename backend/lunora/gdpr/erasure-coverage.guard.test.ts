@@ -463,7 +463,7 @@ const EXPORT_PENDING: Record<string, string> = {
     userVariableDefaults: "the person's default variable values",
 };
 
-describe("the data export covers every table", () => {
+describe("the data export covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
     const columns = schemaColumns();
     let cached: Set<string> | undefined;
     const exported = (): Set<string> => {
@@ -497,12 +497,12 @@ describe("the data export covers every table", () => {
         ).toStrictEqual([]);
     });
 
-    it("lists no table that the export now reads, or the schema no longer has", () => {
-        const reached = exported();
-
+    it("lists no table that the schema no longer has", () => {
+        // Not "no table the export now reads": the call graph is by name, so it can reach a table through a function of the same name in
+        // another file, and would ask to drop an entry that is still true. It can hide a gap, never invent one.
         expect(
-            [...Object.keys(NOT_EXPORTED), ...Object.keys(EXPORT_PENDING)].filter((table) => reached.has(table) || !(table in columns)),
-            "remove the entry: the export now reads the table, or the schema no longer has it",
+            [...Object.keys(NOT_EXPORTED), ...Object.keys(EXPORT_PENDING)].filter((table) => !(table in columns)),
+            "remove the entry: the schema no longer has the table",
         ).toStrictEqual([]);
     });
 });
