@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } f
 
 import { useAuth } from "@/auth/auth-state";
 import { CollectionHeader } from "@/chat/collections/collection-header";
+import type { ListItem } from "@/chat/collections/list-items";
 import { buildListItems, shownThreadIds } from "@/chat/collections/list-items";
 import { isCommandWaiting, isSnoozedAt } from "@/chat/collections/status";
 import { fill } from "@/chat/collections/text";
@@ -686,6 +687,56 @@ const ThreadList = () => {
     const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
 
+    /** The row above a group: a collection, the snoozed chats or the settled ones. */
+    const sectionHeader = (item: Exclude<ListItem, { kind: "thread" }>) => {
+        if (item.kind === "collection") {
+            return (
+                <CollectionHeader
+                    collection={item.collection}
+                    isCollapsed={item.isCollapsed}
+                    onOpenMenu={isSelecting || controls.openMenu === undefined ? undefined : () => controls.openMenu?.(item.collection)}
+                    onToggle={() => {
+                        setCollapsed((current) => {
+                            const next = new Set(current);
+
+                            if (!next.delete(item.collection.id)) {
+                                next.add(item.collection.id);
+                            }
+
+                            return next;
+                        });
+                    }}
+                    summary={item.summary}
+                    text={controls.text}
+                />
+            );
+        }
+
+        if (item.kind === "settled") {
+            return (
+                <SettledHeader
+                    count={item.count}
+                    isCollapsed={item.isCollapsed}
+                    onToggle={() => {
+                        setIsSettledOpen((current) => !current);
+                    }}
+                    text={controls.text.settledCount}
+                />
+            );
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !item.isCollapsed }}
+                onPress={() => setIsSnoozedOpen(item.isCollapsed)}
+                style={{ minHeight: 44, padding: 16 }}
+            >
+                <Text style={{ fontWeight: "600" }}>{`${fill(words.snoozedSection, { count: item.count })} ${item.isCollapsed ? "▸" : "▾"}`}</Text>
+            </Pressable>
+        );
+    };
+
     return (
         <View style={{ flex: 1 }}>
             {actionNotice
@@ -798,53 +849,8 @@ const ThreadList = () => {
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             renderItem={({ item }) => {
-                if (item.kind === "collection") {
-                    return (
-                        <CollectionHeader
-                            collection={item.collection}
-                            isCollapsed={item.isCollapsed}
-                            onOpenMenu={isSelecting || controls.openMenu === undefined ? undefined : () => controls.openMenu?.(item.collection)}
-                            onToggle={() => {
-                                setCollapsed((current) => {
-                                    const next = new Set(current);
-
-                                    if (!next.delete(item.collection.id)) {
-                                        next.add(item.collection.id);
-                                    }
-
-                                    return next;
-                                });
-                            }}
-                            summary={item.summary}
-                            text={controls.text}
-                        />
-                    );
-                }
-
-                if (item.kind === "settled") {
-                    return (
-                        <SettledHeader
-                            count={item.count}
-                            isCollapsed={item.isCollapsed}
-                            onToggle={() => {
-                                setIsSettledOpen((current) => !current);
-                            }}
-                            text={controls.text.settledCount}
-                        />
-                    );
-                }
-
-                if (item.kind === "snoozed") {
-                    return (
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ expanded: !item.isCollapsed }}
-                            onPress={() => setIsSnoozedOpen(item.isCollapsed)}
-                            style={{ minHeight: 44, padding: 16 }}
-                        >
-                            <Text style={{ fontWeight: "600" }}>{`${fill(words.snoozedSection, { count: item.count })} ${item.isCollapsed ? "▸" : "▾"}`}</Text>
-                        </Pressable>
-                    );
+                if (item.kind !== "thread") {
+                    return sectionHeader(item);
                 }
 
                 const { isMember, isSnoozed, thread } = item;
