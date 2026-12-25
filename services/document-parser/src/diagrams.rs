@@ -178,8 +178,8 @@ mod tests {
 
     use zip::{CompressionMethod, write::SimpleFileOptions};
 
+    use super::super::test_fixtures::{data_part, docx, writer, zip};
     use super::*;
-    use crate::test_fixtures::{data_part, docx, writer, zip};
 
     /// [`docx_diagram_text`] under an entry limit no fixture reaches.
     fn text_of(package: &[u8]) -> Option<String> {

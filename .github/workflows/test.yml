@@ -39,6 +39,7 @@ jobs:
             packages: "${{ steps.changes.outputs.packages }}"
             e2e: "${{ steps.changes.outputs.e2e }}"
             desktop: "${{ steps.changes.outputs.desktop }}"
+            document-parser: "${{ steps.changes.outputs.document_parser }}"
             eval: "${{ steps.changes.outputs.eval }}"
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
@@ -379,6 +380,101 @@ jobs:
             - name: "Run the Rust Worker tests (affected)"
               shell: "bash"
               run: 'pnpm exec vis affected test --tag document-parser --base "$VIS_BASE" --head "$VIS_HEAD" --fail-fast'
+
+    # The native server of the document-parser and its container image (plan 041). The wasm Worker's tests
+    # are `rust-worker`, above; these build the same sources with `--no-default-features --features native`.
+    rust-native:
+        name: "Document parser native server and image"
+        if: "needs.files-changed.outputs.document-parser == 'true'"
+        needs: "files-changed"
+        runs-on: "ubuntu-24.04"
+        timeout-minutes: 60
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c" # v2.24.1
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+                  components: "clippy"
+
+            - name: "Cache Rust build"
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: "services/document-parser -> target"
+                  shared-key: "document-parser-native"
+
+            # The slicing tests cut PDFs with qpdf, and fail (not skip) when `CI` is set and it is missing.
+            - name: "Install qpdf"
+              shell: "bash"
+              run: "sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf"
+
+            - name: "Clippy (native)"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo clippy --locked --no-default-features --features native --all-targets -- -D warnings"
+
+            # The OCR build compiles Tesseract from source: it needs cmake and libclang.
+            - name: "Install the OCR build tools"
+              shell: "bash"
+              run: "sudo apt-get install -y --no-install-recommends cmake clang libclang-dev"
+
+            - name: "Clippy (native, ocr)"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo clippy --locked --no-default-features --features native,ocr --all-targets -- -D warnings"
+
+            - name: "Native server tests"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo test --locked --no-default-features --features native"
+
+            # The XML caps hold on the native build too: the server's child counts them for the whole process.
+            - name: "XML attack tests (native)"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo test --locked --no-default-features --features native --profile attack-test --lib xml_attacks -- --test-threads=1"
+
+            - name: "Set up Docker Buildx"
+              uses: "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069" # v4.4.1
+
+            # The Dockerfile builds the dependencies in a layer of their own, which this cache keeps
+            # while only `src/` changes.
+            - name: "Build the image"
+              uses: "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc" # v7.4.0
+              with:
+                  context: "services/document-parser"
+                  load: true
+                  push: false
+                  tags: "neore-document-parser:native"
+                  cache-from: "type=gha,scope=document-parser-native"
+                  cache-to: "type=gha,mode=max,scope=document-parser-native"
+
+            # One slice page: the two-page fixture comes back in two slices.
+            - name: "Smoke-test the image"
+              shell: "bash"
+              run: |
+                  set -euo pipefail
+                  docker run --rm --detach --name docparser-smoke --env DOC_PARSER_SLICE_PAGES=1 --publish 127.0.0.1:18080:8080 neore-document-parser:native
+                  trap 'docker rm --force docparser-smoke >/dev/null' EXIT
+                  for _ in $(seq 1 30); do
+                      curl --silent --fail http://127.0.0.1:18080/health >/dev/null && break
+                      sleep 1
+                  done
+                  curl --silent --fail --request PUT --data-binary @services/document-parser/test/fixtures/two-pages.pdf \
+                      http://127.0.0.1:18080/jobs/smoke/parts/0
+                  curl --silent --fail --request POST \
+                      "http://127.0.0.1:18080/jobs/smoke/extract?format=markdown&mime=application/pdf&parts=1" | tee /tmp/smoke.ndjson
+                  grep --quiet '"slices":2' /tmp/smoke.ndjson
+                  grep --quiet '"type":"done"' /tmp/smoke.ndjson
 
     e2e:
         name: "E2E (chromium, shard ${{ matrix.shard }}/3)"
@@ -1381,6 +1477,7 @@ jobs:
                 "test",
                 "storybook",
                 "rust-worker",
+                "rust-native",
                 "e2e",
                 "device-core",
                 "device-core-windows-confinement",
