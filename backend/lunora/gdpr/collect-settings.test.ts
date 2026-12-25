@@ -31,6 +31,17 @@ afterEach(() => {
 });
 
 describe("collectSettings", () => {
+    it("exports the person's own consent choices", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("gdprConsent", { granted: false, grantedAt: 1, purpose: "measurement", revokedAt: 2, userId: USER });
+            await ctx.db.insert("gdprConsent", { granted: true, grantedAt: 1, purpose: "measurement", userId: "someone-else" });
+        });
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(collectSettings, { userId: USER }))) as { consents: unknown };
+
+        expect(exported.consents).toEqual([{ granted: false, grantedAt: 1, purpose: "measurement", revokedAt: 2 }]);
+    });
+
     it("leaves every stored secret out of the export, the MCP header secrets included", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("aiUserPreferences", {

@@ -198,7 +198,7 @@ const TaskSuggestionsList: FC<TaskSuggestionsProps> = ({ fallbackFocus }) => {
             {suggestions.length > 0 && (
                 <ul className="space-y-2">
                     {suggestions.map((suggestion) => {
-                        const { _id: id, cronExpression, instructions, title } = suggestion;
+                        const { _id: id, cronExpression, instructions, timezone, title } = suggestion;
                         const expanded = expandedIds.includes(id);
                         // Only text with a toggle is clamped, so no clamped text is left without a way to read it all.
                         const clampable = instructions.length > CLAMP_THRESHOLD;
@@ -265,7 +265,7 @@ const TaskSuggestionsList: FC<TaskSuggestionsProps> = ({ fallbackFocus }) => {
                                             {expanded ? t`Show less` : t`Show all`}
                                         </Button>
                                     )}
-                                    <p className="text-muted-foreground text-xs">{scheduleLabel(cronExpression)}</p>
+                                    <p className="text-muted-foreground text-xs">{scheduleLabel(cronExpression, timezone ?? undefined)}</p>
                                 </div>
                                 <div className="flex shrink-0 gap-2">
                                     <Button

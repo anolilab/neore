@@ -23,6 +23,8 @@ describe("settingsTabForPath", () => {
         ["/dashboard/settings/auth/security", "auth-security"],
         ["/dashboard/settings/auth/teams", "auth-teams"],
         ["/dashboard/settings/chat/agent", "chat-agent"],
+        // Where the notice about archived chats leads (`backend/lunora/chat/archive-retention-sweep.ts`).
+        ["/dashboard/settings/chat/archived", "chat-archived"],
         ["/dashboard/settings/chat/bots", "chat-bots"],
         ["/dashboard/settings/chat/devices", "chat-devices"],
         ["/dashboard/settings/chat/knowledge", "chat-knowledge"],

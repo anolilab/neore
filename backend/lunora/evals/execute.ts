@@ -262,6 +262,7 @@ const evaluateCase = async (ctx: ActionCtx, claim: Claim, onThread: (threadId: s
         },
         // An eval's sub-agents keep the headless rule: an `ask` tool is refused, nothing waits for the owner.
         chainSource: chainSourceKey("eval", claim.resultId),
+        feature: "eval",
         maxSteps: getMaxSteps(false),
         memory: false,
         model,

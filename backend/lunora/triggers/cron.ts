@@ -123,11 +123,12 @@ export const findNextCronTime = (expression: string, after: number, timeZone?: s
 };
 
 /**
- * The next time from {@link findNextCronTime} in UTC, or one hour from `after` when there is no
- * match. Only for callers that need a number (recurring tasks, which are UTC). Arming paths must use
+ * The next time from {@link findNextCronTime}, or one hour from `after` when there is no
+ * match. Only for callers that need a number (recurring tasks). Arming paths must use
  * `findNextCronTime`: the one-hour value would arm a run that was never scheduled.
  */
-export const getNextCronTime = (expression: string, after: number): number => findNextCronTime(expression, after) ?? after + 3_600_000;
+export const getNextCronTime = (expression: string, after: number, timeZone?: string | null): number =>
+    findNextCronTime(expression, after, timeZone) ?? after + 3_600_000;
 
 // `*`, `n`, `*/s`, `n/s` or `a-b`. A stepped range (`1-5/2`) is refused because
 // `getNextCronTime` would read it as `1/2` and run far more often than written.
@@ -259,12 +260,12 @@ export const MIN_RECURRENCE_INTERVAL_MS = 15 * 60_000;
  * slots then runs ONE catch-up and moves on to the next future slot, never a
  * burst of the missed ones (`tasks/AGENTS.md`).
  */
-export const nextRecurrenceAt = (cronExpression: string, after: number): number => {
-    let next = getNextCronTime(cronExpression, after);
+export const nextRecurrenceAt = (cronExpression: string, after: number, timeZone?: string | null): number => {
+    let next = getNextCronTime(cronExpression, after, timeZone);
 
     // Skip firings closer than the floor ("* * * * *" becomes every 15 minutes).
     for (let guard = 0; next - after < MIN_RECURRENCE_INTERVAL_MS && guard < 60; guard += 1) {
-        next = getNextCronTime(cronExpression, next);
+        next = getNextCronTime(cronExpression, next, timeZone);
     }
 
     return next;
@@ -275,12 +276,38 @@ export const nextRecurrenceAt = (cronExpression: string, after: number): number 
  * `undefined` when the expression matches no date. Unlike `nextRecurrenceAt` it never falls back to "an hour
  * later": that fallback keeps a schedule ticking but is not a slot that was ever due.
  */
-export const findNextRecurrenceAt = (cronExpression: string, after: number): number | undefined => {
-    let next = findNextCronTime(cronExpression, after);
+export const findNextRecurrenceAt = (cronExpression: string, after: number, timeZone?: string | null): number | undefined => {
+    let next = findNextCronTime(cronExpression, after, timeZone);
 
     for (let guard = 0; next !== undefined && next - after < MIN_RECURRENCE_INTERVAL_MS && guard < 60; guard += 1) {
-        next = findNextCronTime(cronExpression, next);
+        next = findNextCronTime(cronExpression, next, timeZone);
     }
 
     return next;
+};
+
+/**
+ * When the slot a schedule waits on (`pending`, armed in `from`) runs once its person has moved to the zone `to`.
+ *
+ * A slot is a wall-clock time and keeps it: "tomorrow 09:00" stays tomorrow 09:00 in the new zone. Taking the next match after `now`
+ * instead would run today's 09:00 again after a flight west, and lose it after a flight east. A slot whose time has already passed in
+ * the new zone is due at once (`now`), so it runs as one catch-up. A slot that is already due is left for the sweep.
+ *
+ * A schedule whose hour field is `*` or a step is an interval, not a time of day: it keeps its next firing when that is a slot in the
+ * new zone too, else it takes the first slot there.
+ */
+export const movePendingSlot = (cronExpression: string, pending: number, from: string | null | undefined, to: string, now: number): number => {
+    const next = findNextCronTime(cronExpression, now, to);
+
+    if (pending <= now || next === undefined || resolveTimeZone(from) === resolveTimeZone(to)) {
+        return pending;
+    }
+
+    if (cronExpression.trim().split(WHITESPACE_RE)[1]!.startsWith("*")) {
+        return findNextCronTime(cronExpression, pending - 60_000, to) === pending ? pending : next;
+    }
+
+    const { day, hour, minute, month, year } = localParts(pending, resolveTimeZone(from));
+
+    return Math.max(wallTimeToUtc(year, month, day, hour, minute, resolveTimeZone(to)), now);
 };
