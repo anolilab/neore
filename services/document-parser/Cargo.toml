@@ -46,6 +46,9 @@ native = [
   "xml",
   "archives",
   "xberg/excel",
+  # `.eml` and `.msg` (`src/native/email.rs` bounds them). The feature also registers xberg's PST reader,
+  # which the server refuses by type and by bytes.
+  "xberg/email",
   "xberg/tokio-runtime",
   "dep:axum",
   "dep:tokio",
@@ -106,6 +109,10 @@ tokio = { version = "1", features = [
   "time" 
 ], optional = true }
 libc = { version = "0.2", optional = true }
+
+[dev-dependencies]
+# Writes the `.msg` the email tests read (already in xberg's graph, so nothing new is built).
+cfb = "0.16"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # xberg's graph pulls three getrandom majors; each needs its JS backend on wasm32.

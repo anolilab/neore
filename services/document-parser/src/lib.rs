@@ -16,6 +16,9 @@ mod diagrams;
 mod furniture;
 #[cfg(feature = "native")]
 pub mod native;
+mod odp;
+#[cfg(feature = "native")]
+mod outcomes;
 pub mod shape;
 mod slides;
 #[cfg(test)]
@@ -41,9 +44,9 @@ use self::furniture::{
 use self::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
     MAX_TEXT_BYTES, append_comments, append_diagram_text, decode_delimited, decode_text,
-    is_delimited, is_docx, is_paged, is_slides, may_be_slides, prune_nulls, retry_as_plain_text,
-    strip_heading_attributes, strip_heading_attributes_owned, too_much_text, warning_message,
-    with_charset,
+    is_delimited, is_docx, is_odp, is_paged, is_slides, may_be_slides, prune_nulls,
+    retry_as_plain_text, strip_heading_attributes, strip_heading_attributes_owned, too_much_text,
+    warning_message, with_charset,
 };
 #[cfg(feature = "worker-rt")]
 use self::shape::{
@@ -189,10 +192,7 @@ fn config_with(
     // Without the `ocr` feature there is no backend, and the Worker's config stays as it was.
     #[cfg(feature = "ocr")]
     if options.ocr {
-        config.ocr = Some(xberg::OcrConfig {
-            language: vec!["eng".to_owned(), "deu".to_owned()],
-            ..xberg::OcrConfig::default()
-        });
+        ocr_config(&mut config);
     } else {
         config.disable_ocr = true;
     }
@@ -204,7 +204,7 @@ fn config_with(
     // Pages are read for the paged formats in plain mode too, though a plain response has none:
     // a slide's speaker notes and a PDF's page-numbered headers are found per page. A plain
     // response's `content` is xberg's own unless one of them changes it.
-    if is_paged(mime_type) {
+    if is_paged(mime_type) || mime_type.starts_with("image/") {
         config.pages = Some(PageConfig {
             extract_pages: true,
             ..PageConfig::default()
@@ -213,6 +213,68 @@ fn config_with(
 
     config
 }
+
+/// The OCR settings (`ocr` builds). xberg's own triage decides which pages are read: with
+/// `OcrStrategy::Auto` a PDF page goes to Tesseract only when its text layer fails xberg's quality
+/// checks (missing, `(cid:N)` or unmapped glyphs, too few characters under a page-filling image,
+/// text that is not a language), and a scanner's good invisible text layer is kept. `ScannedPages`
+/// would read those again, so it is not used.
+#[cfg(feature = "ocr")]
+fn ocr_config(config: &mut ExtractionConfig) {
+    config.ocr = Some(xberg::OcrConfig {
+        language: ocr_languages(),
+        // Words with their confidences, all of them (`min_confidence: 0`): `outcomes` counts the
+        // doubtful ones instead of xberg dropping them.
+        element_config: Some(xberg::OcrElementConfig {
+            include_elements: true,
+            min_level: xberg::OcrElementLevel::Word,
+            min_confidence: 0.0,
+            build_hierarchy: false,
+        }),
+        ..xberg::OcrConfig::default()
+    });
+    // Pages are rendered at 216 DPI (xberg's default is 150); the pictures of a document are not
+    // extracted or read as pages of their own, which would go past the OCR page cap.
+    config.images = Some(xberg::ImageExtractionConfig {
+        extract_images: false,
+        inject_placeholders: false,
+        auto_adjust_dpi: false,
+        run_ocr_on_images: false,
+        target_dpi: OCR_DPI,
+        ..xberg::ImageExtractionConfig::default()
+    });
+    config.ocr_embedded_images = Some(false);
+}
+
+/// The languages Tesseract is told: `DOC_PARSER_OCR_LANGUAGES` (`+`-joined, for measuring another
+/// model set), else `OCR_LANGUAGES`.
+#[cfg(feature = "ocr")]
+fn ocr_languages() -> Vec<String> {
+    std::env::var("DOC_PARSER_OCR_LANGUAGES")
+        .ok()
+        .map(|value| {
+            value
+                .split('+')
+                .map(str::trim)
+                .filter(|language| !language.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .filter(|languages| !languages.is_empty())
+        .unwrap_or_else(|| {
+            OCR_LANGUAGES
+                .iter()
+                .map(|language| (*language).to_owned())
+                .collect()
+        })
+}
+
+#[cfg(feature = "ocr")]
+const OCR_LANGUAGES: [&str; 2] = ["eng", "deu"];
+
+/// The density pages are rendered at for OCR.
+#[cfg(feature = "ocr")]
+const OCR_DPI: i32 = 216;
 
 /// A plain response's text for a paged document, and whether its speaker notes were cut short:
 /// xberg's `content`, with the speaker notes of a slide under its text, and a PDF's page-numbered
@@ -325,6 +387,10 @@ pub enum ExtractFailure {
     NoText {
         scanned: bool,
     },
+    /// A body the native server refuses before xberg reads it (`native::inputs`): an image over
+    /// its pixel bound, a PST mailbox, an email over its cap.
+    #[cfg(feature = "native")]
+    Input(native::InputRefusal),
 }
 
 /// What kind of failure it is, and so which status the caller gets.
@@ -339,6 +405,30 @@ enum FailureKind {
 }
 
 impl ExtractFailure {
+    /// A refusal of a body before xberg read it.
+    #[cfg(feature = "native")]
+    pub(crate) fn input(
+        status: u16,
+        reason: &'static str,
+        error: &'static str,
+        details: &str,
+    ) -> Self {
+        Self::Input(native::InputRefusal {
+            status,
+            reason,
+            error,
+            details: details.to_owned(),
+        })
+    }
+
+    #[cfg(all(feature = "native", test))]
+    pub(crate) fn input_reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Input(refusal) => Some(refusal.reason),
+            _ => None,
+        }
+    }
+
     fn kind(&self) -> FailureKind {
         if self.is_too_many_pages() {
             return FailureKind::TooManyPages;
@@ -368,6 +458,12 @@ impl ExtractFailure {
             Self::Refused(_) => FailureKind::Unreadable,
             Self::TooMuchText { .. } => FailureKind::TooLarge,
             Self::NoText { .. } => FailureKind::NoText,
+            #[cfg(feature = "native")]
+            Self::Input(refusal) => match refusal.status {
+                415 => FailureKind::Unsupported,
+                413 => FailureKind::TooLarge,
+                _ => FailureKind::Unreadable,
+            },
         }
     }
 
@@ -387,7 +483,12 @@ impl ExtractFailure {
         )
     }
 
-    fn status(&self) -> u16 {
+    pub(crate) fn status(&self) -> u16 {
+        #[cfg(feature = "native")]
+        if let Self::Input(refusal) = self {
+            return refusal.status;
+        }
+
         match self.kind() {
             FailureKind::TooLarge => 413,
             FailureKind::Unsupported => 415,
@@ -401,6 +502,7 @@ impl ExtractFailure {
     #[cfg(feature = "native")]
     fn reason(&self) -> &'static str {
         match self {
+            Self::Input(refusal) => return refusal.reason,
             Self::Xberg(xberg::XbergError::Timeout { .. }) => return "timeout",
             Self::Xberg(xberg::XbergError::Cancelled) => return "cancelled",
             _ => {}
@@ -418,6 +520,11 @@ impl ExtractFailure {
 
     /// What the caller sees, never xberg's own wording.
     fn message(&self) -> &'static str {
+        #[cfg(feature = "native")]
+        if let Self::Input(refusal) = self {
+            return refusal.error;
+        }
+
         match self.kind() {
             FailureKind::Unsupported => "Unsupported format",
             FailureKind::Unreadable => "Could not parse this document",
@@ -436,6 +543,9 @@ impl ExtractFailure {
     /// The error body, with `max_pages` as the cap a too-many-pages refusal names.
     fn body_for(&self, max_pages: usize) -> ErrorBody {
         match self {
+            #[cfg(feature = "native")]
+            Self::Input(refusal) => ErrorBody::new(refusal.error, Some(refusal.details.clone()))
+                .with_reason(refusal.reason),
             Self::NoText { scanned } => {
                 let details = if *scanned {
                     "This PDF has pages but no text; it may be a scan."
@@ -475,6 +585,8 @@ impl ExtractFailure {
                 .map(str::to_owned),
             Self::Refused(reason) => Some((*reason).to_owned()),
             Self::TooMuchText { .. } | Self::NoText { .. } => None,
+            #[cfg(feature = "native")]
+            Self::Input(refusal) => Some(refusal.reason.to_owned()),
         }
     }
 }
@@ -645,6 +757,9 @@ pub async fn extract_document_with(
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     seed_name_interning();
     let mime_type = sniff_pdf(&body, mime_type);
+    // What only the native server reads (email, images) is judged from its first bytes.
+    #[cfg(feature = "native")]
+    let mime_type = native::check_input(&body, &mime_type)?;
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
@@ -661,6 +776,18 @@ pub async fn extract_document_with(
     } else {
         (None, comments::Comments::default())
     };
+
+    // Read before xberg takes the body, like the DOCX parts above, and used only if xberg finds
+    // no text of its own (upstream issue 5137: a LibreOffice-made ODP reads as `page1`).
+    let odp_slides = is_odp(&mime_type)
+        .then(|| {
+            odp::odp_text(
+                &body,
+                options.limits.max_files_in_archive,
+                options.limits.max_pages.unwrap_or(usize::MAX),
+            )
+        })
+        .flatten();
 
     if may_be_slides(&mime_type) {
         slides::check_presentation(&body, &options.limits).map_err(ExtractFailure::Refused)?;
@@ -701,10 +828,19 @@ pub async fn extract_document_with(
     // out, not copied: a paged document's text is held once.
     let markdown = format == ContentFormat::Markdown && !is_slides(&mime_type);
     let pdf = mime_type == "application/pdf";
-    let xberg_pages = document
-        .pages
-        .take()
-        .filter(|pages| is_paged(&mime_type) && !pages.is_empty());
+    let all_pages = document.pages.take();
+
+    // What became of each page of a PDF or an image's frames, before the pages are moved on.
+    #[cfg(feature = "native")]
+    let page_outcomes = (pdf || mime_type.starts_with("image/")).then(|| {
+        outcomes::classify(
+            document.counts.pages,
+            all_pages.as_deref().unwrap_or_default(),
+            document.ocr_page_failures.as_deref().unwrap_or_default(),
+            document.ocr_elements.as_deref().unwrap_or_default(),
+        )
+    });
+    let xberg_pages = all_pages.filter(|pages| is_paged(&mime_type) && !pages.is_empty());
     let mut notes_cut = false;
     let (mut content, pages) = match xberg_pages {
         Some(mut pages) if format == ContentFormat::Markdown => {
@@ -775,6 +911,16 @@ pub async fn extract_document_with(
         append_comments(&mut content, &comments);
     }
 
+    let mut odp_cut = false;
+
+    if let Some(slides) = odp_slides
+        && pages.is_none()
+        && let Some(merged) = odp::merge(&content, &slides)
+    {
+        content = merged;
+        odp_cut = slides.cut;
+    }
+
     let has_text = !content.trim().is_empty()
         || pages
             .as_ref()
@@ -785,6 +931,29 @@ pub async fn extract_document_with(
             scanned: mime_type == "application/pdf" && has_pages,
         });
     }
+
+    // An email's routing headers and its BCC are not text of the message (native server only).
+    #[cfg(feature = "native")]
+    if native::email::is_email(&mime_type) {
+        content = native::email::trim_headers(content);
+    }
+
+    #[allow(unused_mut)]
+    let mut metadata = serde_json::to_value(&document.metadata)
+        .map(prune_nulls)
+        .unwrap_or(serde_json::Value::Null);
+
+    #[cfg(feature = "native")]
+    if native::email::is_email(&mime_type) {
+        native::email::trim_metadata(&mut metadata);
+    }
+
+    #[cfg(feature = "native")]
+    let doubtful = page_outcomes
+        .as_ref()
+        .is_some_and(outcomes::PageOutcomes::has_doubtful);
+    #[cfg(not(feature = "native"))]
+    let doubtful = false;
 
     Ok(ExtractResponse {
         content,
@@ -798,12 +967,7 @@ pub async fn extract_document_with(
                 page_number: table.page_number,
             })
             .collect(),
-        metadata: with_charset(
-            serde_json::to_value(&document.metadata)
-                .map(prune_nulls)
-                .unwrap_or(serde_json::Value::Null),
-            charset,
-        ),
+        metadata: with_charset(metadata, charset),
         warnings: document
             .processing_warnings
             .into_iter()
@@ -819,7 +983,17 @@ pub async fn extract_document_with(
                 source: "notes".to_owned(),
                 message: warning_message("notes").to_owned(),
             }))
+            .chain(odp_cut.then(|| ExtractWarning {
+                source: "odp".to_owned(),
+                message: warning_message("odp").to_owned(),
+            }))
+            .chain(doubtful.then(|| ExtractWarning {
+                source: "ocr-confidence".to_owned(),
+                message: warning_message("ocr-confidence").to_owned(),
+            }))
             .collect(),
+        #[cfg(feature = "native")]
+        page_outcomes,
     })
 }
 
@@ -1829,6 +2003,11 @@ mod tests {
         assert!(serde_json::to_value(&response).unwrap()["warnings"][0]["message"].is_string());
     }
 
+    // On main too: an OCR build says "ocr" for a text PDF's page without text, with OCR off (xberg 1.5.5).
+    #[cfg_attr(
+        feature = "ocr",
+        ignore = "an OCR build warns about a PDF page without text"
+    )]
     #[test]
     fn omits_warnings_when_there_are_none() {
         let response = extract("sample.pdf", "application/pdf");
@@ -1837,7 +2016,9 @@ mod tests {
             serde_json::to_value(&response)
                 .unwrap()
                 .get("warnings")
-                .is_none()
+                .is_none(),
+            "{:?}",
+            response.warnings
         );
     }
 

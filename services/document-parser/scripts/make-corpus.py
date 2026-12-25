@@ -440,6 +440,58 @@ def pptx():
     package("pptx-notes.pptx", [("[Content_Types].xml", content_types(overrides))] + parts)
 
 
+def odp():
+    """A LibreOffice-style presentation: xberg 1.5.5 reads it as just `page1`, `page2` (upstream issue 5137)."""
+    ns = (
+        'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" '
+        'xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+        'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"'
+    )
+
+    # What LibreOffice writes for a converted slide: the text sits in `draw:custom-shape`, which
+    # xberg 1.5.5 does not read. `text:s` is a run of spaces, and a `text:span` holds the runs.
+    def shape(name, text):
+        return (
+            f'<draw:custom-shape draw:name="{name}" draw:style-name="gr1" svg:width="0.001cm" svg:height="0.001cm">'
+            f'<text:p text:style-name="P1"><text:span text:style-name="T1">{text}</text:span></text:p>'
+            '<draw:enhanced-geometry draw:type="ooxml-non-primitive" draw:enhanced-path="M"/></draw:custom-shape>'
+        )
+
+    def notes(text):
+        return (
+            '<presentation:notes draw:style-name="dp2"><draw:frame presentation:class="notes" svg:width="17cm" svg:height="12cm">'
+            f'<draw:text-box><text:p text:style-name="P1">{text}</text:p></draw:text-box></draw:frame></presentation:notes>'
+        )
+
+    slides = [
+        ("Launch plan", "Ship the beta in March.", "Mention the pilot customers."),
+        ("Risks", "Staffing is thin in April.", "Ask finance about contractors."),
+    ]
+    pages = "".join(
+        f'<draw:page draw:name="page{number}">{shape("Title", title)}{shape("Body", body)}{notes(note)}</draw:page>'
+        for number, (title, body, note) in enumerate(slides, start=1)
+    )
+    content = (
+        f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {ns} office:version="1.3">'
+        f"<office:body><office:presentation>{pages}</office:presentation></office:body></office:document-content>"
+    )
+    manifest = (
+        '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+        '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.presentation"/>'
+        '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>'
+    )
+    package(
+        "odp-two-slides.odp",
+        [
+            ("mimetype", "application/vnd.oasis.opendocument.presentation"),
+            ("content.xml", content),
+            ("META-INF/manifest.xml", manifest),
+        ],
+    )
+
+
 def epub():
     xhtml = lambda title, body: (  # noqa: E731
         '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head>'
@@ -508,6 +560,7 @@ def main():
     docx()
     xlsx()
     pptx()
+    odp()
     epub()
     html()
     csvs()

@@ -422,6 +422,12 @@ fn the_slices_of_a_long_pdf_have_continuous_page_numbers_and_the_text_of_the_who
     );
     assert_eq!(sliced_pages, pages(&whole));
 
+    // Each slice says what became of its pages, and a page of a later slice is the document's.
+    for (slice, wanted) in slices(&sliced).iter().zip([2, 2, 2]) {
+        assert_eq!(slice["pageOutcomes"]["succeeded"], wanted, "{slice}");
+        assert_eq!(slice["pageOutcomes"]["failed"], 0);
+    }
+
     // The slice files are deleted as they are read.
     wait_until("the job directory is removed", || {
         !sliced_server.jobs_dir().join("sliced").exists()
@@ -710,6 +716,39 @@ fn a_document_that_is_not_a_pdf_is_read_whole_as_one_slice() {
 }
 
 #[test]
+fn an_email_is_read_as_its_headers_and_body_with_attachments_by_name_and_size() {
+    let server = Server::start(&[]);
+    let eml = b"From: Anna <anna@example.com>\r\nTo: bob@example.com\r\nBcc: hidden@example.com\r\nDate: Tue, 15 Dec 2026 10:30:00 +0100\r\nSubject: Plan\r\nMessage-ID: <m1@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"XX\"\r\n\r\n--XX\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nThe budget is approved.\r\n--XX\r\nContent-Type: text/plain; name=\"notes.txt\"\r\nContent-Disposition: attachment; filename=\"notes.txt\"\r\n\r\nATTACHMENT-BODY\r\n--XX--\r\n";
+    let events = server.run("eml", eml, "mime=message/rfc822");
+
+    assert_eq!(kinds(&events), ["meta", "slice", "done"]);
+
+    let content = events[1]["content"].as_str().unwrap();
+
+    assert!(
+        content.starts_with(
+            "Subject: Plan\nFrom: Anna <anna@example.com>\nTo: bob@example.com\nDate:"
+        ),
+        "{content}"
+    );
+    assert!(content.contains("The budget is approved."), "{content}");
+    assert!(content.contains("notes.txt ("), "{content}");
+    for left_out in ["hidden@example.com", "m1@example.com", "ATTACHMENT-BODY"] {
+        assert!(!content.contains(left_out), "{left_out}: {content}");
+    }
+}
+
+#[test]
+fn a_pst_mailbox_is_a_415_event() {
+    let server = Server::start(&[]);
+    let events = server.run("pst", b"!BDN\0\0\0\0 more", "mime=application/octet-stream");
+    let error = events.last().unwrap();
+
+    assert_eq!(error["status"], 415);
+    assert_eq!(error["reason"], "unsupported_format");
+}
+
+#[test]
 fn an_unsupported_type_is_a_415_event() {
     let server = Server::start(&[]);
     let events = server.run("odd", &[0, 1, 2, 3], "mime=application/x-unknown");
@@ -869,12 +908,42 @@ fn extract_without_parts_is_404_and_a_bad_format_is_400() {
         400
     );
     // No OCR in this build: asking for it is refused, not ignored.
+    #[cfg(not(feature = "ocr"))]
     assert_eq!(
         server
             .send("POST", "/jobs/fmt/extract?ocr=1&parts=1", b"")
             .status,
         400
     );
+}
+
+/// What a reader writes to a temporary file (xberg's OCR does) must land in the job's own
+/// directory, which is deleted with the job, and not in the instance's `/tmp`.
+#[cfg(debug_assertions)]
+#[test]
+fn a_child_gets_the_job_directory_as_its_temporary_directory() {
+    let server = Server::start(&[]);
+
+    assert_eq!(server.put("tmp", 0, b"anything").status, 200);
+
+    let stream = server.open(
+        "POST",
+        "/jobs/tmp/extract?mime=application/x-test-slow&parts=1",
+        b"",
+    );
+    let file = server.jobs_dir().join("tmp").join("in.tmpdir");
+
+    wait_until("the child starts", || {
+        std::fs::read_to_string(&file).is_ok_and(|text| !text.is_empty())
+    });
+
+    assert_eq!(
+        PathBuf::from(std::fs::read_to_string(&file).unwrap()),
+        server.jobs_dir().join("tmp")
+    );
+
+    assert_eq!(server.send("DELETE", "/jobs/tmp", b"").status, 204);
+    stream.shutdown(std::net::Shutdown::Both).ok();
 }
 
 #[cfg(debug_assertions)]

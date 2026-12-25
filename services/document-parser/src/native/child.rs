@@ -144,6 +144,11 @@ fn test_hook(mime: &str, path: &str, cancel: &CancellationToken) {
         "application/x-test-slow" => {
             // The pid, so the test can see that cancelling killed this process.
             let _ = std::fs::write(format!("{path}.pid"), std::process::id().to_string());
+            // Where a reader's temporary files would go.
+            let _ = std::fs::write(
+                format!("{path}.tmpdir"),
+                std::env::var("TMPDIR").unwrap_or_default(),
+            );
 
             // Until cancelled (the server closed our stdin, or died), or two minutes.
             for _ in 0..2_400 {

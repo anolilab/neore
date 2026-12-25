@@ -935,6 +935,7 @@ name = "document-parser"
 version = "1.0.0"
 dependencies = [
  "axum",
+ "cfb 0.16.0",
  "chardetng",
  "encoding_rs",
  "futures-util",
@@ -982,6 +983,16 @@ name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "encodify"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f92334f4c594236f80f4f6a59d60d5c800fcac843a74c773602d862fa35d5390"
+dependencies = [
+ "memchr",
+ "simdutf8",
+]
 
 [[package]]
 name = "encoding_rs"
@@ -1383,6 +1394,17 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "hashify"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1966622962302c79db357eb51f3ef711f31f484722dabda3fb1874d5edd82eb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "hayro-ccitt"
@@ -2153,6 +2175,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77b1ef24c57b441d91c7f70c72848ba55b1cf17838843d0a4ea75a9115284221"
 
 [[package]]
+name = "mail-parser"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77017f93a46574a425c8d34ebbc751adee3f879dd0d9b02c92b6b3172765b701"
+dependencies = [
+ "encodify",
+ "encoding_rs",
+ "hashify",
+ "memchr",
+ "simdutf8",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2531,6 +2566,17 @@ name = "org"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfdf547b633735ad9d67353aba48b3e685ab5ffb3195aaa9a1b1d8613e11b98c"
+
+[[package]]
+name = "outlook-pst"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "299eace9d895cc31490927d7de779f8e8f3deb5fb6bd1e68eb192aa1da19bd47"
+dependencies = [
+ "byteorder",
+ "thiserror",
+ "tracing",
+]
 
 [[package]]
 name = "parking_lot"
@@ -4851,6 +4897,7 @@ dependencies = [
  "bytes",
  "calamine",
  "cfb 0.16.0",
+ "chardetng",
  "codepage",
  "comrak",
  "dbase",
@@ -4869,12 +4916,14 @@ dependencies = [
  "image",
  "indexmap",
  "infer",
+ "jiff",
  "jotdown",
  "jpeg-decoder",
  "libc",
  "log",
  "lopdf 0.45.0",
  "lopdf 0.47.0",
+ "mail-parser",
  "mathemascii",
  "memchr",
  "memmap2",
@@ -4884,6 +4933,7 @@ dependencies = [
  "num_cpus",
  "once_cell",
  "org",
+ "outlook-pst",
  "parking_lot 0.13.0",
  "pastey 0.2.3",
  "pulldown-cmark",

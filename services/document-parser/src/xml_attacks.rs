@@ -92,6 +92,8 @@ fn run(mime: &str, body: Vec<u8>) -> (Outcome, Duration) {
             | ExtractFailure::Empty(_)
             | ExtractFailure::Xberg(_),
         ) => (Outcome::Refused, elapsed),
+        #[cfg(feature = "native")]
+        Err(ExtractFailure::Input(_)) => (Outcome::Refused, elapsed),
     }
 }
 
