@@ -1054,6 +1054,10 @@ msgstr "{agentName} ha cerrado sesión en {computerName}. Abre Neore en ese equi
 msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 msgstr "{agentName} alcanzó su límite de uso. Puedes continuar con otro agente o con un modelo en la nube; se factura a esa cuenta."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+msgstr "No se inició {agentName}: este proyecto tiene ajustes de agente que pueden ejecutar programas (hooks, servidores MCP o plugins) y todavía no es de confianza. Abre Neore en el ordenador donde se ejecuta, confía en el proyecto en «Coding agents» y vuelve a enviar tu mensaje."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} añadidos, {refused} no: {reason}"

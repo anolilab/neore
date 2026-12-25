@@ -61,6 +61,8 @@ pub(super) fn plan_launch(
     if !first_party(&params.command, &params.args) {
         // A token is Neore's own agent's: handing one to any other program would put a credential in its hands.
         check_gateway_start(false, true, &env, gateway.as_ref())?;
+        // Here and not on the desktop: only this machine has the files.
+        crate::project_settings::check(cwd, params.trusts_project)?;
 
         // A host that `sshd` started has a short `PATH`, as an app from the Dock has.
         if !params.env.contains_key("PATH") {

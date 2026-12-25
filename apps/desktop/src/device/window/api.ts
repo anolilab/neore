@@ -106,6 +106,12 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Ends the agent's open sessions, then signs it out with its own `logout`. */
     acpSignOut: (agentKey: string) => Promise<SignInStatus>;
     acpStart: (agentKey: string, folder: string) => Promise<string>;
+
+    /**
+     * Trusts what an approved folder's project tells coding agents to run by itself, after a native question the main process words, or takes it
+     * back at once. `deviceId` for a folder of a server. Resolves to whether it is trusted now.
+     */
+    acpTrustProject: (folderId: string, trusted: boolean, deviceId?: string) => Promise<boolean>;
     acpUpdate: (update: AcpUpdate) => Promise<AcpView>;
     acpView: () => Promise<AcpView>;
     /** The worktrees the cleanup held back for unsaved work, and those no chat is known for; `dev` is true in a development build. */

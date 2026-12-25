@@ -222,9 +222,39 @@ fn apply_update(host: &mut Host, update: AcpUpdate) -> Result<(), String> {
                     .into(),
             );
         }
+        AcpUpdate::TrustProject { folder_id, trusted } => {
+            if !host.acp_consents.iter().any(|c| c.folder_id == folder_id) {
+                return Err("that folder is not approved for any agent on this server".into());
+            }
+
+            if trusted {
+                host.acp_trusted_projects.insert(folder_id);
+            } else {
+                host.acp_trusted_projects.remove(&folder_id);
+            }
+        }
     }
 
+    forget_untrusted(host);
+
     Ok(())
+}
+
+/// The path of a folder an agent is approved for on this server.
+pub(crate) fn approved_path(host: &Host, folder_id: &str) -> Result<String, String> {
+    host.acp_consents
+        .iter()
+        .find(|consent| consent.folder_id == folder_id)
+        .map(|consent| consent.folder_path.clone())
+        .ok_or_else(|| "that folder is not approved for any agent on this server".into())
+}
+
+/// The trust in a project goes with the last approval of its folder.
+pub(crate) fn forget_untrusted(host: &mut Host) {
+    let consents = &host.acp_consents;
+
+    host.acp_trusted_projects
+        .retain(|id| consents.iter().any(|consent| &consent.folder_id == id));
 }
 
 /// Relays a running agent's output and end to the main process as engine events.
@@ -491,13 +521,24 @@ impl DeviceState {
             return Err("that handle is in use".into());
         }
 
+        // The host looks for the project's own agent settings and refuses the start when the person has not trusted them. A host from before
+        // that would start the agent without looking.
+        let trusted = plan.first_party || host.acp_trusted_projects.contains(&folder_id(&plan.cwd));
+
+        if !trusted && !link.hello().project_settings {
+            return Err(format!(
+                "the host software on {} is too old to look at the project's own agent settings. Install it again in this window, or trust the project there",
+                host.name
+            ));
+        }
+
         // The shell settings of this server ride along: the host builds the first-party agent's policy from them (a request
         // that leaves them out requires a sandbox and blocks the network). Other agents ignore them.
         let mut params = json!({
             "allowShellNetwork": host.allow_shell_network,
             "allowUnsandboxedShell": host.allow_unsandboxed_shell,
             "args": plan.args, "command": plan.command, "cwd": plan.cwd,
-            "env": plan.env.0, "roots": host.roots,
+            "env": plan.env.0, "roots": host.roots, "trustsProject": trusted,
         });
 
         if let Some(gateway) = gateway {
@@ -615,6 +656,7 @@ mod tests {
                 hello: Hello {
                     agents: true,
                     platform: "linux".into(),
+                    project_settings: true,
                     protocol: crate::host::PROTOCOL_VERSION,
                     sandbox: RemoteSandbox {
                         available: true,
@@ -688,6 +730,7 @@ mod tests {
                 folder_path: "/srv/app".into(),
             }],
             acp_context: false,
+            acp_trusted_projects: Default::default(),
             address: "build.example.com".into(),
             alternates: Vec::new(),
             allow_shell_network: false,
@@ -1007,6 +1050,90 @@ mod tests {
         // No path, no command line.
         assert!(!signed.payload.contains("/opt/agent"));
         assert_eq!(manifest["acpOffers"].as_array().unwrap().len(), 1);
+    }
+
+    /// The server looks at the project's files and refuses; the desktop says whether the person trusts it, and asks nothing of a server that would
+    /// not look.
+    #[test]
+    fn a_server_is_told_whether_the_person_trusts_the_project() {
+        let link = Link::new();
+        let (state, _dir, _) = engine("trust", Some(&link));
+        let host = "ha-trust-host";
+        let folder_id = folder_id("/srv/app");
+        let trust = |folder_id: &str, trusted: bool| {
+            state.host_acp_update(
+                host,
+                AcpUpdate::TrustProject {
+                    folder_id: folder_id.to_owned(),
+                    trusted,
+                },
+            )
+        };
+        let sent = |handle: u64| {
+            state
+                .host_agent_start(host, handle, "claude", "/srv/app")
+                .unwrap();
+
+            link.started.lock().unwrap().last().unwrap()["trustsProject"].clone()
+        };
+
+        assert_eq!(sent(1), json!(false));
+        assert!(trust("0123456789abcdef", true).is_err());
+        trust(&folder_id, true).unwrap();
+        assert_eq!(sent(2), json!(true));
+        trust(&folder_id, false).unwrap();
+        assert_eq!(sent(3), json!(false));
+
+        // The trust goes with the approval.
+        trust(&folder_id, true).unwrap();
+        state
+            .host_acp_update(
+                host,
+                AcpUpdate::Revoke {
+                    agent_key: "claude".into(),
+                    folder_id: folder_id.clone(),
+                },
+            )
+            .unwrap();
+        state
+            .host_acp_update(
+                host,
+                AcpUpdate::Grant {
+                    agent_key: "claude".into(),
+                    folder: "/srv/app".into(),
+                },
+            )
+            .unwrap();
+        assert_eq!(sent(4), json!(false));
+    }
+
+    #[test]
+    fn a_server_from_before_the_question_starts_no_agent_in_a_project_nobody_trusts() {
+        let mut link = Link::new();
+
+        Arc::get_mut(&mut link).unwrap().hello.project_settings = false;
+
+        let (state, _dir, _) = engine("trust-old", Some(&link));
+        let host = "ha-trust-old-host";
+
+        assert!(state
+            .host_agent_start(host, 1, "claude", "/srv/app")
+            .unwrap_err()
+            .contains("too old"));
+        assert!(link.started.lock().unwrap().is_empty());
+
+        state
+            .host_acp_update(
+                host,
+                AcpUpdate::TrustProject {
+                    folder_id: folder_id("/srv/app"),
+                    trusted: true,
+                },
+            )
+            .unwrap();
+        assert!(state
+            .host_agent_start(host, 1, "claude", "/srv/app")
+            .is_ok());
     }
 
     #[test]

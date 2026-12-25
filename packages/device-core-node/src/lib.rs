@@ -697,6 +697,22 @@ impl DeviceCore {
         })
     }
 
+    /// The files of an approved folder on a connected server that tell coding agents to run something by themselves (a list, JSON).
+    #[napi]
+    pub fn host_project_settings<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        folder_id: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.host_project_settings(&device_id, &folder_id)?)
+                .map_err(|error| error.to_string())
+        })
+    }
+
     /// Creates an absolute folder on a connected server (`{ path, created, … }`, JSON).
     #[napi]
     pub fn host_make_dir<'env>(
@@ -1387,6 +1403,22 @@ impl DeviceCore {
                 state.acp_spawn_plan_with(&agent_key, folder.as_deref(), gateway.as_ref())?;
 
             serde_json::to_string(&plan).map_err(|error| error.to_string())
+        })
+    }
+
+    /// The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
+    /// question whether to trust it names. Off the calling thread: it reads files.
+    #[napi]
+    pub fn acp_project_settings_async<'env>(
+        &self,
+        env: &'env Env,
+        folder_id: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_project_settings(&folder_id)?)
+                .map_err(|error| error.to_string())
         })
     }
 

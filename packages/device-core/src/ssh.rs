@@ -1231,6 +1231,10 @@ pub struct Hello {
     #[serde(default)]
     pub agents: bool,
     pub platform: String,
+    /// Whether the host refuses an agent in a project whose own agent settings the person has not trusted (`project_settings.rs`). A host
+    /// installed before that reads as `false`.
+    #[serde(default)]
+    pub project_settings: bool,
     pub protocol: u32,
     pub sandbox: RemoteSandbox,
     pub version: String,
@@ -1374,6 +1378,10 @@ pub trait HostLink: Send + Sync {
     /// The folders inside an absolute path on the server (`browse`, `host::BrowseParams` as JSON).
     fn browse(&self, _params: &Value, _wait: Duration) -> Result<Value, String> {
         Err("this connection cannot browse folders".into())
+    }
+    /// The files of a project on the server that tell coding agents to run something (`project_settings`, `host::ProjectSettingsParams` as JSON).
+    fn project_settings(&self, _params: &Value, _wait: Duration) -> Result<Value, String> {
+        Err("this connection cannot look at a project".into())
     }
     /// Creates an absolute folder on the server (`mkdir`, `host::MakeDirParams` as JSON).
     fn make_dir(&self, _params: &Value, _wait: Duration) -> Result<Value, String> {
@@ -1806,6 +1814,10 @@ impl HostLink for HostConnection {
 
     fn browse(&self, params: &Value, wait: Duration) -> Result<Value, String> {
         self.request("browse", params, wait)
+    }
+
+    fn project_settings(&self, params: &Value, wait: Duration) -> Result<Value, String> {
+        self.request("project_settings", params, wait)
     }
 
     fn make_dir(&self, params: &Value, wait: Duration) -> Result<Value, String> {
@@ -2899,6 +2911,7 @@ mod tests {
             hello: Hello {
                 agents: true,
                 platform: "linux".into(),
+                project_settings: true,
                 protocol: PROTOCOL_VERSION,
                 sandbox: RemoteSandbox {
                     available: true,

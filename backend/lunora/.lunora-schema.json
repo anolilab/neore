@@ -53,6 +53,7 @@
     "widen-oauth-client-source-own-on-mcp-grants",
     "widen-oauth-client-source-own-on-states",
     "widen-pull-request-watch-triggers",
+    "widen-start-failure-persistent-chunks",
     "widen-teammate-message-notifications"
   ],
   "tables": {
@@ -5307,11 +5308,26 @@
           "unique": false
         },
         "startFailure": {
-          "kind": "literal",
+          "kind": "union",
           "nullable": false,
           "optional": true,
           "unique": false,
-          "literal": "\"agent_signed_out\""
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"agent_signed_out\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"project_untrusted\""
+            }
+          ]
         },
         "status": {
           "kind": "union",
@@ -25977,11 +25993,26 @@
               "unique": false,
               "fields": {
                 "code": {
-                  "kind": "literal",
+                  "kind": "union",
                   "nullable": false,
                   "optional": false,
                   "unique": false,
-                  "literal": "\"agent_signed_out\""
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"agent_signed_out\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"project_untrusted\""
+                    }
+                  ]
                 },
                 "kind": {
                   "kind": "literal",

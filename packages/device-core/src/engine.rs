@@ -4259,6 +4259,7 @@ mod tests {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
                     acp_context: true,
+                    acp_trusted_projects: Default::default(),
                     address: "build.example.com".into(),
                     alternates: Vec::new(),
                     allow_shell_network: false,

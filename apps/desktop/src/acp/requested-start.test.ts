@@ -4,6 +4,7 @@ import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import type { StartCommand } from "./requested-start";
 import { runRequestedStart } from "./requested-start";
 import { AgentSignedOutError } from "./signed-out";
+import { UNTRUSTED_FOR_CHAT, UNTRUSTED_PROJECT } from "./untrusted-project";
 import { WorktreeStartFailed } from "./worktree-start";
 
 const COMMAND: StartCommand = {
@@ -24,6 +25,7 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
     const finished = vi.fn(async () => {});
     const worktreeFailed = vi.fn();
     const agentSignedOut = vi.fn();
+    const projectUntrusted = vi.fn();
 
     return {
         agentSignedOut,
@@ -37,10 +39,12 @@ const dependenciesFor = (folderOf: (command: StartCommand) => Promise<string>) =
             manager: () => {
                 return { startSession };
             },
+            projectUntrusted,
             worktreeFailed,
         },
         early,
         finished,
+        projectUntrusted,
         startSession,
         worktreeFailed,
     };
@@ -161,14 +165,27 @@ describe("a start the backend asked for", () => {
         expect(finished).toHaveBeenCalledTimes(1);
     });
 
+    it("reports a project nobody trusts as a code, and tells the held messages where to trust it without a file's name", async () => {
+        const { deps, early, finished, projectUntrusted, startSession } = dependenciesFor(async (command) => command.folderPath);
+
+        startSession.mockRejectedValueOnce(new Error(`${UNTRUSTED_PROJECT}: .mcp.json`));
+
+        await runRequestedStart(COMMAND, deps);
+
+        expect(projectUntrusted).toHaveBeenCalledExactlyOnceWith(COMMAND);
+        expect(early.failed).toHaveBeenCalledWith("s1", UNTRUSTED_FOR_CHAT);
+        expect(finished).toHaveBeenCalledTimes(1);
+    });
+
     it("reports no code for any other failure", async () => {
-        const { agentSignedOut, deps, early, startSession } = dependenciesFor(async (command) => command.folderPath);
+        const { agentSignedOut, deps, early, projectUntrusted, startSession } = dependenciesFor(async (command) => command.folderPath);
 
         startSession.mockRejectedValueOnce(new Error("spawn claude ENOENT"));
 
         await runRequestedStart(COMMAND, deps);
 
         expect(agentSignedOut).not.toHaveBeenCalled();
+        expect(projectUntrusted).not.toHaveBeenCalled();
         expect(early.failed).toHaveBeenCalledWith("s1", "spawn claude ENOENT");
     });
 });

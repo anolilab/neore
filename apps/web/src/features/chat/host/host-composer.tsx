@@ -503,8 +503,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         signedOutText = t`The agent is signed out. Open the device settings to sign it in.`;
     }
 
+    // Only somebody at that computer can trust the project: the words say where, and the next message starts the agent once it is.
+    const untrustedText =
+        session?.projectUntrusted === true
+            ? t`${agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again.`
+            : undefined;
+    const startFailureText = signedOutText ?? untrustedText;
+
     // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
-    const blockedText = unavailable ? t`The agent is not available.` : (signedOutText ?? t`This session has ended. Start a new one from the desktop app.`);
+    const blockedText = unavailable ? t`The agent is not available.` : (startFailureText ?? t`This session has ended. Start a new one from the desktop app.`);
 
     const starting = status === "starting";
     // A move to its own worktree is under way (the session's marker), or a send was just refused for it and the marker has not shown yet:
@@ -1276,7 +1283,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             )}
             {reopens && (
                 <p className="text-muted-foreground text-sm" role="status">
-                    {signedOutText ?? t`The agent did not start. Your next message starts it again.`}
+                    {startFailureText ?? t`The agent did not start. Your next message starts it again.`}
                 </p>
             )}
             {inlineSignIn && signIn.kind !== "signed_in" && (

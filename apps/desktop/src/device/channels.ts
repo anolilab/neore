@@ -77,6 +77,8 @@ export const LOCAL_CHANNEL = {
     acpSignInStatus: "neore:device-local:acp-sign-in-status",
     acpSignOut: "neore:device-local:acp-sign-out",
     acpStart: "neore:device-local:acp-start",
+    /** Trust or stop trusting a project's own agent settings: the window names the folder, the main process asks. */
+    acpTrustProject: "neore:device-local:acp-trust-project",
     acpUpdate: "neore:device-local:acp-update",
     acpView: "neore:device-local:acp-view",
     acpWorktreeCleanup: "neore:device-local:acp-worktree-cleanup",

@@ -141,6 +141,8 @@ pub struct HostView {
     pub acp_agents: Vec<crate::acp::AcpAgentView>,
     pub acp_consents: Vec<crate::acp::AcpConsent>,
     pub acp_context: bool,
+    /// The approved folders, by id, whose project the person trusts to tell coding agents what to run by itself.
+    pub acp_trusted_projects: std::collections::BTreeSet<String>,
     pub address: String,
     pub alternates: Vec<String>,
     /// Whether the host software on the server runs coding agents; unknown (`None`) while not connected.
@@ -236,6 +238,7 @@ pub(super) fn apply_update(settings: &mut Settings, update: &HostUpdate) -> Resu
         // An approval is for a folder the server shares. One that no longer is must not start an agent there.
         host.acp_consents
             .retain(|consent| approved_folder(&consent.folder_path, &host.roots).is_ok());
+        super::host_agents::forget_untrusted(host);
     }
 
     if let Some(allowed) = update.acp_context {
@@ -617,6 +620,7 @@ impl DeviceState {
                     acp_agents: super::host_agents::host_agent_views(host),
                     acp_consents: host.acp_consents.clone(),
                     acp_context: host.acp_context,
+                    acp_trusted_projects: host.acp_trusted_projects.clone(),
                     address: host.address.clone(),
                     alternates: host.alternates.clone(),
                     agents_supported: link.as_ref().map(|link| link.hello().agents),
@@ -1091,6 +1095,7 @@ impl DeviceState {
                 settings.hosts.push(Host {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
+                    acp_trusted_projects: Default::default(),
                     acp_context: false,
                     address: target.address.clone(),
                     alternates: Vec::new(),
@@ -1625,6 +1630,21 @@ impl DeviceState {
         })
     }
 
+    /// The files of an approved folder on a connected server that tell coding agents to run something by themselves, for the question whether
+    /// the person trusts the project.
+    pub fn host_project_settings(
+        &self,
+        device_id: &str,
+        folder_id: &str,
+    ) -> Result<Vec<String>, String> {
+        let (host, link) = self.files_link(device_id)?;
+        let path = super::host_agents::approved_path(&host, folder_id)?;
+        let found =
+            link.project_settings(&json!({ "path": path, "roots": host.roots }), FILES_WAIT)?;
+
+        serde_json::from_value(found).map_err(|_| "the server's answer could not be read".into())
+    }
+
     /// Creates an absolute folder (and its missing parents) on a connected server. The desktop confirms it first.
     pub fn host_make_dir(&self, device_id: &str, path: &str) -> Result<Value, String> {
         let (host, link) = self.files_link(device_id)?;
@@ -2051,6 +2071,7 @@ mod tests {
                 hello: Hello {
                     agents: false,
                     platform: "linux".into(),
+                    project_settings: true,
                     protocol: 1,
                     sandbox: RemoteSandbox {
                         available: sandbox,
@@ -2158,6 +2179,7 @@ mod tests {
         Host {
             acp_agents: Vec::new(),
             acp_consents: Vec::new(),
+            acp_trusted_projects: Default::default(),
             acp_context: false,
             address: "build.example.com".into(),
             alternates: Vec::new(),
@@ -3206,6 +3228,7 @@ mod tests {
                 settings.hosts.push(Host {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
+                    acp_trusted_projects: Default::default(),
                     device_id: other_id("forget").as_str().into(),
                     name: "twin".into(),
                     ..server(other_id("forget").as_str())

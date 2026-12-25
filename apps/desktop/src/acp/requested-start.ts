@@ -1,6 +1,7 @@
 import type { AcpCommand } from "./commands";
 import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import { AgentSignedOutError } from "./signed-out";
+import { isUntrustedProject, UNTRUSTED_FOR_CHAT } from "./untrusted-project";
 import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
 
@@ -29,6 +30,8 @@ export interface RequestedStartDependencies {
     log: (message: string, error: unknown) => void;
 
     manager: () => { startSession: (agentKey: string, agentLabel: string, folder: string, remote: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string }) => Promise<string> };
+    /** Tells the backend, as a code the chat words itself, that the project's own agent settings are not trusted here, and the person at this computer, who alone can trust it. */
+    projectUntrusted: (command: StartCommand) => void;
     /** Tells the backend the worktree this start asked for could not be made, so the session ends with a phrase instead of waiting out its grace. */
     worktreeFailed: (sessionId: string, phrase: string) => void;
 
@@ -80,7 +83,13 @@ export const runRequestedStart = async (command: StartCommand, dependencies: Req
             dependencies.agentSignedOut(command.sessionId);
         }
 
-        dependencies.early().failed(command.sessionId, (error as Error).message);
+        const isUntrusted = isUntrustedProject(error);
+
+        if (isUntrusted) {
+            dependencies.projectUntrusted(command);
+        }
+
+        dependencies.early().failed(command.sessionId, isUntrusted ? UNTRUSTED_FOR_CHAT : (error as Error).message);
     } finally {
         await dependencies.finished();
     }
