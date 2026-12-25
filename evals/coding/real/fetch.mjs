@@ -31,7 +31,8 @@ const download = async (repository, sha) => {
         fail("the repository must be owner/name and the commit 40 hex digits");
     }
 
-    const response = await fetch(`https://codeload.github.com/${repository}/tar.gz/${sha}`, { redirect: "follow" });
+    // `connection: close`: a task built after minutes of checks (`build.mjs --verify`) would otherwise reuse a pooled connection the server has closed and fail with EPIPE.
+    const response = await fetch(`https://codeload.github.com/${repository}/tar.gz/${sha}`, { headers: { connection: "close" }, redirect: "follow" });
 
     if (!response.ok) {
         fail(`the download of ${repository} at ${sha} answered ${String(response.status)}`);
