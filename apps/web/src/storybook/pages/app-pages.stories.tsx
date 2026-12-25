@@ -82,6 +82,8 @@ export const Skills: Story = {
     parameters: { msw: { handlers: handlers(...skillsFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Weekly update", undefined, PAGE_WAIT)).toBeVisible();
+        // The rail's link is named by the text it shows, and marks the page it is on (`hidden`: a phone has no rail on screen).
+        await expect(canvas.getByRole("link", { hidden: true, name: "Skills" })).toHaveAttribute("aria-current", "page");
     },
 };
 

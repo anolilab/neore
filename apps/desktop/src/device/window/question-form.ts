@@ -14,6 +14,33 @@ export type Draft = number[] | string;
 export const SEND_LABEL = "Send answer";
 export const DECLINE_LABEL = "Decline";
 
+/** From here on the time left is a warning. */
+const SOON_MS = 5 * 60_000;
+const LAST_MINUTE_MS = 60_000;
+
+/**
+ * What a card says about the time left: `shown` for the eye, every second, and `spoken`, which changes only when a step is crossed, so a screen
+ * reader is not read the clock. At zero the core ends the question and its card goes; until then the words stay true.
+ */
+export const waitText = (leftMs: number): { isSoon: boolean; shown: string; spoken: string } => {
+    if (leftMs <= 0) {
+        return { isSoon: true, shown: "The time to answer is up.", spoken: "The time to answer is up." };
+    }
+
+    const seconds = Math.ceil(leftMs / 1000);
+    const time = `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
+
+    if (leftMs > SOON_MS) {
+        return { isSoon: false, shown: `Expires in ${time}`, spoken: "More than 5 minutes left to answer." };
+    }
+
+    return {
+        isSoon: true,
+        shown: `Answer soon: expires in ${time}`,
+        spoken: leftMs <= LAST_MINUTE_MS ? "Less than a minute left to answer." : "Less than 5 minutes left to answer.",
+    };
+};
+
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu;
 const characters = (text: string): number => [...text].length;
 

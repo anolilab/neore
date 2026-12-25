@@ -75,6 +75,7 @@ const view: SettingsView = {
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
+    browserTools: false,
     dependenciesUnavailable: null,
     hosts: [host],
     mcpImport: false,

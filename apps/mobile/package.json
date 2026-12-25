@@ -19,6 +19,7 @@
         "@expo/metro-runtime": "~58.0.19",
         "@legendapp/list": "catalog:mobile",
         "@lunora/client": "catalog:lunora",
+        "@neore/ai": "workspace:*",
         "@neore/backend": "workspace:*",
         "@neore/chat-ui": "workspace:*",
         "@neore/client-runtime": "workspace:*",

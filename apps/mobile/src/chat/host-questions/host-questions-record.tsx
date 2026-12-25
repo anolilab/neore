@@ -1,3 +1,4 @@
+import { writtenNote } from "@neore/backend/acp/question-answers";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { Text, View } from "react-native";
 
@@ -51,7 +52,8 @@ export const HostQuestionsRecord = ({ locale, questions }: { locale?: string; qu
                     <Text style={{ fontSize: 12, opacity: 0.7 }}>{outcomeOf(text, question.state)}</Text>
                     <Text selectable>{question.message}</Text>
                     {(question.answers ?? []).map((answer, index) => {
-                        const shown = answer.value === undefined ? [...answer.selected, ...answer.note === undefined ? [] : [answer.note]] : [wordsOf(text, answer.value, locale)];
+                        const note = writtenNote(answer, locale);
+                        const shown = answer.value === undefined ? [...answer.selected, ...note === undefined ? [] : [note]] : [wordsOf(text, answer.value, locale)];
 
                         return (
                             // eslint-disable-next-line react-x/no-array-index-key -- two identical answers have no other identity

@@ -11,7 +11,7 @@ import type { HostQuestionField } from "../../acp/question";
 import type { QuestionView } from "../../acp/types";
 import { element, ipcMessage } from "./dom";
 import type { Draft } from "./question-form";
-import { boundsHint, coreFailure, DECLINE_LABEL, initialDrafts, questionsSignature, readForm, SEND_LABEL } from "./question-form";
+import { boundsHint, coreFailure, DECLINE_LABEL, initialDrafts, questionsSignature, readForm, SEND_LABEL, waitText } from "./question-form";
 
 interface Api {
     answer: (id: number, answers: ReturnType<typeof readForm>["answers"]) => Promise<void>;
@@ -228,11 +228,44 @@ const choiceControl = (field: HostQuestionField, drafts: Map<string, Draft>): Co
 const controlFor = (field: HostQuestionField, drafts: Map<string, Draft>): Control =>
     field.kind === "choice" || field.kind === "multi_choice" ? choiceControl(field, drafts) : singleControl(field, drafts);
 
+/** The time left to answer, ticking until `stop`. Counted on the page's own running time, so a change of the computer's clock does not move it. */
+const countdown = (waitLeftMs: number): { nodes: HTMLElement[]; stop: () => void } => {
+    const until = performance.now() + waitLeftMs;
+    const shown = element("p", "", "wait");
+    const spoken = element("p", "", "sr-only");
+
+    shown.setAttribute("aria-hidden", "true");
+    spoken.setAttribute("role", "status");
+
+    const tick = (): void => {
+        const text = waitText(until - performance.now());
+
+        shown.textContent = text.shown;
+        shown.classList.toggle("soon", text.isSoon);
+
+        if (spoken.textContent !== text.spoken) {
+            spoken.textContent = text.spoken;
+        }
+    };
+    const timer = setInterval(tick, 1000);
+
+    tick();
+
+    return { nodes: [shown, spoken], stop: () => clearInterval(timer) };
+};
+
+interface Card {
+    form: HTMLFormElement;
+    /** Ends the card's countdown: called when the card goes. */
+    stop: () => void;
+}
+
 /** One question as a form: its message, its fields, "Send answer" and "Decline". Enter in a single-line box sends, a multi-line box takes it as a new line. */
-const buildCard = (question: QuestionView, api: Api): HTMLFormElement => {
+const buildCard = (question: QuestionView, api: Api): Card => {
     const form = element("form", undefined, "question");
     const heading = element("h3", `${question.agentLabel} asks`);
     const message = element("p", question.message, "question-message");
+    const wait = countdown(question.waitLeftMs);
     const drafts = initialDrafts(question.fields);
     const built = question.fields.map((field) => {
         return { control: controlFor(field, drafts), id: field.id };
@@ -254,7 +287,7 @@ const buildCard = (question: QuestionView, api: Api): HTMLFormElement => {
     decline.type = "button";
     decline.setAttribute("aria-label", `${DECLINE_LABEL} the question from ${question.agentLabel}`);
     actions.append(send, decline);
-    form.append(heading, message, ...built.map((entry) => entry.control.root), failure, actions);
+    form.append(heading, message, ...wait.nodes, ...built.map((entry) => entry.control.root), failure, actions);
 
     const settle = async (action: () => Promise<void>): Promise<void> => {
         failure.hidden = true;
@@ -315,7 +348,7 @@ const buildCard = (question: QuestionView, api: Api): HTMLFormElement => {
         settle(() => api.decline(question.id));
     });
 
-    return form;
+    return { form, stop: wait.stop };
 };
 
 /** What the container shows, so a redraw can keep the cards that are still waiting. */
@@ -328,7 +361,7 @@ export interface QuestionBar {
  * the core lists them. A change in the set is the only thing that touches the page.
  */
 export const questionBar = (container: HTMLElement, api: Api): QuestionBar => {
-    const cards = new Map<number, HTMLFormElement>();
+    const cards = new Map<number, Card>();
     let shown = "";
 
     return {
@@ -348,7 +381,8 @@ export const questionBar = (container: HTMLElement, api: Api): QuestionBar => {
                     continue;
                 }
 
-                card.remove();
+                card.stop();
+                card.form.remove();
                 cards.delete(id);
             }
 
@@ -361,7 +395,7 @@ export const questionBar = (container: HTMLElement, api: Api): QuestionBar => {
                 const card = buildCard(question, api);
 
                 cards.set(question.id, card);
-                container.append(card);
+                container.append(card.form);
             }
 
             container.hidden = cards.size === 0;

@@ -147,7 +147,7 @@ msgstr "(pièces jointes uniquement)"
 msgid "(broken link: what it links to could not be found)"
 msgstr "(lien cassé : sa cible est introuvable)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "(default)"
 msgstr "(par défaut)"
 
@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, one {# message} other {# messages}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -743,6 +745,8 @@ msgid "{0} items were created. Skills, schedules and webhooks are switched off; 
 msgstr "{0} éléments ont été créés. Les compétences, planifications et webhooks sont désactivés ; activez-les un par un quand vous êtes prêt."
 
 #. placeholder {0}: formatNumber(Math.max(1, Math.ceil(bytes / 1024)), i18n.locale)
+#. placeholder {0}: formatNumber(Math.max(1, Math.round(bytes / 1024)), i18n.locale)
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} KB"
 msgstr "{0} Ko"
@@ -986,6 +990,14 @@ msgstr "{agentLabel} dans {folderLabel} sur {computer}"
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} sur {repo}"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} est maintenant connecté sur {computerName}. Ton prochain message le démarre."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} est déconnecté sur {computerName}."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
@@ -1559,6 +1571,10 @@ msgstr "{model} écoute l’enregistrement. Il n’a pas encore de transcription
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
 msgstr "{modelCount, plural, one {Demandez n’importe quoi à # modèle...} other {Demandez n’importe quoi à # modèles...}}"
 
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "{modelId} cannot read images. Remove them, or pick a model that can."
+msgstr "{modelId} ne peut pas lire les images. Retirez-les ou choisissez un modèle qui le peut."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "il y a {months} mois"
@@ -1784,6 +1800,14 @@ msgstr "{providerName} · votre propre compte Bedrock ({region})"
 #: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "Clé API {providerName}"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} ne propose plus {modelId} et n'affiche aucun autre modèle de discussion."
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} ne propose plus {modelId}. Choisissez un modèle disponible :"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
@@ -2439,6 +2463,10 @@ msgstr "Une conversation qui s'exécute sur votre ordinateur ne peut pas démarr
 msgid "A coding agent needs a repository to work on"
 msgstr "Un agent de code a besoin d’un dépôt sur lequel travailler"
 
+#: src/features/projects/components/project-rule-files.tsx
+msgid "A coding agent on your computer gets them too, if you let Neore share them there."
+msgstr "Un agent de code sur votre ordinateur les reçoit aussi, si vous autorisez Neore à les y partager."
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Une discussion d'agent de code s'exécute sur votre ordinateur et ne peut pas être partagée."
@@ -2570,6 +2598,10 @@ msgstr "Un lien GitHub vers un dossier de compétence ou son SKILL.md, un lien s
 #: src/features/tasks/components/goal-form-dialog.tsx
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "Un objectif regroupe des tâches. Sa progression dépend du nombre de tâches terminées."
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "un objectif est épinglé"
 
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
@@ -2901,6 +2933,10 @@ msgstr "Une équipe logicielle"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Une discussion sans état ne peut pas être partagée avec votre organisation."
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Un sous-agent qui s’exécuterait sur un autre modèle que la réponse qui le lance attend votre approbation, même si vous laissez l’assistant lancer des sous-agents de lui-même."
 
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
@@ -3269,6 +3305,7 @@ msgid "Activity per month"
 msgstr "Activité par mois"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3519,7 +3556,7 @@ msgid "Add picked frame as image node"
 msgstr "Ajouter l’image choisie comme nœud d’image"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "Ajouter un projet"
@@ -3669,6 +3706,7 @@ msgid "added"
 msgstr "ajouté"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "Ajouté"
@@ -4465,6 +4503,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Autoriser « {tool} » depuis {server} ?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Autoriser « {tool} » à s’exécuter sur {modelName} ?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Autoriser « {tool} » ?"
@@ -4657,6 +4699,10 @@ msgstr "Un appel approuvé à un serveur externe (MCP) n’est exécuté que si 
 msgid "An archived chat cannot start a side chat."
 msgstr "Une conversation archivée ne peut pas démarrer une conversation parallèle."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "An attached image could not be read. Remove it, or attach it again as a PNG or JPEG."
+msgstr "Une image jointe n'a pas pu être lue. Retirez-la ou joignez-la à nouveau en PNG ou JPEG."
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "Une image jointe n’a pas été acceptée. Retirez-la ou joignez une image PNG, JPEG, WebP ou GIF."
@@ -4829,6 +4875,10 @@ msgstr "Un autre chat de ce dossier travaille. Réessayez quand il aura terminé
 msgid "Another chat in this folder was working."
 msgstr "Un autre chat de ce dossier travaillait."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "autre modèle"
+
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
 msgstr "Un autre déplacement était déjà en cours."
@@ -4869,6 +4919,10 @@ msgstr "Réponse prête"
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Answer sent — continuing"
 msgstr "Réponse envoyée — suite en cours"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "Répondez vite : expire dans {time}"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
@@ -5529,10 +5583,6 @@ msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "Demander"
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "Posez une question, <0>créez des images</0> et des <1>vidéos</1>, ou <2>modifiez du code</2>. Vous choisissez qui s’en charge."
-
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "Poser une question rapide…"
@@ -5556,6 +5606,14 @@ msgstr "Demandez n’importe quoi à tous les modèles..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Posez une question pour démarrer une discussion…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Demander avant d’utiliser un autre modèle"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "demander d’abord"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -5825,7 +5883,6 @@ msgstr "auto"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5840,6 +5897,10 @@ msgstr "Auto"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "Enrichissement média automatique"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "Modèle automatique"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -7510,6 +7571,10 @@ msgstr "Modifié par un administrateur"
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "Modifié sur {hostLabel}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
+msgstr "Modifié depuis le dernier envoi ({deliveredAt}). L’agent recevra la nouvelle version avec votre prochain message."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
@@ -9269,21 +9334,9 @@ msgstr "Raisonnement visuel complexe exigeant une réflexion transparente sur le
 msgid "Composer"
 msgstr "Zone de saisie"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "Options de la zone de saisie"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "Options de la zone de saisie, le contexte se remplit"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "Options de la zone de saisie, le contexte est plein"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "Options de la zone de saisie, le contexte est presque plein"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10451,6 +10504,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "Impossible de modifier le mode d'autorisation du bot."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "Impossible de changer de modèle. Réessayez."
 
@@ -10738,6 +10792,10 @@ msgstr "Impossible de charger ce réglage. Rechargez la page pour réessayer."
 msgid "Could not load tools: {error}"
 msgstr "Impossible de charger les outils : {error}"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Could not load what the agent was told."
+msgstr "Impossible de charger ce qui a été transmis à l’agent."
+
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
 msgstr "Impossible de charger l’origine de ce souvenir."
@@ -10984,6 +11042,10 @@ msgstr "Impossible d’enregistrer la page"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Impossible d’enregistrer le rôle"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Impossible d’enregistrer le réglage"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -15436,6 +15498,10 @@ msgstr "Expire le {expires}"
 msgid "Expires in {remainingTime}"
 msgstr "Expire dans {remainingTime}"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "Expire dans {time}"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -16344,6 +16410,7 @@ msgstr "Impossible de mettre à jour la configuration"
 msgid "Failed to update connection"
 msgstr "Impossible de mettre à jour la connexion"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "Impossible de mettre à jour le modèle par défaut"
@@ -17187,6 +17254,10 @@ msgstr "Rechercher dans le fil"
 msgid "Find in Thread"
 msgstr "Rechercher dans le fil"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "Rechercher des serveurs sur cet ordinateur"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
 msgstr "Trouver les meilleurs restaurants italiens près de chez moi"
@@ -17666,10 +17737,6 @@ msgstr "Les comptes gratuits peuvent créer jusqu’à 5 compétences. Passez à
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Offre gratuite pour commencer. Évoluez selon vos besoins. Les coûts des fournisseurs sont refacturés à prix coûtant — vous ne payez que la passerelle."
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "Gratuit pour commencer, avec 20 messages par jour. Sans carte bancaire."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
@@ -18446,6 +18513,10 @@ msgstr "Objectif : poursuivre jusqu’à la fin"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
 msgstr "Objectifs"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Goes to the agent with your next message."
+msgstr "Sera transmis à l’agent avec votre prochain message."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good balance of cost and capability"
@@ -21760,6 +21831,14 @@ msgstr "Si le champ est vide, c’est aujourd’hui."
 msgid "Left organization successfully"
 msgstr "Vous avez quitté l’organisation"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: its file pattern looks like a secret"
+msgstr "laissé de côté : son motif de fichiers ressemble à un secret"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: too large to send"
+msgstr "laissé de côté : trop volumineux pour être envoyé"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "De gauche à droite (LTR)"
@@ -21788,6 +21867,14 @@ msgstr "Type d’objectif"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Less"
 msgstr "Moins"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "Il reste moins de 5 minutes pour répondre."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "Il reste moins d’une minute pour répondre."
 
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
@@ -22334,7 +22421,7 @@ msgstr "Chargement des souvenirs…"
 msgid "Loading messenger connections..."
 msgstr "Chargement des connexions de messagerie..."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "Loading models…"
 msgstr "Chargement des modèles…"
 
@@ -22562,6 +22649,7 @@ msgstr "Chargement..."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -22581,9 +22669,14 @@ msgstr "Chargement…"
 msgid "local"
 msgstr "local"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "Local"
+
 #: src/features/chat/core/context/chat-context.tsx
-msgid "Local models are text only. Remove the attachments to send."
-msgstr "Les modèles locaux gèrent uniquement le texte. Retirez les pièces jointes pour envoyer."
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "Local models take text and images only. Remove the other files to send."
+msgstr "Les modèles locaux n'acceptent que du texte et des images. Retirez les autres fichiers pour envoyer."
 
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -23205,14 +23298,6 @@ msgstr "Modification manuelle"
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Plusieurs modèles dans un seul chat. Posez une question, créez des images et des vidéos ou modifiez du code, et choisissez le modèle qui s’en charge. Gratuit pour commencer."
-
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "Plusieurs modèles. Un seul chat."
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "Plusieurs modèles.<0/>Un seul chat."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
@@ -24241,6 +24326,11 @@ msgstr "Filtre de modèle"
 msgid "Model info"
 msgstr "Infos sur le modèle"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "Modèle sur {0}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "Modèle par type de travail"
@@ -24477,6 +24567,10 @@ msgstr "D’autres demandes attendent dans la conversation du sous-agent."
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "Plus d’étapes = meilleure qualité, génération plus longue"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "Il reste plus de 5 minutes pour répondre."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -24999,7 +25093,6 @@ msgstr "Nécessite cet ordinateur : seul cet ordinateur peut atteindre l’adres
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -25018,6 +25111,10 @@ msgstr "Prompt négatif — ce qu’il faut exclure"
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Negative Prompt (optional)"
 msgstr "Prompt négatif (facultatif)"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Neore"
+msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -25251,6 +25348,10 @@ msgstr "Nouveau chat : ouvre la vue de nouveau chat, et le chat devient un ongle
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "Les nouveaux chats sont supprimés automatiquement après la durée de conservation ci-dessus. Vous pouvez en rendre un permanent depuis son menu."
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "Les nouvelles discussions démarrent maintenant avec {modelId}"
 
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
@@ -26007,7 +26108,11 @@ msgstr "Aucun micro trouvé."
 msgid "No microphone found. Connect one, then try again."
 msgstr "Aucun micro trouvé. Branchez-en un, puis réessayez."
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "Aucun serveur de modèles n'a répondu. Démarrez Ollama, LM Studio ou llama.cpp et relancez la recherche, ou ajoutez un point de terminaison avec son adresse."
+
+#: src/features/settings/components/chat/model-select.tsx
 msgid "No models available"
 msgstr "Aucun modèle disponible"
 
@@ -26565,6 +26670,10 @@ msgstr "Non approuvé sur cet ordinateur."
 msgid "Not attached:"
 msgstr "Non joint :"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Not available for this chat."
+msgstr "Non disponible pour cette discussion."
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "Indisponibles pour cette exécution : {list}. Ces outils peuvent envoyer ou payer, ils nécessitent donc votre approbation, et personne n’était là pour la donner."
@@ -26795,6 +26904,10 @@ msgstr "Rien de nouveau ne démarre : ni réponses, ni tâches, ni routines, ni 
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
 msgstr "Rien à installer"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Nothing to send: you have no enabled skills of your own, and no rule files or team notes of yours apply to this chat."
+msgstr "Rien à envoyer : vous n’avez aucune compétence personnelle activée, et aucun fichier de règles ni note d’équipe de votre part ne s’applique à cette discussion."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
@@ -27127,6 +27240,10 @@ msgstr "Sur votre ordinateur (macOS ou Linux), vous vous connectez à l’agent 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your desktop"
 msgstr "Sur votre ordinateur"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "On your network, through this app"
+msgstr "Sur votre réseau, via cette application"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "On your phone"
@@ -27567,10 +27684,6 @@ msgstr "Ouvrir les connecteurs"
 msgid "Open current URL"
 msgstr "Ouvrir l’URL actuelle"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "Ouvrir Développement"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Ouvrir le diff"
@@ -27578,10 +27691,6 @@ msgstr "Ouvrir le diff"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "Ouvrir le document"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "Ouvrir les évaluations"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27597,10 +27706,6 @@ msgstr "Image Open Graph"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "Ouvrir l'accueil"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "Ouvrir l'accueil"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27638,10 +27743,6 @@ msgstr "Ouvrir le menu"
 msgid "Open message"
 msgstr "Ouvrir le message"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "Ouvrir les messages"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "Ouvrir le sélecteur de modèle"
@@ -27668,10 +27769,6 @@ msgstr "Ouvrir sur {0}"
 msgid "Open on {hostLabel}"
 msgstr "Ouvrir sur {hostLabel}"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "Ouvrir les pages"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "Ouvrir le PDF"
@@ -27683,10 +27780,6 @@ msgstr "Ouvrir le PDF dans un nouvel onglet pour l’imprimer"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "Ouvrir l’aperçu dans un nouvel onglet"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "Ouvrir les prompts"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27710,10 +27803,6 @@ msgstr "Ouvrir les paramètres"
 msgid "Open Settings"
 msgstr "Ouvrir les paramètres"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "Ouvrir les compétences"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "Ouvrir la diapositive {slideNumber} en plein écran"
@@ -27733,10 +27822,6 @@ msgstr "Base open source soutenue par une large communauté"
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "Onglets ouverts"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "Ouvrir les tâches"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -27849,10 +27934,6 @@ msgstr "Ouvrez jusqu’à trois chats côte à côte. S’applique à ce navigat
 msgid "Open user menu"
 msgstr "Ouvrir le menu utilisateur"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "Ouvrir le coffre-fort"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "Poids ouverts disponibles pour un déploiement privé"
@@ -27864,10 +27945,6 @@ msgstr "Poids ouverts pour un déploiement flexible"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "Poids ouverts pour des options de déploiement flexibles"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "Ouvrir les workflows"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"
@@ -27946,8 +28023,8 @@ msgid "OpenAI reliability at smallest model scale"
 msgstr "La fiabilité d’OpenAI dans son plus petit modèle"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-msgstr "Les points de terminaison compatibles OpenAI et Anthropic sont appelés depuis nos serveurs : ils doivent donc être des URL HTTPS publiques. Pour Ollama ou LM Studio sur cet ordinateur, choisissez « Sur cet ordinateur » : votre navigateur communique alors directement avec lui — texte uniquement, non facturé, et seulement dans ce navigateur."
+msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
+msgstr "Les points de terminaison compatibles OpenAI et Anthropic sont appelés depuis nos serveurs : ils doivent donc être des URL HTTPS publiques. Pour Ollama ou LM Studio sur cet ordinateur, choisissez « Sur cet ordinateur » : votre navigateur lui parle alors directement, sans outils, sans facturation et uniquement dans ce navigateur."
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -29325,6 +29402,10 @@ msgstr "Choisir une couleur"
 #: src/features/develop/components/develop-page.tsx
 msgid "Pick one from the inbox to read it."
 msgstr "Choisissez-en un dans la boîte de réception pour le lire."
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Pick one of your local models to write them on your computer. They are then never sent to a cloud model for it, also when your model cannot be reached."
+msgstr "Choisissez un de vos modèles locaux pour les écrire sur votre ordinateur. Rien n'est alors envoyé à un modèle cloud pour cela, même si votre modèle est injoignable."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Pick one option."
@@ -31604,6 +31685,7 @@ msgid "Regenerate title"
 msgstr "Régénérer le titre"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
+#: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "Regenerating the title"
 msgstr "Régénération du titre"
 
@@ -32571,6 +32653,10 @@ msgstr "Échec de la réponse - réessayez"
 msgid "Response language: {0}"
 msgstr "Langue de réponse : {0}"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "langue de réponse : {languageName}"
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Restart Ollama ({0})"
@@ -33145,10 +33231,18 @@ msgstr "rtl"
 msgid "Rubric"
 msgstr "Grille d’évaluation"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file"
+msgstr "Fichier de règles"
+
 #. placeholder {0}: index + 1
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule file {0}"
 msgstr "Fichier de règles {0}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file, name only"
+msgstr "Fichier de règles, nom seulement"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -33277,6 +33371,10 @@ msgstr "Exécutez votre workflow pour voir l’historique d’exécution ici."
 msgid "Running"
 msgstr "En cours"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Exécution de {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Exécution du code..."
@@ -33291,6 +33389,10 @@ msgstr "En cours sur {device}…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Exécution..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "En cours d’exécution…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -34864,6 +34966,10 @@ msgstr "serveurs"
 msgid "Servers and apps for this project"
 msgstr "Serveurs et applications de ce projet"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "Serveurs trouvés sur cet ordinateur"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "Serveurs de cet ordinateur"
@@ -35831,6 +35937,7 @@ msgid "Sizes of the largest shards"
 msgstr "Tailles des plus grands shards"
 
 #: src/features/chat/forward/forward-dialog.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
@@ -35928,6 +36035,10 @@ msgstr "Compétences de {0}"
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
 msgstr "Vues des compétences"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Skills, rules and notes"
+msgstr "Compétences, règles et notes"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -38095,7 +38206,7 @@ msgstr "Système"
 msgid "System (default)"
 msgstr "Système (par défaut)"
 
-#: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/model-select.tsx
 msgid "System default"
 msgstr "Valeur par défaut du système"
 
@@ -38393,6 +38504,10 @@ msgstr "Nom de l’équipe"
 msgid "Team name is required"
 msgstr "Le nom de l’équipe est obligatoire"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Team note"
+msgstr "Note d’équipe"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Team notes"
 msgstr "Notes d’équipe"
@@ -38646,6 +38761,10 @@ msgstr "Texte et IA"
 msgid "Text alignment"
 msgstr "Alignement du texte"
 
+#: src/features/local-models/components/local-setup-guide.tsx
+msgid "Text and images, when the model reads images. No web search, tools or other files."
+msgstr "Texte et images, si le modèle lit les images. Pas de recherche web, d'outils ni d'autres fichiers."
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Text color"
@@ -38679,10 +38798,6 @@ msgstr "Modèle de génération de texte"
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Text generation with streaming support"
 msgstr "Génération de texte avec prise en charge du streaming"
-
-#: src/features/local-models/components/local-setup-guide.tsx
-msgid "Text only: no web search, tools, or file and image input."
-msgstr "Texte uniquement : pas de recherche web, d’outils, ni d’entrée de fichiers et d’images."
 
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
@@ -39098,6 +39213,14 @@ msgstr "L’agent n’avait pas ouvert sa session."
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "L’agent n’a pas ouvert sa session, ou elle est terminée. Attendez qu’il soit prêt, puis réessayez."
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this."
+msgstr "L’agent dispose de ceci."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this. Last sent {deliveredAt}."
+msgstr "L’agent dispose de ceci. Dernier envoi : {deliveredAt}."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "L'agent termine une action dans le navigateur, ce qui peut prendre plus d'une minute. Réessayez sous peu."
@@ -39173,6 +39296,10 @@ msgstr "L’agent démarre une nouvelle session avec un résumé de ce chat."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "L'agent se souvient toujours de toute la conversation, y compris des tours suivants. Votre prochain message lui indiquera que des fichiers ont été restaurés."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
+msgstr "L’agent a été informé que les compétences et règles précédentes ne s’appliquent plus. Elles sont retirées, mais restent dans sa mémoire jusqu’à la fin de sa session."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
@@ -39409,6 +39536,10 @@ msgstr "Le chat est archivé."
 msgid "The chat is locked."
 msgstr "Le chat est verrouillé."
 
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
+msgstr "Le chat garde son titre : aucun message ne permet d'en créer un, ou il a été renommé entre-temps."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "La conversation affiche une carte avec le nom de l’outil, le serveur d’origine, et une section « Afficher ce qui sera envoyé » avec l’entrée exacte."
@@ -39570,6 +39701,18 @@ msgstr "La connexion n’a pas été finalisée : {reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "La connexion n’a pas été finalisée."
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "le contexte se remplit"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "le contexte est plein"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "le contexte est presque plein"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
@@ -39780,8 +39923,8 @@ msgid "The filters and the signature come from the event. Only the provider's ow
 msgstr "Les filtres et la signature proviennent de l’événement. Seules les livraisons propres au fournisseur pour cet événement s’exécutent."
 
 #: src/features/local-models/components/local-setup-guide.tsx
-msgid "The finished text of each turn is saved to your chat history, like any other chat."
-msgstr "Le texte final de chaque échange est enregistré dans votre historique, comme pour toute autre conversation."
+msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
+msgstr "Le texte final de chaque échange et les images que vous joignez sont enregistrés dans votre historique, comme pour toute autre discussion."
 
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
@@ -40033,6 +40176,10 @@ msgstr "Impossible d'ouvrir la vue en direct."
 msgid "The live view is not available right now."
 msgstr "La vue en direct n'est pas disponible pour le moment."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "Le modèle local s'est arrêté sans réponse. La discussion est peut-être trop longue : démarrez-en une nouvelle ou réessayez."
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -40054,6 +40201,10 @@ msgstr "Le modèle local s'est arrêté : il n'a rien envoyé pendant {IDLE_SECO
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "Le modèle local s'est arrêté : son raisonnement a duré trop longtemps. Continuer pour reposer la question."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "Le modèle local a tenté d'utiliser un outil au lieu de répondre. Les discussions locales n'ont pas d'outils : reformulez le message ou choisissez un autre modèle."
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -40066,12 +40217,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "Le serveur local a répondu HTTP {0}."
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "Le serveur local demande une clé. Les discussions locales n'en envoient pas : désactivez la clé pour cet ordinateur dans les réglages du serveur."
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "Le serveur local n’a pas répondu à temps. Est-il encore en train de charger le modèle ?"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "Le serveur local ne dispose pas de ce modèle. Téléchargez-le d’abord (Ollama : ollama pull <model>) ou choisissez-en un autre."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "Le serveur local a refusé une partie de la requête. Mettez-le à jour, puis réessayez."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40142,6 +40301,10 @@ msgstr "Le sélecteur de modèles liste désormais {0} modèles de {1}"
 #: src/features/chat/thread/composer-input.tsx
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "La sélection de modèles a changé pendant les envois, le message n'a donc pas été envoyé. Appuyez sur Envoyer pour l'envoyer."
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The model you chose is no longer one of your local models, so new chats are named after your first message. Pick another one, or let Neore write them."
+msgstr "Le modèle choisi ne fait plus partie de vos modèles locaux : les nouveaux chats prennent donc le nom de votre premier message. Choisissez-en un autre ou laissez Neore les écrire."
 
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The models of this comparison are still loading. Try again in a moment."
@@ -40573,9 +40736,14 @@ msgstr "Le secret n'a pas pu être enregistré. Saisissez-le à nouveau et rées
 msgid "The server did not accept this policy"
 msgstr "Le serveur n'a pas accepté cette politique"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "Le serveur ne liste encore aucun modèle — téléchargez-en ou chargez-en un d’abord"
+
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "The setting was not saved. Please try again."
+msgstr "Le réglage n'a pas été enregistré. Veuillez réessayer."
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "The shard footprint could not be measured."
@@ -40703,6 +40871,10 @@ msgstr "Le texte est trop long. La limite est de {bodyLimit} octets."
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Le fil quitte votre liste active jusque-là. Une approbation, une question ou une exécution échouée le ramène plus tôt."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "Le temps pour répondre est écoulé. Vous pouvez encore envoyer, mais l’agent a peut-être déjà continué."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -41242,6 +41414,10 @@ msgstr "Ce chat est verrouillé. Déverrouillez-le pour envoyer."
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "Ce chat est verrouillé. Déverrouillez-le, puis réessayez."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "Cette discussion est plus longue que ce que le modèle local accepte. Démarrez une nouvelle discussion ou augmentez la fenêtre de contexte du modèle sur votre serveur (Ollama : OLLAMA_CONTEXT_LENGTH, llama.cpp : --ctx-size)."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -41410,6 +41586,10 @@ msgstr "Cet ordinateur n’a pas pu lire ces réglages. Rien n’a été envoyé
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Cet ordinateur n’a pas repris sa propre session, la conversation a donc été transmise"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
+msgstr "Cet ordinateur ne partage pas vos compétences ni vos fichiers de règles avec ses agents. Pour changer cela, ouvrez-y l’application Neore, allez dans « This computer » et activez « Let Neore send my skills and project rules to coding agents on this computer »."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer has no settings file for the agents you picked."
 msgstr "Cet ordinateur n’a aucun fichier de réglages pour les agents choisis."
@@ -41470,6 +41650,10 @@ msgstr "Cet ordinateur ne peut être utilisé que dans certains projets, et aucu
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "Cet ordinateur ne peut être utilisé que dans certains projets. Choisissez le projet dans lequel démarrer l’agent."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer may only work on other projects, so its agent is told nothing here."
+msgstr "Cet ordinateur ne peut travailler que sur d’autres projets, donc rien n’est transmis à son agent ici."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -41789,6 +41973,10 @@ msgstr "Ce lien n’accepte pas de messages pour le moment. Réessayez plus tard
 msgid "This list is full: remove a tool before adding another."
 msgstr "Cette liste est pleine : retirez un outil avant d’en ajouter un autre."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "This local model cannot read images. Remove them, or pick a model that can."
+msgstr "Ce modèle local ne peut pas lire les images. Retirez-les ou choisissez un modèle qui le peut."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere and has been reloaded. Your username, label and sign-in page edits are kept; check its bots, type the password again if you were changing it, and save again."
 msgstr "Cet identifiant a été modifié ailleurs et a été rechargé. Vos modifications du nom d'utilisateur, du libellé et de la page de connexion sont conservées ; vérifiez ses bots, saisissez à nouveau le mot de passe si vous le changiez, puis enregistrez de nouveau."
@@ -41883,6 +42071,10 @@ msgstr "Ce modèle ne peut pas s’exécuter pour vous, le rôle n’est donc pa
 #: src/features/chat/thread/composer-effort-shortcuts.tsx
 msgid "This model has no reasoning effort"
 msgstr "Ce modèle n’a pas d’effort de raisonnement"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This model server is reached through the Neore app on your computer. Open the chat there, and check in its window that your servers are offered to your chats."
+msgstr "Ce serveur de modèles est accessible via l'application Neore de votre ordinateur. Ouvrez-y la discussion et vérifiez dans sa fenêtre que vos serveurs sont proposés à vos discussions."
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "This needs memory, which is off."
@@ -42560,6 +42752,10 @@ msgstr "Le titre doit comporter au maximum {TITLE_MAX} caractères"
 msgid "Title Slide"
 msgstr "Diapositive de titre"
 
+#: src/features/settings/components/chat/background-model-setting.tsx
+msgid "Titles, commit and pull request text"
+msgstr "Titres, textes de commit et de pull request"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "To"
 msgstr "À"
@@ -42582,7 +42778,7 @@ msgstr "Pour installer Neore sur iPhone ou iPad, appuyez sur Partager dans Safar
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "À vérifier"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
@@ -42707,6 +42903,10 @@ msgstr "Les tokens utilisés sur votre propre point de terminaison ne sont pas d
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Tokyo"
 msgstr "Tokyo"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Told to the agent"
+msgstr "Transmis à l’agent"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tone"
@@ -44369,6 +44569,10 @@ msgstr "Utiliser le dessin"
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "Utilisez cinq champs cron, par ex. « 0 9 * * 1 » pour le lundi à 09:00 UTC"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "Utiliser pour les nouvelles discussions"
+
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "Utiliser dans le chat"
@@ -45298,6 +45502,11 @@ msgstr "Attendez la fin de la réponse, puis réessayez."
 msgid "Waiting"
 msgstr "En attente"
 
+#. placeholder {0}: localWait.serverDown
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for {0} to come back"
+msgstr "En attente du retour de {0}"
+
 #. placeholder {0}: rollup.waiting.join(", ")
 #: src/features/develop/components/checks-tab.tsx
 msgid "Waiting for {0}."
@@ -45405,6 +45614,11 @@ msgstr "En attente de votre réponse dans {0}"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "En attente de votre approbation"
+
+#. placeholder {0}: localWait.position
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "Waiting for your model server, place {0} in line"
+msgstr "En attente de votre serveur de modèles, place {0} dans la file"
 
 #. placeholder {0}: dependencyTitles.join(", ")
 #: src/features/tasks/components/task-card.tsx
@@ -46340,6 +46554,10 @@ msgstr "Écrivez ce que la voix doit dire..."
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
 msgstr "Écrivez ce que vous voulez voir. Ou ajoutez jusqu’à quatre de vos images et dites quoi changer : découper un élément, agrandir, donner un autre style."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Write with my local model"
+msgstr "Écrire avec mon modèle local"
+
 #: src/features/marketing/components/models-page.tsx
 msgid "Write, draw and film in one chat. Switch whenever you want a second opinion."
 msgstr "Écrivez, dessinez et filmez dans un seul chat. Changez dès que vous voulez un deuxième avis."
@@ -46353,6 +46571,10 @@ msgstr "Écrivez, ou tapez « / » pour les commandes…"
 msgid "Writing"
 msgstr "Rédaction"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Rédaction d’un appel à {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
@@ -46360,6 +46582,14 @@ msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Écrire des tests et vérifier qu’une modification fonctionne."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Rédaction de l’appel…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Rédaction de l’appel… {written} caractères"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
@@ -47067,6 +47297,10 @@ msgstr "Votre téléchargement est prêt. S'il ne s'est pas ouvert, utilisez ce 
 msgid "Your draft is kept. The prompt from the link was not added."
 msgstr "Votre brouillon est conservé. Le prompt du lien n’a pas été ajouté."
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Your enabled skills are too large to send. Turn some off, and the rest go with your next message."
+msgstr "Vos compétences activées sont trop volumineuses pour être envoyées. Désactivez-en certaines, et les autres partiront avec votre prochain message."
+
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Your export will include: profile, settings, conversations, files metadata, prompts, and usage history. The download link expires in 7 days."
 msgstr "Votre export comprendra : profil, paramètres, conversations, métadonnées des fichiers, prompts et historique d’utilisation. Le lien de téléchargement expire au bout de 7 jours."
@@ -47118,6 +47352,22 @@ msgstr "Votre dernier import s'est arrêté avant la fin. Reprenez-le pour impor
 msgid "Your latest changes are not saved yet."
 msgstr "Vos dernières modifications ne sont pas encore enregistrées."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model is writing…"
+msgstr "Votre modèle local écrit…"
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model wrote a new title"
+msgstr "Votre modèle local a écrit un nouveau titre"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Your local model's answer could not be used as a commit text. Try again, or pick a larger model in the settings."
+msgstr "La réponse de votre modèle local n'a pas pu servir de texte de commit. Réessayez ou choisissez un modèle plus grand dans les réglages."
+
+#: src/features/chat/thread-list/use-regenerate-title.ts
+msgid "Your local model's answer was no title. Try again, or pick a larger model in the settings."
+msgstr "La réponse de votre modèle local n'était pas un titre. Réessayez ou choisissez un modèle plus grand dans les réglages."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on \"Enable CORS\" — then restart the server."
 msgstr "Votre serveur local a répondu, mais a refusé ce site (CORS). Autorisez l’origine de ce site — pour Ollama, définissez OLLAMA_ORIGINS ; pour LM Studio, activez « Enable CORS » — puis redémarrez le serveur."
@@ -47158,6 +47408,14 @@ msgstr "Votre message :"
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your messages"
 msgstr "Vos messages"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server cannot be reached. Check that it is on and on this network, or pick another model."
+msgstr "Votre serveur de modèles est injoignable. Vérifiez qu'il est allumé et sur ce réseau, ou choisissez un autre modèle."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "Your model server had no free place in time. Try again, or let it take more requests at once in the Neore window of this computer."
+msgstr "Votre serveur de modèles n'a pas eu de place libre à temps. Réessayez ou autorisez plus de requêtes simultanées dans la fenêtre Neore de cet ordinateur."
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Your next chat is temporary. Turn this off in Settings to keep it."

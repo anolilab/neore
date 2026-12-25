@@ -1,6 +1,6 @@
 import type { ComponentRef } from "react";
 import { useRef } from "react";
-import { findNodeHandle, ScrollView, useWindowDimensions } from "react-native";
+import { findNodeHandle, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import type { QuestionClient } from "./api";
 import { HostQuestionCard } from "./host-question-card";
@@ -53,6 +53,7 @@ const QuestionScroll = ({ agent, canWrite, state, text }: ScrollProps) => {
                     onSubmit={() => state.submit(question)}
                     question={question}
                     text={text}
+                    until={question.expiresAt - state.skew}
                 />
             ))}
         </ScrollView>
@@ -76,6 +77,18 @@ interface ListProps {
  */
 export const HostQuestionList = ({ agent, canWrite, client, enabled, locale, text, threadId }: ListProps) => {
     const state = useHostQuestions({ client, enabled, locale, threadId });
+
+    // The agent may be waiting on an answer the person cannot see: said, never shown as "nothing asked".
+    if (state.hasFailed) {
+        return (
+            <View style={{ alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 12 }}>
+                <Text accessibilityRole="alert" style={{ flexShrink: 1 }}>{text.loadFailed}</Text>
+                <Pressable accessibilityRole="button" onPress={state.retry} style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 8 }}>
+                    <Text style={{ fontWeight: "600" }}>{text.tryAgain}</Text>
+                </Pressable>
+            </View>
+        );
+    }
 
     if (state.questions.length === 0) {
         return null;
