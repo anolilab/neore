@@ -36,7 +36,6 @@ export const handleInferenceRequest = async (
         case "remove": {
             servers.remove(request.id);
             log.forget(request.id);
-            host.links.forget(request.id);
             break;
         }
         case "unlink": {

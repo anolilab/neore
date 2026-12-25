@@ -99,6 +99,7 @@ describe("the coding agents' links", () => {
         expect(linkLine({ ...agent, link }, view(false, "ready"))).toContain("does nothing while the switch above is off");
         expect(linkLine({ ...agent, link }, view(true, "ready"))).toContain("Linked to box from its next session on");
         expect(linkLine({ ...agent, link }, view(true, "down"))).toContain("wait until the server is back");
+        expect(linkLine({ ...agent, link: { ...link, serverId: "gone" } }, view(true, "ready"))).toContain("does not start until");
         expect(linkLine({ ...agent, taken: "CODEX_CONFIG" }, view(true, "ready"))).toContain("CODEX_CONFIG");
     });
 });

@@ -69,6 +69,9 @@ export class LinkedSession implements SessionLink {
 
     #timer: ReturnType<typeof setTimeout> | undefined;
 
+    /** Which turn runs, counted. A request can end after its turn, and says nothing about the next one. */
+    #turn = 0;
+
     /** Requests of the turn that wait now: an agent may send several at once. */
     #waiting = 0;
 
@@ -80,16 +83,20 @@ export class LinkedSession implements SessionLink {
         return this.#failure;
     }
 
+    public get turn(): number {
+        return this.#turn;
+    }
+
     public close(): void {
         clearTimeout(this.#timer);
         this.#listener = undefined;
         this.#options.onClose();
     }
 
-    public ended(cause: FailureCause | undefined): void {
-        const said = cause && FAILURES[cause];
+    public ended(cause: FailureCause, turn: number): void {
+        const said = FAILURES[cause];
 
-        if (said !== undefined) {
+        if (said !== undefined && turn === this.#turn) {
             this.#failure = this.#isServerThere() ? said : REMOVED;
         }
     }
@@ -103,6 +110,7 @@ export class LinkedSession implements SessionLink {
         const deadline = now() + WAIT_BOUND_MS;
 
         this.#failure = undefined;
+        this.#turn += 1;
 
         if (!this.#isServerThere()) {
             return REMOVED;

@@ -160,7 +160,11 @@ export const linkLine = ({ link, taken }: AgentLinkView, { agentLinks, servers }
 
     const server = servers.find(({ id }) => id === link.serverId);
 
-    return server?.probe?.state === "down"
+    if (server === undefined) {
+        return "Its server was removed. The agent does not start until you pick another server, or none.";
+    }
+
+    return server.probe?.state === "down"
         ? `Linked to ${server.name}, which is not reachable. Its turns wait until the server is back.`
-        : `Linked to ${server?.name ?? "a removed server"} from its next session on. A running session keeps what it started with.`;
+        : `Linked to ${server.name} from its next session on. A running session keeps what it started with.`;
 };

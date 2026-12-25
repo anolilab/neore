@@ -46,7 +46,7 @@ A coding agent on your computer can use one of these servers instead of its clou
 
 A linked agent sends its model requests to that server and never to a cloud model, also when you pick another model inside the agent. While the server is down or busy, a message waits, for up to ten minutes, and the chat says so. **Stop** ends the wait. When the server breaks off during an answer, the turn ends with that reason and what was written so far; nothing is sent again by itself. Replies are marked **Local, linked server**.
 
-The agent's own settings are not changed: choose **none, its own settings** and it works as before. Only model requests are covered. The agent's updates, its own telemetry and the tools it runs still use the internet. Codex needs a server with the Responses API, which current versions of Ollama, LM Studio, llama.cpp and vLLM have. Pick a model that can use tools and has a context window of 16,000 tokens or more.
+The agent's own settings are not changed: choose **none, its own settings**, or turn the switch off, and it works as before, with its own account. If you remove the server, a linked agent does not start until you pick another one or none. Only model requests are covered. The agent's updates, its own telemetry and the tools it runs still use the internet. Codex needs a server with the Responses API, which current versions of Ollama, LM Studio, llama.cpp and vLLM have. Pick a model that can use tools and has a context window of 16,000 tokens or more.
 
 ### Privacy
 

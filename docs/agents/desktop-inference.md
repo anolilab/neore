@@ -46,8 +46,9 @@ main process is the one that connects, and the page reaches it through a loopbac
 
 ## Coding agents (`links.ts`)
 
-- **A linked turn never reaches a cloud model.** Everything below follows from it: a link that cannot be honoured stops the start, a
-  removed server ends the session's turns, and there is no way back to the agent's own account except to unlink it.
+- **A linked turn never reaches a cloud model.** Everything below follows from it: a link that cannot be honoured stops the start (also when its
+  server was removed: the link stays, so the agent does not go back to its own account unnoticed), and a removed server ends a running
+  session's turns. The ways back are the person's own: unlink the agent, or turn off one of the two switches, which the window says.
 - **Told at launch, never in the agent's files.** Codex takes `CODEX_CONFIG` and `MODEL_PROVIDER`, OpenCode `OPENCODE_CONFIG_CONTENT`,
   Pi (through `pi-acp`) `PI_ACP_PI_COMMAND`, a small script that adds an extension. Checked with codex-acp 2.18.0, OpenCode 2.6.7 and
   pi-acp 0.0.36 with Pi 1.11.0, each with a stub cloud set as its default: linked, the stub got no request; unlinked, it got every one.

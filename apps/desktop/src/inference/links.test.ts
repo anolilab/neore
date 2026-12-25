@@ -129,14 +129,15 @@ describe("linking", () => {
         expect(host.links.view().agents.every(({ link }) => link === undefined)).toBe(true);
     });
 
-    it("drops a link with its server, and when it is unlinked", async () => {
+    it("drops a link when it is unlinked, and refuses to start the agent once its server was removed", async () => {
         await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
         await request({ action: "unlink", agentKey: "opencode" });
         expect(host.links.isLinked("opencode")).toBe(false);
 
         await request({ action: "link", agentKey: "opencode", id: serverId, model: "small" });
         await request({ action: "remove", id: serverId });
-        expect(host.links.isLinked("opencode")).toBe(false);
+        expect(host.links.isLinked("opencode")).toBe(true);
+        await expect(host.links.start("opencode")).rejects.toThrow("was removed on your computer");
     });
 
     it("stops a start that a variable set since would send to the cloud", async () => {
@@ -212,6 +213,33 @@ describe("a session of a linked agent", () => {
         expect(box.requests).toHaveLength(asked);
 
         await expect(start?.link.ready(new AbortController().signal)).resolves.toBeUndefined();
+        expect(start?.link.failure).toBeUndefined();
+    });
+
+    it("does not blame a new turn for a request of the last one that breaks off late", async () => {
+        const start = await host.links.start("opencode");
+        const { port } = box;
+        const held: { breakOff?: () => void } = {};
+
+        await box.close();
+        box = await startServer((asked, response) => {
+            if (asked.url === "/v1/models") {
+                serve(asked, response);
+            } else {
+                response.writeHead(200).write("data: {}\n\n");
+                held.breakOff = () => {
+                    response.destroy();
+                };
+            }
+        }, port);
+        await start?.link.ready(new AbortController().signal);
+
+        const late = await post(urlOf(start));
+
+        await start?.link.ready(new AbortController().signal);
+        held.breakOff?.();
+        await expect(late.text()).rejects.toThrow();
+        await vi.waitFor(() => expect(log.statsOf(serverId).failed).toBe(1));
         expect(start?.link.failure).toBeUndefined();
     });
 

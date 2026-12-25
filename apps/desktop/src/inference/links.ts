@@ -187,11 +187,6 @@ export class AgentLinks {
         this.#save({ ...this.#stored, links: Object.fromEntries(Object.entries(this.#stored.links).filter(([key]) => key !== agentKey)) });
     }
 
-    /** A removed server's links go with it. */
-    public forget(serverId: string): void {
-        this.#save({ ...this.#stored, links: Object.fromEntries(Object.entries(this.#stored.links).filter(([, link]) => link.serverId !== serverId)) });
-    }
-
     /** Whether a start of this agent has to be given a server. */
     public isLinked(agentKey: string): boolean {
         return this.isEnabled && this.#stored.links[agentKey] !== undefined;
@@ -204,6 +199,11 @@ export class AgentLinks {
 
         if (link === undefined || !this.isLinked(agentKey)) {
             return undefined;
+        }
+
+        // The link outlives its server: dropped with it, the agent would go back to its own account without a word.
+        if (servers.nameOf(link.serverId) === undefined) {
+            throw new Error("the server this agent is linked to was removed on your computer: link the agent to another one, or unlink it");
         }
 
         const { program, taken } = this.#requireAgent(agentKey);
@@ -228,11 +228,13 @@ export class AgentLinks {
         this.#sessions.set(id, {
             link: session,
             target: (rest) => {
+                const { turn } = session;
+
                 return {
                     agent: {
                         model: link.model,
                         onEnd: (cause) => {
-                            session.ended(cause);
+                            session.ended(cause, turn);
                         },
                         onWait: (isWaiting) => {
                             session.waits(isWaiting);
