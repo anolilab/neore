@@ -10,31 +10,41 @@
 //! auth here.
 
 mod diagrams;
-mod shape;
+#[cfg(feature = "native")]
+pub mod native;
+pub mod shape;
 mod slides;
 #[cfg(test)]
 mod test_fixtures;
 #[cfg(test)]
 mod xml_attacks;
 
+#[cfg(feature = "worker-rt")]
 use futures_util::{Stream, StreamExt};
+#[cfg(feature = "worker-rt")]
 use serde::Serialize;
+#[cfg(feature = "worker-rt")]
 use worker::{Context, Env, Method, Request, Response, Result, console_error, console_log, event};
 
 use xberg::{
     ExtractInput, ExtractionConfig, ExtractionErrorItem, OutputFormat, PageConfig, SecurityLimits,
+    cancellation::CancellationToken,
 };
 
-use crate::shape::{
+use self::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
-    MAX_DOCUMENT_BYTES, append_diagram_text, body_capacity, declared_length,
-    declared_length_exceeds, decode_text, is_docx, is_paged, is_slides, may_be_slides,
-    normalize_mime, parse_format, prune_nulls, retry_as_plain_text, strip_heading_attributes,
-    too_large, warning_message,
+    append_diagram_text, decode_text, is_docx, is_paged, is_slides, may_be_slides, prune_nulls,
+    retry_as_plain_text, strip_heading_attributes, warning_message,
+};
+#[cfg(feature = "worker-rt")]
+use self::shape::{
+    MAX_DOCUMENT_BYTES, body_capacity, declared_length, declared_length_exceeds, normalize_mime,
+    parse_format, too_large,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
 /// high-water mark — the number to hold against the 128 MB per-isolate limit.
+#[cfg(feature = "worker-rt")]
 fn wasm_memory_bytes() -> usize {
     #[cfg(target_arch = "wasm32")]
     {
@@ -46,6 +56,7 @@ fn wasm_memory_bytes() -> usize {
     }
 }
 
+#[cfg(feature = "worker-rt")]
 fn json<T: Serialize>(status: u16, body: &T) -> Result<Response> {
     let response = Response::from_json(body)?.with_status(status);
     let headers = response.headers();
@@ -56,6 +67,7 @@ fn json<T: Serialize>(status: u16, body: &T) -> Result<Response> {
     Ok(response)
 }
 
+#[cfg(feature = "worker-rt")]
 fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> {
     json(status, &ErrorBody::new(error, details))
 }
@@ -80,20 +92,73 @@ fn security_limits() -> SecurityLimits {
     }
 }
 
+/// What one extraction may use, and what stops it. `ExtractOptions::worker()` is what the
+/// wasm Worker runs with; the native server (`native::limits`) raises the limits.
+#[derive(Debug, Clone)]
+pub struct ExtractOptions {
+    /// Cancelling it makes xberg's page loops fail with `Cancelled`.
+    pub cancel: Option<CancellationToken>,
+    pub limits: SecurityLimits,
+    /// xberg's `extraction_timeout_secs`; `None` keeps its default.
+    pub timeout_secs: Option<u64>,
+    /// Scanned pages go to Tesseract. Without it an `ocr` build switches OCR off, so a scan is
+    /// "no text" as it is on the Worker.
+    pub ocr: bool,
+    /// A document without text is an empty response, not a failure: one slice of a longer PDF.
+    pub allow_empty: bool,
+}
+
+impl ExtractOptions {
+    pub fn worker() -> Self {
+        Self {
+            cancel: None,
+            limits: security_limits(),
+            timeout_secs: None,
+            ocr: false,
+            allow_empty: false,
+        }
+    }
+}
+
 /// The extraction config. `Plain` is exactly what the Worker always ran with;
 /// `Markdown` changes only the output format, and per-page content for the
 /// paged formats (see `ExtractedPage`).
+#[cfg(test)]
 fn config(format: ContentFormat, mime_type: &str) -> ExtractionConfig {
+    config_with(format, mime_type, &ExtractOptions::worker())
+}
+
+fn config_with(
+    format: ContentFormat,
+    mime_type: &str,
+    options: &ExtractOptions,
+) -> ExtractionConfig {
     let mut config = ExtractionConfig {
         // The result cache is file-backed; a Worker has no filesystem and no use for it.
         use_cache: false,
-        security_limits: Some(security_limits()),
+        security_limits: Some(options.limits.clone()),
+        cancel_token: options.cancel.clone(),
         // The response holds nothing of a file inside a document: an embedding, an
         // attachment, an archive entry that is not text. Extracting one would only
         // cost, and take a presentation past the check in `slides`.
         max_archive_depth: 0,
         ..ExtractionConfig::default()
     };
+
+    if let Some(seconds) = options.timeout_secs {
+        config.extraction_timeout_secs = Some(seconds);
+    }
+
+    // Without the `ocr` feature there is no backend, and the Worker's config stays as it was.
+    #[cfg(feature = "ocr")]
+    if options.ocr {
+        config.ocr = Some(xberg::OcrConfig {
+            language: vec!["eng".to_owned(), "deu".to_owned()],
+            ..xberg::OcrConfig::default()
+        });
+    } else {
+        config.disable_ocr = true;
+    }
 
     if format == ContentFormat::Markdown {
         if !is_slides(mime_type) {
@@ -191,6 +256,25 @@ impl ExtractFailure {
         }
     }
 
+    /// A snake_case code for the failure, for a caller that branches on it (the native server's
+    /// `error` events carry it). The Worker's body names one only where it always did.
+    #[cfg(feature = "native")]
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Xberg(xberg::XbergError::Timeout { .. }) => return "timeout",
+            Self::Xberg(xberg::XbergError::Cancelled) => return "cancelled",
+            _ => {}
+        }
+
+        match self.kind() {
+            FailureKind::Unsupported => "unsupported_format",
+            FailureKind::Unreadable => "unreadable",
+            FailureKind::TooManyPages => "too_many_pages",
+            FailureKind::NoText => "no_text",
+            FailureKind::Unexpected => "extraction_failed",
+        }
+    }
+
     /// What the caller sees; xberg's own wording stays in the log.
     fn message(&self) -> &'static str {
         match self.kind() {
@@ -202,7 +286,13 @@ impl ExtractFailure {
         }
     }
 
+    #[cfg(any(feature = "worker-rt", test))]
     fn body(&self) -> ErrorBody {
+        self.body_for(MAX_PAGES)
+    }
+
+    /// The error body, with `max_pages` as the cap a too-many-pages refusal names.
+    fn body_for(&self, max_pages: usize) -> ErrorBody {
         match self {
             Self::NoText { scanned } => {
                 let details = if *scanned {
@@ -222,11 +312,11 @@ impl ExtractFailure {
             _ if self.kind() == FailureKind::TooManyPages => ErrorBody::new(
                 self.message(),
                 Some(format!(
-                    "This document has more than {MAX_PAGES} pages. Split it into smaller files."
+                    "This document has more than {max_pages} pages. Split it into smaller files."
                 )),
             )
             .with_reason("too_many_pages")
-            .with_max_pages(MAX_PAGES),
+            .with_max_pages(max_pages),
             _ => ErrorBody::new(self.message(), None),
         }
     }
@@ -245,8 +335,9 @@ async fn run_xberg(
     body: Vec<u8>,
     mime_type: String,
     format: ContentFormat,
+    options: &ExtractOptions,
 ) -> xberg::Result<xberg::ExtractionResult> {
-    let config = config(format, &mime_type);
+    let config = config_with(format, &mime_type, options);
 
     if mime_type == "text/plain" {
         // xberg reads text as UTF-8; hand it that (`decode_text`).
@@ -384,34 +475,44 @@ fn weak_seed() -> u64 {
     hasher.finish()
 }
 
-/// Extracts one document and shapes it into the `/extract` response.
+/// Extracts one document and shapes it into the `/extract` response, with the Worker's limits.
 pub async fn extract_document(
     body: Vec<u8>,
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    extract_document_with(body, mime_type, format, &ExtractOptions::worker()).await
+}
+
+/// `extract_document` with its limits, timeout and cancellation chosen by the caller.
+pub async fn extract_document_with(
+    body: Vec<u8>,
+    mime_type: String,
+    format: ContentFormat,
+    options: &ExtractOptions,
+) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    seed_name_interning();
     // The XML parts of this one upload (a package has hundreds) share one namespace budget,
     // cleared when the request ends, on every path.
-    seed_name_interning();
     let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
     let attribute_cap = AttributeCap::watch();
 
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
-        diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)
+        diagrams::docx_diagram_text(&body, options.limits.max_files_in_archive)
     } else {
         None
     };
 
     if may_be_slides(&mime_type) {
-        slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
+        slides::check_presentation(&body, &options.limits).map_err(ExtractFailure::Refused)?;
     }
 
     // Our own readers (diagrams, slides) use quick-xml too: no point handing xberg a document
     // they already saw cut short.
     attribute_cap.refuse_if_hit()?;
 
-    let result = run_xberg(body, mime_type.clone(), format).await;
+    let result = run_xberg(body, mime_type.clone(), format, options).await;
 
     // Checked before the result is looked at: a part that lost attributes may have been read
     // without them, skipped, or failed, and none of those is the document's text.
@@ -464,7 +565,7 @@ pub async fn extract_document(
             .as_ref()
             .is_some_and(|pages| pages.iter().any(|page| !page.content.trim().is_empty()));
 
-    if !has_text {
+    if !has_text && !options.allow_empty {
         return Err(ExtractFailure::NoText {
             scanned: mime_type == "application/pdf" && has_pages,
         });
@@ -502,6 +603,7 @@ pub async fn extract_document(
 /// instead of being buffered whole first.
 /// Generic over the chunk stream so the cap is tested on the host, without a
 /// workerd request; `handle_extract` passes the request's own `ByteStream`.
+#[cfg(feature = "worker-rt")]
 async fn read_capped<S>(mut stream: S, max: usize, capacity: usize) -> Result<Option<Vec<u8>>>
 where
     S: Stream<Item = Result<Vec<u8>>> + Unpin,
@@ -521,6 +623,7 @@ where
     Ok(Some(body))
 }
 
+#[cfg(feature = "worker-rt")]
 async fn handle_extract(mut req: Request) -> Result<Response> {
     let formats: Vec<String> = req
         .url()?
@@ -586,6 +689,7 @@ async fn handle_extract(mut req: Request) -> Result<Response> {
     }
 }
 
+#[cfg(feature = "worker-rt")]
 #[event(fetch)]
 async fn fetch(req: Request, _env: Env, _ctx: Context) -> Result<Response> {
     let path = req.path();
@@ -607,32 +711,14 @@ mod tests {
     //! Real xberg extraction on the host, over the fixtures the workerd suite
     //! (`test/extract.test.ts`) also sends through the built Worker.
 
-    use std::{
-        future::Future,
-        pin::pin,
-        task::{Context, Poll, Waker},
-    };
-
+    #[cfg(feature = "worker-rt")]
     use futures_util::stream;
 
     use super::*;
-    use crate::{
+    use super::{
         shape::{DOCX, PPTX},
-        test_fixtures::{self, data_part},
+        test_fixtures::{self, block_on, data_part},
     };
-
-    /// xberg runs without a runtime here (`tokio-runtime` is off), so polling
-    /// to completion is enough.
-    fn block_on<F: Future>(future: F) -> F::Output {
-        let mut future = pin!(future);
-        let mut context = Context::from_waker(Waker::noop());
-
-        loop {
-            if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-                return value;
-            }
-        }
-    }
 
     fn fixture(name: &str) -> Vec<u8> {
         std::fs::read(format!(
@@ -1192,21 +1278,24 @@ mod tests {
 
         assert!(limits.max_archive_size < 64 * 1024 * 1024);
         assert!(limits.max_content_size < 64 * 1024 * 1024);
-        assert!(limits.max_archive_size > MAX_DOCUMENT_BYTES);
+        assert!(limits.max_archive_size > super::shape::MAX_DOCUMENT_BYTES);
     }
 
     /// Reads `chunks` through `read_capped` at `max` bytes.
+    #[cfg(feature = "worker-rt")]
     fn read_chunks(chunks: Vec<Vec<u8>>, max: usize) -> Option<Vec<u8>> {
         let stream = stream::iter(chunks.into_iter().map(Ok::<_, worker::Error>));
 
         block_on(read_capped(stream, max, 0)).unwrap()
     }
 
+    #[cfg(feature = "worker-rt")]
     #[test]
     fn read_capped_refuses_a_body_one_byte_past_the_cap() {
         assert_eq!(read_chunks(vec![vec![0; 6], vec![0; 5]], 10), None);
     }
 
+    #[cfg(feature = "worker-rt")]
     #[test]
     fn read_capped_accepts_a_body_of_exactly_the_cap() {
         assert_eq!(
@@ -1215,6 +1304,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "worker-rt")]
     #[test]
     fn read_capped_counts_many_small_chunks_across_the_cap() {
         assert_eq!(read_chunks(vec![vec![0]; 11], 10), None);
@@ -1315,7 +1405,13 @@ mod tests {
         ]);
 
         for (body, mime) in [(zipped, "application/zip"), (embedded, PPTX)] {
-            let result = block_on(run_xberg(body, mime.to_owned(), ContentFormat::Plain)).unwrap();
+            let result = block_on(run_xberg(
+                body,
+                mime.to_owned(),
+                ContentFormat::Plain,
+                &ExtractOptions::worker(),
+            ))
+            .unwrap();
 
             assert!(result.results[0].children.is_none(), "{mime}");
         }

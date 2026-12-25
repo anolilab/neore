@@ -440,31 +440,89 @@ const DEFAULT_NAMESPACE_COPIES: usize = 4_000_000;
 const MIN_SHARED_NAMESPACE_COPIES: usize = 64_000;
 const DEFAULT_ENTITY_EXPANSION_BYTES: usize = 1024 * 1024;
 
-/// A namespace budget shared by the documents parsed on this thread.
+/// A namespace budget shared by the documents parsed on this thread, or, once
+/// [`use_process_wide_namespace_budget`] was called, by the whole process.
 #[cfg(feature = "std")]
 mod shared {
-    use std::cell::Cell;
+    use std::{
+        cell::Cell,
+        sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
 
     std::thread_local! {
         static BUDGET: Cell<Option<usize>> = const { Cell::new(None) };
     }
 
+    static PROCESS_WIDE: AtomicBool = AtomicBool::new(false);
+    /// The process-wide pool; `NONE` is "no shared budget".
+    static POOL: AtomicUsize = AtomicUsize::new(NONE);
+    const NONE: usize = usize::MAX;
+
+    pub fn use_process_wide() {
+        PROCESS_WIDE.store(true, Ordering::Relaxed);
+    }
+
     pub fn get() -> Option<usize> {
+        if PROCESS_WIDE.load(Ordering::Relaxed) {
+            return Some(POOL.load(Ordering::Relaxed)).filter(|pool| *pool != NONE);
+        }
+
         BUDGET.with(Cell::get)
     }
 
     pub fn set(budget: Option<usize>) {
-        BUDGET.with(|cell| cell.set(budget));
+        if PROCESS_WIDE.load(Ordering::Relaxed) {
+            // `usize::MAX` copies are not a budget anyone sets: clamp, so it cannot mean `NONE`.
+            POOL.store(budget.map_or(NONE, |copies| copies.min(NONE - 1)), Ordering::Relaxed);
+        } else {
+            BUDGET.with(|cell| cell.set(budget));
+        }
+    }
+
+    /// Takes what a document `spent` out of the pool it started from (`pool`). The process-wide
+    /// pool is shared by parses that run at once, so it is reduced by the amount and not
+    /// overwritten with a value one of them read earlier.
+    pub fn spend(pool: usize, spent: usize) {
+        if PROCESS_WIDE.load(Ordering::Relaxed) {
+            let mut left = POOL.load(Ordering::Relaxed);
+
+            while left != NONE {
+                match POOL.compare_exchange_weak(
+                    left,
+                    left.saturating_sub(spent),
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => break,
+                    Err(now) => left = now,
+                }
+            }
+        } else {
+            BUDGET.with(|cell| cell.set(Some(pool.saturating_sub(spent))));
+        }
     }
 }
 
 #[cfg(not(feature = "std"))]
 mod shared {
+    pub fn use_process_wide() {}
+
     pub fn get() -> Option<usize> {
         None
     }
 
     pub fn set(_: Option<usize>) {}
+
+    pub fn spend(_: usize, _: usize) {}
+}
+
+/// Makes the shared namespace budget one for the whole process and not one per thread, from now
+/// on. A server whose parses run on a pool of threads (xberg on tokio moves a parse to another
+/// thread) calls it once at start, in a process that handles one job: the pool is then that
+/// job's. The default stays per thread, which is right on a single-threaded Worker, and on a
+/// test harness that runs tests on threads of their own.
+pub fn use_process_wide_namespace_budget() {
+    shared::use_process_wide();
 }
 
 /// Makes the documents parsed on this thread draw their namespace budget
@@ -854,7 +912,7 @@ fn parse<'input>(text: &'input str, opt: ParsingOptions<'input>) -> Result<Docum
 
     if let Some(pool) = pool {
         let spent = namespace_budget - ctx.namespace_budget;
-        shared::set(Some(pool.saturating_sub(spent)));
+        shared::spend(pool, spent);
     }
 
     parsed?;

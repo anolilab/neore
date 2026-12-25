@@ -10,14 +10,51 @@ description = "Document text extraction as a Cloudflare Worker, on the xberg cra
 # `cargo test` does not need it — the lib's unit tests build their own harness.
 crate-type = [ "cdylib" ]
 
+[[bin]]
+name = "server"
+path = "src/bin/server.rs"
+# The container image's server. Build it with `--no-default-features --features native`
+# (`excel-wasm` and the Worker entry stay out); see README.md, "Native server".
+required-features = [ "native" ]
+# `lib.rs` is compiled into it as a module; its unit tests run once, as the library's.
+test = false
+
+[[test]]
+name = "native_server"
+path = "tests/native_server.rs"
+required-features = [ "native" ]
+
 [features]
 default = [
+  "worker-rt",
   "pdf",
   "office",
   "excel",
   "html",
   "xml",
   "archives" 
+]
+# The workers-rs entry points (`#[event(fetch)]`): the wasm Worker. Off for the native server.
+worker-rt = [ "dep:worker" ]
+# The native HTTP server (`src/native/`, `src/bin/server.rs`). Build with
+# `--no-default-features --features native`: `excel` is xberg's native spreadsheet reader, which the
+# Worker's `excel-wasm` replaces, and `tokio-runtime` is what xberg runs its blocking readers on.
+native = [
+  "pdf",
+  "office",
+  "html",
+  "xml",
+  "archives",
+  "xberg/excel",
+  "xberg/tokio-runtime",
+  "dep:axum",
+  "dep:tokio",
+  "dep:libc",
+]
+# Tesseract for scanned pages (needs libtesseract and libleptonica to build, `tesseract-ocr` to run).
+ocr = [
+  "native",
+  "xberg/ocr" 
 ]
 # pdf = xberg's pure-Rust `pdf-native` backend (no pdfium on wasm32).
 pdf = [ "xberg/pdf" ]
@@ -28,7 +65,7 @@ xml = [ "xberg/xml" ]
 archives = [ "xberg/archives" ]
 
 [dependencies]
-worker = "=0.9.0"
+worker = { version = "=0.9.0", optional = true }
 futures-util = { version = "0.3", default-features = false }
 serde = { version = "1", features = [ "derive" ] }
 serde_json = "1"
@@ -47,6 +84,25 @@ roxmltree = "0.21"
 # global table, which the patched copy keeps in a growable set under a seeded hasher (`seed_name_interning`).
 string_cache = { version = "0.11", default-features = false }
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
+# The native server only (feature `native`).
+axum = { version = "0.8", default-features = false, features = [
+  "http1",
+  "tokio",
+  "query" 
+], optional = true }
+tokio = { version = "1", features = [
+  "rt",
+  "rt-multi-thread",
+  "macros",
+  "fs",
+  "io-util",
+  "process",
+  "net",
+  "sync",
+  "signal",
+  "time" 
+], optional = true }
+libc = { version = "0.2", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # xberg's graph pulls three getrandom majors; each needs its JS backend on wasm32.
@@ -68,6 +124,17 @@ codegen-units = 1
 # drops the name section afterwards.
 strip = "debuginfo"
 panic = "abort"
+
+# The container's server: `cargo build --profile native --no-default-features --features native --bin server`.
+# Speed and unwinding matter here and wasm size does not, so not the Worker's `opt-level = "s"` with
+# `panic = "abort"`.
+[profile.native]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = true
+panic = "unwind"
 
 # The XML attack tests (`src/xml_attacks.rs`) need optimised code but not LTO: `cargo test --profile attack-test`.
 [profile.attack-test]
