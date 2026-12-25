@@ -45,9 +45,9 @@
   text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
   names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source
   on Android. Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
-- **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — they stay on the phone until Send, which uploads them
-  one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
-  rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A shared file's copy is deleted once it is no longer needed.
+- **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — from a share, or the "+" of a cloud chat (camera, photos, files); on the
+  phone until Send, which uploads them one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
+  rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A file's copy is deleted once it is no longer needed.
 - **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **A coding agent's form questions** (`src/chat/host-questions/`, [reference](../../docs/agents/mobile.md#form-questions)) — followed only while the reply is a
   computer's turn. Drafts live in `useHostQuestions` at the screen, never in a card. The rules are the backend's (`@neore/backend/acp/question-draft`), shared
@@ -79,7 +79,8 @@
   with the web app (`travelAction` in client-runtime). It never switches unasked unless `userSettings.autoUpdateTimezone` is on
   and THIS phone moved. What was asked is kept in the secure store for one account and goes with a sign-out.
 - **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
-  fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`).
+  fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`). Hold, or
+  tap for hands-free, up to `MAX_DICTATION_SECONDS`. A cloud recording that did not get through is KEPT (`failed`) until it is sent again or discarded.
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
   gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending
@@ -103,5 +104,8 @@
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
   through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
   `@neore/ai/utils`; places: `@neore/backend/secret-destination`, both the web's too. A value goes only to `saveComposerSecret`, never into a log or the offline copy.
+- **App lock** (`src/app-lock/`, [reference](../../docs/agents/mobile.md#app-lock)) — optional, off by default, this phone only. `AppLockGate` builds nothing of the app before the first unlock of a
+  launch, then covers it. An unreadable setting is a lock. Work that takes the person to another app and back (a picker, a permission prompt) goes through
+  `appLock.handOff`; an answer from an alert's button waits for `appLock.untilOpen()`. A closed prompt never opens again by itself.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

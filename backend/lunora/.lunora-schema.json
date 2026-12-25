@@ -15864,6 +15864,26 @@
           "optional": true,
           "unique": false
         },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "scopes": {
           "kind": "array",
           "nullable": false,
@@ -40226,6 +40246,12 @@
           "optional": true,
           "unique": false
         },
+        "lastRunFailedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "lastUserMessageAt": {
           "kind": "number",
           "nullable": false,
@@ -44113,6 +44139,26 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "scopes": {
           "kind": "array",

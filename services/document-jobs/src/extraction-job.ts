@@ -7,8 +7,8 @@ import type { Env } from "./env";
 import type { JobSpec, JobStatus } from "./messages";
 import type { BeginResult } from "./runner";
 import { JobRunner } from "./runner";
-import type { ContainerHooks } from "./transport";
-import { resolveContainer } from "./transport";
+import type { ContainerHooks, Placement } from "./transport";
+import { CONTAINER_ORIGIN, readPlacement, resolveContainer } from "./transport";
 
 type State = ConstructorParameters<typeof Container>[0];
 
@@ -101,6 +101,17 @@ export class ExtractionJob extends Container<Env> {
         return this.#runner.cancel();
     }
 
+    /**
+     * The staging placement probe (`GET /placement`, see the README's "Location"): starts this object's container, asks its `/health`
+     * where it runs, and lets it sleep soon. Only the probe's own object (named `placement:probe`, which is not a valid job id) calls this, so the short `sleepAfter` touches no job.
+     */
+    public async probePlacement(): Promise<Placement> {
+        this.sleepAfter = "30s";
+        await this.startAndWaitForPorts();
+
+        return readPlacement({ fetch: (path) => this.containerFetch(`${CONTAINER_ORIGIN}${path}`) }, this.ctx.id.toString());
+    }
+
     /** Called by the schedule `arm` sets; public because `Container.schedule` calls it by name. */
     public watchdog(): Promise<void> {
         return this.#runner.watchdog();
@@ -144,6 +155,10 @@ export class LocalExtractionJob extends DurableObject<Env> {
 
     public cancelJob(): Promise<JobStatus | undefined> {
         return this.#runner.cancel();
+    }
+
+    public probePlacement(): Promise<Placement> {
+        return Promise.reject(new Error(LOCAL_ONLY));
     }
 
     public override alarm(): Promise<void> {
