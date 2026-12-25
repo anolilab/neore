@@ -82,6 +82,8 @@ pub struct Toolkit {
     spills: AtomicU64,
     /// The files that hold the whole of a result the arm `s3a` cut (`spill.rs`).
     kept: Mutex<spill::Kept>,
+    /// What the shell tool's text says about `git` in the sandbox: read once, here, not at every model request.
+    git: crate::powershell::GitInSandbox,
 }
 
 fn digest(bytes: impl AsRef<[u8]>) -> Vec<u8> {
@@ -146,6 +148,7 @@ impl Toolkit {
             scrubber,
             spills: AtomicU64::new(0),
             kept: Mutex::default(),
+            git: crate::powershell::git_in_sandbox(),
         })
     }
 

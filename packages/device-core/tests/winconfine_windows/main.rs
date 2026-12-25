@@ -26,6 +26,7 @@ mod fixture;
 mod lifecycle;
 mod machine;
 mod matrix;
+mod nul_access;
 mod recovery;
 mod standard_user;
 

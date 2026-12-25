@@ -39,7 +39,7 @@ const PRIVATE_FOLDER: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;RC;
 /// there, and **refused** if it is there and was not made by an administrator or does not hold only administrators' access (a
 /// standard user may create a folder in `ProgramData` first, and an elevated command must not read or write a file in a folder such a
 /// user can change).
-fn private_folder() -> Result<PathBuf, String> {
+pub(super) fn private_folder() -> Result<PathBuf, String> {
     let parent = win::program_data_folder()?;
     let folder = parent.join("Neore");
 
@@ -102,7 +102,7 @@ fn make_private(folder: &Path) -> Result<(), String> {
     ))
 }
 
-fn require_elevation(command: &str) -> Result<(), i32> {
+pub(super) fn require_elevation(command: &str) -> Result<(), i32> {
     if is_elevated() {
         return Ok(());
     }
@@ -168,28 +168,33 @@ fn allow(folder: &Path, record: &Path) -> Result<String, String> {
 fn deny(folder: &Path, record: &Path) -> Result<String, String> {
     let manual = machine::MANUAL_REMOVAL.replace("<folder>", &folder.to_string_lossy());
 
-    Ok(match machine::deny(&Disk, folder, record)? {
+    Ok(denied_text(
+        &machine::deny(&Disk, folder, record)?,
+        &folder.display().to_string(),
+        &manual,
+    ))
+}
+
+/// What a removal says, for the `subject` whose permissions it was about (a folder's path, "the NUL device") and with `manual` as the way
+/// to take out an entry this program did not make. One text for both machine-wide entries, so they say the same things the same way.
+pub(super) fn denied_text(outcome: &Denied, subject: &str, manual: &str) -> String {
+    match outcome {
         Denied::Restored => format!(
-            "Put the permissions of {} back exactly as they were before the entry was added.",
-            folder.display()
+            "Put the permissions of {subject} back exactly as they were before the entry was added."
         ),
         Denied::EntryRemoved => format!(
-            "Took out the entry this program added to {}. Its permissions had been changed since, so the rest was left as it is now.",
-            folder.display()
+            "Took out the entry this program added to {subject}. Its permissions had been changed since, so the rest was left as it is now."
         ),
         Denied::NothingToRemove => format!(
-            "There is nothing of this program's on {} (it was removed already). Nothing was changed.",
-            folder.display()
+            "There is nothing of this program's on {subject} (it was removed already). Nothing was changed."
         ),
         Denied::NoRecord { foreign_entry: false } => format!(
-            "This program has no record of adding an entry to {}, and none is there. Nothing was changed.",
-            folder.display()
+            "This program has no record of adding an entry to {subject}, and none is there. Nothing was changed."
         ),
         Denied::NoRecord { foreign_entry: true } => format!(
-            "This program has no record of adding an entry to {}, so it changed nothing; an entry for ALL APPLICATION PACKAGES is there all the same (made by hand, or its record was lost). To remove it yourself: {manual}",
-            folder.display()
+            "This program has no record of adding an entry to {subject}, so it changed nothing; an entry for ALL APPLICATION PACKAGES is there all the same (made by hand, or its record was lost). To remove it yourself: {manual}"
         ),
-    })
+    }
 }
 
 #[cfg(test)]
