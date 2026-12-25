@@ -1833,6 +1833,14 @@ export const firstResultOf = async <T>(times: number, attempt: () => Promise<T>)
     throw lastError;
 };
 
+/** Whether one of these people keeps small texts off cloud models (`userSettings.backgroundModel`). A setting that cannot be read counts as yes. */
+const writesTitlesLocally = async (context: Pick<ActionContext, "runQuery">, userIds: ReadonlyArray<string | null | undefined>): Promise<boolean> => {
+    const people = [...new Set(userIds)].flatMap((userId) => (userId ? [userId] : []));
+    const preferences = await Promise.all(people.map(async (userId) => await context.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId })));
+
+    return preferences.some(({ backgroundModel }) => backgroundModel !== undefined);
+};
+
 /**
  * Generates a title from `prompt` and writes it onto the thread. An automatic title never replaces one the owner set (`force` is
  * false); only an explicit regenerate sets `force`, and it may replace any title. `expectedTitleDigest` is the digest of the title the
@@ -1879,6 +1887,15 @@ const writeGeneratedTitle = async (
 
     const threadLanguage = threadData.language;
     const { userId } = threadData;
+
+    // The owner's own local model writes this chat's title, on their computer (`chat/local-titles.ts`): no cloud model reads the prompt
+    // for it. The one place every title run passes, automatic or asked for.
+    if (await writesTitlesLocally(context, [userId, arguments_.requestedBy])) {
+        context.log.event("chat.thread_title", { skipped: "local-model" });
+        await context.runMutation(internal.chat.local_titles.titleFromPrompt, { threadId: arguments_.threadId as Id<"threads"> });
+
+        return;
+    }
 
     let language: string | undefined;
     let location: string | undefined;
@@ -2365,6 +2382,11 @@ export const regenerateThreadTitle = authAction
 
         if (isThreadLocked(thread)) {
             throw new LunoraError("CONFLICT", "A locked chat keeps its title, so it cannot be regenerated.");
+        }
+
+        // The app writes it on the owner's computer and never gets here; an older one is told why nothing came.
+        if (await writesTitlesLocally(context, [thread.userId, userId])) {
+            throw new LunoraError("CONFLICT", "This chat's title is written by the owner's local model, in the app on their computer.");
         }
 
         // A regenerate already running for this thread is refused before the prompt is read: the claim is the answer. The claim is still

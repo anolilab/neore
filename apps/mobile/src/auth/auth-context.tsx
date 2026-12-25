@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { clearChatFiles } from "../chat/files/file-tools";
 import { clearLastThread } from "../chat/last-thread-store";
 import { returnedPrompts } from "../chat/returned-prompts";
+import { heldSecrets } from "../chat/secrets/secret-store";
 import { sendSessions } from "../chat/send-sessions";
 import { agentStarts } from "../computers/agent-starts";
 import { loadConfig } from "../lib/config";
@@ -135,6 +136,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 sendSessions.signOut();
                 returnedPrompts.clear();
                 agentStarts.clear();
+                heldSecrets.clear();
                 unsavedText.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
@@ -196,9 +198,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // the whole sign-out, so a send begun during the teardown (the account still reads as signed in) is stopped too;
         // the next sign-in opens them.
         sendSessions.signOut();
-        // The departed account's returned prompts and agent starts go with it, and what it typed on a pull request.
+        // The departed account's returned prompts and agent starts go with it, what it typed on a pull request, and the secrets kept out of its drafts.
         returnedPrompts.clear();
         agentStarts.clear();
+        heldSecrets.clear();
         unsavedText.clear();
 
         // A mint still out when sign-out starts applies nothing: the epoch ends before the first await (`runSignOut`).
@@ -211,6 +214,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 // Again: the screens stayed open, and could be used, during the teardown.
                 settleQuietly(clearChatFiles());
                 agentStarts.clear();
+                heldSecrets.clear();
                 unsavedText.clear();
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or

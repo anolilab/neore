@@ -235,6 +235,20 @@ export const restoreOwnTexts = async (context: Pick<QueryCtx, "db">, viewer: str
 };
 
 /**
+ * Whether `text` spells one of `userId`'s sensitive terms, for a write on their own shard. For text everyone sees whom the chat may be
+ * shared with one day, such as its title, so it asks whether the chat is shared now or not. Terms that are not on this shard count as held.
+ */
+export const spellsOwnTerm = async (context: Pick<QueryCtx, "db">, userId: string, text: string): Promise<boolean> => {
+    if (!servesUser(userId)) {
+        return true;
+    }
+
+    const entries = await readViewerEntries({ db: systemDb(context) }, userId);
+
+    return entries !== null && maskStoredRow({ text }, createSensitiveTermMask(entries)).text !== text;
+};
+
+/**
  * Rows a MUTATION saves into `thread` on behalf of `authorId`, masked as an action's writers mask theirs (`shared-thread-mask.ts`):
  * what a stream's deltas hold is the author's text with the terms restored. A private thread, or an author known to hold no terms,
  * keeps the rows as they are. `null` means the rows cannot be kept: the thread is shared and the author's terms live on another

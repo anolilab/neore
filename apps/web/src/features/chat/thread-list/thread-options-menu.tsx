@@ -1,6 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
-import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -12,17 +11,18 @@ import type { ReactNode } from "react";
 import { useRef } from "react";
 
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
-import { showError, showSuccess } from "@/lib/toast";
+import { showError } from "@/lib/toast";
 
 import { useThreadFollow } from "../follows/use-thread-follow";
 import { useOpenChatClick } from "../split/use-open-chat";
+import useRegenerateTitle from "./use-regenerate-title";
 
 interface ThreadOptionsMenuProps {
     /** The row's own actions (create branch, move, tags, lock, download, delete), after the thread-level items. Their dialogs live in the row, not here: this content unmounts when the menu closes. */
     children?: ReactNode;
     /** Where this copy of the menu shows: `className` for the wrapper, which is `display: contents` while it shows. */
     className?: string;
-    /** A host-run chat's title is not generated in the cloud, so it gets no Regenerate; Rename still works. */
+    /** A host-run chat's title is not generated in the cloud: it gets Regenerate only for a person whose local model writes titles. */
     isHostRun: boolean;
     /** A locked chat keeps its title (the server refuses a rename or regenerate), so it gets no rename, regenerate or side chat. */
     isLocked: boolean;
@@ -50,12 +50,7 @@ const ThreadOptionsMenu = ({
     threadId,
 }: ThreadOptionsMenuProps) => {
     const { t } = useLingui();
-    // The action client: a regenerate must fail now when offline, not replay later from a queue, and is one request, not retried.
-    const { isPending, mutate: regenerateTitle } = useMutation({
-        ...useLunoraActionOptions(api.chat.functions.regenerateThreadTitle),
-        networkMode: "always",
-        retry: 0,
-    });
+    const { isLocal: isTitledLocally, isPending, regenerate } = useRegenerateTitle(threadId, { enabled: open });
     // The follow state is read only while the menu is open, so a list of rows opens no subscription per thread.
     const openChat = useOpenChatClick();
     const router = useRouter();
@@ -158,26 +153,7 @@ const ThreadOptionsMenu = ({
                 <DropdownMenuContent>
                     {!isLocked && <DropdownMenuItem onClick={onRename}>{t`Rename`}</DropdownMenuItem>}
                     {onOpenInSplitView && <DropdownMenuItem onClick={onOpenInSplitView}>{t`Open in split view`}</DropdownMenuItem>}
-                    {!isHostRun && !isLocked && (
-                        <DropdownMenuItem
-                            onClick={() =>
-                                regenerateTitle(
-                                    { threadId: threadId as Id<"threads"> },
-                                    {
-                                        onError: (error: Error) => {
-                                            console.error("Failed to regenerate the thread title:", error);
-                                            showError(error);
-                                        },
-                                        onSuccess: () => {
-                                            showSuccess(t`Regenerating the title`);
-                                        },
-                                    },
-                                )
-                            }
-                        >
-                            {t`Regenerate title`}
-                        </DropdownMenuItem>
-                    )}
+                    {(!isHostRun || isTitledLocally) && !isLocked && <DropdownMenuItem onClick={regenerate}>{t`Regenerate title`}</DropdownMenuItem>}
                     {!isHostRun && !isLocked && (
                         <DropdownMenuItem
                             disabled={isStartingSideChat}

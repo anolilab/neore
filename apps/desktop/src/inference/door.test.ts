@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHAT_PATH, Door } from "./door";
+import { Door, pageTargetOf } from "./door";
 import type { RequestEntry } from "./log";
 import type { Servers, Wait } from "./router";
 import { Router } from "./router";
@@ -14,6 +14,7 @@ import { routes, startServer } from "./testing";
 const SITE = "https://neore.test";
 const ID = "3f2b8c1e-1111-4222-8333-444455556666";
 const ASK = JSON.stringify({ messages: [], model: "m" });
+const STREAM = JSON.stringify({ messages: [], model: "m", stream: true });
 
 const open: { close: () => Promise<void> | void }[] = [];
 
@@ -60,9 +61,7 @@ const setup = async (handler: TestHandler, { isPage = true, limit = 1 } = {}) =>
                 return { path: pathname, priority: "agent", serverId: ID };
             }
 
-            const [, serverId, path] = CHAT_PATH.exec(pathname) ?? [];
-
-            return serverId !== undefined && path !== undefined ? { path, priority: "chat", serverId } : undefined;
+            return pageTargetOf(pathname);
         },
     });
     const port = await door.open();
@@ -159,11 +158,11 @@ describe("Door for Neore's page", () => {
                 held.end = () => response.end();
             }
         });
-        const first = ask(`${base}/v1/chat/completions`, { body: ASK, headers: page });
+        const first = ask(`${base}/v1/chat/completions`, { body: STREAM, headers: page });
 
         await vi.waitFor(() => expect(held.end).toBeDefined());
 
-        const second = ask(`${base}/v1/chat/completions`, { body: ASK, headers: page });
+        const second = ask(`${base}/v1/chat/completions`, { body: STREAM, headers: page });
 
         await vi.waitFor(() => expect(waits).toStrictEqual([{ position: 1 }]));
         expect((await ask(`${base}/v1/models`, { headers: page })).text).toContain('"m"');
@@ -176,13 +175,38 @@ describe("Door for Neore's page", () => {
         expect(waits).toStrictEqual([{ position: 1 }, undefined]);
     });
 
+    it("puts a small job behind the chats, and logs it as one", async () => {
+        const { base, log } = await setup(answer(["{}"]));
+
+        await ask(`${base.replace("/s/", "/b/")}/v1/chat/completions`, { body: ASK, headers: page });
+        await vi.waitFor(() => expect(log[0]).toMatchObject({ source: "background", status: 200 }));
+    });
+
+    it("answers a small job that had to wait as one whole answer, and with the status of a refusal", async () => {
+        let asked = 0;
+        const { base } = await setup((_request, response) => {
+            asked += 1;
+
+            if (asked === 1) {
+                response.writeHead(503).end();
+            } else {
+                response.writeHead(asked === 2 ? 200 : 400, { "content-type": "application/json" }).end('{"choices":[]}');
+            }
+        });
+        const url = `${base.replace("/s/", "/b/")}/v1/chat/completions`;
+        const body = JSON.stringify({ model: "m", stream: false });
+
+        expect(await ask(url, { body, headers: page })).toMatchObject({ status: 200, text: '{"choices":[]}' });
+        expect((await ask(url, { body, headers: page })).status).toBe(400);
+    });
+
     it("tells the page inside the stream why a request that waited failed", async () => {
         let asked = 0;
         const { base, log } = await setup((_request, response) => {
             asked += 1;
             response.writeHead(asked === 1 ? 503 : 400).end('{"error":{"message":"request exceeds the available context size"}}');
         });
-        const { status, text } = await ask(`${base}/v1/chat/completions`, { body: ASK, headers: page });
+        const { status, text } = await ask(`${base}/v1/chat/completions`, { body: STREAM, headers: page });
 
         expect(status).toBe(200);
         expect(text).toContain('{"neoreWait":{"serverDown":"box"}}');

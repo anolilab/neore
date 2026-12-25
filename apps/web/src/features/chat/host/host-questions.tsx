@@ -14,6 +14,7 @@ import { Fragment, useEffect, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { useStatusSkew } from "../browser-live-view/status-clock";
 import type { HostQuestionSend } from "./host-question-card";
 import HostQuestionCard from "./host-question-card";
 import useHostSendErrorMessages from "./host-send-errors";
@@ -52,7 +53,9 @@ const HostQuestions: FC<{ agent: string; running: boolean; threadId: string; unl
     const { t } = useLingui();
     const crpc = useCRPC();
     const messages = useHostSendErrorMessages();
-    const { data: questions, isError, isFetching, refetch } = useHostQuestionsQuery(threadId, running, unlockProof);
+    const { data: questions, dataUpdatedAt, isError, isFetching, refetch } = useHostQuestionsQuery(threadId, running, unlockProof);
+    // The time a question ends is on the server's clock: one read gives every question the same `now`.
+    const skew = useStatusSkew(questions?.[0]?.now, dataUpdatedAt);
     const answer = useMutation(crpc.acp.questions.answerHostQuestion.mutationOptions());
     const [sends, setSends] = useState<Record<string, { failure?: string; send: HostQuestionSend }>>({});
 
@@ -125,6 +128,7 @@ const HostQuestions: FC<{ agent: string; running: boolean; threadId: string; unl
                             onDecline={() => submit(question.requestId, { action: "decline" })}
                             question={question}
                             send={own?.send ?? "idle"}
+                            until={question.expiresAt - skew}
                         />
                     </Fragment>
                 );
