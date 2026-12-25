@@ -205,7 +205,7 @@ const DiffFileView = memo(({ commented, file, fileIndex, messageId, selection, s
     return (
         <section
             aria-label={t`Changes to ${file.path}`}
-            className="surface-flat focus-visible:ring-ring overflow-hidden rounded-xl outline-none focus-visible:ring-2"
+            className="surface-flat focus-visible:ring-ring scroll-mt-4 overflow-hidden rounded-xl outline-none focus-visible:ring-2"
             data-diff-file={file.path}
             data-review-file=""
             data-review-file-target=""
