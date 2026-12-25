@@ -1,5 +1,5 @@
 /**
- * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`;
+ * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, ...;
  * acp-agent-host.md §4.1), from the relayed envelope to the signed result.
  *
  * The core verifies and decides what may be done (`device-core/src/acp_call.rs`); this carries it out, in an order
@@ -30,6 +30,7 @@ import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import type { Signed } from "../device/types";
+import type { HandoffRequest } from "./handoff/types";
 import type { HostAnswer } from "./question";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
@@ -48,7 +49,16 @@ const UNREADABLE_LOG_WAIT_MS = 5 * 60_000 + KEEP_AFTER_EXPIRY_MS;
 export interface StartWorktree {
     baseBranch?: string;
     branch?: string;
+    /** The work of another computer the new worktree starts from; never with a branch. */
+    handoff?: StartHandoff;
     id: string;
+}
+
+/** A handoff branch by its id, with the keyed hashes of the repository it is on and of the commit it holds (`handoff/repo-key.ts`). */
+export interface StartHandoff {
+    id: string;
+    repoKey: string;
+    seal: string;
 }
 
 export type AcpCommand =
@@ -69,6 +79,8 @@ export type AcpCommand =
           /** Set by the core when the call named the thread's worktree and the core found it registered. */
           worktree?: { id: string; path: string };
       }
+      /** Plans, captures or deletes the branch that carries a session's work to another computer (`handoff/`); the core judged every id. */
+      | (HandoffRequest & { kind: "handoff" })
       | {
           agentKey: string;
           folderId: string;
@@ -213,11 +225,11 @@ const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the f
 export const RESTORE_INTERRUPTED = "interrupted";
 
 /**
- * The calls that answer with a closed document the core signs (`acpSignList`): a restore's and a move's. A sign-in call's document is
+ * The calls that answer with a closed document the core signs (`acpSignList`): a restore's, a move's and a handoff's. A sign-in call's document is
  * held in memory until it is signed like a restore's plan, and no receipt keeps it (it may hold a sign-in link): a redelivery after it
  * was signed answers a bare `accepted`, which the backend cannot read as a document: it ends that attempt (or notes the failed ask) and the person starts again.
  */
-const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_move", "acp_restore"]);
+const DOCUMENT_TOOLS: ReadonlySet<string> = new Set(["acp_handoff", "acp_move", "acp_restore"]);
 
 /** What a restore whose answer the core would not sign is refused with: the backend reads any word it does not know as a failure. */
 const RESTORE_FAILED = "failed";
@@ -562,7 +574,7 @@ export class HostCommands {
             ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
             ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
             ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
-            ...((command.kind === "restore" || command.kind === "move") && { refusal: RESTORE_INTERRUPTED }),
+            ...(["handoff", "move", "restore"].includes(command.kind) && { refusal: RESTORE_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);

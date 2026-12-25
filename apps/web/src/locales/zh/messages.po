@@ -1036,6 +1036,7 @@ msgstr "{address}/group/name"
 msgid "{agent} has a question"
 msgstr "{agent}有一个问题"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
 msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
@@ -1089,6 +1090,10 @@ msgstr "{authorizationServerHost} 不会自动注册应用。请自行在那里�
 msgid "{browser} on {os}"
 msgstr "{os} 上的 {browser}"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "{carried} will be pushed to a new branch on your repository's remote, with your own git sign-in, and checked out on {computer}."
+msgstr "{carried}将使用你自己的 git 登录推送到仓库远程的一个新分支，并在 {computer} 上检出。"
+
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsSkipped, plural, one {# cell skipped pasting for invalid data} other {# cells skipped pasting for invalid data}}"
 msgstr "{cellsSkipped, plural, other {# 个单元格因数据无效而跳过粘贴}}"
@@ -1141,6 +1146,10 @@ msgstr "{commentCount, plural, other {# 条评论等待提交}}"
 msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
 msgstr "{comments, plural, other {# 条未解决的评论}}"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{commits, plural, one {# local commit} other {# local commits}}"
+msgstr "{commits, plural, other {# 个本地提交}}"
+
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
 msgstr "{comparisonCount, plural, other {# 个模型}}"
@@ -1181,9 +1190,17 @@ msgstr "{count, plural, other {# 条评论可发送给智能体}}"
 msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
 msgstr "{count, plural, other {# 个被忽略的项目保留在项目文件夹中}}"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{count, plural, one {# ignored item stays on this computer} other {# ignored items stay on this computer}}"
+msgstr "{count, plural, other {# 个被忽略的项目保留在这台电脑上}}"
+
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# item stays in the project folder} other {# items stay in the project folder}}"
 msgstr "{count, plural, other {# 个项目保留在项目文件夹中}}"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{count, plural, one {# item stays on this computer} other {# items stay on this computer}}"
+msgstr "{count, plural, other {# 个项目保留在这台电脑上}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# matching chat} other {# matching chats}}"
@@ -1376,6 +1393,10 @@ msgstr "{fileCount, plural, other {# 个文件上传失败}}"
 #: src/features/tasks/components/task-scope-summary.tsx
 msgid "{files, plural, =0 {no files} one {# file or collection} other {# files or collections}}"
 msgstr "{files, plural, =0 {无文件} other {# 个文件或集合}}"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{files, plural, one {# changed file} other {# changed files}}"
+msgstr "{files, plural, other {# 个已更改的文件}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstLabel} ×{firstCount}"
@@ -1576,6 +1597,10 @@ msgstr "{hours} 小时前"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "{indexedCount} of {totalCount} files indexed"
 msgstr "已索引 {indexedCount}/{totalCount} 个文件"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{inFiles} and {inCommits}"
+msgstr "{inFiles}和{inCommits}"
 
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "{itemCount, plural, one {{nodeName}: # item, array} other {{nodeName}: # items, array}}"
@@ -1980,13 +2005,13 @@ msgstr "{overflowCount, plural, other {另外 # 位用户}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
 
-#: src/features/workflow/components/nodes/pool-select.tsx
-msgid "{pool} (one at a time)"
-msgstr "{pool}（一次一个）"
-
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "已使用 {percent}"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{pool} (one at a time)"
+msgstr "{pool}（一次一个）"
 
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
@@ -2862,6 +2887,7 @@ msgstr "提交在这台电脑上进行，而不是在服务器上。"
 msgid "A commit stages plain paths inside the repository."
 msgstr "提交只会暂存仓库内的普通路径。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A commit, a restore or a clone is running on this chat. Try again when it has ended."
 msgstr "此聊天正在运行提交、还原或克隆。请在其结束后重试。"
@@ -2940,6 +2966,7 @@ msgstr "固定时区"
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
@@ -3021,6 +3048,14 @@ msgstr "列表中的某个内置工具已不存在。请在保存前将其移除
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "刚出炉的面包"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A local commit holds a file over 5 MB, or one kept in large file storage. Push your commits yourself, then try again."
+msgstr "某个本地提交包含超过 5 MB 的文件，或保存在大文件存储中的文件。请自行推送提交后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A local commit holds something that looks like a credential, in a file, a message or a name, and cannot be pushed without it. Take it out of your commits, or push them yourself, then try again."
+msgstr "某个本地提交的文件、提交信息或名称中包含看起来像凭据的内容，而提交无法在去掉它的情况下推送。请将其从提交中移除，或自行推送提交，然后重试。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "A locked chat cannot clone a repository."
@@ -3322,6 +3357,7 @@ msgstr "无法读取已保存的设置，因此不会删除任何内容。请重
 msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
 msgstr "如果子智能体要使用的模型与启动它的回复不同，它会等待你的批准，即使你允许助手自行启动子智能体也是如此。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "子模块"
@@ -3365,6 +3401,10 @@ msgstr "临时对话无法添加到集合。"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "临时聊天无法与你的组织共享。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A temporary chat cannot go to another computer."
+msgstr "临时聊天无法转到另一台电脑。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "A temporary chat cannot move to a worktree."
@@ -4511,6 +4551,10 @@ msgstr "智能体"
 msgid "Agents"
 msgstr "智能体"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Agents on your other computers"
+msgstr "你其他电脑上的代理"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
 msgstr "智能体会自主处理你的任务。验证器会根据成功标准检查每个结果，未通过的会退回给你。"
@@ -5368,6 +5412,7 @@ msgstr "此组合键已被其他操作使用，因此不会运行该命令。请
 msgid "Another assistant"
 msgstr "其他助手"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder is working. Try again when it has finished."
 msgstr "此文件夹中的另一个聊天正在工作。请在其完成后重试。"
@@ -5384,6 +5429,7 @@ msgstr "其他模型"
 msgid "Another move was already under way."
 msgstr "已有另一次移动正在进行。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "另一个仓库"
@@ -5442,13 +5488,13 @@ msgstr "已回答"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "未参考对话即作答：此聊天在你的电脑上运行。"
 
-#: src/features/workflow/components/nodes/ask-node.tsx
-msgid "Answers to choose from, one per line (optional)"
-msgstr "可选的回答，每行一个（可选）"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "并排查看回答"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Answers to choose from, one per line (optional)"
+msgstr "可选的回答，每行一个（可选）"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "anthropic"
@@ -7822,6 +7868,7 @@ msgstr "加拿大"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/group/create-group-chat-button.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
@@ -8207,6 +8254,10 @@ msgstr "修改组织的唯一标识符"
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
 msgstr "已更改"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Changed by a git filter, such as encryption"
+msgstr "由 git 过滤器更改，例如加密"
 
 #: src/features/admin/components/changed-by-admin-mark.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -9192,6 +9243,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/host-file-panel.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -10766,6 +10818,14 @@ msgstr "在此聊天中继续"
 msgid "Continue interrupted replies"
 msgstr "继续被中断的回复"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Continue on another computer"
+msgstr "在另一台电脑上继续"
+
+#: src/features/chat/handoff/handoff-action.tsx
+msgid "Continue on another computer…"
+msgstr "在另一台电脑上继续…"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Continue the same thread"
 msgstr "在同一对话中继续"
@@ -10790,6 +10850,10 @@ msgstr "使用 Google 继续"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continue without it"
 msgstr "不使用它，继续"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Continue without the files"
+msgstr "不带文件继续"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Continue, and it opens here ready to save"
@@ -11017,7 +11081,6 @@ msgid "Copy {label}"
 msgstr "复制{label}"
 
 #: src/components/command-palette.tsx
-
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
@@ -11424,13 +11487,13 @@ msgstr "无法确认你正在编辑的是此 {requestNoun} 的哪个版本。请
 msgid "Could not connect to the server."
 msgstr "无法连接到服务器。"
 
-#: src/features/workflow/components/run/value-view.tsx
-msgid "Could not copy"
-msgstr "无法复制"
-
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Could not connect. Try again."
 msgstr "无法连接。请重试。"
+
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Could not copy"
+msgstr "无法复制"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
@@ -13546,6 +13609,10 @@ msgstr "删除团队"
 msgid "Delete the branch {branch} after the merge"
 msgstr "合并后删除分支 {branch}"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Delete the branch from {name}"
+msgstr "从 {name} 删除该分支"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Delete the computer of {0}"
@@ -13633,6 +13700,10 @@ msgstr "已删除。"
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
 msgstr "删除 /drafts 中的 3 个文件"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Deleting the branch…"
+msgstr "正在删除分支…"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/components/delete-confirmation-dialog.tsx
@@ -16357,6 +16428,10 @@ msgstr "所有人回答"
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "每个模型都会收到相同的文字和相同的文件。并非每个模型都能读取图片。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
+msgstr "所有能读取该仓库的人都能读取此分支。它会一直保留，直到你将其删除。"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Everything in Pro"
@@ -18274,6 +18349,14 @@ msgstr "文件已部分恢复到此消息之前的状态"
 msgid "Files restored to before this message"
 msgstr "文件已恢复到此消息之前的状态"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Files that are pushed"
+msgstr "将被推送的文件"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Files that look like they hold a secret stay here, but the check can miss one. Look through the list."
+msgstr "看起来包含机密的文件会留在这里，但检查可能会有遗漏。请查看整个列表。"
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "常包含密钥或密码的文件会显示在列表中，但绝不会被打开。"
@@ -19009,6 +19092,10 @@ msgstr "从我的电脑"
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "此后，其请求只能在你的电脑上允许，不能在网页或手机上允许。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "From then on, the agent's requests can be allowed only on {computer}, not from the web or the phone."
+msgstr "此后，代理的请求只能在 {computer} 上允许，不能在网页或手机上允许。"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "From your first chat to work that runs by itself. Each one opens the page that shows you how."
 msgstr "从第一次聊天，到自动运行的工作。每一项都会打开讲解做法的页面。"
@@ -19532,6 +19619,10 @@ msgstr "Git 托管平台"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "这台电脑上没有安装 Git。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Git on your computer could not reach the repository's remote. Check that it can, then try again."
+msgstr "你电脑上的 git 无法连接到该仓库的远程。请检查连接，然后重试。"
 
 #: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -20367,6 +20458,7 @@ msgstr "以下是：规划、预算和后续步骤。"
 msgid "Hidden characters were removed from your message."
 msgstr "已从你的消息中移除隐藏字符。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
 msgstr "对 git 隐藏"
@@ -20656,6 +20748,10 @@ msgstr "此浏览器不支持 HLS 播放。"
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings."
 msgstr "按住 Ctrl、Cmd 或鼠标中键可在另一位置打开。侧边面板需要分屏视图，请在账户设置中开启。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Holds text that looks like a secret"
+msgstr "包含看起来像机密的文本"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Holds until"
@@ -20951,6 +21047,7 @@ msgstr "如果你将其开启，下次运行时间为 {0}。"
 msgid "If your chosen model is unavailable, the reply is retried on these models in order"
 msgstr "如果你选择的模型不可用，将按顺序在这些模型上重试回复"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Ignored by git"
 msgstr "被 git 忽略"
@@ -20958,6 +21055,10 @@ msgstr "被 git 忽略"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Ignored items that stay in the project folder"
 msgstr "保留在项目文件夹中的被忽略项目"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Ignored items that stay on this computer"
+msgstr "保留在这台电脑上的被忽略项目"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Ignored, not available here:"
@@ -22246,6 +22347,10 @@ msgstr "它不存在，或你的 {label} 账号看不到它。"
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "它在这台电脑的其他位置还有另一个名称，因此不会在此处打开。"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
+msgstr "其中包含聊天转到另一台电脑时保存的{carried}。所有能读取该仓库的人都能读取它。它会一直保留，直到你将其删除。"
+
 #. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
@@ -22329,6 +22434,10 @@ msgstr "它将立即从文件夹 {folderLabel} 开始。它会被要求修改代
 msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
 msgstr "其中仍有未提交的工作，因此没有被删除。请在那台电脑上打开该文件夹查看。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "It took too long. This chat stays where it is. Try again."
+msgstr "耗时过长。此聊天保持在原处。请重试。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "未保存。请再次粘贴并保存。"
@@ -22370,6 +22479,10 @@ msgstr "项目 {keyName}"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Items that stay in the project folder"
 msgstr "保留在项目文件夹中的项目"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Items that stay on this computer"
+msgstr "保留在这台电脑上的项目"
 
 #: src/features/marketing/data/models-data.ts
 msgid "iteration"
@@ -22618,6 +22731,10 @@ msgstr "已保留为你的"
 #: src/features/settings/components/chat/kept-chat-mark.tsx
 msgid "Kept from deletion"
 msgstr "已保留，不会删除"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Kept in large file storage"
+msgstr "保存在大文件存储中"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Kept private, not opened"
@@ -22905,6 +23022,10 @@ msgstr "较大的照片在附加前会被缩小并保存为 JPEG，这也会移�
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
 msgstr "大幅海报"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Larger than 5 MB"
+msgstr "大于 5 MB"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Last 24h"
@@ -23626,6 +23747,7 @@ msgstr "关联的更改"
 #~ msgid "Linked pull requests: {linkedPullRequests}"
 #~ msgstr "已关联的拉取请求：{linkedPullRequests}"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Linked to another file"
 msgstr "链接到另一个文件"
@@ -24515,6 +24637,10 @@ msgstr "正在 {baseUrl} 查找 Ollama…"
 msgid "Looking for your computers…"
 msgstr "正在查找你的电脑…"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Looking for your other computers…"
+msgstr "正在查找你的其他电脑…"
+
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "Looking up what would change…"
 msgstr "正在查找将发生的更改…"
@@ -24540,6 +24666,7 @@ msgstr "在 {0} 的根目录中查找 AGENTS.md、CLAUDE.md 和 GEMINI.md，以�
 msgid "Looks for the global CLAUDE.md, AGENTS.md, GEMINI.md and global_rules.md in your home folder on {name}, and nothing else. You approve each request in the desktop app."
 msgstr "只在 {name} 的主文件夹中查找全局 CLAUDE.md、AGENTS.md、GEMINI.md 和 global_rules.md，不查找其他内容。每个请求都需在桌面应用中批准。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Looks like a credential"
 msgstr "看起来像凭据"
@@ -26769,6 +26896,10 @@ msgstr "反向提示词——要排除的内容"
 msgid "Negative Prompt (optional)"
 msgstr "反向提示词（可选）"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Neither of the two computers is online. Open Neore on one to delete the branch."
+msgstr "两台电脑都不在线。请在其中一台上打开 Neore 以删除该分支。"
+
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "Neore"
 msgstr "Neore"
@@ -26866,6 +26997,14 @@ msgstr "Neore 只知道文件夹的名称。智能体会先检查它是否为 {r
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Neore made this from the request beside it."
 msgstr "这是 Neore 根据旁边的请求制作的。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Neore on the computer this chat runs on is out of date. Update it, then try again."
+msgstr "运行此聊天的电脑上的 Neore 已过时。请更新后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Neore on the other computer cannot fetch the files: it is out of date, or it runs on Windows, where this is not available yet."
+msgstr "另一台电脑上的 Neore 无法获取文件：它已过时，或运行在尚不支持此功能的 Windows 上。"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -27697,6 +27836,10 @@ msgstr "此处没有文件夹。"
 msgid "No free branch name was left for this worktree."
 msgstr "没有可用于此工作树的空闲分支名。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "No git hooks run, so your own checks and secret scanners do not see this push."
+msgstr "不会运行任何 git 钩子，因此你自己的检查和机密扫描器看不到这次推送。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "No goal"
 msgstr "无目标"
@@ -28395,6 +28538,10 @@ msgstr "此聊天的文件都没有可提交的更改。"
 msgid "None of your latest chats run here"
 msgstr "你最近的对话都不在这里运行"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "None of your other computers is online with an agent. Open Neore on one, then try again."
+msgstr "你的其他电脑中没有带代理的在线电脑。请在其中一台上打开 Neore 后重试。"
+
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "None of your projects lists {shown}. The chat starts outside a project."
 msgstr "你的项目都没有列出 {shown}。聊天将在项目之外开始。"
@@ -28431,6 +28578,7 @@ msgstr "挪威语（挪威）"
 msgid "Not a known model: {unknownIds}. An id that no model has allows nothing."
 msgstr "不是已知模型：{unknownIds}。没有任何模型拥有的 ID 不允许任何内容。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Not a plain file"
 msgstr "不是普通文件"
@@ -29730,10 +29878,6 @@ msgstr "已打开的标签页"
 msgid "Open terminal"
 msgstr "打开终端"
 
-#: src/features/workflow/components/run/run-step.tsx
-msgid "Open the agent's chat"
-msgstr "打开智能体的聊天"
-
 #: src/features/chat/header/direct-commit.tsx
 msgid "Open the {requestNoun}"
 msgstr "创建{requestNoun}"
@@ -29743,6 +29887,10 @@ msgstr "创建{requestNoun}"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Open the {requestNoun} {0}#{1}"
 msgstr "打开{requestNoun} {0}#{1}"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Open the agent's chat"
+msgstr "打开智能体的聊天"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
@@ -29838,14 +29986,14 @@ msgstr "请在桌面应用中打开此聊天"
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "请单独打开此模型的聊天，以接管它的浏览器。"
 
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
-msgid "Open this run"
-msgstr "打开此运行"
-
 #. placeholder {0}: link.host
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Open this page to finish signing in. It opens {0}."
 msgstr "打开此页面完成登录。它会打开 {0}。"
+
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+msgid "Open this run"
+msgstr "打开此运行"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open thread"
@@ -32860,6 +33008,10 @@ msgstr "专为复杂软件工程任务打造"
 msgid "Purpose-optimized for code generation and debugging"
 msgstr "专门针对代码生成和调试优化"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Push and continue"
+msgstr "推送并继续"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Push notifications are not available here."
 msgstr "此处无法使用推送通知。"
@@ -32939,7 +33091,6 @@ msgstr "路由引擎分配的查询复杂度等级"
 msgid "Query usage analytics and costs"
 msgstr "查询用量分析和成本"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/workflow/components/run/question-card.tsx
 #: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/types/index.ts
@@ -33301,6 +33452,7 @@ msgstr "阅读文档"
 msgid "Read the guide"
 msgstr "阅读指南"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "Read the list again"
 msgstr "重新读取列表"
@@ -33310,13 +33462,13 @@ msgstr "重新读取列表"
 msgid "Read the new support tickets and write a summary"
 msgstr "阅读新的支持工单并撰写摘要"
 
-#: src/features/workflow/components/nodes/agent-node.tsx
-msgid "Read web pages"
-msgstr "阅读网页"
-
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "Read them together"
 msgstr "一起阅读"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Read web pages"
+msgstr "阅读网页"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
@@ -33350,6 +33502,7 @@ msgstr "阅读顺序"
 msgid "Reading the checks…"
 msgstr "正在读取检查…"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "正在读取你电脑上的文件夹…"
@@ -33992,11 +34145,8 @@ msgstr "删除"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
-
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
-
 #: src/features/settings/connectors/git-servers.tsx
-
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "移除"
@@ -35738,6 +35888,11 @@ msgstr "相同的前沿架构，针对速度优化"
 msgid "Same length as current"
 msgstr "与当前版本长度相同"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Same repository"
+msgstr "同一仓库"
+
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Same seed = reproducible results"
 msgstr "相同种子 = 可复现的结果"
@@ -36010,6 +36165,14 @@ msgstr "已在 {hostLabel} 上保存标题。描述未保存。"
 msgid "Saved to \"{0}\""
 msgstr "已保存到“{0}”"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saved work"
+msgstr "已保存的工作"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saved work: {branch}"
+msgstr "已保存的工作：{branch}"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "已保存。"
@@ -36018,9 +36181,17 @@ msgstr "已保存。"
 msgid "Saving a copy…"
 msgstr "正在保存副本…"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saving it was cut off, and nobody can say if the branch arrived. If it did, everyone who can read the repository can read it. Delete it from the computer that saved it."
+msgstr "保存过程被中断，无法确定该分支是否已到达。如果已到达，所有能读取该仓库的人都能读取它。请从保存它的电脑上将其删除。"
+
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "保存会锁定此流程：助手不会改写它，也不会为腾出空间而将其归档。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Saving the files was interrupted. This chat stays where it is. Try again."
+msgstr "文件保存被中断。此聊天保持在原处。请重试。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Saving tools…"
@@ -36033,6 +36204,10 @@ msgstr "保存正在等待此 {requestNoun} 的最新状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
 msgstr "正在保存你的回答…"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Saving your files to the remote…"
+msgstr "正在将你的文件保存到远程…"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
@@ -37706,6 +37881,10 @@ msgstr "显示全部 {changes} 项"
 msgid "Show all {lines} lines"
 msgstr "显示全部 {lines} 行"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Show all {named}"
+msgstr "显示全部 {named} 项"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Show all chats"
 msgstr "显示所有聊天"
@@ -38760,6 +38939,14 @@ msgstr "此次运行中的部分图像无法保存。"
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Somebody pushed to the branch after your work was saved, so it was not deleted. Delete it on the remote yourself if you do not need it."
+msgstr "在你的工作保存后有人向该分支推送过，因此未将其删除。如果不需要，请自行在远程删除。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Somebody pushed to the branch with this chat's work after it was saved, so it was not checked out."
+msgstr "保存后有人向包含此聊天工作的分支推送过，因此未将其检出。"
+
 #: src/features/chat/thread-list/thread-participants.tsx
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
@@ -39408,13 +39595,13 @@ msgstr "开始运行"
 msgid "Start test drive"
 msgstr "开始试运行"
 
-#: src/features/workflow/components/run-inputs-dialog.tsx
-msgid "Start the run"
-msgstr "开始运行"
-
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "Start the agent"
 msgstr "启动智能体"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Start the run"
+msgstr "开始运行"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Start with a few tools"
@@ -40790,13 +40977,13 @@ msgstr "接管控制，完成验证并交还浏览器，然后将其标记为完
 msgid "Take control, clear it, then hand the browser back."
 msgstr "接管控制，完成验证，然后把浏览器交还。"
 
-#: src/features/workflow/components/nodes/branch-node.tsx
-msgid "Take the first branch when"
-msgstr "满足以下条件时走第一个分支"
-
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Take out of their collection"
 msgstr "移出合集"
+
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "Take the first branch when"
+msgstr "满足以下条件时走第一个分支"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
@@ -40810,6 +40997,14 @@ msgstr "创建于 <0>{0}</0>。之后的消息不会出现，附件也不包含�
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Taking control is not available while impersonating."
 msgstr "模拟登录期间无法接管控制。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Taking files along from a Windows computer is not available yet."
+msgstr "暂不支持从 Windows 电脑带走文件。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Taking files to another computer is switched off at the moment. This chat stays where it is."
+msgstr "目前已关闭将文件带到另一台电脑的功能。此聊天保留在原处。"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Taking screenshot..."
@@ -41380,6 +41575,10 @@ msgstr "感谢你的评分"
 msgid "Thanks! Your feedback was sent."
 msgstr "谢谢！你的反馈已发送。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again."
+msgstr "该代理不可用于另一台电脑上的该文件夹。请在那里的桌面应用中批准后重试。"
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That agent session has ended."
 msgstr "该智能体会话已结束。"
@@ -41415,6 +41614,14 @@ msgstr "该计算机无法为智能体提供独立的仓库副本。请更新其
 #: src/features/chat/host/start-refusal.ts
 msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
 msgstr "那台电脑无法在独立的工作树中运行此对话。请更新它上面的 Neore 应用，或从支持的电脑启动该对话。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That computer could not fetch this chat's work from the remote. Check that git can reach the remote there, then try again."
+msgstr "那台电脑无法从远程获取此聊天的工作。请确认 git 在那里可以访问远程，然后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "That computer has no note of pushing this branch, so it cannot tell if it is this chat's. Look on the remote, and delete it there yourself if you do not need it."
+msgstr "那台电脑没有推送过此分支的记录，因此无法判断它是否属于此聊天。请查看远程，如果不需要，请自行在那里删除。"
 
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is busy. Try again in a moment."
@@ -41739,6 +41946,7 @@ msgstr "智能体已结束，但未给出指南。请重新撰写。"
 msgid "The agent had not opened its session."
 msgstr "智能体尚未打开其会话。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "智能体尚未打开其会话，或会话已结束。请等它准备好后重试。"
@@ -41787,6 +41995,7 @@ msgstr "智能体仍在处理上一条消息。"
 msgid "The agent is using a browser"
 msgstr "智能体正在使用浏览器"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "The agent is working on a message. Wait for it to finish, or stop it, then try again."
 msgstr "智能体正在处理一条消息。请等它完成，或将其停止，然后重试。"
@@ -41818,6 +42027,10 @@ msgstr "智能体需要指令"
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
 msgstr "智能体给出的登录链接不是普通的 https 地址，因此未显示。"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
+msgstr "{computer} 上的代理未能启动。你的文件安全地保存在分支上，你的下一条消息会再次尝试。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
@@ -41977,6 +42190,14 @@ msgstr "已保存机器人的技能和主项目"
 msgid "The bot's tools were saved"
 msgstr "已保存机器人的工具"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The branch can start builds, previews or notifications on the remote."
+msgstr "该分支可能会在远程触发构建、预览或通知。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The branch is not on the remote, but the push that was cut off may still arrive. Try again in ten minutes."
+msgstr "该分支不在远程上，但被中断的推送仍可能到达。请十分钟后重试。"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "The branch name is not one this app can report."
 msgstr "该分支名称无法由此应用报告。"
@@ -41984,6 +42205,10 @@ msgstr "该分支名称无法由此应用报告。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The branch prefix is not one this app can use."
 msgstr "此应用无法使用该分支前缀。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The branch with this chat's work is not on the remote any more."
+msgstr "包含此聊天工作的分支已不在远程上。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The broadest permission mode a member's chats may use. Under Supervised, nothing acts without a person at each step."
@@ -42252,6 +42477,14 @@ msgstr "电脑正在为此对话创建独立的文件夹。准备好后智能体
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "电脑必须允许该文件夹使用工作树（在 Neore 桌面应用的“文件夹功能”中），并且运行支持工作树的版本。否则这里的新对话无法启动，并会说明原因。"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "The computer that saved the work is not online. Open Neore on it to delete the branch."
+msgstr "保存该工作的电脑不在线。请在该电脑上打开 Neore 以删除该分支。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
+msgstr "运行此聊天的电脑无法保存其文件。服务器或通过代码配对的电脑不支持此操作。"
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer's answer could not be read."
 msgstr "无法读取电脑的回复。"
@@ -42489,6 +42722,14 @@ msgstr "下面的文件会在运行此聊天的电脑上提交，并推送分支
 msgid "The files could not be read."
 msgstr "无法读取这些文件。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The files could not be saved. This chat stays where it is. Try again."
+msgstr "无法保存文件。此聊天保持在原处。请重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The files in your folder changed since the list was made, so nothing was pushed. Read the list again."
+msgstr "自列表生成以来，你文件夹中的文件已更改，因此未推送任何内容。请重新读取列表。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The files in your folder changed since the list was made. Read the list again."
 msgstr "自列表生成后，你文件夹中的文件已发生变化。请重新读取列表。"
@@ -42549,9 +42790,17 @@ msgstr "该工作树文件夹不是此应用创建的。"
 msgid "The folder has no supported documents."
 msgstr "该文件夹中没有受支持的文档。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder is in the middle of a merge or a rebase, uses a sparse checkout, or has git settings Neore does not run git under."
+msgstr "该文件夹正处于合并或变基过程中，使用了稀疏检出，或具有 Neore 不会在其下运行 git 的 git 设置。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is in the middle of a merge, rebase, cherry-pick, revert or bisect, or uses a sparse checkout. Finish or leave that, then try again."
 msgstr "文件夹正处于合并、变基、cherry-pick、还原或二分查找的过程中，或使用了稀疏检出。请先完成或退出，然后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder is not a git repository with a commit, so its files cannot go along."
+msgstr "该文件夹不是带有提交的 git 仓库，因此其文件无法一同带走。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
@@ -42560,6 +42809,22 @@ msgstr "该文件夹不是带有提交的 git 仓库。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
 msgstr "仓库旁边的文件夹不可写。"
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder on that computer is not the repository this chat's work was saved from."
+msgstr "那台电脑上的文件夹不是保存此聊天工作时所用的仓库。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder on the other computer is not the same repository, so the files cannot go along."
+msgstr "另一台电脑上的文件夹不是同一个仓库，因此文件无法一同带走。"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The folder on this computer stays as it is."
+msgstr "这台电脑上的文件夹保持不变。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder this chat works in is not a git repository with a remote, or the Neore app on this computer has not reported it yet."
+msgstr "此聊天所在的文件夹不是带有远程的 git 仓库，或者这台电脑上的 Neore 应用尚未上报它。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The folder was in the middle of a merge, rebase or similar."
@@ -42762,6 +43027,7 @@ msgstr "链接可能有误，或者所有者已将该对话设为私有或删除
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "链接可能有误，或者所有者已取消发布或删除该页面。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "The list is not available any more. Read it again."
 msgstr "该列表已不可用。请重新读取。"
@@ -43014,6 +43280,10 @@ msgstr "操作系统钥匙串"
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "无法读取已保存的组织策略，因此不会删除任何聊天。请先在“组织策略”卡片中替换它。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The other computer is offline. Open Neore on it and try again."
+msgstr "另一台电脑已离线。请在其上打开 Neore 后重试。"
+
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
@@ -43157,6 +43427,10 @@ msgstr "提供商列表未包含提供 {EMBEDDING_MODEL_ID} 和 {RERANK_MODEL_ID
 #~ msgid "The pull request could not be opened."
 #~ msgstr "无法创建拉取请求。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The push did not end well, and nobody can say if the branch reached the remote. Check that git on your computer can push to it. This chat stays where it is."
+msgstr "推送没有正常结束，无法确定该分支是否已到达远程。请检查你电脑上的 git 是否可以推送到该远程。此聊天保留在原处。"
+
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "The question is empty"
 msgstr "问题为空"
@@ -43206,6 +43480,18 @@ msgstr "此次优化没有改变任何字段。"
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "你在 Bedrock 控制台中启用模型访问的区域。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote did not delete the branch. Check that git can reach the remote on that computer, then try again."
+msgstr "远程未删除该分支。请确认那台电脑上的 git 可以访问远程，然后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote did not take the branch. Check that you can push to the repository from your computer, then try again."
+msgstr "远程未接受该分支。请确认你可以从你的电脑向该仓库推送，然后重试。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote has commits your computer does not have yet. Fetch them with git in that folder, then try again."
+msgstr "远程包含你的电脑上还没有的提交。请在该文件夹中用 git 获取（fetch）它们，然后重试。"
+
 #: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "The reply ended with an error."
 msgstr "回复因错误而结束。"
@@ -43246,6 +43532,10 @@ msgstr "仓库没有可推送的 origin。"
 msgid "The repository is on no branch; check out a branch first."
 msgstr "仓库不在任何分支上；请先检出一个分支。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The repository on that computer has no remote to fetch this chat's work from."
+msgstr "那台电脑上的仓库没有可用于获取此聊天工作的远程。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "找不到该仓库或其分支。"
@@ -43257,6 +43547,10 @@ msgstr "读取仓库的文件列表耗时过长。请重试；如果一直出现
 #: src/features/chat/header/commit-reasons.ts
 msgid "The repository's origin is not an https address this app will push to."
 msgstr "仓库的 origin 不是此应用会推送到的 https 地址。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The repository's remote is not one Neore pushes to. It pushes to GitHub, GitLab, Bitbucket and Codeberg over https or ssh, and to Azure DevOps over https."
+msgstr "Neore 不支持向此仓库的远程推送。它通过 https 或 ssh 推送到 GitHub、GitLab、Bitbucket 和 Codeberg，并通过 https 推送到 Azure DevOps。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -43732,6 +44026,10 @@ msgstr "磁盘可用空间不足，无法再创建一个工作树。"
 msgid "There is not enough free disk space on your computer for the worktree and the copies. Free some space, then try again."
 msgstr "你的电脑没有足够的可用磁盘空间来存放工作树和副本。请释放空间后重试。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "There is not enough free disk space on your computer to save the files. Free some space, then try again."
+msgstr "你的电脑没有足够的可用磁盘空间来保存文件。请释放一些空间后重试。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "目前还没有可压缩的内容。"
@@ -43739,6 +44037,10 @@ msgstr "目前还没有可压缩的内容。"
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "没有可提交的内容。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "There is nothing to take along: the folder has no changes, and the remote has every commit."
+msgstr "没有需要带走的内容：文件夹没有更改，且远程已有所有提交。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "There was not enough free disk space on your computer."
@@ -44078,6 +44380,7 @@ msgstr "此聊天在你查看后已发生变化。请重新查看。"
 msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
 msgstr "此聊天将在同一仓库的单独 git 工作树中、在其专属分支上继续。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat could not be found."
@@ -44103,6 +44406,10 @@ msgstr "此聊天无法移动，保留在项目文件夹中。已创建的工作
 msgid "This chat did more work than is counted here."
 msgstr "此聊天完成的工作多于此处统计的部分。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
+msgstr "此聊天将由你另一台电脑上的代理继续，在其独立的 git 工作树中，并带上你正在进行的工作。"
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使下一次回复更便宜。聊天内容未改动。"
@@ -44111,6 +44418,7 @@ msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使
 msgid "This chat has no messages to copy."
 msgstr "此聊天没有可复制的消息。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "此聊天已归档。请先恢复，然后重试。"
@@ -44118,6 +44426,10 @@ msgstr "此聊天已归档。请先恢复，然后重试。"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "此聊天当前正忙，请稍后重试。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This chat is going to your other computer. You can send in a moment."
+msgstr "此聊天正在转到你的另一台电脑。稍后即可发送。"
 
 #: src/features/chat/lock/locked-chat-gate.tsx
 msgid "This chat is locked"
@@ -44131,6 +44443,7 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "此聊天已锁定。请先解锁，然后重试。"
@@ -44151,6 +44464,10 @@ msgstr "此聊天正在移到其工作树。请稍后再试。"
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat is moving to its worktree. You can send in a moment."
 msgstr "此聊天正在移到其工作树。稍后即可发送。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat is moving, or an earlier list of its files is still being read. Try again in a moment."
+msgstr "此聊天正在移动，或仍在读取其先前的文件列表。请稍后重试。"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "This chat is no longer shared with you."
@@ -44188,6 +44505,10 @@ msgstr "此聊天在可见时加载。"
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上，因此无法在此恢复。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "This chat now runs on {computer}, in a worktree with your files. The branch stays on the remote until you delete it, from the chat's header."
+msgstr "此聊天现在运行在 {computer} 上，位于包含你文件的工作树中。该分支会保留在远程，直到你从聊天标题栏将其删除。"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "此聊天现在在其专属工作树中工作。"
@@ -44200,6 +44521,10 @@ msgstr "在电脑接收该提交之前，此聊天已被锁定或删除。"
 msgid "This chat was not found."
 msgstr "未找到此聊天。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat went on with another agent before its files were fetched."
+msgstr "在获取文件之前，此聊天已由另一个代理继续。"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "此聊天所用的电脑无法克隆代码仓库。"
@@ -44207,6 +44532,14 @@ msgstr "此聊天所用的电脑无法克隆代码仓库。"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat's computer cannot restore files from here."
 msgstr "此聊天所在的电脑无法从这里恢复文件。"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "This chat's work is on a branch of the remote"
+msgstr "此聊天的工作位于远程的一个分支上"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "This chat's work may be on a branch of the remote"
+msgstr "此聊天的工作可能位于远程的一个分支上"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -45780,6 +46113,10 @@ msgstr "短时间内变更过于频繁，请稍后再试。"
 msgid "Too many changes to move: more than 5,000 files, 1 GiB in all, or one file over 100 MiB. Commit or remove some, then try again."
 msgstr "要移动的更改过多：超过 5,000 个文件、总计 1 GiB，或有单个文件超过 100 MiB。请提交或移除一些，然后重试。"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Too many changes to take along: more than 30,000 files or 500 MB in all. Commit and push some, then try again."
+msgstr "要带走的更改过多：超过 30,000 个文件或总计 500 MB。请先提交并推送一部分，然后重试。"
+
 #: src/features/chat/sharing/organization-share.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
@@ -46271,6 +46608,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -48466,10 +48804,7 @@ msgstr "宽"
 msgid "Wait"
 msgstr "等待"
 
-#: src/features/chat/files/files-notice.tsx
-
 #: src/features/chat/files/use-files-words.ts
-
 msgid "Wait a moment, then try again."
 msgstr "请稍等片刻，然后重试。"
 
@@ -49066,6 +49401,10 @@ msgstr "如何称呼正在评审的更改"
 msgid "What to generate in the masked area..."
 msgstr "要在蒙版区域生成的内容..."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "What to know before you push"
+msgstr "推送前须知"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "要发送什么，以及如何区分好答案和坏答案。"
@@ -49492,6 +49831,10 @@ msgstr "未超限额"
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
 msgstr "如果不提供，则使用你的 SSH 代理和默认密钥。暂不支持密码。"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Without the files"
+msgstr "不带文件"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Wix developer docs, Velo code assistance, and site management"
 msgstr "Wix 开发者文档、Velo 代码辅助和网站管理"
@@ -49631,6 +49974,10 @@ msgstr "服务器上无法使用工作树。"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Worktrees are off for that folder."
 msgstr "该文件夹已关闭工作树。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Worktrees are off for that folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on the other computer."
+msgstr "该文件夹的工作树已关闭。请在另一台电脑的 Neore 桌面应用中，于“文件夹功能”下为其开启工作树。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder."
@@ -50034,6 +50381,10 @@ msgstr "你监视的仓库数量已达上限。"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "此套餐还可再添加 {0} 个技能。请取消勾选一些技能，或升级。"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "You can close this. Closing it does not stop it."
+msgstr "你可以关闭此窗口。关闭不会停止该操作。"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "You can close this. Closing it does not stop the move."
@@ -50486,6 +50837,7 @@ msgstr "你的电脑已有一段时间没有响应。在它恢复之前，页面
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
@@ -50495,6 +50847,7 @@ msgstr "你的电脑正忙。请稍后重试。"
 msgid "Your computer is offline."
 msgstr "你的电脑已离线。"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
@@ -50576,6 +50929,18 @@ msgstr "你的反馈"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Your feedback could not be sent. Please try again."
 msgstr "无法发送你的反馈，请重试。"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files are on a branch on the remote all the same. You can delete it from the chat's header."
+msgstr "尽管如此，你的文件已在远程的一个分支上。你可以从聊天标题栏将其删除。"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files are saved. Waiting for the agent on {computer} to fetch them and start…"
+msgstr "你的文件已保存。正在等待 {computer} 上的代理获取文件并启动…"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files may be on a branch on the remote. You can delete it from the chat's header."
+msgstr "你的文件可能在远程的一个分支上。你可以从聊天标题栏将其删除。"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
@@ -50718,6 +51083,10 @@ msgstr "你所在的组织不允许在你的电脑上运行智能体。"
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow it."
 msgstr "你的组织不允许这样做。"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Your organization does not allow this chat to go to another computer."
+msgstr "你的组织不允许此聊天转到另一台电脑。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."

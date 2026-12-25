@@ -271,6 +271,9 @@ app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http")
 // The same computer asks whether a chat has a fork still being copied, before it sends a prompt typed in its own window
 // (signed like an ingest post; the answer is one boolean). `acp/http.ts#hostForkHoldHttpAction`.
 app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
+
+// A paired computer asks for its account's key for the hashes that stand for a repository (signed like an ingest post). `acp/http.ts#hostRepoKeyHttpAction`.
+app.post("/hosts/repo-key", httpAction(lazy(async () => await import("./acp/http"), "hostRepoKeyHttpAction")));
 app.post("/hosts/worktree-state", httpAction(lazy(async () => await import("./acp/http"), "hostWorktreeStateHttpAction")));
 
 // A machine paired by code (`neore-host run`): it comes online, takes the calls signed for it and answers them. Signed under a domain of its

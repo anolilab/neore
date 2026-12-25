@@ -25,10 +25,12 @@ import type { HttpActionCtx, Infer } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { isDeviceSignature } from "../devices/lib/signing";
 import { vCapabilityReport } from "../lib/capability-report";
+import { accountRepoKey } from "../lib/encryption";
 import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
 
@@ -572,6 +574,41 @@ export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Re
             return json({ error: "refused" }, 403);
         }
     }
+};
+
+/** The question names the computer and a time. */
+const MAX_REPO_KEY_BYTES = 1024;
+
+/**
+ * `POST /hosts/repo-key` — a paired computer asks for its account's key for the hashes that stand for a repository and a pushed commit in what it reports
+ * (`apps/desktop/src/acp/handoff/repo-key.ts`). Body `{ payload, signature }`, the payload signed under the `turn` domain like a fork-hold question: `{ v: 1,
+ * kind: "turn", check: "repo_key", deviceId, issuedAt }`. The key goes to the computer's main process alone: no procedure returns it, so it is in no stored
+ * result and no page ever sees it. Never to a server or a machine paired by code: neither carries work.
+ */
+export const hostRepoKeyHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const verified = await verifyDevicePost(context, request, MAX_REPO_KEY_BYTES);
+
+    if (verified instanceof Response) {
+        return verified;
+    }
+
+    if (verified.claimed.check !== "repo_key") {
+        return json({ error: "malformed" }, 400);
+    }
+
+    const outcome = await inSystemShard(
+        context,
+        verified.ownerId,
+        async (shardContext) => await shardContext.runMutation(internal.acp.handoff.admitRepoKeyRequest, { deviceId: verified.deviceId }),
+    );
+
+    if (outcome !== "admitted") {
+        return outcome === "limited" ? json({ error: "rate_limited" }, 429) : json({ error: "refused" }, 403);
+    }
+
+    // The key also deletes a branch of an account whose flag is off by now. `offers` says whether the folders' repositories are to be named at all,
+    // and is left out when nobody knows: the computer then keeps to what it was told last.
+    return json({ key: await accountRepoKey(verified.ownerId), offers: await readHandoffFlag(verified.ownerId) }, 200);
 };
 
 /** A question names at most fifty eight-digit ids: a few kilobytes. */

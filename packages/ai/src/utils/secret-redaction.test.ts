@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { containsSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
+import { containsKnownSecret, containsSecret, REDACTED, redactMultilineSecrets, redactSecrets } from "./secret-redaction";
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const ALPHANUMERIC = `${LETTERS}0123456789`;
@@ -500,5 +500,18 @@ describe(redactMultilineSecrets, () => {
         const lines = ["The user codes \u{1F469}\u{200D}\u{1F4BB} at night", 'They said "hello', 'there" once', "max_tokens:", FACT];
 
         expect(redactMultilineSecrets(lines)).toStrictEqual(lines);
+    });
+});
+
+describe(containsKnownSecret, () => {
+    it("finds a provider's token and a private key in random text, and nothing in the random text itself", () => {
+        const random = randomLike(400);
+
+        expect(containsSecret(random)).toBe(true);
+        expect(containsKnownSecret(random)).toBe(false);
+        expect(containsKnownSecret(`${random} ghp_${randomLike(36)} ${random}`)).toBe(true);
+        expect(containsKnownSecret(`${random}\n-----BEGIN PRIVATE KEY-----\n${random}`)).toBe(true);
+        // Asked twice: the patterns keep no place between two texts.
+        expect(containsKnownSecret(`ghp_${randomLike(36)}`)).toBe(true);
     });
 });

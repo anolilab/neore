@@ -4,7 +4,7 @@ import { byRaw, enumerateFolder, gitIn, requireMovableRepo, requireNoLossyFilter
 import type { MoveEnvironment } from "./environment";
 import { fingerprintOf } from "./fingerprint";
 import { asStopped, stopFor } from "./stop";
-import type { MoveCounts, MovePlan, MoveRequest, MoveRow, MoveTotals } from "./types";
+import type { MoveCounts, MovePlan, MoveRequest, MoveRow, MoveTotals, MoveWhy } from "./types";
 import { MoveRefused } from "./types";
 
 /** The signed document's bound (`LIST_MAX_BYTES` and `LIST_MAX_PATHS` in `acp_move.rs`, which `apply.test.ts` reads). */
@@ -51,7 +51,7 @@ const none = (): MoveCounts => {
 };
 
 /** Every file of the move by what becomes of it, the ones no row names included, and the ignored names `omitted` beyond those the listing kept. */
-export const totalsOf = (entries: ReadonlyArray<MoveEntry>, omitted = 0): MoveTotals => {
+export const totalsOf = (entries: ReadonlyArray<Pick<MoveEntry, "change" | "fate">>, omitted = 0): MoveTotals => {
     const totals: MoveTotals = { copied: none(), stays: none() };
 
     for (const entry of entries) {
@@ -63,39 +63,50 @@ export const totalsOf = (entries: ReadonlyArray<MoveEntry>, omitted = 0): MoveTo
     return totals;
 };
 
-const rowOf = (entry: MoveEntry): MoveRow => {
-    return { change: entry.change, fate: entry.fate, path: entry.text as string, ...(entry.why !== undefined && { why: entry.why }) };
-};
+/** What a list needs of an entry; a handoff's entries have reasons of their own. */
+interface ListedEntry<Why extends string> extends Pick<MoveEntry, "change" | "fate" | "raw" | "text"> {
+    why?: "ignored" | Why;
+}
 
-/** The stays a person must see before the rest: a credential, a hidden edit, a submodule, a nested repository, a hard link, what is not a file. */
-const mattersMore = (entry: MoveEntry): boolean => entry.fate === "stays" && entry.why !== "ignored";
+interface Listed<Why extends string> {
+    more: boolean;
+    rows: (Omit<MoveRow, "why"> & { why?: "ignored" | Why })[];
+    totals: MoveTotals;
+    unnamed: number;
+}
 
 /**
- * The plan's document: what stays and matters first, then the files that are copied, then the ignored ones, each group by name, as many as fit in 200
- * rows and 16 KiB (the totals count them all, and `more` says some are left out, so the 200-row cap never hides what matters). A file whose name is not
- * one a signed list can hold is counted in `unnamed`.
+ * A plan's list: what stays and matters first (everything but the ignored: a credential, a hidden edit, a submodule...), then the files that are copied, then
+ * the ignored ones, each group by name, as many as fit in 200 rows and 16 KiB beside `rest` (the totals count them all, and `more` says some are left out,
+ * so the 200-row cap never hides what matters). A file whose name is not one a signed list can hold is counted in `unnamed`.
  */
-const documentOf = (entries: ReadonlyArray<MoveEntry>, omitted: number, rest: Pick<MovePlan, "hooks" | "terminals" | "token">): MovePlan => {
-    const named = entries.filter((entry) => entry.text !== undefined);
-    const ordered = [...named.filter((entry) => mattersMore(entry)).toSorted(byRaw), ...named.filter((entry) => entry.fate === "copied").toSorted(byRaw), ...named.filter((entry) => entry.why === "ignored").toSorted(byRaw)];
-    const plan: MovePlan = { ...rest, more: false, phrase: "planned", rows: [], totals: totalsOf(entries, omitted), unnamed: entries.length - named.length };
+export const listOf = <Why extends string>(entries: ReadonlyArray<ListedEntry<Why>>, omitted: number, rest: object): Listed<Why> => {
+    const named = entries.filter((entry) => entry.text !== undefined).toSorted(byRaw);
+    const ordered = [...named.filter((entry) => entry.fate === "stays" && entry.why !== "ignored"), ...named.filter((entry) => entry.fate === "copied"), ...named.filter((entry) => entry.why === "ignored")];
+    const list: Listed<Why> = { more: false, rows: [], totals: totalsOf(entries, omitted), unnamed: entries.length - named.length };
 
-    for (const entry of ordered) {
-        const candidate: MovePlan = { ...plan, rows: [...plan.rows, rowOf(entry)] };
+    for (const { change, fate, text, why } of ordered) {
+        const rows = [...list.rows, { change, fate, path: text as string, ...(why !== undefined && { why }) }];
 
-        if (candidate.rows.length > MOVE_LIST_MAX_ROWS || Buffer.byteLength(JSON.stringify(candidate)) > MOVE_LIST_MAX_BYTES) {
-            plan.more = true;
+        if (rows.length > MOVE_LIST_MAX_ROWS || Buffer.byteLength(JSON.stringify({ ...rest, ...list, rows })) > MOVE_LIST_MAX_BYTES) {
+            list.more = true;
 
             break;
         }
 
-        plan.rows = candidate.rows;
+        list.rows = rows;
     }
 
     // Ignored names the listing did not keep are in the totals and in no row.
-    plan.more ||= omitted > 0;
+    list.more ||= omitted > 0;
 
-    return plan;
+    return list;
+};
+
+const documentOf = (entries: ReadonlyArray<MoveEntry>, omitted: number, rest: Pick<MovePlan, "hooks" | "terminals" | "token">): MovePlan => {
+    const document = { ...rest, phrase: "planned" as const };
+
+    return { ...document, ...listOf<MoveWhy>(entries, omitted, document) };
 };
 
 /** `plan`: reads the folder and answers with the files that would move. Writes nothing and holds nothing; it ends with the call's deadline, an unpair, a withdrawn approval or a closed session. */

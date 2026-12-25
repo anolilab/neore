@@ -23,6 +23,7 @@ import {
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
     MAX_OPEN_ACP_CLONES_PER_DEVICE,
     MAX_OPEN_ACP_COMMITS_PER_DEVICE,
+    MAX_OPEN_ACP_HANDOFFS_PER_DEVICE,
     MAX_OPEN_ACP_MOVES_PER_DEVICE,
     MAX_OPEN_ACP_RESTORES_PER_DEVICE,
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
@@ -38,6 +39,7 @@ import {
     isContextCapable,
     isDeviceOnline,
     isDeviceOutdated,
+    isHandoffCapable,
     isLongRunningAcpCall,
     isMoveCapable,
 } from "./state";
@@ -52,6 +54,7 @@ export type AcpCallKind =
     | "acp_cancel"
     | "acp_clone"
     | "acp_commit"
+    | "acp_handoff"
     | "acp_move"
     | "acp_permission_answer"
     | "acp_restore"
@@ -59,14 +62,14 @@ export type AcpCallKind =
     | "acp_set_config"
     | "acp_start";
 
-/** What a call's input may hold: text, a flag, a list of ids, or one flat object of text (a start's `worktree`). */
+/** What a call's input may hold: text, a flag, a list of ids, or one object of text (a start's `worktree`, whose `handoff` is one more). */
 type CallInputValue =
     | ReadonlyArray<number>
     | ReadonlyArray<string>
     | ReadonlyArray<{ id: string; value: boolean | number | ReadonlyArray<number> | string }>
     | boolean
     | number
-    | Readonly<Record<string, string | undefined>>
+    | Readonly<Record<string, Readonly<Record<string, string>> | string | undefined>>
     | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
@@ -90,6 +93,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
         case "acp_commit": {
             return MAX_OPEN_ACP_COMMITS_PER_DEVICE;
+        }
+        case "acp_handoff": {
+            return MAX_OPEN_ACP_HANDOFFS_PER_DEVICE;
         }
         case "acp_move": {
             return MAX_OPEN_ACP_MOVES_PER_DEVICE;
@@ -205,6 +211,11 @@ export const createAcpCall = async (
         return { error: "outdated" };
     }
 
+    // The same for a handoff's plan, capture and delete.
+    if (kind === "acp_handoff" && !isHandoffCapable(device)) {
+        return { error: "outdated" };
+    }
+
     // A sign-in call goes only to a desktop that answers it: an older build never signs a result for an unknown `acp_*` call, so it would run to its deadline.
     if (isAcpAuthTool(kind) && !isAuthCapable(device)) {
         return { error: "outdated" };
@@ -232,7 +243,7 @@ export const createAcpCall = async (
             return "auth";
         }
 
-        return ["acp_cancel", "acp_clone", "acp_commit", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
+        return ["acp_cancel", "acp_clone", "acp_commit", "acp_handoff", "acp_move", "acp_restore", "acp_set_config"].includes(name) ? name : "other";
     };
     // A clone, a commit and a restore answer when their work ends, long after the claim window: claimed once, they keep their slot until their deadline.
     const open = await countOpenCalls(

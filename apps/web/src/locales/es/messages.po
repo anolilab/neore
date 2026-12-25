@@ -1036,6 +1036,7 @@ msgstr "{address}/grupo/nombre"
 msgid "{agent} has a question"
 msgstr "{agent} tiene una pregunta"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
 msgstr "{agentLabel} en {folderLabel} en {computer}"
@@ -1089,6 +1090,10 @@ msgstr "{authorizationServerHost} no registra aplicaciones automáticamente. Reg
 msgid "{browser} on {os}"
 msgstr "{browser} en {os}"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "{carried} will be pushed to a new branch on your repository's remote, with your own git sign-in, and checked out on {computer}."
+msgstr "Se enviará a una rama nueva en el remoto de tu repositorio, con tu propio inicio de sesión de git, y se extraerá en {computer}: {carried}."
+
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsSkipped, plural, one {# cell skipped pasting for invalid data} other {# cells skipped pasting for invalid data}}"
 msgstr "{cellsSkipped, plural, one {# celda omitida al pegar por datos no válidos} other {# celdas omitidas al pegar por datos no válidos}}"
@@ -1141,6 +1146,10 @@ msgstr "{commentCount, plural, one {# comentario está esperando a enviarse} oth
 msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
 msgstr "{comments, plural, one {# comentario sin resolver} other {# comentarios sin resolver}}"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{commits, plural, one {# local commit} other {# local commits}}"
+msgstr "{commits, plural, one {# commit local} other {# commits locales}}"
+
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
 msgstr "{comparisonCount, plural, one {# modelo} other {# modelos}}"
@@ -1181,9 +1190,17 @@ msgstr "{count, plural, one {# comentario listo para enviar al agente} other {# 
 msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
 msgstr "{count, plural, one {# elemento ignorado se queda en la carpeta del proyecto} other {# elementos ignorados se quedan en la carpeta del proyecto}}"
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{count, plural, one {# ignored item stays on this computer} other {# ignored items stay on this computer}}"
+msgstr "{count, plural, one {# elemento ignorado se queda en este ordenador} other {# elementos ignorados se quedan en este ordenador}}"
+
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {# item stays in the project folder} other {# items stay in the project folder}}"
 msgstr "{count, plural, one {# elemento se queda en la carpeta del proyecto} other {# elementos se quedan en la carpeta del proyecto}}"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{count, plural, one {# item stays on this computer} other {# items stay on this computer}}"
+msgstr "{count, plural, one {# elemento se queda en este ordenador} other {# elementos se quedan en este ordenador}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# matching chat} other {# matching chats}}"
@@ -1376,6 +1393,10 @@ msgstr "{fileCount, plural, one {No se pudo subir # archivo} other {No se pudier
 #: src/features/tasks/components/task-scope-summary.tsx
 msgid "{files, plural, =0 {no files} one {# file or collection} other {# files or collections}}"
 msgstr "{files, plural, =0 {ningún archivo} one {# archivo o colección} other {# archivos o colecciones}}"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{files, plural, one {# changed file} other {# changed files}}"
+msgstr "{files, plural, one {# archivo modificado} other {# archivos modificados}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{firstLabel} ×{firstCount}"
@@ -1576,6 +1597,10 @@ msgstr "hace {hours} h"
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "{indexedCount} of {totalCount} files indexed"
 msgstr "{indexedCount} de {totalCount} archivos indexados"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "{inFiles} and {inCommits}"
+msgstr "{inFiles} y {inCommits}"
 
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "{itemCount, plural, one {{nodeName}: # item, array} other {{nodeName}: # items, array}}"
@@ -1980,13 +2005,13 @@ msgstr "{overflowCount, plural, one {# usuario más} other {# usuarios más}}"
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, one {# página} other {# páginas}}"
 
-#: src/features/workflow/components/nodes/pool-select.tsx
-msgid "{pool} (one at a time)"
-msgstr "{pool} (de uno en uno)"
-
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "{percent} used"
 msgstr "{percent} usado"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{pool} (one at a time)"
+msgstr "{pool} (de uno en uno)"
 
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
@@ -2862,6 +2887,7 @@ msgstr "Un commit se hace en este ordenador, no en un servidor."
 msgid "A commit stages plain paths inside the repository."
 msgstr "Un commit prepara rutas simples dentro del repositorio."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A commit, a restore or a clone is running on this chat. Try again when it has ended."
 msgstr "Se está ejecutando un commit, una restauración o una clonación en este chat. Inténtalo de nuevo cuando termine."
@@ -2940,6 +2966,7 @@ msgstr "Una zona horaria fija"
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
@@ -3021,6 +3048,14 @@ msgstr "Una herramienta integrada de la lista ya no existe. Quítala antes de gu
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "A loaf coming out of the oven"
 msgstr "Un pan saliendo del horno"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A local commit holds a file over 5 MB, or one kept in large file storage. Push your commits yourself, then try again."
+msgstr "Un commit local contiene un archivo de más de 5 MB o uno guardado en large file storage. Envía tus commits tú mismo e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A local commit holds something that looks like a credential, in a file, a message or a name, and cannot be pushed without it. Take it out of your commits, or push them yourself, then try again."
+msgstr "Un commit local contiene algo que parece una credencial, en un archivo, un mensaje o un nombre, y no se puede enviar sin ello. Quítalo de tus commits o envíalos tú mismo e inténtalo de nuevo."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "A locked chat cannot clone a repository."
@@ -3322,6 +3357,7 @@ msgstr "No se pudo leer un ajuste guardado, así que no se elimina nada. Vuelve 
 msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
 msgstr "Un subagente que se ejecutaría en un modelo distinto al de la respuesta que lo inicia espera tu aprobación, también cuando permites que el asistente inicie subagentes por su cuenta."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Un submódulo"
@@ -3365,6 +3401,10 @@ msgstr "Un chat temporal no se puede añadir a una colección."
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Un chat temporal no se puede compartir con tu organización."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "A temporary chat cannot go to another computer."
+msgstr "Un chat temporal no puede ir a otro ordenador."
 
 #: src/features/chat/move/move-copy.ts
 msgid "A temporary chat cannot move to a worktree."
@@ -4511,6 +4551,10 @@ msgstr "agentes"
 msgid "Agents"
 msgstr "Agentes"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Agents on your other computers"
+msgstr "Agentes en tus otros ordenadores"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Agents work your tasks on their own. A verifier checks each result against its success criteria, and anything it will not pass comes back to you."
 msgstr "Los agentes trabajan tus tareas por su cuenta. Un verificador comprueba cada resultado según sus criterios de éxito, y lo que no apruebe vuelve a ti."
@@ -5368,6 +5412,7 @@ msgstr "Otra acción usa esta combinación de teclas, así que no ejecuta el com
 msgid "Another assistant"
 msgstr "Otro asistente"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder is working. Try again when it has finished."
 msgstr "Otro chat de esta carpeta está trabajando. Inténtalo de nuevo cuando termine."
@@ -5384,6 +5429,7 @@ msgstr "otro modelo"
 msgid "Another move was already under way."
 msgstr "Ya había otro traslado en curso."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "Otro repositorio"
@@ -5442,13 +5488,13 @@ msgstr "Respondida"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "Respondido sin la conversación: este chat se ejecuta en tu ordenador."
 
-#: src/features/workflow/components/nodes/ask-node.tsx
-msgid "Answers to choose from, one per line (optional)"
-msgstr "Respuestas para elegir, una por línea (opcional)"
-
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "Respuestas una al lado de otra"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Answers to choose from, one per line (optional)"
+msgstr "Respuestas para elegir, una por línea (opcional)"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "anthropic"
@@ -7822,6 +7868,7 @@ msgstr "Canadá"
 #: src/features/chat/forward/forward-dialog.tsx
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/group/create-group-chat-button.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/host/diff-comment-form.tsx
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
@@ -8207,6 +8254,10 @@ msgstr "Cambia el identificador único de tu organización"
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
 msgstr "Modificado"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Changed by a git filter, such as encryption"
+msgstr "Modificado por un filtro de git, como un cifrado"
 
 #: src/features/admin/components/changed-by-admin-mark.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -9192,6 +9243,7 @@ msgstr "Tu ordenador está clonando. Puede tardar un minuto."
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/host-file-panel.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -10766,6 +10818,14 @@ msgstr "Continuar en este chat"
 msgid "Continue interrupted replies"
 msgstr "Continuar las respuestas interrumpidas"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Continue on another computer"
+msgstr "Continuar en otro ordenador"
+
+#: src/features/chat/handoff/handoff-action.tsx
+msgid "Continue on another computer…"
+msgstr "Continuar en otro ordenador…"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Continue the same thread"
 msgstr "Continuar en el mismo hilo"
@@ -10790,6 +10850,10 @@ msgstr "Continuar con Google"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 msgid "Continue without it"
 msgstr "Continuar sin ello"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Continue without the files"
+msgstr "Continuar sin los archivos"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Continue, and it opens here ready to save"
@@ -11017,7 +11081,6 @@ msgid "Copy {label}"
 msgstr "Copiar {label}"
 
 #: src/components/command-palette.tsx
-
 #: src/features/chat/header/thread-download-button.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
@@ -11424,13 +11487,13 @@ msgstr "No se pudo confirmar qué versión de este {requestNoun} estás editando
 msgid "Could not connect to the server."
 msgstr "No se pudo conectar con el servidor."
 
-#: src/features/workflow/components/run/value-view.tsx
-msgid "Could not copy"
-msgstr "No se pudo copiar"
-
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Could not connect. Try again."
 msgstr "No se pudo conectar. Inténtalo de nuevo."
+
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Could not copy"
+msgstr "No se pudo copiar"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
@@ -13546,6 +13609,10 @@ msgstr "Eliminar equipo"
 msgid "Delete the branch {branch} after the merge"
 msgstr "Eliminar la rama {branch} después de la fusión"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Delete the branch from {name}"
+msgstr "Eliminar la rama desde {name}"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Delete the computer of {0}"
@@ -13633,6 +13700,10 @@ msgstr "Eliminado."
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deletes 3 files in /drafts"
 msgstr "Elimina 3 archivos de /drafts"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Deleting the branch…"
+msgstr "Eliminando la rama…"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: src/components/delete-confirmation-dialog.tsx
@@ -16357,6 +16428,10 @@ msgstr "Todos responden"
 msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
 msgstr "Todos reciben las mismas palabras y los mismos archivos. No todos los modelos pueden leer imágenes."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Everyone who can read the repository can read the branch. It stays until you delete it."
+msgstr "Todo el que pueda leer el repositorio puede leer la rama. Se queda hasta que la elimines."
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Everything in Pro"
@@ -18274,6 +18349,14 @@ msgstr "Archivos restaurados en parte al estado anterior a este mensaje"
 msgid "Files restored to before this message"
 msgstr "Archivos restaurados al estado anterior a este mensaje"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Files that are pushed"
+msgstr "Archivos que se envían"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Files that look like they hold a secret stay here, but the check can miss one. Look through the list."
+msgstr "Los archivos que parecen contener un secreto se quedan aquí, pero la comprobación puede pasar alguno por alto. Revisa la lista."
+
 #: src/features/chat/files/use-files-words.ts
 msgid "Files that often hold keys or passwords are listed but never opened."
 msgstr "Los archivos que suelen contener claves o contraseñas se muestran en la lista, pero nunca se abren."
@@ -19009,6 +19092,10 @@ msgstr "Desde mi ordenador"
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "A partir de entonces, sus solicitudes solo se podrán permitir en tu ordenador, no desde la web ni el teléfono."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "From then on, the agent's requests can be allowed only on {computer}, not from the web or the phone."
+msgstr "A partir de entonces, las solicitudes del agente solo se podrán permitir en {computer}, no desde la web ni el teléfono."
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "From your first chat to work that runs by itself. Each one opens the page that shows you how."
 msgstr "Desde tu primer chat hasta el trabajo que se hace solo. Cada uno abre la página que te enseña cómo."
@@ -19532,6 +19619,10 @@ msgstr "Host Git"
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Git is not installed on this computer."
 msgstr "Git no está instalado en este ordenador."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Git on your computer could not reach the repository's remote. Check that it can, then try again."
+msgstr "Git en tu ordenador no pudo acceder al remoto del repositorio. Comprueba que puede hacerlo e inténtalo de nuevo."
 
 #: src/features/settings/connectors/git-servers.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -20367,6 +20458,7 @@ msgstr "Aquí están: planificación, presupuesto y próximos pasos."
 msgid "Hidden characters were removed from your message."
 msgstr "Se quitaron caracteres ocultos de tu mensaje."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Hidden from git"
 msgstr "Oculto para git"
@@ -20656,6 +20748,10 @@ msgstr "Este navegador no admite la reproducción HLS."
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings."
 msgstr "Mantén pulsado Ctrl, Cmd o el botón central del ratón para abrirlo en el otro lugar. El panel lateral necesita la vista dividida, que se activa en la configuración de la cuenta."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Holds text that looks like a secret"
+msgstr "Contiene texto que parece un secreto"
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Holds until"
@@ -20951,6 +21047,7 @@ msgstr "Si lo activas, la próxima ejecución será {0}."
 msgid "If your chosen model is unavailable, the reply is retried on these models in order"
 msgstr "Si el modelo que elegiste no está disponible, la respuesta se reintenta con estos modelos en orden"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Ignored by git"
 msgstr "Ignorado por git"
@@ -20958,6 +21055,10 @@ msgstr "Ignorado por git"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Ignored items that stay in the project folder"
 msgstr "Elementos ignorados que se quedan en la carpeta del proyecto"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Ignored items that stay on this computer"
+msgstr "Elementos ignorados que se quedan en este ordenador"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Ignored, not available here:"
@@ -22246,6 +22347,10 @@ msgstr "No existe, o tu cuenta de {label} no puede verlo."
 msgid "It has another name elsewhere on the computer, so it is not opened here."
 msgstr "Tiene otro nombre en otra parte del equipo, así que no se abre aquí."
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "It holds {carried}, saved when the chat went to another computer. Everyone who can read the repository can read it. It stays until you delete it."
+msgstr "Contiene {carried}, guardado cuando el chat pasó a otro ordenador. Todo el que pueda leer el repositorio puede leerla. Se queda hasta que la elimines."
+
 #. placeholder {0}: formatFileSize(view.size)
 #: src/features/chat/files/host-file-panel.tsx
 msgid "It is {0} and is not text, an image or a PDF, so the files view cannot show it."
@@ -22329,6 +22434,10 @@ msgstr "Empieza ahora, desde la carpeta {folderLabel}. Se le pide que cambie el 
 msgid "It still holds work that is not committed, so it was not removed. Open the folder on that computer to look at it."
 msgstr "Aún contiene trabajo sin confirmar, así que no se eliminó. Abre la carpeta en ese ordenador para verla."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "It took too long. This chat stays where it is. Try again."
+msgstr "Ha tardado demasiado. Este chat se queda donde está. Inténtalo de nuevo."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "It was not saved. Paste it again and save."
 msgstr "No se guardó. Vuelve a pegarlo y guarda."
@@ -22370,6 +22479,10 @@ msgstr "Elemento {keyName}"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Items that stay in the project folder"
 msgstr "Elementos que se quedan en la carpeta del proyecto"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Items that stay on this computer"
+msgstr "Elementos que se quedan en este ordenador"
 
 #: src/features/marketing/data/models-data.ts
 msgid "iteration"
@@ -22618,6 +22731,10 @@ msgstr "Conservado como tuyo"
 #: src/features/settings/components/chat/kept-chat-mark.tsx
 msgid "Kept from deletion"
 msgstr "Protegido contra la eliminación"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Kept in large file storage"
+msgstr "Guardado en large file storage"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Kept private, not opened"
@@ -22905,6 +23022,10 @@ msgstr "Las fotos grandes se reducen y se guardan como JPEG antes de adjuntarlas
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
 msgstr "Póster grande"
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Larger than 5 MB"
+msgstr "Más de 5 MB"
 
 #: src/routes/admin/gateway/index.tsx
 msgid "Last 24h"
@@ -23626,6 +23747,7 @@ msgstr "Cambios vinculados"
 #~ msgid "Linked pull requests: {linkedPullRequests}"
 #~ msgstr "Pull requests vinculadas: {linkedPullRequests}"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Linked to another file"
 msgstr "Enlazado a otro archivo"
@@ -24515,6 +24637,10 @@ msgstr "Buscando Ollama en {baseUrl}…"
 msgid "Looking for your computers…"
 msgstr "Buscando tus ordenadores…"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Looking for your other computers…"
+msgstr "Buscando tus otros ordenadores…"
+
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "Looking up what would change…"
 msgstr "Buscando qué cambiaría…"
@@ -24540,6 +24666,7 @@ msgstr "Busca AGENTS.md, CLAUDE.md y GEMINI.md en la raíz de {0}, y una carpeta
 msgid "Looks for the global CLAUDE.md, AGENTS.md, GEMINI.md and global_rules.md in your home folder on {name}, and nothing else. You approve each request in the desktop app."
 msgstr "Busca los archivos globales CLAUDE.md, AGENTS.md, GEMINI.md y global_rules.md en tu carpeta personal de {name}, y nada más. Apruebas cada solicitud en la aplicación de escritorio."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Looks like a credential"
 msgstr "Parece una credencial"
@@ -26769,6 +26896,10 @@ msgstr "Prompt negativo: lo que hay que excluir"
 msgid "Negative Prompt (optional)"
 msgstr "Prompt negativo (opcional)"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Neither of the two computers is online. Open Neore on one to delete the branch."
+msgstr "Ninguno de los dos ordenadores está en línea. Abre Neore en uno para eliminar la rama."
+
 #: src/features/settings/components/chat/background-model-setting.tsx
 msgid "Neore"
 msgstr "Neore"
@@ -26866,6 +26997,14 @@ msgstr "Neore solo conoce la carpeta por su nombre. Se le indica al agente que c
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Neore made this from the request beside it."
 msgstr "Neore hizo esto a partir de la petición de al lado."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Neore on the computer this chat runs on is out of date. Update it, then try again."
+msgstr "Neore en el ordenador donde se ejecuta este chat está desactualizado. Actualízalo e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Neore on the other computer cannot fetch the files: it is out of date, or it runs on Windows, where this is not available yet."
+msgstr "Neore en el otro ordenador no puede obtener los archivos: está desactualizado o se ejecuta en Windows, donde esto aún no está disponible."
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -27697,6 +27836,10 @@ msgstr "No hay carpetas aquí."
 msgid "No free branch name was left for this worktree."
 msgstr "No quedó ningún nombre de rama libre para este worktree."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "No git hooks run, so your own checks and secret scanners do not see this push."
+msgstr "No se ejecuta ningún hook de git, así que tus propias comprobaciones y detectores de secretos no ven este envío."
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "No goal"
 msgstr "Sin objetivo"
@@ -28395,6 +28538,10 @@ msgstr "Ningún archivo de este chat tiene cambios para hacer commit."
 msgid "None of your latest chats run here"
 msgstr "Ninguno de tus chats más recientes se ejecuta aquí"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "None of your other computers is online with an agent. Open Neore on one, then try again."
+msgstr "Ninguno de tus otros ordenadores está en línea con un agente. Abre Neore en uno e inténtalo de nuevo."
+
 #: src/features/chat/core/hooks/use-link-project.ts
 msgid "None of your projects lists {shown}. The chat starts outside a project."
 msgstr "Ninguno de tus proyectos incluye {shown}. El chat empieza fuera de un proyecto."
@@ -28431,6 +28578,7 @@ msgstr "Noruego (Noruega)"
 msgid "Not a known model: {unknownIds}. An id that no model has allows nothing."
 msgstr "No es un modelo conocido: {unknownIds}. Un ID que ningún modelo tiene no permite nada."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Not a plain file"
 msgstr "No es un archivo normal"
@@ -29730,10 +29878,6 @@ msgstr "Pestañas abiertas"
 msgid "Open terminal"
 msgstr "Abrir terminal"
 
-#: src/features/workflow/components/run/run-step.tsx
-msgid "Open the agent's chat"
-msgstr "Abrir el chat del agente"
-
 #: src/features/chat/header/direct-commit.tsx
 msgid "Open the {requestNoun}"
 msgstr "Abrir el {requestNoun}"
@@ -29743,6 +29887,10 @@ msgstr "Abrir el {requestNoun}"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Open the {requestNoun} {0}#{1}"
 msgstr "Abrir la {requestNoun} {0}#{1}"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Open the agent's chat"
+msgstr "Abrir el chat del agente"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
@@ -29838,14 +29986,14 @@ msgstr "Abre este chat en la aplicación de escritorio"
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "Abre el chat de este modelo por separado para tomar el control de su navegador."
 
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
-msgid "Open this run"
-msgstr "Abrir esta ejecución"
-
 #. placeholder {0}: link.host
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Open this page to finish signing in. It opens {0}."
 msgstr "Abre esta página para terminar de iniciar sesión. Se abre {0}."
+
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+msgid "Open this run"
+msgstr "Abrir esta ejecución"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open thread"
@@ -32860,6 +33008,10 @@ msgstr "Diseñado específicamente para tareas complejas de ingeniería de softw
 msgid "Purpose-optimized for code generation and debugging"
 msgstr "Optimizado para generar y depurar código"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Push and continue"
+msgstr "Enviar y continuar"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Push notifications are not available here."
 msgstr "Las notificaciones push no están disponibles aquí."
@@ -32939,7 +33091,6 @@ msgstr "Niveles de complejidad de las consultas asignados por el motor de enruta
 msgid "Query usage analytics and costs"
 msgstr "Consulta las analíticas de uso y los costes"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/workflow/components/run/question-card.tsx
 #: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/types/index.ts
@@ -33301,6 +33452,7 @@ msgstr "Leer la documentación"
 msgid "Read the guide"
 msgstr "Leer la guía"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "Read the list again"
 msgstr "Leer la lista de nuevo"
@@ -33310,13 +33462,13 @@ msgstr "Leer la lista de nuevo"
 msgid "Read the new support tickets and write a summary"
 msgstr "Lee los nuevos tickets de soporte y escribe un resumen"
 
-#: src/features/workflow/components/nodes/agent-node.tsx
-msgid "Read web pages"
-msgstr "Leer páginas web"
-
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "Read them together"
 msgstr "Léelas juntas"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Read web pages"
+msgstr "Leer páginas web"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
@@ -33350,6 +33502,7 @@ msgstr "Orden de lectura"
 msgid "Reading the checks…"
 msgstr "Leyendo las comprobaciones…"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "Leyendo la carpeta de tu ordenador…"
@@ -33992,11 +34145,8 @@ msgstr "Eliminación"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
-
 #: src/features/settings/components/chat/trigger-workflow-fields.tsx
-
 #: src/features/settings/connectors/git-servers.tsx
-
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "Quitar"
@@ -35738,6 +35888,11 @@ msgstr "La misma arquitectura de vanguardia, optimizada para la velocidad"
 msgid "Same length as current"
 msgstr "Misma longitud que la actual"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Same repository"
+msgstr "Mismo repositorio"
+
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Same seed = reproducible results"
 msgstr "Misma semilla = resultados reproducibles"
@@ -36010,6 +36165,14 @@ msgstr "Título guardado en {hostLabel}. La descripción no se guardó."
 msgid "Saved to \"{0}\""
 msgstr "Guardado en \"{0}\""
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saved work"
+msgstr "Trabajo guardado"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saved work: {branch}"
+msgstr "Trabajo guardado: {branch}"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "Guardado."
@@ -36018,9 +36181,17 @@ msgstr "Guardado."
 msgid "Saving a copy…"
 msgstr "Guardando una copia…"
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "Saving it was cut off, and nobody can say if the branch arrived. If it did, everyone who can read the repository can read it. Delete it from the computer that saved it."
+msgstr "El guardado se interrumpió y nadie puede decir si la rama llegó. Si llegó, todos los que pueden leer el repositorio pueden leerla. Elimínala desde el ordenador que la guardó."
+
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "Al guardar se bloquea este procedimiento: el asistente no lo reescribirá y nunca se archivará para hacer sitio."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Saving the files was interrupted. This chat stays where it is. Try again."
+msgstr "Se interrumpió el guardado de los archivos. Este chat se queda donde está. Inténtalo de nuevo."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Saving tools…"
@@ -36033,6 +36204,10 @@ msgstr "Guardar espera al estado más reciente de este {requestNoun}."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
 msgstr "Guardando tu respuesta…"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Saving your files to the remote…"
+msgstr "Guardando tus archivos en el remoto…"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
@@ -37706,6 +37881,10 @@ msgstr "Mostrar los {changes}"
 msgid "Show all {lines} lines"
 msgstr "Mostrar las {lines} líneas"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Show all {named}"
+msgstr "Mostrar los {named}"
+
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Show all chats"
 msgstr "Mostrar todos los chats"
@@ -38760,6 +38939,14 @@ msgstr "Algunas imágenes de esta ejecución no se pudieron guardar."
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Algunos pasos no tenían datos de precio; el total es un mínimo."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Somebody pushed to the branch after your work was saved, so it was not deleted. Delete it on the remote yourself if you do not need it."
+msgstr "Alguien envió cambios a la rama después de guardar tu trabajo, así que no se eliminó. Elimínala tú mismo en el remoto si no la necesitas."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "Somebody pushed to the branch with this chat's work after it was saved, so it was not checked out."
+msgstr "Alguien envió cambios a la rama con el trabajo de este chat después de guardarlo, así que no se extrajo."
+
 #: src/features/chat/thread-list/thread-participants.tsx
 #: src/features/chat/thread/message-author.tsx
 msgid "Someone"
@@ -39408,13 +39595,13 @@ msgstr "Iniciar ejecución"
 msgid "Start test drive"
 msgstr "Iniciar prueba"
 
-#: src/features/workflow/components/run-inputs-dialog.tsx
-msgid "Start the run"
-msgstr "Iniciar la ejecución"
-
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "Start the agent"
 msgstr "Iniciar el agente"
+
+#: src/features/workflow/components/run-inputs-dialog.tsx
+msgid "Start the run"
+msgstr "Iniciar la ejecución"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Start with a few tools"
@@ -40790,13 +40977,13 @@ msgstr "Toma el control, resuélvela y devuelve el navegador; después márcala 
 msgid "Take control, clear it, then hand the browser back."
 msgstr "Toma el control, resuélvelo y luego devuelve el navegador."
 
-#: src/features/workflow/components/nodes/branch-node.tsx
-msgid "Take the first branch when"
-msgstr "Tomar la primera rama cuando"
-
 #: src/features/chat/thread/arrange-chats-details.tsx
 msgid "Take out of their collection"
 msgstr "Sacar de su colección"
+
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "Take the first branch when"
+msgstr "Tomar la primera rama cuando"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
@@ -40810,6 +40997,14 @@ msgstr "Tomada el <0>{0}</0>. Los mensajes posteriores no aparecen y no se inclu
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Taking control is not available while impersonating."
 msgstr "No se puede tomar el control mientras suplantas a otra cuenta."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Taking files along from a Windows computer is not available yet."
+msgstr "Llevar archivos desde un ordenador con Windows aún no está disponible."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Taking files to another computer is switched off at the moment. This chat stays where it is."
+msgstr "Llevar archivos a otro ordenador está desactivado en este momento. Este chat se queda donde está."
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Taking screenshot..."
@@ -41380,6 +41575,10 @@ msgstr "Gracias por tu valoración"
 msgid "Thanks! Your feedback was sent."
 msgstr "¡Gracias! Tus comentarios se han enviado."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "That agent is not available for that folder on the other computer. Approve it in the desktop app there, then try again."
+msgstr "Ese agente no está disponible para esa carpeta en el otro ordenador. Apruébalo en la aplicación de escritorio de allí e inténtalo de nuevo."
+
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That agent session has ended."
 msgstr "Esa sesión del agente ha terminado."
@@ -41415,6 +41614,14 @@ msgstr "Ese equipo no puede dar al agente una copia propia del repositorio. Actu
 #: src/features/chat/host/start-refusal.ts
 msgid "That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can."
 msgstr "Ese ordenador no puede ejecutar este hilo en su propio worktree. Actualiza la app de Neore en él o inicia el hilo desde un ordenador que pueda."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "That computer could not fetch this chat's work from the remote. Check that git can reach the remote there, then try again."
+msgstr "Ese ordenador no pudo obtener del remoto el trabajo de este chat. Comprueba que git pueda acceder al remoto allí e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "That computer has no note of pushing this branch, so it cannot tell if it is this chat's. Look on the remote, and delete it there yourself if you do not need it."
+msgstr "Ese ordenador no tiene constancia de haber enviado esta rama, así que no puede saber si es de este chat. Míralo en el remoto y elimínala allí tú mismo si no la necesitas."
 
 #: src/features/develop/lib/use-computer-refusals.ts
 msgid "That computer is busy. Try again in a moment."
@@ -41739,6 +41946,7 @@ msgstr "El agente terminó sin entregar una guía. Vuelve a escribirla."
 msgid "The agent had not opened its session."
 msgstr "El agente no había abierto su sesión."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "El agente no ha abierto su sesión o ha terminado. Espera a que esté listo e inténtalo de nuevo."
@@ -41787,6 +41995,7 @@ msgstr "El agente sigue trabajando en el último mensaje."
 msgid "The agent is using a browser"
 msgstr "El agente está usando un navegador"
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "The agent is working on a message. Wait for it to finish, or stop it, then try again."
 msgstr "El agente está trabajando en un mensaje. Espera a que termine, o deténlo, e inténtalo de nuevo."
@@ -41818,6 +42027,10 @@ msgstr "El agente necesita instrucciones"
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
 msgstr "El agente ofreció un enlace de inicio de sesión que no es una dirección https sencilla, así que no se mostró."
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The agent on {computer} did not start. Your files are safe on the branch, and your next message tries again."
+msgstr "El agente en {computer} no se inició. Tus archivos están a salvo en la rama y tu siguiente mensaje lo intenta de nuevo."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
@@ -41977,6 +42190,14 @@ msgstr "Se guardaron las habilidades y el proyecto principal del bot"
 msgid "The bot's tools were saved"
 msgstr "Se guardaron las herramientas del bot"
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The branch can start builds, previews or notifications on the remote."
+msgstr "La rama puede iniciar compilaciones, vistas previas o notificaciones en el remoto."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The branch is not on the remote, but the push that was cut off may still arrive. Try again in ten minutes."
+msgstr "La rama no está en el remoto, pero el envío interrumpido aún puede llegar. Inténtalo de nuevo dentro de diez minutos."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "The branch name is not one this app can report."
 msgstr "El nombre de la rama no es uno que esta app pueda informar."
@@ -41984,6 +42205,10 @@ msgstr "El nombre de la rama no es uno que esta app pueda informar."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The branch prefix is not one this app can use."
 msgstr "Esta app no puede usar el prefijo de rama."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The branch with this chat's work is not on the remote any more."
+msgstr "La rama con el trabajo de este chat ya no está en el remoto."
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The broadest permission mode a member's chats may use. Under Supervised, nothing acts without a person at each step."
@@ -42252,6 +42477,14 @@ msgstr "El ordenador está creando una carpeta propia para este hilo. El agente 
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "El ordenador debe permitir worktrees para la carpeta (Funciones de carpeta, en la app de escritorio de Neore) y ejecutar una versión que los admita. Si no, un hilo nuevo aquí no se inicia y explica por qué."
 
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "The computer that saved the work is not online. Open Neore on it to delete the branch."
+msgstr "El ordenador que guardó el trabajo no está en línea. Abre Neore en él para eliminar la rama."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The computer this chat runs on cannot save its files. A server, or a computer paired by code, cannot."
+msgstr "El ordenador donde se ejecuta este chat no puede guardar sus archivos. Un servidor, o un ordenador emparejado con código, no puede."
+
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer's answer could not be read."
 msgstr "No se pudo leer la respuesta del ordenador."
@@ -42489,6 +42722,14 @@ msgstr "Los archivos de abajo se confirman en el ordenador donde se ejecuta este
 msgid "The files could not be read."
 msgstr "No se pudieron leer los archivos."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The files could not be saved. This chat stays where it is. Try again."
+msgstr "No se pudieron guardar los archivos. Este chat se queda donde está. Inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The files in your folder changed since the list was made, so nothing was pushed. Read the list again."
+msgstr "Los archivos de tu carpeta cambiaron desde que se hizo la lista, así que no se envió nada. Lee la lista de nuevo."
+
 #: src/features/chat/move/move-copy.ts
 msgid "The files in your folder changed since the list was made. Read the list again."
 msgstr "Los archivos de tu carpeta cambiaron desde que se hizo la lista. Lee la lista de nuevo."
@@ -42549,9 +42790,17 @@ msgstr "La carpeta para worktrees no es una que haya creado esta app."
 msgid "The folder has no supported documents."
 msgstr "La carpeta no contiene documentos compatibles."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder is in the middle of a merge or a rebase, uses a sparse checkout, or has git settings Neore does not run git under."
+msgstr "La carpeta está en medio de un merge o un rebase, usa un sparse checkout o tiene ajustes de git con los que Neore no ejecuta git."
+
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is in the middle of a merge, rebase, cherry-pick, revert or bisect, or uses a sparse checkout. Finish or leave that, then try again."
 msgstr "La carpeta está en medio de un merge, rebase, cherry-pick, revert o bisect, o usa un sparse checkout. Termina o abandona eso e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder is not a git repository with a commit, so its files cannot go along."
+msgstr "La carpeta no es un repositorio git con un commit, así que sus archivos no pueden acompañar al chat."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The folder is not a git repository with a commit."
@@ -42560,6 +42809,22 @@ msgstr "La carpeta no es un repositorio git con un commit."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
 msgstr "La carpeta junto al repositorio no se puede escribir."
+
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The folder on that computer is not the repository this chat's work was saved from."
+msgstr "La carpeta de ese ordenador no es el repositorio del que se guardó el trabajo de este chat."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder on the other computer is not the same repository, so the files cannot go along."
+msgstr "La carpeta del otro ordenador no es el mismo repositorio, así que los archivos no pueden acompañar al chat."
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "The folder on this computer stays as it is."
+msgstr "La carpeta de este ordenador se queda como está."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The folder this chat works in is not a git repository with a remote, or the Neore app on this computer has not reported it yet."
+msgstr "La carpeta en la que trabaja este chat no es un repositorio git con un remoto, o la aplicación de Neore de este ordenador aún no la ha comunicado."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The folder was in the middle of a merge, rebase or similar."
@@ -42762,6 +43027,7 @@ msgstr "Puede que el enlace sea incorrecto o que su propietario haya hecho priva
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "Puede que el enlace sea incorrecto o que su propietario haya despublicado o eliminado la página."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
 msgid "The list is not available any more. Read it again."
 msgstr "La lista ya no está disponible. Vuelve a leerla."
@@ -43014,6 +43280,10 @@ msgstr "El llavero del sistema operativo"
 msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
 msgstr "No se puede leer la política guardada de la organización, así que no se elimina ningún chat. Reemplázala primero en la tarjeta «Política de la organización»."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The other computer is offline. Open Neore on it and try again."
+msgstr "El otro ordenador está sin conexión. Abre Neore en él e inténtalo de nuevo."
+
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
@@ -43157,6 +43427,10 @@ msgstr "La lista de proveedores no incluye {WORKERS_AI_PROVIDER}, que sirve {EMB
 #~ msgid "The pull request could not be opened."
 #~ msgstr "No se pudo abrir el pull request."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The push did not end well, and nobody can say if the branch reached the remote. Check that git on your computer can push to it. This chat stays where it is."
+msgstr "El envío no terminó bien y nadie puede decir si la rama llegó al remoto. Comprueba que git en tu ordenador puede enviar allí. Este chat se queda donde está."
+
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "The question is empty"
 msgstr "La pregunta está vacía"
@@ -43206,6 +43480,18 @@ msgstr "El refinamiento no cambió ningún campo."
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "La región en la que habilitaste el acceso a modelos en la consola de Bedrock."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote did not delete the branch. Check that git can reach the remote on that computer, then try again."
+msgstr "El remoto no eliminó la rama. Comprueba que git pueda acceder al remoto en ese ordenador e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote did not take the branch. Check that you can push to the repository from your computer, then try again."
+msgstr "El remoto no aceptó la rama. Comprueba que puedas enviar cambios al repositorio desde tu ordenador e inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The remote has commits your computer does not have yet. Fetch them with git in that folder, then try again."
+msgstr "El remoto tiene commits que tu ordenador aún no tiene. Tráelos con git (fetch) en esa carpeta e inténtalo de nuevo."
+
 #: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "The reply ended with an error."
 msgstr "La respuesta terminó con un error."
@@ -43246,6 +43532,10 @@ msgstr "El repositorio no tiene un origin al que hacer push."
 msgid "The repository is on no branch; check out a branch first."
 msgstr "El repositorio no está en ninguna rama; cambia primero a una rama."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "The repository on that computer has no remote to fetch this chat's work from."
+msgstr "El repositorio de ese ordenador no tiene un remoto del que obtener el trabajo de este chat."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "No se encontró el repositorio o su rama."
@@ -43257,6 +43547,10 @@ msgstr "La lista del repositorio tardó demasiado en leerse. Inténtalo de nuevo
 #: src/features/chat/header/commit-reasons.ts
 msgid "The repository's origin is not an https address this app will push to."
 msgstr "El origin del repositorio no es una dirección https a la que esta app haga push."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "The repository's remote is not one Neore pushes to. It pushes to GitHub, GitLab, Bitbucket and Codeberg over https or ssh, and to Azure DevOps over https."
+msgstr "Neore no envía cambios al remoto de este repositorio. Envía por https o ssh a GitHub, GitLab, Bitbucket y Codeberg, y por https a Azure DevOps."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/skills/components/computer-skills-dialog.tsx
@@ -43732,6 +44026,10 @@ msgstr "No hay suficiente espacio libre en disco para otro worktree."
 msgid "There is not enough free disk space on your computer for the worktree and the copies. Free some space, then try again."
 msgstr "No hay espacio libre suficiente en tu ordenador para el worktree y las copias. Libera espacio e inténtalo de nuevo."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "There is not enough free disk space on your computer to save the files. Free some space, then try again."
+msgstr "No hay suficiente espacio libre en el disco de tu ordenador para guardar los archivos. Libera espacio e inténtalo de nuevo."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "Todavía no hay nada que compactar."
@@ -43739,6 +44037,10 @@ msgstr "Todavía no hay nada que compactar."
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "No hay nada que enviar."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "There is nothing to take along: the folder has no changes, and the remote has every commit."
+msgstr "No hay nada que llevar: la carpeta no tiene cambios y el remoto tiene todos los commits."
 
 #: src/features/chat/move/move-copy.ts
 msgid "There was not enough free disk space on your computer."
@@ -44078,6 +44380,7 @@ msgstr "Este chat cambió desde que lo revisaste. Revísalo de nuevo."
 msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
 msgstr "Este chat continúa en un worktree de git aparte del mismo repositorio, en su propia rama."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat could not be found."
@@ -44103,6 +44406,10 @@ msgstr "Este chat no se pudo mover y se queda en la carpeta del proyecto. El wor
 msgid "This chat did more work than is counted here."
 msgstr "Este chat hizo más trabajo del que se cuenta aquí."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "This chat goes on with an agent on another computer of yours, in a git worktree of its own with the work you have in progress."
+msgstr "Este chat continúa con un agente en otro de tus ordenadores, en un worktree de git propio con el trabajo que tienes en curso."
+
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Este chat ha estado inactivo, así que la caché del modelo ha caducado. Condensa los mensajes antiguos para que la próxima respuesta sea más barata. Tu chat no cambia."
@@ -44111,6 +44418,7 @@ msgstr "Este chat ha estado inactivo, así que la caché del modelo ha caducado.
 msgid "This chat has no messages to copy."
 msgstr "Este chat no tiene mensajes que copiar."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
 msgstr "Este chat está archivado. Restáuralo e inténtalo de nuevo."
@@ -44118,6 +44426,10 @@ msgstr "Este chat está archivado. Restáuralo e inténtalo de nuevo."
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "Este chat está ocupado ahora mismo. Inténtalo de nuevo en un momento."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "This chat is going to your other computer. You can send in a moment."
+msgstr "Este chat está pasando a tu otro ordenador. Podrás enviar en un momento."
 
 #: src/features/chat/lock/locked-chat-gate.tsx
 msgid "This chat is locked"
@@ -44131,6 +44443,7 @@ msgstr "Este chat está bloqueado. Desbloquéalo para ver sus detalles."
 msgid "This chat is locked. Unlock it to send."
 msgstr "Este chat está bloqueado. Desbloquéalo para enviar."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "Este chat está bloqueado. Desbloquéalo e inténtalo de nuevo."
@@ -44151,6 +44464,10 @@ msgstr "Este chat se está moviendo a su worktree. Inténtalo de nuevo en un mom
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat is moving to its worktree. You can send in a moment."
 msgstr "Este chat se está moviendo a su worktree. Podrás enviar en un momento."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat is moving, or an earlier list of its files is still being read. Try again in a moment."
+msgstr "Este chat se está moviendo o aún se está leyendo una lista anterior de sus archivos. Inténtalo de nuevo en un momento."
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "This chat is no longer shared with you."
@@ -44188,6 +44505,10 @@ msgstr "Este chat se carga cuando está a la vista."
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "Este chat ahora se ejecuta en otra carpeta o en otro ordenador distinto del estado guardado, por lo que no se puede restaurar aquí."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "This chat now runs on {computer}, in a worktree with your files. The branch stays on the remote until you delete it, from the chat's header."
+msgstr "Este chat se ejecuta ahora en {computer}, en un worktree con tus archivos. La rama se queda en el remoto hasta que la elimines desde el encabezado del chat."
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "This chat now works in its own worktree."
 msgstr "Este chat ahora trabaja en su propio worktree."
@@ -44200,6 +44521,10 @@ msgstr "Este chat se bloqueó o se eliminó antes de que el ordenador tomara el 
 msgid "This chat was not found."
 msgstr "No se encontró este chat."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "This chat went on with another agent before its files were fetched."
+msgstr "Este chat continuó con otro agente antes de que se obtuvieran sus archivos."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "This chat's computer cannot clone repositories."
 msgstr "El ordenador de este chat no puede clonar repositorios."
@@ -44207,6 +44532,14 @@ msgstr "El ordenador de este chat no puede clonar repositorios."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat's computer cannot restore files from here."
 msgstr "El ordenador de este chat no puede restaurar archivos desde aquí."
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "This chat's work is on a branch of the remote"
+msgstr "El trabajo de este chat está en una rama del remoto"
+
+#: src/features/chat/handoff/handoff-branch.tsx
+msgid "This chat's work may be on a branch of the remote"
+msgstr "Puede que el trabajo de este chat esté en una rama del remoto"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "This check can no longer be read here."
@@ -45780,6 +46113,10 @@ msgstr "Demasiados cambios en poco tiempo. Inténtalo de nuevo en unos instantes
 msgid "Too many changes to move: more than 5,000 files, 1 GiB in all, or one file over 100 MiB. Commit or remove some, then try again."
 msgstr "Demasiados cambios para mover: más de 5000 archivos, 1 GiB en total o un archivo de más de 100 MiB. Haz commit o elimina algunos e inténtalo de nuevo."
 
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Too many changes to take along: more than 30,000 files or 500 MB in all. Commit and push some, then try again."
+msgstr "Demasiados cambios para llevar: más de 30 000 archivos o 500 MB en total. Haz commit y envía algunos e inténtalo de nuevo."
+
 #: src/features/chat/sharing/organization-share.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
@@ -46271,6 +46608,7 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
+#: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -48466,10 +48804,7 @@ msgstr "An"
 msgid "Wait"
 msgstr "Esperar"
 
-#: src/features/chat/files/files-notice.tsx
-
 #: src/features/chat/files/use-files-words.ts
-
 msgid "Wait a moment, then try again."
 msgstr "Espera un momento y vuelve a intentarlo."
 
@@ -49066,6 +49401,10 @@ msgstr "Cómo llamar a un cambio en revisión"
 msgid "What to generate in the masked area..."
 msgstr "Qué generar en el área enmascarada..."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "What to know before you push"
+msgstr "Qué debes saber antes de enviar"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "Qué enviar y cómo distinguir una buena respuesta de una mala."
@@ -49492,6 +49831,10 @@ msgstr "Dentro del límite"
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."
 msgstr "Sin una, se usan tu agente SSH y tus claves predeterminadas. Las contraseñas aún no se admiten."
 
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Without the files"
+msgstr "Sin los archivos"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Wix developer docs, Velo code assistance, and site management"
 msgstr "Documentación para desarrolladores de Wix, asistencia con código Velo y gestión de sitios"
@@ -49631,6 +49974,10 @@ msgstr "Los worktrees no están disponibles en un servidor."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "Worktrees are off for that folder."
 msgstr "Los worktrees están desactivados para esa carpeta."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Worktrees are off for that folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on the other computer."
+msgstr "Los worktrees están desactivados para esa carpeta. Activa Worktrees para ella en Funciones de carpeta, en la aplicación de escritorio de Neore del otro ordenador."
 
 #: src/features/chat/move/move-copy.ts
 msgid "Worktrees are off for this folder."
@@ -50034,6 +50381,10 @@ msgstr "Estás vigilando todos los repositorios permitidos."
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "Puedes añadir {0} skills más con este plan. Desmarca algunas skills o mejora tu plan."
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "You can close this. Closing it does not stop it."
+msgstr "Puedes cerrar esto. Cerrarlo no lo detiene."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "You can close this. Closing it does not stop the move."
@@ -50486,6 +50837,7 @@ msgstr "Tu ordenador lleva un rato sin responder. Puede que la página no cargue
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Tu ordenador ya está clonando un repositorio. Solo se clona uno a la vez: inténtalo de nuevo cuando termine."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
@@ -50495,6 +50847,7 @@ msgstr "Tu ordenador está ocupado. Inténtalo de nuevo en un momento."
 msgid "Your computer is offline."
 msgstr "Tu ordenador está sin conexión."
 
+#: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/host/host-send-errors.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
@@ -50576,6 +50929,18 @@ msgstr "Tus comentarios"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Your feedback could not be sent. Please try again."
 msgstr "No se pudieron enviar tus comentarios. Inténtalo de nuevo."
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files are on a branch on the remote all the same. You can delete it from the chat's header."
+msgstr "Tus archivos están de todos modos en una rama del remoto. Puedes eliminarla desde el encabezado del chat."
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files are saved. Waiting for the agent on {computer} to fetch them and start…"
+msgstr "Tus archivos están guardados. Esperando a que el agente en {computer} los obtenga y se inicie…"
+
+#: src/features/chat/handoff/handoff-dialog.tsx
+msgid "Your files may be on a branch on the remote. You can delete it from the chat's header."
+msgstr "Puede que tus archivos estén en una rama del remoto. Puedes eliminarla desde el encabezado del chat."
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Your first chat"
@@ -50718,6 +51083,10 @@ msgstr "Tu organización no permite agentes en tu ordenador."
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow it."
 msgstr "Tu organización no lo permite."
+
+#: src/features/chat/handoff/handoff-copy.ts
+msgid "Your organization does not allow this chat to go to another computer."
+msgstr "Tu organización no permite que este chat pase a otro ordenador."
 
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."

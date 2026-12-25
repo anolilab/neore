@@ -267,7 +267,7 @@ export const isolatedGitEnvironment = (base: NodeJS.ProcessEnv, platform: NodeJS
  * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
  * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
  */
-const urlScopedFlags = (remote: string): string[] =>
+export const urlScopedFlags = (remote: string): string[] =>
     [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
@@ -589,6 +589,13 @@ const requireBranch = async (run: Run): Promise<string> => {
     return branch;
 };
 
+/** Git takes an address that is also a remote's name as that remote, with its own address and its own mapping of where a push is recorded: none may be named so. */
+export const isRemoteName = async (run: Run, address: string): Promise<boolean> => {
+    const names = await run(["remote"]);
+
+    return names.code !== 0 || names.stdout.split("\n").some((name) => name === address || name === address.replace(TRAILING_DOT_GIT, ""));
+};
+
 /** Where the push goes: the address of `origin`'s push URL, checked, and whether the remote's fetch URL is that same address. */
 const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boolean }> => {
     const origin = await run(["remote", "get-url", "--push", "origin"]);
@@ -603,10 +610,7 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
         throw new Error(REMOTE_REFUSED);
     }
 
-    // Git takes an address that is also a remote's name as that remote, with its own mapping of where the push is recorded: none is named so.
-    const names = await run(["remote"]);
-
-    if (names.code !== 0 || names.stdout.split("\n").some((name) => name === remote || name === remote.replace(TRAILING_DOT_GIT, ""))) {
+    if (await isRemoteName(run, remote)) {
         throw new Error(REMOTE_REFUSED);
     }
 

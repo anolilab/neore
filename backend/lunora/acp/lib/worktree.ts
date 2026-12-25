@@ -3,6 +3,8 @@ import type { MutationCtx } from "../../_generated/server";
 import { isWorktreeCapable } from "../../devices/lib/state";
 import { sha256Hex } from "../../lib/crypto";
 import { LunoraError } from "lunorash/server";
+import type { HandoffStart } from "./handoff-work";
+import { pendingHandoffStart, worktreeBeforeHandoff } from "./handoff-work";
 import { sessionOfThread } from "./sessions";
 
 type Session = Doc<"acpSessions">;
@@ -62,13 +64,18 @@ export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
     "git is not installed on this computer",
     "no free branch name was left for this worktree",
     "that folder is not a worktree of this repository",
+    "that folder is not the repository the work was saved from",
     "that folder is not the top of a plain git repository",
     "that worktree belongs to another thread",
     "the branch prefix is not one this app can use",
     "the folder for worktrees could not be made",
     "the folder for worktrees is not one this app made",
     "the folder next to the repository is not writable",
+    "the handoff branch is not on the remote",
+    "the handoff branch no longer holds the work that was saved",
     "there is not enough free disk space for another worktree",
+    "the repository has no remote to fetch the saved work from",
+    "the saved work could not be fetched from the remote",
     "the shared folder is not available on this computer",
     "the size of the repository could not be read",
     "the worktree's path would be too long",
@@ -100,6 +107,8 @@ export type WorktreeStart = {
     baseBranch?: string;
     /** The branch of an earlier session of this thread on this computer and folder, so a folder removed since is made again from it. */
     branch?: string;
+    /** The work of another computer the new worktree begins with (`handoff-work.ts`). Never set with `branch` or `baseBranch`. */
+    handoff?: HandoffStart;
     id: string;
 };
 
@@ -109,6 +118,8 @@ export interface WorktreeAsk {
     baseBranch?: string;
     /** The branch the worktree is to have, for a caller that names its own (with `id`). Only for a thread that has no worktree yet. */
     branch?: string;
+    /** The work of another computer the worktree is made from. With an `id` of its own: a new worktree, whatever one the thread had. */
+    handoff?: HandoffStart;
     /** The worktree's id, for a caller that makes it from more than the thread (eight lower-case hex digits). Only for a thread that has no worktree yet. */
     id?: string;
 }
@@ -125,6 +136,7 @@ const branchOnTarget = async (
     threadId: Id<"threads">,
     deviceId: Id<"devices">,
     folderId: string,
+    worktreeId: string,
 ): Promise<string | undefined> => {
     const { page } = await ctx.db.acpSessions.findMany({
         limit: SESSIONS_LOOKED_AT,
@@ -132,11 +144,32 @@ const branchOnTarget = async (
         where: { deviceId, folderId, threadId },
     });
 
-    return page.find((session) => session.worktreeBranch !== undefined)?.worktreeBranch;
+    // Of this worktree: a chat that came back with its work has a new one, and the branch of the one before does not hold it.
+    return page.find((session) => session.worktreeBranch !== undefined && session.worktreeId === worktreeId)?.worktreeBranch;
 };
 
 /** How many of a thread's newest sessions on one computer and folder are read for its branch. */
 const SESSIONS_LOOKED_AT = 20;
+
+/** The worktree the thread's next session goes on in: its newest session's, but for one a handoff was to make somewhere else and never did. */
+const carriedWorktreeOf = async (
+    ctx: Pick<MutationCtx, "db">,
+    earlier: Session | null,
+    args: { device: Pick<Doc<"devices">, "_id">; folderId: string; threadId: Id<"threads"> },
+): Promise<string | undefined> => {
+    if (earlier?.worktreeId === undefined) {
+        return undefined;
+    }
+
+    const before = await worktreeBeforeHandoff(ctx, {
+        deviceId: args.device._id,
+        folderId: args.folderId,
+        threadId: args.threadId,
+        worktreeId: earlier.worktreeId,
+    });
+
+    return before === null ? earlier.worktreeId : before.worktreeId;
+};
 
 /**
  * What the new session of `threadId` asks of `device` for a worktree, or undefined when it asks for none.
@@ -159,20 +192,20 @@ export const worktreeStartFor = async (
     const earlier: Session | null = await sessionOfThread(ctx, args.threadId);
     // A newest session marked `reopenInFolder` failed to move into its worktree: whatever starts next (a send, `/clear`, a switch) carries no id and
     // runs in the folder itself, and every session after it follows.
-    const carried = earlier?.reopenInFolder === true ? undefined : earlier?.worktreeId;
+    const { ask } = args;
+    const carried = earlier?.reopenInFolder === true || ask?.handoff !== undefined ? undefined : await carriedWorktreeOf(ctx, earlier, args);
 
-    if (carried === undefined && args.ask === undefined) {
+    if (carried === undefined && ask === undefined) {
         return undefined;
     }
-
-    const { ask } = args;
 
     if (
         carried === undefined &&
         ask !== undefined &&
         ((ask.id !== undefined && !WORKTREE_ID_SHAPE.test(ask.id)) ||
             (ask.branch !== undefined && !isWorktreeBranch(ask.branch)) ||
-            (ask.branch !== undefined && ask.baseBranch !== undefined))
+            (ask.branch !== undefined && ask.baseBranch !== undefined) ||
+            (ask.handoff !== undefined && (ask.id === undefined || ask.branch !== undefined || ask.baseBranch !== undefined)))
     ) {
         throw new LunoraError("BAD_REQUEST", WORKTREE_OTHER_REASON);
     }
@@ -182,10 +215,16 @@ export const worktreeStartFor = async (
     }
 
     const id = carried ?? ask?.id ?? (await worktreeIdOf(args.threadId));
-    const branch = carried === undefined ? ask?.branch : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId);
-    const baseBranch = carried === undefined ? args.ask?.baseBranch : undefined;
+    const branch = carried === undefined ? ask?.branch : await branchOnTarget(ctx, args.threadId, args.device._id, args.folderId, id);
+    const baseBranch = carried === undefined ? ask?.baseBranch : undefined;
+    // No session opened in the worktree yet: a start that comes after a failed one still names the work it is to be made from.
+    const handoff =
+        ask?.handoff ??
+        (carried === undefined || branch !== undefined
+            ? undefined
+            : await pendingHandoffStart(ctx, { deviceId: args.device._id, folderId: args.folderId, threadId: args.threadId, worktreeId: id }));
 
-    return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }) };
+    return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }), ...(handoff !== undefined && { handoff }) };
 };
 
 /** `error.data.code` of a start refused because the computer cannot make a worktree. */

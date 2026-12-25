@@ -55,6 +55,7 @@ import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endPreview } from "./lib/preview";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
+import { markHandoffFetched } from "./lib/handoff-work";
 import { settleFailedMove } from "./lib/move-end";
 import { isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
@@ -193,6 +194,10 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
             (await ctx.db.persistentStreams.findFirst({
                 where: { producer: "host", status: { in: ["pending", "streaming"] }, threadId: existing.threadId },
             })) !== null;
+
+        if (existing.status !== "ended" && "worktreeState" in worktreeFields && worktreeFields.worktreeState === "active") {
+            await markHandoffFetched(ctx, existing, now);
+        }
 
         if (existing.status !== "ended" && (opened || newerReport || learnedNativeId !== undefined)) {
             await ctx.db.patch("acpSessions", existing._id, {

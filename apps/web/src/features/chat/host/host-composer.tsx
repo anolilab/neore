@@ -1254,7 +1254,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {moving && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                    {t`This chat is moving to its worktree. You can send in a moment.`}
+                    {moveMarker?.kind === "handoff"
+                        ? t`This chat is going to your other computer. You can send in a moment.`
+                        : t`This chat is moving to its worktree. You can send in a moment.`}
                 </p>
             )}
             {moveMarker?.state === "failed" && !moving && (

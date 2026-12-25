@@ -15,6 +15,7 @@ import type { QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import type { AgentState } from "./lib/agent-state";
+import { allHandoffsOf } from "./lib/handoff-work";
 import { livePreview, queuePreviewClose } from "./lib/preview";
 import {
     vAcpOptionResult,
@@ -23,6 +24,8 @@ import {
     vAgentUsage,
     vCheckpointStateRecord,
     vGatewayTokenState,
+    vHandoffReason,
+    vHandoffState,
     vHostEvent,
     vLastRestore,
     vMoveReason,
@@ -114,6 +117,19 @@ const vExportSession = v.object({
     checkpoints: v.optional(v.array(vExportCheckpoint)),
     createdAt: v.number(),
     folderLabel: v.string(),
+    // The chat's work carried to another computer: the branch it was saved on, how much of it, and how it ended. The hashes and call ids are not exported.
+    handoffs: v.optional(
+        v.array(
+            v.object({
+                branch: v.string(),
+                commitsAhead: v.optional(v.number()),
+                createdAt: v.number(),
+                fileCount: v.optional(v.number()),
+                reason: v.optional(vHandoffReason),
+                state: vHandoffState,
+            }),
+        ),
+    ),
     importedTurns: v.optional(v.number()),
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
@@ -260,6 +276,26 @@ export const collectAcpSessionsForExport = internalQuery
                 );
             }
 
+            const handoffsOf = new Map<string, NonNullable<Infer<typeof vExportSession>["handoffs"]>>();
+            const works = await allHandoffsOf(
+                ctx,
+                pending.map((session) => session.threadId),
+            );
+
+            for (const { branch, commitsAhead, createdAt, fileCount, reason, sessionId, state } of works) {
+                const ofSession = handoffsOf.get(sessionId as string) ?? [];
+
+                ofSession.push({
+                    branch,
+                    createdAt,
+                    state,
+                    ...(commitsAhead !== undefined && { commitsAhead }),
+                    ...(fileCount !== undefined && { fileCount }),
+                    ...(reason !== undefined && { reason }),
+                });
+                handoffsOf.set(sessionId as string, ofSession);
+            }
+
             const rows = pending.map(
                 ({
                     _id,
@@ -289,6 +325,7 @@ export const collectAcpSessionsForExport = internalQuery
                     worktreeState,
                 }) => {
                     const checkpoints = checkpointsOf.get(_id as string);
+                    const handoffs = handoffsOf.get(_id as string) ?? [];
 
                     return {
                         agentKey,
@@ -304,6 +341,7 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(capabilities !== undefined && { capabilities: withoutModelList(capabilities) }),
                         ...(importedTurns !== undefined && { importedTurns }),
                         ...(importState !== undefined && { importState }),
+                        ...(handoffs.length > 0 && { handoffs }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
                         ...(move !== undefined && {
                             move: {
@@ -537,13 +575,17 @@ export const deleteUserAcpSessions = internalMutation
         const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { userId } });
         const { page: tokens } = await ctx.db.acpGatewayTokens.findMany({ limit: BATCH, where: { userId } });
 
+        const { page: handoffs } = await ctx.db.acpHandoffWork.findMany({ limit: BATCH, where: { userId } });
+
         // Whoever looks at a shared dev server now is cut off at the relay as well, not only once the computer hears of it.
         await Promise.all(page.map(async (row) => await queuePreviewClose(row.preview?.share, row.userId)));
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
+        // The rows name a branch and counts. The branch itself is on the person's own remote, which this app reaches only through their computer.
+        await Promise.all(handoffs.map(async (row) => await ctx.db.delete("acpHandoffWork", row._id)));
         // The ledger holds hashes, never a token; the gateway's rows for them were erased by the step before this one.
         await Promise.all(tokens.map(async (row) => await ctx.db.delete("acpGatewayTokens", row._id)));
         // The rows hold no path (`schema.ts`); any list of paths a dry run left is on its call, which the devices module erases with the account.
         await Promise.all(checkpoints.map(async (row) => await ctx.db.delete("acpCheckpoints", row._id)));
 
-        return { hasMore: page.length >= BATCH || checkpoints.length >= BATCH || tokens.length >= BATCH };
+        return { hasMore: [page, checkpoints, tokens, handoffs].some((rows) => rows.length >= BATCH) };
     });

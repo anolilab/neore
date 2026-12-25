@@ -21,8 +21,11 @@ import { lazy, Suspense, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatActions, useChatThread } from "@/features/chat/core/context/chat-context";
+import type { HandoffTarget } from "@/features/chat/handoff/handoff-plan";
+import { HANDOFF_FLAG, handoffTargetsOf } from "@/features/chat/handoff/handoff-plan";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -32,6 +35,9 @@ const ModelPicker = lazy(async () => {
 
     return { default: module.default };
 });
+
+// The same: only for a switch that takes the chat's files to another computer.
+const HandoffDialog = lazy(() => import("@/features/chat/handoff/handoff-dialog"));
 
 type Target = { agentKey: string; folderId: string; hostId: Id<"devices">; kind: "host" } | { kind: "model"; model: string };
 
@@ -50,9 +56,12 @@ const OwnUsageLimitOffer: FC = () => {
     const models = useFeatureFlaggedModels();
     const hostRerun = offer?.kind === "rerun" && thread?.runner === "host";
     // Right after a switch the new agent is still starting, and a prompt sent then is refused.
-    const { data: session } = useQuery(crpc.acp.functions.getHostSession.queryOptions(hostRerun && threadId ? { threadId } : skipToken));
+    // For a switch, the folder the chat works in: another computer with the same repository can take its files.
+    const carriesWork = useFeatureFlagEnabled(HANDOFF_FLAG) === true && offer?.kind === "switch" && thread?.runner === "host";
+    const { data: session } = useQuery(crpc.acp.functions.getHostSession.queryOptions((hostRerun || carriesWork) && threadId ? { threadId } : skipToken));
     const sendErrors = useHostSendErrorMessages();
     const [pickingModel, setPickingModel] = useState(false);
+    const [handingOff, setHandingOff] = useState<HandoffTarget | undefined>(undefined);
     const [sentId, setSentId] = useState<string | undefined>(undefined);
     const [now, setNow] = useState(() => Date.now());
     // One click id per target, so a retry after a lost answer finds the switch it made instead of making a second.
@@ -137,6 +146,7 @@ const OwnUsageLimitOffer: FC = () => {
                     return { device, entry };
                 }),
         );
+    const carriers = carriesWork ? handoffTargetsOf(devices ?? [], session, now).filter((target) => target.sameRepository) : [];
     const textModels = models.filter((model) => model.enabled && model.mode === "text" && enabledModelOf(model.id, { mode: "text" }) !== undefined);
 
     return (
@@ -154,21 +164,46 @@ const OwnUsageLimitOffer: FC = () => {
                     {agents.map(({ device, entry }) => {
                         const { agentLabel, folderLabel } = entry;
                         const computer = device.name;
+                        const carrier = carriers.find(
+                            (target) => target.deviceId === device._id && target.agentKey === entry.agentKey && target.folderId === entry.folderId,
+                        );
 
                         return (
                             <DropdownMenuItem
                                 key={`${device._id}:${entry.agentKey}:${entry.folderId}`}
-                                onClick={async () =>
-                                    await switchTo({ agentKey: entry.agentKey, folderId: entry.folderId, hostId: device._id as Id<"devices">, kind: "host" })
-                                }
+                                onClick={async () => {
+                                    // The dialog asks about the files first, and can go on without them.
+                                    if (carrier) {
+                                        setHandingOff(carrier);
+
+                                        return;
+                                    }
+
+                                    await switchTo({ agentKey: entry.agentKey, folderId: entry.folderId, hostId: device._id as Id<"devices">, kind: "host" });
+                                }}
                             >
                                 <span className="truncate">{t`${agentLabel} in ${folderLabel} on ${computer}`}</span>
+                                {carrier && <span className="text-muted-foreground ms-auto shrink-0 text-xs">{t`Same repository`}</span>}
                             </DropdownMenuItem>
                         );
                     })}
                     <DropdownMenuItem onClick={() => setPickingModel(true)}>{t`Choose a cloud model…`}</DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+            {handingOff !== undefined && (
+                <Suspense fallback={null}>
+                    <HandoffDialog
+                        initialTarget={handingOff}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) {
+                                setHandingOff(undefined);
+                            }
+                        }}
+                        open
+                        threadId={threadId}
+                    />
+                </Suspense>
+            )}
             <Dialog onOpenChange={setPickingModel} open={pickingModel}>
                 <DialogPopup className="w-full max-w-sm overflow-hidden p-0">
                     <DialogTitle className="sr-only">{t`Choose a cloud model…`}</DialogTitle>

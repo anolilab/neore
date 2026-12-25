@@ -24,6 +24,8 @@ import {
     vHostEvent,
     vHostState,
     vLastRestore,
+    vHandoffReason,
+    vHandoffState,
     vMoveMarker,
     vPreviewShare,
     vStartFailure,
@@ -310,6 +312,49 @@ export const schema = defineSchema({
         .index("by_expiresAt", ["expiresAt"])
         .index("by_revokePendingSince", ["revokePendingSince"]),
 
+    // The branch that carries a chat's uncommitted work to another computer (`acp/handoff.ts`), one row per confirmed handoff. Ids, counts, a state and a
+    // fixed reason only: never a path, a file name, an address or a commit id. `repoKey` and `seal` are hashes under the account's own key
+    // (`lib/encryption.ts#accountRepoKey`), which stand for the repository and for the commit that was pushed. On the owner's shard.
+    acpHandoffWork: defineTable({
+        branch: v.string().max(100),
+        // The capture's call.
+        callId: v.string().max(128),
+        commitsAhead: v.optional(v.number()),
+        createdAt: v.number(),
+        // The latest delete's call, how it was refused, and the time past which one that never answered no longer counts as under way.
+        deleteCallId: v.optional(v.string().max(128)),
+        deleteReason: v.optional(vHandoffReason),
+        deletingUntil: v.optional(v.number()),
+        // When the other computer's agent opened in the worktree made from the work. Unset: that worktree was never made.
+        fetchedAt: v.optional(v.number()),
+        fileCount: v.optional(v.number()),
+        handoffId: v.string().max(8),
+        // Nobody heard how the push ended: the branch may be on the remote, and the computer that pushed keeps a note of its commit.
+        maybeOnRemote: v.optional(v.boolean()),
+        // The organization that caps the chat, as the click resolved it: the switch has no caller to ask.
+        organizationId: v.optional(v.string().max(128)),
+        reason: v.optional(vHandoffReason),
+        repoKey: v.string().max(32),
+        requestId: v.string().max(128),
+        // Set once the branch is on the remote.
+        seal: v.optional(v.string().max(32)),
+        sessionId: v.id("acpSessions"),
+        sourceDeviceId: v.id("devices"),
+        sourceFolderId: v.string().max(128),
+        state: vHandoffState,
+        targetAgentKey: v.string().max(128),
+        targetDeviceId: v.id("devices"),
+        targetFolderId: v.string().max(128),
+        threadId: v.id("threads"),
+        updatedAt: v.number(),
+        userId: v.string(),
+        // The worktree the chat gets on the other computer: a new one for each handoff.
+        worktreeId: v.string().max(8),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_userId", ["userId"]),
+
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
@@ -367,6 +412,9 @@ export const schema = defineSchema({
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),
+        // What the marker above is for, when it is not a move: the chat goes to another computer with its work (`acp/handoff.ts`). It holds the chat the same
+        // way, and how it goes is told by its own row (`acpHandoffWork`). Written and cleared with the marker.
+        moveKind: v.optional(v.literal("handoff")),
         // The divider a move wrote for the chat and the worktree it made, on the session the move opened: a session that never opens turns the divider
         // into the "could not move" note and the chat goes on in the project folder (`acp/lib/move-end.ts#settleFailedMove`). Unset on every other session.
         moveNoteId: v.optional(v.string()),
@@ -1453,6 +1501,9 @@ export const schema = defineSchema({
         // The approved folders whose files view the computer's own switch has on, from the signed manifest (`filesFolders`, ids only);
         // unset until a build that reports it has sent one. Read through `filesRefusalOf`, never on its own.
         filesFolders: v.optional(v.array(v.string().max(128))),
+        // What stands for the repository of each approved folder's `origin`, from the signed manifest: a hash under the account's own key
+        // (`lib/encryption.ts#accountRepoKey`), never an address. Unset until a build that reports it has sent one. Read through `folderFactsOf`.
+        folderRepoKeys: v.optional(v.array(v.object({ folderId: v.string().max(128), key: v.string().max(32) }))),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),
@@ -1474,6 +1525,8 @@ export const schema = defineSchema({
         transport: v.optional(vDeviceTransport),
         userId: v.string(),
         viaDeviceId: v.optional(v.id("devices")),
+        // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
+        worktreeFolders: v.optional(v.array(v.string().max(128))),
     })
         .shardBy("userId")
         .index("by_userId", ["userId"])

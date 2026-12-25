@@ -20,6 +20,8 @@ pub mod acp_checkpoint;
 pub mod acp_clone;
 pub mod acp_commit;
 #[cfg(feature = "keychain")]
+pub mod acp_handoff;
+#[cfg(feature = "keychain")]
 pub mod acp_install;
 #[cfg(feature = "keychain")]
 pub mod acp_install_npm;

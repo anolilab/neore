@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { ACP_CLAIM_WINDOW_MS } from "../../devices/lib/constants";
 import { countOpenCalls } from "../../devices/lib/state";
+import { isCapture } from "./handoff-result";
 import { isMovePlan } from "./move-result";
 import { isDryRun } from "./restore-result";
 
@@ -30,17 +31,22 @@ export const hasOpenThreadCall = async (
 /**
  * Whether files of this thread's folder are being committed, restored or moved: a turn would edit what the commit stages, the restore replaces or the move
  * copies, a commit would stage what a restore is about to replace, and a restore would replace what a commit is staging. One scan answers all. A move's plan
- * only reads, so it is no file work (an apply is, and so is a move call whose input cannot be read).
+ * only reads, so it is no file work (an apply is, and so is a move call whose input cannot be read); of a handoff only the capture is.
  */
 export const hasOpenFileWork = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, threadId: Id<"threads">, now: number): Promise<boolean> =>
-    await hasOpenThreadCall(
-        ctx,
-        deviceId,
-        threadId,
-        ["acp_commit", "acp_move", "acp_restore"],
-        now,
-        (call) => call.toolName !== "acp_move" || !isMovePlan(call.input),
-    );
+    await hasOpenThreadCall(ctx, deviceId, threadId, ["acp_commit", "acp_handoff", "acp_move", "acp_restore"], now, (call) => {
+        switch (call.toolName) {
+            case "acp_handoff": {
+                return isCapture(call.input);
+            }
+            case "acp_move": {
+                return !isMovePlan(call.input);
+            }
+            default: {
+                return true;
+            }
+        }
+    });
 
 /** Whether a restore that changes files is still on its way for this thread: a dry run only asks what one would change. */
 export const hasOpenRestoreApply = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, threadId: Id<"threads">, now: number): Promise<boolean> =>

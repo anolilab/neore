@@ -1069,6 +1069,18 @@ impl DeviceCore {
         to_json(&view)
     }
 
+    /// The keyed hash of each approved folder's repository by folder id (a JSON object), for the offers of the next manifest. Replaces what was set
+    /// before, and says whether that was something else; refuses all of it when a value is not 32 hex digits, so an address can never be sent in its place.
+    #[napi]
+    pub fn acp_set_repo_keys(&self, keys: String) -> Result<bool> {
+        let keys = serde_json::from_str(&keys)
+            .map_err(|_| Error::from_reason("a repository key is not of the right shape"))?;
+
+        self.state
+            .acp_set_repo_keys(keys)
+            .map_err(Error::from_reason)
+    }
+
     /// Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
     /// makes the path itself and checks the disk. Not reachable through `settings_update` or `acp_update`.
     #[napi]

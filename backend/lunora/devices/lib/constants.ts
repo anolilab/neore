@@ -32,6 +32,8 @@ export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
 export const MAX_OPEN_ACP_RESTORES_PER_DEVICE = 1;
 /** `acp_move` makes a worktree and copies files, which can run past the claim lease: its own budget, one at a time per computer. */
 export const MAX_OPEN_ACP_MOVES_PER_DEVICE = 1;
+/** `acp_handoff` reads a whole folder and pushes a branch: its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_HANDOFFS_PER_DEVICE = 1;
 
 /**
  * The sign-in calls another device sends (`devices/auth.ts`) are counted apart as well, so a sign-in that waits for the person never holds one of
@@ -56,6 +58,7 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_commit",
     "acp_restore",
     "acp_move",
+    "acp_handoff",
 ];
 
 /** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
@@ -204,6 +207,14 @@ export const MIN_AUTH_PROTOCOL = 11;
  * read as a failed look: one below this, or one that reports none, is told to update instead. `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_COMPUTER_SKILLS_PROTOCOL = 12;
+
+/**
+ * The first protocol whose desktop answers `acp_handoff`, reports what stands for a folder's repository, and takes a start's `worktree.handoff`. An older
+ * build never signs a result for the call, and would refuse the start: a manifest below this, or one that reports none, is NOT capable, whether it is
+ * the computer the work is on or the one it goes to. `constants.test.ts` pins it at or below the Rust constant and above the
+ * sign-in protocol.
+ */
+export const MIN_HANDOFF_PROTOCOL = 13;
 
 /** A sign-in attempt's row is ended by the reaper this long after it started: the desktop's own deadline (10 minutes) and a margin for the last wait. */
 export const AGENT_SIGN_IN_DEADLINE_MS = 11 * 60_000;

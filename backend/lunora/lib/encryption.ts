@@ -10,7 +10,7 @@
  * Purposes: "provider-keys", "tool-keys", "messenger-keys", "custom-providers", "connector-tokens", "site-logins", …
  */
 
-import { bytesToBase64 } from "./crypto";
+import { bytesToBase64, bytesToHex } from "./crypto";
 
 // Trimmed like `assertEnv()` and the deploy guard check it, so a key that passes
 // them always decodes here (`atob` rejects surrounding whitespace such as U+00A0).
@@ -77,7 +77,7 @@ let hkdfBaseKey: CryptoKey | null = null;
 
 const getHKDFBaseKey = async (): Promise<CryptoKey> => {
     if (!hkdfBaseKey) {
-        hkdfBaseKey = await crypto.subtle.importKey("raw", keyBuffer, "HKDF", false, ["deriveKey"]);
+        hkdfBaseKey = await crypto.subtle.importKey("raw", keyBuffer, "HKDF", false, ["deriveBits", "deriveKey"]);
     }
 
     return hkdfBaseKey;
@@ -122,6 +122,22 @@ const getDerivedKey = async (purpose: KeyPurpose): Promise<CryptoKey> => {
     derivedKeyCache.set(purpose, derived);
 
     return derived;
+};
+
+/**
+ * An account's own 256-bit key for the hashes its computers make of a repository's address and a commit (`POST /hosts/repo-key`), in hex. Derived, not
+ * stored: it is the same on every shard, there is no row to export, erase or read, and nobody without the master key can make it, an admin of the
+ * person's organization included.
+ */
+export const accountRepoKey = async (userId: string): Promise<string> => {
+    const encoder = new TextEncoder();
+    const bits = await crypto.subtle.deriveBits(
+        { hash: "SHA-256", info: encoder.encode(`repo-keys:${userId}`), name: "HKDF", salt: encoder.encode("neore-repo-keys-v1") },
+        await getHKDFBaseKey(),
+        256,
+    );
+
+    return bytesToHex(new Uint8Array(bits));
 };
 
 // ============================================================================
