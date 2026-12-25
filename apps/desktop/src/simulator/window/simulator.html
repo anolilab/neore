@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!-- Strict: the page runs only its own bundled script and stylesheet. Names of devices are shown as text, and screens are drawn on a canvas. -->
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+        <title>Simulators</title>
+        <link rel="stylesheet" href="simulator.css" />
+        <script src="simulator.js" defer></script>
+    </head>
+    <body>
+        <nav aria-labelledby="devices-heading">
+            <h1 id="devices-heading">Simulators</h1>
+            <ul id="devices"></ul>
+            <p id="empty" class="muted">Looking for simulators and emulators…</p>
+            <ul id="notes" class="muted" aria-label="What is missing"></ul>
+        </nav>
+        <main>
+            <div id="bar">
+                <h2 id="name"></h2>
+                <button type="button" id="power" hidden></button>
+            </div>
+            <p id="work" role="status" aria-live="polite" hidden><span id="work-text"></span> <button type="button" id="hold"></button></p>
+            <p id="problem" class="error" role="alert" hidden></p>
+            <div id="stage">
+                <canvas id="screen" tabindex="0" role="application" aria-describedby="help" hidden></canvas>
+                <p id="off" class="muted">Choose a device.</p>
+            </div>
+            <div id="keys" role="group" aria-label="Keys of the device" hidden>
+                <button type="button" data-key="home">Home</button>
+                <button type="button" data-key="back" class="android">Back</button>
+                <button type="button" data-key="app-switcher" class="android">Apps</button>
+                <button type="button" data-key="lock">Lock</button>
+                <button type="button" data-key="tab">Tab</button>
+                <button type="button" data-key="escape">Esc</button>
+            </div>
+            <p id="help" class="muted" hidden>Click to tap, drag to swipe. What you type goes to the device while its screen has the keyboard; the Tab key leaves it.</p>
+        </main>
+    </body>
+</html>

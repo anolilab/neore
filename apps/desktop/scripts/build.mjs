@@ -43,6 +43,7 @@ mkdirSync(path.join(dist, "device-window"), { recursive: true });
 mkdirSync(path.join(dist, "terminal-window"), { recursive: true });
 mkdirSync(path.join(dist, "browser-window"), { recursive: true });
 mkdirSync(path.join(dist, "recording-window"), { recursive: true });
+mkdirSync(path.join(dist, "simulator-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-window"), { recursive: true });
 mkdirSync(path.join(dist, "dictation-settings-window"), { recursive: true });
 
@@ -86,6 +87,7 @@ const preloadEntries = [
     ["terminal window preload", path.join(root, "src/terminal/window/preload.ts"), path.join(dist, "terminal-window", "preload.cjs")],
     ["browser controls preload", path.join(root, "src/browser/window/preload.ts"), path.join(dist, "browser-window", "preload.cjs")],
     ["recording window preload", path.join(root, "src/browser/recording/window/preload.ts"), path.join(dist, "recording-window", "preload.cjs")],
+    ["simulator window preload", path.join(root, "src/simulator/window/preload.ts"), path.join(dist, "simulator-window", "preload.cjs")],
     ["dictation window preload", path.join(root, "src/dictation/window/preload.ts"), path.join(dist, "dictation-window", "preload.cjs")],
     [
         "dictation settings window preload",
@@ -185,6 +187,22 @@ await esbuild.build({
 
 for (const file of ["player.html", "player.css"]) {
     copyFileSync(path.join(root, "src/browser/recording/window", file), path.join(dist, "recording-window", file));
+}
+
+// The simulator window's page, built like the device window's.
+await esbuild.build({
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    entryPoints: [path.join(root, "src/simulator/window/simulator.ts")],
+    outfile: path.join(dist, "simulator-window", "simulator.js"),
+    sourcemap: !release,
+    logLevel: "info",
+});
+
+for (const file of ["simulator.html", "simulator.css"]) {
+    copyFileSync(path.join(root, "src/simulator/window", file), path.join(dist, "simulator-window", file));
 }
 
 // The dictation window's page: a classic script too, bundled the same way.

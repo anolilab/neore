@@ -13,6 +13,7 @@ import { deletedNote, removalNote } from "../saved-sessions";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView } from "../types";
 import { initAcp } from "./acp-page";
 import { initBrowser } from "./browser-card";
+import { ipcMessage } from "./dom";
 import type { ConfirmedUnder } from "./guidance-switch";
 import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
 import { initInference } from "./inference-panel";
@@ -952,13 +953,31 @@ const renderSudoSwitch = (view: SettingsView): void => {
     );
 };
 
-const renderAgentBrowser = (view: NonNullable<typeof state.settings>): void => {
-    const failed = state.guidanceErrors.message("browser-agents");
+/** The switches that let agents use what this app drives. The core refuses one if the pairing changed while the question was open. */
+const AGENT_SWITCHES = [
+    {
+        id: "browser-agents",
+        question:
+            "Let agents in your chats use the browser panel on this computer? You are asked before every action. What they read there goes to the model of that chat.",
+        setting: "browserTools",
+    },
+    {
+        id: "simulator-agents",
+        question:
+            "Let agents in your chats use the simulators and emulators on this computer? You are asked before every action. What they see there goes to the model of that chat.",
+        setting: "simulatorTools",
+    },
+] as const;
 
-    ($("browser-agents") as HTMLInputElement).checked = view.browserTools;
-    ($("browser-agents") as HTMLInputElement).disabled = !view.paired;
-    setText("browser-agents-error", failed === undefined ? "" : failureText(failed, state.unverified));
-    setHidden("browser-agents-error", failed === undefined);
+const renderAgentSwitches = (view: SettingsView): void => {
+    for (const { id, setting } of AGENT_SWITCHES) {
+        const failed = state.guidanceErrors.message(id);
+
+        ($(id) as HTMLInputElement).checked = view[setting];
+        ($(id) as HTMLInputElement).disabled = !view.paired;
+        setText(`${id}-error`, failed === undefined ? "" : failureText(failed, state.unverified));
+        setHidden(`${id}-error`, failed === undefined);
+    }
 };
 
 const renderSettings = (): void => {
@@ -994,7 +1013,7 @@ const renderSettings = (): void => {
     renderSignInRemote(view);
 
     renderSudoSwitch(view);
-    renderAgentBrowser(view);
+    renderAgentSwitches(view);
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
@@ -1422,27 +1441,32 @@ $("sudo-prompts").addEventListener("change", async (event) => {
     }, "sudo-prompts");
 });
 
-$("browser-agents").addEventListener("change", async (event) => {
-    const checkbox = event.target as HTMLInputElement;
-    const allowed = checkbox.checked;
-    // As above: the core refuses the switch if the pairing changed while the dialog was open.
-    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+for (const { id, question, setting } of AGENT_SWITCHES) {
+    $(id).addEventListener("change", async (event) => {
+        const checkbox = event.target as HTMLInputElement;
+        const allowed = checkbox.checked;
+        const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
 
-    if (
-        allowed
-        && (confirmed === undefined
-            || !(await globalThis.neoreDevice.confirm(
-                "Let agents in your chats use the browser panel on this computer? You are asked before every action. What they read there goes to the model of that chat.",
-            )))
-    ) {
-        checkbox.checked = false;
+        if (allowed && (confirmed === undefined || !(await globalThis.neoreDevice.confirm(question)))) {
+            checkbox.checked = false;
 
-        return;
+            return;
+        }
+
+        await update(() => {
+            return { [setting]: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+        }, id);
+    });
+}
+
+$("open-simulators").addEventListener("click", async () => {
+    setText("simulators-error", "");
+
+    try {
+        await globalThis.neoreDevice.openSimulators();
+    } catch (error) {
+        setText("simulators-error", ipcMessage(error));
     }
-
-    await update(() => {
-        return { browserTools: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
-    }, "browser-agents");
 });
 
 $("shell-network").addEventListener("change", async (event) => {

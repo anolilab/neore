@@ -75,6 +75,8 @@ import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
+import type { SimulatorPanel } from "./simulator/index.js";
+import { createSimulatorPanel } from "./simulator/index.js";
 import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
@@ -117,6 +119,8 @@ interface ShellState {
     /** What a quit would stop in the device module; set once the device core loaded. */
     runningWork?: () => string[];
     signInFlow?: PendingSignIn;
+    /** The simulator window, set in `start`; no tool runs until it is opened or an allowed agent asks. */
+    simulators?: SimulatorPanel;
     terminals?: TerminalController;
     tray?: Tray;
 }
@@ -193,6 +197,8 @@ const shellProbe: {
     openTerminal: (folder: string) => Promise<void>;
     /** Whether the Quick Composer window exists: it is created on its first use. */
     quickComposer: boolean;
+    /** The simulator window and what the core asks it. Only in an unpackaged build. */
+    simulators?: SimulatorPanel;
     terminalPids: () => number[];
     /** What the shortcut and the tray item do; the e2e suite cannot press a global shortcut. */
     toggleQuickComposer: () => void;
@@ -1672,6 +1678,7 @@ const registerIpc = (): void => {
             }
         },
         quotas,
+        simulators: state.simulators,
         terminal: state.terminals,
     });
 };
@@ -1826,9 +1833,12 @@ const start = (): void => {
         openExternally: openWebLinkExternally,
     });
 
+    state.simulators = createSimulatorPanel({ log, sharedFolders: () => state.folders?.shared?.() ?? [] });
+
     if (!app.isPackaged) {
         shellProbe.agentBrowser = state.browser.agent;
         shellProbe.openRecording = state.browser.recordings.open;
+        shellProbe.simulators = state.simulators;
     }
 
     registerIpc();

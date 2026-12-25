@@ -34,7 +34,7 @@ A web browser docked in the main window. Off until the person switches it on in 
   opened, the profile chosen by the person. Only rows a browser would send to that exact site are selected (`cookieHosts`); another site's
   are never read or decrypted. Values stay in this process: no error, log or window carries one, and errors are our own words
   (`CookieImportError`), never the cause's. The copy of the store waits in a 0700 folder and is deleted before the function returns.
-- **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,engine/browser}.rs`): its own switch in
+- **An agent's use of the panel** (`agent/`; the core's half: `packages/device-core/src/{browser_call,panel_call,engine/panel}.rs`): its own switch in
   the device window, off by default and off again with the panel, a pairing or an unpair. Every call is a signed device call and asks every time.
     - **Two questions per call.** `describe` words what it WOULD do from the page as it is now (`AgentBrowser`), the person agrees to those
       words, `run` does that description by its token, once. A page or an element that is no longer what was shown gets nothing: never act on
