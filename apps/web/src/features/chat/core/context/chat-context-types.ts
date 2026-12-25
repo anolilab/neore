@@ -156,7 +156,8 @@ export interface ChatActionsContextValue {
     capabilities: ThreadCapabilities;
     clearError: () => void;
     copyMessage: (messageId: string, format?: "markdown" | "plain") => void;
-    editMessage: (messageId: string, text: string) => Promise<void>;
+    /** Resolves to `false` when the edit was not taken: the caller keeps its text. */
+    editMessage: (messageId: string, text: string) => Promise<boolean>;
     error: AppError | null;
     jwtToken: string;
     lunora: ReturnType<typeof useLunora>;

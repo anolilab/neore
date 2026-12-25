@@ -16,6 +16,9 @@ import { FILE_ATTACH_SCOPE, FILE_ATTACH_TTL_MS } from "./file-attach-claim";
 import { checkThreadAccessBatchHandler } from "./threads";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { paginatedDocsOf } from "../lib/output-validators";
+import { extractedTextKeyFor, extractedTextOwner } from "../lib/extracted-text";
+import { isDocumentMimeType } from "../lib/document-limits";
+import { vExtractionReason } from "../lib/extraction-reason-validator";
 import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
@@ -254,6 +257,7 @@ export async function addFileHandler(context: MutationContext, args: InferArgs<t
 
     try {
         insertedId = await context.db.insert("chatFiles", {
+            extractionPendingAt: Date.now(),
             extractionStatus: "pending",
             filename: args.filename,
             hash: args.hash,
@@ -466,22 +470,16 @@ export const endFileAttach = internalMutation
         return null;
     });
 
-/**
- * The file, if `userId` may attach it: they stored the bytes themselves
- * (a `chatFileAccess` grant), or it is already attached to a message in
- * `threadId` and they can read that thread. `null` otherwise — the same
- * answer as a file that does not exist.
- *
- * This replaced a PUBLIC `get` query that returned any file row, extracted
- * text included, to anyone holding its id, and a `/chat/start` that attached
- * whatever ids the request named.
- */
-export const attachableFile = async (context: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
-    const row = storedRow(await context.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
+/** The file `args.userId` may read (see {@link getFileForUser}); `null` otherwise. */
+export const fileForUser = async (ctx: QueryCtx, args: { fileId: Id<"chatFiles">; threadId?: Id<"threads">; unlockProof?: string; userId: string }) => {
+    const row = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
     const file = row
         ? {
               _id: row._id,
+              extractedChars: row.extractedChars,
               extractedText: row.extractedText,
+              extractedTextKey: row.extractedTextKey,
+              extractionReason: row.extractionReason,
               extractionStatus: row.extractionStatus,
               filename: row.filename,
               hash: row.hash,
@@ -496,16 +494,16 @@ export const attachableFile = async (context: QueryCtx, args: { fileId: Id<"chat
 
     // A file read in a locked thread is that thread's content: refused before
     // the grant shortcut below, which would otherwise return it.
-    if (args.threadId && (await isLockedWithoutProof(context, args.threadId, args.unlockProof))) {
+    if (args.threadId && (await isLockedWithoutProof(ctx, args.threadId, args.unlockProof))) {
         return null;
     }
 
-    const grant = await context.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: args.userId } });
+    const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: args.userId } });
 
     if (grant) {
         // The grant proves the caller stored the bytes, not that they may read them here: a file
         // in another locked chat of theirs is that chat's content, whatever chat it is attached to.
-        if (await fileGatedByLockedChat(context, { fileId: args.fileId, threadId: args.threadId, unlockProof: args.unlockProof, userId: args.userId })) {
+        if (await fileGatedByLockedChat(ctx, { fileId: args.fileId, threadId: args.threadId, unlockProof: args.unlockProof, userId: args.userId })) {
             return null;
         }
 
@@ -516,13 +514,13 @@ export const attachableFile = async (context: QueryCtx, args: { fileId: Id<"chat
         return null;
     }
 
-    const access = await checkThreadAccessBatchHandler(context, { requiredPermission: "read", threadId: args.threadId, userId: args.userId });
+    const access = await checkThreadAccessBatchHandler(ctx, { requiredPermission: "read", threadId: args.threadId, userId: args.userId });
 
     if (!access.hasAccess) {
         return null;
     }
 
-    const messages = await context.db
+    const messages = await ctx.db
         .query("messages")
         .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId!))
         .order("desc")
@@ -531,7 +529,16 @@ export const attachableFile = async (context: QueryCtx, args: { fileId: Id<"chat
     return messages.some((message) => message.fileIds?.includes(args.fileId)) ? file : null;
 };
 
-/** {@link attachableFile} for an action, which has no database of its own. */
+/**
+ * The file, if `userId` may attach it: they stored the bytes themselves
+ * (a `chatFileAccess` grant), or it is already attached to a message in
+ * `threadId` and they can read that thread. `null` otherwise — the same
+ * answer as a file that does not exist.
+ *
+ * This replaced a PUBLIC `get` query that returned any file row, extracted
+ * text included, to anyone holding its id, and a `/chat/start` that attached
+ * whatever ids the request named.
+ */
 export const getFileForUser = internalQuery
     .input({
         fileId: v.id("chatFiles"),
@@ -545,7 +552,10 @@ export const getFileForUser = internalQuery
         v.union(
             v.object({
                 _id: v.id("chatFiles"),
+                extractedChars: v.optional(v.number()),
                 extractedText: v.optional(v.string()),
+                extractedTextKey: v.optional(v.string()),
+                extractionReason: v.optional(vExtractionReason),
                 extractionStatus: v.optional(
                     v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
                 ),
@@ -557,7 +567,94 @@ export const getFileForUser = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => await attachableFile(ctx, args));
+    .query(async ({ args, ctx }) => await fileForUser(ctx, args));
+
+/**
+ * The attached document `userId` may read through the chat `threadId` the run is in: the file must be on THAT chat (a link written by a
+ * message write, else a message of it naming the file), and the caller must pass {@link getFileForUser}'s checks too (their own grant,
+ * or read access to the chat, and no other locked chat). `null` for anything else, and for a file with no extracted text. The
+ * `readDocument` tool's one read, so a model that names an id it was never shown reads nothing.
+ */
+export const getThreadDocument = internalQuery
+    .input({ fileId: v.id("chatFiles"), threadId: v.id("threads"), userId: v.string() })
+    .output(
+        v.union(
+            v.object({
+                _id: v.id("chatFiles"),
+                extractedChars: v.optional(v.number()),
+                extractedText: v.optional(v.string()),
+                extractedTextKey: v.optional(v.string()),
+                filename: v.optional(v.string()),
+            }),
+            v.null(),
+        ),
+    )
+    .query(async ({ args, ctx }) => {
+        const onThread =
+            (await chatHoldsFile(ctx, args.threadId, args.fileId)) ||
+            (await ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
+                .order("desc")
+                .take(THREAD_FILE_SCAN_LIMIT)
+                .then((messages) => messages.some((message) => message.fileIds?.includes(args.fileId))));
+
+        if (!onThread) {
+            return null;
+        }
+
+        const file = await fileForUser(ctx, args);
+
+        if (!file || (file.extractedText === undefined && file.extractedTextKey === undefined)) {
+            return null;
+        }
+
+        return {
+            _id: file._id,
+            extractedChars: file.extractedChars,
+            extractedText: file.extractedText,
+            extractedTextKey: file.extractedTextKey,
+            filename: file.filename,
+        };
+    });
+
+/** Rows of the chat's file links read to find a document with text. */
+const DOCUMENT_PROBE_LIMIT = 100;
+
+/**
+ * Whether the chat holds a document with extracted text: when `readDocument` is offered. Reads the chat's file links (a chat whose links
+ * are not indexed yet falls back to its latest messages), at most {@link DOCUMENT_PROBE_LIMIT} files.
+ */
+export const threadHasDocumentText = internalQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const links = await ctx.db
+            .query("chatFileThreads")
+            .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+            .take(DOCUMENT_PROBE_LIMIT);
+        let fileIds: Id<"chatFiles">[] = links.map((link) => link.fileId);
+
+        if (fileIds.length === 0) {
+            const messages = await ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
+                .order("desc")
+                .take(200);
+
+            fileIds = [...new Set(messages.flatMap((message) => message.fileIds ?? []))].slice(0, DOCUMENT_PROBE_LIMIT);
+        }
+
+        for (const fileId of fileIds) {
+            const row = await ctx.db.chatFiles.findFirst({ where: { _id: fileId } });
+
+            if (row && (row.extractedText !== undefined || row.extractedTextKey !== undefined)) {
+                return true;
+            }
+        }
+
+        return false;
+    });
 
 /** `fileId → storage key` for a batch of files (`agent/stored-media.ts`). Missing files are omitted. */
 export const getStorageKeys = internalQuery
@@ -825,9 +922,9 @@ const deleteFileRowWithMetadata = async (context: MutationContext, fileId: Id<"c
  */
 const discardFileRow = async (
     context: MutationContext,
-    file: { _id: Id<"chatFiles">; discardingAt?: number; hash: string; storageId: string },
+    file: { _id: Id<"chatFiles">; discardingAt?: number; hash: string; mediaType: string; storageId: string },
     where: Record<string, unknown>,
-): Promise<{ deleteId: Id<"chatFileObjectDeletes"> | null } | null> => {
+): Promise<{ deleteIds: Id<"chatFileObjectDeletes">[] } | null> => {
     const { now } = context;
     const { applied } = await context.db.patchIf("chatFiles", file._id, {
         patch: { discardingAt: now },
@@ -838,14 +935,27 @@ const discardFileRow = async (
         return null;
     }
 
-    const deleteId =
-        isUniqueChatFileKey(file.storageId) || !(await isStorageKeyNamed(context, file.storageId))
-            ? ((await context.db.insert("chatFileObjectDeletes", {
-                  deleteAfter: now + OBJECT_DELETE_RETRY_MS,
-                  kind: "delete",
-                  storageId: file.storageId,
-              })) as Id<"chatFileObjectDeletes">)
-            : null;
+    const deleteIds: Id<"chatFileObjectDeletes">[] = [];
+    const record = async (storageId: string) => {
+        deleteIds.push(
+            (await context.db.insert("chatFileObjectDeletes", {
+                deleteAfter: now + OBJECT_DELETE_RETRY_MS,
+                kind: "delete",
+                storageId,
+            })) as Id<"chatFileObjectDeletes">,
+        );
+    };
+
+    if (isUniqueChatFileKey(file.storageId) || !(await isStorageKeyNamed(context, file.storageId))) {
+        await record(file.storageId);
+    }
+
+    // The extracted text object (`lib/extracted-text.ts`) goes with the row. Its key is fixed by the file's id, so it is recorded for every
+    // document type whether or not a key is on the row yet: an extraction still running may write it after this read, and deleting an
+    // object that was never written is a no-op. The save refuses a row the mark above has taken and deletes what it wrote.
+    if (isDocumentMimeType(file.mediaType)) {
+        await record(extractedTextKeyFor(file._id));
+    }
 
     const { page: grants } = await context.db.chatFileAccess.findMany({ where: { fileId: file._id } });
 
@@ -855,7 +965,7 @@ const discardFileRow = async (
 
     await deleteFileRowWithMetadata(context, file._id);
 
-    return { deleteId };
+    return { deleteIds };
 };
 
 /**
@@ -897,9 +1007,7 @@ export const deleteFiles = internalMutation
 
             deleted.push(fileId);
 
-            if (outcome.deleteId) {
-                deleteIds.push(outcome.deleteId);
-            }
+            deleteIds.push(...outcome.deleteIds);
         }
 
         if (deleteIds.length > 0) {
@@ -935,8 +1043,8 @@ export const discardUnsavedFiles = internalMutation
 
             const outcome = await discardFileRow(ctx, file, { refcount: 0, reusedAt: null });
 
-            if (outcome?.deleteId) {
-                deleteIds.push(outcome.deleteId);
+            if (outcome) {
+                deleteIds.push(...outcome.deleteIds);
             }
         }
 
@@ -946,17 +1054,25 @@ export const discardUnsavedFiles = internalMutation
 /** The keys of recorded object deletes; a record already done is left out. */
 export const objectDeleteKeys = internalQuery
     .input({ deleteIds: v.array(v.id("chatFileObjectDeletes")) })
-    .output(v.array(v.object({ deleteId: v.id("chatFileObjectDeletes"), storageId: v.string() })))
+    .output(v.array(v.object({ deleteId: v.id("chatFileObjectDeletes"), named: v.boolean(), storageId: v.string() })))
     .query(async ({ args, ctx }) => {
         const records = await Promise.all(
             args.deleteIds.map(async (deleteId) => await ctx.db.chatFileObjectDeletes.findFirst({ consistency: "primary", where: { _id: deleteId } })),
         );
 
-        return records
-            .filter((record) => record !== null)
-            .map((record) => {
-                return { deleteId: record._id as Id<"chatFileObjectDeletes">, storageId: record.storageId };
-            });
+        return await Promise.all(
+            records
+                .filter((record) => record !== null)
+                .map(async (record) => {
+                    // An extracted text key is the file's own and is written again by a re-extraction: a delete recorded before that must not
+                    // take the new object. `named` says a live row names the key now, so the record ends without a delete.
+                    const owner = extractedTextOwner(record.storageId);
+                    const row = owner ? await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: owner } }) : null;
+                    const named = row !== null && row.discardingAt === undefined && row.extractedTextKey === record.storageId;
+
+                    return { deleteId: record._id as Id<"chatFileObjectDeletes">, named, storageId: record.storageId };
+                }),
+        );
     });
 
 /** End a recorded object delete once the object delete returned. */
@@ -1032,43 +1148,75 @@ export const markExtractionProcessing = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = storedRow(await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } }));
 
         if (!file) {
             return null;
         }
 
-        await ctx.db.patch("chatFiles", args.fileId, { extractionStatus: "processing" });
+        // A retry starts from a clean row: the last failure's wording goes while it reads again.
+        await patchRow(ctx.db, "chatFiles", file, { extractionError: undefined, extractionReason: undefined, extractionStatus: "processing" });
 
         return null;
     });
 
+/**
+ * Keep a file's extracted text: the preview in the row and, when the whole text went to R2 (`lib/extracted-text.ts`), its key and
+ * length. `false` when the row is gone or a delete has marked it, so the caller takes back the object it wrote. A text that now fits the
+ * row clears an older object's key and deletes that object.
+ */
 export const saveExtractedText = internalMutation
     .input({
-        extractedText: v.string(),
+        extractedChars: v.number(),
+        extractedText: v.string().max(MAX_LENGTH.document),
+        extractedTextKey: v.optional(v.string()),
         fileId: v.id("chatFiles"),
     })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
-        const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
+        const file = storedRow(await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } }));
 
         if (!file) {
-            return null;
+            return false;
         }
 
-        await patchRow(ctx.db, "chatFiles", file, {
-            extractedText: args.extractedText,
-            extractionError: undefined,
-            extractionStatus: "completed",
+        // Conditional on no delete having marked the row: a delete between the read and this write wins, and the caller takes back its object.
+        // `null` removes a column (`lib/patch.ts`).
+        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
+            patch: {
+                extractedChars: args.extractedChars,
+                extractedText: args.extractedText,
+                extractedTextKey: args.extractedTextKey ?? null,
+                extractionError: null,
+                extractionReason: null,
+                extractionStatus: "completed",
+            } as never,
+            where: { discardingAt: null },
         });
 
-        return null;
+        if (!applied) {
+            return false;
+        }
+
+        if (file.extractedTextKey && file.extractedTextKey !== args.extractedTextKey) {
+            // Recorded, like a file's own object, so the sweep takes it up again if the delete fails.
+            const deleteId = (await ctx.db.insert("chatFileObjectDeletes", {
+                deleteAfter: ctx.now + OBJECT_DELETE_RETRY_MS,
+                kind: "delete",
+                storageId: file.extractedTextKey,
+            })) as Id<"chatFileObjectDeletes">;
+
+            await ctx.scheduler.runAfter(0, internal.agent.files.deleteStoredObjectsJob, { deleteIds: [deleteId] });
+        }
+
+        return true;
     });
 
 export const markExtractionFailed = internalMutation
     .input({
         error: v.string(),
         fileId: v.id("chatFiles"),
+        reason: vExtractionReason,
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -1080,6 +1228,7 @@ export const markExtractionFailed = internalMutation
 
         await ctx.db.patch("chatFiles", args.fileId, {
             extractionError: args.error,
+            extractionReason: args.reason,
             extractionStatus: "failed",
         });
 

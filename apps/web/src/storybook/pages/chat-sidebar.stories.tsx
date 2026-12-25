@@ -5,12 +5,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import { chatFixtures, pageOf, thread, THREAD_IDS, THREADS } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
+import { sharedFixtures } from "@/storybook/fixtures/shared";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
@@ -100,13 +102,16 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Every active thread, with the one that needs an approval on top and the branch under the open thread. */
+/** Every active thread: the one that needs an approval on top, then the unread replies, the running one, and the rest by pin and date. */
 export const AllSections: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
         await expect(await root.findByRole("link", { name: "Deploy the billing migration" }, PAGE_WAIT)).toBeInTheDocument();
         await expect(await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT)).toHaveAttribute("aria-pressed", "true");
+        // Only the live list knows what was read, so this section can come after the rows.
+        await expect(await root.findByRole("button", { name: /^To review\s*,\s*3$/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();
         // Archived and snoozed threads wait behind their own sections.
         await expect(root.queryByRole("link", { name: "Old onboarding survey" })).not.toBeInTheDocument();
         await expect(root.queryByRole("link", { name: "Follow up with the design agency" })).not.toBeInTheDocument();
@@ -125,20 +130,46 @@ export const ArchivedOnly: Story = {
     },
 };
 
+/** Chats other people shared are a section of the bar, there only when there are some: a click opens them, a click on Active comes back. */
+export const SharedWithMe: Story = {
+    beforeEach: () => {
+        useUIStateStore.getState().setUserPreferences({ sharedViewUsers: undefined });
+        // Archived starts collapsed, as for a new person, whatever an earlier story opened.
+        localStorage.removeItem("neore-collapsed-groups");
+    },
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...sidebarFixtures(), ...sharedFixtures()) } } },
+    play: async ({ canvasElement }) => {
+        await userEvent.click(await sectionButton(canvasElement, /^Shared, \d+$/));
+        const root = within(canvasElement);
+
+        await expect(await root.findByRole("link", { name: /Quarterly planning notes/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument();
+        await expect(root.getByRole("button", { name: /^Shared, \d+$/ })).toHaveAttribute("aria-pressed", "true");
+
+        await userEvent.click(root.getByRole("button", { name: /^Active/ }));
+        await expect(await root.findByRole("link", { name: "Pricing page copy" }, PAGE_WAIT)).toBeInTheDocument();
+
+        // A section picked from Shared opens, as one picked from the own list does.
+        await userEvent.click(root.getByRole("button", { name: /^Shared, \d+$/ }));
+        await userEvent.click(await root.findByRole("button", { name: "Archived" }, PAGE_WAIT));
+        await expect(await root.findByRole("link", { name: "Old onboarding survey" }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
 /** Shift-click adds a section to the ones shown. */
-export const SnoozedAndWorking: Story = {
+export const SnoozedAndArchived: Story = {
     play: async ({ canvasElement }) => {
         // One user-event session, so the held Shift reaches the second click.
         const user = userEvent.setup();
 
         await user.click(await sectionButton(canvasElement, /^Snoozed, \d+$/));
         await user.keyboard("{Shift>}");
-        await user.click(await sectionButton(canvasElement, /^Working, \d+$/));
+        await user.click(await sectionButton(canvasElement, /^Archived, \d+$/));
         await user.keyboard("{/Shift}");
         const root = within(canvasElement);
 
         await expect(await root.findByRole("link", { name: "Follow up with the design agency" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await root.findByRole("link", { name: "Old onboarding survey" }, PAGE_WAIT)).toBeInTheDocument();
         await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument());
     },
 };
@@ -241,6 +272,20 @@ export const RowActions: Story = {
     },
 };
 
+/** Control held after the key left of 1: the recent chats, the one a release would open marked. */
+export const RecentChatSwitcher: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+        const user = userEvent.setup();
+
+        await user.keyboard("{Control>}[Backquote][Backquote]");
+        const list = await root.findByTestId("recent-chat-switcher", undefined, PAGE_WAIT);
+
+        await expect(within(list).getByText("Plan the Q1 product launch")).toBeInTheDocument();
+        await expect(list.querySelectorAll("[data-chosen]")).toHaveLength(1);
+    },
+};
+
 const TAGS = [
     { _id: "tag_team", color: "blue", name: "team", order: 0 },
     { _id: "tag_marketing", color: "green", name: "marketing", order: 1 },
@@ -293,8 +338,8 @@ const MIXED_THREADS = [
     THREADS.main,
     thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000031", model: "openai/gpt-5", title: "Compare vendor quotes" }),
     thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000032", autoModel: true, title: "Draft the board update" } as never),
-    thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000033", projectId: MIXED_PROJECT._id, title: "Pricing page copy" }),
-    thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000034", projectId: MIXED_PROJECT._id, title: "Launch retro notes" }),
+    thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000033", lastViewedAt: ago(MINUTE), projectId: MIXED_PROJECT._id, title: "Pricing page copy" }),
+    thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000034", lastViewedAt: ago(MINUTE), projectId: MIXED_PROJECT._id, title: "Launch retro notes" }),
     thread({
         _id: "0193c1b2-7d1e-7a3c-9f00-000000000035",
         awaitingInput: "approval",
@@ -389,6 +434,8 @@ const LONG_PROJECT_THREADS = [
         thread({
             _id: `0193c1b2-7d1e-7a3c-9f00-0000000002${String(index + 1).padStart(2, "0")}`,
             lastReplyAt: ago((index + 2) * HOUR),
+            // Read: an unread one is listed under To review instead of its project.
+            lastViewedAt: ago(MINUTE),
             projectId: MIXED_PROJECT._id,
             title: `Launch task ${String(index + 1)}`,
             updatedAt: ago((index + 2) * HOUR),
@@ -447,7 +494,7 @@ export const SelectionMode: Story = {
     },
 };
 
-/** Only active threads: the Working and Archived sections hold nothing, so their buttons show no counter. */
+/** Only active threads: Archived holds nothing, so its button shows no counter. */
 export const DockZeroCounts: Story = {
     parameters: {
         msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } },
@@ -455,10 +502,8 @@ export const DockZeroCounts: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
         const bar = await root.findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
-        const working = await within(bar).findByRole("button", { name: /^Working, 0$/ }, PAGE_WAIT);
 
-        await expect(working).not.toHaveTextContent("0");
-        await expect(within(bar).getByRole("button", { name: /^Archived, 0$/ })).not.toHaveTextContent("0");
+        await expect(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT)).not.toHaveTextContent("0");
     },
 };
 

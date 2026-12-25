@@ -19,6 +19,11 @@ const decidedInDraft = (settled: ReadonlyArray<string>): string[] => {
 };
 
 interface HeldSecretsState {
+    /**
+     * Says who is signed in here. Another account than the one before, as after a switch in another tab, which runs none of this tab's
+     * own sign-out, clears everything.
+     */
+    claim: (account: string) => void;
     clear: () => void;
     /** Moves with every `clear`: work that began for one account stops when it does. */
     epoch: number;
@@ -28,6 +33,8 @@ interface HeldSecretsState {
      * before the place `text` goes to: a label there can make a value a secret. A text over `MAX_SECRET_SCAN_CHARS` comes back unread.
      */
     hold: (text: string, before?: string) => { ids: string[]; text: string };
+    /** The account the values belong to, once one has claimed the store. */
+    owner: string | undefined;
     release: (id: string) => void;
     /** The values by id. */
     secrets: Readonly<Record<string, string>>;
@@ -62,6 +69,13 @@ export const useHeldSecretsStore = create<HeldSecretsState>()((set, get) => {
     });
 
     return {
+        claim: (account) => {
+            if (get().owner !== undefined && get().owner !== account) {
+                get().clear();
+            }
+
+            set({ owner: account });
+        },
         clear: () => set({ epoch: get().epoch + 1, secrets: {}, settled: [] }),
         epoch: 0,
         hold: (text, before) => {
@@ -82,6 +96,7 @@ export const useHeldSecretsStore = create<HeldSecretsState>()((set, get) => {
 
             return { ids: held.map(({ id }) => id), text: safe };
         },
+        owner: undefined,
         release: (id) => {
             const others = Object.entries(get().secrets).filter(([held]) => held !== id);
 

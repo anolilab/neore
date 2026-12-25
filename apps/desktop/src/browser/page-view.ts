@@ -38,6 +38,7 @@ export interface PageEvents {
 export interface PageView {
     close: () => void;
     contents: WebContents;
+    focus: () => void;
     go: (action: GoAction) => void;
     listen: (events: PageEvents) => void;
     load: (url: URL) => Promise<void>;
@@ -191,6 +192,7 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
             }
         },
         contents,
+        focus: () => contents.focus(),
         go: (action) => {
             switch (action) {
                 case "back": {

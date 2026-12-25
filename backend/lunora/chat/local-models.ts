@@ -26,7 +26,7 @@ import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/ru
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
-import { attachableFile } from "../agent/files";
+import { fileForUser } from "../agent/files";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { addMessagesHandler } from "../agent/messages";
 import { maskRowsOnThisShard } from "./sensitive-terms-store";
@@ -106,7 +106,7 @@ type FileAccess = { threadId?: Id<"threads">; unlockProof?: string; userId: stri
 
 /** The image `fileId` names, `null` for a file the caller may not attach and for one that is no image. */
 const promptImage = async (ctx: MutationContext, fileId: Id<"chatFiles">, access: FileAccess): Promise<LocalPromptImage | null> => {
-    const file = await attachableFile(ctx, { fileId, ...access });
+    const file = await fileForUser(ctx, { fileId, ...access });
 
     return file?.mediaType.startsWith("image/") ? { fileId, mediaType: file.mediaType, storageId: file.storageId } : null;
 };

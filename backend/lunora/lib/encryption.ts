@@ -66,6 +66,7 @@ export type KeyPurpose =
     | "messenger-keys"
     | "provider-keys"
     | "sensitive-terms"
+    | "sent-secrets"
     | "site-logins"
     | "source-control-tokens"
     | "tool-keys"

@@ -534,6 +534,36 @@ describe(searchThreadsByMeaningFor, () => {
         ]);
     });
 
+    it("lists the person's own chats before the ones their sub-agents ran in, however close those are", async () => {
+        const children = Array.from({ length: 12 }, (_, index) => {
+            return { archived: false, isChildRun: true, threadId: `child-${String(index)}`, title: `Sub-agent: invoice ${String(index)}` };
+        });
+
+        mocks.searchVectors.mockImplementation(async (_ctx, _vector, args) =>
+            args.table === "threadTitle"
+                ? [
+                      ...children.map((row) => {
+                          return { _id: `vec-${row.threadId}`, _score: 0.9 };
+                      }),
+                      { _id: "vec-own", _score: 0.6 },
+                  ]
+                : [],
+        );
+        const ctx = makeCtx({
+            threadIdsForVectors: [
+                ...children.map((row) => {
+                    return { threadId: row.threadId, vectorId: `vec-${row.threadId}` };
+                }),
+                { threadId: "own", vectorId: "vec-own" },
+            ],
+            visibleThreads: [...children, { archived: false, isChildRun: false, threadId: "own", title: "PDF totals off by one" }],
+        });
+        const found = await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" });
+
+        expect(found[0]).toEqual({ archived: false, score: 0.6, threadId: "own", title: "PDF totals off by one" });
+        expect(found).toHaveLength(10);
+    });
+
     it("with archivedOnly, fills the results with archived matches ranked below more active ones than the limit", async () => {
         const active = Array.from({ length: 12 }, (_, index) => {
             return { archived: false, threadId: `thread-active-${String(index)}`, title: `Active ${String(index)}` };

@@ -33,7 +33,7 @@ import { AuthQueryProvider } from "@/features/auth/lib/auth-query-provider";
 import { clearLastAccountHint, hasLastAccountHint, startsSignedIn, writeLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import AuthUIProviderTanstack from "@/features/auth/lib/tanstack/auth-ui-provider-tanstack";
 import { closeSidePanelForSessionSwitch } from "@/features/chat/core/stores/chat-ui-store";
-import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
+import { clearPromptQueues, clearTabQueues } from "@/features/chat/core/stores/prompt-queue-session";
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
@@ -272,7 +272,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             // Parked drafts and model choices (split view) are the ended session's too; every account's when it is not known whose.
             clearComposerDrafts(signedInUser.id);
             // Queued prompts in this tab's sessionStorage too: the optimistic layout must not restore them for the next visitor.
-            clearPromptQueues();
+            clearPromptQueues(signedInUser.id);
             clearClones();
             useDraftTaskStore.getState().reset();
             // An expired session skips both sign-out handlers, so the dock badge is cleared here.
@@ -287,7 +287,8 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
                 clearEndedSession();
             } else {
                 // A session that expired before the reload left its queued prompts in this tab: the next account must not get them.
-                clearPromptQueues();
+                // The copies kept for the next tab are filed by account, and stay for theirs.
+                clearTabQueues();
                 clearClones();
                 void setNativeBadge(0);
             }
@@ -466,7 +467,7 @@ const RootComponent = () => {
         clearDraftsForSessionSwitch(phase, departingUserId);
 
         if (phase === "after") {
-            clearPromptQueues();
+            clearPromptQueues(departingUserId);
             clearClones();
             // A task being started from the departing account's draft.
             useDraftTaskStore.getState().reset();

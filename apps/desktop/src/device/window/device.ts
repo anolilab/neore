@@ -22,6 +22,7 @@ import { initMcpImport } from "./mcp-import-panel";
 import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
+import { routeText, serverRoutes } from "./server-routes";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
 const CLICK_THROUGH_GUARD_MS = 800;
@@ -752,7 +753,16 @@ const hostCard = (host: HostView): HTMLElement => {
     sharingNote.textContent = sharing ?? "";
     sharingNote.hidden = sharing === null;
 
-    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, guidance, guidanceFailure, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
+    const direct = routeText(host);
+    const directNote = document.createElement("p");
+
+    directNote.className = "muted";
+    directNote.textContent = direct ?? "";
+    directNote.hidden = direct === null;
+
+    const routes = serverRoutes(host, { button, listItem, save: (alternates) => updateHost(host.deviceId, { alternates }) });
+
+    card.append(heading, where, directNote, sharingNote, actions, routes, folders, row, sandbox, network, forward, guidance, guidanceFailure, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
 
     if (state.terminalAvailable && state.terminalServerReason !== null) {
         const why = document.createElement("p");
@@ -866,6 +876,17 @@ const serverItem = (server: McpServer, serverStatus: McpServerStatus | undefined
     return item;
 };
 
+/** The switch that lets the person's other devices sign coding agents in on this computer, with the failure of its last save. */
+const renderSignInRemote = (view: SettingsView): void => {
+    const failed = state.guidanceErrors.message("sign-in-remote");
+
+    ($("sign-in-remote") as HTMLInputElement).checked = view.acpRemoteSignIn;
+    ($("sign-in-remote") as HTMLInputElement).disabled = false;
+    setText("sign-in-remote-error", failed === undefined ? "" : failureText(failed, state.unverified));
+    setHidden("sign-in-remote-error", failed === undefined);
+    $("sign-in-remote").setAttribute("aria-describedby", failed === undefined ? "sign-in-remote-help" : "sign-in-remote-help sign-in-remote-error");
+};
+
 const renderSettings = (): void => {
     if (state.settings === null) {
         return;
@@ -896,6 +917,8 @@ const renderSettings = (): void => {
     setText("mcp-import-error", importFailed === undefined ? "" : failureText(importFailed, state.unverified));
     setHidden("mcp-import-error", importFailed === undefined);
     $("mcp-import").setAttribute("aria-describedby", importFailed === undefined ? "mcp-import-help" : "mcp-import-help mcp-import-error");
+    renderSignInRemote(view);
+
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
     tierSelectState(shellNetwork, view);
@@ -1274,6 +1297,29 @@ $("mcp-import").addEventListener("change", async (event) => {
     await update(() => {
         return { mcpImport: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
     }, "mcp-import");
+});
+
+$("sign-in-remote").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Let your other devices sign in coding agents on this computer? They can start a sign-in that you finish on that device with a link, cancel it and sign an agent out. They never see a token or a login, and a login that needs a pasted code is finished only here.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { acpRemoteSignIn: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "sign-in-remote");
 });
 
 $("shell-network").addEventListener("change", async (event) => {

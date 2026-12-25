@@ -63,4 +63,9 @@ export const vGrantRef = v.union(
 
 export type GrantRef = Infer<typeof vGrantRef>;
 
+/** Whose own server a grant is for, and the app it was given to: a new sign-in after a sign-out gets a row of its own, found by this. */
+export const vGrantServer = v.object({ clientId: v.string(), issuer: v.string(), serverName: v.string(), userId: v.string() });
+
+export type GrantServer = Infer<typeof vGrantServer>;
+
 export const vConnectorStatus = v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error"));

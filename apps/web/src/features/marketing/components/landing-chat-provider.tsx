@@ -99,7 +99,7 @@ const LandingChatProvider = ({ children }: LandingChatProviderProps) => {
             },
             clearError: noopSync,
             copyMessage: noopSync,
-            editMessage: noop,
+            editMessage: async () => false,
             error: null,
             jwtToken: "",
             lunora,

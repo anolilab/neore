@@ -601,7 +601,7 @@ describe("the cache tokens and the cost cap of a run", () => {
         expect(record.prompts).toBeLessThan(required(byId("s3a-ts-priority").prompts.length, "prompts"));
     }, FOUR_RUNS_MS);
 
-    it("takes the arm\x27s cache correction off the cost the budget reads", () => {
+    it("takes the arm's cache correction off the cost the budget reads", () => {
         const record = { costExactUsd: 1, costUsd: 3 } as RunRecord;
         const config = { arms: [], budget: { maxCostUsd: 10, maxRuns: 5 }, requireCost: false, runs: 1, tasks: [] } as EvalConfig;
 
@@ -617,6 +617,10 @@ describe("the cache tokens and the cost cap of a run", () => {
         const files = readdirSync(folder);
 
         expect(files).toHaveLength(1);
-        expect(readFileSync(path.join(folder, required(files[0], "a file")), "utf8")).toContain("usage_update");
+
+        const file = required(files[0], "a file");
+        const frames = readFileSync(path.join(folder, file), "utf8");
+
+        expect(frames).toContain("usage_update");
     }, FOUR_RUNS_MS);
 });

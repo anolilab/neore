@@ -16,7 +16,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { followUpControl } from "@neore/ai/capabilities";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { stripHiddenText } from "@neore/ai/utils";
+import { settleSecretToken, stripHiddenText } from "@neore/ai/utils";
 import { api } from "@neore/backend/api";
 import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
@@ -103,6 +103,7 @@ import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
+import { AttachmentExtractionNotice, useExtractionNoticeId } from "./attachment-extraction-notice";
 import type { ChatReference } from "./chat-reference";
 import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
 import CompletionSound from "./completion-sound";
@@ -131,7 +132,7 @@ import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
-import { useAttachmentExtraction } from "./use-attachment-extraction";
+import { useAttachmentExtraction, useRetryExtraction } from "./use-attachment-extraction";
 import type { HeldPress } from "./use-composer-secret-guard";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-review";
@@ -321,8 +322,13 @@ const AttachmentPreviewInner: FC<{
     // An empty file is a placeholder whose fetch failed, and some failures repeat identically.
     const canRetry = attachment.file.size > 0 && !permanentMessages.has(attachment.error ?? "");
     // Documents only: an image goes to the model as itself.
-    const extraction = useAttachmentExtraction(attachment.fileId, !isImage && attachment.status === "complete");
+    const extractionState = useAttachmentExtraction(attachment.fileId, !isImage && attachment.status === "complete");
+    const extraction = extractionState?.status;
     const isReading = extraction === "pending" || extraction === "processing";
+    // A failed reading is said under the chip; a message still goes out, with a note that the document could not be read.
+    const hasReadFailed = extraction === "failed";
+    const noticeId = useExtractionNoticeId();
+    const { isPending: isRetrying, retry: retryReading } = useRetryExtraction(attachment.fileId);
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
@@ -340,7 +346,15 @@ const AttachmentPreviewInner: FC<{
     );
 
     return (
-        <div className="relative" data-attachment-name={attachment.name} data-attachment-status={attachment.status} data-extraction-status={extraction}>
+        <div
+            aria-describedby={hasReadFailed ? noticeId : undefined}
+            aria-label={hasReadFailed ? attachment.name : undefined}
+            className="relative"
+            data-attachment-name={attachment.name}
+            data-attachment-status={attachment.status}
+            data-extraction-status={extraction}
+            role={hasReadFailed ? "group" : undefined}
+        >
             {isReading && <span className="sr-only" role="status">{t`Reading "${attachmentName}"…`}</span>}
             {isText ? (
                 // Text file preview - expanded card with edit capability
@@ -500,6 +514,15 @@ const AttachmentPreviewInner: FC<{
                         <TooltipContent>{t`Remove`}</TooltipContent>
                     </Tooltip>
                 </div>
+            )}
+            {hasReadFailed && !isError && (
+                <AttachmentExtractionNotice
+                    id={noticeId}
+                    isRetrying={isRetrying}
+                    name={attachmentName}
+                    onRetry={retryReading}
+                    reason={extractionState?.reason}
+                />
             )}
             {isError && (
                 <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-red-700 dark:text-red-300">
@@ -1102,8 +1125,24 @@ const ComposerInput = ({
     const hasUploadingAttachments = attachments.some((a) => a.status === "pending" || a.status === "uploading");
     // A send pressed while uploads run waits for them here; `settleUploadWait` decides when it goes out or stops.
     const [uploadWait, setUploadWait] = useState<UploadWait | null>(null);
-    // The draft text being converted to a file while that upload runs; it leaves the draft once the upload succeeds.
-    const [converting, setConverting] = useState<string | null>(null);
+    // Whether the draft's text is being converted to a file; it leaves the draft once that upload succeeds.
+    const [conversionsRunning, setConversionsRunning] = useState(0);
+    const isConverting = conversionsRunning > 0;
+    // That text as the draft has it now (a secret decided meanwhile changes both), and what stays of it once the file has it: what
+    // took the place of its secrets, since the file holds their tokens alone.
+    // One entry for each conversion that runs: a second can start before the first upload has ended.
+    const conversions = useRef(new Set<{ rest: string; text: string }>());
+    const settleDraftSecret = useCallback(
+        (id: string, replacement: "typed" | { line: string }): void => {
+            const line = settleSecret(id, replacement);
+
+            for (const conversion of conversions.current) {
+                conversion.rest = settleSecretToken(conversion.rest, id, line);
+                conversion.text = settleSecretToken(conversion.text, id, line);
+            }
+        },
+        [settleSecret],
+    );
     // bannedContent is subscribed because it drives render output (word highlights + error message).
     // isSubmitting / setIsSubmitting / setComposerBannedContent are only read inside callbacks
     // so we access them via getState() to avoid unnecessary re-renders (rerender-defer-reads).
@@ -1853,7 +1892,8 @@ const ComposerInput = ({
             const pendingAttachments = draftAttachments.filter((a) => a.status !== "complete");
 
             // Text being converted to a file leaves the draft once its upload succeeds, so the wait is for the file alone.
-            const waitedText = converting !== null && draftText === converting ? "" : draftText;
+            // Read from the ref: a review that ends with this very press has changed both, and no render has come since.
+            const waitedText = [...conversions.current].find((conversion) => conversion.text === draftText)?.rest ?? draftText;
 
             if (pendingAttachments.length > 0) {
                 const failed = pendingAttachments.find((a) => a.status === "error");
@@ -2102,7 +2142,6 @@ const ComposerInput = ({
             notifyFailedUpload,
             accountId,
             sendTarget,
-            converting,
             holdsSecretSend,
             runForkCommand,
         ],
@@ -2302,7 +2341,7 @@ const ComposerInput = ({
     // upload stops it, so an unfinished attachment is never sent.
     useEffect(() => {
         // A conversion of the draft to a file is still running: the wait settles once it has ended, either way.
-        if (uploadWait === null || converting !== null) {
+        if (uploadWait === null || isConverting) {
             return;
         }
 
@@ -2381,7 +2420,7 @@ const ComposerInput = ({
         attachedReferences,
         attachments,
         contextWarning,
-        converting,
+        isConverting,
         disabled,
         handleSubmit,
         isComparisonValid,
@@ -2659,20 +2698,28 @@ const ComposerInput = ({
 
         // The text stays in the draft (and in its chat) until the upload succeeds. Meanwhile a send waits for the file alone
         // and settles once the conversion ends: with the text cleared it sends the file, and a failure leaves the text.
-        setConverting(draft);
+        const conversion = { rest: secretChipsOf(draft), text: draft };
+
+        conversions.current.add(conversion);
+        setConversionsRunning((running) => running + 1);
 
         if (await attachGeneratedFile(file, t`Conversion failed`)) {
-            if (useChatUIStore.getState().composerText === draft) {
-                // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them.
-                setText(secretChipsOf(draft));
+            // As the decisions made during the upload left them.
+            const { rest, text: converted } = conversion;
+
+            if (useChatUIStore.getState().composerText === converted) {
+                // The chips of its secrets stay: the file holds their tokens, and a send has to ask about them. So does what took the
+                // place of one that was decided during the upload.
+                setText(rest);
             } else {
                 // The draft was edited during the upload: what was typed stays, and a waiting send compares it with the text
                 // it was pressed on, so it ends with the edit notice instead of sending the file without it.
-                setUploadWait((wait) => (wait === null ? null : { ...wait, text: draft }));
+                setUploadWait((wait) => (wait === null ? null : { ...wait, text: converted }));
             }
         }
 
-        setConverting(null);
+        conversions.current.delete(conversion);
+        setConversionsRunning((running) => running - 1);
     }, [text, attachGeneratedFile, holdDraftSecrets, setText, t]);
 
     // "@" a chat: read it through the thread view's own query (so the usual access and lock checks apply), then attach its text.
@@ -2943,7 +2990,7 @@ const ComposerInput = ({
                         missing={secretReview.missing}
                         onCancel={closeSecretReview}
                         onDone={handleSecretsDecided}
-                        onSettled={settleSecret}
+                        onSettled={settleDraftSecret}
                         secrets={secretReview.secrets}
                     />
                 </Suspense>

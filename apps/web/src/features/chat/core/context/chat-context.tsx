@@ -1108,10 +1108,10 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             if (mustSignIn) {
                 openLoginPrompt();
 
-                return;
+                return false;
             }
 
-            await runEditMessage(
+            return await runEditMessage(
                 {
                     authHeader,
                     handleError,
