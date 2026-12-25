@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 
 import { COLORS } from "@/lib/colors";
@@ -28,15 +28,24 @@ export const VoiceNote = ({ failed, file: { mediaType, url }, threadId }: { fail
     const action = phase === "playing" ? text.pause : text.play;
     const time = duration > 0 ? `${clockOf(state?.currentTime ?? 0)} / ${clockOf(duration)}` : undefined;
 
-    // Spoken on both platforms: VoiceOver reads neither a live region nor a new alert.
+    const phaseBefore = useRef(phase);
+
+    // Spoken on both platforms: VoiceOver reads neither a live region nor a new alert. Not again when a failed note is scrolled back.
     useEffect(() => {
-        if (phase === "failed") {
+        if (phase === "failed" && phaseBefore.current !== "failed") {
             AccessibilityInfo.announceForAccessibility(fileText().voiceNoteFailed);
         }
+
+        phaseBefore.current = phase;
     }, [phase]);
 
     const toggle = () =>
-        voicePlayer.toggle({ key, load: async () => await chatRecordings.get({ mediaType, threadId, url }), threadId });
+        voicePlayer.toggle({
+            discard: () => chatRecordings.discard({ threadId, url }),
+            key,
+            load: async () => await chatRecordings.get({ mediaType, threadId, url }),
+            threadId,
+        });
 
     return (
         <View style={{ gap: 4 }}>

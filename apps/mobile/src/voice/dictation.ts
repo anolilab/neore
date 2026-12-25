@@ -82,6 +82,9 @@ export const createDictationRouter = ({
         },
         start: async (): Promise<void> => {
             if (isReading) {
+                // Pressed again before the press before was through: that one records, for this finger.
+                isHeld = true;
+
                 return;
             }
 
@@ -91,10 +94,9 @@ export const createDictationRouter = ({
 
             let path: DictationPath;
 
-            // Before the check below, so a button released meanwhile still counts as a tap.
-            await quiet();
-
             try {
+                // Before the check below, so a button released meanwhile still counts as a tap.
+                await quiet();
                 path = await readOnDevice() ? "on-device" : "cloud";
             } catch (readError) {
                 console.warn("Could not read the voice input setting.", readError);

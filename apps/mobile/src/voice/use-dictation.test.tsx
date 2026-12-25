@@ -19,7 +19,11 @@ const phone = vi.hoisted(() => {
 vi.mock(import("../chat/files/phone-voice-player"), () => ({ voicePlayer: phone.voicePlayer } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- a native module
-vi.mock(import("expo-speech-recognition"), () => ({ ExpoSpeechRecognitionModule: { addListener: () => { return { remove: () => {} }; } }, useSpeechRecognitionEvent: () => {} } as never));
+vi.mock(import("expo-speech-recognition"), () => {
+    const subscription = { remove: () => {} };
+
+    return { ExpoSpeechRecognitionModule: { addListener: () => subscription }, useSpeechRecognitionEvent: () => {} } as never;
+});
 
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
 vi.mock(import("react-native"), () => ({ Platform: { OS: "ios" } } as never));
@@ -28,7 +32,11 @@ vi.mock(import("react-native"), () => ({ Platform: { OS: "ios" } } as never));
 vi.mock(import("./dictation-setting"), () => ({ readOnDeviceDictation: async () => true } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- the cloud path records with a native module, and is not pressed here
-vi.mock(import("./use-voice-input"), () => ({ useVoiceInput: () => { return { error: undefined, finish: async () => {}, phase: "idle", start: async () => {} }; } } as never));
+vi.mock(import("./use-voice-input"), () => {
+    const voice = { error: undefined, finish: async () => {}, phase: "idle", start: async () => {} };
+
+    return { useVoiceInput: () => voice } as never;
+});
 
 // The recognizer listens on after the release, until its `end`.
 // eslint-disable-next-line no-restricted-syntax -- its own rules have their own test

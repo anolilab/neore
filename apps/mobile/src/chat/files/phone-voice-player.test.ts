@@ -7,7 +7,7 @@ import type { PlayerStatus } from "./voice-player";
 
 const phone = vi.hoisted(() => {
     return {
-        background: { emit: (_state: string) => {}, remove: vi.fn<() => void>() },
+        emit: (_state: string) => {},
         mode: vi.fn<(mode: { allowsRecording: boolean; playsInSilentMode: boolean }) => Promise<void>>(async () => {}),
         player: { addListener: vi.fn<(event: string, listener: (status: PlayerStatus) => void) => void>(), pause: vi.fn<() => void>(), play: vi.fn<() => void>(), release: vi.fn<() => void>(), remove: vi.fn<() => void>() },
     };
@@ -20,16 +20,14 @@ vi.mock(import("expo-audio"), () => ({ createAudioPlayer: () => phone.player, se
 vi.mock(import("react-native"), () => ({
     AppState: {
         addEventListener: (_event: string, listener: (state: string) => void) => {
-            phone.background.emit = listener;
-
-            return phone.background;
+            phone.emit = listener;
         },
     },
 } as never));
 
 const play = async () => {
     // Not awaited: it watches for a refused play for some seconds more.
-    settleQuietly(voicePlayer.toggle({ key: "a", load: async () => "file:///played/a.wav", threadId: "t1" }));
+    settleQuietly(voicePlayer.toggle({ discard: () => {}, key: "a", load: async () => "file:///played/a.wav", threadId: "t1" }));
     await vi.advanceTimersByTimeAsync(0);
 
     const [event, tell] = phone.player.addListener.mock.lastCall ?? [];
@@ -61,19 +59,15 @@ describe("voicePlayer on the phone", () => {
         voicePlayer.close();
 
         expect(phone.player.release).toHaveBeenCalledTimes(1);
-        expect(phone.background.remove).toHaveBeenCalledTimes(1);
     });
 
-    it("frees a paused player once the app is in the background, and not when it is only inactive", async () => {
-        const { tell } = await play();
-
-        tell?.({ currentTime: 1, duration: 6, playing: true });
-        tell?.({ currentTime: 1, duration: 6, playing: false });
-        phone.background.emit("inactive");
+    it("frees the player once the app is in the background, and not when it is only inactive", async () => {
+        await play();
+        phone.emit("inactive");
 
         expect(phone.player.release).not.toHaveBeenCalled();
 
-        phone.background.emit("background");
+        phone.emit("background");
 
         expect(phone.player.release).toHaveBeenCalledTimes(1);
     });

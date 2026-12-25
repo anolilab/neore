@@ -6,7 +6,7 @@ const native = vi.hoisted(() => {
     return { deleted: 0, message: "" };
 });
 const voicePlayer = vi.hoisted(() => {
-    return { close: vi.fn<() => void>(), forget: vi.fn<(isRefused: (threadId: string) => boolean) => void>() };
+    return { close: vi.fn<() => void>(), forget: vi.fn<(threadIds: ReadonlyArray<string>) => void>() };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- native module
@@ -45,9 +45,7 @@ describe("a voice note that plays", () => {
     it("stops with its chat when the server refuses it, and at sign-out", async () => {
         forgetChatFiles(["t1"]);
 
-        const [isRefused] = voicePlayer.forget.mock.calls[0] ?? [];
-
-        expect([isRefused?.("t1"), isRefused?.("t2")]).toStrictEqual([true, false]);
+        expect(voicePlayer.forget).toHaveBeenCalledWith(["t1"]);
         expect(voicePlayer.close).not.toHaveBeenCalled();
 
         await clearChatFiles();

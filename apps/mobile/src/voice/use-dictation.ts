@@ -116,13 +116,19 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     // The screen can go while the button is held: its release never comes then.
     useEffect(() => () => voicePlayer.allow(press), [press]);
 
+    const starting = useRef<Promise<void>>(Promise.resolve());
     const start = async (): Promise<void> => {
         setButton({ isPressed: true });
-        await router.start();
+        starting.current = router.start();
+        await starting.current;
     };
     const finish = async (): Promise<void> => {
+        const started = starting.current;
+
         try {
             await router.finish();
+            // A tap can end before its start has: until then that still switches the phone's sound.
+            await started;
         } finally {
             setButton({ isPressed: false });
         }

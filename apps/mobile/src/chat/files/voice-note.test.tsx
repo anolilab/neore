@@ -19,7 +19,7 @@ const phone = vi.hoisted(() => {
 });
 
 // eslint-disable-next-line no-restricted-syntax -- the phone's files are native modules
-vi.mock(import("./file-tools"), () => ({ chatPictures: {}, chatRecordings: { get: phone.get } } as never));
+vi.mock(import("./file-tools"), () => ({ chatPictures: {}, chatRecordings: { discard: () => {}, get: phone.get } } as never));
 
 // The player's own rules, over a native player that starts at once.
 // eslint-disable-next-line no-restricted-syntax -- a native module
@@ -38,6 +38,7 @@ vi.mock(import("./phone-voice-player"), async () => {
                     seekTo: async () => {},
                 };
             },
+            onBackground: () => {},
             prepare: async () => {},
             wait: async () => {},
         }),
@@ -121,6 +122,12 @@ describe("a voice note in a chat", () => {
         expect(page.container?.textContent).toContain("The voice note could not be played.");
         expect(phone.announce).toHaveBeenCalledWith(expect.stringContaining("The voice note could not be played."));
         expect(labels()).toStrictEqual(["Play: Voice note", "File: voice-note.wav"]);
+
+        // Scrolled away and back: said once, not each time.
+        show([]);
+        show([note("1")]);
+
+        expect(phone.announce).toHaveBeenCalledTimes(1);
 
         await press();
 

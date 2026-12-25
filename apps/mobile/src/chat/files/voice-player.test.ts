@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createPictures } from "./pictures";
 import type { NativePlayer, PlayerStatus } from "./voice-player";
 import { createVoicePlayer } from "./voice-player";
 
@@ -11,7 +12,7 @@ interface FakePlayer extends NativePlayer {
 const DICTATION = Symbol("dictation");
 const made: FakePlayer[] = [];
 /** Whether the phone lets a note play: not while a call holds its sound. */
-const phone = { isBusy: false };
+const phone = { isBusy: false, toBackground: () => {}, wait: async (_ms: number) => {} };
 const steps: string[] = [];
 
 const setUp = () =>
@@ -40,16 +41,20 @@ const setUp = () =>
 
             return player;
         },
+        onBackground: (listener) => {
+            phone.toBackground = listener;
+        },
         prepare: async () => {
             steps.push("prepare");
         },
         wait: async (ms) => {
             steps.push(`wait ${String(ms)}`);
+            await phone.wait(ms);
         },
     });
 
 const note = (key: string, load: () => Promise<string | undefined> = async () => `file:///played/${key}`, threadId = "t1") => {
-    return { key, load: vi.fn(load), threadId };
+    return { discard: vi.fn<() => void>(), key, load: vi.fn(load), threadId };
 };
 
 /** A recording whose fetch ends when the test says so. */
@@ -71,6 +76,7 @@ describe(createVoicePlayer, () => {
         made.length = 0;
         steps.length = 0;
         phone.isBusy = false;
+        phone.wait = async () => {};
     });
 
     it("readies the phone's sound before it plays, then pauses and goes on where it was", async () => {
@@ -93,7 +99,7 @@ describe(createVoicePlayer, () => {
         expect(made[0]?.seekTo).not.toHaveBeenCalled();
         expect(request.load).toHaveBeenCalledTimes(1);
         // Before going on too: a dictation in between changes the mode.
-        expect(steps).toStrictEqual(["prepare", "create", "wait 5000", "prepare"]);
+        expect(steps).toStrictEqual(["prepare", "create", "wait 5000", "prepare", "wait 5000"]);
     });
 
     it("starts from the beginning once it was heard to its end", async () => {
@@ -176,9 +182,12 @@ describe(createVoicePlayer, () => {
         expect(player.stateOf("a")?.phase).toBe("playing");
     });
 
-    it("says that a file could not be played, frees its player, and fetches the file again", async () => {
+    it("fetches a file anew that could not be played, not the damaged one it kept", async () => {
         const player = setUp();
-        const request = note("a");
+        const download = vi.fn<() => Promise<string>>().mockResolvedValueOnce("file:///damaged").mockResolvedValueOnce("file:///whole");
+        const files = createPictures({ clear: async () => {}, download, remove: () => {} });
+        const recording = { threadId: "t1", url: "https://api.neore.test/a?sig=1" };
+        const request = { discard: () => files.discard(recording), key: "a", load: async () => await files.get({ ...recording, mediaType: "audio/wav" }), threadId: "t1" };
 
         await player.toggle(request);
         made[0]?.tell({ error: "Source error", playing: false });
@@ -188,8 +197,38 @@ describe(createVoicePlayer, () => {
 
         await player.toggle(request);
 
-        expect(request.load).toHaveBeenCalledTimes(2);
+        expect(made[1]?.uri).toBe("file:///whole");
         expect(player.stateOf("a")?.phase).toBe("playing");
+    });
+
+    it("does not take the first try's deadline for the next one's", async () => {
+        const player = setUp();
+        const deadlines: (() => void)[] = [];
+
+        phone.wait = async () =>
+            await new Promise((resolve) => {
+                deadlines.push(resolve);
+            });
+
+        const first = player.toggle(note("a"));
+
+        await vi.waitFor(() => expect(deadlines).toHaveLength(1));
+        await player.toggle(note("a"));
+        // Goes on just before the first deadline, and has not been heard yet.
+        phone.isBusy = true;
+
+        const second = player.toggle(note("a"));
+
+        await vi.waitFor(() => expect(deadlines).toHaveLength(2));
+        deadlines[0]?.();
+        await first;
+
+        expect(player.stateOf("a")?.phase).toBe("loading");
+
+        deadlines[1]?.();
+        await second;
+
+        expect(player.stateOf("a")?.phase).toBe("failed");
     });
 
     it("does not wait forever for a note the phone refuses to play: a call holds its sound", async () => {
@@ -208,11 +247,11 @@ describe(createVoicePlayer, () => {
         expect(player.stateOf("a")?.phase).toBe("playing");
     });
 
-    it("never fails a dictation over a player that cannot be paused", async () => {
+    it("never fails a dictation over a player that cannot be freed", async () => {
         const player = setUp();
 
         await player.toggle(note("a"));
-        vi.mocked(made[0]?.pause ?? vi.fn()).mockImplementation(() => {
+        vi.mocked(made[0]?.remove ?? vi.fn()).mockImplementation(() => {
             throw new Error("The player is gone.");
         });
 
@@ -220,37 +259,19 @@ describe(createVoicePlayer, () => {
         expect(player.isHeld()).toBe(true);
     });
 
-    it("keeps silent for the dictation that asked, whatever another message box says", async () => {
+    it("keeps silent until every dictation is over: a chat can be opened over one that still listens", async () => {
         const player = setUp();
+        const another = Symbol("another chat");
 
         await player.silence(DICTATION);
-        player.allow(Symbol("another chat"));
+        await player.silence(another);
+        player.allow(another);
 
-        expect(player.isHeld()).toBe(true);
-    });
-
-    it("is silent before a dictation opens the microphone, plays nothing during it, and goes on after it", async () => {
-        const player = setUp();
-        const request = note("a");
-
-        await player.toggle(request);
-        steps.length = 0;
-        await player.silence(DICTATION);
-
-        expect(player.stateOf("a")?.phase).toBe("paused");
-        expect(steps).toStrictEqual(["wait 150"]);
-
-        await player.toggle(request);
-        await player.toggle(note("b"));
-
-        // Not even readied: that would take the audio session from the recording.
-        expect(steps).toStrictEqual(["wait 150"]);
         expect(player.isHeld()).toBe(true);
 
         player.allow(DICTATION);
-        await player.toggle(request);
 
-        expect(player.stateOf("a")?.phase).toBe("playing");
+        expect(player.isHeld()).toBe(false);
     });
 
     it("does not keep a dictation waiting when nothing plays, and lets a note go that was being fetched", async () => {
@@ -271,27 +292,32 @@ describe(createVoicePlayer, () => {
         const player = setUp();
 
         await player.toggle(note("a"));
-        player.forget((threadId) => threadId === "t2");
+        player.forget(["t2"]);
 
         expect(player.stateOf("a")?.phase).toBe("playing");
 
-        player.forget((threadId) => threadId === "t1");
+        player.forget(["t1"]);
 
         expect(player.stateOf("a")).toBeUndefined();
         expect(made[0]?.remove).toHaveBeenCalledTimes(1);
     });
 
-    it("keeps no paused player in the background, where iOS would resume it by itself on return", async () => {
+    it("plays nothing on in the background, nor a note that was still being fetched", async () => {
         const player = setUp();
+        const { fetching, request } = slowNote("b");
 
         await player.toggle(note("a"));
-        player.toBackground();
-
-        expect(player.stateOf("a")?.phase).toBe("playing");
-
-        await player.toggle(note("a"));
-        player.toBackground();
+        phone.toBackground();
 
         expect(made[0]?.remove).toHaveBeenCalledTimes(1);
+
+        const playing = player.toggle(request);
+
+        phone.toBackground();
+        fetching.finish("file:///played/b");
+        await playing;
+
+        expect(made).toHaveLength(1);
+        expect(player.stateOf("b")).toBeUndefined();
     });
 });

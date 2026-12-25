@@ -109,7 +109,7 @@ export const openThreadFile = async (threadId: string, file: ChatFile, isShown: 
 /** Removes the files of chats the reader may no longer see. */
 export const forgetChatFiles = (threadIds: ReadonlyArray<string>): void => {
     chatPictures.forget(threadIds);
-    voicePlayer.forget((threadId) => threadIds.includes(threadId));
+    voicePlayer.forget(threadIds);
     chatRecordings.forget(threadIds);
 
     if (opened.threadId !== undefined && threadIds.includes(opened.threadId)) {

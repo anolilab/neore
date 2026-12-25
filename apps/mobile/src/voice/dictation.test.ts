@@ -95,6 +95,37 @@ describe(createDictationRouter, () => {
         expect(errors.at(-1)).toBe(TOO_SHORT_MESSAGE);
     });
 
+    it("records for a second press that comes while the first is still getting ready", async () => {
+        const engines = { cloud: fakeEngine(), "on-device": fakeEngine() };
+        const silence = { fall: () => {} };
+        const { router } = routed(async () => false, engines, async () =>
+            await new Promise<void>((resolve) => {
+                silence.fall = resolve;
+            }));
+        const first = router.start();
+
+        await router.finish();
+        await router.start();
+        silence.fall();
+        await first;
+
+        expect(engines.cloud.start).toHaveBeenCalledOnce();
+    });
+
+    it("takes the next press after one that failed to get ready", async () => {
+        const engines = { cloud: fakeEngine(), "on-device": fakeEngine() };
+        const quiet = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new Error("no")).mockResolvedValue(undefined);
+        const { router } = routed(async () => false, engines, quiet);
+
+        await router.start();
+
+        expect(engines.cloud.start).not.toHaveBeenCalled();
+
+        await router.start();
+
+        expect(engines.cloud.start).toHaveBeenCalledOnce();
+    });
+
     it.each([
         ["cannot be read", async () => {
             throw new Error("keychain locked");

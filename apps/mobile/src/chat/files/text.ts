@@ -15,7 +15,7 @@ const en = {
     transcript: "Transcript",
     unsupported: "This phone cannot open files from here.",
     voiceNote: "Voice note",
-    voiceNoteFailed: "The voice note could not be played. Check your connection and try again.",
+    voiceNoteFailed: "The voice note could not be played. Try again.",
 };
 
 export type FileText = typeof en;
@@ -34,7 +34,7 @@ const de: FileText = {
     transcript: "Transkript",
     unsupported: "Dieses Telefon kann Dateien von hier nicht öffnen.",
     voiceNote: "Sprachnotiz",
-    voiceNoteFailed: "Die Sprachnotiz konnte nicht abgespielt werden. Prüfe deine Verbindung und versuche es noch einmal.",
+    voiceNoteFailed: "Die Sprachnotiz konnte nicht abgespielt werden. Versuche es noch einmal.",
 };
 
 const es: FileText = {
@@ -51,7 +51,7 @@ const es: FileText = {
     transcript: "Transcripción",
     unsupported: "Este teléfono no puede abrir archivos desde aquí.",
     voiceNote: "Nota de voz",
-    voiceNoteFailed: "No se pudo reproducir la nota de voz. Comprueba tu conexión e inténtalo de nuevo.",
+    voiceNoteFailed: "No se pudo reproducir la nota de voz. Inténtalo de nuevo.",
 };
 
 const fr: FileText = {
@@ -68,7 +68,7 @@ const fr: FileText = {
     transcript: "Transcription",
     unsupported: "Ce téléphone ne peut pas ouvrir de fichiers depuis ici.",
     voiceNote: "Note vocale",
-    voiceNoteFailed: "Impossible de lire la note vocale. Vérifiez votre connexion et réessayez.",
+    voiceNoteFailed: "Impossible de lire la note vocale. Réessayez.",
 };
 
 const it: FileText = {
@@ -85,7 +85,7 @@ const it: FileText = {
     transcript: "Trascrizione",
     unsupported: "Questo telefono non può aprire file da qui.",
     voiceNote: "Nota vocale",
-    voiceNoteFailed: "Impossibile riprodurre la nota vocale. Controlla la connessione e riprova.",
+    voiceNoteFailed: "Impossibile riprodurre la nota vocale. Riprova.",
 };
 
 const ja: FileText = {
@@ -102,7 +102,7 @@ const ja: FileText = {
     transcript: "文字起こし",
     unsupported: "このスマートフォンでは、ここからファイルを開けません。",
     voiceNote: "ボイスメモ",
-    voiceNoteFailed: "ボイスメモを再生できませんでした。接続を確認して、もう一度お試しください。",
+    voiceNoteFailed: "ボイスメモを再生できませんでした。もう一度お試しください。",
 };
 
 const pl: FileText = {
@@ -119,7 +119,7 @@ const pl: FileText = {
     transcript: "Transkrypcja",
     unsupported: "Ten telefon nie może otwierać stąd plików.",
     voiceNote: "Notatka głosowa",
-    voiceNoteFailed: "Nie udało się odtworzyć notatki głosowej. Sprawdź połączenie i spróbuj ponownie.",
+    voiceNoteFailed: "Nie udało się odtworzyć notatki głosowej. Spróbuj ponownie.",
 };
 
 const pt: FileText = {
@@ -136,7 +136,7 @@ const pt: FileText = {
     transcript: "Transcrição",
     unsupported: "Este telemóvel não consegue abrir ficheiros a partir daqui.",
     voiceNote: "Nota de voz",
-    voiceNoteFailed: "Não foi possível reproduzir a nota de voz. Verifique a ligação e tente novamente.",
+    voiceNoteFailed: "Não foi possível reproduzir a nota de voz. Tente novamente.",
 };
 
 const zh: FileText = {
@@ -153,7 +153,7 @@ const zh: FileText = {
     transcript: "转写文本",
     unsupported: "此手机无法从这里打开文件。",
     voiceNote: "语音留言",
-    voiceNoteFailed: "无法播放语音留言。请检查网络连接后重试。",
+    voiceNoteFailed: "无法播放语音留言。请重试。",
 };
 
 const TEXT: Readonly<Record<string, FileText>> & { en: FileText } = { de, en, es, fr, it, ja, pl, pt, zh };
