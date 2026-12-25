@@ -3,7 +3,8 @@
 //! one and nothing is read at run time. The file is a snapshot of the gateway's model list (`GET /v1/models`: windows and
 //! prices from models.dev) made by `pnpm --filter @neore/desktop catalog:snapshot`; no test compares it with the live list,
 //! because the prices behind it change daily. Only arm `s3a` reads it (`Config::catalog`, applied in `session.rs`), after the
-//! provider's own list and an explicit `NEORE_AGENT_CONTEXT` / `NEORE_AGENT_PRICE` / `NEORE_AGENT_CACHE_PRICE`: a model it
+//! provider's own list and an explicit `NEORE_AGENT_CONTEXT` / `NEORE_AGENT_PRICE` / `NEORE_AGENT_CACHE_PRICE` (a window
+//! named so goes before the provider's own figure as well, `session.rs#window`): a model it
 //! does not list runs with the agent's default window and no price, so no cost line is made up.
 
 use std::collections::HashSet;

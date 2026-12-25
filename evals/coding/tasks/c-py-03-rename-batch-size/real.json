@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_cli.py",
+    "tests/test_config.py",
+    "tests/test_hidden_rename.py",
+    "tests/test_integration.py",
+    "tests/test_pipeline.py"
+  ],
+  "required": [
+    "test_a_feed_through_the_pipeline",
+    "test_batch_limit_flag_overrides_the_setting",
+    "test_batch_limit_must_be_positive",
+    "test_booleans",
+    "test_build_from_settings",
+    "test_check_config_prints_the_settings",
+    "test_counters_and_timers",
+    "test_defaults",
+    "test_durations",
+    "test_env_names",
+    "test_environment",
+    "test_errors_exit_one",
+    "test_errors_name_the_place",
+    "test_fallback_is_used_when_unset",
+    "test_file_values_and_environment",
+    "test_invalid_records_are_skipped_and_counted",
+    "test_lists",
+    "test_metrics_record_stage_timings",
+    "test_other_unknown_keys_keep_their_message",
+    "test_plain_reference",
+    "test_probe_waits_for_the_fetch",
+    "test_run_a_file_pipeline",
+    "test_runs_in_batches",
+    "test_stop_policy_raises",
+    "test_text_without_references_is_unchanged",
+    "test_the_command_line",
+    "test_the_documentation_and_the_sample_follow",
+    "test_the_new_key_works",
+    "test_the_old_key_says_where_it_went",
+    "test_the_pipeline_error_names_the_new_key",
+    "test_transforms_apply",
+    "test_unset_without_fallback_is_an_error"
+  ],
+  "minPassed": 64,
+  "pythonPaths": [
+    "vendor"
+  ]
+}
