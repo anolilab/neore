@@ -78,8 +78,6 @@ const view: SettingsView = {
     dependenciesUnavailable: null,
     hosts: [host],
     mcpImport: false,
-    sudoPrompts: false,
-    sudoUnavailable: null,
     mcpServers: [{ args: [], command: "x", env: { API_TOKEN: "sk-live-abcdefghijklmnopqrstuvwxyz" }, name: "m", network: "off" }],
     mcpStatus: [{ name: "m", networkGap: null, note: "", problem: "cannot start in /Users/ada/secret-project", sandboxed: true }],
     paired: true,
@@ -88,6 +86,8 @@ const view: SettingsView = {
     roots: ["/Users/ada/secret-project"],
     sandboxUnavailable: "no sandbox for /Users/ada/secret-project",
     shellNetwork: "off",
+    sudoPrompts: false,
+    sudoUnavailable: null,
 };
 
 const expectClean = (text: string): void => {
