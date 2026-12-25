@@ -171,6 +171,7 @@ const OWNER_TABLES = [
     "acpGatewayTokens",
     "acpSessions",
     "aiUserPreferences",
+    "archivedChatRetention",
     "bots",
     "browserExtensions",
     "browserHumanChecks",

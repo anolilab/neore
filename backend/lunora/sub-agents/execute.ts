@@ -148,6 +148,7 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         }
 
         const { paused, text } = await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             organizationId: claim.organizationId ?? null,
             // The parent's `delegateToSubAgent` call only ran past its permission
             // check (approved, or set to `auto`), so that consent carries into
