@@ -110,9 +110,10 @@ jobs:
               shell: "bash"
               run: "pnpm lint:oxfmt"
 
+            # The checkout is a merge commit, so its first parent is the target branch: a pull request answers only for what it adds.
             - name: "Check the repository rules"
               shell: "bash"
-              run: "pnpm run lint:repo-rules"
+              run: "pnpm run lint:repo-rules --base HEAD^1"
 
             - name: "Scan for secrets"
               shell: "bash"
