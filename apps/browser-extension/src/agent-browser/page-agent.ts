@@ -715,36 +715,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
         };
     };
 
-    /** The element as a question words it: with what tells it from the others the agent was shown. */
-    const describeInPlace = (element: Element, all: Iterable<Element>): PageElement | null => {
-        const found = describe(element);
-
-        if (found === null) {
-            return null;
-        }
-
-        // A link to another address is told by that.
-        if (element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0]) {
-            return found;
-        }
-
-        const alike = [...all].filter((one) => {
-            const isShown = one.isConnected && isVisible(one);
-            const other = isShown ? describe(one) : null;
-
-            return other !== null && other.role === found.role && other.name === found.name;
-        });
-        const others = new Set(alike.filter((one) => one !== element));
-        const near = nearOf(element, found.name, others);
-        // A few are looked at: past that, its number tells it in any case.
-        const isTold =
-            near !== "" &&
-            alike.length <= 60 &&
-            alike.every((one) => one === element || nearOf(one, found.name, new Set(alike.filter((other) => other !== one))) !== near);
-
-        return { ...found, near, place: others.size === 0 || isTold ? "" : `${String(alike.indexOf(element) + 1)} of ${String(alike.length)}` };
-    };
-
     if (command.do === "read") {
         const kept: Kept = { address: location.href, elements: new Map(), id: crypto.randomUUID() };
         const lines: string[] = [];
@@ -874,6 +844,36 @@ export function pageAgent(command: PageCommand): PageAnswer {
     if (location.href !== kept.address) {
         return { ok: false, reason: command.do === "look" ? "stale" : "changed" };
     }
+
+    /** The element as a question words it: with what tells it from the others the agent was shown. */
+    const describeInPlace = (element: Element, all: Iterable<Element>): PageElement | null => {
+        const found = describe(element);
+
+        if (found === null) {
+            return null;
+        }
+
+        // A link to another address is told by that.
+        if (element instanceof HTMLAnchorElement && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0]) {
+            return found;
+        }
+
+        const alike = [...all].filter((one) => {
+            const isShown = one.isConnected && isVisible(one);
+            const other = isShown ? describe(one) : null;
+
+            return other !== null && other.role === found.role && other.name === found.name;
+        });
+        const others = new Set(alike.filter((one) => one !== element));
+        const near = nearOf(element, found.name, others);
+        // A few are looked at: past that, its number tells it in any case.
+        const isTold =
+            near !== "" &&
+            alike.length <= 60 &&
+            alike.every((one) => one === element || nearOf(one, found.name, new Set(alike.filter((other) => other !== one))) !== near);
+
+        return { ...found, near, place: others.size === 0 || isTold ? "" : `${String(alike.indexOf(element) + 1)} of ${String(alike.length)}` };
+    };
 
     /** What the page's fields hold and what is ticked: a click on “Pay now” does with them what they say. Only compared, here. */
     const stateOf = (): string => {
