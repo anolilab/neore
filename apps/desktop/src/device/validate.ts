@@ -172,17 +172,17 @@ export const readAfter = (value: unknown): string | undefined => optionalText(va
 /** The device a manifest is for: this computer's when absent. */
 export const readOptionalDeviceId = (value: unknown): string | undefined => value === undefined ? undefined : text(value, "deviceId", 64);
 
-/** What was typed for a passphrase prompt. Never logged, never part of an error. */
-export const readSecretAnswer = (id: unknown, secret: unknown): { id: number; secret: string } => {
+/** What was typed for a passphrase or `sudo` prompt, and whether it may be used again: only a plain `true` says so. Never logged, never part of an error. */
+export const readSecretAnswer = (id: unknown, secret: unknown, keep: unknown): { id: number; keep: boolean; secret: string } => {
     if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
         throw new Error("device: prompt id is invalid");
     }
 
     if (typeof secret !== "string" || secret.length === 0 || secret.length > MAX_SECRET_LENGTH || LINE_BREAK.test(secret)) {
-        throw new Error("device: passphrase is invalid");
+        throw new Error("device: what was typed is invalid");
     }
 
-    return { id, secret };
+    return { id, keep: keep === true, secret };
 };
 
 export const readSigned = (value: unknown): { envelope: string; signature: string } => {
