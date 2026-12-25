@@ -1677,6 +1677,10 @@ msgstr "{label}, {count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "Noch {LAST_SECONDS} Sekunden"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, one {# Chat hat keinen offenen {requestNoun} und blieb unverändert.} other {# Chats haben keinen offenen {requestNoun} und blieben unverändert.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} weitere"
@@ -2178,6 +2182,46 @@ msgstr "{stateLabel} Freihand-Sprachmodus beenden"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, one {Enthält die Arbeit von # Sub-Agenten.} other {Enthält die Arbeit von # Sub-Agenten.}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}: nicht mehr lesbar"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}: geändert"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}: Prüfungen fehlgeschlagen"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}: Prüfungen bestanden"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}: geschlossen"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}: Konflikt mit dem Basis-Branch"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}: gemergt"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}: neuer Kommentar"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}: neuer Commit"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}: neues Review"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -6709,6 +6753,10 @@ msgstr "Zurück"
 msgctxt "history navigation"
 msgid "Back"
 msgstr "Zurück"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "Nicht mehr zurückgestellt."
 
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
@@ -38629,6 +38677,14 @@ msgid "Snooze until {when}"
 msgstr "Zurückstellen bis {when}"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "Zurückstellen, bis sich einer seiner {requestNouns} ändert"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "Zurückstellen, bis sich einer ihrer offenen {requestNouns} ändert"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "Zurückstellen, bis ich die Zurückstellung aufhebe"
 
@@ -38636,10 +38692,18 @@ msgstr "Zurückstellen, bis ich die Zurückstellung aufhebe"
 msgid "Snooze until I wake them"
 msgstr "Alle zurückstellen, bis ich die Zurückstellung aufhebe"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "Zurückstellen, bis sich sein {requestNoun} ändert"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Bis nächste Woche zurückstellen"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "Zurückstellen, bis sich ihre {requestNouns} ändern"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -38662,12 +38726,20 @@ msgstr "Zurückgestellt"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "Zurückgestellt bis {when}"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "Zurückgestellt, bis sich sein {requestNoun} ändert"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "Alle zurückgestellt, bis sich ihre {requestNouns} ändern."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "Zurückgestellt, bis du die Zurückstellung aufhebst"
 
@@ -44202,6 +44274,10 @@ msgstr "Dieser Chat war inaktiv, daher ist der Cache des Modells abgelaufen. Kom
 msgid "This chat has no messages to copy."
 msgstr "Dieser Chat enthält keine Nachrichten zum Kopieren."
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "Dieser Chat hat keinen offenen {requestNoun}, auf den er warten könnte."
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
@@ -46983,6 +47059,10 @@ msgstr "Solange kein Chat gekoppelt ist, antwortet der Bot nur, dass er privat i
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "Bis zu einem Datum"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "Bis sich sein {requestNoun} ändert"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx

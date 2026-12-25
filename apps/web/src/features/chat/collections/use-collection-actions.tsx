@@ -1,11 +1,14 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { isSnoozedWithoutEnd, nextSnoozeChoiceAt } from "@neore/client-runtime";
+import type { SnoozeEnd } from "@neore/client-runtime";
+import { isSnoozedWithoutEnd, nextSnoozeChoiceAt, UNTIL_PULL_REQUEST_CHANGE } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { useRefreshThreadList } from "@/features/chat/tags/use-thread-tags";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo, showSuccess, showWarning } from "@/lib/toast";
 
@@ -26,6 +29,7 @@ type ThreadIds = Id<"threads">[];
  */
 export const useCollectionActions = () => {
     const { t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const crpc = useCRPC();
     const refreshList = useRefreshThreadList();
     const mutations = crpc.chat.collections.functions;
@@ -140,9 +144,33 @@ export const useCollectionActions = () => {
     );
 
     const snoozeAll = useCallback(
-        async (collectionId: string, until: number): Promise<void> => {
+        async (collectionId: string, until: SnoozeEnd): Promise<void> => {
             try {
                 const result = await snoozeMutation({ chosenAt: nextSnoozeChoiceAt(Date.now()), collectionId: collectionId as Id<"threadCollections">, until });
+
+                if (until === UNTIL_PULL_REQUEST_CHANGE) {
+                    const left = result.withoutPullRequest;
+                    // Inside `t`: a bare `plural()` compiles to the global i18n, which this app never activates.
+                    /* eslint-disable no-restricted-syntax -- the macro compiles this to a message, not a string conversion */
+                    const leftOut =
+                        left > 0
+                            ? t`${plural(left, {
+                                  one: `# chat has no open ${requestNoun} and was left as it is.`,
+                                  other: `# chats have no open ${requestNoun} and were left as they are.`,
+                              })}`
+                            : undefined;
+                    /* eslint-enable no-restricted-syntax */
+
+                    if (result.snoozed.length === 0) {
+                        showInfo(leftOut ?? t`Nothing in this collection could be snoozed.`);
+                    } else {
+                        const done = t`Snoozed until their ${requestNouns} change.`;
+
+                        showSuccess(leftOut === undefined ? done : `${done} ${leftOut}`);
+                    }
+
+                    return;
+                }
 
                 if (result.snoozed.length === 0) {
                     showInfo(t`Nothing in this collection could be snoozed.`);
@@ -158,7 +186,7 @@ export const useCollectionActions = () => {
                 showError(t`Could not snooze the collection. Please try again.`);
             }
         },
-        [snoozeMutation, t],
+        [requestNoun, requestNouns, snoozeMutation, t],
     );
 
     const unsnoozeAll = useCallback(

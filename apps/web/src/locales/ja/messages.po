@@ -1677,6 +1677,10 @@ msgstr "{label}、{count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "残り{LAST_SECONDS}秒"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, other {オープンな{requestNoun}がないチャット # 件はそのままです。}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "他 {left} 件"
@@ -2178,6 +2182,46 @@ msgstr "{stateLabel} ハンズフリー音声モードを停止"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, other {サブエージェント # 件の作業を含みます。}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}：読み取れなくなりました"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}：変更あり"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}：チェック失敗"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}：チェック成功"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}：クローズ済み"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}：ベースブランチと競合"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}：マージ済み"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}：新しいコメント"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}：新しいコミット"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}：新しいレビュー"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -6709,6 +6753,10 @@ msgstr "戻る"
 msgctxt "history navigation"
 msgid "Back"
 msgstr "戻る"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "スヌーズが終了しました。"
 
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
@@ -38629,6 +38677,14 @@ msgid "Snooze until {when}"
 msgstr "{when}までスヌーズ"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "いずれかの{requestNouns}に変更があるまでスヌーズ"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "オープンな{requestNouns}のいずれかに変更があるまでスヌーズ"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "自分で解除するまでスヌーズ"
 
@@ -38636,10 +38692,18 @@ msgstr "自分で解除するまでスヌーズ"
 msgid "Snooze until I wake them"
 msgstr "自分で解除するまでまとめてスヌーズ"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまでスヌーズ"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "来週までスヌーズ"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "それぞれの{requestNouns}に変更があるまでスヌーズ"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -38662,12 +38726,20 @@ msgstr "スヌーズ中"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "{when} までスヌーズ中"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまでスヌーズ中"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "それぞれの{requestNouns}に変更があるまでスヌーズ中です。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "解除するまでスヌーズ中"
 
@@ -44202,6 +44274,10 @@ msgstr "このチャットはしばらく操作されていないため、モデ
 msgid "This chat has no messages to copy."
 msgstr "このチャットにはコピーできるメッセージがありません。"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "このチャットには、変更を待てるオープンな{requestNoun}がありません。"
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
@@ -46983,6 +47059,10 @@ msgstr "チャットがペアリングされるまで、ボットは非公開で
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "指定日時まで"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "{requestNoun}に変更があるまで"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx

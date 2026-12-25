@@ -3,6 +3,7 @@
 /** The row's quick actions are icon-only buttons and the rest are menu items; each needs an accessible name of its own. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { MouseEventHandler } from "react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,13 +17,15 @@ import { clearAnswers, scheduleAnswer } from "./lib/pending-answers";
 
 const LINKED_PULL_REQUESTS = /Linked pull requests/u;
 const COPY_AS_MARKDOWN = /^Copy as Markdown/u;
+const PULL_REQUEST_CHOICE = /changes$/u;
+const SNOOZED_UNTIL = /Snoozed until/u;
 const PROJECT_NAME = /Q1 Launch/u;
 const PROJECT_OR_MODEL = /Q1 Launch|deep-model-2/u;
 
 const navigate = vi.hoisted(() => vi.fn());
 
 const linkedPullRequests = vi.hoisted(() => {
-    return { count: 0 };
+    return { count: 0, open: 0 };
 });
 
 // The options menu reads the follow state; these tests are about the row, not the follow items.
@@ -68,6 +71,7 @@ vi.mock("@neore/backend/api", () => {
 
 vi.mock("@/features/develop/components/pull-request-counts", () => {
     return {
+        useOpenPullRequestCount: () => linkedPullRequests.open,
         usePullRequestCount: () => linkedPullRequests.count,
     };
 });
@@ -865,6 +869,43 @@ describe("ThreadNode", () => {
         rerender(<ThreadNode {...baseProps} node={{ ...child, lastReplyAt: 1 }} />);
 
         expect(screen.queryByRole("button", { name: SNOOZE_BUTTON })).toBeNull();
+    });
+
+    it("offers to wait for a pull request only while one is open, and says that any of several ends it", async () => {
+        const user = userEvent.setup();
+        const openMenu = async () => await user.click(screen.getByRole("button", { name: "Snooze chat: Quarterly plan" }));
+        const choices = () => screen.queryAllByRole("menuitem", { name: PULL_REQUEST_CHOICE }).map((item) => item.textContent);
+
+        for (const [open, offered] of [
+            [0, []],
+            [1, ["Snooze until its pull request changes"]],
+            [2, ["Snooze until any of its pull requests changes"]],
+        ] as const) {
+            linkedPullRequests.open = open;
+
+            const { unmount } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, lastReplyAt: 1 }} />);
+
+            await openMenu();
+            expect(await screen.findByRole("menuitem", { name: "Snooze 1 hour" })).toBeTruthy();
+            expect(choices()).toEqual(offered);
+            unmount();
+        }
+
+        linkedPullRequests.open = 0;
+    });
+
+    it("says what a snoozed chat waits for, never the time it holds, and afterwards what brought it back", () => {
+        const waiting = { ...baseProps.node, snoozedUntil: Date.now() + 86_400_000, snoozePullRequestSince: 1 };
+        const { rerender } = render(<ThreadNode {...baseProps} node={waiting} />);
+
+        expect(screen.getByText("Until its pull request changes")).toBeTruthy();
+        expect(screen.queryByText(SNOOZED_UNTIL)).toBeNull();
+
+        rerender(
+            <ThreadNode {...baseProps} node={{ ...baseProps.node, snoozeWake: { at: 1, number: 7, reason: "checks_failed", repository: "octo/hello" } }} />,
+        );
+
+        expect(screen.getByTitle("octo/hello").textContent).toBe("Back from its snooze. #7: checks failed");
     });
 
     it("marks itself when the list's arrow keys select it, and not when they select another row", () => {

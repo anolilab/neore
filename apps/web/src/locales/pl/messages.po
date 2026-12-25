@@ -1677,6 +1677,10 @@ msgstr "{label}, {count}"
 msgid "{LAST_SECONDS} seconds left"
 msgstr "Pozostało {LAST_SECONDS} s"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "{left, plural, one {# chat has no open {requestNoun} and was left as it is.} other {# chats have no open {requestNoun} and were left as they are.}}"
+msgstr "{left, plural, one {# czat pozostał bez zmian: nie jest z nim połączony żaden otwarty {requestNoun}.} few {# czaty pozostały bez zmian: nie jest z nimi połączony żaden otwarty {requestNoun}.} many {# czatów pozostało bez zmian: nie jest z nimi połączony żaden otwarty {requestNoun}.} other {# czatu pozostało bez zmian: nie jest z nimi połączony żaden otwarty {requestNoun}.}}"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "jeszcze {left}"
@@ -2178,6 +2182,46 @@ msgstr "{stateLabel} Zatrzymaj tryb głosowy bez użycia rąk"
 #: src/features/chat/header/thread-cost-breakdown.tsx
 msgid "{subAgents, plural, one {Includes the work of # sub-agent.} other {Includes the work of # sub-agents.}}"
 msgstr "{subAgents, plural, one {Obejmuje pracę # podagenta.} few {Obejmuje pracę # podagentów.} other {Obejmuje pracę # podagentów.}}"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: can no longer be read"
+msgstr "{subject}: nie można go już odczytać"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: changed"
+msgstr "{subject}: zmieniony"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks failed"
+msgstr "{subject}: testy nie powiodły się"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: checks passed"
+msgstr "{subject}: testy zakończone pomyślnie"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: closed"
+msgstr "{subject}: zamknięty"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: conflict with its base branch"
+msgstr "{subject}: konflikt z gałęzią bazową"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: merged"
+msgstr "{subject}: scalony"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new comment"
+msgstr "{subject}: nowy komentarz"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new commit"
+msgstr "{subject}: nowy commit"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "{subject}: new review"
+msgstr "{subject}: nowa recenzja"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
@@ -6709,6 +6753,10 @@ msgstr "Wstecz"
 msgctxt "history navigation"
 msgid "Back"
 msgstr "Wstecz"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Back from its snooze."
+msgstr "Już nie jest odłożony."
 
 #: src/features/connection/components/offline-banner.tsx
 msgid "Back online"
@@ -38629,6 +38677,14 @@ msgid "Snooze until {when}"
 msgstr "Odłóż do {when}"
 
 #: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until any of its {requestNouns} changes"
+msgstr "Odłóż, dopóki nie zmieni się którykolwiek z połączonych: {requestNouns}"
+
+#: src/features/chat/thread/arrange-chats-details.tsx
+msgid "Snooze until any of their open {requestNouns} changes"
+msgstr "Odłóż, dopóki nie zmieni się którykolwiek z otwartych: {requestNouns}"
+
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until I wake it"
 msgstr "Odłóż, dopóki go nie przywrócę"
 
@@ -38636,10 +38692,18 @@ msgstr "Odłóż, dopóki go nie przywrócę"
 msgid "Snooze until I wake them"
 msgstr "Odłóż, dopóki ich nie przywrócę"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until its {requestNoun} changes"
+msgstr "Odłóż, dopóki nie zmieni się jego {requestNoun}"
+
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Odłóż do przyszłego tygodnia"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Snooze until their {requestNouns} change"
+msgstr "Odłóż, dopóki nie zmienią się ich {requestNouns}"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/snooze-menu-items.tsx
@@ -38662,12 +38726,20 @@ msgstr "Odłożone"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until {when}"
 msgstr "Odłożono do {when}"
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until its {requestNoun} changes"
+msgstr "Odłożono, dopóki nie zmieni się jego {requestNoun}"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until their {requestNouns} change."
+msgstr "Odłożono, dopóki nie zmienią się ich {requestNouns}."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/snooze-marks.tsx
 msgid "Snoozed until you wake it"
 msgstr "Odłożono, dopóki go nie przywrócisz"
 
@@ -44202,6 +44274,10 @@ msgstr "Ten czat był bezczynny, więc pamięć podręczna modelu wygasła. Skr�
 msgid "This chat has no messages to copy."
 msgstr "Ten czat nie ma wiadomości do skopiowania."
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "This chat has no open {requestNoun} to wait for."
+msgstr "Z tym czatem nie jest połączony żaden otwarty {requestNoun}, na który można czekać."
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is archived. Restore it, then try again."
@@ -46983,6 +47059,10 @@ msgstr "Dopóki czat nie zostanie sparowany, bot odpowiada tylko, że jest prywa
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "Do określonej daty"
+
+#: src/features/chat/thread-list/snooze-marks.tsx
+msgid "Until its {requestNoun} changes"
+msgstr "Dopóki nie zmieni się jego {requestNoun}"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx

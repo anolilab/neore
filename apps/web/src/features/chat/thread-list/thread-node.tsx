@@ -5,7 +5,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { forgetUnlockProof, isSnoozed, isSnoozedWithoutEnd, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
+import { forgetUnlockProof, isSnoozed, LUNORA_ID_SOURCE, useUnlockProof, waitsForPullRequest } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
@@ -74,7 +74,7 @@ import { useChatHasDraft } from "@/features/chat/split/use-chat-has-draft";
 import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import ThreadTagChips from "@/features/chat/tags/thread-tag-chips";
 import { ThreadTagsMenuItems } from "@/features/chat/tags/thread-tags-menu";
-import { usePullRequestCount } from "@/features/develop/components/pull-request-counts";
+import { useOpenPullRequestCount, usePullRequestCount } from "@/features/develop/components/pull-request-counts";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -100,6 +100,7 @@ import { usePendingAnswerOf } from "./lib/pending-answers";
 import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
+import { SnoozeLabel, SnoozeWakeMark } from "./snooze-marks";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
@@ -393,6 +394,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isStreaming = node.status === "running";
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
+    const openPullRequests = useOpenPullRequestCount(node.threadId);
     const needsYou = waitOf(node, clock);
     const waitingWords = {
         action: t`Input needed for a command on your computer`,
@@ -493,7 +495,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const canFileInCollection = isRootThread && !isTemporary && node.statelessMode !== true && !isImpersonating;
     // A snoozed chat stays in its collection, dimmed and last, with its wake time.
     const isSnoozedMember = isRootThread && node.collectionId !== undefined && isSnoozed(snoozedUntil, clock);
-    const when = isSnoozedMember ? new Date(snoozedUntil ?? 0).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+    // Elsewhere a snoozed chat sits in its own section, which says enough of a time; one that waits for its pull request says so there too.
+    const isWaitingForPullRequest = isRootThread && waitsForPullRequest(node, clock);
     const sourceName = node.source ? messengerSourceName(node.source) : "";
     const categoryLabel = node.category ? THREAD_CATEGORY_LABELS[node.category] : undefined;
     const remainingTime = isTemporary ? formatRemainingTime(node.expiresAt) : null;
@@ -634,8 +637,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     <DropdownMenuSubContent>
                         <SnoozeMenuItems
                             onPickTime={() => setSnoozeThreadId(node.threadId)}
-                            onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
-                            onUnsnooze={isSnoozed(snoozedUntil, clock) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                            onSnooze={(choice) => snooze(node.threadId, choice, node)}
+                            onUnsnooze={isSnoozed(snoozedUntil, clock) ? () => unsnooze(node.threadId, node) : undefined}
+                            openPullRequests={openPullRequests}
                         />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -892,6 +896,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         hasDraft ||
         isIdle ||
         isSnoozedMember ||
+        isWaitingForPullRequest ||
+        node.snoozeWake !== undefined ||
         isTemporary ||
         isArchived ||
         !!node.source ||
@@ -1124,6 +1130,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             {/* Line 2: what is attached to it. */}
             {hasSecondLine && (
                 <div className="text-muted-foreground flex h-[18px] min-w-0 items-center gap-1.5 text-xs">
+                    {/* First, so it stays in sight on a narrow row: it is why the chat is back. */}
+                    {node.snoozeWake !== undefined && <SnoozeWakeMark {...node.snoozeWake} />}
                     {hasChildren && (
                         <button
                             aria-expanded={isExpanded}
@@ -1156,11 +1164,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {linkedPullRequests > 0 && <LinkedCount count={linkedPullRequests} />}
                     {hasDraft && <span className="shrink-0">{t`Draft`}</span>}
                     {isIdle && <span className="shrink-0">{t`Idle`}</span>}
-                    {isSnoozedMember && (
-                        <span className="inline-flex shrink-0 items-center gap-1">
-                            <AlarmClock aria-hidden="true" className="size-3" />
-                            {isSnoozedWithoutEnd(snoozedUntil) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`}
-                        </span>
+                    {(isSnoozedMember || isWaitingForPullRequest) && (
+                        <SnoozeLabel snoozedUntil={snoozedUntil} snoozePullRequestSince={node.snoozePullRequestSince} />
                     )}
                     {isTemporary && (
                         <Tooltip>
@@ -1313,8 +1318,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         >
                             <SnoozeMenuItems
                                 onPickTime={() => setSnoozeThreadId(node.threadId)}
-                                onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
-                                onUnsnooze={isSnoozed(snoozedUntil, snoozeMenuNow) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                                onSnooze={(choice) => snooze(node.threadId, choice, node)}
+                                onUnsnooze={isSnoozed(snoozedUntil, snoozeMenuNow) ? () => unsnooze(node.threadId, node) : undefined}
+                                openPullRequests={openPullRequests}
                             />
                         </DropdownMenuContent>
                     </DropdownMenu>

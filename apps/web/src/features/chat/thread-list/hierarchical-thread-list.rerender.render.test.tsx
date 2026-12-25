@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { LinkedPullRequestCount } from "@/features/develop/lib/use-develop";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { useSidebarThreadOrderStore } from "./stores/sidebar-thread-order-store";
@@ -38,10 +39,10 @@ const route = vi.hoisted(() => {
 /** The pull request counts the list's one query returns. */
 const pullRequestCounts = vi.hoisted(() => {
     const listeners = new Set<() => void>();
-    const state = { counts: new Map<string, number>() as ReadonlyMap<string, number> };
+    const state = { counts: new Map<string, LinkedPullRequestCount>() as ReadonlyMap<string, LinkedPullRequestCount> };
 
     return {
-        set: (counts: ReadonlyMap<string, number>) => {
+        set: (counts: ReadonlyMap<string, LinkedPullRequestCount>) => {
             state.counts = counts;
             listeners.forEach((listener) => listener());
         },
@@ -652,7 +653,7 @@ describe("the sidebar thread list", () => {
     it("re-renders only the row whose linked pull request count changed", () => {
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
 
-        expect(rowsUpdatedBy(() => pullRequestCounts.set(new Map([[third, 1]])))).toStrictEqual([third]);
+        expect(rowsUpdatedBy(() => pullRequestCounts.set(new Map([[third, { count: 1, open: 1 }]])))).toStrictEqual([third]);
     });
 
     it("re-renders only the row whose waiting details changed", () => {
