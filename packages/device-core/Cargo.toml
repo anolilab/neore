@@ -22,10 +22,10 @@ default = ["keychain"]
 # The paired-device side: envelopes, approvals, the engine and the pairing store (the secret lives in the OS
 # keychain), and the registry installs (`acp_install.rs`, which unpacks archives). `actions`, `fs`, `shell` and
 # `sandbox` build without it, so `neore-host` links no archive code.
-keychain = ["dep:keyring", "dep:flate2", "dep:tar", "dep:zip"]
+keychain = ["dep:keyring", "dep:flate2", "dep:tar", "dep:zip", "dep:zeroize"]
 # A headless machine that pairs itself by code and keeps its own device secret (`headless/`). It connects out to the
 # backend, to pair; `mcp-bridge` connects out only to the MCP server it is given.
-headless = ["keychain", "dep:ureq", "dep:zeroize"]
+headless = ["keychain", "dep:ureq"]
 # `neore-host mcp-bridge` (`mcp_bridge.rs`): relays a local MCP server's stdio to one MCP server over HTTP. Keyless, so a
 # host built with it still links no keyring; the addon never turns it on.
 mcp-bridge = ["dep:ureq"]
@@ -59,6 +59,11 @@ required-features = ["agent"]
 [[test]]
 name = "agent_binary"
 required-features = ["agent"]
+
+# `sudo` for coding agents with the built host and a stand-in for `sudo`.
+[[test]]
+name = "sudo"
+required-features = ["keychain"]
 
 # The tools of the first-party agent called directly (`agent_tools`, and `agent_guard` for its write guard) and driven
 # over ACP (`agent_session`), and the binary's hardening and secrets (`agent_hardening`).

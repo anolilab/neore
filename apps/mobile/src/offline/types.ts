@@ -1,3 +1,5 @@
+import type { ChatFile } from "@/chat/files/chat-files";
+
 /** A row as the cache hands it back: `syncedAt` is when this device last read it from the server. */
 export type Synced<T> = T & { syncedAt: number };
 
@@ -30,6 +32,8 @@ export interface CachedCollection {
 
 export interface CachedMessage {
     createdAt: number;
+    /** The message's files, on a live row only: their signed addresses end, so a save keeps a label in the text instead. */
+    files?: ChatFile[];
     id: string;
     role: string;
     /** The text parts only, for the share sheet. `text` also carries labels for attachments. */

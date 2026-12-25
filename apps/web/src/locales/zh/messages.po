@@ -1486,6 +1486,10 @@ msgstr "已将 {label} 移出星标"
 msgid "{label}, {count}"
 msgstr "{label}，{count}"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "{LAST_SECONDS} seconds left"
+msgstr "还剩 {LAST_SECONDS} 秒"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "还有 {left} 个"
@@ -1534,6 +1538,22 @@ msgstr "{minutes} 分钟前"
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{minutes}m remaining"
 msgstr "剩余 {minutes} 分钟"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings, and this note has no transcript. Type what you said, or pick a model that hears."
+msgstr "{model} 无法听取录音，而且这条语音没有转写文本。请输入你说的内容，或选择能听取录音的模型。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings. It gets the transcript instead, so check it before you send."
+msgstr "{model} 无法听取录音，会改为接收转写文本，请在发送前检查。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording and reads the transcript."
+msgstr "{model} 会听取录音并阅读转写文本。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording. It has no transcript yet; add one for people who cannot listen."
+msgstr "{model} 会听取录音。录音还没有转写文本，请为无法收听的人添加。"
 
 #: src/features/chat/thread/thread.tsx
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
@@ -2632,6 +2652,14 @@ msgstr "模式在电脑上更改，而非在此处"
 msgid "A model list must include <0>{EMBEDDING_MODEL_ID}</0> and <1>{RERANK_MODEL_ID}</1>, and a provider list must include <2>{WORKERS_AI_PROVIDER}</2>, or memory and knowledge search falls back to keywords. Claude models come through the <3>{CLAUDE_PROVIDER}</3> provider."
 msgstr "模型列表必须包含 <0>{EMBEDDING_MODEL_ID}</0> 和 <1>{RERANK_MODEL_ID}</1>，提供商列表必须包含 <2>{WORKERS_AI_PROVIDER}</2>，否则记忆和知识搜索会退回到关键词搜索。Claude 模型通过 <3>{CLAUDE_PROVIDER}</3> 提供商使用。"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead, and this note has none. Type what you said."
+msgstr "无法听取录音的模型会改为接收转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead."
+msgstr "无法听取录音的模型会改为接收转写文本。"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
 msgstr "带系统提示词的模型"
@@ -2973,6 +3001,11 @@ msgstr "有一个值不符合此请求要求的格式，因此未保存任何内
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A verifier model judges the answer. A pass counts as done. A failed check is retried automatically while repair rounds remain, then goes to your review. If the verifier cannot run, the run goes to your review."
 msgstr "由验证模型评判答案。通过即视为完成。在仍有修复轮次时，未通过的检查会自动重试，之后交由你审阅。若验证模型无法运行，运行将交由你审阅。"
+
+#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note."
+msgstr "此请求不能附带语音留言。请使用云端模型的文字聊天，或移除该留言。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "A webhook only tells Neore to look again sooner. Polling keeps working without one."
@@ -4451,6 +4484,10 @@ msgstr "允许今天"
 #: src/features/chat/host/host-composer.tsx
 msgid "Allow once"
 msgstr "允许一次"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Allow the microphone if your browser asks."
+msgstr "如果浏览器询问，请允许使用麦克风。"
 
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
@@ -8383,6 +8420,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -11074,6 +11112,10 @@ msgstr "无法更新评论"
 msgid "Could not update the participants"
 msgstr "无法更新参与者"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Could not upload the voice note"
+msgstr "无法上传语音留言"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Couldn't load follow state"
 msgstr "无法加载关注状态"
@@ -12987,6 +13029,10 @@ msgstr "放弃更改"
 msgid "Discard comments"
 msgstr "放弃评论"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Discard recording"
+msgstr "放弃录音"
+
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Discard rule file changes?"
 msgstr "要放弃规则文件的更改吗？"
@@ -13215,6 +13261,7 @@ msgstr "在此项目中不使用你的默认指令"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -17155,6 +17202,10 @@ msgstr "完成“{0}”的设置"
 msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
 msgstr "超过这段时间没有活动的已完成聊天会移到聊天列表中折叠的“已沉寂”分组。新消息、运行或请求会让聊天回到原处。不会归档或删除任何内容。"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Finishing the transcript…"
+msgstr "正在完成转写…"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
 msgstr "正在完成转写…"
@@ -20091,6 +20142,14 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
+msgstr "在无状态模式下，模型只会收到转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only."
+msgstr "在无状态模式下，模型只会收到转写文本。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
@@ -23891,6 +23950,10 @@ msgstr "麦克风 {shortId}"
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "麦克风访问被拒绝。请在浏览器设置中允许访问麦克风。"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Microphone access is blocked. Allow the microphone for this site in your browser's site settings, then try again."
+msgstr "麦克风访问被阻止。请在浏览器的网站设置中允许此网站使用麦克风，然后重试。"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "你的 Azure Bot 的 Microsoft App ID"
@@ -25932,6 +25995,10 @@ msgstr "无麦克风"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "未找到麦克风。"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "No microphone found. Connect one, then try again."
+msgstr "未找到麦克风。请连接麦克风后重试。"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -31336,6 +31403,14 @@ msgstr "录制{0}"
 msgid "Record audio"
 msgstr "录音"
 
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Record voice note"
+msgstr "录制语音留言"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Recording"
+msgstr "正在录音"
+
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Recording voice input"
 msgstr "正在录制语音输入"
@@ -32005,6 +32080,10 @@ msgstr "移除用户"
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "Remove variable {0}"
 msgstr "移除变量 {0}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Remove voice note"
+msgstr "移除语音留言"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -32699,6 +32778,7 @@ msgid "Retry the device check"
 msgstr "重新检查设备"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Retry upload"
 msgstr "重试上传"
 
@@ -39994,6 +40074,14 @@ msgstr "消息无法发送。请检查网络连接后重试。"
 msgid "The message or the file names are not ones the computer will take."
 msgstr "该消息或文件名不是电脑能接受的。"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The microphone could not be opened. Another app may be using it."
+msgstr "无法打开麦克风。可能有其他应用正在使用它。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The microphone was disconnected. What was recorded until then is kept."
+msgstr "麦克风已断开。此前录制的内容已保留。"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "与此机器人的每个新聊天开始时使用的模式。你仍可以在每个聊天中更改它。计划运行仅在它要求更多确认时才使用它。"
@@ -40013,6 +40101,10 @@ msgstr "模型列表未包含搜索的嵌入模型 {EMBEDDING_MODEL_ID}。记忆
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The model list does not include {RERANK_MODEL_ID}, the search reranker. Search results are not reranked."
 msgstr "模型列表未包含搜索的重排序模型 {RERANK_MODEL_ID}。搜索结果不会被重新排序。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "The model may not hear this recording, and it has no transcript. Type what you said, then send."
+msgstr "模型可能无法听取此录音，而且它没有转写文本。请输入你说的内容后再发送。"
 
 #. placeholder {0}: modelIds.length
 #. placeholder {1}: provider.name
@@ -40271,6 +40363,23 @@ msgstr "在你无法打开其聊天期间，引用将保持隐藏。"
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "原因过长。上限为 {whyLimit} 字节。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recorder could not load. Check your connection and try again."
+msgstr "无法加载录音功能。请检查网络连接后重试。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The recording could not start. Try again."
+msgstr "无法开始录音。请重试。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording stopped at the longest length for a voice note."
+msgstr "录音已达到语音留言的最长时长并停止。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording was too short to keep."
+msgstr "录音太短，未保留。"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "The refinement did not change any field."
@@ -40592,6 +40701,10 @@ msgstr "你在服务器配置中输入的 Token"
 msgid "The tool does not run. The agent is told, and goes on without it."
 msgstr "该工具不会运行。智能体会得知这一点，并在没有它的情况下继续。"
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "The transcript stopped early, so words may be missing."
+msgstr "转写提前停止，可能有遗漏。"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "触发器将停止运行，其执行历史也会被删除。此操作无法撤销。"
@@ -40628,6 +40741,14 @@ msgstr "只有满足所有标准，验证器才会通过结果。"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "The voice hands-free mode reads replies in. A skill with its own voice uses that instead. Spoken replies count against a daily allowance; after it, your browser's voice takes over."
 msgstr "免提模式朗读回复时使用的语音。带有自有语音的技能会改用其语音。朗读的回复计入每日额度，用完后由浏览器的语音接替。"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The voice note stays with this message."
+msgstr "语音留言会保留在此消息中。"
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The voice note was discarded because you left the chat."
+msgstr "你离开了聊天，语音留言已放弃。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -41723,6 +41844,10 @@ msgstr "此消息过长，无法复制为提示词链接。"
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "此消息将在 {value, plural, other {# 秒}} 后关闭"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "This model"
+msgstr "此模型"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This model cannot run for you, so the role is not offered to the assistant. Pick another one."
@@ -42852,6 +42977,11 @@ msgstr "基于推理轨迹进行强化学习训练"
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
 msgstr "转写音频文件，用 AI 总结文本，然后再转换为语音"
 
+#: ../../packages/chat-ui/src/chat/voice-transcript.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Transcript"
+msgstr "转写文本"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "transcription"
 msgstr "转录"
@@ -43075,6 +43205,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
@@ -43335,6 +43466,10 @@ msgstr "输入以搜索"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Type to search the prompts you have sent."
 msgstr "输入以搜索已发送的提示词。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Type what you said"
+msgstr "输入你说的内容"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx
@@ -43988,6 +44123,7 @@ msgid "Upload documents to your knowledge base and group them into collections. 
 msgstr "将文档上传到知识库并分组为集合。AI 会从中搜索相关上下文，并引用所用的段落。"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Upload failed"
 msgstr "上传失败"
 
@@ -44044,6 +44180,10 @@ msgstr "已上传 {fileName}"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
 msgstr "正在上传 {attachmentName}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Uploading {percent}%"
+msgstr "正在上传 {percent}%"
 
 #. placeholder {0}: PROVIDER_LABELS[state.provider]
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -45070,6 +45210,14 @@ msgstr "语音输入失败"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
 msgstr "声音不能超过 {SKILL_VOICE_MAX} 个字符"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Voice note"
+msgstr "语音留言"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Voice note recording"
+msgstr "语音留言录制"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Volume"
@@ -47114,6 +47262,14 @@ msgstr "无法加载你已保存的 MCP 服务器，因此暂时无法保存。"
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms"
 msgstr "你的敏感词"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only, and this note has none. Type what you said."
+msgstr "无法从录音中去除你的敏感词，因此模型只会收到转写文本，而这条语音没有转写文本。请输入你说的内容。"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only."
+msgstr "无法从录音中去除你的敏感词，因此模型只会收到转写文本。"
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."

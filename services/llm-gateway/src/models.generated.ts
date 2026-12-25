@@ -51,6 +51,8 @@ export interface GatewayModelDefinition {
     supportsMultimodal: boolean;
     /** Supports file attachments (text models) */
     supportsFileInput: boolean;
+    /** Takes a recording as input (text models) */
+    supportsAudioInput?: boolean;
 
     // ── Image/video capabilities ─────────────────────────────────────
     /** Supported aspect ratios (e.g. ["1:1", "16:9"]) */
@@ -819,6 +821,7 @@ export const GATEWAY_MODELS: GatewayModelDefinition[] = [
         supportsTools: true,
         supportsMultimodal: true,
         supportsFileInput: false,
+        supportsAudioInput: true,
         filterCapabilities: ["vision"],
     },
     {
@@ -853,6 +856,7 @@ export const GATEWAY_MODELS: GatewayModelDefinition[] = [
         supportsTools: true,
         supportsMultimodal: true,
         supportsFileInput: false,
+        supportsAudioInput: true,
         filterCapabilities: ["vision"],
     },
     {
@@ -887,6 +891,7 @@ export const GATEWAY_MODELS: GatewayModelDefinition[] = [
         supportsTools: true,
         supportsMultimodal: true,
         supportsFileInput: false,
+        supportsAudioInput: true,
         isPremium: true,
         filterCapabilities: ["vision"],
     },
@@ -939,6 +944,7 @@ export const GATEWAY_MODELS: GatewayModelDefinition[] = [
         supportsTools: true,
         supportsMultimodal: true,
         supportsFileInput: true,
+        supportsAudioInput: true,
         isNew: true,
         filterCapabilities: ["reasoning", "vision"],
     },

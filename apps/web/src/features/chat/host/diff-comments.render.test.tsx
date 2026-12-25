@@ -42,7 +42,6 @@ vi.mock("sonner", () => {
 
 vi.mock("@/features/chat/host/host-send", () => {
     return {
-        MAX_HOST_PROMPT_CHARS: 30_000,
         sendHostMessage: vi.fn(async (input: unknown) => {
             harness.calls.push(["send", input]);
 
