@@ -23,7 +23,19 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { clsx } from "clsx";
-import { CornerDownRightIcon, KeyRoundIcon, ListPlusIcon, Loader2Icon, MonitorIcon, PencilIcon, PlusIcon, SendIcon, Square, UploadIcon } from "lucide-react";
+import {
+    CornerDownRightIcon,
+    KeyRoundIcon,
+    ListPlusIcon,
+    Loader2Icon,
+    MonitorIcon,
+    PencilIcon,
+    PlusIcon,
+    SendIcon,
+    Square,
+    UploadIcon,
+    VoicemailIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useId, useImperativeHandle, useRef } from "react";
 
@@ -122,6 +134,8 @@ interface ComposerInputAreaProps {
     onPromptSearch?: () => boolean;
     /** The queue button's own action: it queues even where Enter would steer (`onSubmit` is the send). */
     onQueue?: () => void;
+    /** Called when "Record voice note" is chosen; omit where one cannot be recorded or sent */
+    onRecordVoiceNote?: () => void;
     /** Opens the review of the secrets held out of the draft. */
     onReviewSecrets?: () => void;
     /** Called when a chat is selected from the @ popup, to attach its text */
@@ -144,6 +158,8 @@ interface ComposerInputAreaProps {
     onSubmit: () => void;
     /** Placeholder text */
     placeholder?: string;
+    /** Takes the place of the text row while a voice note is recorded. The editor stays mounted behind it, so the draft keeps its state. */
+    recordingBar?: ReactNode;
     /** Ghost-text autocomplete source; omit to turn it off. See `ComposerTiptapEditor`. */
     requestCompletion?: GhostRequest;
     /** Shown under the input when the draft looks like a secret; see `ComposerSecretNotice`. */
@@ -193,6 +209,7 @@ const ComposerInputArea = ({
     onReviewSecrets,
     isHistoryRecalled,
     onPaste,
+    onRecordVoiceNote,
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
@@ -204,6 +221,7 @@ const ComposerInputArea = ({
     nextPromptHeld,
     nextPromptSuggestion,
     placeholder,
+    recordingBar,
     ref,
     requestCompletion,
     secretNotice,
@@ -243,17 +261,47 @@ const ComposerInputArea = ({
     const lengthNoticeId = useId();
     const overCapDescription = isOverCap ? lengthNoticeId : undefined;
 
+    // Beside the text row, and beside the recording bar while that covers the row.
+    const stopButton = (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <button
+                        aria-label={t`Stop generating`}
+                        className={clsx(
+                            buttonVariants({ size: "icon", variant: "default" }),
+                            "my-2 size-[30px] rounded-[9px]",
+                            compact && "my-1.5 size-[30px]",
+                        )}
+                        onClick={onCancel}
+                        type="button"
+                    >
+                        <Square className="size-4 animate-pulse" />
+                    </button>
+                }
+            />
+            <TooltipContent side="bottom">{t`Stop generating`}</TooltipContent>
+        </Tooltip>
+    );
+
     return (
         <>
             {/* Before input content (attachments, etc.) */}
             {beforeInput}
 
-            <div className="flex w-full flex-row items-center justify-between gap-2">
+            {recordingBar && (
+                <div className="flex w-full items-center gap-2">
+                    <div className="min-w-0 flex-1">{recordingBar}</div>
+                    {isStreaming && stopButton}
+                </div>
+            )}
+
+            <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
                 {/* Add attachment button */}
                 {onAddAttachment && (
                     <>
                         {/* When draw or screen capture is available, fold the actions into a dropdown */}
-                        {onDraw || onCaptureScreen || onAttachSecret ? (
+                        {onDraw || onCaptureScreen || onAttachSecret || onRecordVoiceNote ? (
                             <Tooltip>
                                 <DropdownMenu>
                                     {/* TooltipTrigger wraps DropdownMenuTrigger — Base UI merges
@@ -293,6 +341,12 @@ const ComposerInputArea = ({
                                             <DropdownMenuItem onClick={onCaptureScreen}>
                                                 <MonitorIcon aria-hidden="true" />
                                                 {t`Capture screen`}
+                                            </DropdownMenuItem>
+                                        )}
+                                        {onRecordVoiceNote && (
+                                            <DropdownMenuItem onClick={onRecordVoiceNote}>
+                                                <VoicemailIcon aria-hidden="true" />
+                                                {t`Record voice note`}
                                             </DropdownMenuItem>
                                         )}
                                         {onAttachSecret && (
@@ -368,7 +422,7 @@ const ComposerInputArea = ({
                 </div>
 
                 {/* After editor content (prompt improvement button, etc.) */}
-                {afterTextarea}
+                {!recordingBar && afterTextarea}
 
                 {/* Right separator — only when no afterTextarea (which renders its own) */}
                 {!afterTextarea && (
@@ -438,31 +492,16 @@ const ComposerInputArea = ({
                                 </TooltipContent>
                             </Tooltip>
                         )}
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <button
-                                        aria-label={t`Stop generating`}
-                                        className={clsx(
-                                            buttonVariants({ size: "icon", variant: "default" }),
-                                            "my-2 size-[30px] rounded-[9px]",
-                                            compact && "my-1.5 size-[30px]",
-                                        )}
-                                        onClick={onCancel}
-                                        type="button"
-                                    >
-                                        <Square className="size-4 animate-pulse" />
-                                    </button>
-                                }
-                            />
-                            <TooltipContent side="bottom">{t`Stop generating`}</TooltipContent>
-                        </Tooltip>
+                        {stopButton}
                     </>
                 ) : (
                     <>
-                        <Suspense fallback={null}>
-                            <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} />
-                        </Suspense>
+                        {/* Unmounted while a voice note is recorded: that ends a dictation, and its shortcut cannot open the microphone again. */}
+                        {!recordingBar && (
+                            <Suspense fallback={null}>
+                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} />
+                            </Suspense>
+                        )}
                         {(canSend || isUploading) && (
                             <Tooltip>
                                 <TooltipTrigger

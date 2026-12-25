@@ -13,7 +13,7 @@
 //! "Room" below is the model's context window less what a reply may take (`max_tokens`): a request over it is refused by
 //! a server that holds prompt and reply to the window together.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -107,6 +107,18 @@ pub(super) struct FoldState {
     pub(super) edited_at: usize,
     /// The first message of the history when a compaction made it.
     pub(super) lead: Option<Lead>,
+    /// The handle the record gave to a result, by where it sits (arm `s3a`, only for a result whose line the record holds):
+    /// the note of a fold and the index of a summary name it, and the `recall` tool reads the original by it.
+    pub(super) handles: HashMap<Spot, u32>,
+    /// The highest handle given so far (0: none); the next result that gets one takes the number after.
+    pub(super) last_handle: u32,
+    /// The handles of the results of the reply that just ran, by the call they answer, until they are in the history.
+    pub(super) pending: HashMap<String, u32>,
+}
+
+/// How a handle is written to the model: `T7`.
+pub(super) fn label(handle: u32) -> String {
+    format!("T{handle}")
 }
 
 /// Messages added since a failed compaction before another is tried.
@@ -164,23 +176,29 @@ fn kept_whole(content: &str) -> Option<(usize, &str)> {
 }
 
 /// The note for a folded result. The same call and the same text always give the same note. A result that was cut and kept
-/// whole in a file keeps its path and its whole size in the note, not the size of what was shown.
-pub(super) fn note(title: &str, content: &str) -> String {
+/// whole in a file keeps its path and its whole size in the note, not the size of what was shown. `handle` is where the
+/// original can be read again (`recall`); without one the note says the output is gone, since a command cannot always be run
+/// again and a run again may not give the same.
+pub(super) fn note(title: &str, content: &str, handle: Option<u32>) -> String {
     let head = content
         .lines()
         .find(|line| !line.trim().is_empty())
         .map(|line| format!(", it began \"{}\"", clip(line, HEAD_CHARS)))
         .unwrap_or_default();
     let title = clip(title, TITLE_CHARS);
+    let again =
+        handle.map(|handle| format!("Call recall with {} to read it again.", label(handle)));
 
     match kept_whole(content) {
         Some((size, path)) => format!(
-            "[folded: {title} gave {size} bytes{head}, and the whole is in {path}. Read that file or run the tool again if you need it.]"
+            "[folded: {title} gave {size} bytes{head}, and the whole is in {path}. Read that file if you need it.{}]",
+            again.map(|text| format!(" {text}")).unwrap_or_default()
         ),
         None => format!(
-            "[folded: {title} gave {} bytes in {} lines{head}. Run the tool again if you need it.]",
+            "[folded: {title} gave {} bytes in {} lines{head}. {}]",
             content.len(),
             content.lines().count(),
+            again.unwrap_or_else(|| "The output is gone; running it again may differ or repeat its effect.".to_owned())
         ),
     }
 }
@@ -216,7 +234,7 @@ fn call_before<'a>(history: &'a [Message], at: usize, id: &str) -> Option<(&'a s
 /// blocks of the messages before `edited_at`. With nothing folded or edited it is the stored one.
 pub(super) fn view(
     history: &[Message],
-    spots: &HashSet<Spot>,
+    (spots, handles): (&HashSet<Spot>, &HashMap<Spot, u32>),
     edited_at: usize,
     title: Title,
 ) -> Vec<Message> {
@@ -240,7 +258,11 @@ pub(super) fn view(
         };
 
         if let Some((name, input)) = call_before(history, at, id) {
-            *content = note(&title(name, input), content);
+            *content = note(
+                &title(name, input),
+                content,
+                handles.get(&(at, block)).copied(),
+            );
         }
     }
 
@@ -263,6 +285,7 @@ impl FoldState {
     /// the stall marks, which count messages that are no longer there, and the summary when nothing is left to hold it).
     pub(super) fn forget_from(&mut self, keep: usize) {
         self.spots.retain(|&(at, _)| at < keep);
+        self.handles.retain(|&(at, _), _| at < keep);
         self.edited_at = self.edited_at.min(keep);
         self.stalled = None;
         self.compact_stalled = None;
@@ -279,6 +302,15 @@ pub(super) fn after_cut(spots: &HashSet<Spot>, cut: usize) -> HashSet<Spot> {
         .iter()
         .filter(|&&(at, _)| at >= cut)
         .map(|&(at, block)| (at - cut + 1, block))
+        .collect()
+}
+
+/// [`after_cut`] for the handles of the results.
+pub(super) fn after_cut_handles(handles: &HashMap<Spot, u32>, cut: usize) -> HashMap<Spot, u32> {
+    handles
+        .iter()
+        .filter(|&(&(at, _), _)| at >= cut)
+        .map(|(&(at, block), &handle)| ((at - cut + 1, block), handle))
         .collect()
 }
 
@@ -319,7 +351,12 @@ pub(super) fn plan_fold(
         return Folding::Wait;
     }
 
-    let shown = view(history, &state.spots, state.edited_at, title);
+    let shown = view(
+        history,
+        (&state.spots, &state.handles),
+        state.edited_at,
+        title,
+    );
 
     if (size(&shown, overhead) as f64) < policy.fold_at * room as f64 {
         return Folding::Wait;
@@ -354,7 +391,12 @@ pub(super) fn plan_fold(
             let Some((name, input)) = call_before(history, at, id) else {
                 continue;
             };
-            let shorter = note(&title(name, input), content).len();
+            let shorter = note(
+                &title(name, input),
+                content,
+                state.handles.get(&(at, index)).copied(),
+            )
+            .len();
 
             if shorter >= content.len() {
                 continue;
@@ -522,11 +564,88 @@ pub(super) fn leading(lead: &Lead) -> Message {
     }
 }
 
+/// What heads the list of results a summary can still be read back from (see [`with_index`]).
+const INDEX_HEADING: &str =
+    "[Tool results taken out of this conversation; read one again with the recall tool:";
+/// The most results the list names (the newest), and the most characters of one entry.
+const INDEX_ENTRIES: usize = 60;
+const ENTRY_CHARS: usize = 160;
+
+/// A summary split into what the model wrote and the entries of the list that [`with_index`] put after it.
+fn split_index(summary: &str) -> (&str, Vec<&str>) {
+    let Some(at) = summary.rfind(&format!("\n\n{INDEX_HEADING}\n")) else {
+        return (summary, Vec::new());
+    };
+    let rest = &summary[at + 2 + INDEX_HEADING.len() + 1..];
+    let entries = rest
+        .strip_suffix(']')
+        .map(|list| list.lines().collect())
+        .unwrap_or_default();
+
+    (&summary[..at], entries)
+}
+
+/// The entries for the results among `messages` (the history from message `first` on) that have a handle: `T7 read_file a.rs
+/// (4100 bytes)`, one line each.
+pub(super) fn index_entries(
+    history: &[Message],
+    first: usize,
+    cut: usize,
+    handles: &HashMap<Spot, u32>,
+    title: Title,
+) -> Vec<String> {
+    let mut entries = Vec::new();
+
+    for at in first..cut.min(history.len()) {
+        for (block, found) in history[at].blocks.iter().enumerate() {
+            let (Block::ToolResult { id, content, .. }, Some(&handle)) =
+                (found, handles.get(&(at, block)))
+            else {
+                continue;
+            };
+            let what = call_before(history, at, id)
+                .map_or_else(|| "a call".to_owned(), |(name, input)| title(name, input));
+
+            entries.push(clip(
+                &format!("{} {what} ({} bytes)", label(handle), content.len()),
+                ENTRY_CHARS,
+            ));
+        }
+    }
+
+    entries
+}
+
+/// `summary` with the list of the results taken out: those an earlier summary listed, then `entries`, the newest
+/// [`INDEX_ENTRIES`] of them. The list is made here and not by the model, so it is the same whatever the model wrote.
+pub(super) fn with_index(summary: &str, before: &str, entries: &[String]) -> String {
+    let (_, earlier) = split_index(before);
+    let mut all: Vec<String> = earlier.iter().map(|entry| (*entry).to_owned()).collect();
+
+    all.extend(entries.iter().cloned());
+
+    if all.len() > INDEX_ENTRIES {
+        all.drain(..all.len() - INDEX_ENTRIES);
+    }
+
+    // A model that copied the earlier list into its own text is not listed twice.
+    let (own, _) = split_index(summary);
+
+    if all.is_empty() {
+        return own.to_owned();
+    }
+
+    format!("{own}\n\n{INDEX_HEADING}\n{}]", all.join("\n"))
+}
+
 /// The earlier conversation as plain text for the summary: no tool blocks, each result cut to a share of `budget` bytes.
-/// `head` is the stored messages after the leading one; a summary made before is told as such.
+/// `head` is the stored messages after the leading one (the first of them is message `first` of the history); a summary
+/// made before is told as such. A result that has a handle is tagged with it, so the summary can name it.
 pub(super) fn transcript(
     lead: Option<&Lead>,
     head: &[Message],
+    first: usize,
+    handles: &HashMap<Spot, u32>,
     budget: usize,
     title: Title,
 ) -> String {
@@ -535,21 +654,24 @@ pub(super) fn transcript(
     let mut out = String::new();
 
     if let Some(lead) = lead {
-        out.push_str(&format!("Earlier summary: {}\n", lead.summary));
+        out.push_str(&format!(
+            "Earlier summary: {}\n",
+            split_index(&lead.summary).0
+        ));
 
         for text in &lead.prompts {
             out.push_str(&format!("Person (asked earlier): {}\n", clip(text, 1_000)));
         }
     }
 
-    for message in head {
+    for (offset, message) in head.iter().enumerate() {
         let who = if message.role == Role::User {
             "Person"
         } else {
             "You"
         };
 
-        for block in &message.blocks {
+        for (block_at, block) in message.blocks.iter().enumerate() {
             match block {
                 Block::Text(text) => out.push_str(&format!("{who}: {text}\n")),
                 Block::ToolUse { name, input, .. } => out.push_str(&format!(
@@ -559,7 +681,11 @@ pub(super) fn transcript(
                 Block::ToolResult {
                     content, is_error, ..
                 } => out.push_str(&format!(
-                    "Result{}: {}\n",
+                    "Result{}{}: {}\n",
+                    handles
+                        .get(&(first + offset, block_at))
+                        .map(|handle| format!(" [{}]", label(*handle)))
+                        .unwrap_or_default(),
                     if failed(content, *is_error) {
                         " (an error)"
                     } else {
@@ -653,7 +779,12 @@ mod tests {
     }
 
     fn shown(history: &[Message], state: &FoldState) -> Vec<Message> {
-        view(history, &state.spots, state.edited_at, &titled)
+        view(
+            history,
+            (&state.spots, &state.handles),
+            state.edited_at,
+            &titled,
+        )
     }
 
     fn contents(conversation: &[Message]) -> Vec<String> {
@@ -698,26 +829,26 @@ mod tests {
 
     #[test]
     fn a_note_is_the_same_every_time_and_says_what_it_replaced() {
-        let first = note("Read src/main.rs", "fn main() {}\nsecond line\n");
+        let first = note("Read src/main.rs", "fn main() {}\nsecond line\n", None);
 
         assert_eq!(
             first,
-            note("Read src/main.rs", "fn main() {}\nsecond line\n")
+            note("Read src/main.rs", "fn main() {}\nsecond line\n", None)
         );
         assert_eq!(
             first,
-            "[folded: Read src/main.rs gave 25 bytes in 2 lines, it began \"fn main() {}\". Run the tool again if you need it.]"
+            "[folded: Read src/main.rs gave 25 bytes in 2 lines, it began \"fn main() {}\". The output is gone; running it again may differ or repeat its effect.]"
         );
     }
 
     #[test]
     fn a_result_that_was_cut_keeps_its_file_and_its_whole_size_in_the_note() {
         let cut = "head of it\n[… 91000 bytes left out of the middle …]\ntail of it\n[the whole result (91234 bytes) is in /home/p/.neore/agent/tmp/agent-1-2-3/result-7.txt; read it with read_file and an offset and a limit]";
-        let note = note("Read big.txt", cut);
+        let note = note("Read big.txt", cut, None);
 
         assert_eq!(
             note,
-            "[folded: Read big.txt gave 91234 bytes, it began \"head of it\", and the whole is in /home/p/.neore/agent/tmp/agent-1-2-3/result-7.txt. Read that file or run the tool again if you need it.]"
+            "[folded: Read big.txt gave 91234 bytes, it began \"head of it\", and the whole is in /home/p/.neore/agent/tmp/agent-1-2-3/result-7.txt. Read that file if you need it.]"
         );
         // `bash` words its line its own way.
         let bash = "out\n[… 5 bytes of output left out …]\nend\n[the whole output (40000 bytes, cut at 8 MiB) is in /tmp/x/bash-2.txt; read it with read_file and an offset]";
@@ -764,7 +895,7 @@ mod tests {
     }
 
     fn note_of(content: &str) -> String {
-        note("t", content)
+        note("t", content, None)
     }
 
     #[test]
@@ -820,8 +951,11 @@ mod tests {
         else {
             panic!("a full room folds");
         };
+        // With the handles a record gives, as a note is made when there is somewhere to read the original from.
+        let handles = spots.iter().copied().zip(1..).collect();
         let state = FoldState {
             spots: spots.into_iter().collect(),
+            handles,
             ..FoldState::default()
         };
         let sent = shown(&history, &state);
@@ -898,10 +1032,13 @@ mod tests {
 
         history[5].blocks.insert(0, thinking("after the edit"));
 
-        assert_eq!(view(&history, &HashSet::new(), 0, &titled), history);
+        assert_eq!(
+            view(&history, (&HashSet::new(), &HashMap::new()), 0, &titled),
+            history
+        );
         assert_eq!(reasoning(&history), vec![1, 5]);
 
-        let sent = view(&history, &HashSet::new(), 4, &titled);
+        let sent = view(&history, (&HashSet::new(), &HashMap::new()), 4, &titled);
 
         // Message 1 was written before the edit and is bound to what the edit changed; message 5 was written after it.
         assert_eq!(reasoning(&sent), vec![5]);
@@ -1187,7 +1324,14 @@ mod tests {
         assert_eq!(text.matches("summarised by you").count(), 1);
 
         // The earlier summary reaches the new one as a summary, never as the person's words.
-        let told = transcript(Some(&first), &next[1..9], 10_000, &titled);
+        let told = transcript(
+            Some(&first),
+            &next[1..9],
+            1,
+            &HashMap::new(),
+            10_000,
+            &titled,
+        );
 
         assert!(told.starts_with("Earlier summary: S1\n"));
         assert!(told.contains("Person (asked earlier): do X\n"));
@@ -1202,7 +1346,7 @@ mod tests {
             *content = "exit code 2\nboom".into();
         }
 
-        let told = transcript(None, &history, 10_000, &titled);
+        let told = transcript(None, &history, 0, &HashMap::new(), 10_000, &titled);
 
         assert!(told.contains("You called read_file src/f0.rs\n"));
         assert!(told.contains("Result (an error): exit code 2 boom\n"));
@@ -1245,11 +1389,14 @@ mod tests {
             compact_stalled: Some(9),
             edited_at: 8,
             lead: Some(Lead::default()),
+            handles: HashMap::from([((1, 0), 1), ((4, 0), 2), ((6, 1), 3)]),
+            ..FoldState::default()
         };
 
         state.forget_from(5);
 
         assert_eq!(state.spots, HashSet::from([(1, 0), (4, 0)]));
+        assert_eq!(state.handles, HashMap::from([((1, 0), 1), ((4, 0), 2)]));
         assert_eq!(state.edited_at, 5);
         assert_eq!((state.stalled, state.compact_stalled), (None, None));
         // The summary still heads what is left.
@@ -1260,5 +1407,153 @@ mod tests {
 
         assert!(state.spots.is_empty() && state.lead.is_none());
         assert_eq!(state.edited_at, 0);
+    }
+
+    #[test]
+    fn a_note_with_a_handle_says_where_to_read_the_original_and_never_to_run_it_again() {
+        let plain = note("Read a.rs", "fn a() {}\nmore\n", Some(7));
+
+        assert_eq!(
+            plain,
+            "[folded: Read a.rs gave 15 bytes in 2 lines, it began \"fn a() {}\". Call recall with T7 to read it again.]"
+        );
+
+        let cut = "head\n[… 91000 bytes left out of the middle …]\ntail\n[the whole result (91234 bytes) is in /tmp/r-7.txt; read it with read_file and an offset and a limit]";
+        let kept = note("Read big.txt", cut, Some(8));
+
+        assert!(kept.ends_with("is in /tmp/r-7.txt. Read that file if you need it. Call recall with T8 to read it again.]"), "{kept}");
+
+        // With none, a command that cannot be repeated is not told to repeat it.
+        for text in [note("t", "x\ny", None), note("t", cut, None)] {
+            assert!(
+                !text.contains("Run the tool again") && !text.contains("run the tool again"),
+                "{text}"
+            );
+        }
+
+        assert!(note("t", "x\ny", None)
+            .contains("The output is gone; running it again may differ or repeat its effect."));
+    }
+
+    #[test]
+    fn a_folded_view_shows_each_results_own_handle() {
+        let history = long_conversation(10, &"x".repeat(900));
+        let Folding::Fold(spots) = fold_of(&history, &FoldState::default(), size(&history, 0))
+        else {
+            panic!("a full room folds");
+        };
+        // Handles by the order of the results, as the record gives them.
+        let mut state = FoldState {
+            spots: spots.iter().copied().collect(),
+            ..FoldState::default()
+        };
+
+        for (n, spot) in spots.iter().enumerate() {
+            state.handles.insert(*spot, 100 + n as u32);
+        }
+
+        let sent = shown(&history, &state);
+        let notes: Vec<String> = contents(&sent)
+            .into_iter()
+            .filter(|text| text.starts_with("[folded"))
+            .collect();
+
+        assert_eq!(notes.len(), spots.len());
+
+        for (n, spot) in spots.iter().enumerate() {
+            let Block::ToolResult { content, .. } = &sent[spot.0].blocks[spot.1] else {
+                panic!("a result");
+            };
+
+            assert!(
+                content.contains(&format!("Call recall with T{} ", 100 + n as u32)),
+                "{content}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_list_after_a_summary_is_made_here_bounded_and_carried_into_the_next_summary() {
+        let history = long_conversation(4, &"x".repeat(900));
+        let handles: HashMap<Spot, u32> = [((2, 0), 1), ((4, 0), 2)].into_iter().collect();
+        let entries = index_entries(&history, 0, 5, &handles, &titled);
+
+        assert_eq!(entries.len(), 2);
+        assert!(
+            entries[0].starts_with("T1 read_file ") && entries[0].ends_with("(900 bytes)"),
+            "{entries:?}"
+        );
+
+        let first = with_index("the model's own words", "", &entries);
+
+        assert!(first.starts_with("the model's own words\n\n[Tool results taken out"));
+        assert!(first.ends_with("(900 bytes)]"));
+
+        // The next summary keeps the earlier entries and adds its own; a model that copied the list is not listed twice.
+        let more = vec!["T3 read_file z (10 bytes)".to_owned()];
+        let second = with_index(
+            &format!("new words\n\n{}", &first[first.find("[Tool").unwrap()..]),
+            &first,
+            &more,
+        );
+
+        assert_eq!(second.matches("[Tool results taken out").count(), 1);
+        assert_eq!(
+            second.lines().filter(|line| line.starts_with('T')).count(),
+            3,
+            "{second}"
+        );
+        assert!(second.starts_with("new words\n\n"));
+
+        // At most sixty entries, the newest.
+        let many: Vec<String> = (0..80).map(|n| format!("T{n} x")).collect();
+        let capped = with_index("s", "", &many);
+
+        assert_eq!(
+            capped.lines().filter(|line| line.starts_with('T')).count(),
+            INDEX_ENTRIES
+        );
+        assert!(capped.contains("T79 x") && !capped.contains("T19 x"));
+
+        // With nothing to list the summary is the model's words alone, and the earlier summary the model is shown has no list.
+        assert_eq!(with_index("s", "", &[]), "s");
+
+        let lead = Lead {
+            summary: first,
+            prompts: Vec::new(),
+        };
+        let told = transcript(Some(&lead), &[], 0, &HashMap::new(), 1_000, &titled);
+
+        assert!(
+            told.contains("Earlier summary: the model's own words\n")
+                && !told.contains("Tool results taken out"),
+            "{told}"
+        );
+    }
+
+    #[test]
+    fn the_text_a_summary_is_made_from_tags_the_results_that_have_handles() {
+        let history = long_conversation(3, &"x".repeat(300));
+        let handles: HashMap<Spot, u32> = [((2, 0), 5)].into_iter().collect();
+        let told = transcript(None, &history, 0, &handles, 100_000, &titled);
+
+        assert_eq!(told.matches("Result [T5]: ").count(), 1, "{told}");
+        assert!(told.contains("Result: "));
+    }
+
+    #[test]
+    fn handles_move_with_their_results_when_the_front_of_the_history_is_replaced() {
+        let handles: HashMap<Spot, u32> = [((1, 0), 1), ((4, 0), 2), ((6, 1), 3)]
+            .into_iter()
+            .collect();
+
+        assert_eq!(
+            after_cut_handles(&handles, 6),
+            [((1, 1), 3)].into_iter().collect()
+        );
+        assert_eq!(
+            after_cut_handles(&handles, 3),
+            [((2, 0), 2), ((4, 1), 3)].into_iter().collect()
+        );
     }
 }

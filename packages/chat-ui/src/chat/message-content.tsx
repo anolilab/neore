@@ -42,6 +42,7 @@ import { getPageContextInfo } from "../utils/page-context";
 import { SANDBOX_FILE_TOOL_TYPES, sandboxOutputsOf } from "../utils/sandbox-files";
 import { browserImageKey, codeImageKey } from "../utils/thread-images";
 import { toolImageSource } from "../utils/tool-image-source";
+import { isVoiceTranscript } from "../utils/voice-transcript";
 import { useFileAction } from "./file-action-context";
 import { GalleryImage } from "./gallery-image";
 import PageContextChip from "./page-context-chip";
@@ -50,6 +51,7 @@ import ToolGroup from "./tool-group";
 import { TrimmedToolOutput } from "./tool-output-loader";
 import type { ToolGroupSegment } from "./turn-summary";
 import { segmentTurn } from "./turn-summary";
+import VoiceTranscript from "./voice-transcript";
 
 // Lazy-loaded file renderers (code-split per file type). The type predicates live in
 // `file-type-utilities`, a small module with no heavy dependencies, so importing it statically is free.
@@ -930,6 +932,9 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
     // Render parts
     const renderedParts: ReactNode[] = [];
 
+    // What a voice note says, shown after its recording, which is stored behind it.
+    const voiceTranscripts: ReactNode[] = [];
+
     let openGroup: { end: number; group: ToolGroupSegment; mark: number } | undefined;
 
     // Each image's place among the message's images, so an `Image` override can name it (an image pin).
@@ -1029,6 +1034,11 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
 
                 if (pageContext) {
                     renderedParts.push(<PageContextChip info={pageContext} key={key} text={textPart.text} />);
+                    break;
+                }
+
+                if (isVoiceTranscript(textPart)) {
+                    voiceTranscripts.push(<VoiceTranscript key={key} text={textPart.text} />);
                     break;
                 }
 
@@ -1258,6 +1268,8 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
             openGroup = undefined;
         }
     }
+
+    renderedParts.push(...voiceTranscripts);
 
     // Render grouped sources at the beginning (before main content)
     if (sourceParts.length > 0) {

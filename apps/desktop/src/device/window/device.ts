@@ -104,6 +104,9 @@ const renderPrompt = (prompt: Prompt | null): void => {
     setHidden("prompt-sandbox", true);
     setHidden("prompt-input-box", true);
     setHidden("prompt-secret-box", true);
+    setHidden("prompt-keep-box", true);
+    // Off for every question: a choice made for one command is not carried to the next.
+    ($("prompt-keep") as HTMLInputElement).checked = false;
     setHidden("always", true);
     setHidden("once", false);
     setText("deny", "Deny");
@@ -189,7 +192,34 @@ const renderPrompt = (prompt: Prompt | null): void => {
             setText("prompt-context", "ssh needs it to unlock your key. It goes to ssh and is stored nowhere.");
             setText("prompt-detail", body.prompt);
             setHidden("prompt-secret-box", false);
+            setText("prompt-secret-label", "Passphrase");
             setText("once", "Unlock");
+            setText("deny", "Cancel");
+
+            break;
+        }
+        case "sudo": {
+            setText("prompt-heading", `${body.agent} asks for your password`);
+            setText(
+                "prompt-context",
+                "This agent wants to run the command below with full control of this computer. Your password goes to sudo here and nowhere else: not to Neore's servers, the chat or the agent. If you did not expect this, cancel: the command fails and the agent goes on.",
+            );
+            setHidden("prompt-warning", !body.refused);
+            setText("prompt-warning", "sudo did not accept the last password.");
+            setText(
+                "prompt-detail",
+                [
+                    body.command,
+                    `in ${body.folder}`,
+                    // Where the administrator gave sudo folders of its own to look in, it may find another file of that name there.
+                    ...body.program === null ? [] : [`found as ${body.program}`],
+                    ...body.edits ? ["The agent chooses the editor, so it decides what is written to these files."] : [],
+                ].join("\n"),
+            );
+            setHidden("prompt-secret-box", false);
+            setText("prompt-secret-label", "Your password on this computer");
+            setHidden("prompt-keep-box", false);
+            setText("once", "Allow");
             setText("deny", "Cancel");
 
             break;
@@ -249,15 +279,31 @@ const renderPrompt = (prompt: Prompt | null): void => {
         }
 
         setText("prompt-expiry", `Denied automatically in ${String(Math.round(remaining / 1000))} s.`);
+
+        if (body.kind === "sudo") {
+            leaveWithdrawn(prompt.id);
+        }
     };
 
     tick();
     state.expiryTimer = setInterval(tick, 1000);
-    $(body.kind === "passphrase" ? "prompt-secret" : "deny").focus();
+    $(isSecretPrompt(body.kind) ? "prompt-secret" : "deny").focus();
 };
+
+/** Whether the answer is typed text. */
+const isSecretPrompt = (kind: Prompt["body"]["kind"]): boolean => kind === "passphrase" || kind === "sudo";
 
 const refreshPrompt = async (): Promise<void> => {
     renderPrompt(await globalThis.neoreDevice.promptCurrent());
+};
+
+/** The core takes the question for a `sudo` password back, without an event, when its agent or command ends. What is half typed for one that still waits stays. */
+const leaveWithdrawn = async (id: number): Promise<void> => {
+    const current = await globalThis.neoreDevice.promptCurrent();
+
+    if (state.current?.id === id && current?.id !== id) {
+        renderPrompt(current);
+    }
 };
 
 const answer = async (value: "always" | "deny" | "once"): Promise<void> => {
@@ -274,9 +320,9 @@ const answer = async (value: "always" | "deny" | "once"): Promise<void> => {
     await refreshPrompt();
 };
 
-/** A passphrase prompt is answered with the typed text, on a channel of its own; any other with a plain answer. */
+/** A passphrase or `sudo` prompt is answered with the typed text, on a channel of its own; any other with a plain answer. */
 const confirmPrompt = async (): Promise<void> => {
-    if (state.current?.body.kind !== "passphrase") {
+    if (state.current === null || !isSecretPrompt(state.current.body.kind)) {
         await answer("once");
 
         return;
@@ -285,11 +331,12 @@ const confirmPrompt = async (): Promise<void> => {
     const field = $("prompt-secret") as HTMLInputElement;
     const { id } = state.current;
     const typed = field.value;
+    const keep = ($("prompt-keep") as HTMLInputElement).checked;
 
     field.value = "";
 
     try {
-        await globalThis.neoreDevice.promptSecret(id, typed);
+        await globalThis.neoreDevice.promptSecret(id, typed, keep);
     } catch (error) {
         setText("prompt-error", String(error));
     }
@@ -886,6 +933,23 @@ const renderSignInRemote = (view: SettingsView): void => {
     $("sign-in-remote").setAttribute("aria-describedby", failed === undefined ? "sign-in-remote-help" : "sign-in-remote-help sign-in-remote-error");
 };
 
+/** The switch for `sudo` passwords, with why it can do nothing here or what its last save said. */
+const renderSudoSwitch = (view: SettingsView): void => {
+    const sudoFailed = state.guidanceErrors.message("sudo-prompts");
+
+    ($("sudo-prompts") as HTMLInputElement).checked = view.sudoPrompts;
+    // On can always be switched off again, also where it can do nothing.
+    ($("sudo-prompts") as HTMLInputElement).disabled = view.sudoUnavailable !== null && !view.sudoPrompts;
+    setText("sudo-unavailable", view.sudoUnavailable ?? "");
+    setHidden("sudo-unavailable", view.sudoUnavailable === null);
+    setText("sudo-error", sudoFailed === undefined ? "" : failureText(sudoFailed, state.unverified));
+    setHidden("sudo-error", sudoFailed === undefined);
+    $("sudo-prompts").setAttribute(
+        "aria-describedby",
+        ["sudo-help", ...view.sudoUnavailable === null ? [] : ["sudo-unavailable"], ...sudoFailed === undefined ? [] : ["sudo-error"]].join(" "),
+    );
+};
+
 const renderSettings = (): void => {
     if (state.settings === null) {
         return;
@@ -917,6 +981,8 @@ const renderSettings = (): void => {
     setHidden("mcp-import-error", importFailed === undefined);
     $("mcp-import").setAttribute("aria-describedby", importFailed === undefined ? "mcp-import-help" : "mcp-import-help mcp-import-error");
     renderSignInRemote(view);
+
+    renderSudoSwitch(view);
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
@@ -1319,6 +1385,29 @@ $("sign-in-remote").addEventListener("change", async (event) => {
     await update(() => {
         return { acpRemoteSignIn: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
     }, "sign-in-remote");
+});
+
+$("sudo-prompts").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Let coding agents on this computer ask for your administrator password? A command you give it to runs with full control of this computer. You are asked in this window every time, unless you choose there to let one chat use it again.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { sudoPrompts: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "sudo-prompts");
 });
 
 $("shell-network").addEventListener("change", async (event) => {
