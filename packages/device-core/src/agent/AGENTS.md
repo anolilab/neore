@@ -36,12 +36,12 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 
 ## TOOLS (`toolkit/`)
 
-- **Five tools**: `read_file`, `write_file`, `edit_file`, `list`, `bash`, through `actions` with `Confinement { clear_env, hide_processes, protect, refuse_hard_links }`.
+- **Five tools**: `read_file`, `write_file`, `edit_file`, `list`, `bash`, through `actions` with `Confinement { clear_env, hide_processes, protect, refuse_hard_links, own_git_config }`.
 - **The person's MCP servers** (`connected.rs`; `docs/agents/acp-mcp-proxy.md`): tools beside the five, only from a `mcpServers` entry that is this very binary as `mcp-bridge` with the desktop app's address; any other entry is left out, and no program is started for one. They belong to the session (`Session.tools`), not the agent. They ask nothing here (the app asks), and in plan mode only one marked read-only runs.
 - **Policy only from the policy**: the tools read their folders and shell policy from `src/agent_policy.rs` (ungated, `deny_unknown_fields`), an argument the model and the folder cannot set.
 - **Refusals**: an invalid `--policy` means every tool refuses (`dataDir` must be present, `null` where there is no settings file). A launch with no usable folder does not start, and a shared folder that holds the app's data folder is refused.
 - **A model-supplied `cwd` or root is ignored.**
-- **`bash`** is `actions::run_as` with the session's `shell::Group`. Its `git` reads an empty global config in the run's temp folder (`Confinement::own_git_config`, `shell::git_config_env`), never the person's `~/.gitconfig`.
+- **`bash`** is `actions::run_as` with the session's `shell::Group`. Its `git` reads an empty global config in the run's temp folder (`Confinement::own_git_config`, `shell::git_config_env`), never the person's `~/.gitconfig`; the machine's system file stays; on every platform.
 - **Cut output** of `bash` is kept whole in a folder under the person's home (hidden from sandboxed commands), which `read_file` alone may read.
 - **A file the agent cannot know whole** (the scrubber would change its text, or a read cannot show it whole) is refused by `write_file`, which points to `edit_file`. A file a shell command printed is never a read of it (output is cut, scrubbed and the command's choice): the refusal says to use `read_file` first ("Where the tools say what they do").
 - **A secret-looking file** (`looks_secret`) is read only after a permission request.
@@ -50,7 +50,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 
 ## ARMS (`arms.rs#Arms`; each is judged by the eval)
 
-- **Off by default**: an arm is on only when whoever starts the agent names it in `NEORE_AGENT_ARMS`. No person's setting, the model or the folder sets it, and an unknown name ends the start.
+- **Off by default**: an arm is on only when whoever starts the agent names it in `NEORE_AGENT_ARMS`. No person's setting, the model or the folder sets it, and an unknown name ends the start. The names are listed once, in `tests/common/arms.json`; `arms.rs` and the desktop's `ARM_NAMES` each have a test against it.
 - **Tests pin** that the default tool list stays the five above and that a result is exactly what its tool made.
 - **`s4a`** adds `apply_patch` ("The `apply_patch` arm"), `search` and `find_files` ("The `search` and `find_files` tools"), `outline` and `plan` ("The `outline` and `plan` tools").
 - **`search` and `find_files`** (`toolkit/search.rs`, `toolkit/gitignore.rs`) are in-process and bounded: they never open or list a name that looks like a secret, never follow a link, and record no read.

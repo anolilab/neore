@@ -313,20 +313,31 @@ pub(crate) fn cache_env(
 pub(crate) const GIT_CONFIG_FILE: &str = "gitconfig";
 
 /// The variables that give `git` a global configuration of the run's own, in the run's temp folder `temp`: an empty file
-/// ([`GIT_CONFIG_FILE`]) for `GIT_CONFIG_GLOBAL`, no system-level file (`GIT_CONFIG_NOSYSTEM`), and an `XDG_CONFIG_HOME` that
-/// holds nothing, where `git` looks for its global ignore and attributes files. A sandboxed run cannot read the home folder,
-/// and the sandbox answers a read of `~/.gitconfig` with a refusal, not with "no such file": `git` stops with "unable to
-/// access", and warns about `~/.config/git/ignore` on every `status`. This states the absence the person's files already
-/// have for the run; it makes none of the person's own configuration (credentials, signing, an identity) readable. A `git`
-/// older than 2.32 does not know `GIT_CONFIG_GLOBAL` and behaves as before.
+/// ([`GIT_CONFIG_FILE`]) for `GIT_CONFIG_GLOBAL`, and an `XDG_CONFIG_HOME` that holds nothing, where `git` looks for its
+/// global ignore and attributes files. A sandboxed run cannot read the home folder, and the sandbox answers a read of
+/// `~/.gitconfig` with a refusal, not with "no such file": `git` stops with "unable to access", and warns about
+/// `~/.config/git/ignore` on every `status`. This states the absence the person's files already have for the run; it makes
+/// none of the person's own configuration (credentials, signing, an identity) readable. The machine's SYSTEM file is left
+/// alone (no `GIT_CONFIG_NOSYSTEM`): the sandbox never hid it, so filters, `core.autocrlf` and `safe.directory` in it still
+/// apply. A `git` older than 2.32 does not know `GIT_CONFIG_GLOBAL` and behaves as before.
 pub(crate) fn git_config_env(temp: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    empty_global_git_env(
+        temp.join(GIT_CONFIG_FILE).into_os_string(),
+        temp.join("config"),
+    )
+}
+
+/// The one place that says what "git finds an empty global configuration" is made of: `GIT_CONFIG_GLOBAL` names `global`
+/// and `XDG_CONFIG_HOME` names `config_home`, a folder that holds nothing. A shell run passes a file of its own, so
+/// `git config --global key value` works and is lost with the run; a local MCP server passes `/dev/null` (see
+/// `mcp::sandbox_env`), which is read as empty and never written.
+pub(crate) fn empty_global_git_env(
+    global: std::ffi::OsString,
+    config_home: PathBuf,
+) -> Vec<(&'static str, std::ffi::OsString)> {
     vec![
-        (
-            "GIT_CONFIG_GLOBAL",
-            temp.join(GIT_CONFIG_FILE).into_os_string(),
-        ),
-        ("GIT_CONFIG_NOSYSTEM", "1".into()),
-        ("XDG_CONFIG_HOME", temp.join("config").into_os_string()),
+        ("GIT_CONFIG_GLOBAL", global),
+        ("XDG_CONFIG_HOME", config_home.into_os_string()),
     ]
 }
 
@@ -1295,7 +1306,7 @@ fn spawn(
                 std::env::var_os(name)
             }));
 
-        // Made here, outside the confinement, empty: the run only reads it. A file that cannot be made leaves `git` as it was.
+        // Made here, outside the confinement, empty: `git` reads it, and `git config --global` may write it (lost with the folder). A file that cannot be made leaves `git` as it was.
         if sandbox.own_git_config && std::fs::File::create(folder.join(GIT_CONFIG_FILE)).is_ok() {
             command.envs(git_config_env(&folder));
         }
@@ -3441,24 +3452,64 @@ mod tests {
         let env = git_config_env(temp);
         let names: Vec<_> = env.iter().map(|(name, _)| *name).collect();
 
-        assert_eq!(
-            names,
-            [
-                "GIT_CONFIG_GLOBAL",
-                "GIT_CONFIG_NOSYSTEM",
-                "XDG_CONFIG_HOME"
-            ]
-        );
+        // The machine's system file is not switched off: the sandbox never hid it.
+        assert_eq!(names, ["GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME"]);
         assert!(env.contains(&(
             "GIT_CONFIG_GLOBAL",
             temp.join(GIT_CONFIG_FILE).into_os_string()
         )));
-        assert!(env.contains(&("GIT_CONFIG_NOSYSTEM", "1".into())));
         // Every path names the run's own folder, so nothing under the person's home is pointed at.
         assert!(env
             .iter()
-            .filter(|(name, _)| *name != "GIT_CONFIG_NOSYSTEM")
             .all(|(_, value)| Path::new(value).starts_with(temp)));
+    }
+
+    /// The control of the original failure must not depend on the host having a `~/.gitconfig`: this plants a home of its
+    /// own with one. Under the sandbox (macOS) the run cannot read it, so `git` meets a refusal; with the run's own global
+    /// file it meets an empty one.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_hidden_home_gitconfig_stops_git_unless_the_run_has_its_own_global_file() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let home = TempDir::new("neore-git-home").unwrap();
+        let work = TempDir::new("neore-git-work").unwrap();
+
+        std::fs::write(
+            home.0.join(".gitconfig"),
+            "[user]\n\tname = Planted\n\temail = planted@example.com\n",
+        )
+        .unwrap();
+
+        let roots = vec![work.0.clone()];
+        let plain = Policy::for_roots(&roots, Some(&home.0));
+        let own = Policy {
+            own_git_config: true,
+            ..plain.clone()
+        };
+        // The shell inherits the real `HOME`, so the line points it at the planted one.
+        let line = format!(
+            "HOME='{}' git config --global --list 2>&1; echo exit=$?",
+            home.0.display()
+        );
+        let output = |policy: &Policy| {
+            run(&line, &work.0, Duration::from_secs(10), 4096, Some(policy))
+                .unwrap()
+                .output
+        };
+        let without = output(&plain);
+        let with = output(&own);
+
+        assert!(
+            !without.contains("exit=0"),
+            "the control: the hidden `~/.gitconfig` did not stop git, so this proves nothing: {without}"
+        );
+        assert!(
+            with.trim() == "exit=0" && !with.contains("Planted"),
+            "{with}"
+        );
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
