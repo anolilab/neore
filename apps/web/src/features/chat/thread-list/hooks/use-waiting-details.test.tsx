@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useWaitingDetails } from "./use-waiting-details";
+import { useWaitingChatCount, useWaitingDetails } from "./use-waiting-details";
 
 const SKIP = vi.hoisted(() => Symbol("skip"));
 
@@ -73,5 +73,34 @@ describe("useWaitingDetails", () => {
         read.answer = { chats: waiting, complete: false };
 
         expect(renderHook(() => useWaitingDetails(true)).result.current).toBeUndefined();
+    });
+});
+
+describe("useWaitingChatCount", () => {
+    it("asks nothing when not enabled, so a browser never asks for the dock badge", () => {
+        const { result } = renderHook(() => useWaitingChatCount(false));
+
+        expect(read.asked).toBe(SKIP);
+        expect(result.current).toBeUndefined();
+    });
+
+    it("counts the waiting chats, not their requests", () => {
+        expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(2);
+    });
+
+    it("counts none once answered with none, but nothing before the first answer", () => {
+        read.answer = { chats: [], complete: true };
+
+        expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(0);
+
+        read.answer = undefined;
+
+        expect(renderHook(() => useWaitingChatCount(true)).result.current).toBeUndefined();
+    });
+
+    it("shows a read cut short as the lower bound it is", () => {
+        read.answer = { chats: waiting, complete: false };
+
+        expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(2);
     });
 });

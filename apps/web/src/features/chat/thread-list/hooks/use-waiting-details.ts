@@ -15,14 +15,28 @@ export interface WaitingDetail {
 }
 
 /**
- * What the rows show of each waiting chat, by chat, from one read of the whole list (not one per row), asked only while `enabled`, so
- * a list with nothing waiting in it makes no query. Undefined unless the answer covers every waiting chat: a read cut short may have
- * missed a chat, and a row is then as it was without details. The entries keep their identity while the server's answer for them does
- * not change, so a row reads its own and renders again only for a change of its own.
+ * The person's waiting chats, from one read of the whole list (not one per row). Asked only while `enabled`, so a list with nothing
+ * waiting in it makes no query. Undefined until the read answers, or while it has failed.
  */
-export const useWaitingDetails = (enabled: boolean): ReadonlyMap<string, WaitingDetail> | undefined => {
+const useWaitingAnswer = (enabled: boolean) => {
     const crpc = useCRPC();
     const { data } = useQuery(crpc.chat.composite.getWaitingDetails.queryOptions(enabled ? {} : skipToken));
 
+    return data;
+};
+
+/**
+ * What the rows show of each waiting chat, by chat. Undefined unless the answer covers every waiting chat: a read cut short may have
+ * missed a chat, and a row is then as it was without details.
+ */
+export const useWaitingDetails = (enabled: boolean): ReadonlyMap<string, WaitingDetail> | undefined => {
+    const data = useWaitingAnswer(enabled);
+
     return useMemo(() => (data?.complete === true ? new Map(data.chats.map((chat) => [chat.threadId, chat])) : undefined), [data]);
 };
+
+/**
+ * How many chats wait for the person, for the desktop app's dock badge. Undefined until the read answers. A read cut short gives a
+ * lower bound, and the number is shown as it is.
+ */
+export const useWaitingChatCount = (enabled: boolean): number | undefined => useWaitingAnswer(enabled)?.chats.length;

@@ -67,6 +67,8 @@
   - **Diagnostics**: a session that holds guidance (sent, or `guidanceMayBeHeld` on resume or fork) reports failures in the app's words, never the agent's text or stderr; nothing promises the agent does not quote guidance in a reply.
   - **Imports**: `FrameFilter` takes every whole frame out of replayed user text, wherever it starts (exact token, guidance within 64 KiB in bytes that does not hold its token); a turn that is only a frame gives its slot back.
 
+- **Dock badge** (`badge.ts`, `CHANNEL.setBadge`; web side `NotificationBell`): the number of chats that wait for the person, read from `getWaitingDetails` (a chat, not a request; a read cut short gives a lower bound that is shown as it is), never the bell's unread notifications: reading one must not drop a chat that still waits. The page publishes it only in the shell and only after the first answer; sign-out sets 0; only the main window's call is accepted, and a thread window closing sets nothing.
+
 - **Window look** (`appearance.ts`, `app-menu.ts`, `menu-delivery.ts`; the event order is in their headers): site windows
   start hidden. Never a bare `show()` on an unrevealed window (`maximize()` shows one on Windows and Linux): reveal through
   `bringForward`, which applies the saved maximized state. A window closed before its reveal stays hidden until
