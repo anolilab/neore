@@ -31,7 +31,8 @@ const useComparisonRefusalMessage = () => {
     const models = useFeatureFlaggedModels();
 
     // The words a plain send uses for the same refusal (`chat-context.tsx`, `chat-error.tsx`), never the server's raw text.
-    const reasonOf = (error: Error): string => {
+    // A reason the gateway named; absent for any other error, whose words are generic.
+    const specificReasonOf = (error: Error): string | undefined => {
         const code = error instanceof GatewayError ? error.gatewayCode : undefined;
 
         if (code === OWNER_REQUEST_OPEN_CODE) {
@@ -46,8 +47,9 @@ const useComparisonRefusalMessage = () => {
             return t`Your message contains inappropriate content that cannot be sent.`;
         }
 
-        return ErrorUtilities.getUserMessage(toAppError(error), i18n);
+        return undefined;
     };
+    const reasonOf = (error: Error): string => specificReasonOf(error) ?? ErrorUtilities.getUserMessage(toAppError(error), i18n);
 
     return (outcomes: RefusalOutcome[]): string | undefined => {
         const failed = outcomes.flatMap(({ error, model, notAdded }) => (error === undefined ? [] : [{ error, model, notAdded: notAdded === true }]));
@@ -80,7 +82,11 @@ const useComparisonRefusalMessage = () => {
         if (notAdded.length > 0) {
             const names = namesOf(notAdded);
 
-            parts.push(t`${names} could not be added to the comparison.`, ...reasonsOf(notAdded));
+            // Only a reason the gateway named: the generic "try again later" would invite a resend that repeats the message for the
+            // columns that got it, and the composer is cleared when only these failed.
+            const specific = notAdded.flatMap(({ error }) => specificReasonOf(error) ?? []);
+
+            parts.push(t`${names} could not be added to the comparison.`, ...new Set(specific.map((reason) => asSentence(reason))));
         }
 
         return parts.join(" ");

@@ -13,7 +13,7 @@ const mutations: { args: Record<string, unknown>; name: string }[] = [];
 // Holds the comparison link write open (or fails it) so a test can see what the column's first request waits for.
 const linkGate: { pending?: Promise<void> } = {};
 // Makes one link write fail: asked for each, answers whether this one throws.
-const mutationFailure: { once?: () => boolean } = {};
+const mutationFailure: { createThread?: () => boolean; once?: () => boolean } = {};
 
 const harness = vi.hoisted(() => {
     return { navigate: vi.fn(async () => {}), session: { userId: undefined as string | undefined }, showError: vi.fn() };
@@ -125,6 +125,10 @@ vi.mock("@tanstack/react-query", () => {
                         }
                     }
 
+                    if (options.name === "createThread" && mutationFailure.createThread?.()) {
+                        throw new Error("create refused");
+                    }
+
                     return options.name === "createThread" ? `thread-${mutations.length}` : undefined;
                 },
             };
@@ -143,6 +147,7 @@ const createdThreads = () => mutations.filter((entry) => entry.name === "createT
 beforeEach(() => {
     vi.clearAllMocks();
     mutationFailure.once = undefined;
+    mutationFailure.createThread = undefined;
     mutations.length = 0;
     useChatUIStore.getState().clearComposer();
     saveComposerDraft("thread-1", {});
@@ -401,6 +406,7 @@ describe("useComparisonChat first send refused by a child", () => {
     };
     // The parent is the first thread the mocked mutation creates.
     const parentDraft = () => peekComposerDraft("thread-1");
+    const deletedIds = () => mutations.filter((entry) => entry.name === "softDeleteThread").map((entry) => entry.args.threadId);
 
     beforeEach(() => {
         harness.session.userId = undefined;
@@ -509,15 +515,15 @@ describe("useComparisonChat first send refused by a child", () => {
         await send();
 
         expect(harness.navigate).toHaveBeenCalledOnce();
-        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
-            "model-b could not be added to the comparison. Something went wrong on our end. Please try again later.",
-        );
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe("model-b could not be added to the comparison.");
         expect(useChatUIStore.getState().composerText).toBe("");
         await new Promise((resolve) => {
             setTimeout(resolve, 20);
         });
         // A resend from the parent reaches only the linked column, so the draft is not handed over.
         expect(parentDraft()).toBeUndefined();
+        // The thread made for the column whose link failed is trashed.
+        expect(deletedIds()).toStrictEqual(["thread-3"]);
     });
 
     it("names both groups and hands the draft over when one column was refused and another was never added", async () => {
@@ -534,10 +540,10 @@ describe("useComparisonChat first send refused by a child", () => {
         };
         await send();
 
-        const shown = String(harness.showError.mock.calls[0]?.[0]);
-
-        expect(shown).toContain("Not sent to Model A.");
-        expect(shown).toContain("model-b could not be added to the comparison.");
+        // No "sending again repeats it" note: the only column that joined is the one that refused.
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
+            "Not sent to Model A. This is paused, so nothing new starts. Your message is still in the composer. model-b could not be added to the comparison.",
+        );
         await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
     });
 
@@ -548,7 +554,8 @@ describe("useComparisonChat first send refused by a child", () => {
 
         expect(harness.navigate).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("compare these");
-        expect(mutations.filter((entry) => entry.name === "softDeleteThread").map((entry) => entry.args)).toStrictEqual([{ threadId: "thread-1" }]);
+        // The parent this send made, and both children whose links failed.
+        expect(deletedIds().toSorted((a, b) => String(a).localeCompare(String(b)))).toStrictEqual(["thread-1", "thread-2", "thread-3"]);
         expect(parentDraft()).toBeUndefined();
     });
 
@@ -563,8 +570,46 @@ describe("useComparisonChat first send refused by a child", () => {
             await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"]);
         });
 
-        expect(mutations.some((entry) => entry.name === "softDeleteThread")).toBe(false);
+        // Only the unlinked children go; the parent from props stays.
+        expect(deletedIds()).not.toContain("existing");
+        expect(deletedIds()).toHaveLength(2);
         expect(useChatUIStore.getState().composerText).toBe("compare these");
         expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("names a column whose thread could not be created, and trashes nothing for it", async () => {
+        answerBy({});
+
+        let creates = 0;
+
+        // The parent is the first create; the second child's thread (the third create) fails.
+        mutationFailure.createThread = () => {
+            creates += 1;
+
+            return creates === 3;
+        };
+        await send();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe("model-b could not be added to the comparison.");
+        expect(deletedIds()).toStrictEqual([]);
+    });
+
+    it("never removes a parent kept in the hook's state from an earlier send", async () => {
+        answerBy({});
+
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
+
+        await act(async () => {
+            await result.current.sendComparisonMessage("first", ["model-a", "model-b"]);
+        });
+        mutationFailure.once = () => true;
+        useChatUIStore.getState().setComposerText("second");
+        await act(async () => {
+            await result.current.sendComparisonMessage("second", ["model-a", "model-b"]);
+        });
+
+        expect(deletedIds()).not.toContain("thread-1");
+        expect(useChatUIStore.getState().composerText).toBe("second");
     });
 });

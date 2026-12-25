@@ -1690,7 +1690,7 @@ msgstr "{name}: ya no se comparte contigo."
 
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "{names} could not be added to the comparison."
-msgstr "{names} no se pudo añadir a la comparación."
+msgstr "No se pudo añadir a la comparación: {names}."
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{namesText}, +{more} more"

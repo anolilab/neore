@@ -280,6 +280,15 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 // Wait for all branches to be created and messages sent
                 const results = await Promise.all(branchPromises);
 
+                // A column whose thread was made but whose link failed never gets a prompt and belongs to no comparison: trash it too.
+                for (const { created, outcome } of results) {
+                    if (!created && outcome.threadId !== "") {
+                        void deleteThreadMutation({ threadId: outcome.threadId as Id<"threads"> }).catch((deleteError: unknown) => {
+                            console.error("[useComparisonChat] Could not remove an unlinked comparison column:", deleteError);
+                        });
+                    }
+                }
+
                 // Nothing was created for any column: nothing exists to go to, and the draft stays where it is. The parent this
                 // send made is moved to the trash (best effort), so retries do not pile up empty comparisons; a parent that was
                 // there before (the prop) is never touched.
