@@ -41869,6 +41869,10 @@ msgstr "智能体在这台电脑上的自身设置"
 msgid "The agent's plan"
 msgstr "智能体的计划"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "此请求没有附带代理的计划。你可以在此拒绝；如要允许，请在电脑上回复。"
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "智能体的工具调用"

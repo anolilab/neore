@@ -2690,6 +2690,7 @@ describe("the coding-agent composer", () => {
 });
 
 const PLAN_STEP = /Read the session code/u;
+const NO_PLAN = /plan did not come with this request/u;
 
 describe("a permission request from the agent", () => {
     const withRequest = () => {
@@ -2729,6 +2730,26 @@ describe("a permission request from the agent", () => {
         expect(await screen.findByText("Quoted in composer")).toBeTruthy();
         // Quoting is not an answer: the request still waits.
         expect(harness.calls.some(([name]) => name === "acp.remote.answerHostPermission")).toBe(false);
+
+        await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual([
+                "acp.remote.answerHostPermission",
+                { optionId: "r1-allow", planShown: true, requestId: "r1", threadId: "thread-1" },
+            ]),
+        );
+    });
+
+    it("says a plan did not come with its request and offers only a decline", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ options: [OPTIONS[1]], planMissing: true, requestId: "r1", tool: "Ready to code?" }],
+        });
+
+        expect(await screen.findByText(NO_PLAN)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
     });
 
     it("says a request was cut and offers only a decline", async () => {

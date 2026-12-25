@@ -1210,7 +1210,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
         answer.mutate(
-            { ...choice, requestId: request.requestId, threadId: id },
+            // The card shows the plan whole, which the server asks of whoever allows it.
+            { ...choice, ...(request.plan !== undefined && { planShown: true as const }), requestId: request.requestId, threadId: id },
             {
                 onError: () => toast.error(t`Could not send your answer.`),
                 onSuccess: (result) => {

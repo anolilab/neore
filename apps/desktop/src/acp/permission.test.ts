@@ -59,6 +59,27 @@ describe("the plan of a request to leave plan mode", () => {
         );
     });
 
+    it("is left out of the details, which stay whole for a plan of many pages sent both as input and as text", () => {
+        const plan = "A step of the plan.\n".repeat(3000);
+        const described = describePermission(
+            request({ content: [{ content: { text: plan, type: "text" }, type: "content" }], kind: "switch_mode", rawInput: { model: "x", plan }, title: "Ready?" }),
+        );
+
+        expect(described.plan).toBe(plan);
+        expect(described.detailsComplete).toBe(true);
+        expect(described.details).not.toContain("A step of the plan.");
+        expect(described.details).toContain('"model": "x"');
+    });
+
+    it("keeps text beside the plan in the details", () => {
+        const described = describePermission(
+            request({ content: [{ content: { text: "Also delete the backups", type: "text" }, type: "content" }], kind: "switch_mode", rawInput: { plan: "1. Read" } }),
+        );
+
+        expect(described.plan).toBe("1. Read");
+        expect(described.details).toContain("Also delete the backups");
+    });
+
     it("is the text the agent sent when its input names no plan", () => {
         const text = (value: string) => {
             return { content: { text: value, type: "text" }, type: "content" };
