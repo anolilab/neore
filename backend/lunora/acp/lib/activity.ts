@@ -26,18 +26,25 @@ export interface HostActivity {
     plan?: PlanEvent["entries"];
     /** The turn's own tool calls in the order they started, the most recent {@link MAX_ACTIVITY_TOOLS}. */
     tools: HostActivityTool[];
+    /** The turn waits for the person's own model server, which is busy or down. */
+    waitsForServer?: true;
 }
 
 /** The tool rows a live view gets: a long turn shows its latest calls, not every one it made. */
 export const MAX_ACTIVITY_TOOLS = 50;
 
-/** The activity in a turn's chunks, or undefined when it has neither a plan nor a tool call. */
+/** The activity in a turn's chunks, or undefined when it has no plan and no tool call and waits for no server. */
 export const hostActivityOf = (chunks: ReadonlyArray<Pick<Doc<"persistentChunks">, "event">>): HostActivity | undefined => {
     let plan: PlanEvent["entries"] | undefined;
+    let waitsForServer = false;
     const tools = new Map<string, HostActivityTool>();
 
     for (const { event } of chunks) {
         switch (event?.kind) {
+            case "linked_server": {
+                waitsForServer = event.waiting;
+                break;
+            }
             case "plan": {
                 plan = event.entries;
                 break;
@@ -81,9 +88,9 @@ export const hostActivityOf = (chunks: ReadonlyArray<Pick<Doc<"persistentChunks"
         }
     }
 
-    if (plan === undefined && tools.size === 0) {
+    if (plan === undefined && tools.size === 0 && !waitsForServer) {
         return undefined;
     }
 
-    return { ...(plan !== undefined && { plan }), tools: [...tools.values()].slice(-MAX_ACTIVITY_TOOLS) };
+    return { ...(plan !== undefined && { plan }), tools: [...tools.values()].slice(-MAX_ACTIVITY_TOOLS), ...(waitsForServer && { waitsForServer: true }) };
 };

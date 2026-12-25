@@ -230,8 +230,27 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
         return;
     }
 
+    // "Recent" stands for several date sections. A drop reorders the date section both chats are in, exactly as it did before they were
+    // merged, and writes the order of that section alone: an order written across the whole of Recent would put a Today chat and an
+    // Older one in one sequence, which the sections read again as soon as the list is long enough to split. Between sections it is no move.
+    let blockThreads = activeGroup.threads;
+    let blockActive = activeIndex;
+    let blockOver = overIndex;
+
+    if (activeGroup.orderBlocks) {
+        const block = activeGroup.orderBlocks.find((candidate) => candidate.some((thread) => thread.threadId === threadId));
+
+        if (!block || block.every((thread) => thread.threadId !== over.id)) {
+            return;
+        }
+
+        blockThreads = block;
+        blockActive = block.findIndex((thread) => thread.threadId === threadId);
+        blockOver = block.findIndex((thread) => thread.threadId === over.id);
+    }
+
     // Reorder threads within the group
-    const reorderedThreads = arrayMove(activeGroup.threads, activeIndex, overIndex);
+    const reorderedThreads = arrayMove(blockThreads, blockActive, blockOver);
 
     // Update the order in the database
     const threadOrders = reorderedThreads.map((thread, index) => {

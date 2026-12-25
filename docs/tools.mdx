@@ -299,6 +299,10 @@ The AI can create and manage structured task lists within conversations to track
 - **Send Secret** — Where it is switched on: hand you a password or key the assistant made in the sandbox, on a card only you can open, without putting it in the chat. You can show, copy or delete it for 24 hours; after that it is gone
 - **URL Retrieval** — Fetch and read the contents of a specific web page
 
+## Tools on Your Own Endpoint
+
+A model on a custom endpoint gets tools only when you turn on **Models support tool calling** for that endpoint. For a small model, also turn on **Start with a few tools**: each request then carries a short list (search, reading a page, your knowledge base, code, documents), and the model searches for the other tools when it needs them. The prompts get shorter; your tool permissions apply as before.
+
 ## Research Depth
 
 Some tools (particularly Deep Research and web search) respect the **Research Depth** setting, which you can adjust in the composer toolbar:

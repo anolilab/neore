@@ -3,16 +3,21 @@ import type { ServerChange, ServerInput } from "./registry";
 import { MAX_KEY_LENGTH, MAX_LIMIT } from "./registry";
 
 const MAX_ADDRESS_LENGTH = 2048;
+const MAX_AGENT_KEY = 128;
+const MAX_MODEL_ID = 512;
 const MAX_NAME_INPUT = 200;
 const SERVER_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
 const PRINTABLE_KEY = /^[\u{21}-\u{7E}]*$/u;
 
 export type InferenceRequest =
     | { action: "add"; server: ServerInput }
+    | { action: "agents"; enabled: boolean }
     | { action: "chats"; enabled: boolean }
     | { action: "enable"; enabled: boolean }
+    | { action: "link"; agentKey: string; id: string; model: string }
     | { action: "refresh"; id?: string }
     | { action: "remove"; id: string }
+    | { action: "unlink"; agentKey: string }
     | { action: "update"; change: ServerChange; id: string };
 
 const invalid = (what: string): Error => new Error(`inference: ${what} is invalid`);
@@ -88,7 +93,7 @@ const readChange = (value: Partial<Record<keyof ServerChange, unknown>>): Server
 };
 
 export const readInferenceRequest = (value: unknown): InferenceRequest => {
-    const request = (value ?? {}) as { [Key in "action" | "address" | "enabled" | "fallbackId" | "id" | "key" | "limit" | "name"]?: unknown };
+    const request = (value ?? {}) as { [Key in "action" | "address" | "agentKey" | "enabled" | "fallbackId" | "id" | "key" | "limit" | "model" | "name"]?: unknown };
 
     switch (request.action) {
         case "add": {
@@ -103,6 +108,7 @@ export const readInferenceRequest = (value: unknown): InferenceRequest => {
                 },
             };
         }
+        case "agents":
         case "chats":
         case "enable": {
             if (typeof request.enabled !== "boolean") {
@@ -111,11 +117,22 @@ export const readInferenceRequest = (value: unknown): InferenceRequest => {
 
             return { action: request.action, enabled: request.enabled };
         }
+        case "link": {
+            return {
+                action: "link",
+                agentKey: requiredText(request.agentKey, "agent", MAX_AGENT_KEY),
+                id: readServerId(request.id),
+                model: requiredText(request.model, "model", MAX_MODEL_ID),
+            };
+        }
         case "refresh": {
             return { action: "refresh", ...(request.id !== undefined && { id: readServerId(request.id) }) };
         }
         case "remove": {
             return { action: "remove", id: readServerId(request.id) };
+        }
+        case "unlink": {
+            return { action: "unlink", agentKey: requiredText(request.agentKey, "agent", MAX_AGENT_KEY) };
         }
         case "update": {
             return { action: "update", change: readChange(request), id: readServerId(request.id) };

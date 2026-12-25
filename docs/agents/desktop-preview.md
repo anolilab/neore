@@ -1,7 +1,8 @@
 # Desktop port preview
 
 Opens a dev server the agent started in an isolated window on the same computer. Code: `apps/desktop/src/acp/preview/`.
-The rules are in `apps/desktop/src/acp/preview/AGENTS.md`; this is the reasoning and what was checked.
+The rules are in `apps/desktop/src/acp/preview/AGENTS.md`; this is the reasoning and what was checked. The second half is about the relay that
+shows the same server on the person's other devices (`services/preview-relay`, `packages/preview-wire`).
 
 ## What it is
 
@@ -68,3 +69,67 @@ reused, and storage, cache and connections are cleared when the window closes.
 - Whether `webRequest` reports a `blob:` or `data:` subresource at all in Electron 45 was not checked; the filter allows
   them either way.
 - There is no feature flag: the desktop has no flag mechanism, so this ships on.
+
+# The relay: the same server on another device
+
+```text
+browser of the owner ──https/wss──▶ <share>.<preview domain> ──▶ Worker ──▶ one Durable Object per share
+                                                                                 ▲ one WebSocket, opened BY the computer
+                                          127.0.0.1:<port> ◀── desktop app ──────┘
+```
+
+## Why it is built this way
+
+- **A domain of its own.** The page may do on its origin what any page may. On a subdomain of the product it could set cookies the product's
+  hosts receive, and a frame of it would be same-site. So the deploy refuses a domain the product uses, and each share has a random host.
+- **The page in a frame needs `allow-same-origin`** (without it: no storage, no cookies, `Origin: null` on its sockets), which is safe only
+  because the origin is another site.
+- **`SameSite=None; Partitioned` on the page's cookies.** In a frame of the app the browser would drop a login's `Lax` cookie. Other sites gain
+  nothing: requests that do not come from the share's own page are refused by `Origin` and `Sec-Fetch-Site`, but for a plain visit.
+- **`Referrer-Policy: same-origin`, not `no-referrer`.** With the latter, browsers send a page's own form with `Origin: null`, which looks like an
+  attack. `null` is taken only together with `Sec-Fetch-Site: same-origin`, which no page can forge.
+- **Tickets never stand in an address.** A computer's travels in a header, a viewer's in a form the app posts to the share's host, into its frame or
+  a new tab. The relay takes it only with the app's own `Origin`, so the owner cannot be talked into sending somebody a link that works.
+- **No service workers.** Tried in a browser: the page's worker answered the next visit itself, without the content policy, showed a page of its own
+  in place of the relay's notice, and was still there after the share had ended. Apps that need one (offline apps, mocked networks) work without it here.
+- **What the fence cannot do.** A page can always send its own tab elsewhere with something in the address, and tell the owner to click. It has only what
+  is on the share's own origin to give away. WebRTC works as well: the policy forbids it (`webrtc 'block'`), but Chromium does not know that yet.
+- **Requests wait for their turn** (32 at the computer at once, 1,024 in line): a dev server that does not bundle is asked for hundreds of modules
+  at once, and refusing the 33rd would break the page. 3,000 a minute, 10 MiB up, 25 MiB down for each, 1 GiB for a share.
+- **Three viewers, the least recently used one goes.** A person who reopens the card would otherwise lock themselves out.
+- **No hibernation.** Requests in flight live in the object's memory, and a share lasts an hour at most. What a restart must not lose (the share,
+  the grants, used tickets) is stored; the computer connects again with a new ticket.
+- **Slow viewers.** An answer is paid for as the viewer reads it, and what arrives in between is written in one piece: a server that sends byte by
+  byte would otherwise cost a thousand times what it says. A viewer's WebSocket cannot be slowed from a Worker, so what waits for the computer is limited
+  to 4 MiB, and what the viewer has not taken yet (`bufferedAmount`) to 8 MiB: a sleeping phone would otherwise fill the memory the relay shares with other
+  shares. Counting what is sent since the viewer last spoke was tried first: a page can speak without reading, and a log or a chart only listens.
+
+## Setting it up
+
+All of it once, and none of it before: without these values no relay is deployed and nothing of the feature is offered.
+
+1. **Register a domain** that will serve nothing else, such as `<something>.net`: the domain itself, not a subdomain, and none the product, its mail
+   or its documentation uses. Do not put it on the same registrable domain as `SITE_URL`.
+2. **Add it to the Cloudflare account** the deploy uses, on any plan, and wait until the zone is active. Cloudflare's own certificate covers the
+   domain and one level below, which is all that is used. Leave out features that change pages or look at them (Web Analytics injection, Zaraz,
+   Rocket Loader, Email Obfuscation, Early Hints, Logpush) and keep "Always Use HTTPS" on. The relay keeps no address of what is looked at;
+   Cloudflare's own analytics of the zone may.
+3. **The deploy's Cloudflare token** needs Workers Routes and DNS edit rights on that zone.
+4. In the GitHub environment (production, staging or preview; the stages of pull requests never get a relay): variables `PREVIEW_DOMAIN` (`example.net`) and `PREVIEW_ZONE_ID` (32 characters, on the zone's overview page), secret
+   `PREVIEW_TICKET_KEY` (`openssl rand -hex 32`). Each environment
+   needs a domain of its own: two would fight over one route. The next deploy makes the Worker, its wildcard route and the DNS record.
+5. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
+   cookie for the whole domain, which the same browser sends to the owner's other shares.
+
+To check: `https://aaaaaaaaaaaaaaaaaaaaaaaaaa.<domain>/` answers 401 and `https://www.<domain>/` 404, both with the relay's own page.
+
+## Checked, and not measured
+
+Checked in workerd on a developer machine (`services/preview-relay/src/relay.test.ts`): a WebSocket kept in an object's memory, answers of 3 MiB
+streamed against credit and one cut at 25 MiB, a request cut at 10 MiB, bridged WebSockets with messages in pieces, the end by time, by idling
+and by the backend, what is stored.
+
+Only a deployed relay can show: how long Cloudflare keeps an object's sockets open and what a deploy does to them, the delay between two networks,
+the price of an hour, whether a viewer that goes away is noticed before
+the next byte, whether `bufferedAmount` tells the same there, whether iOS Safari sends the partitioned cookie in the frame (the new tab is the way out), and how a large unbundled app
+feels on a phone.

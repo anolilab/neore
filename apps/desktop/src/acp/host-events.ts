@@ -157,6 +157,12 @@ export interface ToolReport {
     title: string;
 }
 
+/** The turn runs on the person's own model server. Which one stays on this computer: no name, no address. */
+export interface LinkedServerEvent {
+    kind: "linked_server";
+    waiting: boolean;
+}
+
 /** The agent's plan for the turn, whole (`plan.ts`): each one replaces the one before. */
 export interface PlanEvent {
     entries: PlanEntry[];
@@ -198,6 +204,7 @@ export const CHECKPOINT_POSTING = true;
 
 export type HostEvent =
     | CheckpointEvent
+    | LinkedServerEvent
     | MediaEvent
     | PlanEvent
     | PermissionRequestEvent
@@ -277,6 +284,8 @@ export interface SessionObserver {
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
     forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
+    /** The turn runs on a model server the person linked the agent to; `isWaiting` while it waits for that server. Said at least once per such turn. */
+    linkedServer?: (sessionId: string, turnId: string, isWaiting: boolean) => void;
 
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;

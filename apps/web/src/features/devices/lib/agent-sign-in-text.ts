@@ -1,7 +1,9 @@
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import type { AgentSignInEndReason, AgentSignInRefusalCode } from "@neore/client-runtime";
+import { agentSignInEndReason, agentSignInRefusalCode } from "@neore/client-runtime";
 
-/** `error.data.code` of the refusals `devices/auth.ts` makes (`AGENT_SIGN_IN_REFUSALS`). */
+/** The sentence of each refusal `devices/auth.ts` makes; the codes are the shared list, so a new one cannot be left without words. */
 const REFUSALS = {
     AGENT_UNCHECKED: msg`Check the agent first, then start the sign-in.`,
     DEVICE_BUSY: msg`This computer is busy. Try again in a moment.`,
@@ -10,7 +12,7 @@ const REFUSALS = {
     METHOD_NOT_REMOTE: msg`That sign-in is finished on the computer itself.`,
     SIGN_IN_OFF: msg`Signing in from other devices is switched off on this computer. Turn it on in the Neore app there.`,
     SIGN_IN_RUNNING: msg`A sign-in is already running on this computer.`,
-} as const;
+} satisfies Record<AgentSignInRefusalCode, ReturnType<typeof msg>>;
 
 const FAILED = msg`That did not work. Try again.`;
 
@@ -19,10 +21,9 @@ export const uncheckedAgentText = (i18n: Pick<I18n, "_">): string => i18n._(REFU
 
 /** What to tell the person when a sign-in request was refused, in their language (the backend's own sentences are English). */
 export const signInRefusalText = (error: unknown, i18n: Pick<I18n, "_">): string => {
-    const code = ((typeof error === "object" && error !== null ? error : {}) as { data?: { code?: unknown } }).data?.code;
-    const known = typeof code === "string" && Object.hasOwn(REFUSALS, code) ? REFUSALS[code as keyof typeof REFUSALS] : undefined;
+    const code = agentSignInRefusalCode(error);
 
-    return i18n._(known ?? FAILED);
+    return i18n._(code === undefined ? FAILED : REFUSALS[code]);
 };
 
 /** Why a sign-in ended, from the fixed words the computer and the backend give (never text the agent wrote). */
@@ -41,21 +42,13 @@ const ENDS = {
     timed_out: msg`The sign-in took too long and was stopped.`,
     unreachable: msg`The computer did not answer.`,
     unreadable: msg`The computer's answer could not be read.`,
-} as const;
+} satisfies Record<AgentSignInEndReason, ReturnType<typeof msg>>;
 
 /** A fixed reason word as a sentence; a word this version does not know reads as a plain failure. */
-export const signInEndText = (reason: string | undefined, i18n: Pick<I18n, "_">): string =>
-    i18n._(reason !== undefined && Object.hasOwn(ENDS, reason) ? ENDS[reason as keyof typeof ENDS] : FAILED);
+export const signInEndText = (reason: string | undefined, i18n: Pick<I18n, "_">): string => {
+    const known = agentSignInEndReason(reason);
 
-/** The host of a link and the link itself, only for a plain `https` address; anything else is not offered as a link. */
-export const safeSignInLink = (raw: string): { host: string; href: string } | undefined => {
-    try {
-        const url = new URL(raw);
-
-        return url.protocol === "https:" && url.username === "" && url.password === "" ? { host: url.hostname, href: url.href } : undefined;
-    } catch {
-        return undefined;
-    }
+    return i18n._(known === undefined ? FAILED : ENDS[known]);
 };
 
 /** Copies the agent's words beside a link. A refused write (no permission, no clipboard) is left alone: the words stay on screen. */

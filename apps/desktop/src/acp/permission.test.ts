@@ -95,7 +95,7 @@ describe("the core gate", () => {
 
                 return answer;
             }),
-            acpPermissionCancelSession: vi.fn(),
+            acpPermissionCancel: vi.fn(() => true), acpPermissionCancelSession: vi.fn(),
         };
 
         return { core, gate: coreGate(core) };
@@ -116,6 +116,13 @@ describe("the core gate", () => {
 
         expect(outcomes.every((outcome) => outcome.outcome === "cancelled")).toBe(true);
         expect(outcomes).toHaveLength(answers.length);
+    });
+
+    it("hands the withdrawal of one request to the core", () => {
+        const { core, gate: target } = gate("{\"outcome\":\"cancelled\"}");
+
+        expect(target.cancelRequest("s1", "r1")).toBe(true);
+        expect(core.acpPermissionCancel).toHaveBeenCalledWith("s1", "r1");
     });
 
     it("hands a session cancel to the core", () => {
