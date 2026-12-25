@@ -8812,20 +8812,21 @@ export const listMCPToolsMeta = authAction
         const { resolveUserMcpServers } = await import("../connectors/lib/user-mcp-servers");
         const { userId } = context.user;
         // The person's own choice of servers for the chat's project, as the MCP app proxy applies it: decided before any server's token is
-        // read or refreshed, so a server it leaves out is never connected. A call naming no chat cannot tell its project, so it lists nothing
-        // while the person keeps a choice for a project they can still read; a failed read lists nothing too.
+        // read or refreshed, so a server it leaves out is never connected. The project is read where the chat lives, so only a chat on the
+        // caller's own shard that is theirs is read; any other (a shared chat on its owner's shard), like a call naming no chat, cannot tell
+        // its project, and lists nothing while the person keeps a choice for a project they can still read. A failed read lists nothing too.
+        const chat =
+            threadId === undefined
+                ? null
+                : await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }).catch(() => null);
         let keep: ServerKeep | undefined;
 
-        if (threadId === undefined) {
-            const keepsChoice = await context.runQuery(internal.projects.tool_choice.hasProjectToolChoice, { userId }).catch(() => true);
-
-            if (keepsChoice) {
-                return { servers: [] };
-            }
-        } else {
+        if (threadId !== undefined && chat?.userId === userId) {
             const filter = await readRunProjectToolChoice(context, { threadId, userId });
 
             keep = filter.narrows ? { connector: filter.keepsConnector, server: filter.keepsServer } : undefined;
+        } else if (await context.runQuery(internal.projects.tool_choice.hasProjectToolChoice, { userId }).catch(() => true)) {
+            return { servers: [] };
         }
 
         const resolved = await resolveUserMcpServers(context, userId, keep);

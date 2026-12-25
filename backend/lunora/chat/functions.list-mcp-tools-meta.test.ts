@@ -74,6 +74,7 @@ let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
     registerModule(registry, "projects_tool_choice", await import("../projects/tool-choice"));
+    registerModule(registry, "agent_threads", await import("../agent/threads"));
 }, 30_000);
 
 beforeEach(() => {
@@ -125,6 +126,25 @@ describe("listMCPToolsMeta", () => {
 
         expect(await namesOf({ threadId: free.threadId })).toEqual(["docs", "notes"]);
         expect(connected).toEqual([DOCS, NOTES]);
+    });
+
+    it("treats a chat that is not the caller's own like a call naming no chat: nothing while they keep a choice, every server otherwise", async () => {
+        const { threadId } = await seed([mcpServerKey(DOCS) ?? ""]);
+        const elsewhere = await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { model: "gpt-4o", status: "active", title: "Theirs", userId: "someone-else" }),
+        );
+
+        expect(await namesOf({ threadId: elsewhere as string })).toEqual([]);
+        expect(connected).toEqual([]);
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.userSettings.findFirst({ where: { userId: OWNER } });
+
+            await ctx.db.delete("userSettings", row._id);
+        });
+
+        expect(await namesOf({ threadId: elsewhere as string })).toEqual(["docs", "notes"]);
+        expect(threadId).toBeDefined();
     });
 
     it("lists nothing for a call that names no chat while the person keeps a choice for a project they can read", async () => {

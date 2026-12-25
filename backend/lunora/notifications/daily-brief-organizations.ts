@@ -56,8 +56,6 @@ export const withholdOrganizationContent = async (
     const threadById = new Map<string, ThreadOrganizations>(threads);
     const threadOrganization = (id: string): string | null => policyOrganizationOf(threadById.get(id), null);
     const taskOrganization = new Map(tasks.map(([id, task]) => [id, task?.organizationId ?? null]));
-    // A task saved by a sign-in the server could not place is not known to be personal: it is left out like any item that cannot be placed.
-    const taskUnplaced = new Set(tasks.flatMap(([id, task]) => (task?.organizationUnknown === true && !task.organizationId ? [id] : [])));
     const runOrganization = new Map(subAgentRuns.map(([id, run]) => [id, run?.organizationId ?? null]));
 
     // Only an organization some item names is looked up, so a person with none makes no policy read.
@@ -116,17 +114,6 @@ export const withholdOrganizationContent = async (
 
         return kept;
     };
-    const keepTasks = async <T extends { _id: string }>(items: T[]): Promise<T[]> => {
-        const kept: T[] = [];
-
-        for (const task of items) {
-            if (taskUnplaced.has(task._id) ? !(await anyOrganizationLimits()) : !(await held(taskOrganization.get(task._id) ?? null))) {
-                kept.push(task);
-            }
-        }
-
-        return kept;
-    };
     const keptRows: Doc<"notifications">[] = [];
 
     for (const row of rows) {
@@ -166,8 +153,8 @@ export const withholdOrganizationContent = async (
             approvals: await keepItem(overview.approvals, (approval) => threadOrganization(approval.threadId)),
             codingAgents,
             recentThreads: await keepItem(overview.recentThreads, (thread) => threadOrganization(thread._id)),
-            reviews: await keepTasks(overview.reviews),
-            runningTasks: await keepTasks(overview.runningTasks),
+            reviews: await keepItem(overview.reviews, (task) => taskOrganization.get(task._id) ?? null),
+            runningTasks: await keepItem(overview.runningTasks, (task) => taskOrganization.get(task._id) ?? null),
             subAgents: await keepItem(overview.subAgents, (run) => runOrganization.get(run._id) ?? threadOrganization(run.parentThreadId)),
         },
         rows: keptRows,

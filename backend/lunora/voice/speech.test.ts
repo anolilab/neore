@@ -16,11 +16,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { internalQuery } from "../_generated/server";
+import { writeOrgShare } from "../agent/org-share";
 import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
 import { MAX_SPEECH_CHARS, SPEECH_DAILY_LIMIT_MESSAGE, SPEECH_GUEST_MESSAGE, synthesizeSpeech } from "./speech";
 
-const { binding, listOf, providerKeys, readerSpace, registry, sessionFrom, users } = vi.hoisted(() => {
+const { binding, listOf, providerKeys, registry, sessionFrom, users } = vi.hoisted(() => {
     return {
         /** The fake `SERVICE_LLM_GATEWAY` binding: what `ctx.services.llmGateway.fetch` would reach. */
         binding: { contexts: [] as unknown[], fetch: undefined as unknown as (input: Request | string | URL, init?: RequestInit) => Promise<Response> },
@@ -28,7 +29,6 @@ const { binding, listOf, providerKeys, readerSpace, registry, sessionFrom, users
             async (_ctx: unknown, _space: { organizationId?: string | null }, _userId: string) => ({ kind: "none" }) as { allowed?: string[]; kind: string },
         ),
         providerKeys: { current: {} as Record<string, string> },
-        readerSpace: vi.fn(),
         registry: new Map<string, unknown>(),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
@@ -50,13 +50,6 @@ vi.mock("../chat/lib/session-organization", async (importOriginal) => {
 // What the chat's own organization says about models: the list the space names, read apart from the session's.
 vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
     return { ...(await importOriginal<Record<string, unknown>>()), readOrganizationModelList: listOf };
-});
-vi.mock("../chat/lib/session-space", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../chat/lib/session-space")>();
-
-    readerSpace.mockImplementation(original.readerPolicySpace);
-
-    return { ...original, readerPolicySpace: readerSpace };
 });
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -129,6 +122,8 @@ beforeAll(async () => {
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
+    registerModule(registry, "chat_functions", await import("../chat/functions"));
+    registerModule(registry, "agent_sharing", await import("../agent/sharing"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(
         "auth_functions:getDecryptedProviderKeysQuery",
@@ -168,12 +163,19 @@ afterEach(() => {
 
 describe("synthesizeSpeech", () => {
     it("judges a chat read only through an organization share by the chat's organization, not the reader's own session", async () => {
-        // The reader's own sign-in is personal; the chat they read belongs to an organization that lists other models.
-        const threadId = await harness.run(
-            async (ctx: any) => await ctx.db.insert("threads", { organizationId: "org-1", status: "active", title: "Shared", updatedAt: 1, userId: "owner-1" }),
-        );
+        // The reader's own sign-in is personal; the chat they read belongs to an organization that lists other models, and reaches them
+        // only through the organization's share.
+        const threadId = await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId: "owner-1" });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId: MEMBER });
 
-        readerSpace.mockResolvedValueOnce({ organizationId: "org-1", policyUserId: "owner-1" });
+            const id = await ctx.db.insert("threads", { organizationId: "org-1", status: "active", title: "Shared", updatedAt: 1, userId: "owner-1" });
+
+            await writeOrgShare(ctx, id, "org-1");
+
+            return id as string;
+        });
+
         listOf.mockImplementation(async (_ctx, space) =>
             space.organizationId === "org-1" ? { allowed: ["some/other-model"], kind: "list" } : { kind: "none" },
         );
@@ -182,7 +184,8 @@ describe("synthesizeSpeech", () => {
             harness.withIdentity({ userId: MEMBER } as never).action(synthesizeSpeech as never, { text: "Hello", threadId } as never),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-        expect(readerSpace).toHaveBeenCalledWith(expect.anything(), MEMBER, threadId);
+        // The space the list was read in is the chat's organization, judged by its owner's membership.
+        expect(listOf).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId: "org-1", policyUserId: "owner-1" }), MEMBER);
         expect(gatewayCalls).toHaveLength(0);
     });
 

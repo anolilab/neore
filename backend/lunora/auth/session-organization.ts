@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
 import { MAX_LENGTH } from "../lib/validators";
+import { readApiKeyIdentity } from "../public-api/identity";
 import { requestSignIn, requestSignInIsGrant } from "./lib/request-sign-in";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { signInStanding } from "./lib/sign-in-standing";
@@ -97,11 +98,17 @@ export type CallerPlace = { kind: "organization"; organizationId: string } | { k
 /**
  * Where the caller of a cRPC mutation works, read from the request's own sign-in (the web app's session or an app's grant: the phone,
  * the desktop app, the browser extension) and not from `ctx.user.activeOrganization`, which reads a grant sign-in as personal.
+ * An API key (the public API, the CLI) has no active organization: its caller is personal, as the chats it starts are.
  * A sign-in that names no session, or one that cannot be verified, is `unknown`.
  */
 export const callerPlace = async (ctx: MutationCtx | QueryCtx, userId: string): Promise<CallerPlace> => {
     try {
         const identity = await ctx.auth.getIdentity();
+
+        if (readApiKeyIdentity(identity, userId) !== null) {
+            return { kind: "personal" };
+        }
+
         const sessionId = requestSignIn(identity);
 
         if (sessionId === undefined) {

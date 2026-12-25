@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, getTaskBoard, reviewTask, runTask, updateTask } from "./functions";
+import { cancelTask, createTask, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -71,7 +71,8 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+// A bare identity names no sign-in to place, which creating a task refuses: these callers are API keys, which are personal.
+const as = (userId: string) => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId } as never);
 
 const definition = (overrides: Record<string, unknown> = {}) => {
     return { dependsOn: [], instructions: "Summarise the news", title: "News", ...overrides };
@@ -118,32 +119,28 @@ describe("the space a task is created in", () => {
         await harness.withIdentity({ grantSessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
 
         expect(await taskRow()).toMatchObject({ organizationId: SESSION_ORG });
-        expect(await taskRow()).not.toHaveProperty("organizationUnknown");
     });
 
-    it("is personal, and marked so by nothing, for a verified session with no organization", async () => {
+    it("is personal for a verified session with no organization", async () => {
         const sessionId = await signIn();
 
         await harness.withIdentity({ sessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
 
-        const row = await taskRow();
-
-        expect(row.organizationId).toBeUndefined();
-        expect(row).not.toHaveProperty("organizationUnknown");
+        expect((await taskRow()).organizationId).toBeUndefined();
     });
 
-    it("is marked unplaced, never personal, when the sign-in names no session the server can confirm", async () => {
+    it("is refused, never stored as personal, when the sign-in names no session the server can confirm", async () => {
+        await expect(harness.withIdentity({ userId: USER } as never).mutation(createTask as never, definition() as never)).rejects.toThrow(
+            TASK_SPACE_UNKNOWN_MESSAGE,
+        );
+
+        expect(await taskRow()).toBeNull();
+    });
+
+    it("is personal for an API key, which has no active organization, as the chats it starts are", async () => {
         await as(USER).mutation(createTask as never, definition() as never);
 
-        const row = await taskRow();
-
-        expect(row.organizationId).toBeUndefined();
-        expect(row.organizationUnknown).toBe(true);
-
-        // The marker is stored, never answered: the board still reads the task.
-        const board = (await as(USER).query(getTaskBoard as never, {} as never)) as { tasks: { title: string }[] };
-
-        expect(board.tasks.map((task) => task.title)).toEqual(["News"]);
+        expect((await taskRow()).organizationId).toBeUndefined();
     });
 });
 

@@ -18,12 +18,11 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { callerPlace } from "../auth/session-organization";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { containsSecret } from "../lib/secret-redaction";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { readMemoryEnabled } from "../memory/functions";
-import { insertTask, normalizeTaskText, placeOf } from "./functions";
+import { insertTask, normalizeTaskText, taskOrganizationOf } from "./functions";
 import {
     MAX_DECIDED_SUGGESTIONS_PER_STATUS,
     MAX_PENDING_SUGGESTIONS,
@@ -141,10 +140,9 @@ export const acceptTaskSuggestion = authMutation
         }
 
         const { now } = ctx;
-        // Placed from the request's own sign-in, as `createTask` does: a grant's has no `activeOrganization`.
         const { recurring, taskId } = await insertTask(
             ctx,
-            { now, ...placeOf(await callerPlace(ctx, userId)), userId },
+            { now, organizationId: await taskOrganizationOf(ctx, userId), userId },
             { cronExpression: row.cronExpression, dependsOn: [], instructions: row.instructions, title: row.title },
         );
 

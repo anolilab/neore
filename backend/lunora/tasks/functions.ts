@@ -16,7 +16,6 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
-import type { CallerPlace } from "../auth/session-organization";
 import { callerPlace } from "../auth/session-organization";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -281,13 +280,22 @@ const resolveCodingAgent = (input: TaskDefinitionInput): TaskDefinitionInput["co
     return { agent: input.codingAgent.agent, ...(branch && { branch }), openPr: input.codingAgent.openPr === true, repoUrl };
 };
 
-/** What `insertTask` is handed of the caller's place: its organization, or that the sign-in could not be placed (never read as personal). */
-export const placeOf = (place: CallerPlace): { organizationId?: string; organizationUnknown?: true } => {
-    if (place.kind === "organization") {
-        return { organizationId: place.organizationId };
+/** Why a task is not created when the request's sign-in names no space the server can confirm. */
+export const TASK_SPACE_UNKNOWN_MESSAGE = "Your sign-in could not be placed in a workspace, so the task was not created. Sign in again and retry.";
+
+/**
+ * The organization a task made by this request belongs to, from the request's own sign-in (`callerPlace`), never `ctx.user.activeOrganization`, which
+ * a grant reads as personal. A sign-in that cannot be placed is refused, as a session action's model call is (`sessionPolicySpace`): a task
+ * stored with no organization would run as personal, outside the organization's model list.
+ */
+export const taskOrganizationOf = async (ctx: MutationCtx, userId: string): Promise<string | undefined> => {
+    const place = await callerPlace(ctx, userId);
+
+    if (place.kind === "unknown") {
+        throw new LunoraError("BAD_REQUEST", TASK_SPACE_UNKNOWN_MESSAGE);
     }
 
-    return place.kind === "unknown" ? { organizationUnknown: true } : {};
+    return place.kind === "organization" ? place.organizationId : undefined;
 };
 
 /**
@@ -456,16 +464,8 @@ export const insertTask = async (
         agentOrigin,
         now,
         organizationId,
-        organizationUnknown,
         userId,
-    }: {
-        agentOrigin?: { sourceThreadId: string; sourceToolCallId: string };
-        now: number;
-        organizationId?: string;
-        /** The caller's sign-in could not be placed (`callerPlace`): stored, so the task is never read as personal. */
-        organizationUnknown?: boolean;
-        userId: string;
-    },
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; now: number; organizationId?: string; userId: string },
     input: TaskDefinitionInput,
 ): Promise<{ recurring: boolean; taskId: Id<"tasks"> }> => {
     await requireTaskAccount(ctx, userId);
@@ -484,7 +484,6 @@ export const insertTask = async (
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         createdAt: now,
         nextRunAt: definition.cronExpression ? nextRecurrenceAt(definition.cronExpression, now) : undefined,
-        ...(organizationUnknown && organizationId === undefined && { organizationUnknown: true as const }),
         status: "todo",
         updatedAt: now,
         userId,
@@ -729,9 +728,8 @@ export const createTask = authMutation
     })
     .output(v.object({ taskId: v.id("tasks") }))
     .mutation(async ({ args, ctx }) => {
-        // Placed from the request's own sign-in, which a grant (the phone, the desktop app, the extension) has as well as a web session.
-        const place = await callerPlace(ctx, ctx.user.userId);
-        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, ...placeOf(place), userId: ctx.user.userId }, args);
+        const organizationId = await taskOrganizationOf(ctx, ctx.user.userId);
+        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, organizationId, userId: ctx.user.userId }, args);
 
         ctx.log.event("tasks.create_task", { recurring, taskId });
 
@@ -803,7 +801,6 @@ export const updateTask = authMutation
             model: definition.model,
             nextRunAt,
             organizationId: task.organizationId ?? undefined,
-            organizationUnknown: task.organizationUnknown,
             parentTaskId: definition.parentTaskId,
             projectId: definition.projectId,
             reasoningEffort: definition.reasoningEffort,
