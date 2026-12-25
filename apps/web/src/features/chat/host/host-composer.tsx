@@ -32,6 +32,17 @@ import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import useMoveCopy from "@/features/chat/move/move-copy";
 import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import {
+    beginDirectSend,
+    directSendOf,
+    refuseDirectSend,
+    returnDirectSend,
+    settleDirectSend,
+    useMayBeTaken,
+    useReturnedSends,
+    withReturned,
+} from "@/features/chat/split/direct-sends";
+import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
@@ -61,7 +72,7 @@ import {
     waitDeadline,
 } from "./host-queue";
 import HostQuoteChips from "./host-quote-chips";
-import type { HostQuote } from "./host-quotes";
+import type { AddedQuote, HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
@@ -276,14 +287,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
     // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
-    // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
-    const attempt = useRef<{ id: string; mayBeTaken?: boolean; text: string } | undefined>(undefined);
-    // Mirrors `attempt.current?.mayBeTaken` for render: a direct send whose answer was lost may be the turn running now.
-    const [directMayBeTaken, setDirectMayBeTaken] = useState(false);
-    const setAttempt = (next: { id: string; mayBeTaken?: boolean; text: string } | undefined) => {
-        attempt.current = next;
-        setDirectMayBeTaken(next?.mayBeTaken === true);
-    };
+    // What a direct send that is running carries: the box is not kept with it when the thread is left, or it would be sent twice.
+    const directSend = useRef<{ draft: string; quotes: ReadonlyArray<string> } | undefined>(undefined);
+
+    useKeptBoxDraft(threadId, () => {
+        const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
+        const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
+
+        return left.length === 0 ? typed : composeHostPrompt(left, typed);
+    });
+
+    // A direct send whose answer was lost may be the turn running now.
+    const directMayBeTaken = useMayBeTaken(threadId);
     const {
         data: session,
         dataUpdatedAt: sessionAt,
@@ -484,6 +499,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     };
 
+    // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
+    const isGone = useReturnedSends(threadId, ({ error, text: returned }) => {
+        const next = withReturned(boxText.current, returned);
+
+        pendingCursor.current = next.length;
+        boxText.current = next;
+        setText(next);
+        applyEffect({ error: String(error), itemId: undefined, type: "send-refused" });
+    });
+
     const { phase } = machine;
     const sending = phase.kind === "sending";
     const interrupting = phase.kind === "awaiting-stop";
@@ -609,21 +634,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // `draft` is the editable text a direct send came from, as it was when the send began: a success clears the box only if
     // the person has not typed since. `sentQuotes` are the ids of the quote chips the prompt carries: they go with the text.
     const send = async (prompt: string, queuedId?: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
-        // A queued message is sent under its queue id, which is stored with it, so a retry after a lost answer finds the
-        // first try, even across a reload, and two queued messages with the same text stay two messages. A direct send
-        // keeps the id of its text's previous try: a different text is a different message and gets its own.
-        let requestId = queuedId;
-
-        if (requestId === undefined) {
-            const current = attempt.current?.text === prompt ? attempt.current : { id: crypto.randomUUID(), text: prompt };
-
-            if (current !== attempt.current) {
-                setAttempt(current);
-            }
-
-            requestId = current.id;
-        }
-
         const before = machineRef.current;
 
         dispatch({ itemId: queuedId, type: "send" });
@@ -633,8 +643,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // A queued message is sent under its queue id, which is stored with it, so a retry after a lost answer finds the
+        // first try, even across a reload, and two queued messages with the same text stay two messages. A direct send
+        // keeps the id of its text's previous try (`direct-sends.ts`): a different text is a different message and gets its own.
+        const requestId = queuedId ?? beginDirectSend(threadId, prompt).id;
         // Until the answer is in, the backend may take this send: the message's own turn could then be the one running.
-        const triedBefore = queuedId === undefined ? attempt.current?.mayBeTaken === true : isTried(threadId, queuedId);
+        const triedBefore = queuedId === undefined ? directSendOf(threadId, prompt)?.mayBeTaken === true : isTried(threadId, queuedId);
 
         if (queuedId !== undefined) {
             usePromptQueueStore.getState().setTried(threadId, queuedId, true);
@@ -644,15 +658,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         prefillsDuringSend.current = queuedId === undefined && draft !== undefined ? [] : null;
 
+        directSend.current = queuedId === undefined && draft !== undefined ? { draft, quotes: sentQuotes } : undefined;
+
         const result = await sendHostMessage({ requestId, text: prompt, threadId });
         const prefills = prefillsDuringSend.current ?? [];
 
+        directSend.current = undefined;
         prefillsDuringSend.current = null;
 
         if (result.ok) {
             // A direct send's retry id is spent when it lands; a queued message never used it, so the draft's id is kept.
             if (queuedId === undefined) {
-                setAttempt(undefined);
+                settleDirectSend(threadId, requestId);
                 // The chips this send carried went with it, whatever was typed meanwhile: a quote that was sent is not sent again.
                 dropQuotes(sentQuotes);
             } else {
@@ -702,10 +719,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // taken; one answered before it leaves an earlier try as it was.
         const taken = result.error === "unreachable" || (triedBefore && BEFORE_REPEAT_CHECK.has(result.error));
 
-        if (queuedId !== undefined) {
+        if (queuedId === undefined) {
+            refuseDirectSend(threadId, requestId, taken);
+        } else {
             usePromptQueueStore.getState().setTried(threadId, queuedId, taken);
-        } else if (attempt.current?.id === requestId) {
-            setAttempt({ ...attempt.current, mayBeTaken: taken });
+        }
+
+        // Refused after the person left: the box that is open now, or the next one, has the message back and says why.
+        if (draft !== undefined && isGone.current && returnDirectSend(threadId, { error: result.error, text: prompt })) {
+            return;
         }
 
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });
@@ -788,10 +810,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         if (queueing) {
             // A draft whose direct send failed is retried, not new: the first queued retry keeps that send's id, so a send the
             // backend already took is recognised as the same message. The id is handed over once; a later submission is new.
-            const retry = attempt.current?.text === prompt ? attempt.current : undefined;
+            const retry = directSendOf(threadId, prompt);
 
             if (retry !== undefined) {
-                setAttempt(undefined);
+                settleDirectSend(threadId, retry.id);
             }
 
             enqueue(threadId, { attachments: [], id: retry?.id, text: prompt, ...(retry?.mayBeTaken === true && { tried: true }) });
@@ -885,8 +907,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
         // its id would come back as a duplicate of the stopped turn, so the text would never run. The text gets a new id, and
         // the lost send's id is spent, so a later send of the same text is not taken for it either.
-        if (attempt.current?.text === composed) {
-            setAttempt(undefined);
+        const lost = directSendOf(threadId, composed);
+
+        if (lost !== undefined) {
+            settleDirectSend(threadId, lost.id);
         }
 
         enqueueNext(threadId, { attachments: [], text: composed });
@@ -1052,10 +1076,47 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         setForkOpen((current) => current || opensFork);
     };
 
+    /** Adds a chip beside the box, or says why it cannot. */
+    const addQuote = (incoming: Parameters<typeof addHostQuote>[1]): AddedQuote["kind"] => {
+        const added = addHostQuote(
+            { quotes: quotesRef.current, typed: cleanPromptText(boxText.current) },
+            incoming,
+            crypto.randomUUID(),
+            MAX_HOST_PROMPT_CHARS,
+        );
+
+        if (added.kind === "added") {
+            changeQuotes(added.quotes);
+        } else {
+            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
+            const reasons: Partial<Record<typeof added.kind, string>> = {
+                invalid: fileQuoteMessages.invalid,
+                too_large: fileQuoteMessages.tooLarge,
+                too_long: messages.too_large,
+            };
+            const reason = reasons[added.kind];
+
+            if (reason !== undefined) {
+                toast.error(reason);
+            }
+        }
+
+        boxRef.current?.focus();
+
+        return added.kind;
+    };
+
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
     // hidden characters as typed text is. One that would make the draft too long to send is refused, as a command pick is.
     // A session that has ended takes no message: unregistered, the header's Catch up and Commit are not offered into a box nobody can use.
-    useComposerPrefill(blocked ? undefined : threadId, (prefill) => {
+    // A named one is a chip beside the box, as a quote is.
+    useComposerPrefill(blocked ? undefined : threadId, (prefill, label) => {
+        if (label !== undefined) {
+            addQuote({ messageId: "", prompt: label, text: prefill });
+
+            return;
+        }
+
         const { current } = boxText;
         const { text: prompt } = stripHiddenText(prefill);
 
@@ -1089,32 +1150,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        const added = addHostQuote(
-            { quotes: quotesRef.current, typed: cleanPromptText(boxText.current) },
-            incoming,
-            crypto.randomUUID(),
-            MAX_HOST_PROMPT_CHARS,
-        );
-
-        if (added.kind === "added") {
-            changeQuotes(added.quotes);
-        } else {
-            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
-            const reasons: Partial<Record<typeof added.kind, string>> = {
-                invalid: fileQuoteMessages.invalid,
-                too_large: fileQuoteMessages.tooLarge,
-                too_long: messages.too_large,
-            };
-            const reason = reasons[added.kind];
-
-            if (reason !== undefined) {
-                toast.error(reason);
-            }
-        }
+        const kind = addQuote(incoming);
 
         // A quote that was already a chip is in the draft: that is what the sender asked for.
-        onQuoted?.(added.kind === "added" || added.kind === "duplicate");
-        boxRef.current?.focus();
+        onQuoted?.(kind === "added" || kind === "duplicate");
     });
 
     useEffect(
@@ -1268,7 +1307,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </Suspense>
             )}
             <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            <DiffCommentsDraft threadId={threadId} />
+            <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
@@ -1494,6 +1533,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 threadId={threadId}
             />
             <HostQuoteChips
+                onEditPrompt={(quote) => {
+                    const next = `${quote.text}\n\n${boxText.current}`.trimEnd();
+
+                    dropQuotes([quote.id]);
+                    pendingCursor.current = next.length;
+                    boxText.current = next;
+                    setText(next);
+                    boxRef.current?.focus();
+                }}
                 onRemove={(quoteId) => {
                     dropQuotes([quoteId]);
                     // The chip that had focus is gone: focus goes back to the box, not to the page.

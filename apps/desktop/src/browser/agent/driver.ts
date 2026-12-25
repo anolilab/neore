@@ -10,6 +10,8 @@ import { randomInt } from "node:crypto";
 
 import type { WebContents } from "electron";
 
+import type { Box } from "./covers.js";
+import { attributeOf, findCovers } from "./covers.js";
 import { DriverError } from "./driver-error.js";
 import { CHOOSE_OPTION, DRAWN, IS_CLEAR, IS_HIT, KEEPS_KEYBOARD, MEASURE, REPLACE_TEXT } from "./page-scripts.js";
 import type { AxNode, ElementRef, FrameTree, Snapshot } from "./snapshot.js";
@@ -94,20 +96,12 @@ const FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /** What a browser fills in only for its person: codes, cards and passwords (HTML, "autofill field names"). */
-const isSecretField = (attributes: string[]): boolean => {
-    const valueOf = (name: string): string => {
-        const index = attributes.findIndex((text, at) => at % 2 === 0 && text.toLowerCase() === name);
+const isSecretField = (attributes: string[]): boolean =>
+    attributeOf(attributes, "type") === "password" ||
+    (attributeOf(attributes, "autocomplete") ?? "").split(SPACES).some((token) => token === "one-time-code" || token.startsWith("cc-") || token.endsWith("password"));
 
-        return index === -1 ? "" : (attributes[index + 1] ?? "").toLowerCase();
-    };
-
-    return (
-        valueOf("type") === "password" ||
-        valueOf("autocomplete")
-            .split(SPACES)
-            .some((token) => token === "one-time-code" || token.startsWith("cc-") || token.endsWith("password"))
-    );
-};
+/** A node has its number in one process only. */
+const fieldKey = (node: number, process: string | undefined): string => `${process ?? ""}:${String(node)}`;
 
 /** Over how many drawn frames a page has to hold still. Never the same number, so a page cannot count on the moment. */
 const rounds = (): number => randomInt(6, 13);
@@ -119,10 +113,24 @@ interface FrameDocument {
     parent: string | undefined;
 }
 
-interface Point {
+export interface Point {
     x: number;
     y: number;
 }
+
+/** The page as it is drawn, for a recording. `covers` is what must be painted over before the picture goes anywhere. */
+export interface Picture {
+    covers: Box[];
+    /** What the boxes and points are counted in. */
+    height: number;
+    png: Buffer;
+    width: number;
+}
+
+/** How wide a picture is at most, in its own pixels. */
+const PICTURE_WIDTH = 1280;
+/** How long the agent waits for one, at most. An ordinary page takes a tenth of it. */
+const PICTURE_MS = 2000;
 
 const ASKED = Symbol("the page asks the person");
 
@@ -132,7 +140,7 @@ export class PageDriver {
     /** Moves with every document of the main frame: elements read before it are gone. */
     private documents = 0;
 
-    /** Set while a key of the agent's is on its way: every other key in this page is the person's. */
+    /** Set while a key or a press of the agent's is on its way: every other in this page is the person's. */
     private isPressing = false;
 
     /** Moves with every frame a page adds. */
@@ -154,22 +162,38 @@ export class PageDriver {
     /** The protocol sessions of the frames that have a process of their own, by their frame id. */
     private readonly sessions = new Map<string, string>();
 
+    /** The fields that held a secret in this document. One that shows it later ("show password") is still one. */
+    private readonly secret = new Set<string>();
+
+    /** Where the agent last clicked, as the whole page counts it. */
+    private clicked: Point | undefined;
+
     /** The fields the agent filled in, and may read again. */
-    private readonly typed = new Set<number>();
+    private readonly typed = new Set<string>();
 
     private wantsFile = false;
 
     public constructor(private readonly contents: WebContents) {
         contents.on("did-navigate", () => {
             this.documents += 1;
-            this.isTheirs = false;
+            // A page that comes while the person has the keyboard here can be written in without another key or press.
+            this.isTheirs = contents.isFocused();
             this.typed.clear();
+            this.secret.clear();
         });
         contents.on("before-input-event", (_event, { type }) => {
             if (type === "keyDown" && !this.isPressing) {
                 this.personWorked();
             }
         });
+        // Text also comes without a key: from the menu, by voice, from a list of symbols. All of it needs the page to have been pressed or to have the
+        // keyboard, which an agent never gives it.
+        contents.on("before-mouse-event", (_event, { type }) => {
+            if (type === "mouseDown" && !this.isPressing) {
+                this.personWorked();
+            }
+        });
+        contents.on("focus", () => this.personWorked());
     }
 
     /** The number of the document that is shown: it changes when the page does. */
@@ -181,6 +205,33 @@ export class PageDriver {
     public personWorked(): void {
         this.isTheirs = true;
         this.typed.clear();
+    }
+
+    /** Where the agent clicked since this was last asked, or undefined. */
+    public takeClick(): Point | undefined {
+        const { clicked } = this;
+
+        this.clicked = undefined;
+
+        return clicked;
+    }
+
+    /**
+     * What the page shows, with the places of every field that holds a secret or what the person typed. Undefined when it would not hold still: a field
+     * that moved between the look and the picture would be in it uncovered.
+     */
+    public async picture(): Promise<Picture | undefined> {
+        const timer: { id?: NodeJS.Timeout } = {};
+        const inTime = new Promise<undefined>((resolve) => {
+            timer.id = setTimeout(resolve, PICTURE_MS, undefined);
+        });
+
+        try {
+            // A page that makes it slow has no picture, and the agent goes on.
+            return await Promise.race([this.takePicture(Date.now() + PICTURE_MS), inTime]);
+        } finally {
+            clearTimeout(timer.id);
+        }
     }
 
     /** Whether the page asked for a file since this was last read. No dialog opened: an agent has no file to give. */
@@ -312,8 +363,21 @@ export class PageDriver {
             throw new DriverError(CHANGED);
         }
 
-        await this.input("Input.dispatchMouseEvent", { button: "left", clickCount: 1, type: "mousePressed", ...point }, session);
-        await this.sendInput("Input.dispatchMouseEvent", { button: "left", clickCount: 1, type: "mouseReleased", ...point }, session);
+        this.isPressing = true;
+
+        try {
+            await this.input("Input.dispatchMouseEvent", { button: "left", clickCount: 1, type: "mousePressed", ...point }, session);
+            await this.sendInput("Input.dispatchMouseEvent", { button: "left", clickCount: 1, type: "mouseReleased", ...point }, session);
+        } finally {
+            this.isPressing = false;
+        }
+
+        try {
+            // Only now: nothing slow may stand between the last look and the click.
+            this.clicked = await this.onPage(point, element.process);
+        } catch {
+            // The frame went away with the click.
+        }
     }
 
     /** Replaces what a field holds. */
@@ -337,7 +401,7 @@ export class PageDriver {
             throw new DriverError("That element did not take the text, or the page moved the keyboard away from it.");
         }
 
-        this.typed.add(element.node);
+        this.typed.add(fieldKey(element.node, element.process));
     }
 
     /** Presses a key, in the element that has to have the keyboard for it, or in the page. */
@@ -384,7 +448,7 @@ export class PageDriver {
             throw new DriverError("The list has no such option, or more than one.");
         }
 
-        this.typed.add(element.node);
+        this.typed.add(fieldKey(element.node, element.process));
     }
 
     public async scroll(direction: "down" | "up"): Promise<void> {
@@ -402,6 +466,44 @@ export class PageDriver {
     public back(): void {
         this.call.mayGoOn();
         this.contents.navigationHistory.goBack();
+    }
+
+    private async takePicture(deadline: number): Promise<Picture | undefined> {
+        while (Date.now() < deadline) {
+            const { documents } = this;
+            // eslint-disable-next-line no-await-in-loop -- one try after the other
+            const before = await this.covers();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const { cssLayoutViewport: view, cssVisualViewport: seen } = (await this.send("Page.getLayoutMetrics")) as {
+                cssLayoutViewport: { clientHeight: number; clientWidth: number; pageX: number; pageY: number };
+                cssVisualViewport: { scale: number };
+            };
+            const { clientHeight: height, clientWidth: width, pageX, pageY } = view;
+
+            // Nothing is drawn, or the person has pinched the page larger, and a place on it is another in the picture.
+            if (width === 0 || height === 0 || seen.scale !== 1) {
+                return undefined;
+            }
+
+            // The picture is cut in the window's own measure, everything else counts the page's.
+            const zoom = this.contents.getZoomFactor();
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const { data } = (await this.send("Page.captureScreenshot", {
+                clip: { height: height * zoom, scale: Math.min(1, PICTURE_WIDTH / (width * zoom)), width: width * zoom, x: pageX * zoom, y: pageY * zoom },
+                format: "png",
+                optimizeForSpeed: true,
+            })) as { data: string };
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const after = await this.covers();
+
+            if (documents === this.documents && zoom === this.contents.getZoomFactor() && JSON.stringify(before) === JSON.stringify(after)) {
+                return { covers: after, height, png: Buffer.from(data, "base64"), width };
+            }
+        }
+
+        return undefined;
     }
 
     /** The middle of the element, with the mouse there and the element what it hits. Looked for again when the page moved it meanwhile. */
@@ -575,6 +677,58 @@ export class PageDriver {
         return true;
     }
 
+    /** A point that one process counts from its own corner, as the whole page counts it. */
+    private async onPage(point: Point, process: string | undefined): Promise<Point> {
+        let { x, y } = point;
+        let frame = process;
+
+        while (frame !== undefined) {
+            const owner = this.owners.get(frame);
+
+            if (owner === undefined) {
+                throw new DriverError(CHANGED);
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- from the inside out
+            const corner = await this.cornerOf(owner);
+
+            x += corner.x;
+            y += corner.y;
+            frame = owner.process;
+        }
+
+        return { x: Math.round(x), y: Math.round(y) };
+    }
+
+    /** Every place on the page that is not to be seen in a picture. */
+    private async covers(): Promise<Box[]> {
+        return await findCovers(
+            {
+                onEach: async (place, script, nodes) => await this.runEach(place, script, nodes),
+                processes: new Set(this.sessions.keys()),
+                rootOf: async (process) => {
+                    const [own] = await this.documentsOf(this.sessionOf(process));
+
+                    if (own === undefined) {
+                        throw new DriverError(CHANGED);
+                    }
+
+                    return own.id;
+                },
+                send: async (method, parameters, process) => await this.send(method, parameters, this.sessionOf(process)),
+            },
+            ({ attributes, kind, node, process }) => {
+                const field = fieldKey(node, process);
+
+                if (kind !== "editable" && isSecretField(attributes)) {
+                    this.secret.add(field);
+                }
+
+                return this.secret.has(field) || (this.isTheirs && !this.typed.has(field));
+            },
+        );
+    }
+
     /** Where a frame's content begins, in the coordinates of the process its element is in. */
     private async cornerOf({ node, process }: { node: number; process: string | undefined }): Promise<Point> {
         const { model } = (await this.send("DOM.getBoxModel", { backendNodeId: node }, this.sessionOf(process))) as { model: { content: number[] } };
@@ -683,13 +837,29 @@ export class PageDriver {
         const objectOf = await this.worldOf(element);
         const objectId = await objectOf(element.node);
         const values = await Promise.all(passed.map(async (item) => ("value" in item ? item : { objectId: await objectOf(item.node) })));
-        const { result } = (await this.send(
+
+        return await this.callOn(objectId, script, values, element.process);
+    }
+
+    /** Runs one of our scripts on each of some nodes of a document. */
+    private async runEach(place: { document: string; process: string | undefined }, script: string, nodes: number[]): Promise<unknown[]> {
+        if (nodes.length === 0) {
+            return [];
+        }
+
+        const objectOf = await this.worldOf(place);
+
+        return await Promise.all(nodes.map(async (node) => await this.callOn(await objectOf(node), script, [], place.process)));
+    }
+
+    private async callOn(objectId: string, script: string, values: object[], process: string | undefined): Promise<unknown> {
+        const { exceptionDetails, result } = (await this.send(
             "Runtime.callFunctionOn",
             { arguments: values, awaitPromise: true, functionDeclaration: script, objectId, returnByValue: true },
-            this.sessionOf(element.process),
-        )) as { result: { value?: unknown } };
+            this.sessionOf(process),
+        )) as { exceptionDetails?: unknown; result: { value?: unknown } };
 
-        return result.value;
+        return exceptionDetails === undefined ? result.value : undefined;
     }
 
     /** The documents one process holds, with their sites: its own first. */
@@ -740,7 +910,7 @@ export class PageDriver {
             }
         }
 
-        return { children, document, hidden: await this.hiddenFields(nodes, session), isPart, isTheirs: this.isTheirs, nodes, origin, process };
+        return { children, document, hidden: await this.hiddenFields(nodes, process), isPart, isTheirs: this.isTheirs, nodes, origin, process };
     }
 
     /** The tree inside a frame element, from the frame's own session when it has a process of its own. */
@@ -777,7 +947,7 @@ export class PageDriver {
     }
 
     /** The fields whose content is a secret, or was typed by the person. */
-    private async hiddenFields(nodes: AxNode[], session: string | undefined): Promise<Set<number>> {
+    private async hiddenFields(nodes: AxNode[], process: string | undefined): Promise<Set<number>> {
         const hidden = new Set<number>();
         const filled = nodes.flatMap(({ backendDOMNodeId: id, role, value }) =>
             // A list says nothing itself, but its options say which of them is chosen.
@@ -786,9 +956,14 @@ export class PageDriver {
 
         for (const id of filled) {
             // eslint-disable-next-line no-await-in-loop -- a page has a few of them
-            const { node } = (await this.send("DOM.describeNode", { backendNodeId: id }, session)) as { node: { attributes?: string[] } };
+            const { node } = (await this.send("DOM.describeNode", { backendNodeId: id }, this.sessionOf(process))) as { node: { attributes?: string[] } };
+            const field = fieldKey(id, process);
 
-            if (isSecretField(node.attributes ?? []) || (this.isTheirs && !this.typed.has(id))) {
+            if (isSecretField(node.attributes ?? [])) {
+                this.secret.add(field);
+            }
+
+            if (this.secret.has(field) || (this.isTheirs && !this.typed.has(field))) {
                 hidden.add(id);
             }
         }

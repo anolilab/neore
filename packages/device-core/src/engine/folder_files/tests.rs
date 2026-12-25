@@ -161,6 +161,16 @@ fn an_open_session_with_the_switch_on_lists_reads_and_searches_its_folder() {
     // Not a byte in the description.
     assert!(!read.meta.contains("export"));
 
+    let save: FilesRequest =
+        serde_json::from_value(json!({ "op": "save", "rel": "src/a.ts" })).unwrap();
+    let saved = fixture
+        .state
+        .folder_files(&ticket(&fixture), &save)
+        .unwrap();
+
+    assert_eq!(meta(&saved)["kind"], "whole");
+    assert_eq!(saved.bytes.as_deref(), Some(&b"export const a = 1;\n"[..]));
+
     let search: FilesRequest =
         serde_json::from_value(json!({ "op": "search", "query": "a.ts" })).unwrap();
 

@@ -1680,6 +1680,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return options.browser?.enabled() === true;
     });
     local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
+    options.browser?.recordings.watch(() => send(state.local?.webContents, LOCAL_EVENT.browserRecordings));
+    local(LOCAL_CHANNEL.browserRecordings, async () => {
+        const { browser } = options;
+
+        return { enabled: browser?.recordings.enabled() === true, recordings: await browser?.recordings.list() ?? [] };
+    });
+    local(LOCAL_CHANNEL.browserRecordingsSet, (enabled) => {
+        if (typeof enabled !== "boolean") {
+            throw new TypeError("the switch for recordings must be on or off");
+        }
+
+        options.browser?.recordings.setEnabled(enabled);
+    });
+    local(LOCAL_CHANNEL.browserRecordingsOpen, async (id) => await options.browser?.recordings.open(id));
+    local(LOCAL_CHANNEL.browserRecordingsDelete, async (id) => await options.browser?.recordings.remove(id));
     local(LOCAL_CHANNEL.browserProfiles, () => options.browser?.profiles() ?? []);
     local(LOCAL_CHANNEL.browserClearProfile, (profile) => options.browser?.clearProfile(profile));
     local(LOCAL_CHANNEL.browserImportSources, () => options.browser?.importSources() ?? []);
@@ -2337,7 +2352,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await options.terminal.openSsh({
             args: () => requireTransport().hostTerminal(id),
             attach: () => requireTransport().hostTerminalAttach(id),
+            closeForwards: async () => await requireTransport().hostForwardClose(id),
             deviceId: id,
+            forward: async (port) => await requireTransport().hostForward(id, port),
             label: `${host.user}@${host.address}`,
         });
     });
@@ -2381,7 +2398,7 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "setEnabled">;
+    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "recordings" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */

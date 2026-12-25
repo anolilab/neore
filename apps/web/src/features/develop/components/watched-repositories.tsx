@@ -2,6 +2,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
+import { hostFor } from "@neore/backend/source-control/develop-hosts";
 import { REPOSITORY_ADDRESS_MAX_CHARS } from "@neore/backend/source-control/repo-address";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
@@ -11,9 +13,8 @@ import { useId, useState } from "react";
 
 import env from "@/lib/env";
 
-import type { DevelopHost } from "../lib/hosts";
-import { hostFor } from "../lib/hosts";
 import { useRefreshWatchedOnOpen, useWatchedRepositories, useWatchMutations } from "../lib/use-watched";
+import type { HostInfo } from "./host-info";
 
 type Watched = NonNullable<ReturnType<typeof useWatchedRepositories>["data"]>["watched"][number];
 
@@ -136,7 +137,7 @@ const WatchedRepositories = ({
 }: {
     /** The server the page is of, `null` for the connector's host: whose form of a repository's name the field shows. */
     address: string | null;
-    hosts: ReadonlyArray<DevelopHost>;
+    hosts: ReadonlyArray<DevelopHost<HostInfo>>;
     onSelect: (repo: string, number: number) => void;
 }) => {
     const { t } = useLingui();

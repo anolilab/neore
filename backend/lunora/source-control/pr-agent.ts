@@ -8,6 +8,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
+import { isChildRunThread } from "../chat/lib/typed-chat-kind";
 import { loadEligibleThread } from "../devices/internal";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
@@ -22,6 +23,16 @@ export const agentThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, u
     const thread = await loadEligibleThread(ctx, threadId as Id<"threads">, userId);
 
     return thread && !isThreadLocked(thread) ? thread : null;
+};
+
+/**
+ * The thread {@link agentThread} gives, minus a chat its owner would not come back to: a temporary one, one being deleted, and
+ * a sub-agent's or worker's own. The rule of the tools that write a mark on the chat itself.
+ */
+export const agentLastingThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<Doc<"threads"> | null> => {
+    const thread = await agentThread(ctx, threadId, userId);
+
+    return thread && !thread.isTemporary && thread.deletingAt === undefined && !isChildRunThread(thread) ? thread : null;
 };
 
 /** Link rows read per page; a thread's links and a pull request's links are paged to the end. */

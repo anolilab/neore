@@ -147,7 +147,24 @@ const RULES: Record<PrivateTool, Rule> = {
             return { hits: [], unavailable: why };
         },
     },
+    // The call's input is the text of the owner's project, the passage an edit replaces included: it is stored empty. A refusal's
+    // reason can repeat a title of it, so it is replaced; an updated result holds no text and stays.
+    updateProject: {
+        chat: "requested",
+        holdsPrivateText: (output) => output.reason !== undefined,
+        input: () => {
+            return { name: "" };
+        },
+        refusal: () => {
+            return { reason: "The chat is no longer the person's alone.", status: "refused" };
+        },
+    },
 };
+
+/** The tools whose call holds text of the owner's own that later runs follow: an agent's instructions, a project's. */
+const PROPOSAL_TOOLS: ReadonlySet<string | undefined> = new Set(["createAgent", "updateProject"]);
+/** The tools that hold no memory text: memory being off leaves their calls as they are. */
+const MEMORY_FREE_TOOLS: ReadonlySet<string | undefined> = new Set([...PROPOSAL_TOOLS, "scheduleFollowUp"]);
 
 type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown }; toolCallId?: string; toolName?: string; type?: string };
 
@@ -202,11 +219,11 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
-/** Whether a stored part is a `createAgent` call or result. */
-export const isAgentProposal = (part: unknown): boolean => ruleOf(part) !== undefined && (part as SavedPart).toolName === "createAgent";
+/** Whether a stored part is a call or result of a {@link PROPOSAL_TOOLS} tool: an agent, or a change to a project, it proposed. */
+export const isAgentProposal = (part: unknown): boolean => ruleOf(part) !== undefined && PROPOSAL_TOOLS.has((part as SavedPart).toolName);
 
 /**
- * Stored rows as `readerId` may read them: a proposed agent's text is its owner's alone, so anyone else (a grantee of a chat shared
+ * Stored rows as `readerId` may read them: the text of a proposed agent or project change is its owner's alone, so anyone else (a grantee of a chat shared
  * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no
  * person or an impersonating session. Reads a thread only when a row carries such a call.
  */
@@ -255,9 +272,7 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
                       const rule = ruleOf(part);
-                      // Neither call holds memory text: memory being off leaves it.
-                      const allowed =
-                          saved.toolName === "createAgent" || saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
+                      const allowed = readable.chat && (readable.memory || MEMORY_FREE_TOOLS.has(saved.toolName));
 
                       if (!rule || allowed) {
                           return part;

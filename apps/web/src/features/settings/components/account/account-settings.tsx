@@ -22,6 +22,7 @@ import { DEFAULT_SPEECH_VOICE, SPEECH_VOICES, speechVoiceLabel } from "@/feature
 import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationSettings from "@/features/notifications/components/notification-settings";
 import ImageResizeSetting from "@/features/settings/components/account/image-resize-setting";
+import OpenAtLastMessageSetting from "@/features/settings/components/account/open-at-last-message-setting";
 import TabAcceptSuggestionSetting from "@/features/settings/components/account/tab-accept-suggestion-setting";
 import TeammateSteerWindowRow from "@/features/settings/components/account/teammate-steer-window-row";
 import ChatActionConfirmControls from "@/features/settings/components/chat/chat-action-confirm-settings";
@@ -246,6 +247,7 @@ const AccountSettings: FC = () => {
                         title={t`Send Message Behavior`}
                     />
                     <TabAcceptSuggestionSetting />
+                    <OpenAtLastMessageSetting />
                     <ImageResizeSetting />
                 </CardContent>
             </SettingsCard>

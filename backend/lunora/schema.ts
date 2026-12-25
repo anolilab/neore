@@ -5288,6 +5288,9 @@ export const schema = defineSchema({
         inputNeededUntil: v.optional(v.number()),
         isPublic: v.optional(v.boolean()),
         isTemporary: v.optional(v.boolean()),
+        // Whether a merged pull request leaves this chat open where `userSettings.autoArchiveMergedChats` would archive it, and who
+        // decided: the agent, or the owner, whose choice the agent never changes (`source-control/merge-keep.ts`). Owner-only state.
+        keepAfterMerge: v.optional(v.object({ by: v.union(v.literal("agent"), v.literal("owner")), keep: v.boolean() })),
         language: v.optional(v.string()),
         lastCompressionStartedAt: v.optional(v.number()),
         // When the last run finished successfully; written with the status write that ends it.
