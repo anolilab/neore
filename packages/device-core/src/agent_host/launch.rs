@@ -62,6 +62,11 @@ pub(super) fn plan_launch(
         // A token is Neore's own agent's: handing one to any other program would put a credential in its hands.
         check_gateway_start(false, true, &env, gateway.as_ref())?;
 
+        // A host that `sshd` started has a short `PATH`, as an app from the Dock has.
+        if !params.env.contains_key("PATH") {
+            crate::login_path::extend_path(&mut env, cwd, login_path());
+        }
+
         return Ok(Launch {
             args: params.args.clone(),
             env,
@@ -156,10 +161,23 @@ mod tests {
             );
         }
 
-        // Another command is what it was: a program started as sent, with the variables as sent.
-        let (_dir, root, other) = request("other", "/opt/agent/bin/agent", &["--acp"]);
-        let launch = plan_launch(&other, &root, person_env(), || panic!("not asked")).unwrap();
+        // Another command is what it was: a program started as sent, with the `PATH` of the person's terminal.
+        let (_dir, root, mut other) = request("other", "/opt/agent/bin/agent", &["--acp"]);
+        let login = || Some("/opt/person/bin:/usr/bin".to_owned());
+        let launch = plan_launch(&other, &root, person_env(), login).unwrap();
 
+        assert_eq!(launch.env["PATH"], "/opt/person/bin:/usr/bin");
+
+        // The person's own setting is the last word, and the shell is not asked.
+        other.env.insert("PATH".to_owned(), "/opt/mine".to_owned());
+
+        let mut env = person_env();
+
+        env.insert("PATH".to_owned(), "/opt/mine".to_owned());
+
+        let launch = plan_launch(&other, &root, env, || panic!("not asked")).unwrap();
+
+        assert_eq!(launch.env["PATH"], "/opt/mine");
         assert_eq!(launch.program, PathBuf::from("/opt/agent/bin/agent"));
         assert_eq!(launch.args, ["--acp"]);
         assert!(launch.preamble.is_none());

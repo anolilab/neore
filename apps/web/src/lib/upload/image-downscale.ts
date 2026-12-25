@@ -24,6 +24,12 @@ export const TARGET_IMAGE_BYTES = Math.floor(3.4 * MEGABYTE);
  */
 export const MAX_IMAGE_EDGE = 2048;
 
+/**
+ * A side past this is re-encoded whatever the file weighs: a tall screenshot of a long page is a small PNG, and
+ * Anthropic refuses an image over 8000 px on a side. Above what a phone camera writes (4032), so photos stay as taken.
+ */
+export const MAX_UNRESIZED_EDGE = 4096;
+
 /** Attempts at the target size before the smallest result is uploaded as it is: three qualities, then shrinking three times. */
 export const MAX_ATTEMPTS = 6;
 
@@ -35,8 +41,8 @@ const SHRINK_MARGIN = 0.92;
 /** What gets re-encoded. GIF (animation), SVG (vector) and icons are left alone, and so are transparent or animated PNGs, transparent or animated WebPs and 32-bit BMPs. */
 const REENCODABLE_TYPES: ReadonlySet<string> = new Set(["image/bmp", "image/jpeg", "image/png", "image/webp"]);
 
-/** The one type every re-encoded photo has: its leading bytes pass the server's sniff and it is on the allowlist. */
-const REENCODED_TYPE = "image/jpeg";
+/** What a re-encoded image becomes: a JPEG, or a PNG where a JPEG would flatten its transparency. The leading bytes of both pass the server's sniff. */
+type ReencodedType = "image/jpeg" | "image/png";
 
 export interface EncodeAttempt {
     height: number;
@@ -47,6 +53,9 @@ export interface EncodeAttempt {
 
 /** Whether a file of this type and size is re-encoded at all. A PNG, WebP or BMP that a JPEG would flatten is a further check, on its bytes. */
 export const isOversizedImage = (file: { size: number; type: string }): boolean => REENCODABLE_TYPES.has(file.type) && file.size > TARGET_IMAGE_BYTES;
+
+/** Whether a side of an image is longer than {@link MAX_UNRESIZED_EDGE}: it is scaled so that both sides fit {@link MAX_IMAGE_EDGE}. */
+export const exceedsEdge = ({ height, width }: { height: number; width: number }): boolean => Math.max(width, height) > MAX_UNRESIZED_EDGE;
 
 /** The first encode of an image of `width` × `height`: the long edge clamped to {@link MAX_IMAGE_EDGE}. */
 export const firstAttempt = (width: number, height: number): EncodeAttempt => {
@@ -92,27 +101,19 @@ const MAX_PNG_WALK_BYTES = 64 * MEGABYTE;
 
 const readBytes = async (blob: Blob, start: number, end: number): Promise<Uint8Array> => new Uint8Array(await blob.slice(start, end).arrayBuffer());
 
-/**
- * Whether a PNG can carry transparency or animation: a colour type with an
- * alpha channel (4 greyscale+alpha, 6 RGBA), or a `tRNS` or `acTL` chunk before
- * the image data. The chunks are walked header by header with small reads,
- * skipping each payload, so a large ICC profile or text chunk does not hide the
- * answer. When the structure cannot be verified (not a PNG, truncated, too many
- * chunks) the answer is "yes", so the file is left as it is.
- */
-export const pngHasAlpha = async (file: Blob): Promise<boolean> => {
+/** A PNG's first bytes, its header included; `undefined` for a file that is no PNG or a truncated one. */
+const pngStart = async (file: Blob): Promise<Uint8Array | undefined> => {
     const start = await readBytes(file, 0, IHDR_END_OFFSET);
 
-    if (start.length < IHDR_END_OFFSET || PNG_SIGNATURE.some((byte, index) => start[index] !== byte)) {
-        return true;
-    }
+    return start.length < IHDR_END_OFFSET || PNG_SIGNATURE.some((byte, index) => start[index] !== byte) ? undefined : start;
+};
 
-    const colorType = start[IHDR_COLOR_TYPE_OFFSET];
-
-    if (colorType === 4 || colorType === 6) {
-        return true;
-    }
-
+/**
+ * Whether one of `wanted` stands before a PNG's image data. The chunks are walked header by header with small reads, skipping each payload,
+ * so a large ICC profile or text chunk does not hide the answer. When the structure cannot be verified (truncated, too many chunks) the
+ * answer is "yes".
+ */
+const pngNames = async (file: Blob, wanted: ReadonlySet<string>): Promise<boolean> => {
     let offset = IHDR_END_OFFSET;
 
     for (let chunks = 0; chunks < MAX_PNG_CHUNKS && offset < MAX_PNG_WALK_BYTES; chunks += 1) {
@@ -124,8 +125,7 @@ export const pngHasAlpha = async (file: Blob): Promise<boolean> => {
 
         const type = ascii(header, 4, 4);
 
-        // tRNS: transparency. acTL: an animated PNG, whose frames a JPEG would drop.
-        if (type === "tRNS" || type === "acTL") {
+        if (wanted.has(type)) {
             return true;
         }
 
@@ -138,6 +138,25 @@ export const pngHasAlpha = async (file: Blob): Promise<boolean> => {
 
     return true;
 };
+
+/** An animated PNG, whose frames any re-encode would drop. */
+const PNG_ANIMATION: ReadonlySet<string> = new Set(["acTL"]);
+const PNG_ANIMATION_OR_TRANSPARENCY: ReadonlySet<string> = new Set(["acTL", "tRNS"]);
+
+/**
+ * Whether a PNG can carry transparency or animation: a colour type with an
+ * alpha channel (4 greyscale+alpha, 6 RGBA), or a `tRNS` or `acTL` chunk before
+ * the image data. When the structure cannot be verified the answer is "yes", so the file is left as it is.
+ */
+export const pngHasAlpha = async (file: Blob): Promise<boolean> => {
+    const start = await pngStart(file);
+    const colorType = start?.[IHDR_COLOR_TYPE_OFFSET];
+
+    return colorType === undefined || colorType === 4 || colorType === 6 || (await pngNames(file, PNG_ANIMATION_OR_TRANSPARENCY));
+};
+
+/** Whether a PNG has frames; one whose structure cannot be verified counts as if it had. */
+const pngIsAnimated = async (file: Blob): Promise<boolean> => (await pngStart(file)) === undefined || (await pngNames(file, PNG_ANIMATION));
 
 const BMP_DIB_SIZE_OFFSET = 14;
 const BMP_CORE_HEADER_BYTES = 12;
@@ -200,6 +219,19 @@ export const webpIsAnimatedOrTransparent = (head: Uint8Array): boolean => {
             return true;
         }
     }
+};
+
+const WEBP_VP8X_ANIMATION = 0x02;
+
+/** Whether a WebP the head of which {@link webpIsAnimatedOrTransparent} said "yes" to has frames; one that is no WebP counts as if it had. */
+export const webpIsAnimated = (head: Uint8Array): boolean => {
+    if (head.length <= WEBP_VP8L_ALPHA_OFFSET || ascii(head, 0, 4) !== "RIFF" || ascii(head, 8, 4) !== "WEBP") {
+        return true;
+    }
+
+    const format = ascii(head, 12, 4);
+
+    return format === "VP8X" ? ((head[WEBP_FLAGS_OFFSET] ?? 0) & WEBP_VP8X_ANIMATION) !== 0 : format !== "VP8L" && format !== "VP8 ";
 };
 /* eslint-enable no-bitwise */
 
@@ -453,7 +485,7 @@ const decoded = async (file: File, target: EncodeAttempt, size: ImageSize): Prom
     return await createImageBitmap(file, { imageOrientation: "from-image" });
 };
 
-const drawn = (bitmap: ImageBitmap, { height, width }: EncodeAttempt): HTMLCanvasElement => {
+const drawn = (bitmap: ImageBitmap, { height, width }: EncodeAttempt, type: ReencodedType): HTMLCanvasElement => {
     const canvas = document.createElement("canvas");
 
     canvas.width = width;
@@ -465,17 +497,20 @@ const drawn = (bitmap: ImageBitmap, { height, width }: EncodeAttempt): HTMLCanva
         throw new Error("No 2D canvas context");
     }
 
-    // JPEG has no alpha: a transparent pixel would come out black.
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, width, height);
+    if (type === "image/jpeg") {
+        // JPEG has no alpha: a transparent pixel would come out black.
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, height);
+    }
+
     context.drawImage(bitmap, 0, 0, width, height);
 
     return canvas;
 };
 
-const encoded = async (canvas: HTMLCanvasElement, quality: number): Promise<Blob | undefined> =>
+const encoded = async (canvas: HTMLCanvasElement, quality: number, type: ReencodedType): Promise<Blob | undefined> =>
     await new Promise((resolve) => {
-        canvas.toBlob((blob) => resolve(blob ?? undefined), REENCODED_TYPE, quality);
+        canvas.toBlob((blob) => resolve(blob ?? undefined), type, quality);
     });
 
 /** Per type, whether the file says a JPEG would lose something (alpha, animation). A type with no entry is always re-encoded. */
@@ -485,35 +520,49 @@ const JPEG_LOSES: Readonly<Record<string, ((file: File) => Promise<boolean>) | u
     "image/webp": async (file) => webpIsAnimatedOrTransparent(await readBytes(file, 0, HEAD_BYTES)),
 };
 
+/** Per type, whether the file is a single picture, so that a PNG of it loses nothing. */
+const IS_STILL: Readonly<Record<string, ((file: File) => Promise<boolean>) | undefined>> = {
+    "image/png": async (file) => !(await pngIsAnimated(file)),
+    "image/webp": async (file) => !webpIsAnimated(await readBytes(file, 0, HEAD_BYTES)),
+};
+
 const EXTENSION = /\.[^./\\]+$/;
 
-const jpegName = (name: string): string => `${name.replace(EXTENSION, "")}.jpg`;
+const EXTENSION_OF: Readonly<Record<ReencodedType, string>> = { "image/jpeg": "jpg", "image/png": "png" };
+
+const reencodedName = (name: string, type: ReencodedType): string => `${name.replace(EXTENSION, "")}.${EXTENSION_OF[type]}`;
 
 /**
- * The header size of `file` when the resizer would re-encode it, `undefined` when it leaves the file as it is: a type it does not
- * touch, one under {@link TARGET_IMAGE_BYTES}, a PNG, WebP or BMP a JPEG would flatten, a header it cannot read, or too many pixels to decode.
+ * The header size of `file` and what it is re-encoded as, `undefined` when the resizer leaves the file as it is: a type it does not
+ * touch, one that is under {@link TARGET_IMAGE_BYTES} and within {@link MAX_UNRESIZED_EDGE}, a header it cannot read, too many pixels to
+ * decode, or one a JPEG would flatten. The last is still scaled, as a PNG, when a side is too long: most screenshots carry an alpha channel,
+ * and one of a long page would otherwise be refused by the model. An animated one is left alone.
  */
-const sizeToReencode = async (file: File): Promise<ImageSize | undefined> => {
-    if (!isOversizedImage(file)) {
-        return undefined;
-    }
-
-    const losesSomething = JPEG_LOSES[file.type];
-
-    if (losesSomething && (await losesSomething(file))) {
+const reencodingOf = async (file: File): Promise<{ size: ImageSize; type: ReencodedType } | undefined> => {
+    if (!REENCODABLE_TYPES.has(file.type)) {
         return undefined;
     }
 
     // Decoding allocates the full intrinsic size, so the header is read first: an unreadable one or too many pixels keeps the original.
     const size = await readImageSize(file);
 
-    return size && size.width * size.height <= MAX_DECODE_PIXELS ? size : undefined;
+    if (!size || size.width * size.height > MAX_DECODE_PIXELS || (!isOversizedImage(file) && !exceedsEdge(size))) {
+        return undefined;
+    }
+
+    const losesSomething = JPEG_LOSES[file.type];
+
+    if (!losesSomething || !(await losesSomething(file))) {
+        return { size, type: "image/jpeg" };
+    }
+
+    return exceedsEdge(size) && (await IS_STILL[file.type]?.(file)) === true ? { size, type: "image/png" } : undefined;
 };
 
 /** Whether resizing would shrink `file`: false for a file it never re-encodes, which resizing therefore cannot make fit a limit. */
 export const canBeResized = async (file: File): Promise<boolean> => {
     try {
-        return typeof createImageBitmap === "function" && (await sizeToReencode(file)) !== undefined;
+        return typeof createImageBitmap === "function" && (await reencodingOf(file)) !== undefined;
     } catch {
         return false;
     }
@@ -521,8 +570,8 @@ export const canBeResized = async (file: File): Promise<boolean> => {
 
 /**
  * The file to upload for `file`: itself, unless it is a photo over
- * {@link TARGET_IMAGE_BYTES}, in which case a JPEG (named `.jpg`, EXIF
- * orientation applied, metadata dropped) re-encoded until it fits or
+ * {@link TARGET_IMAGE_BYTES} or with a side over {@link MAX_UNRESIZED_EDGE}, in which case a JPEG (named `.jpg`, EXIF
+ * orientation applied, metadata dropped; a PNG for a picture with transparency) re-encoded until it fits or
  * {@link MAX_ATTEMPTS} runs out, when the smallest result is used: still smaller
  * than the original, and the server's own cap and the provider decide from there. Any failure
  * (no decoder, a canvas that cannot encode JPEG) answers the original, which the
@@ -534,23 +583,27 @@ export const downscaleOversizedImage = async (file: File): Promise<File> => {
     }
 
     try {
-        const size = await sizeToReencode(file);
+        const reencoding = await reencodingOf(file);
 
-        if (!size) {
+        if (!reencoding) {
             return file;
         }
+
+        const { size, type } = reencoding;
 
         const bitmap = await decoded(file, firstAttempt(size.width, size.height), size);
 
         try {
-            let attempt: EncodeAttempt | undefined = firstAttempt(bitmap.width, bitmap.height);
+            const first = firstAttempt(bitmap.width, bitmap.height);
+            // A PNG has no quality to give way: only its sides shrink.
+            let attempt: EncodeAttempt | undefined = type === "image/png" ? { ...first, quality: MIN_QUALITY } : first;
             let smallest: Blob | undefined;
 
             for (let tries = 0; attempt && tries < MAX_ATTEMPTS; tries += 1) {
-                const blob = await encoded(drawn(bitmap, attempt), attempt.quality);
+                const blob = await encoded(drawn(bitmap, attempt, type), attempt.quality, type);
 
                 // A canvas that cannot encode JPEG answers PNG; those bytes would not match the declared type.
-                if (blob?.type !== REENCODED_TYPE) {
+                if (blob?.type !== type) {
                     return file;
                 }
 
@@ -561,8 +614,9 @@ export const downscaleOversizedImage = async (file: File): Promise<File> => {
                 attempt = nextAttempt(attempt, blob.size);
             }
 
-            return smallest && smallest.size < file.size
-                ? new File([smallest], jpegName(file.name), { lastModified: file.lastModified, type: REENCODED_TYPE })
+            // A light image whose side was too long may come out heavier; what counts for it is that its sides now fit.
+            return smallest && (smallest.size < file.size || (exceedsEdge(size) && smallest.size <= TARGET_IMAGE_BYTES))
+                ? new File([smallest], reencodedName(file.name, type), { lastModified: file.lastModified, type })
                 : file;
         } finally {
             bitmap.close();

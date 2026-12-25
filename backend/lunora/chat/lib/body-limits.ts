@@ -40,6 +40,12 @@ export const MAX_SAVED_PROMPT_BODY_BYTES = 12 * MEBIBYTE;
  */
 export const MAX_OPTIMIZER_BODY_BYTES = 4 * MEBIBYTE;
 
+/**
+ * `/voice/transcribe`: the recording itself. Ten minutes (`MAX_DICTATION_SECONDS`) at the phone's 32 kbit/s are 2.4 MB; the rest is
+ * for the container and an encoder that runs over its bitrate.
+ */
+export const MAX_RECORDING_BODY_BYTES = 3 * MEBIBYTE;
+
 /** `/mcp/resource`: a server name and a URI. `MAX_LENGTH.url` (8,192 characters) escaped is 48 KB. */
 export const MAX_MCP_RESOURCE_BODY_BYTES = 64 * 1024;
 

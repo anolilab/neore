@@ -9,8 +9,9 @@
  * - otherwise the browser's Web Speech API.
  *
  * Either way the transcript is written live into the composer — partial text
- * shows as it is recognised and is replaced once finalised — appended to
- * whatever the composer held when dictation started. Integrates with the
+ * shows as it is recognised and is replaced once finalised, in its own stretch of the text: it starts at the end of what the
+ * composer holds then, and what is typed around it meanwhile stays. A take belongs to the chat it started in and ends, at any point,
+ * when that chat is left (its words stay in that chat's draft). Integrates with the
  * `audioRecordToggle` keyboard shortcut event.
  *
  * While a take runs, a cancel button beside Stop throws it away: the microphone
@@ -24,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/to
 import { clsx } from "clsx";
 import { Loader2Icon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -42,29 +43,67 @@ type DictationStatus = "connecting" | "idle" | "listening" | "stopping";
 interface ActiveDictation {
     /** Throws the take away: nothing it heard stays in the composer. */
     cancel: () => void;
+    /** The person left the chat: the microphone and the connection go at once, what is in the draft stays, nothing more is written. */
+    release: () => void;
     stop: () => Promise<void>;
 }
 
 /**
- * Live transcript bookkeeping: the composer text is always
- * `base + committed segments + current partial`, re-derived on every event so
- * a partial that the engine later revises is replaced rather than appended.
+ * Live transcript bookkeeping. The take owns one stretch of the composer text (`added`) and rewrites only that stretch on every event,
+ * so a partial the engine later revises is replaced rather than appended, and what the person typed before or after it, while
+ * dictating, stays where it is. The first words go at the end of whatever the composer holds then.
  */
 const createTranscriptWriter = () => {
-    const base = useChatUIStore.getState().composerText;
     const committed: string[] = [];
     let partial = "";
 
-    let shown = base;
-    let discarded = false;
+    // What this take put into the composer, with the space ahead of it, and that space.
+    let added = "";
+    let lead = "";
+    // The committed pieces the stretch holds; with the stretch edited away, only newer ones are written again.
+    let rendered = 0;
+    let from = 0;
+    // Thrown away or let go: nothing more is written.
+    let off = false;
 
     const render = () => {
-        if (discarded) {
+        if (off) {
             return;
         }
 
-        shown = joinTranscript(base, ...committed, partial);
-        useChatUIStore.getState().setComposerText(shown);
+        const { composerText, setComposerText } = useChatUIStore.getState();
+
+        if (added !== "") {
+            const at = composerText.lastIndexOf(added);
+
+            if (at !== -1) {
+                const next = joinTranscript("", ...committed.slice(from), partial);
+                const replacement = next === "" ? "" : `${lead}${next}`;
+
+                setComposerText(`${composerText.slice(0, at)}${replacement}${composerText.slice(at + added.length)}`);
+                added = replacement;
+                rendered = committed.length;
+
+                return;
+            }
+
+            // Edited away: what stands is the person's now, and the words heard since go after it.
+            from = rendered;
+            added = "";
+        }
+
+        const next = joinTranscript("", ...committed.slice(from), partial);
+
+        if (next === "") {
+            return;
+        }
+
+        const text = joinTranscript(composerText, next);
+
+        added = text.slice(composerText.length);
+        lead = added.slice(0, added.length - next.length);
+        rendered = committed.length;
+        setComposerText(text);
     };
 
     return {
@@ -75,12 +114,19 @@ const createTranscriptWriter = () => {
         },
         /** Takes the transcript out of the composer, and ignores whatever the engine still sends. Text typed around it stays. */
         discard: () => {
+            const wrote = added !== "" || rendered > from;
             const { composerText, setComposerText } = useChatUIStore.getState();
 
-            discarded = true;
+            off = true;
 
-            if (composerText.includes(shown)) {
-                setComposerText(composerText.replace(shown, () => base));
+            if (!wrote) {
+                return;
+            }
+
+            const at = added === "" ? -1 : composerText.lastIndexOf(added);
+
+            if (at !== -1) {
+                setComposerText(`${composerText.slice(0, at)}${composerText.slice(at + added.length)}`);
 
                 return;
             }
@@ -88,7 +134,7 @@ const createTranscriptWriter = () => {
             // Edited since: each piece that still stands as it was heard goes, and the person's own words stay.
             let left = composerText;
 
-            for (const piece of [...committed, partial].toReversed()) {
+            for (const piece of [...committed.slice(from), partial].toReversed()) {
                 left = left.replace(piece.trim(), "");
             }
 
@@ -103,6 +149,10 @@ const createTranscriptWriter = () => {
             partial = "";
             render();
         },
+        /** The take is let go of while its words stay where they are: the composer now may be another chat's, so nothing more is written. */
+        release: () => {
+            off = true;
+        },
         partial: (text: string) => {
             partial = text;
             render();
@@ -115,9 +165,11 @@ interface ComposerVoiceInputProps {
     disabled?: boolean;
     /** Visually hide the button without unmounting (preserves active recognition session) */
     hidden?: boolean;
+    /** The chat the composer shows; a take ends when it changes. */
+    threadId?: string;
 }
 
-const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hidden }) => {
+const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hidden, threadId }) => {
     const { t } = useLingui();
     const [status, setStatus] = useState<DictationStatus>("idle");
     const [wasCancelled, setWasCancelled] = useState(false);
@@ -161,6 +213,10 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
         const session: ActiveDictation = {
             cancel: () => {
                 writer.discard();
+                recognition.abort();
+            },
+            release: () => {
+                writer.release();
                 recognition.abort();
             },
             stop: async () => {
@@ -242,6 +298,10 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                         writer.discard();
                         scribe?.cancel();
                     },
+                    release: () => {
+                        writer.release();
+                        scribe?.cancel();
+                    },
                     stop: async () => {
                         await scribe?.stop();
                         writer.finalize();
@@ -284,7 +344,7 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                     return;
                 }
 
-                // Cancelled while the browser asked for the microphone: it was opened for nothing.
+                // Cancelled, or left, while the browser asked for the microphone: it was opened for nothing.
                 if (isCancelled()) {
                     session.cancel();
 
@@ -366,14 +426,20 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
         return () => globalThis.removeEventListener("audioRecordToggle", handler);
     }, [toggleListening]);
 
-    // Release the microphone if the composer unmounts mid-dictation.
-    useEffect(
+    // The take belongs to the chat it was started in. Leaving it (another chat opens in this composer, or the composer goes) lets the
+    // take go at any point: a start still waiting for its token or microphone gives up, a running one releases both at once. What was
+    // heard stays in that chat's draft; nothing is written into the next chat's.
+    useLayoutEffect(
         () => () => {
+            const session = sessionRef.current;
+
             takeRef.current += 1;
-            void sessionRef.current?.stop();
+            busyRef.current = false;
             sessionRef.current = null;
+            session?.release();
+            setStatus("idle");
         },
-        [],
+        [threadId],
     );
 
     // Also while the last words are still being written out: until then the take can be thrown away.

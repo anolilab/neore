@@ -212,6 +212,22 @@ export class TurnChannel {
     }
 
     /**
+     * The computer woke from sleep. The timers did not run meanwhile and the backend may have timed the turn out (`acp/lib/revive.ts` takes it up
+     * again from the next post), so the next post goes now, a keepalive when nothing waits, and not after what is left of a backoff or a 30 s pause.
+     */
+    public wake(): void {
+        if (this.stopped || this.sending) {
+            return;
+        }
+
+        clearTimeout(this.timer);
+        this.timer = undefined;
+        clearTimeout(this.keepalive);
+        this.keepalive = undefined;
+        this.flush();
+    }
+
+    /**
      * Replaces the plan still waiting, wherever it sits in the queue. The latest plan goes to the end, where it was last sent: a plan
      * with reply text sent after it keeps that order, and a burst of updates between two texts still costs one slot.
      */

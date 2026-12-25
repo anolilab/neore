@@ -5,6 +5,8 @@ import McpAppView from "./mcp-app-view";
 
 const meta = {
     args: {
+        framePath: "/mcp-app-frame",
+        frameSource: "neore-mcp-app-frame",
         lunoraSiteUrl: "http://localhost:6006",
         part: { errorText: "The server closed the connection.", state: "output-error", toolCallId: "call-1", type: "tool-mcp_maps__show_map" },
         resourceUri: "ui://maps/show-map",
@@ -27,8 +29,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * Only the error state: a working view loads its app in a sandboxed frame from an
- * external host, which a story must not reach.
+ * Only the error state: a working view loads its app in a frame the web app serves,
+ * which is not there in a story.
  */
 export const ToolFailed: Story = {
     play: async ({ canvas }) => {

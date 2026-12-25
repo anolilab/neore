@@ -2432,6 +2432,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         serverName: v.string(),
         serverUrl: v.string(),
@@ -3216,6 +3218,10 @@ export const schema = defineSchema({
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),
+        // The reply the reaper saved for a turn it timed out, so a turn its computer picks up again after a sleep (`acp/lib/revive.ts`) takes it back before its own end writes the real one.
+        hostReplyId: v.optional(v.string()),
+        // When a timed-out turn was taken up again: its end is a new entry in the Events log, since the first one said it failed.
+        hostRevivedAt: v.optional(v.number()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
@@ -5294,8 +5300,13 @@ export const schema = defineSchema({
      * reads a grant or a revision, and read by every write that makes one (a new grant, a new count) after its own write,
      * which then takes it back. So a write the purge's reads miss (an invite accept already past its invite read) finds
      * the mark. Holds no user; dropped a day after the purge finishes (`dropThreadPurgeMark`), when no such write is left.
+     *
+     * `claimedUntil`: a claim, not yet a mark (`claimThreadPurge`). The delete's first page writes it before anything else, since a job it
+     * schedules can only write the mark after the page committed; it refuses grants the same way until that time, and lapses if the page
+     * never commits.
      */
     threadPurgeMarks: defineTable({
+        claimedUntil: v.optional(v.number()),
         purgedAt: v.number(),
         threadId: v.id("threads"),
     })
@@ -5401,6 +5412,9 @@ export const schema = defineSchema({
         lastCompressionStartedAt: v.optional(v.number()),
         // When the last run finished successfully; written with the status write that ends it.
         lastReplyAt: v.optional(v.number()),
+        // When the last run failed; removed once a run starts, or ends without failing. A chat whose last run failed is not archived for
+        // a merge (`agent/auto-archive.ts`). Written only by `agent/table-writes.ts#patchThread`, with the write that records the end.
+        lastRunFailedAt: v.optional(v.number()),
         // When the user last saved a reply in the thread (not the prompt a routine run opens it with).
         // Written by `agent/messages.ts#addMessagesHandler`; the routines' quiet check reads it.
         lastUserMessageAt: v.optional(v.number()),
@@ -6102,6 +6116,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         status: v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error")),
         tokenExpiresAt: v.optional(v.number()),

@@ -3,7 +3,9 @@
  * the on-screen check and the debouncer are pure; the file I/O is plain `fs`
  * and needs no Electron, so tests run against a real temp directory.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+
+import { writeFileAtomicSync } from "./atomic-file";
 
 export interface Bounds {
     height: number;
@@ -83,10 +85,7 @@ export const readWindowState = (file: string): WindowState | undefined => {
 
 /** Temp file in the same directory, then rename: a crash mid-write leaves the old file, never a torn one. */
 export const writeWindowState = (file: string, state: WindowState): void => {
-    const temporary = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(temporary, serializeWindowState(state));
-    renameSync(temporary, file);
+    writeFileAtomicSync(file, serializeWindowState(state));
 };
 
 /** Runs `action` once, `delay` ms after the last `call`. `flush` runs a pending call now; `cancel` drops it. */

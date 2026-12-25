@@ -4,8 +4,7 @@ import { Platform } from "react-native";
 
 import type { LocalFile } from "@/chat/attachments/file-rules";
 
-import { keepFile } from "./kept-files";
-import { preparePhoto } from "./prepare-photo";
+import { keepFiles } from "./keep-files";
 
 export const isFilePayload = ({ shareType }: Pick<SharePayload, "shareType">): boolean => shareType !== "text" && shareType !== "url";
 
@@ -50,20 +49,5 @@ const findFiles = async (payloads: ReadonlyArray<SharePayload>): Promise<Omit<Lo
 };
 
 /** Takes the files of a share: the app's own copies, photos made ready to send, and the names of the ones that could not be read. */
-export const keepSharedFiles = async (payloads: ReadonlyArray<SharePayload>): Promise<{ files: LocalFile[]; unreadable: string[] }> => {
-    const found = await findFiles(payloads);
-    const kept = await Promise.all(found.map(async (file) => await keepFile(file)));
-    const files: LocalFile[] = [];
-
-    for (const file of kept) {
-        if (file !== undefined) {
-            // eslint-disable-next-line no-await-in-loop -- one at a time: an open photo takes tens of megabytes of memory
-            files.push(await preparePhoto(file));
-        }
-    }
-
-    return {
-        files,
-        unreadable: found.filter((_file, index) => kept[index] === undefined).map(({ name }) => name),
-    };
-};
+export const keepSharedFiles = async (payloads: ReadonlyArray<SharePayload>): Promise<{ files: LocalFile[]; unreadable: string[] }> =>
+    await keepFiles(await findFiles(payloads));

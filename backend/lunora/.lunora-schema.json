@@ -15864,6 +15864,26 @@
           "optional": true,
           "unique": false
         },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "scopes": {
           "kind": "array",
           "nullable": false,
@@ -27612,6 +27632,18 @@
           "optional": true,
           "unique": false
         },
+        "hostReplyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostRevivedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostState": {
           "kind": "union",
           "nullable": false,
@@ -39356,6 +39388,12 @@
     "threadPurgeMarks": {
       "commitOrdered": false,
       "fields": {
+        "claimedUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "purgedAt": {
           "kind": "number",
           "nullable": false,
@@ -40221,6 +40259,12 @@
           "unique": false
         },
         "lastReplyAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "lastRunFailedAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -44113,6 +44157,26 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "refreshRefusals": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "count": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "since": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "scopes": {
           "kind": "array",

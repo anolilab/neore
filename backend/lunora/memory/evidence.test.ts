@@ -48,6 +48,8 @@ describe(evidenceQuote, () => {
         "card 4111 1111 1111 1111",
         "the invoice is invoice_4111111111111 ok",
         "token ghp_abcdefghijklmnopqrstuvwxyz0123",
+        // A Gemini key of the AQ. format, built here so secret scanners do not flag the fixture.
+        `key ${["AQ", ".Ab8RN6JxKq3tZpV9mYw2LdCfH7sUeXoB5nIaTg1rQyP4"].join("")} ok`,
         // A token shape, built here so secret scanners do not flag the fixture.
         ["eyJ", "hbGciOiJIUzI1NiJ9", ".eyJ", "zdWIiOiIxMjM0NTY3ODkwIn0", ".dozjgNryP4J3jVmNHl0w5N"].join(""),
         "the server key 9f8e7d6c5b4a39281706f5e4d3c2b1a0ffee1234",

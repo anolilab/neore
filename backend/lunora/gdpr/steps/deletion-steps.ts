@@ -178,6 +178,11 @@ export const deleteUserThreadCascade = internalMutation
         const { now } = context;
 
         for (const thread of threads.page) {
+            // From here nobody it was shared with reads it, by a grant, an organization or its public link: its messages go page by page, later.
+            if (thread.deletingAt === undefined) {
+                await context.db.patch("threads", thread._id, { deletingAt: now });
+            }
+
             await endHostThread(context, thread, now);
             // Not `revisit ||= await …`: a short-circuit would skip the threads after the first full one.
             const threadFull = await eraseThreadSuggestionsAndInvites(context, thread._id);

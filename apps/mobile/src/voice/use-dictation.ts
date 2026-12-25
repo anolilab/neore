@@ -2,6 +2,8 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
+import { appLock, useAppLock } from "../app-lock/phone-lock";
+import { settleQuietly } from "../offline/quietly";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -47,7 +49,15 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
                 callbacks.current.onText(text);
             },
             platform: Platform,
-            recognizer: ExpoSpeechRecognitionModule,
+            recognizer: {
+                abort: () => ExpoSpeechRecognitionModule.abort(),
+                getMicrophonePermissionsAsync: async () => await ExpoSpeechRecognitionModule.getMicrophonePermissionsAsync(),
+                getSupportedLocales: async (options) => await ExpoSpeechRecognitionModule.getSupportedLocales(options),
+                requestMicrophonePermissionsAsync: async () => await appLock.handOff(async () => await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync()),
+                start: (options) => ExpoSpeechRecognitionModule.start(options),
+                stop: () => ExpoSpeechRecognitionModule.stop(),
+                supportsOnDeviceRecognition: () => ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+            },
         }),
     );
 
@@ -73,11 +83,24 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
         };
     }, [session]);
 
-    return { error, finish: session.finish, phase, start: session.start };
+    return {
+        discard: session.discard,
+        error,
+        finish: session.finish,
+        isRecording: session.isRecording,
+        phase,
+        progress: session.progress,
+        // Its words come as they are spoken: there is no recording left to send again.
+        retry: async () => {},
+        start: session.start,
+    };
 };
 
+/** The message box's voice input, for the button and the bar that show it. */
+export type Dictation = ReturnType<typeof useDictation>;
+
 /**
- * Hold to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
+ * Hold or tap to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
  * own recognizer when it is on. A press on the on-device path that cannot be served shows why; it never goes to the cloud.
  */
 export const useDictation = ({ onText }: { onText: (text: string) => void }) => {
@@ -86,6 +109,7 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     const engines = useRef({ cloud, "on-device": onDevice });
     const [path, setPath] = useState<DictationPath>("cloud");
     const [error, setError] = useState<string | undefined>(undefined);
+    const [isHandsFree, setIsHandsFree] = useState(false);
 
     engines.current = { cloud, "on-device": onDevice };
 
@@ -93,11 +117,30 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         createDictationRouter({
             engine: (chosen) => engines.current[chosen],
             onError: setError,
+            onHandsFree: setIsHandsFree,
             onPath: setPath,
             readOnDevice: readOnDeviceDictation,
         }),
     );
     const active = engines.current[path];
+    const isLocked = useAppLock().status === "locked";
 
-    return { error: error ?? active.error, finish: router.finish, phase: active.phase, start: router.start };
+    // The microphone does not run on behind the app's lock, where nobody sees it: what was said until then is kept.
+    useEffect(() => {
+        if (isLocked) {
+            settleQuietly(router.finish());
+        }
+    }, [isLocked, router]);
+
+    return {
+        discard: router.discard,
+        error: error ?? active.error,
+        finish: router.finish,
+        isHandsFree,
+        phase: active.phase,
+        progress: active.progress,
+        release: router.release,
+        retry: active.retry,
+        start: router.start,
+    };
 };

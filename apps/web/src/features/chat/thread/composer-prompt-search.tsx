@@ -8,6 +8,7 @@ import type { KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import useDebouncedValue from "@/hooks/use-debounced-value";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { isPromptSearchKey } from "./composer-tiptap/extensions/prompt-search-key";
@@ -163,7 +164,7 @@ const ComposerPromptSearch = ({ onClose, onPick }: ComposerPromptSearchProps) =>
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.nativeEvent.isComposing) {
+        if (isImeKey(event.nativeEvent)) {
             return;
         }
 

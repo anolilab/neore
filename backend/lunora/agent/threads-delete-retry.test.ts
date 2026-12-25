@@ -46,24 +46,82 @@ describe("deleteAllForThreadIdAsync's scheduled continuation", () => {
         expect(options.call?.[3]).toStrictEqual({ retry: CLEANUP_RETRY });
     });
 
-    it("schedules the chat's purge mark with the first page, and the job writes it once the delete committed", async () => {
-        const marked = await harness.run(async (ctx: any) => {
+    const invitedThread = async (messages = 3): Promise<string> =>
+        await harness.run(async (ctx: any) => {
             const threadId = await ctx.db.insert("threads", { title: "T", userId: OWNER });
 
-            for (let order = 0; order < 3; order += 1) {
+            for (let order = 0; order < messages; order += 1) {
                 await ctx.db.insert("messages", { order, status: "success", stepOrder: 0, threadId, tool: false, userId: OWNER });
             }
 
-            await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId });
-            // Nothing is marked by the page itself: a page that throws must leave the chat unmarked.
-            const before = await isThreadPurged(ctx, threadId);
+            await ctx.db.insert("threadInvites", {
+                expiresAt: Date.now() + 86_400_000,
+                invitedBy: OWNER,
+                invitedEmail: "grantee@example.com",
+                inviteToken: `token-${threadId}`,
+                ownerId: OWNER,
+                permission: "read",
+                status: "pending",
+                threadId,
+            });
 
-            await ctx.runMutation(markThreadDeleting, { threadId });
-
-            return { after: await isThreadPurged(ctx, threadId), before };
+            return threadId;
         });
 
-        expect(marked).toStrictEqual({ after: true, before: false });
+    /** How the chat stands: whether its delete is stamped, whether it refuses a grant, and whether that lapses. */
+    const stateOf = async (threadId: string) =>
+        await harness.run(async (ctx: any) => {
+            const mark = await ctx.db.threadPurgeMarks.findFirst({ where: { threadId } });
+            const thread = await ctx.db.get("threads", threadId);
+
+            return {
+                deleting: thread?.deletingAt !== undefined,
+                lapses: typeof mark?.claimedUntil === "number",
+                refuses: await isThreadPurged(ctx, threadId as never),
+            };
+        });
+
+    /** A pass whose scheduler is down: it fails after the chat was claimed and stamped. */
+    const failingPass = async (ctx: any, threadId: string): Promise<void> => {
+        const runAfter = vi.spyOn(ctx.scheduler, "runAfter").mockRejectedValue(new Error("the scheduler is down"));
+
+        try {
+            await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId });
+        } finally {
+            runAfter.mockRestore();
+        }
+    };
+
+    it("claims the chat with the first page, and the job makes the claim the purge mark once the delete committed", async () => {
+        const threadId = await invitedThread();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId }));
+        await expect(stateOf(threadId)).resolves.toStrictEqual({ deleting: true, lapses: true, refuses: true });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(markThreadDeleting, { threadId }));
+        await expect(stateOf(threadId)).resolves.toStrictEqual({ deleting: true, lapses: false, refuses: true });
+    });
+
+    it("gives its claim back when the pass fails, so the live chat can be shared again", async () => {
+        const threadId = await invitedThread();
+
+        await expect(harness.run(async (ctx: any) => await failingPass(ctx, threadId))).rejects.toThrow("the scheduler is down");
+        await expect(stateOf(threadId)).resolves.toStrictEqual({ deleting: false, lapses: false, refuses: false });
+    });
+
+    it("leaves no stamp on a chat whose failed pass a caller swallows and commits, as a bulk delete does", async () => {
+        const threadId = await invitedThread();
+
+        await harness.run(async (ctx: any) => await failingPass(ctx, threadId).catch(() => undefined));
+        await expect(stateOf(threadId)).resolves.toStrictEqual({ deleting: false, lapses: false, refuses: false });
+    });
+
+    it("keeps the claim of a delete that committed when another attempt at it fails", async () => {
+        const threadId = await invitedThread();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId }));
+        await expect(harness.run(async (ctx: any) => await failingPass(ctx, threadId))).rejects.toThrow("the scheduler is down");
+        await expect(stateOf(threadId)).resolves.toStrictEqual({ deleting: true, lapses: true, refuses: true });
     });
 
     it("does not mark a chat that is live again", async () => {

@@ -48,7 +48,7 @@ const PII_RULES: PiiRule[] = [
     {
         flags: "g",
         label: "API key",
-        source: "(sk-|gk_|AIza|AKIA)[A-Za-z0-9]{16,}",
+        source: String.raw`(sk-|gk_|AIza|AKIA)[A-Za-z0-9]{16,}|(?<![\w.])AQ\.[A-Za-z0-9_-]{30,}`,
         type: "API_KEY",
     },
     {

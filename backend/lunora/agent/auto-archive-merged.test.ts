@@ -1623,13 +1623,30 @@ describe("a merged chat is archived when its reply ends", () => {
         expect(await statusOf(threadId)).toBe("archived");
     });
 
-    it("archives the chat once the reply fails", async () => {
+    it("keeps a chat whose reply failed, and archives it once a later reply finishes", async () => {
         const { streamId, threadId } = await mergedMidReply();
 
         await endReply(threadId, streamId, "error");
         await runScheduled();
+        // The status itself goes back to `active` a second later, and a later read of the pull request tries again: the failure still counts.
+        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
+        await runScheduled();
+        await seeMerge();
+        expect(await statusOf(threadId)).toBe("active");
 
+        await endReply(threadId, await startReply(threadId));
+        await runScheduled();
         expect(await statusOf(threadId)).toBe("archived");
+    });
+
+    it("keeps a chat whose last reply failed before the merge", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+
+        await endReply(threadId, await startReply(threadId), "error");
+        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
+        await seeMerge();
+
+        expect(await statusOf(threadId)).toBe("active");
     });
 
     it("archives a stopped chat without waiting for the run, whose late writes leave it archived", async () => {

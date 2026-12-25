@@ -5,6 +5,7 @@ import { useRouter, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
+import { appLock } from "../app-lock/phone-lock";
 import { useAuth } from "../auth/auth-state";
 import { canClaimLaunchReopen } from "../chat/launch-reopen";
 import { getClient } from "../lib/lunora";
@@ -250,6 +251,9 @@ export const usePhonePush = (): void => {
         // answer reports that it was skipped, so the tap is not recorded as answered and can be read again.
         const subscription = listenForApprovalTaps(
             async (answer) => {
+                // An alert's buttons work on an open phone in anyone's hand: with the app locked, the answer waits for its owner.
+                await appLock.untilOpen();
+
                 if (signedIn.account?.isCurrent !== true) {
                     return false;
                 }
@@ -266,6 +270,8 @@ export const usePhonePush = (): void => {
             // requests first (`host-permission-answer.ts`), so a request answered or ended before the tap fails like a stale approval
             // and allows nothing else.
             async (answer) => {
+                await appLock.untilOpen();
+
                 // The account that was signed in at the tap. Approve waits for the pending read, and a sign-out can begin meanwhile
                 // while the token is still set: the account is asked again after the read and right before the answer, and a
                 // sign-out in between sends nothing (reported as skipped, with no notice).

@@ -10,6 +10,8 @@
  * to the job lives in the agent alone, and its stdin closing makes it exit). Third-party agents stay unsupported there:
  * their `.cmd` shims need a shell and nothing holds their tree.
  *
+ * A crash or a kill of the app takes the agent with it: on Unix a lifeline ({@link LIFELINE}) ends its group, on Windows its own job does.
+ *
  * An agent runs at a lower priority than the app, and on Linux is the first the kernel's out-of-memory killer takes:
  * a build or a test run an agent starts must not make the desktop sluggish, or cost the person the window.
  */
@@ -132,20 +134,37 @@ export interface AgentLaunch {
     readonly command: string;
     /** The environment to spawn with: the plan's, except that a plan's `PWD` rides under {@link LAUNCH_PWD} until `sh` puts it back. */
     readonly env: Record<string, string>;
+    /** Whether the command starts the {@link LIFELINE}, which reads descriptor {@link LIFELINE_FD}: the spawn must open it as a pipe the app holds. */
+    readonly lifeline: boolean;
     /** Still to do after the spawn because no wrapper could do it before: the agent is then unlowered for its first instants. */
     readonly lowerAfterSpawn: { readonly nice: boolean; readonly oomScoreAdj: boolean };
 }
 
+/** The descriptor the lifeline reads: the first one after the agent's own three. */
+export const LIFELINE_FD = 3;
+
 /**
- * The command that starts the agent already lowered, so nothing it forks in its first instants keeps full priority.
- * `nice -n DELTA` sets the niceness, and on Linux a `sh` writes the score into `/proc/self` and `exec`s on (same pid,
- * so the agent inherits it; `PWD`, which `sh` adds to the environment, is dropped again, or restored from the environment when the plan sets it). The plan's command and arguments travel as separate argv entries, never through a shell
- * string. Without `nice` or `sh` the matching value is set after the spawn instead.
+ * What ends the agent when the app is gone, however it went (a crash or a kill that no handler sees): a subshell in the agent's own group
+ * reads a pipe whose other end only the app holds. At its end the group is asked to end, and killed two seconds later, the grace a stop
+ * gives it. It is forked twice, so it is no child the agent would wait for; it holds none of the agent's input or output; and the
+ * agent does not get the descriptor. The same as `LIFELINE_WATCHDOG` in `device-core/src/shell.rs`, which ends an agent's terminals.
+ *
+ * It relies on the agent leading a group of its own ({@link TreeControl.detached}): `kill 0` ends the group it is in. Not covered: what
+ * left the group (`setsid`), which only a running app finds (`AgentRuns`).
  */
+const LIFELINE = `( ( trap '' TERM; read -r _ <&${String(LIFELINE_FD)}; kill -s TERM 0; /bin/sleep 2 || sleep 2; kill -s KILL 0 ) </dev/null & ) >/dev/null 2>&1; exec ${String(LIFELINE_FD)}<&-`;
+
 /** Carries a plan's `PWD` past `sh`, which rewrites `PWD` at start; an argument would show it in the world-readable cmdline. */
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- the name of an environment variable, not a credential
 const LAUNCH_PWD = "NEORE_LAUNCH_PWD";
 
+/**
+ * The command that starts the agent already lowered, so nothing it forks in its first instants keeps full priority, and with its
+ * {@link LIFELINE}. A `sh` starts the lifeline, on Linux writes the out-of-memory score into `/proc/self`, and `exec`s on (same pid, so the
+ * agent inherits it; `PWD`, which `sh` adds to the environment, is dropped again, or restored from the environment when the plan sets
+ * it); `nice -n DELTA` sets the niceness. The plan's command and arguments travel as separate argv entries, never through a shell
+ * string. Without `nice` or `sh` the matching value is set after the spawn instead, and without `sh` there is no lifeline.
+ */
 export const agentLaunch = (plan: Partial<Pick<SpawnPlan, "env">> & Pick<SpawnPlan, "args" | "command">, host: HostPriority): AgentLaunch => {
     let { args, command } = plan;
     let env = plan.env ?? {};
@@ -159,24 +178,26 @@ export const agentLaunch = (plan: Partial<Pick<SpawnPlan, "env">> & Pick<SpawnPl
     }
 
     const oomInline = host.platform === "linux" && host.hasSh;
+    const lifeline = host.platform !== "win32" && host.hasSh;
 
-    if (oomInline) {
-        // A refused write (a read-only /proc) must not stop the agent: the score is only a preference.
-        const score = `{ echo ${String(agentOomScoreAdj(host.oomScoreAdj))} > ${OOM_SCORE_FILE}; } 2>/dev/null`;
+    if (lifeline) {
+        // A refused write (a read-only /proc) must not stop the agent: the score is only a preference. Before the lifeline, which gets it too.
+        const score = oomInline ? `{ echo ${String(agentOomScoreAdj(host.oomScoreAdj))} > ${OOM_SCORE_FILE}; } 2>/dev/null; ` : "";
+        const first = `${score}${LIFELINE}`;
         // A PWD the plan sets is put back as given, from the environment, never through the script or argv.
         const { PWD: pwd, ...rest } = env;
 
         if (pwd === undefined) {
-            args = ["-c", `${score}; unset PWD; exec "$@"`, "sh", command, ...args];
+            args = ["-c", `${first}; unset PWD; exec "$@"`, "sh", command, ...args];
         } else {
             env = { ...rest, [LAUNCH_PWD]: pwd };
-            args = ["-c", `${score}; export PWD="$${LAUNCH_PWD}"; unset ${LAUNCH_PWD}; exec "$@"`, "sh", command, ...args];
+            args = ["-c", `${first}; export PWD="$${LAUNCH_PWD}"; unset ${LAUNCH_PWD}; exec "$@"`, "sh", command, ...args];
         }
 
         command = SH_PATH;
     }
 
-    return { args, command, env, lowerAfterSpawn: { nice: !niceInline, oomScoreAdj: host.platform === "linux" && !oomInline } };
+    return { args, command, env, lifeline, lowerAfterSpawn: { nice: !niceInline, oomScoreAdj: host.platform === "linux" && !oomInline } };
 };
 
 const readHostOomScoreAdj = (): number => {
@@ -465,7 +486,8 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
                 detached: tree.detached,
                 // Not inherited: the plan's environment is the whole environment.
                 env: { ...launch.env, ...(run !== undefined && { [run.name]: run.value }) },
-                stdio: ["pipe", "pipe", "pipe"],
+                // The fourth is the lifeline's: nothing is ever written to it, and it closes with this process.
+                stdio: ["pipe", "pipe", "pipe", ...(launch.lifeline ? (["pipe"] as const) : [])],
                 windowsHide: true,
             });
         } catch (error) {
@@ -520,6 +542,7 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
         // Without a listener a failed spawn would be an uncaught exception.
         child.on("error", () => {});
         child.stdin?.on("error", () => {});
+        child.stdio[LIFELINE_FD]?.on("error", () => {});
 
         // Neore's own agent's keys are the first line of its input, finished by the core (an empty object too: the agent reads a line and
         // refuses to go on without one). Written on the child's own pipe ahead of the session's frames and never through the session, so

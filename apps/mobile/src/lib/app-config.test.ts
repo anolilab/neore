@@ -35,6 +35,20 @@ describe("app.json icons", () => {
     });
 });
 
+/** What the app tells a person before it uses the microphone, by the plugin that sets it: the last plugin's words win, so all say the same. */
+const microphoneWords = appConfig.expo.plugins.flatMap((plugin) => {
+    const words = Array.isArray(plugin) ? (plugin[1] as { microphonePermission?: string } | undefined)?.microphonePermission : undefined;
+
+    return words === undefined ? [] : [words];
+});
+
+describe("app.json microphone text", () => {
+    it("is the same in every plugin that sets it", () => {
+        expect(microphoneWords).toHaveLength(3);
+        expect(new Set(microphoneWords).size).toBe(1);
+    });
+});
+
 describe("app.json share settings", () => {
     const [, options] = appConfig.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-sharing") as [
         string,

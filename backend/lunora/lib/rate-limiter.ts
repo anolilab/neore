@@ -270,6 +270,9 @@ export const RATE_LIMIT_CONFIGS = {
     // ten devices, plus a burst on each window focus); a manifest goes out per device on each change.
     "devices/call:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/call:premium": Ratelimit.fixedWindow(60, MINUTE),
+    // The phone asks whether the agent sign-in rollout is on for the account when a screen using it opens and again when the connection returns: one outbound flag read each.
+    "devices/flag:free": Ratelimit.fixedWindow(30, MINUTE),
+    "devices/flag:premium": Ratelimit.fixedWindow(30, MINUTE),
     "devices/heartbeat:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/heartbeat:premium": Ratelimit.fixedWindow(60, MINUTE),
     "devices/manage:free": Ratelimit.fixedWindow(30, MINUTE),
@@ -733,6 +736,9 @@ export const RATE_LIMIT_CONFIGS = {
     "vault/upload:free": Ratelimit.fixedWindow(10, MINUTE),
     "vault/upload:premium": Ratelimit.fixedWindow(30, MINUTE),
     vercel: Ratelimit.tokenBucket(3, 10 * SECOND, 3),
+    // Asked as a recording starts (`getVoiceAllowance`): it charges nothing.
+    "voice/allowance:free": Ratelimit.tokenBucket(30, MINUTE, 40),
+    "voice/allowance:premium": Ratelimit.tokenBucket(60, MINUTE, 80),
     // Voice-mode speech (`voice/speech.ts`): the characters synthesised per
     // day, charged with `count` = the text's length — the enforced allowance
     // under the per-character credit cost.

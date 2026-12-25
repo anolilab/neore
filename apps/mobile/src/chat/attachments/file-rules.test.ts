@@ -50,5 +50,6 @@ describe(admitFiles, () => {
 
         expect(admitted).toHaveLength(MAX_ATTACHED_FILES);
         expect(refused).toMatchObject([{ name: `${String(MAX_ATTACHED_FILES)}.txt`, reason: "tooMany" }]);
+        expect(admitFiles([file("more.txt", "text/plain")], MAX_ATTACHED_FILES)).toMatchObject({ admitted: [], refused: [{ reason: "tooMany" }] });
     });
 });
