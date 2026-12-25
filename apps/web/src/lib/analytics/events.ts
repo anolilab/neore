@@ -173,7 +173,7 @@ export interface PageLoadTimingProperties {
 // ── Event map ───────────────────────────────────────────────────────────────
 
 /** The ways on from a public page. Names only: an address can hold what the person wrote (`/chat?prompt=`). */
-export type PublicPageTarget = "chat" | "download" | "message" | "sales" | "sign_in" | "sign_up";
+export type PublicPageTarget = "chat" | "download" | "message" | "sales" | "sign_in" | "sign_up" | "task";
 
 export interface PublicPageClickedProperties {
     /** The page's section (`coding-agents`), `main` for the main page. */
