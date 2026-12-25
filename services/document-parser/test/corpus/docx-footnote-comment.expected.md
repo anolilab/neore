@@ -8,6 +8,8 @@ The heron colony grew by a third this year. SECRET-HIDDEN-RUN Nesting started ea
 
 The colony is healthy.
 
-[^1]: Counted from the east bank in April.
+[^1]:
+    Counted from the east bank in April.
 
-[^cmt0]: Check the nest count with the warden.
+[^cmt0]:
+    Check the nest count with the warden.
