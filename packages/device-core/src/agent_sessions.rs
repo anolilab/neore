@@ -283,6 +283,59 @@ impl Folder {
         Ok(Some(Log { records }))
     }
 
+    /// The tool result the line of session `id` marked `handle` holds (`"t":"result"`, `"h":handle`): its text, as it was
+    /// written (scrubbed and cut), and whether it was an error. Read only: unlike [`Folder::load`] it never repairs a line
+    /// that is still being written (the agent's own writer may be in the middle of one), so it can run beside the writer. A
+    /// file that is not a regular file of the shape this agent makes is not read, and a file the person deleted is `Ok(None)`.
+    pub fn result_of(&self, id: &str, handle: u32) -> io::Result<Option<(String, bool)>> {
+        let file = self.file(id)?;
+
+        match fs::symlink_metadata(&file) {
+            Ok(meta) if meta.is_file() => {}
+            Ok(_) => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        }
+
+        let mut bytes = Vec::new();
+
+        File::open(&file)?
+            .take(MAX_FILE + 1)
+            .read_to_end(&mut bytes)?;
+
+        // What follows the last newline is a line not finished yet (or cut off): never read.
+        let whole = bytes
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(0, |at| at + 1);
+        let marker = br#""t":"result""#;
+
+        for line in bytes[..whole].split(|byte| *byte == b'\n') {
+            if !line.windows(marker.len()).any(|window| window == marker) {
+                continue;
+            }
+
+            let Ok(record) = serde_json::from_slice::<Value>(line) else {
+                continue;
+            };
+
+            if record.get("t").and_then(Value::as_str) == Some("result")
+                && record.get("h").and_then(Value::as_u64) == Some(u64::from(handle))
+            {
+                let content = record.get("content").and_then(Value::as_str);
+
+                return Ok(content.map(|content| {
+                    (
+                        content.to_owned(),
+                        record.get("error").and_then(Value::as_bool) == Some(true),
+                    )
+                }));
+            }
+        }
+
+        Ok(None)
+    }
+
     /// Removes the saved session `id`. `Ok(false)` is one that was not here.
     pub fn remove(&self, id: &str) -> io::Result<bool> {
         remove_file(&self.file(id)?)
@@ -1030,5 +1083,85 @@ mod tests {
         );
         assert_eq!(agent_data_dir(Platform::Windows, vars(vec![])), None);
         assert_eq!(agent_data_dir(Platform::Other, vars(vec![])), None);
+    }
+
+    #[test]
+    fn a_result_is_read_back_by_its_handle_without_touching_the_file() {
+        let (_dir, folder) = folder();
+        let id = new_session_id();
+        let result = |handle: Option<u32>, text: &str, error: bool| {
+            let mut line = json!({ "t": "result", "id": "c", "content": text, "error": error });
+
+            if let Some(handle) = handle {
+                line["h"] = json!(handle);
+            }
+
+            line
+        };
+
+        folder.create(&id, &json!({ "t": "header" })).unwrap();
+        folder.append(&id, &result(Some(1), "one", false)).unwrap();
+        folder.append(&id, &result(None, "two", false)).unwrap();
+        folder.append(&id, &result(Some(3), "three", true)).unwrap();
+        // A line another kind carries the same key, and a line still being written: neither is a result.
+        folder
+            .append(
+                &id,
+                &json!({ "t": "prompt", "text": "x", "h": 9, "content": "no" }),
+            )
+            .unwrap();
+
+        let path = folder.path().join(format!("{id}.jsonl"));
+
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(br#"{"t":"result","id":"c","content":"half","error":false,"h":4"#)
+            .unwrap();
+
+        let before = std::fs::read(&path).unwrap();
+
+        assert_eq!(
+            folder.result_of(&id, 1).unwrap(),
+            Some(("one".into(), false))
+        );
+        assert_eq!(
+            folder.result_of(&id, 3).unwrap(),
+            Some(("three".into(), true))
+        );
+        assert_eq!(folder.result_of(&id, 2).unwrap(), None);
+        assert_eq!(folder.result_of(&id, 9).unwrap(), None);
+        assert_eq!(
+            folder.result_of(&id, 4).unwrap(),
+            None,
+            "an unfinished line is not read"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before, "and not repaired");
+
+        // A session that is not here, a removed one and an id of another shape.
+        assert_eq!(folder.result_of(&new_session_id(), 1).unwrap(), None);
+        assert!(folder.result_of("../x", 1).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_not_read_as_a_session() {
+        let (dir, folder) = folder();
+        let id = new_session_id();
+
+        std::fs::create_dir_all(folder.path()).unwrap();
+        std::fs::write(
+            dir.path().join("elsewhere"),
+            r#"{"t":"result","id":"c","content":"x","h":1}"#.to_owned() + "\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            dir.path().join("elsewhere"),
+            folder.path().join(format!("{id}.jsonl")),
+        )
+        .unwrap();
+
+        assert_eq!(folder.result_of(&id, 1).unwrap(), None);
     }
 }
