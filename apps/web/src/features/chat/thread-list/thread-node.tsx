@@ -85,6 +85,7 @@ import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc"
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
+import ReviewApproval from "./components/review-approval";
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
 import { useWaitingDetail } from "./contexts/waiting-details-context";
@@ -95,6 +96,7 @@ import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
+import { usePendingAnswerOf } from "./lib/pending-answers";
 import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
@@ -409,6 +411,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasWaitingNote = question !== undefined || moreRequests > 0;
     const waitingNoteId = useId();
     const moreRequestsText = <Plural one="# more request is open" other="# more requests are open" value={moreRequests} />;
+    // An answer given from this row is waiting its few seconds (or on its way). Only an approval, in a chat that is the person's own, not
+    // locked and not read by an admin acting as them, can be answered from the row; the server decides the rest when the popover opens.
+    const answerWaiting = usePendingAnswerOf(node.threadId);
+    const answerWaitingText = answerWaiting?.decision === "deny" ? t`Denying…` : t`Approving…`;
+    // While selecting, no new review starts, but the Undo of an answer already waiting stays: it would be sent with no way back.
+    const canReview = needsYou === "approval" && !isLocked && !isImpersonating && (!isSelectionMode || answerWaiting !== undefined);
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     // The bold title and the "Unread" text stay everywhere; the dot only where it tells one row from the next. Inside To review
@@ -1080,9 +1088,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     </span>
                 )}
 
-                {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
+                {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. An answer given from the
+                    row is announced once, when it starts to wait: no countdown is read out. */}
                 <span className="sr-only" role="status">
-                    {needsYou !== undefined && waitingFor}
+                    {needsYou !== undefined && (answerWaiting === undefined ? waitingFor : answerWaitingText)}
                 </span>
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
@@ -1204,13 +1213,22 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 the status above and the rest from the title link's description. The question is plain text the assistant wrote: it is
                 drawn as text, never as Markdown or HTML. */}
             {needsYou !== undefined && (
-                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
-                    <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
-                        {question ?? waitingFor}
-                    </span>
-                    {moreRequests > 0 && (
+                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
+                    {/* While an answer given from the row waits, the control says so itself: the sentence would only be cut short beside it. */}
+                    {answerWaiting === undefined && (
+                        <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
+                            {question ?? waitingFor}
+                        </span>
+                    )}
+                    {answerWaiting === undefined && moreRequests > 0 && (
                         <span aria-hidden="true" className="shrink-0 tabular-nums">
                             {moreRequestsMark}
+                        </span>
+                    )}
+                    {/* An approval can be answered from here; the row's sentence stays general and never names the tool. */}
+                    {canReview && (
+                        <span className={cn("flex shrink-0 items-center", answerWaiting === undefined && "ml-auto")}>
+                            <ReviewApproval threadId={node.threadId} title={displayTitle} />
                         </span>
                     )}
                 </div>

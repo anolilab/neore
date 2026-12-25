@@ -24,6 +24,8 @@ export interface ToolApprovalViewProps {
     disabled: boolean;
     heading: string;
     input: unknown;
+    /** Shows the arguments open: where the card is the only place the person reads them before answering. */
+    inputOpen?: boolean;
     isOwner: boolean;
     /** Approve and Deny only: no "Always allow" or period, for a request that is about this one call's own items. */
     onceOnly?: boolean;
@@ -48,6 +50,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     disabled,
     heading,
     input,
+    inputOpen = false,
     isOwner,
     onceOnly = false,
     onRespond,
@@ -61,6 +64,8 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     const headingId = useId();
     const isLarge = size === "large";
     const buttonSize = isLarge ? "xl" : "sm";
+    // The small buttons are a finger high on a touch screen: a mistaken tap here runs a tool.
+    const touchSize = isLarge ? undefined : "[@media(hover:none)]:min-h-11 [@media(hover:none)]:px-3";
     const quiet = cn("text-muted-foreground", isLarge ? "text-base" : "text-xs");
 
     let statusText = isOwner ? t`Waiting for your approval` : t`Waiting for the owner to approve`;
@@ -98,9 +103,18 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
 
             {details === undefined && inputPreview && (
                 // Open for the person who answers a request: what a key press approves is on screen before it is pressed.
-                <details className="mt-2" open={isOwner && renderCard !== undefined}>
+                <details className="mt-2" open={inputOpen || (isOwner && renderCard !== undefined)}>
                     <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs">{t`Show what it will send`}</summary>
-                    <pre className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap">{inputPreview}</pre>
+                    {/* Long arguments scroll: the keyboard reaches them, and the region is named by its card's heading. */}
+                    <pre
+                        aria-labelledby={headingId}
+                        className="surface-well mt-1 max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                        role="region"
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs keyboard focus
+                        tabIndex={0}
+                    >
+                        {inputPreview}
+                    </pre>
                 </details>
             )}
 
@@ -109,6 +123,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     <RequestButton
                         answer="primary"
                         aria-label={t`Approve ${tool} once`}
+                        className={touchSize}
                         disabled={disabled || approveBlocked}
                         onClick={() => onRespond("approve")}
                         size={buttonSize}
@@ -119,6 +134,7 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                     <RequestButton
                         answer="refuse"
                         aria-label={t`Deny ${tool}`}
+                        className={touchSize}
                         disabled={disabled}
                         onClick={() => onRespond("deny")}
                         size={buttonSize}
@@ -128,20 +144,27 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
                         {t`Deny`}
                     </RequestButton>
                     {canAlwaysAllow && !onceOnly && (
-                        <Button aria-label={t`Always allow ${tool}`} disabled={disabled} onClick={() => onRespond("always")} size={buttonSize} variant="ghost">
+                        <Button
+                            aria-label={t`Always allow ${tool}`}
+                            className={touchSize}
+                            disabled={disabled}
+                            onClick={() => onRespond("always")}
+                            size={buttonSize}
+                            variant="ghost"
+                        >
                             <ShieldCheck aria-hidden="true" />
                             {t`Always allow`}
                         </Button>
                     )}
                     {canAllowForAPeriod && !onceOnly && (
                         <>
-                            <Button disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
+                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
-                            <Button disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
+                            <Button className={touchSize} disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}

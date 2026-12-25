@@ -12,6 +12,7 @@ import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
+import { clearAnswers, scheduleAnswer } from "./lib/pending-answers";
 
 const LINKED_PULL_REQUESTS = /Linked pull requests/u;
 const COPY_AS_MARKDOWN = /^Copy as Markdown/u;
@@ -1125,6 +1126,50 @@ describe("ThreadNode", () => {
             expect(screen.queryByText("+2")).toBeNull();
             expect(screen.getByText("5m")).toBeTruthy();
             expect(screen.getAllByText("Waiting for your answer")).toHaveLength(2);
+        });
+    });
+
+    describe("with a way to answer an approval from the row", () => {
+        const approving = { ...baseProps.node, awaitingInput: "approval" as const };
+
+        it("offers Review for an approval, and the row's sentence stays general", () => {
+            render(<ThreadNode {...baseProps} node={approving} />);
+
+            expect(screen.getByRole("button", { name: "Review, Quarterly plan" })).toBeTruthy();
+            expect(screen.getAllByText("Waiting for your approval")).toHaveLength(2);
+        });
+
+        it("starts no review while chats are being selected, but keeps the Undo of an answer that already waits", () => {
+            const { rerender } = render(<ThreadNode {...baseProps} isSelectionMode node={approving} />);
+
+            expect(screen.queryByRole("button", { name: "Review, Quarterly plan" })).toBeNull();
+
+            scheduleAnswer({ approvalId: "approval-1", decision: "approve", threadId: approving.threadId, userId: "user-1" });
+
+            try {
+                rerender(<ThreadNode {...baseProps} isSelectionMode node={{ ...approving }} />);
+
+                expect(screen.getByRole("button", { name: "Undo, Quarterly plan" })).toBeTruthy();
+            } finally {
+                clearAnswers();
+            }
+        });
+
+        it.each([
+            ["a question", { ...approving, awaitingInput: "question" as const }, false],
+            ["a locked chat", { ...approving, lockedAt: 1 }, false],
+            ["a chat that waits for nothing, or is not the person's own", { ...approving, awaitingInput: undefined }, false],
+            ["a chat read by an admin acting as its owner", approving, true],
+        ])("offers no Review for %s", (_name, node, impersonating) => {
+            impersonation.active = impersonating;
+
+            try {
+                render(<ThreadNode {...baseProps} node={node} />);
+
+                expect(screen.queryByRole("button", { name: "Review, Quarterly plan" })).toBeNull();
+            } finally {
+                impersonation.active = false;
+            }
         });
     });
 
