@@ -5296,8 +5296,13 @@ export const schema = defineSchema({
      * reads a grant or a revision, and read by every write that makes one (a new grant, a new count) after its own write,
      * which then takes it back. So a write the purge's reads miss (an invite accept already past its invite read) finds
      * the mark. Holds no user; dropped a day after the purge finishes (`dropThreadPurgeMark`), when no such write is left.
+     *
+     * `claimedUntil`: a claim, not yet a mark (`claimThreadPurge`). The delete's first page writes it before anything else, since a job it
+     * schedules can only write the mark after the page committed; it refuses grants the same way until that time, and lapses if the page
+     * never commits.
      */
     threadPurgeMarks: defineTable({
+        claimedUntil: v.optional(v.number()),
         purgedAt: v.number(),
         threadId: v.id("threads"),
     })

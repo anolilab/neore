@@ -39376,6 +39376,12 @@
     "threadPurgeMarks": {
       "commitOrdered": false,
       "fields": {
+        "claimedUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "purgedAt": {
           "kind": "number",
           "nullable": false,
