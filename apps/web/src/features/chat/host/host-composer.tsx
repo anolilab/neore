@@ -498,10 +498,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // the device settings), the chat is not this person's, or the session simply ended.
     const agentName = session?.agentLabel ?? "";
     const computerName = deviceName ?? "";
-    // The flow is for the owner of a chat that takes a message again: a chat that cannot reopen keeps the sentence that sends them to the computer.
+    // The flow is for the owner of an unlocked chat that takes a message again (a locked chat and a participant never get this far); a chat that
+    // cannot reopen keeps the sentence that sends them to the computer.
     const ownerSignIn = session?.signedOut === "sign_in" && computerName !== "";
     const inlineSignIn = ownerSignIn && reopens;
-    // The sign-in flow of the card, for the owner of an unlocked chat only: a locked chat and a participant never get this far.
     const signIn = useHostSignIn(
         inlineSignIn
             ? { agentKey: session.agentKey, deviceId: session.deviceId, deviceName: computerName, since: session.lastEventAt ?? session.createdAt }
