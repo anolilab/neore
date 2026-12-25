@@ -25,6 +25,8 @@ use crate::actions::{
     Action, McpLaunch, ShellSettings, MAX_ROOTS,
 };
 use crate::approval::{Answer, Prompt, PromptBody, Prompts, SandboxState};
+use crate::browser_call;
+use crate::computer_skills;
 use crate::envelope::{self, Domain, NonceSet, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
@@ -35,6 +37,7 @@ use crate::sandbox::{self, NetworkTier};
 use crate::ssh::{HostLink, RunningAgents, SshPaths, Target};
 use crate::store::{self, Host, Pairing, Settings};
 
+mod browser;
 mod folder_files;
 mod host_agents;
 mod hosts;
@@ -42,6 +45,7 @@ mod load_report;
 mod mcp_commands;
 mod reconnect;
 mod shell_jobs;
+mod sudo_prompts;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
@@ -73,6 +77,9 @@ pub enum Event {
     AcpQuestion { agent: String },
     /// A question left the queue (answered from the web, cancelled, expired): the device window should read it again.
     AcpQuestionsChanged,
+    /// A question for the browser panel: `{ id, phase, … }` with phase `describe`, `run` or `cancel`. Answered with
+    /// [`DeviceState::browser_answer`].
+    Browser { request: Value },
     /// Output of a coding agent on a server: `data` is base64 (unpadded) of its stdout or stderr bytes, in order.
     HostAgent {
         data: String,
@@ -112,6 +119,8 @@ struct PlannedImport {
 }
 
 pub struct DeviceState {
+    /// What the browser panel was asked and has not answered (`engine/browser.rs`).
+    browser: browser::BrowserLink,
     /// The `shell_run` commands left running in the background.
     jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
@@ -152,6 +161,8 @@ pub struct DeviceState {
     settings_path: PathBuf,
     sink: SharedSink,
     ssh: SshState,
+    /// The person's `sudo` password for coding agents, asked and kept for a chat (`engine/sudo_prompts.rs`).
+    sudo: sudo_prompts::SudoPrompts,
 }
 
 #[cfg(test)]
@@ -221,6 +232,7 @@ impl DeviceState {
         );
 
         DeviceState {
+            browser: browser::BrowserLink::default(),
             acp_permissions: AcpPermissions::default(),
             acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
@@ -246,6 +258,7 @@ impl DeviceState {
             settings: Mutex::new(settings),
             settings_path,
             sink: Arc::from(sink),
+            sudo: sudo_prompts::SudoPrompts::default(),
             ssh: SshState {
                 agents: Arc::default(),
                 binary: binary.to_owned(),
@@ -386,28 +399,7 @@ impl DeviceState {
     }
 
     pub(crate) fn audit(&self, entry: Value) {
-        if stdfs::metadata(&self.audit_path)
-            .map(|meta| meta.len() > AUDIT_MAX_BYTES)
-            .unwrap_or(false)
-        {
-            let _ = stdfs::rename(&self.audit_path, self.audit_path.with_extension("jsonl.1"));
-        }
-
-        let mut options = stdfs::OpenOptions::new();
-
-        options.create(true).append(true);
-
-        // Owner-only when created, like the device store; an existing file keeps its mode.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-
-            options.mode(0o600);
-        }
-
-        if let Ok(mut file) = options.open(&self.audit_path) {
-            let _ = writeln!(file, "{entry}");
-        }
+        append_audit(&self.audit_path, &entry);
     }
 
     /// The prompt the approval window should show.
@@ -421,9 +413,9 @@ impl DeviceState {
             .answer(id, Answer::parse(answer).ok_or("unknown answer")?)
     }
 
-    /// Answers a passphrase prompt with what the user typed.
-    pub fn prompt_secret(&self, id: u64, secret: String) -> Result<(), String> {
-        self.prompts.answer_secret(id, secret)
+    /// Answers a passphrase or `sudo` prompt with what the user typed; `keep` lets the chat use a `sudo` password again.
+    pub fn prompt_secret(&self, id: u64, secret: String, keep: bool) -> Result<(), String> {
+        self.prompts.answer_secret(id, secret, keep)
     }
 
     /// Closing the approval window is a "no" to everything it was asking.
@@ -510,7 +502,9 @@ impl DeviceState {
                 self.jobs.revoke();
             },
         )?;
+        self.browser_stop_unless_allowed();
         self.drop_stale_connections();
+        self.end_sudo_prompts();
         // The window shows the switch off, and the site sends its manifest again.
         self.emit(Event::Changed);
 
@@ -704,9 +698,12 @@ impl DeviceState {
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
+            browser_tools: settings.browser_tools,
             dependencies_unavailable: sandbox::dependencies_support().err(),
             hosts,
             mcp_import: settings.mcp_import,
+            sudo_prompts: settings.sudo_prompts,
+            sudo_unavailable: self.sudo_unavailable(),
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
@@ -817,6 +814,8 @@ impl DeviceState {
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
+                || update.sudo_prompts == Some(true)
+                || update.browser_tools == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -835,6 +834,10 @@ impl DeviceState {
                     "importing MCP servers"
                 } else if update.acp_remote_sign_in == Some(true) {
                     "signing in from other devices"
+                } else if update.sudo_prompts == Some(true) {
+                    "asking for your password"
+                } else if update.browser_tools == Some(true) {
+                    "the agents' browser"
                 } else {
                     "guidance"
                 };
@@ -893,6 +896,14 @@ impl DeviceState {
                 settings.acp_remote_sign_in = allowed;
             }
 
+            if let Some(allowed) = update.sudo_prompts {
+                settings.sudo_prompts = allowed;
+            }
+
+            if let Some(allowed) = update.browser_tools {
+                settings.browser_tools = allowed;
+            }
+
             if let Some(features) = &update.folder_features {
                 acp_worktree::apply_features(settings, features)?;
             }
@@ -940,7 +951,12 @@ impl DeviceState {
             },
         )?;
         self.mcp.forget(&wipe);
+        self.browser_stop_unless_allowed();
         self.drop_stale_connections();
+
+        if !self.settings().sudo_prompts {
+            self.end_sudo_prompts();
+        }
 
         if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
             self.jobs.revoke();
@@ -1005,13 +1021,11 @@ impl DeviceState {
         // A copy, so the lock is not held while an instruction-file plan touches the home folder: a hung mount there
         // would otherwise stall `replanned_since`, which takes this lock under `save_lock`, and every settings update.
         let mcp_tools = self.mcp_tools.lock().unwrap().clone();
-        // Only a click in a project's settings starts an instruction-file call, and the prompt says the agent did not ask: one
+        // Only a click in the app's settings starts an instruction-file or skill call, and the prompt says the agent did not ask: one
         // that names a chat is refused before it is shown. The backend never signs one (`createDeviceCall`).
-        let planned = if global_instructions::is_global_instructions_tool(&call.tool)
-            && call.thread_id.is_some()
-        {
+        let planned = if is_settings_tool(&call.tool) && call.thread_id.is_some() {
             Err(format!(
-                "{} is started only from a project's settings, never by a chat",
+                "{} is started only from the settings, never by a chat",
                 call.tool
             ))
         } else {
@@ -1028,7 +1042,26 @@ impl DeviceState {
         let outcome = match planned {
             Err(error) => Outcome::failed("denied", error),
             Ok(action) => {
-                detail = shell_jobs::detail(&action, &call);
+                // A browser call is worded by the panel, from the page it is about. What it cannot say is not asked.
+                let browser = match &action {
+                    Action::Browser(request) => match self.describe_browser(request, &call) {
+                        Ok(described) => Some(described),
+                        Err(error) => {
+                            return Ok(self.signed_result(
+                                (&pairing.secret, &pairing.device_id, None),
+                                &call,
+                                &detail,
+                                Outcome::failed("rule", error),
+                            ));
+                        }
+                    },
+                    _ => None,
+                };
+
+                detail = browser.as_ref().map_or_else(
+                    || shell_jobs::detail(&action, &call),
+                    |described| described.detail.clone(),
+                );
 
                 // Reading or stopping a command the person already approved asks nothing: it starts nothing.
                 let job_call = matches!(action, Action::Job(_));
@@ -1139,6 +1172,16 @@ impl DeviceState {
                     }
                     _ => {
                         self.emit_progress(&pairing.secret, &pairing.device_id, &call.call_id, "running");
+
+                        if let Some(described) = &browser {
+                            return Ok(self.signed_result(
+                                (&pairing.secret, &pairing.device_id, None),
+                                &call,
+                                &detail,
+                                self.run_browser(described, deadline, decision),
+                            ));
+                        }
+
                         self.run_job_action(action, &call, jobs_epoch, deadline, decision)
                             .unwrap_or_else(|action| {
                                 run_action(self, action, deadline, decision, (&pairing, call.thread_id.as_deref()))
@@ -1348,6 +1391,11 @@ impl DeviceState {
             run["inputSchema"]["properties"]["background"] = json!({ "type": "boolean" });
             tools.extend(shell_jobs::tools());
         }
+
+        if settings.browser_tools {
+            tools.extend(browser_call::tools());
+        }
+
         let mut mcp_tools = HashMap::new();
 
         let roots = shareable_roots(&settings.roots);
@@ -1426,6 +1474,32 @@ impl DeviceState {
                 "filesFolders": self.files_folders(),
             }),
         ))
+    }
+}
+
+/// Adds a line to the audit log at `path`, which starts over (the old one kept beside it) once it is long.
+fn append_audit(path: &Path, entry: &Value) {
+    if stdfs::metadata(path)
+        .map(|meta| meta.len() > AUDIT_MAX_BYTES)
+        .unwrap_or(false)
+    {
+        let _ = stdfs::rename(path, path.with_extension("jsonl.1"));
+    }
+
+    let mut options = stdfs::OpenOptions::new();
+
+    options.create(true).append(true);
+
+    // Owner-only when created, like the device store; an existing file keeps its mode.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        options.mode(0o600);
+    }
+
+    if let Ok(mut file) = options.open(path) {
+        let _ = writeln!(file, "{entry}");
     }
 }
 
@@ -1521,7 +1595,14 @@ fn drop_rules_of_changed_servers(
 /// Tools that may never skip the prompt: they change things irreversibly.
 pub fn can_always_allow(tool: &str) -> bool {
     !matches!(tool, "shell_run" | "fs_write")
-        && !global_instructions::is_global_instructions_tool(tool)
+        && !tool.starts_with("browser_")
+        && !is_settings_tool(tool)
+}
+
+/// The tools that read the person's own files outside every shared folder, for a click in the app's settings.
+fn is_settings_tool(tool: &str) -> bool {
+    global_instructions::is_global_instructions_tool(tool)
+        || computer_skills::is_computer_skills_tool(tool)
 }
 
 /// `(skip the prompt, offer "Always allow")` for one call. Only a read-only tool
@@ -1596,6 +1677,14 @@ fn plan(
         return planned;
     }
 
+    if let Some(planned) = browser_call::plan(tool, input) {
+        return if settings.browser_tools {
+            planned.map(Action::Browser)
+        } else {
+            Err(browser::SWITCHED_OFF.into())
+        };
+    }
+
     let roots = shareable_roots(&settings.roots);
     let shell = ShellSettings {
         allow_unsandboxed: settings.allow_unsandboxed_shell,
@@ -1606,6 +1695,11 @@ fn plan(
     if global_instructions::is_global_instructions_tool(tool) {
         return global_instructions::plan(tool, input, actions::canonical_home(), &roots)
             .map(Action::GlobalInstructions);
+    }
+
+    if computer_skills::is_computer_skills_tool(tool) {
+        return computer_skills::plan(tool, input, actions::canonical_home(), &roots)
+            .map(Action::ComputerSkills);
     }
 
     if let Some(planned) = plan_builtin(tool, input, &roots, shell) {
@@ -1700,7 +1794,10 @@ fn run_action(
     decision: &'static str,
     (pairing, chat): (&Pairing, Option<&str>),
 ) -> Outcome {
-    if matches!(action, Action::GlobalInstructions(_)) {
+    if matches!(
+        action,
+        Action::ComputerSkills(_) | Action::GlobalInstructions(_)
+    ) {
         return read_outside_settings_lock(
             state,
             decision,
@@ -1907,11 +2004,17 @@ pub struct SettingsView {
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
     pub audit_path: String,
+    /// The person lets agents use the browser panel, each action after a prompt.
+    pub browser_tools: bool,
     /// `None` when the "common dependencies only" tier can be enforced here, else why not.
     pub dependencies_unavailable: Option<String>,
     pub hosts: Vec<hosts::HostView>,
     /// The person lets the Neore app ask this computer to read other tools' MCP config files for a review here.
     pub mcp_import: bool,
+    /// A coding agent's `sudo` asks for the person's password in this window.
+    pub sudo_prompts: bool,
+    /// Why it cannot here, in the person's words.
+    pub sudo_unavailable: Option<String>,
     /// One per server in `mcp_servers`, in order.
     pub mcp_status: Vec<McpServerStatus>,
     pub mcp_servers: Vec<McpServerConfig>,
@@ -1979,6 +2082,8 @@ pub struct SettingsUpdate {
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
+    /// Lets agents use the browser panel. Only the local window sends a settings update.
+    pub browser_tools: Option<bool>,
     /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
     /// not the current one. Absent, nothing is checked (switching off never is).
     pub expect_pairing_epoch: Option<u64>,
@@ -1988,6 +2093,8 @@ pub struct SettingsUpdate {
     pub host: Option<HostUpdate>,
     /// Lets the Neore app ask for the review of other tools' MCP config files. Only the local window sends a settings update.
     pub mcp_import: Option<bool>,
+    /// Lets a coding agent's `sudo` ask for the person's password here. Only the local window sends a settings update.
+    pub sudo_prompts: Option<bool>,
     pub mcp_servers: Option<Vec<McpServerConfig>>,
     pub require_shell_sandbox: Option<bool>,
     pub roots: Option<Vec<String>>,
@@ -1997,11 +2104,13 @@ pub struct SettingsUpdate {
 }
 
 /// What the person agreed to for one account's app is not agreed to for the next: guidance for this computer and each of its
-/// servers, and the review of other tools' MCP config files.
+/// servers, the review of other tools' MCP config files, and `sudo` asking for the password.
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
     settings.mcp_import = false;
+    settings.sudo_prompts = false;
+    settings.browser_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
 
@@ -2500,6 +2609,28 @@ mod tests {
         assert!(plan(
             "instructions_read",
             &json!({ "files": ["/etc/passwd"] }),
+            &settings,
+            &HashMap::new()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn skill_reads_always_ask_and_need_no_shared_folder() {
+        let rules = vec!["skills_list".to_owned(), "skills_read".to_owned()];
+
+        assert_eq!(decide("skills_list", false, true, &rules), (false, false));
+        assert_eq!(decide("skills_read", false, true, &rules), (false, false));
+
+        let settings = Settings::default();
+
+        assert!(matches!(
+            plan("skills_list", &json!({}), &settings, &HashMap::new()),
+            Ok(Action::ComputerSkills(_))
+        ));
+        assert!(plan(
+            "skills_read",
+            &json!({ "skills": [{ "folder": "claude", "name": "../.." }] }),
             &settings,
             &HashMap::new()
         )

@@ -859,6 +859,11 @@ impl DeviceState {
             env.0.remove(MODEL_ROUTE_NAME);
         }
 
+        // Not for Neore's own agent, whose commands run in a sandbox that no `sudo` works in, nor for a version probe.
+        if !own && folder.is_some() {
+            self.sudo_environment(&mut env.0, &agent.label);
+        }
+
         let (command, args, secrets, secrets_line) = match binary {
             Some(binary) => {
                 let launch =
@@ -1033,6 +1038,18 @@ impl DeviceState {
     /// The host sent `session/cancel` or the agent ended: its waiting requests are answered cancelled.
     pub fn acp_permission_cancel_session(&self, session_id: &str) {
         self.acp_permissions.cancel_session(session_id);
+    }
+
+    /// The agent withdrew one request of a session: it can no longer be answered, here or from another device.
+    pub fn acp_permission_cancel(&self, session_id: &str, request_id: &str) -> bool {
+        let found = self.acp_permissions.cancel_request(session_id, request_id);
+
+        if found {
+            // The window still draws it: it reads the list again.
+            self.emit(Event::AcpPermissionsChanged);
+        }
+
+        found
     }
 
     /// The desktop says the agent of a session a verified `acp_start` announced has started. `false` for any other id:

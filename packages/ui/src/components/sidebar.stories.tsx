@@ -28,7 +28,7 @@ type LayoutProps = {
     defaultOpen?: "all" | (typeof NAMES)[number][];
     side?: "left" | "right";
     variant?: "sidebar" | "floating" | "inset";
-    /** Puts a 4rem launcher column at the viewport's edge, with the sidebar starting beside it (the app's layout). */
+    /** Puts a launcher column (the rail's width) at the viewport's edge, with the sidebar starting beside it (the app's layout). */
     withLauncher?: boolean;
     /** Adds the rail that reopens a collapsed sidebar from the viewport's edge. */
     withRail?: boolean;
@@ -36,10 +36,10 @@ type LayoutProps = {
 
 const Layout = ({ collapsible, defaultOpen = "all", side, variant, withLauncher = false, withRail = false }: LayoutProps) => (
     <SidebarProvider className="min-h-80" defaultOpen={defaultOpen} sidebarNames={NAMES}>
-        {withLauncher && <div className="bg-sidebar relative z-20 hidden h-svh w-16 shrink-0 md:block" data-testid="launcher" />}
+        {withLauncher && <div className="bg-sidebar relative z-20 hidden h-svh w-(--rail-width) shrink-0 md:block" data-testid="launcher" />}
         <Sidebar
             aria-label="Workspace"
-            className={withLauncher ? "left-16 [--sidebar-offset:4rem]" : undefined}
+            className={withLauncher ? "left-(--rail-width) [--sidebar-offset:var(--rail-width)]" : undefined}
             collapsible={collapsible}
             name="main"
             rail={withRail ? <SidebarRail name="main" side={side ?? "left"} /> : undefined}
@@ -300,10 +300,10 @@ export const SlidesClosedAndOpenOnTheRight: Story = { args: { side: "right", wit
 
 /**
  * A sidebar that starts beside a launcher slides far enough to clear it: by its width plus the launcher's, so its last frames before
- * it settles off screen do not sit over the launcher.
+ * it settles off screen do not sit over the launcher. Its handle comes to rest beside the launcher, to open it again.
  */
 export const SlidesClearOfTheLauncher: Story = {
-    args: { withLauncher: true },
+    args: { withLauncher: true, withRail: true },
     play: async ({ canvasElement }) => {
         if (globalThis.matchMedia(MOBILE_BREAKPOINT_QUERY).matches) {
             return;
@@ -346,5 +346,15 @@ export const SlidesClearOfTheLauncher: Story = {
 
         await expect(container.getBoundingClientRect().right).toBeLessThanOrEqual(launcherBox.left);
         await expect(width).toBeGreaterThan(0);
+
+        const handle = canvasElement.querySelector<HTMLElement>('[data-slot="sidebar-rail"]');
+
+        await expect(handle).not.toBeNull();
+
+        if (handle) {
+            await settled(handle);
+            // Within the few pixels the handle is nudged by.
+            await expect(Math.abs(handle.getBoundingClientRect().left - launcherBox.right)).toBeLessThanOrEqual(8);
+        }
     },
 };

@@ -166,6 +166,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return { queryFn: skipToken, queryKey: ["resumable"] };
                             },
                         },
+                        getWaitingDetails: {
+                            queryOptions: () => {
+                                return { queryFn: skipToken, queryKey: ["waiting"] };
+                            },
+                        },
                         getThreadListData: {
                             queryOptions: (args: unknown) =>
                                 args === skipToken
@@ -221,6 +226,10 @@ vi.mock("@/features/develop/lib/use-develop", () => {
 
 vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
+});
+
+vi.mock("@/features/local-models/hooks/use-local-title", () => {
+    return { default: () => async () => "kept" };
 });
 
 vi.mock("@/features/projects/hooks/use-projects", () => {

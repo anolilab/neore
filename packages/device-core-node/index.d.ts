@@ -120,13 +120,26 @@ export declare class DeviceCore {
   hostForgetKey(deviceId: string): void
   /** The prompt the approval window should show (JSON), or `null`. */
   promptCurrent(): string | null
+  /**
+   * The browser panel's answer to a `browser` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
+   * is dropped.
+   */
+  browserAnswer(id: number, answer: string): void
   /** Answers one prompt: `deny`, `once` or `always`. */
   promptAnswer(id: number, answer: string): void
   /**
-   * Answers a passphrase prompt with what the user typed. Not a plain answer: the text goes to ssh and nowhere
+   * Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
+   * Not a plain answer: the text goes to ssh or sudo and nowhere
    * else, and is never part of a prompt, an event or a log.
    */
-  promptSecret(id: number, secret: string): void
+  promptSecret(id: number, secret: string, keep?: boolean | undefined | null): void
+  /**
+   * The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask
+   * for the `sudo` password.
+   */
+  sudoSessionStarted(session: string, pid: number): void
+  /** The agent process whose environment named this session (`NEORE_SUDO_SESSION`) ended: its `sudo` password is wiped. */
+  sudoSessionEnded(session: string): void
   /** Denies every prompt still waiting. Call when the approval window closes. */
   denyPrompts(): void
   /** The shared folders, rules, servers and sandbox setting (JSON). */
@@ -313,6 +326,8 @@ export declare class DeviceCore {
   acpPermissionAnswerBatch(ids: Array<number>): number
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
+  /** The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone. */
+  acpPermissionCancel(sessionId: string, requestId: string): boolean
   /**
    * Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
    * `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
@@ -438,6 +453,21 @@ export interface AcpMedia {
   size: number
   status: string
 }
+
+/** The agent of `mark` is gone. Resolves once everything it left running has ended, by itself or killed after a grace. */
+export declare function agentRunEnd(mark: string): Promise<undefined>
+
+/**
+ * A new mark for the processes of one coding agent, and the variable to set in its environment as `[name, value, mark]`
+ * (`device_core::agent_run`). `null` where the system ends an agent's processes by itself (Windows).
+ */
+export declare function agentRunMark(): Array<string> | null
+
+/** Kills every agent and every terminal of this app with everything they started, before it returns: the app is quitting. */
+export declare function agentRunsKill(): void
+
+/** The agent `pid` was started with `mark`: what it starts from now on is followed. */
+export declare function agentRunWatch(pid: number, mark: string): void
 
 /** One answer of the files view (`folderFiles`): `meta` is JSON, `bytes` is set only for a read that gave text, an image or a PDF. */
 export interface HostFilesAnswer {

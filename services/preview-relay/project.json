@@ -1,0 +1,9 @@
+{
+    "name": "preview-relay",
+    "$schema": "../../node_modules/@visulima/vis/schemas/project.schema.json",
+    "sourceRoot": "services/preview-relay/src",
+    "projectType": "service",
+    "tags": ["chat", "preview-relay", "type:service"],
+    "implicitDependencies": [],
+    "targets": {}
+}

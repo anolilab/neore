@@ -1,5 +1,6 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -18,9 +19,11 @@ import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { gatewaySendHandlers } from "@/storybook/fixtures/gateway";
 import { tasksFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
+import { uploadHandlers } from "@/storybook/fixtures/uploads";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
@@ -85,26 +88,60 @@ export const Thread: Story = {
         await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
         // The composer's controls had no accessible name before these stories (#548).
         await expect(await canvas.findAllByRole("button", { name: "Model: Claude Sonnet 4.5" }, PAGE_WAIT)).not.toHaveLength(0);
-        // On a phone the language selector sits in the "Composer options" popup, which renders outside the canvas.
-        // The layout follows the viewport (below 40rem), not whatever rendered: a phone must offer the popup, a wider screen must not.
+        // The response language sits in the "Composer options" popup on every size, which renders outside the canvas.
+        const options = await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT);
+
+        // Only in the popup: the toolbar itself must not also carry the selector.
+        await expect(canvas.queryByRole("combobox", { name: /^Response language:/ })).not.toBeInTheDocument();
+        // The context meter follows the viewport (below 40rem is a phone): in the row on a wider screen, inside the popup on a phone.
         const isPhone = globalThis.matchMedia("(width < 40rem)").matches;
 
         if (isPhone) {
-            const options = await canvas.findByRole("button", { name: "Composer options" }, PAGE_WAIT);
-
-            // Only in the popup: the toolbar itself must not also carry the selector.
-            await expect(canvas.queryByRole("combobox", { name: /^Response language:/ })).not.toBeInTheDocument();
-            await userEvent.click(options);
-
-            const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
-
-            // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.
-            await animationsEnded(dialog);
-            await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
+            await expect(canvas.queryByRole("button", { name: /tokens used/ })).not.toBeInTheDocument();
         } else {
-            await expect(canvas.queryByRole("button", { name: "Composer options" })).not.toBeInTheDocument();
-            await expect(await canvas.findAllByRole("combobox", { name: "Response language: English (US)" }, PAGE_WAIT)).not.toHaveLength(0);
+            await expect(await canvas.findByRole("button", { name: /tokens used/ }, PAGE_WAIT)).toBeInTheDocument();
         }
+
+        await userEvent.click(options);
+
+        const dialog = await within(document.body).findByRole("dialog", { name: "Composer options" });
+
+        // The popup fades in: wait for it, so the visibility check does not race its zero-opacity first frame.
+        await animationsEnded(dialog);
+        await expect(await within(dialog).findByRole("combobox", { name: "Response language: English (US)" })).toBeVisible();
+        await expect(within(dialog).queryByRole("button", { name: /tokens used/ }) !== null).toBe(isPhone);
+    },
+};
+
+/** The composer's + menu with its voice note entry, in a chat that takes an upload and a send. */
+export const RecordVoiceNote: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.chat.sensitive_terms_store.getSensitiveTerms, { terms: [] }),
+                    lunora(api.file.finalizeChatUpload, { fileId: "0193c1b2-7d1e-7a3c-9f00-0000000000f1" as Id<"chatFiles">, url: "" }),
+                ),
+                send: gatewaySendHandlers({ messageId: "message_note", streamId: "stream_note", threadId: THREAD_IDS.main }),
+                uploads: uploadHandlers(),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+
+        const [add] = await canvas.findAllByRole("button", { name: "Add attachment" }, PAGE_WAIT);
+
+        await userEvent.click(add as HTMLElement);
+
+        const entry = await within(document.body).findByRole("menuitem", { name: "Record voice note" }, PAGE_WAIT);
+
+        // The menu fades in.
+        await waitFor(() => expect(entry).toBeVisible(), PAGE_WAIT);
     },
 };
 
@@ -163,6 +200,30 @@ export const StatusLineArmed: Story = {
         await expect(status).toHaveTextContent("Web · Thorough");
         await expect(status).toHaveTextContent("Goal: run until done");
         await expect(await canvas.findByText("Tools run without asking", undefined, STATE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/**
+ * A pinned goal and a response language other than the person's own live in the "Composer options" menu, so the button says so
+ * (a mark and its name) and the status line shows that a goal will run, while the strip stays on one row.
+ */
+export const PinnedGoalMarked: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ thread: thread({ _id: THREAD_IDS.main, language: "de-DE" } as Parameters<typeof thread>[0]) }),
+                    lunora(api.chat.goals.functions.getPinnedGoal, { maxRounds: 5, text: "Ship the launch checklist" }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: /^Composer options, a goal is pinned, response language: .+/ }, STATE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByText("Goal: run until done", undefined, STATE_WAIT)).toBeInTheDocument();
     },
 };
 

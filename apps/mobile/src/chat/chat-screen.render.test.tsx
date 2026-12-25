@@ -11,8 +11,11 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AttachmentList } from "@/chat/attachments/attachment-list";
+import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { incomingShares } from "@/share-in/share-store";
 
 import ChatScreen from "../../app/chat/[threadId]";
 
@@ -21,6 +24,10 @@ const harness = vi.hoisted(() => {
         /** Answers a read of an older page; each test that has older history sets it. */
         /** What the screen asked a screen reader to say, in order. */
         announcements: [] as string[],
+        /** Hands the message box dictated words, as a transcription that just ended does. */
+        dictate: undefined as ((text: string) => void) | undefined,
+        /** Called while a file uploads. */
+        duringUpload: undefined as (() => void) | undefined,
         /** The reply stream's end, settled by the test. */
         finishReply: undefined as ((outcome: string) => void) | undefined,
         /** Frames requested by the screen, run by the test. */
@@ -29,8 +36,16 @@ const harness = vi.hoisted(() => {
         hasOlder: false,
         /** Whether the start waits for the test (`settleStart`) instead of answering with a reply stream. */
         holdStart: false,
+        /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
+        hostSession: null as { status: string } | null,
+        /** What a read of the running computer turn answers (`getStreamBody`). */
+        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
+        /** The screen's live queries, in the order it opened them. */
+        live: [] as { name: string; onValue: (value: unknown) => void }[],
+        /** Messages the newest page holds after its two. */
+        newerMessages: [] as { _creationTime: number; error?: string; id: string; parts: { text: string; type: string }[]; role: string; status: string }[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Set when a newest page was handed back, after its gate: the read has landed. */
@@ -40,6 +55,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
         onNewestServed: undefined as (() => void) | undefined,
+        /** The route's `share` param: the share a new chat opens with. */
+        routeShare: undefined as string | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
         /** The route's `unsaved` param: the key of the unsaved chat a list entry reopens. */
@@ -50,10 +67,18 @@ const harness = vi.hoisted(() => {
         savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
+        /** Whether the native header is drawn, for a test of the chat's title. */
+        showsHeader: false,
+        /** The `draftFrom` of each start the screen sent, in order. */
+        startedDrafts: [] as (string | undefined)[],
         /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
         startedDuplicate: false,
+        /** The `fileIds` of each start the screen sent, in order. */
+        startedFiles: [] as (string[] | undefined)[],
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
+        /** The prompt of each start the screen sent, in order. */
+        startedPrompts: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
         startedTargets: [] as (string | undefined)[],
         /** The thread every start answers with. */
@@ -62,6 +87,8 @@ const harness = vi.hoisted(() => {
         subAgentRequests: [] as unknown[],
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
+        /** Whether an upload fails, as with no connection. */
+        uploadFails: false,
         /** How many ids the screen has asked for: each is new. */
         uuids: 0,
     };
@@ -72,14 +99,25 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
-            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts: { cursor: string | null } }) => {
+            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts?: { cursor: string | null }; streamId?: string }) => {
+                if (args.streamId !== undefined) {
+                    return harness.hostTurn;
+                }
+
+                // The coding agent's session of the chat (`getHostSession`): none, unless a test gives it one.
+                if (args.clientMessageId === undefined && args.paginationOpts === undefined) {
+                    return harness.hostSession;
+                }
+
                 // The lookup of a send whose answer was lost.
                 if (args.clientMessageId !== undefined) {
                     return args.clientMessageId === harness.savedStartFor ? harness.savedStart : { outcome: "none" };
                 }
 
-                if (args.paginationOpts.cursor !== null) {
-                    return await harness.olderPage(args.paginationOpts.cursor);
+                const cursor = args.paginationOpts?.cursor ?? null;
+
+                if (cursor !== null) {
+                    return await harness.olderPage(cursor);
                 }
 
                 await harness.newestPageGate?.();
@@ -92,15 +130,20 @@ const stable = vi.hoisted(() => {
                     page: [
                         { _creationTime: 1, id: "q1", parts: [{ text: "Why?", type: "text" }], role: "user", status: "success" },
                         { _creationTime: 2, id: "a1", parts: [{ text: "An earlier answer", type: "text" }], role: "assistant", status: "success" },
+                        ...harness.newerMessages,
                     ],
                 };
             },
             setAuthToken: noop,
-            // The browser link's live status: no browser runs in these chats. The sub-agent requests of a chat answer `subAgentRequests`.
-            subscribe: (_query: unknown, args: { parentThreadId?: string }, onResult: (result: unknown) => void) => {
+            // No browser and no reply runs in these chats, unless a test plays them (`live`), by the query's path. The sub-agent requests of a
+            // chat answer `subAgentRequests`.
+            subscribe: (query: { __lunoraRef: string }, args: { parentThreadId?: string }, onValue: (value: unknown) => void) => {
                 if (args.parentThreadId !== undefined) {
-                    onResult({ cut: [], requests: harness.subAgentRequests });
+                    onValue({ cut: [], requests: harness.subAgentRequests });
                 }
+
+                // eslint-disable-next-line no-underscore-dangle -- the client's own name for the query's path
+                harness.live.push({ name: query.__lunoraRef, onValue });
 
                 return noop;
             },
@@ -129,6 +172,7 @@ vi.mock(import("react-native"), () => ({
         },
         currentState: "active",
     },
+    Image: () => null,
     Keyboard: {
         addListener: () => {
             return { remove: () => {} };
@@ -150,6 +194,7 @@ vi.mock(import("react-native"), () => ({
     ),
     ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Share: { share: async () => {} },
+    StyleSheet: { absoluteFill: {} },
     Text: ({ children }: { children: ReactNode }) => {
         harness.textRenders.push(String(children));
 
@@ -177,11 +222,13 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
     LegendList: ({
         data,
         keyExtractor,
+        ListFooterComponent,
         ListHeaderComponent,
         renderItem,
     }: {
         data: unknown[];
         keyExtractor: (item: unknown) => string;
+        ListFooterComponent?: ReactNode;
         ListHeaderComponent?: ReactNode;
         renderItem: (info: { item: unknown }) => ReactNode;
     }) => {
@@ -191,6 +238,7 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
                 <div>
                     {ListHeaderComponent}
                     {data.map((item) => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item })))}
+                    {ListFooterComponent}
                 </div>
         );
     },
@@ -201,13 +249,23 @@ vi.mock(import("expo-router"), async () => {
     const { useEffect } = await import("react");
 
     return {
+        // The header's title is drawn by the native stack.
+        Stack: {
+            Screen: ({ options }: { options: { headerTitle?: () => ReactNode } }) => {
+                if (!harness.showsHeader) {
+                    return null;
+                }
+
+                return <header>{options.headerTitle?.()}</header>;
+            },
+        },
         useFocusEffect: (effect: () => (() => void) | undefined) => {
             useEffect(effect, [effect]);
         },
         // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
         useIsFocused: () => true,
         useLocalSearchParams: () => {
-            return { threadId: harness.routeThreadId, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
+            return { threadId: harness.routeThreadId, ...harness.routeShare !== undefined && { share: harness.routeShare }, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
         },
         useRouter: () => stable.router,
     } as never;
@@ -234,6 +292,9 @@ vi.mock(import("@/auth/grant"), () => ({ fetchAccessToken: async () => "jwt" } a
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
 vi.mock(import("@/auth/secure-store"), () => ({ secureGrantStore: {} } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- files are fetched and handed over by native modules
+vi.mock(import("@/chat/files/file-tools"), () => ({ chatPictures: {}, forgetChatFiles: () => {} } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
 vi.mock(import("@/chat/last-thread-store"), () => ({ forgetLastThread: async () => {}, rememberLastThread: async () => {} } as never));
 
@@ -245,7 +306,10 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string; threadId?: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; fileIds?: string[]; prompt: string; threadId?: string } }) => {
+            harness.startedPrompts.push(body.prompt);
+            harness.startedDrafts.push(body.draftFrom);
+            harness.startedFiles.push(body.fileIds);
             harness.startedIds.push(body.clientMessageId);
             harness.startedTargets.push(body.threadId);
 
@@ -289,6 +353,23 @@ vi.mock(import("@/lib/streaming-fetch"), () => ({ streamingFetch: async () => ne
 // eslint-disable-next-line no-restricted-syntax -- notifications are a native module
 vi.mock(import("@/notifications/use-phone-push"), () => ({ offerPhonePush: () => {} } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- the bytes go out through the native file system
+vi.mock(import("@/chat/attachments/upload-attachments"), () => ({
+    uploadAttachments: async (attachments: AttachmentList) =>
+        await attachments.upload(async ({ name }) => {
+            harness.duringUpload?.();
+
+            if (harness.uploadFails) {
+                throw new Error("offline");
+            }
+
+            return `id-${name}`;
+        }, new AbortController()),
+} as never));
+
+// eslint-disable-next-line no-restricted-syntax -- native file system
+vi.mock(import("@/share-in/kept-files"), () => ({ discardFile: () => {} } as never));
+
 // eslint-disable-next-line no-restricted-syntax -- the banner reads the app's offline provider, absent here
 vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null } as never));
 
@@ -296,7 +377,13 @@ vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null }
 vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.offline, useWriteControl: () => stable.writeControl } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- the recorder and the speech recognizer are native modules
-vi.mock(import("@/voice/use-dictation"), () => ({ useDictation: () => stable.voice } as never));
+vi.mock(import("@/voice/use-dictation"), () => ({
+    useDictation: ({ onText }: { onText: (text: string) => void }) => {
+        harness.dictate = onText;
+
+        return stable.voice;
+    },
+} as never));
 
 // eslint-disable-next-line no-restricted-syntax -- see above
 vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
@@ -430,6 +517,12 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.startedDrafts = [];
+        harness.startedFiles = [];
+        harness.startedPrompts = [];
+        harness.uploadFails = false;
+        harness.duringUpload = undefined;
+        harness.routeShare = undefined;
         harness.announcements = [];
         harness.savedStart = { outcome: "none" };
         harness.startedTargets = [];
@@ -546,6 +639,93 @@ describe("the chat screen's composer", () => {
         });
 
         expect(mounted.container?.textContent).not.toContain("The message was refused.");
+    });
+
+    it("opens a new chat with a share's text and sends nothing until Send is pressed, marked, on a resend too", async () => {
+        incomingShares.receive("u1")({ files: [], text: "https://example.com/article" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(messageBox().value).toBe("https://example.com/article");
+        expect(harness.startedIds).toStrictEqual([]);
+
+        await sendAndRefuse("Read https://example.com/article");
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        // The server binds the id to the mark, so a resend without it would be refused.
+        expect(harness.startedDrafts).toStrictEqual(["shellLink", "shellLink"]);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+    });
+
+    it("sends a share's file with no text once it has uploaded, and the same file on a resend", async () => {
+        incomingShares.receive("u1")({ files: [{ name: "a.pdf", size: 10, type: "application/pdf", uri: "file:///a" }], text: "" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        harness.uploadFails = true;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).toContain("a.pdf");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+        });
+
+        // The file did not upload: nothing is sent, and it stays to try again.
+        expect(harness.startedIds).toStrictEqual([]);
+        expect(mounted.container?.textContent).toContain("Did not upload");
+
+        harness.uploadFails = false;
+        await sendAndRefuse("");
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedFiles).toStrictEqual([["id-a.pdf"], ["id-a.pdf"]]);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+        // No words were shared, so none are marked as such.
+        expect(harness.startedDrafts).toStrictEqual([undefined, undefined]);
+    });
+
+    it("sends the text that stood there when Send was pressed, and leaves words dictated during the upload in the box", async () => {
+        incomingShares.receive("u1")({ files: [{ name: "a.pdf", size: 10, type: "application/pdf", uri: "file:///a" }], text: "Summarise this" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        harness.duringUpload = () => harness.dictate?.("not read by anyone");
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(harness.startedPrompts).toStrictEqual(["Summarise this"]);
+        expect(harness.startedDrafts).toStrictEqual(["shellLink"]);
+        expect(messageBox().value).toBe("not read by anyone");
+    });
+
+    it("puts no share into an existing chat's message box", async () => {
+        incomingShares.receive("u1")({ files: [], text: "Not for this chat" });
+        harness.routeShare = incomingShares.open("u1").at(0);
+        await openChat();
+
+        expect(messageBox().value).toBe("");
     });
 
     it("turns off Discard and Resend of an item a resend is still settling, whichever screen began it", async () => {
@@ -1617,5 +1797,350 @@ describe("the chat screen filling its history after the newest page", () => {
             nowSpy.mockRestore();
             stable.offline = before;
         }
+    });
+});
+
+describe("the suggested next prompt of a chat", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const asked = () => harness.live.some(({ name }) => name.endsWith("getCachedFollowupSuggestions"));
+
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        harness.live = [];
+        harness.routeThreadId = "t1";
+        returnedPrompts.clear();
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+        harness.newestPageGate = undefined;
+        stable.offline.cache = undefined;
+    });
+
+    it("is asked for once the chat was read, not for the saved copy, which does not know what a clear cut off", async () => {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        const saved = (id: string, role: string, text: string) => {
+            return { createdAt: 1, id, role, shareText: text, status: "success", syncedAt: 1, text, threadId: "t1", updatedAt: 1 };
+        };
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [saved("q0", "user", "Before the clear"), saved("a0", "assistant", "A saved answer")],
+            saveMessages: async () => {},
+        } as never;
+        harness.newestPageGate = async () => {
+            await promise;
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => expect(mounted.container?.textContent).toContain("A saved answer"));
+        act(() => {
+            for (const { name, onValue } of harness.live) {
+                if (name.endsWith("getHostSession")) {
+                    onValue(null);
+                }
+            }
+        });
+
+        expect(asked()).toBe(false);
+
+        resolve(undefined);
+        await vi.waitFor(async () => {
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(asked()).toBe(true);
+        });
+    });
+});
+
+describe("the chat screen of a chat that runs on a computer", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const session = { _id: "s1", agentKey: "claude", agentLabel: "Claude Code", createdAt: 1, deviceId: "d1", folderId: "f1", folderLabel: "my-app", status: "idle", threadId: "t1" };
+    const posted: { body: { text: string }; url: string }[] = [];
+    let answer: () => Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+
+    /** Plays one answer to every live query of that name. */
+    const push = (name: string, value: unknown) => {
+        act(() => {
+            for (const entry of harness.live) {
+                if (entry.name.endsWith(name)) {
+                    entry.onValue(value);
+                }
+            }
+        });
+    };
+    const content = () => mounted.container?.textContent ?? "";
+    const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
+    const open = async (over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; status?: string } = {}) => {
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(content()).toContain("An earlier answer");
+        });
+        push("getHostSession", { ...session, ...over });
+    };
+    const type = (value: string) => {
+        act(() => {
+            const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
+
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, value);
+            box?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+    /** Lets the screen settle until `check` passes: each round flushes what React queued. */
+    const until = async (check: () => void) => {
+        await vi.waitFor(async () => {
+            await act(async () => {
+                await Promise.resolve();
+            });
+            check();
+        });
+    };
+    const press = async (name: string, check: () => void) => {
+        act(() => {
+            button(name)?.click();
+        });
+        await until(check);
+    };
+
+    beforeEach(() => {
+        // The running turn is read on a timer (`useHostTurn`).
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        harness.live = [];
+        harness.startedIds = [];
+        harness.announcements = [];
+        harness.routeThreadId = "t1";
+        harness.uuids = 0;
+        posted.length = 0;
+        answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+        returnedPrompts.clear();
+        vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+            posted.push({ body: JSON.parse(init.body as string) as { text: string }, url });
+
+            return answer();
+        });
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+        harness.hostSession = null;
+        harness.hostTurn = undefined;
+        harness.newestPageGate = undefined;
+        harness.newerMessages = [];
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        returnedPrompts.clear();
+    });
+
+    it("sends the message to the computer, not to the cloud, under the send's own id", async () => {
+        await open();
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+
+        expect(posted).toStrictEqual([{ body: { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" }, url: "https://lunora/hosts/send" }]);
+        expect(harness.startedIds).toStrictEqual([]);
+        expect(content()).toContain("Claude Code · my-app · Ready");
+    });
+
+    it("asks the server where a message goes when it is sent before the session was read", async () => {
+        harness.hostSession = session;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(content()).toContain("An earlier answer");
+        });
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+
+        expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("says how far the message got, Working only once the agent runs, then shows the saved reply in the turn's place", async () => {
+        await open();
+        harness.hostTurn = { text: "" };
+        push("getActiveStreamForThread", { hostState: "accepted", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Sending to your computer");
+        });
+
+        expect(content()).not.toContain("Working");
+        // The agent takes one message at a time.
+        expect(button("Send")).toBeUndefined();
+        expect(content()).toContain("The agent is still working on the last message.");
+
+        harness.hostTurn = {
+            hostActivity: { tools: [{ status: "in_progress", title: "Run the tests" }] },
+            text: "Looking at it.",
+        };
+        push("getActiveStreamForThread", { hostState: "running", streamId: "s9" });
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Working: Run the tests");
+        });
+
+        expect(content()).toContain("Looking at it.");
+
+        harness.newerMessages = [{ _creationTime: 3, id: "a2", parts: [{ text: "Looking at it. Done.", type: "text" }], role: "assistant", status: "success" }];
+        push("getActiveStreamForThread", null);
+        push("getHostSession", { ...session, lastEndedReason: "finished", lastEndStreamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Looking at it. Done.");
+        });
+
+        expect(content().split("Looking at it.")).toHaveLength(2);
+        expect(harness.announcements).toStrictEqual(["Sending to your computer", "Working", "The agent finished."]);
+    });
+
+    it("says that the agent's own model server is what the turn waits for, until it is back", async () => {
+        await open();
+        harness.hostTurn = { hostActivity: { tools: [], waitsForServer: true }, text: "" };
+        push("getActiveStreamForThread", { hostState: "received", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Waiting for the linked server on your computer");
+        });
+
+        harness.hostTurn = { text: "Looking at it." };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Waiting for the agent");
+        });
+
+        expect(content()).not.toContain("linked server");
+    });
+
+    it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {
+        answer = () => Response.json({ error: "offline" }, { status: 409 });
+        await open();
+        type("Fix the build");
+        await press("Send", () => expect(button("Resend")).toBeDefined());
+
+        expect(content()).toContain("Your computer is offline. Open Neore on it and try again.");
+        expect(content()).not.toContain("may have been sent");
+        expect(posted).toHaveLength(1);
+        expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("says why the computer never answered, from the saved failure", async () => {
+        harness.newerMessages = [{ _creationTime: 3, error: "The computer did not answer.", id: "a2", parts: [], role: "assistant", status: "failed" }];
+        await open();
+
+        expect(content()).toContain("The computer did not answer.");
+    });
+
+    it("offers Continue after a turn that was cut off, and leaves the typed text alone", async () => {
+        await open({ lastEndReason: "timeout" });
+        type("My next idea");
+        await press("Continue", () => expect(posted).toHaveLength(1));
+
+        expect(posted[0]?.body.text).toBe("Continue where you left off.");
+        expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
+    });
+
+    it.each([
+        ["has ended", { status: "ended" }, "This session has ended. Start a new one to go on."],
+        ["is moving to its worktree", { move: { state: "copying" } }, "This chat is moving to its worktree. You can send in a moment."],
+    ])("takes no message in a session that %s, and says why", async (_case, over, reason) => {
+        await open({ lastEndReason: "timeout", ...over });
+        type("Fix the build");
+
+        expect(button("Send")?.disabled).toBe(true);
+        expect(button("Continue")).toBeUndefined();
+        expect(content()).toContain(reason);
+    });
+
+    it("takes a message in a session whose agent never opened: the server opens a new one", async () => {
+        await open({ canReopen: true, status: "ended" });
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+    });
+
+    it("shows nothing of the computer once the chat is refused", async () => {
+        answer = () => Response.json({ error: "locked" }, { status: 403 });
+        await open();
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Thread is locked"), { data: { code: "THREAD_LOCKED" } });
+        };
+        type("Fix the build");
+        await press("Send", () => expect(content()).toContain("This chat is locked or no longer available."));
+
+        expect(content()).not.toContain("my-app");
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+
+        // Typing and sending again clears the notice, not the refusal.
+        type("Fix the build");
+        await press("Send", () => expect(content()).toContain("This chat is locked"));
+
+        expect(content()).not.toContain("my-app");
+    });
+});
+
+describe("the chat screen's title", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const action = Promise.withResolvers<string>();
+    const back = vi.fn<() => void>();
+
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        harness.showsHeader = true;
+        harness.routeThreadId = "t1";
+        back.mockClear();
+        Object.assign(stable.router, { back, canGoBack: () => true, replace: back });
+        Object.assign(stable.client, {
+            action: async () => await action.promise,
+            subscribe: (query: { __lunoraRef: string }, _args: unknown, onValue: (value: unknown) => void) => {
+                // eslint-disable-next-line no-underscore-dangle -- the client's own name for the query's path
+                if (query.__lunoraRef.endsWith("getThread")) {
+                    onValue({ status: "active", title: "Fix the build", userId: "u1" });
+                }
+
+                return () => {};
+            },
+        });
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        harness.showsHeader = false;
+    });
+
+    it("closes no other screen when the chat was left before its archive was answered", async () => {
+        const press = (label: string) => {
+            act(() => {
+                [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent?.startsWith(label))?.click();
+            });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        press("Fix the build");
+        press("Archive");
+        act(() => {
+            mounted.root?.unmount();
+        });
+        await act(async () => {
+            action.resolve("ok");
+            await action.promise;
+        });
+
+        expect(back).not.toHaveBeenCalled();
     });
 });

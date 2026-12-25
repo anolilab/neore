@@ -122,6 +122,8 @@ describe("what a page may reach", () => {
         expect(allowsNavigation(PUBLIC, "http://localhost:4321/callback?code=x", true)).toBe(true);
         expect(allowsNavigation(PUBLIC, "http://localhost:4321/callback?code=x", false)).toBe(false);
         expect(allowsNavigation(LOCAL, "http://localhost:3000/next", false)).toBe(true);
+        // A debugger or a database, whoever sends the agent there.
+        expect(allowsNavigation(LOCAL, "http://localhost:9229/json", false)).toBe(false);
     });
 
     it.each(["file:///etc/passwd", "neore://auth/callback?code=x", "zoommtg://join", "data:text/html,x", "javascript:1", "not a url"])(

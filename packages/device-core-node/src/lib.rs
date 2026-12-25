@@ -74,6 +74,53 @@ pub fn tool_identity(path: String) -> Option<String> {
     device_core::acp_install_npm::tool_identity(std::path::Path::new(&path))
 }
 
+/// A new mark for the processes of one coding agent, and the variable to set in its environment as `[name, value, mark]`
+/// (`device_core::agent_run`). `null` where the system ends an agent's processes by itself (Windows).
+#[napi]
+pub fn agent_run_mark() -> Result<Option<Vec<String>>> {
+    #[cfg(unix)]
+    {
+        use device_core::agent_run::{mark_value, new_mark, MARK};
+
+        let mark = new_mark().map_err(|error| Error::from_reason(error.to_string()))?;
+
+        Ok(Some(vec![MARK.to_owned(), mark_value(&mark), mark]))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(None)
+    }
+}
+
+/// The agent `pid` was started with `mark`: what it starts from now on is followed.
+#[napi]
+pub fn agent_run_watch(pid: u32, mark: String) {
+    #[cfg(unix)]
+    device_core::agent_run::watch(pid, &mark);
+    #[cfg(not(unix))]
+    let _ = (pid, mark);
+}
+
+/// The agent of `mark` is gone. Resolves once everything it left running has ended, by itself or killed after a grace.
+#[napi]
+pub fn agent_run_end<'env>(env: &'env Env, mark: String) -> Result<PromiseRaw<'env, ()>> {
+    blocking(env, move || {
+        #[cfg(unix)]
+        device_core::agent_run::end(&mark, device_core::agent_run::LEFT_GRACE);
+        #[cfg(not(unix))]
+        let _ = mark;
+
+        Ok(())
+    })
+}
+
+/// Kills every agent and every terminal of this app with everything they started, before it returns: the app is quitting.
+#[napi]
+pub fn agent_runs_kill() {
+    #[cfg(unix)]
+    device_core::agent_run::kill_all();
+}
+
 /// A request id from JS: an exact positive integer.
 fn request_id(id: f64) -> Result<u64> {
     if id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id) {
@@ -741,6 +788,19 @@ impl DeviceCore {
         }
     }
 
+    /// The browser panel's answer to a `browser` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
+    /// is dropped.
+    #[napi]
+    pub fn browser_answer(&self, id: f64, answer: String) -> Result<()> {
+        if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
+            return Err(Error::from_reason("invalid browser question id"));
+        }
+
+        self.state
+            .browser_answer(id as u64, &answer)
+            .map_err(Error::from_reason)
+    }
+
     /// Answers one prompt: `deny`, `once` or `always`.
     #[napi]
     pub fn prompt_answer(&self, id: f64, answer: String) -> Result<()> {
@@ -754,17 +814,31 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
-    /// Answers a passphrase prompt with what the user typed. Not a plain answer: the text goes to ssh and nowhere
+    /// Answers a passphrase or `sudo` prompt with what the user typed (`keep`: the chat may use a `sudo` password again).
+    /// Not a plain answer: the text goes to ssh or sudo and nowhere
     /// else, and is never part of a prompt, an event or a log.
     #[napi]
-    pub fn prompt_secret(&self, id: f64, secret: String) -> Result<()> {
+    pub fn prompt_secret(&self, id: f64, secret: String, keep: Option<bool>) -> Result<()> {
         if !(id.fract() == 0.0 && (1.0..=MAX_SAFE_INTEGER).contains(&id)) {
             return Err(Error::from_reason("invalid prompt id"));
         }
 
         self.state
-            .prompt_secret(id as u64, secret)
+            .prompt_secret(id as u64, secret, keep.unwrap_or(false))
             .map_err(Error::from_reason)
+    }
+
+    /// The agent whose environment named this session (`NEORE_SUDO_SESSION`) is process `pid`: only what it starts may ask
+    /// for the `sudo` password.
+    #[napi]
+    pub fn sudo_session_started(&self, session: String, pid: u32) {
+        self.state.sudo_session_started(&session, pid);
+    }
+
+    /// The agent process whose environment named this session (`NEORE_SUDO_SESSION`) ended: its `sudo` password is wiped.
+    #[napi]
+    pub fn sudo_session_ended(&self, session: String) {
+        self.state.sudo_session_ended(&session);
     }
 
     /// Denies every prompt still waiting. Call when the approval window closes.
@@ -1418,6 +1492,12 @@ impl DeviceCore {
     #[napi]
     pub fn acp_permission_cancel_session(&self, session_id: String) {
         self.state.acp_permission_cancel_session(&session_id);
+    }
+
+    /// The agent withdrew one request of a session: it is answered cancelled. `false` when it is already gone.
+    #[napi]
+    pub fn acp_permission_cancel(&self, session_id: String, request_id: String) -> bool {
+        self.state.acp_permission_cancel(&session_id, &request_id)
     }
 
     /// Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON

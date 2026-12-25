@@ -17,7 +17,7 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import {
     DEVICE_CALL_RETENTION_MS,
-    isGlobalInstructionsTool,
+    isSettingsTool,
     MAX_DEVICE_INPUT_BYTES,
     MAX_DEVICES_PER_USER,
     MAX_OPEN_CALLS_PER_DEVICE,
@@ -145,8 +145,8 @@ export const createDeviceCall = internalMutation
     .mutation(async ({ args, ctx }) => {
         const { deviceId, threadId, toolName, userId } = args;
 
-        // Started only from project settings (`global-instructions.ts`), whose prompt says the agent did not ask: a chat never signs one.
-        if (isGlobalInstructionsTool(toolName)) {
+        // Started only from the settings (`global-instructions.ts`, `computer-skills.ts`), whose prompt says the agent did not ask: a chat never signs one.
+        if (isSettingsTool(toolName)) {
             return { error: "ineligible" as const };
         }
 
@@ -197,7 +197,11 @@ export const createDeviceCall = internalMutation
         // but the queries that load the summary and takeover into the prompt run after that snapshot, so a summary committed
         // in between reaches the model unseen by it. The fresh read is unioned in; a row the model never saw only over-asks.
         const taintedBy = mergeTaint(args.taintedBy, await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId));
+        // Each agent has a browser profile of its own on the computer. Read here and not taken from the run: a call must not name another's.
+        const isBrowserCall = device.manifest?.some((tool) => tool.name === toolName && tool.kind === "browser") === true;
+        const bot = isBrowserCall && thread.botId ? await ctx.db.get("bots", thread.botId as Id<"bots">) : null;
         const callId = await insertSignedCall(ctx, {
+            ...(bot?.userId === userId && { agent: { id: bot._id as string, name: bot.name } }),
             device,
             input: args.input,
             now,

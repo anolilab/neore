@@ -95,6 +95,7 @@ const vStreamBody = v.object({
                     toolKind: v.string().max(64),
                 }),
             ),
+            waitsForServer: v.optional(v.literal(true)),
         }),
     ),
     /** A coding agent's turn only (`acp/`): "Sending" until `received`, "Working" from `running`. */
@@ -111,6 +112,7 @@ const vStreamBody = v.object({
         v.array(
             v.object({
                 message: v.optional(v.string().max(MAX_LENGTH.short)),
+                phase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
                 progress: v.number(),
                 serverName: v.string().max(MAX_LENGTH.short),
                 toolCallId: v.string().max(MAX_LENGTH.id),

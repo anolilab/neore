@@ -68,6 +68,19 @@ afterEach(() => {
     harness.close();
 });
 
+describe("saveCustomProvider — a short tool list", () => {
+    const endpoint = { baseUrl: "https://llm.example.com/v1", type: "openai" };
+
+    it("reaches the run only with tools on, and a save that does not name it keeps it", async () => {
+        const { id } = await save({ ...endpoint, leanTools: true });
+
+        await save({ ...endpoint, enabled: true, id });
+        expect(await decrypted(id)).toMatchObject({ leanTools: true, supportsTools: true });
+        await save({ ...endpoint, id, supportsTools: false });
+        expect(await decrypted(id)).toMatchObject({ leanTools: false, supportsTools: false });
+    });
+});
+
 describe("saveCustomProvider — provider-native accounts", () => {
     it("pins Gemini to Google's API whatever URL is sent, and stores the key encrypted", async () => {
         const { id } = await save({ apiKey: GEMINI_KEY, baseUrl: "https://attacker.example.com", type: "google" });

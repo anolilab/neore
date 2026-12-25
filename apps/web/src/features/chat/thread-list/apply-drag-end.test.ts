@@ -115,6 +115,39 @@ describe(applyDragEnd, () => {
         });
     });
 
+    describe("Recent, which stands for several date sections", () => {
+        const recent = {
+            orderBlocks: [
+                [{ threadId: "n1" }, { threadId: "n2" }],
+                [{ threadId: "w1" }, { threadId: "w2" }, { threadId: "w3" }],
+            ],
+            threads: [{ threadId: "n1" }, { threadId: "n2" }, { threadId: "w1" }, { threadId: "w2" }, { threadId: "w3" }],
+            title: "Recent",
+        } as unknown as ThreadGroup;
+
+        it("writes the order of the one date section both chats are in, and no other", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "w3" }, { id: "w1" }, [recent], saved);
+
+            expect(saved.updateThreadOrder).toHaveBeenCalledWith({
+                threadOrders: [
+                    { order: 0, threadId: "w3" },
+                    { order: 1, threadId: "w1" },
+                    { order: 2, threadId: "w2" },
+                ],
+            });
+        });
+
+        it("saves nothing for a drop between date sections", async () => {
+            const saved = mutations();
+
+            await applyDragEnd({ id: "n2" }, { id: "w2" }, [recent], saved);
+
+            expect(saved.updateThreadOrder).not.toHaveBeenCalled();
+        });
+    });
+
     it("saves nothing for a thread dropped on an unknown target", async () => {
         const saved = mutations();
 

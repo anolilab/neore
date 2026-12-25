@@ -2805,6 +2805,36 @@ mod tests {
     }
 
     #[test]
+    fn a_request_the_agent_withdrew_leaves_the_window_and_is_already_answered_for_another_device() {
+        use crate::acp_permission::{Outcome, ALREADY_ANSWERED};
+
+        let (state, _dir, events) = state("withdrawn");
+        let state = Arc::new(state);
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permission_cancel("s2", "r1"));
+        assert!(state.acp_permission_cancel("s1", "r1"));
+        assert_eq!(waiting.join().unwrap(), Outcome::Cancelled);
+        assert!(state.acp_permissions().is_empty());
+        assert_eq!(
+            state
+                .acp_permission_answer_remote("s1", "r1", "y")
+                .unwrap_err(),
+            ALREADY_ANSWERED
+        );
+        // The window is told to read its list again.
+        assert_eq!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| matches!(event, Event::AcpPermissionsChanged))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn a_remote_allow_for_a_tainted_session_is_local_only_and_a_remote_decline_still_works() {
         use crate::acp_permission::{Outcome, LOCAL_ONLY};
 
@@ -3652,6 +3682,8 @@ mod tests {
         });
         let command = state.acp_auth_command(
             &CallEnvelope {
+                agent_id: None,
+                agent_name: None,
                 call_id: "c1".into(),
                 device_id: "dev-host".into(),
                 expires_at: 0,

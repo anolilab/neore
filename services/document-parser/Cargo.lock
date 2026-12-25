@@ -775,6 +775,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "string_cache",
  "worker",
  "xberg",
  "zip",
@@ -2797,11 +2798,8 @@ checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
 [[package]]
 name = "string_cache"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
 dependencies = [
  "new_debug_unreachable",
- "parking_lot 0.12.5",
  "phf_shared",
  "precomputed-hash",
 ]

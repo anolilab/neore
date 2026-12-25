@@ -5,7 +5,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { forgetUnlockProof, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
+import { forgetUnlockProof, isSnoozed, isSnoozedWithoutEnd, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
@@ -83,7 +83,8 @@ import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
-import { useGroupProjectId, useThreadRowHints } from "./contexts/thread-row-hints-context";
+import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
+import { useWaitingDetail } from "./contexts/waiting-details-context";
 import useCanHover from "./hooks/use-can-hover";
 import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
 import useMinuteClock from "./hooks/use-minute-clock";
@@ -92,8 +93,9 @@ import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
+import { hasUnreadReply } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
+import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
@@ -374,8 +376,22 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const linkedPullRequests = usePullRequestCount(node.threadId);
     const needsYou = isStreaming ? undefined : node.awaitingInput;
     const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
+    // What the server says of the open requests counts only while the chat still waits (an old answer may be cached), and never for a
+    // locked chat: it falls back to the general sentence and the time of the last activity.
+    const waitingAnswer = useWaitingDetail(node.threadId);
+    const waiting = needsYou !== undefined && !isLocked ? waitingAnswer : undefined;
+    // A question's own words; an approval keeps the general sentence, which the person's decision is about.
+    const question = needsYou === "question" ? waiting?.preview : undefined;
+    const moreRequests = waiting === undefined ? 0 : waiting.count - 1;
+    const moreRequestsMark = moreRequests > 0 ? `+${new Intl.NumberFormat(i18n.locale).format(moreRequests)}` : "";
+    const hasWaitingNote = question !== undefined || moreRequests > 0;
+    const waitingNoteId = useId();
+    const moreRequestsText = <Plural one="# more request is open" other="# more requests are open" value={moreRequests} />;
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
+    // The bold title and the "Unread" text stay everywhere; the dot only where it tells one row from the next. Inside To review
+    // that is every chat at the top of the section, but not a branch below one, which may or may not have been read.
+    const isInToReview = useIsInToReview();
     const { snoozedUntil } = node;
     // Finished and waiting on nothing (`isIdleThread`): a quiet marker, so nobody sends "continue" just to find out.
     const isIdle = isRootThread && node.isIdle === true && !isStreaming && needsYou === undefined && !isFailed;
@@ -586,15 +602,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {t`Snooze thread`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
-                        <DropdownMenuItem onClick={() => snooze(node.threadId, "hour", node.snoozedUntil)}>{t`Snooze 1 hour`}</DropdownMenuItem>
-                        <DropdownMenuItem
-                            onClick={() => snooze(node.threadId, "tomorrow", node.snoozedUntil)}
-                        >{t`Snooze until tomorrow 09:00`}</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => snooze(node.threadId, "nextWeek", node.snoozedUntil)}>{t`Snooze until next week`}</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSnoozeThreadId(node.threadId)}>{t`Snooze until…`}</DropdownMenuItem>
-                        {isSnoozed(snoozedUntil, clock) && (
-                            <DropdownMenuItem onClick={() => unsnooze(node.threadId, node.snoozedUntil)}>{t`Unsnooze`}</DropdownMenuItem>
-                        )}
+                        <SnoozeMenuItems
+                            onPickTime={() => setSnoozeThreadId(node.threadId)}
+                            onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
+                            onUnsnooze={isSnoozed(snoozedUntil, clock) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                        />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )}
@@ -757,7 +769,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         threadId: node.threadId,
     };
 
-    const lastActiveAt = lastActivityAt(node);
+    // A waiting chat counts from its oldest open request, not from its last message.
+    const lastActiveAt = waiting?.since ?? lastActivityAt(node);
     // Drawn twice, one copy hidden: in the hover-only action strip, and in the row's flow on a touch screen.
     const renderStopButton = (className: string) =>
         isStreaming &&
@@ -958,8 +971,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     <Link
                                         // What a search named tells apart chats linked to the same number in different repositories.
                                         aria-describedby={
-                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId].filter(Boolean).join(" ") ||
-                                            undefined
+                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId, hasWaitingNote && waitingNoteId]
+                                                .filter(Boolean)
+                                                .join(" ") || undefined
                                         }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
@@ -1008,6 +1022,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {isStreaming && <p className="text-muted-foreground mt-1 text-xs">{t`Streaming...`}</p>}
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
                         {needsYou !== undefined && <p className="mt-1 text-xs">{waitingFor}</p>}
+                        {question !== undefined && (
+                            <p className="text-muted-foreground mt-1 text-xs break-words" dir="auto">
+                                {question}
+                            </p>
+                        )}
+                        {moreRequests > 0 && <p className="text-muted-foreground mt-1 text-xs">{moreRequestsText}</p>}
                     </TooltipContent>
                 </Tooltip>
 
@@ -1015,6 +1035,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 {sharedWith !== undefined && (
                     <span className="sr-only" id={sharedWithId}>
                         {sharedWith}
+                    </span>
+                )}
+
+                {/* The question and the open requests beyond the first, read as the title link's description. The status below keeps the
+                    general sentence: it is announced for every row, and must not read out a question each time. */}
+                {hasWaitingNote && (
+                    <span className="sr-only" id={waitingNoteId}>
+                        {question}
+                        {question !== undefined && moreRequests > 0 && " "}
+                        {moreRequests > 0 && moreRequestsText}
                     </span>
                 )}
 
@@ -1031,7 +1061,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {/* In front of the time, so the times of all rows end on one line. */}
                     {isUnread && (
                         <>
-                            <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />
+                            {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
                             <span className="sr-only">{t`Unread`}</span>
                         </>
                     )}
@@ -1093,7 +1123,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {isSnoozedMember && (
                         <span className="inline-flex shrink-0 items-center gap-1">
                             <AlarmClock aria-hidden="true" className="size-3" />
-                            {t`Snoozed until ${when}`}
+                            {isSnoozedWithoutEnd(snoozedUntil) ? t`Snoozed until you wake it` : t`Snoozed until ${when}`}
                         </span>
                     )}
                     {isTemporary && (
@@ -1142,11 +1172,20 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </div>
             )}
 
-            {/* The last line of a waiting chat: what it wants. Under the title, not beside it, so the title keeps the row's width. The
-                status above says the same words to a screen reader. */}
+            {/* The last line of a waiting chat: what it wants, in the question's own words when there are some, and how many more requests
+                are open. Under the title, not beside it, so the title keeps the row's width. A screen reader has the general sentence from
+                the status above and the rest from the title link's description. The question is plain text the assistant wrote: it is
+                drawn as text, never as Markdown or HTML. */}
             {needsYou !== undefined && (
-                <div aria-hidden="true" className="border-attention text-muted-foreground mt-0.5 truncate border-l-2 pl-2 text-xs leading-[18px]">
-                    {waitingFor}
+                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
+                    <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
+                        {question ?? waitingFor}
+                    </span>
+                    {moreRequests > 0 && (
+                        <span aria-hidden="true" className="shrink-0 tabular-nums">
+                            {moreRequestsMark}
+                        </span>
+                    )}
                 </div>
             )}
 
@@ -1227,17 +1266,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 e.stopPropagation();
                             }}
                         >
-                            <DropdownMenuItem onClick={() => snooze(node.threadId, "hour", node.snoozedUntil)}>{t`Snooze 1 hour`}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => snooze(node.threadId, "tomorrow", node.snoozedUntil)}>
-                                {t`Snooze until tomorrow 09:00`}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() => snooze(node.threadId, "nextWeek", node.snoozedUntil)}
-                            >{t`Snooze until next week`}</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setSnoozeThreadId(node.threadId)}>{t`Snooze until…`}</DropdownMenuItem>
-                            {isSnoozed(snoozedUntil, snoozeMenuNow) && (
-                                <DropdownMenuItem onClick={() => unsnooze(node.threadId, node.snoozedUntil)}>{t`Unsnooze`}</DropdownMenuItem>
-                            )}
+                            <SnoozeMenuItems
+                                onPickTime={() => setSnoozeThreadId(node.threadId)}
+                                onSnooze={(choice) => snooze(node.threadId, choice, node.snoozedUntil)}
+                                onUnsnooze={isSnoozed(snoozedUntil, snoozeMenuNow) ? () => unsnooze(node.threadId, node.snoozedUntil) : undefined}
+                            />
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}

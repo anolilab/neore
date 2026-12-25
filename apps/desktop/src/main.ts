@@ -175,6 +175,8 @@ const pendingDeepLinks: string[] = [];
  * has no API to list trays, so the shell reports what it created.
  */
 const shellProbe: {
+    /** Asks the browser panel what the core asks it about an agent's call. Only in an unpackaged build. */
+    agentBrowser?: Browser["agent"];
     device: boolean;
     dictation?: DictationProbe;
     openTerminal: (folder: string) => Promise<void>;
@@ -354,7 +356,7 @@ const siteCapabilities = (isMain: boolean): string[] => {
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
-        capabilities.push("device", "mcp-import", "host-files");
+        capabilities.push("device", "mcp-import", "host-files", "inference-servers");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.
@@ -1394,7 +1396,7 @@ const registerIpc = (): void => {
         notifier.fromPage(payload);
     });
 
-    // Main window only: a thread window's bell shows the same count, but two windows publishing in turn
+    // Main window only: a thread window's bell reads the same count of waiting chats, but two windows publishing in turn
     // could leave an older count on the dock.
     ipcMain.handle(
         CHANNEL.setBadge,
@@ -1739,12 +1741,22 @@ const start = (): void => {
     state.dictation = dictation;
 
     state.browser = createBrowser({
+        confirm: async ({ accept, detail, message }) => {
+            const { response } = await dialog.showMessageBox({ buttons: ["Cancel", accept], cancelId: 0, defaultId: 0, detail, message, noLink: true, type: "question" });
+
+            return response === 1;
+        },
         focusMain,
         log,
         mainWindow: () => state.mainWindow,
         onEnabledChange: installAppMenu,
         openExternally: openWebLinkExternally,
     });
+
+    if (!app.isPackaged) {
+        shellProbe.agentBrowser = state.browser.agent;
+    }
+
     registerIpc();
     registerSchemeInDev();
     installAppMenu();

@@ -5,6 +5,7 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ReviewThread, ViewedState } from "@neore/backend/source-control/types";
+import { countViewed } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -13,7 +14,7 @@ import { ChevronRight } from "lucide-react";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { countViewed, viewedStatesOf } from "../lib/review";
+import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";

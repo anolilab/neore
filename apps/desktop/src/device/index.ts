@@ -9,12 +9,12 @@
  * which is a separate BrowserWindow with its own preload and a file: URL. The site cannot reach these,
  * and the device window cannot reach the relay (`isTrusted` rejects its frame).
  */
-import { arch, homedir, platform, release, userInfo } from "node:os";
+import { arch, homedir, networkInterfaces, platform, release, userInfo } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
 
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
@@ -35,7 +35,7 @@ import { MoveRefused, runMove } from "../acp/move";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import { openPreviewWindow } from "../acp/preview/window";
-import { acpSupported, spawnAgent } from "../acp/process";
+import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
@@ -45,6 +45,7 @@ import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
+import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
 import { findUv } from "../acp/uv-tools";
@@ -54,12 +55,20 @@ import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
+import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
+import { CHAT_SERVERS_CHANNEL, INFERENCE_CHANGED, INFERENCE_CHANNEL } from "../inference/channels";
+import { InferenceHost } from "../inference/host";
+import { readInferenceRequest, readServerId } from "../inference/input";
+import { RequestLog } from "../inference/log";
+import { InferenceServers } from "../inference/registry";
+import { handleInferenceRequest } from "../inference/requests";
+import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
-import { backendOrigin, gatewayOrigin } from "../site";
+import { backendOrigin, gatewayOrigin, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
-import { loadSecretPath } from "./addon";
+import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -150,6 +159,8 @@ const hostBundleDirectory = (): string | undefined => (app.isPackaged ? path.joi
 export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const state: {
         acp?: AcpManager;
+        /** The pairing the browser panel's agents belong to. */
+        browserEpoch?: number;
         checkpoints?: Checkpoints;
         commands?: HostCommands;
         core?: DeviceCore;
@@ -249,6 +260,41 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** Command servers in other tools' user-level files, added from this window only (`mcp-commands.ts`): no page channel leads here. */
     const mcpCommands = new McpCommands({ confirm: askNative, core: requireCore });
+
+    /** Model servers on the person's network, registered in this window only (`inference/registry.ts`). */
+    const inferenceParts: { host?: InferenceHost } = {};
+    const inference = new InferenceServers({
+        confirm: askNative,
+        file: path.join(app.getPath("userData"), "inference-servers.json"),
+        interfaces: networkInterfaces,
+        onChange: () => {
+            inferenceParts.host?.changed();
+            send(state.local?.webContents, INFERENCE_CHANGED);
+        },
+        vault: systemVault(safeStorage),
+    });
+    const inferenceLog = new RequestLog(path.join(app.getPath("userData"), "inference-requests.json"));
+    const inferenceHost = new InferenceHost({
+        links: {
+            // This computer's own agents: one on a server over SSH cannot reach a loopback address here.
+            agents: () => (JSON.parse(requireCore().acpView()) as AcpView).agents,
+            file: path.join(app.getPath("userData"), "agent-links.json"),
+            piFolder: path.join(app.getPath("userData"), "pi-link"),
+        },
+        log: inferenceLog,
+        servers: inference,
+        siteOrigin: siteOrigin().origin,
+    });
+
+    inferenceParts.host = inferenceHost;
+
+    // The door of the last run, for a chat that is sent before anything asks for the servers.
+    // eslint-disable-next-line unicorn/prefer-await -- the window does not wait for it
+    inferenceHost.sync().catch((error: unknown) => console.warn("[neore-desktop] the inference servers' chat address did not open:", error));
+    app.on("will-quit", () => {
+        inferenceHost.close();
+        inferenceLog.flush();
+    });
 
     const openLocalWindow = (): void => {
         const live = liveLocal();
@@ -369,6 +415,25 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** What the core asks the browser panel about an agent's call. A core that gets no answer refuses the call by itself. */
+    const answerBrowser = async (request: BrowserQuestion): Promise<void> => {
+        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
+
+        if (answer !== undefined) {
+            state.core?.browserAnswer(request.id, JSON.stringify(answer));
+        }
+    };
+
+    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel. */
+    const endAgentsOfOldPairing = (): void => {
+        const epoch = state.core?.pairingEpoch();
+
+        if (epoch !== state.browserEpoch) {
+            state.browserEpoch = epoch;
+            options.browser?.forgetAgents();
+        }
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -389,9 +454,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 break;
             }
+            case "browser": {
+                answerBrowser(event.request);
+                break;
+            }
             case "changed": {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
+                endAgentsOfOldPairing();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -489,6 +559,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.transport = created;
         state.core = created.core;
+        state.browserEpoch = created.core.pairingEpoch();
     } catch (error) {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
@@ -590,6 +661,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const gatewayTokens = requireGateway(core);
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
+        const spawnMarked = agentSpawner(loadAgentRuns());
+
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
@@ -598,6 +671,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
+            links: inferenceHost.links,
             log: (message) => console.error(message),
             observer: host,
             onChange: () => {
@@ -613,7 +687,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             questions: coreQuestionGate(core),
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
-            spawn: spawnAgent,
+            // Only what this process starts may use the `sudo` password the person let its chat keep, and it goes with the process. What an
+            // agent detached ends with it.
+            spawn: withSudoSession(spawnMarked, core),
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
             terminals: coreTerminals(core),
         });
@@ -1301,6 +1377,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
+
+        // What left an agent's group, and the terminals. Without the core nothing was started.
+        if (state.core !== undefined) {
+            loadAgentRuns().killAll();
+        }
+
         cloneRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
@@ -1505,6 +1587,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     });
 
+    // Which model servers the person offers to their chats: names, models and a loopback address, only while both switches in the
+    // local window are on. The chats then go through that address (`inference/door.ts`), never through this channel.
+    relay(CHAT_SERVERS_CHANNEL, async () => await inferenceHost.chatServers());
+
     // The page's own question to this computer about the files of an open thread. `options.isTrusted` is the main window's top frame;
     // the core checks the ticket, the session and the folder's switch, and the person is asked once per folder per app run.
     relay(DEVICE_CHANNEL.hostFiles, async (_event, request) => await hostFiles.request(readHostFilesRequest(request)));
@@ -1549,9 +1635,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         options.browser?.setEnabled(enabled);
 
+        // Without the panel there is nothing for an agent to use, and switching it on again is no word about agents.
+        if (!enabled && state.core !== undefined) {
+            requireTransport().settingsUpdate(JSON.stringify({ browserTools: false }));
+        }
+
         return options.browser?.enabled() === true;
     });
     local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
+    local(LOCAL_CHANNEL.browserProfiles, () => options.browser?.profiles() ?? []);
+    local(LOCAL_CHANNEL.browserClearProfile, (profile) => options.browser?.clearProfile(profile));
+    local(LOCAL_CHANNEL.browserImportSources, () => options.browser?.importSources() ?? []);
+    local(LOCAL_CHANNEL.browserImport, async (request) => await options.browser?.importCookies(request) ?? null);
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -1560,6 +1655,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return mcpCommands.add(ticks.reviewId, ticks.ids);
     });
     local(LOCAL_CHANNEL.mcpCommandsCancel, (reviewId) => mcpCommands.cancel(readMcpImportReviewId(reviewId)));
+
+    local(INFERENCE_CHANNEL.view, () => inferenceHost.view());
+    local(INFERENCE_CHANNEL.request, async (message) => await handleInferenceRequest({ host: inferenceHost, log: inferenceLog, servers: inference }, readInferenceRequest(message)));
+    local(INFERENCE_CHANNEL.find, async (id) => await inference.find(id === undefined ? undefined : readServerId(id)));
 
     // ─── Local window (approvals, folders, MCP servers, audit) ─────────────
 
@@ -1572,10 +1671,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     });
 
     // The passphrase has a channel of its own: it is not an answer, and nothing on the way logs it.
-    local(LOCAL_CHANNEL.promptSecret, (id, secret) => {
-        const checked = readSecretAnswer(id, secret);
+    local(LOCAL_CHANNEL.promptSecret, (id, secret, keep) => {
+        const checked = readSecretAnswer(id, secret, keep);
 
-        requireTransport().promptSecret(checked.id, checked.secret);
+        requireTransport().promptSecret(checked.id, checked.secret, checked.keep);
     });
 
     local(LOCAL_CHANNEL.hostConnect, async (deviceId) => requireTransport().hostConnect(readDeviceId(deviceId), true));
@@ -2227,6 +2326,9 @@ const promptSummary = ({ body }: Prompt): string => {
         case "passphrase": {
             return `A key passphrase for ${body.host}`;
         }
+        case "sudo": {
+            return `${body.agent} asks for your password`;
+        }
         default: {
             return "Confirm pairing this computer";
         }
@@ -2235,7 +2337,7 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "enabled" | "setEnabled">;
+    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */

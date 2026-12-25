@@ -41,11 +41,15 @@ pub mod agent;
 pub mod agent_env;
 pub mod agent_host;
 pub mod agent_policy;
+#[cfg(unix)]
+pub mod agent_run;
 pub mod agent_sessions;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;
 pub(crate) mod base64;
+pub mod browser_call;
+pub mod computer_skills;
 pub mod config_dir;
 pub mod egress;
 #[cfg(feature = "keychain")]
@@ -89,6 +93,16 @@ pub mod ssh;
 pub mod ssh_route;
 #[cfg(feature = "keychain")]
 pub mod store;
+#[cfg(all(unix, feature = "keychain"))]
+pub mod sudo;
+#[cfg(unix)]
+pub mod sudo_client;
+#[cfg(unix)]
+pub mod sudo_command;
+#[cfg(unix)]
+pub mod sudo_process;
+#[cfg(unix)]
+pub mod sudo_wire;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_dir;

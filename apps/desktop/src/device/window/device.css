@@ -87,6 +87,11 @@ pre {
     align-items: center;
 }
 
+/* `display` above would show one that is hidden, such as "use it again" beside a key's passphrase. */
+.check[hidden] {
+    display: none;
+}
+
 /* A switch that is not a dense list row: the whole line is the target, at least 44 pt tall. */
 .check.touch {
     min-height: 44px;
@@ -297,6 +302,20 @@ select {
     margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
+}
+
+#acp-questions .wait {
+    margin: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+#acp-questions .wait.soon {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    font-weight: 600;
 }
 
 #acp-questions .field {

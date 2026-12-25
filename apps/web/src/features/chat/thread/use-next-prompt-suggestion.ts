@@ -3,7 +3,7 @@
  * after the reply, with the utility model; this only reads that cache live. Nothing here calls a model.
  */
 import type { Id } from "@neore/backend/dataModel";
-import { useUnlockProof } from "@neore/client-runtime";
+import { pickNextPrompt, useUnlockProof } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -11,8 +11,6 @@ import { afterLastContextReset } from "@/features/chat/core/context/chat-action-
 import { useChatIsRunning, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
 import { useCRPC } from "@/lib/lunora/crpc";
-
-import { pickNextPrompt } from "./next-prompt";
 
 /** The next prompt to suggest in this chat's composer, or `null`. Off with the setting, and for a chat with no reply yet. */
 const useNextPromptSuggestion = (): string | null => {

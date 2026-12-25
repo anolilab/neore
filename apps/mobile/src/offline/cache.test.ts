@@ -100,6 +100,19 @@ describe("threads", () => {
 });
 
 describe("share text", () => {
+    it("saves a file as a label, never its address", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+        const files = [{ isImage: true, mediaType: "image/png", name: "chart.png", url: "https://api.neore.test/k?sig=secret" }];
+
+        await scoped.saveMessages("t1", [message("m1", "t1", 1, { files, text: "Here it is" }), message("m2", "t1", 2, { files, text: "" })]);
+
+        const saved = await scoped.loadMessages("t1");
+
+        expect(saved.map((row) => row.text)).toEqual(["Here it is\n[Attachment]", "[Attachment]"]);
+        expect(JSON.stringify(saved)).not.toContain("secret");
+    });
+
     it("keeps the display text and the share text apart through a save and a read", async () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);

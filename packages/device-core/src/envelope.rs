@@ -94,6 +94,11 @@ pub struct CallEnvelope {
     pub nonce: String,
     #[serde(default)]
     pub tainted_by: Vec<String>,
+    /// The agent that asks, and its name: which browser profile it uses. Absent for the plain assistant, and from an older backend.
+    #[serde(default)]
+    pub agent_id: Option<String>,
+    #[serde(default)]
+    pub agent_name: Option<String>,
     /// The chat the call came from. Every chat call names one; the only calls without one are the global instruction
     /// files, started from a project's settings (`backend/lunora/devices/global-instructions.ts`).
     #[serde(default)]
@@ -183,7 +188,8 @@ impl NonceSet {
 /// older app as outdated; it is NOT the desktop<->SSH-host wire version (`host::PROTOCOL_VERSION`).
 /// 10: `acp_move` (a plan and an apply) ships in this protocol, the backend's `MIN_MOVE_PROTOCOL`; nothing more is claimed for it here.
 /// 11: the sign-in calls (`acp_auth_status`, `acp_auth_start`, `acp_auth_step`), the backend's `MIN_AUTH_PROTOCOL`.
-pub const BACKEND_PROTOCOL_VERSION: u32 = 11;
+/// 12: the skills on the computer (`skills_list`, `skills_read`), the backend's `MIN_COMPUTER_SKILLS_PROTOCOL`.
+pub const BACKEND_PROTOCOL_VERSION: u32 = 12;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

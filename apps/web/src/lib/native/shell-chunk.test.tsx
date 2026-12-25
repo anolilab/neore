@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import type { ComponentType, JSX } from "react";
 import { Suspense } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { lazyShellChunk } from "./shell-chunk";
 
@@ -36,18 +36,27 @@ const renderShellChunk = (load: () => Promise<{ default: ComponentType }>): void
     );
 };
 
+/** The three retries wait 1, 2 and 4 ms here; inside act, React renders the factory's result. */
+const exhaustRetries = async (): Promise<void> => {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+    });
+    vi.useRealTimers();
+};
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 describe("a lazily loaded shell chunk", () => {
     it("renders nothing, and leaves the app mounted, when every load fails", async () => {
+        vi.useFakeTimers();
+
         const load = flakyChunk(Infinity);
 
         renderShellChunk(load);
 
-        // The three retries wait 1, 2 and 4 ms here; inside act, React renders the factory's result.
-        await act(async () => {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 50);
-            });
-        });
+        await exhaustRetries();
 
         expect(load).toHaveBeenCalledTimes(4);
         expect(screen.getByText("app content")).toBeTruthy();
@@ -79,6 +88,8 @@ describe("a lazily loaded shell chunk", () => {
     });
 
     it("loads again once the window is back online, after every retry failed", async () => {
+        vi.useFakeTimers();
+
         let online = false;
         const load = vi.fn(async (): Promise<{ default: ComponentType }> => {
             if (!online) {
@@ -90,11 +101,7 @@ describe("a lazily loaded shell chunk", () => {
 
         renderShellChunk(load);
 
-        await act(async () => {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 50);
-            });
-        });
+        await exhaustRetries();
 
         expect(load).toHaveBeenCalledTimes(4);
         expect(screen.queryByText("bridge mounted")).toBeNull();

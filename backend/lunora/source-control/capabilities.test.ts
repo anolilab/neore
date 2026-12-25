@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { HostCapabilityKey, HostCapabilityReportInput } from "./capabilities";
 import { hostCapabilityOf, isHostCapabilityAvailable } from "./capabilities";
 import { GITHUB_CAPABILITIES } from "./drivers/github";
+import { GITLAB_CAPABILITIES } from "./drivers/gitlab";
 
 /** `Record<HostCapabilityKey, …>` makes this exhaustive: a member added to the type fails the type check here. */
 const KEYS: Record<HostCapabilityKey, true> = {
@@ -71,5 +72,15 @@ describe("host capability rules", () => {
         expect(Object.keys(KEYS).filter((key) => isHostCapabilityAvailable(GITHUB_CAPABILITIES as never, key as HostCapabilityKey))).toHaveLength(
             Object.keys(KEYS).length,
         );
+    });
+
+    it("says of every member whether the GitLab driver has it, and names the two it lacks", () => {
+        const absent = Object.keys(KEYS).filter((key) => !isHostCapabilityAvailable(GITLAB_CAPABILITIES, key as HostCapabilityKey));
+
+        expect(absent).toEqual(["merge.stack", "review.viewedMarks"]);
+
+        for (const key of absent) {
+            expect(hostCapabilityOf(GITLAB_CAPABILITIES, key as HostCapabilityKey)).toEqual({ reason: "not_offered", supported: false });
+        }
     });
 });

@@ -1,0 +1,50 @@
+diff --git a/android/src/main/java/expo/modules/sharing/dataParsers/ResolvingShareIntentDataParser.kt b/android/src/main/java/expo/modules/sharing/dataParsers/ResolvingShareIntentDataParser.kt
+index 79b08c2..dabce0a 100644
+--- a/android/src/main/java/expo/modules/sharing/dataParsers/ResolvingShareIntentDataParser.kt
++++ b/android/src/main/java/expo/modules/sharing/dataParsers/ResolvingShareIntentDataParser.kt
+@@ -31,7 +31,7 @@ class ResolvingShareIntentDataParser {
+ 
+     private fun handleSendMultipleAction(context: Context, intent: Intent, type: String): List<ResolvedSharePayload> {
+       val uris = intent.getParcelableArrayListExtraCompat<Uri>(Intent.EXTRA_STREAM)
+-      return uris?.map { resolveUri(context, it, type) } ?: emptyList()
++      return extractTextPayload(intent, hasStream = true) + uris.orEmpty().map { resolveUri(context, it, type) }
+     }
+ 
+     private fun extractTextPayload(intent: Intent, hasStream: Boolean): List<ResolvedSharePayload> {
+@@ -62,9 +62,9 @@ class ResolvingShareIntentDataParser {
+ 
+     private fun resolveUri(context: Context, uri: Uri, mimeType: String): ResolvedSharePayload {
+       val contentResolver = context.contentResolver
+-      val fileName = safeShareFileName(getFileName(contentResolver, uri).orEmpty(), "unknown")
+-      val fileSize = getFileSize(contentResolver, uri)
+-      val specificMimeType = contentResolver.getType(uri) ?: mimeType
++      val fileName = safeShareFileName(runCatching { getFileName(contentResolver, uri) }.getOrNull() ?: uri.lastPathSegment.orEmpty(), "unknown")
++      val fileSize = runCatching { getFileSize(contentResolver, uri) }.getOrNull()
++      val specificMimeType = runCatching { contentResolver.getType(uri) }.getOrNull() ?: mimeType
+       val type = ShareType.fromMimeType(specificMimeType)
+ 
+       // Copy to cache dir to ensure access
+diff --git a/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt b/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt
+index ebf1eb4..acc03dc 100644
+--- a/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt
++++ b/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt
+@@ -28,7 +28,9 @@ internal class SimpleShareIntentDataParser {
+ 
+     private fun handleSendMultipleAction(context: Context, intent: Intent, type: String): List<SharePayload> {
+       val uris = intent.getParcelableArrayListExtraCompat<Uri>(Intent.EXTRA_STREAM)
+-      return uris?.map { createUriPayload(context, it, type) } ?: emptyList()
++      val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeUnless { it.isBlank() }
++
++      return listOfNotNull(text?.let { createTextPayload(it) }) + uris.orEmpty().map { createUriPayload(context, it, type) }
+     }
+ 
+     private fun createTextPayload(text: String): SharePayload {
+@@ -46,7 +48,7 @@ internal class SimpleShareIntentDataParser {
+     }
+ 
+     private fun createUriPayload(context: Context, uri: Uri, defaultType: String): SharePayload {
+-      val specificType = context.contentResolver.getType(uri) ?: defaultType
++      val specificType = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: defaultType
+       return SharePayload().apply {
+         value = uri.toString()
+         shareType = ShareType.fromMimeType(specificType)

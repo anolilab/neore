@@ -401,6 +401,45 @@ server (`RunParams.chat`), also remember a fingerprint of every file each chat r
 ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
 the person is shown the whole write.
 
+## What an agent leaves running
+
+A coding agent starts its tools in sessions of their own, and a server one of them puts in the background (`nohup … &`) is in no
+group and no tree of the agent once the shell between them is gone. It ends with the agent all the same (`agent_run.rs`): when the
+agent exits, is stopped or crashes, when its chat's session closes, when the app quits and when a server's host is told to stop. It
+does not end with a turn: a server started in one turn is meant to be there in the next. The same holds for a terminal the core runs
+for an agent, and for the background commands of `shell_run`.
+
+Two signs find such a process, and one is enough:
+
+- **The mark**, a random value in `NEORE_AGENT_RUN` that everything the agent starts inherits (a run inside a run carries both
+  marks). It grants nothing and is no secret. `SANDBOX_ENV` passes it on, so a sandboxed command has it too.
+- **The descent**, on macOS only. The system hides the environment of its own programs there (`/bin/sh`, `sleep`, `perl`), so the
+  mark alone would miss a detached shell loop. A thread per run follows every fork through `kqueue`; a process whose parent is gone
+  is told by the number of the process it was born to (`p_puniqueid`), which stays when launchd takes it over and until it runs another
+  program, or by the group it is in. The thread runs at a high priority because a shell in the middle can live for less than a millisecond.
+
+They are asked to end (`SIGTERM`), and killed after two seconds; a quit, and a terminal that is killed, does without the wait. A
+process is told by its pid and its start (Linux, through a pidfd) or its unique number (macOS), never by a pid alone.
+`AgentProcess.gone` settles when the agent itself has exited (its `sudo` session ends with that), `exited` once what it left is
+gone too.
+
+**Left alone although they carry the mark**, since they are the person's by then:
+
+- An app opened with `open` on macOS inherits the environment and runs on in the person's hands. macOS holds such an app responsible
+  for itself, and what an agent left behind is still under this app (`responsible_for`), so the mark counts only for the latter. The
+  parent does not tell them apart: an orphan that runs another program after its parent has gone looks born to launchd as well. On
+  Linux, a program the desktop put in a unit of its own (`app-….scope`, on KDE also `app-….service`).
+- The daemons there is one of per person, and what they started (`serves_everyone`): `gpg-agent` and its helpers, `ssh-agent`,
+  `dbus-daemon`, and the master of a shared ssh connection.
+
+**Ends with the agent, by decision**: any other server it started first, also when others have come to use it, such as a `tmux`
+server, a Gradle daemon or the `ProxyCommand` under a shared ssh connection; and on Linux an editor or browser that it started directly (`code .`).
+
+Not found: on Linux a program that left the tree and also dropped its environment, wrote over it for its title (`nginx`) or may not
+be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled, and any
+program known by its mark alone once the program responsible for this one has quit (a `neore-host` or a development build that
+outlives its terminal); a process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
+
 ## The `search` and `find_files` tools
 
 Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no
@@ -811,7 +850,8 @@ success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reporte
 
 - **The agent from outside** (`tests/agent_conformance.rs`, `tests/common/acp_checker.rs`, `tests/fixtures/acp_agent_frames.json`; how to launch it from another client: `docs/agents/standalone-agent-recipes.md`). A second ACP client, written from the protocol's schema and sharing no protocol code with the desktop's client or the other tests' helpers (it reuses `Run`'s process plumbing and the scripted model), starts the binary the way another program would and refuses any line on standard output that the schema does not accept: an extra key outside `_meta`, an enum value, an update outside a turn, a permission request for a call never shown, a key written back. The fixture is the SUBSET of ACP v1 that the agent writes today; `apps/desktop/src/acp/acp-schema-fixture.test.ts` pins it to the SDK's published schema (its fields, required fields and enums), so drift fails there. When the agent writes a new kind of frame, add it to the fixture and the test shows whether the protocol has it. A recipe is by what a client can configure, never by a client's name.
 - **Form questions from a coding agent** (`packages/device-core/src/acp_question.rs`, `apps/desktop/src/acp/{question,session}.ts`, `apps/desktop/src/device/window/question-{card,form}.ts`; ACP `elicitation/create`, form mode, SDK 2.8.0, protocol v1). The reasoning behind the rules in the two AGENTS.md files:
-  - **Capability.** `initialize` carries `elicitation.form = {}` for an `AgentSession` whose manager was given a `QuestionGate` (every session of this computer and of a server: new, resumed, forked), `elicitation.url = {}` for a connection opened to sign in and never both, and neither for a probe or an import connection (no turn, nobody to answer). The agent withdraws a request with `$/cancel_request`; `jsonrpc.ts` hands the handler the agent's request id, and `session.ts#withdrawQuestion` cancels that question in the core. The question is in the core's queue as soon as `acpQuestionAsk` has returned its promise (the napi call queues on the calling thread and only the wait runs on the blocking pool; `acpPermissionAsk` does the same), so a Stop or a withdrawal can never find an empty queue and there is no retry.
+  - **Capability.** `initialize` carries `elicitation.form = {}` for an `AgentSession` whose manager was given a `QuestionGate` (every session of this computer and of a server: new, resumed, forked), `elicitation.url = {}` for a connection opened to sign in and never both, and neither for a probe or an import connection (no turn, nobody to answer). The agent withdraws a request with `$/cancel_request`; `jsonrpc.ts` hands the handler the agent's request id, and `session.ts#withdraw` cancels that question in the core. A permission request and a `terminal/create` withdrawn the same way leave the core's queue too (`acp_permission_cancel`: off this window and refused as `already_answered` from another device), and the request's own signal (`AgentRequest.withdrawn`) stops an allow that crossed the withdrawal and ends a command that was already starting. The question is in the core's queue as soon as `acpQuestionAsk` has returned its promise (the napi call queues on the calling thread and only the wait runs on the blocking pool; `acpPermissionAsk` does the same), so a Stop or a withdrawal can never find an empty queue and there is no retry.
+  - **A permission request may carry its call's id alone.** The protocol allows it, since the call was described in an update before. `acp/known-calls.ts` keeps what each call that has not ended said (title, kind, input, locations, content; a child's calls too), and `session.ts#decide` fills in what the request left out: its own words always win. A request about which nothing is known stays incomplete: another device may not allow it, and the window says that the agent did not send everything.
   - **Which request is posed.** Only a form of this session (`mode: "form"`, our `sessionId`) while a turn runs. A link, a request outside a session and a mode the host does not know are `decline`; a form while no turn runs is `cancel`; a `sessionId` of another session is an `INVALID_PARAMS` error. The turn-ownership races are those of `decide` (turn ended while waiting, Stop, session close, agent exit): `observeUnanswered` closes the open questions as `cancelled` before the turn's end, and a late answer is dropped. A question never waits on a permission request or other traffic: each is its own JSON-RPC request.
   - **The mapping** (`question.ts#mapForm`): own ids `f0`, `f1` ... (10 fields at most), the agent's key only as a label when it gave no title; `string` with `enum` or `oneOf` is a `choice`, an `array` of `items.enum` or `items.anyOf` is a `multi_choice`, choices are 1..50 labels (a repeated label gets " (2)", and two different values whose labels only meet because they were cut make the form unsupported), an unknown OPTIONAL field is left out, an unknown REQUIRED one, more than 10 fields, no field, a malformed schema or a form too large for one post (`questionFitsOnePost`) is `unsupported` (`cancel`). `pattern` is never enforced. Texts are masked with the session's `scrub` before they are cut (labels at 200 UTF-16 units, descriptions at 500, the message at 2,000, with an ellipsis; every cap of the feature is in units, as the backend's validators count, and a cut never splits an emoji; only the agent's own `minLength`/`maxLength` stay in characters). A property member that is `null` reads as absent. A form nobody could answer (more picks required than choices, a required text with `maxLength` 0, a minimum above a maximum, whole numbers wanted between two that hold none) is `unsupported`, control and bidi characters are removed, and a label is one line. The `content` for the agent is built with no prototype, so a key such as `__proto__` is only a key.
   - **Secrets.** The words are judged on whole words of the key, title, description and `_meta` keys after camelCase, `_`, `-`, `.` and digits are made separators: password, passphrase, passcode, secret, token, API / access / private / signing key, credential, PIN, OTP and one-time, verification, security, login, backup and recovery codes. "keyboard", "tokenizer", "author", "pinned", "primary key" and "country code" are not refused; "design tokens", "token budget", "a pin on the map" and "secret santa" are, on purpose (a wrongly declined form costs a question asked in words, a missed secret costs a secret in a chat). Only a field that can carry a secret is judged: a text by every word, a number or integer only by PIN and one-time-code words, and a choice, a multiple choice and a yes or no never. Joined and abbreviated names count (`clientsecret`, `authtoken`, `dbpassword`, `github_pat`, seed or recovery phrase, connection string, `DATABASE_URL`, `dsn`). When the form has a text field, the message, a field's title and description and the form's own title and description are judged where they ASK for one (paste, enter, provide, share, what is, need ... a secret word within a few words); "Where should the token be stored?" passes. The backend refuses a text answer its own detector recognises.
@@ -837,3 +877,47 @@ fixed path, `status --json`, only on that click, shown in that window only).
 - **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
 - **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
 - ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.
+
+## `sudo` for coding agents
+
+A coding agent has no terminal, so `sudo` in one of its commands used to fail, and the way round it was to paste the password in
+the chat. With the switch on, an agent on this computer starts with a folder in front of its `PATH` whose `sudo` is
+`neore-host sudo-run`. That hands its arguments, folder and three standard streams to the app over a private Unix socket. The app
+asks the person in the device window and runs `sudo` itself. The agent's command gets the output and the exit code.
+
+- **Why the app runs it.** The first version let the agent's own `sudo` call an askpass program of ours. The agent owns that
+  `sudo`'s environment: it could name an askpass script of its own that ran ours and kept what it printed. Now nothing an agent
+  chooses is between `sudo` and the password. Do not go back to an askpass program in an agent's environment; the one there
+  (`neore-sudo-hint`) only says what to use instead.
+- **The two steps.** For each command the app starts `neore-host sudo-exec`: an environment of its own, a session of its own, no
+  terminal. It runs `sudo -A -v`, which checks the password and runs nothing. The askpass program is `neore-host` by its path, known
+  by `NEORE_SUDO_ANSWER`. The app then takes its answer back and says go, and the process runs `sudo -n <args>` with the caller's
+  folder and streams and a short list of its variables. This works because `sudo` without a terminal remembers a password for the
+  children of one process, and that process is ours. It forgets it at the end (`sudo -k`).
+- **Who gets what.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
+  (`SO_PEERCRED`, `LOCAL_PEERPID`, and the parents of that process). The desktop names the agent's process after the start
+  (`sudoSessionStarted`). So the session's id, which any program of the same user can read, is worth nothing to another agent. The
+  password goes once, to a child of a root process whose parent is the process the app started for that question.
+- **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
+  over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
+  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
+  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
+  that the agent decides what is written.
+- **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
+  the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+- **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
+  could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
+  file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
+- **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
+  the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
+- **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no
+  `sudo` can work (`PR_SET_NO_NEW_PRIVS`). An agent on a server would need its question carried over SSH; it is not offered there.
+  A command that left its agent (`nohup … &` after its shell ended) is refused. A login shell that sets `PATH` again (macOS's
+  `path_helper`) puts the system's `sudo` first: `neore-sudo` is the same program under a name nothing else has. A sudoers file with
+  `timestamp_timeout=0` lets no password carry over to the second step: the command is refused with sudo's own words.
+  `timestamp_type=global` lets sudo itself remember the password for every program of the user while a command runs; that is the
+  administrator's choice and the same in a terminal. A rule that spares one command the password is only seen with `sudo -n`.
+- **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
+  throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
+  password there is logged and can alert its administrator.

@@ -310,11 +310,11 @@ export const schema = defineSchema({
         agentStateAt: v.optional(v.number()),
         // The desktop's sequence number of the newest report applied to `agentState`. Unset until a report carries one.
         agentStateSeq: v.optional(v.number()),
+        // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
+        agentStoppedAt: v.optional(v.number()),
         // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
-        // When the computer was told to end this session's agent because the chat was in the trash (`acp/lib/session-over.ts`): restored, it stays ended.
-        agentStoppedAt: v.optional(v.number()),
         capabilities: v.optional(vCapabilityReport),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
         // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
@@ -3034,7 +3034,9 @@ export const schema = defineSchema({
         speaker: v.optional(v.object({ name: v.string(), skillId: v.string() })),
         streamId: v.id("persistentStreams"),
         text: v.string(),
-        // A long MCP tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
+        // `toolProgress.phase` of the report below, kept beside it: a new key inside a stored object reads as a breaking change.
+        toolPhase: v.optional(v.union(v.literal("running"), v.literal("writing"))),
+        // A tool call's latest progress report (`chat/lib/mcp-progress.ts`), or `ended` once the
         // call is over. The chunk carries no text: the placeholder keeps the newest per `toolCallId`.
         toolProgress: v.optional(
             v.object({
@@ -4524,6 +4526,8 @@ export const schema = defineSchema({
         // A host run's turn (`persistentStreams.hostTurnId`): the host's `turn_end` finishes the run that sent it,
         // and a turn nobody dispatched (one typed in the desktop window) finishes none.
         hostTurnId: v.optional(v.string()),
+        // An admin acting as the person sent the dispatch, or started the reply that did: a computer is sent no account guidance with it.
+        impersonated: v.optional(v.literal(true)),
         // Set when the loop of a run that was stopped while running is known to be gone (it reported, or the
         // reaper fired): until then it may still write into the worker's thread, so the next message waits.
         loopExitedAt: v.optional(v.number()),
@@ -5474,6 +5478,10 @@ export const schema = defineSchema({
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.
         pauseId: v.optional(v.string()),
+        // For an `askUser` question only: its first question, cut to 200 characters (`chat/lib/request-preview.ts`), for the sidebar
+        // row (`getWaitingDetails`). Never set for a tool approval, a secret card or a connector sign-in; absent when the text held a
+        // sensitive-term placeholder. Goes with the row.
+        preview: v.optional(v.string().max(200)),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
         // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
@@ -5485,6 +5493,8 @@ export const schema = defineSchema({
         // Whether the request is a `requestSecret` card (false: a plain approval or a question). Absent on rows written before it
         // existed, which `discardPausedThreadSecrets` classifies from the saved messages instead.
         secretRequest: v.optional(v.boolean()),
+        // The same for an MCP server the person added themselves: the name it is saved under, nothing else.
+        serverSignIn: v.optional(v.object({ name: v.string() })),
         status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
         streamId: v.optional(v.string()),
         threadId: v.string(),
@@ -5930,6 +5940,8 @@ export const schema = defineSchema({
         aboutMe: v.optional(v.string()),
         // Appearance presets (accepted values: `auth/fields.ts`).
         accentColor: v.optional(v.string()),
+        // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent = on.
+        askBeforeOtherModel: v.optional(v.boolean()),
         // Auto-archive threads idle this many days (`agent/auto-archive.ts`). Absent or 0 = off; 7-365 otherwise.
         autoArchiveAfterDays: v.optional(v.number()),
         // Archive a chat when a pull request it is linked to merges (`agent/auto-archive.ts#archiveMergedThread`). Absent = off.
@@ -5941,6 +5953,8 @@ export const schema = defineSchema({
         autoCompactThreshold: v.optional(v.number()),
         // Opt-in: speak every finished reply aloud (`features/chat/voice-mode`). Absent = off.
         autoReadReplies: v.optional(v.boolean()),
+        // `custom:<endpoint>/<model>`: the person's own local model writes titles, commit and pull request text, on their computer, and no cloud model does. Absent or "" = Neore's.
+        backgroundModel: v.optional(v.string()),
         // The single backup model saved before `backupModels`, read only while that list is absent (`chat/lib/backup-model.ts#storedBackupModels`).
         backupModel: v.optional(v.string()),
         // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error (`chat/lib/backup-model.ts`). Empty = none; absent = `backupModel`.
@@ -6070,6 +6084,18 @@ export const schema = defineSchema({
     userSkills: defineTable({
         addedAt: v.number(),
         autoRun: v.optional(v.boolean()),
+        // Where on one of the person's computers this skill's text came from (`skills/computer-copies.ts`), with the fingerprint of that text and the
+        // skill's revision it became: what tells "changed there" from "changed here". On this row, which only its owner reads, and gone with it.
+        computerCopy: v.optional(
+            v.object({
+                deviceId: v.string(),
+                folder: v.string(),
+                name: v.string(),
+                sha256: v.string(),
+                syncedAt: v.number(),
+                version: v.number(),
+            }),
+        ),
         enabled: v.boolean(),
         skillId: v.id("skills"),
         userId: v.string(),

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ActiveReply, StopClient } from "./stop-reply";
+import type { ActiveReply, HostStage, StopClient } from "./stop-reply";
 import { stopReply, watchActiveReply } from "./stop-reply";
 import { stopText } from "./stop-text";
 
@@ -12,6 +12,9 @@ interface Scoped<T> {
 export interface StopReplyState {
     /** Counts replies that left the chat (finished or stopped): the screen reads the saved messages again on each. */
     endedCount: number;
+    hostStage: HostStage | undefined;
+    /** The stream of the running reply when it is a coding agent's turn on a computer. */
+    hostStreamId: string | undefined;
     /** The running reply is a coding agent's turn on a computer. */
     isHost: boolean;
     isRunning: boolean;
@@ -93,5 +96,5 @@ export const useStopReply = ({
         }
     };
 
-    return { endedCount, isHost: reply?.isHost === true, isRunning: reply !== undefined, isStopping: threadId !== undefined && stoppingIn.includes(threadId), notice: said?.threadId === threadId ? said?.value : undefined, stop };
+    return { endedCount, hostStage: reply?.hostStage, hostStreamId: reply?.isHost === true ? reply.streamId : undefined, isHost: reply?.isHost === true, isRunning: reply !== undefined, isStopping: threadId !== undefined && stoppingIn.includes(threadId), notice: said?.threadId === threadId ? said?.value : undefined, stop };
 };

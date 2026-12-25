@@ -107,6 +107,8 @@ catalogs:
     "@vite-pwa/assets-generator": ^2.0.0
     "@vitejs/plugin-react": 6.3.1
     esbuild: 0.28.2
+    # What wrangler runs Workers in. `services/preview-relay` tests against it: keep it the version wrangler depends on.
+    miniflare: 5.20261217.1
     # The React Compiler's native port, run by `@vitejs/plugin-react` (`compiler` option); its peer range is
     # >=0.152.0 <0.157.0, so move it together with the plugin.
     oxc-transform-react: 0.156.0
@@ -584,6 +586,9 @@ overrides:
   # Babel 7 plugins read the node types from `@babel/core`. With the 8.x copy, block-scoping 7.29.20 hands
   # traverse@7 a visitor for `StructDeclaration`, which only Babel 8 knows, and Metro fails on every file.
   "@babel/core@7>@babel/types": 7.29.20
+  # Its Babel plugin copies nodes with these types and prints them with generator@7: the 8.x copy drops a function type's
+  # `parameters`, and Metro fails on every file with a worklet (all of `react-native-reanimated`).
+  "react-native-worklets>@babel/types": 7.29.20
   # `@babel/types` is a peer of `@lingui/react`, and two copies of it split
   # lingui into two peer-hashed instances — which means TWO React contexts.
   # `apps/web` mounts `I18nProvider` on one and `packages/ui` calls `useLingui()`
@@ -717,11 +722,14 @@ trustPolicyExclude:
 
 trustPolicyIgnoreAfter: 1440
 patchedDependencies:
-  # @expo/plist 0.10.2 (like 0.10.1) calls parseFromString with no MIME type, and Expo's entitlements template starts with a
+  # @expo/plist 0.10.3 (like 0.10.1 and 0.10.2) calls parseFromString with no MIME type, and Expo's entitlements template starts with a
   # newline before <?xml. xmldom 0.9 (the security pin above) rejects both, so the patch passes 'text/xml' and
   # trims leading whitespace. Drop it once @expo/plist passes a MIME type and Expo's template no longer leads
   # with whitespace; `expo prebuild --platform ios` shows whether it is still needed.
-  "@expo/plist@0.10.2": patches/@expo__plist@0.10.2.patch
+  "@expo/plist@0.10.3": patches/@expo__plist@0.10.3.patch
+  # The same for the copy @bacons/xcode loads: @bacons/apple-targets reads every extension target's Info.plist with it,
+  # expo-sharing's share extension included. `expo prebuild --platform ios` shows whether it is still needed.
+  "@expo/plist@0.0.18": patches/@expo__plist@0.0.18.patch
   # GHSA-mrhx-c7xc-m3w5: the plugin runs on zod 4 (see the override) once its one `z.function().args()` schema, a zod 3
   # API, is a `z.custom`. Its option errors still go through `zod-validation-error`.
   "eslint-plugin-react-compiler@19.1.0-rc.2": patches/eslint-plugin-react-compiler@19.1.0-rc.2.patch
@@ -730,3 +738,7 @@ patchedDependencies:
   # that key itself). Android's composing span is NOT checked: word suggestions keep it set while typing normally.
   # Drop it once the library checks both itself; `apps/mobile/src/chat/hardware-enter.ts` relies on it.
   react-native-external-keyboard@2.0.2: patches/react-native-external-keyboard@2.0.2.patch
+  # Android: several files shared at once keep the text shared with them, and one address that cannot be read no longer fails the
+  # whole share. The package ships compiled, so `apps/mobile/package.json` has Android build it from source. Drop both once
+  # expo-sharing reads EXTRA_TEXT for ACTION_SEND_MULTIPLE and catches a failed query itself.
+  expo-sharing@58.0.25: patches/expo-sharing@58.0.25.patch

@@ -107,9 +107,15 @@ export default [
         files: ["src/browser/**/*.test.ts", "e2e/browser.spec.ts"],
         name: "neore/desktop/browser-tests",
         rules: {
+            "e18e/prefer-static-regex": "off",
             "no-script-url": "off",
+            // Another browser's own way of encrypting, repeated to test the reader.
+            "sonarjs/encryption-secure-mode": "off",
             "sonarjs/no-clear-text-protocols": "off",
             "sonarjs/no-hardcoded-ip": "off",
+            "unicorn/max-nested-calls": "off",
+            // Electron's own objects, which the fakes stand in for, are event emitters.
+            "unicorn/prefer-event-target": "off",
             "unicorn/prefer-https": "off",
         },
     },

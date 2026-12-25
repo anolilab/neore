@@ -12,6 +12,7 @@ import { encryptionKeyProblem, OPTIONAL_ENV_KEYS, REQUIRED_ENV_KEYS } from "./ba
 import { JOBS_QUEUE_CONSUMER, SUB_AGENTS_QUEUE_CONSUMER } from "./backend/lunora/lib/job-queue-config";
 import { jobs, jobsDeadLetters, subAgents } from "./backend/lunora/queues";
 import { GATEWAY_CRONS } from "./services/llm-gateway/src/crons";
+import { previewDeploy } from "./scripts/preview-domain";
 import {
     BACKEND_BUILD,
     backendStudioAssets,
@@ -172,6 +173,11 @@ const customDomain = (origin: string, name: (typeof REQUIRED_DEPLOY_ENV)[number]
 
     return hostname.endsWith(".workers.dev") ? undefined : hostname;
 };
+
+/** The domain of shared port previews, where one is set up (`scripts/preview-domain.ts`): without it their relay is not deployed at all. */
+const preview = destroying
+    ? undefined
+    : previewDeploy(process.env, [requireEnv("SITE_URL"), requireEnv("BACKEND_PUBLIC_ORIGIN"), requireEnv("LLM_GATEWAY_URL")], stage);
 
 /**
  * Keys that are safe to ship as a PLAIN worker var. Everything else in the
@@ -689,6 +695,31 @@ export const AdvisorCompanion = Cloudflare.Worker("advisor-companion", {
     workersDev: false,
 });
 
+// Preview relay – shows a dev server on a person's computer on their other devices, for an hour at most.
+//
+// Declared only where a domain of its own is set up (`preview` above). Its hosts are one random label below that domain per share, which the
+// zone's own certificate covers; the DNS record only makes Cloudflare answer for them, there is no server behind it.
+//
+// Observability is OFF and must stay off: a logged address would hold what the person looks at.
+const PreviewRelay = ({ domain, ticketKey, zoneId }: NonNullable<typeof preview>) =>
+    Cloudflare.Worker("preview-relay", {
+        build: WORKER_BUILD,
+        // `enable_request_signal`: a viewer that goes away stops its request at the computer.
+        compatibility: { date: COMPATIBILITY_DATE, flags: ["enable_request_signal"] },
+        env: {
+            DATA_JURISDICTION: dataJurisdiction,
+            PREVIEW_DOMAIN: domain,
+            PREVIEW_SHARE: Cloudflare.DurableObject("PreviewShare"),
+            PREVIEW_TICKET_KEY: secret(ticketKey),
+            SITE_URL: requireEnv("SITE_URL"),
+        },
+        main: "./services/preview-relay/src/index.ts",
+        name: named("preview-relay"),
+        observability: { enabled: false },
+        routes: [{ pattern: `*.${domain}/*`, zoneId }],
+        workersDev: false,
+    });
+
 // The embeddings Worker (`services/embeddings`) is not deployed: nothing calls it,
 // memory and knowledge embed through the gateway. Its source stays in the repo.
 // Deploying it again means declaring it here and giving it a caller.
@@ -859,6 +890,18 @@ export default Alchemy.Stack(
     Effect.gen(function* () {
         const website = yield* Website;
         const storybook = stage === "production" ? undefined : yield* Storybook;
+
+        if (preview !== undefined) {
+            yield* PreviewRelay(preview);
+            yield* Cloudflare.DNS.Record("preview-relay-hosts", {
+                comment: "Shared port previews (services/preview-relay)",
+                content: "100::",
+                name: `*.${preview.domain}`,
+                proxied: true,
+                type: "AAAA",
+                zoneId: preview.zoneId,
+            });
+        }
 
         const gateway = yield* Cloudflare.Worker("llm-gateway", {
             build: WORKER_BUILD,

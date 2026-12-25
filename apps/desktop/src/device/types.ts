@@ -4,6 +4,7 @@
  */
 
 import type { MediaRead } from "../acp/media";
+import type { BrowserQuestion } from "../browser/agent/agent-browser";
 
 /** A payload and its HMAC, exactly as the device or the backend signed it. */
 export interface Signed {
@@ -164,6 +165,8 @@ export interface Prompt {
         | { fingerprint: string; host: string; identityFile: string | null; keyType: string; kind: "hostKey"; port: number }
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
+        /** `command` is the whole line that will run; `edits`: it writes files through an editor of the agent's; `program` the file a bare name in it is; `refused`: `sudo` did not take the last password. */
+        | { agent: string; command: string; edits: boolean; folder: string; kind: "sudo"; program: string | null; refused: boolean }
         | {
               allowAlways: boolean;
               detail: string;
@@ -215,6 +218,8 @@ export interface SettingsView {
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
     auditPath: string;
+    /** Whether agents may use the browser panel, each action after a prompt. Off until the person turns it on here. */
+    browserTools: boolean;
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
@@ -232,6 +237,10 @@ export interface SettingsView {
     roots: string[];
     sandboxUnavailable: string | null;
     shellNetwork: NetworkTier;
+    /** Whether `sudo` in a coding agent's command asks for the person's password in this window. Off until the person turns it on here. */
+    sudoPrompts: boolean;
+    /** Why it cannot on this computer; `null` when it can. */
+    sudoUnavailable: string | null;
 }
 
 /** What the settings view says about one approved folder the sandbox cannot reach (`rootNotes`). */
@@ -250,6 +259,7 @@ export type CoreEvent =
     | { type: "acpPermissionsChanged" }
     | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
     | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
+    | { request: BrowserQuestion; type: "browser" }
     | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
@@ -273,6 +283,7 @@ export interface DeviceCore {
     acpPermissionAnswerBatch: (ids: number[]) => number;
     acpPermissionAnswerRemote: (sessionId: string, requestId: string, optionId: string) => void;
     acpPermissionAsk: (request: string) => Promise<string>;
+    acpPermissionCancel: (sessionId: string, requestId: string) => boolean;
     acpPermissionCancelSession: (sessionId: string) => void;
     acpPermissionDecline: (id: number) => void;
     acpPermissionDeclineRemote: (sessionId: string, requestId: string) => void;
@@ -319,6 +330,8 @@ export interface DeviceCore {
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
+    /** The browser panel's answer to a `browser` event (JSON `{ ok }` or `{ error }`). */
+    browserAnswer: (id: number, answer: string) => void;
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
     checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;
@@ -379,7 +392,7 @@ export interface DeviceCore {
     pairingEpoch: () => number;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => string | null;
-    promptSecret: (id: number, secret: string) => void;
+    promptSecret: (id: number, secret: string, keep?: boolean) => void;
     reapIdleServers: () => Promise<boolean>;
     /** Shell commands left running in the background. */
     runningShellJobs: () => number;
@@ -396,6 +409,10 @@ export interface DeviceCore {
     status: () => string;
     stop: () => void;
     stopShellJobs: () => Promise<boolean>;
+    /** The agent process whose environment named this session (`NEORE_SUDO_SESSION`) ended: its `sudo` password is wiped. */
+    sudoSessionEnded: (session: string) => void;
+    /** The agent of this session is process `pid`: only what it starts may ask for the `sudo` password. */
+    sudoSessionStarted: (session: string, pid: number) => void;
 }
 
 export type DeviceCoreConstructor = new (dataDirectory: string, onEvent: (json: string) => void, hostBundle?: string) => DeviceCore;

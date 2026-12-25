@@ -19,7 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { Keyboard, ListChecks, ListFilter, Settings2, Tag, Users, X } from "lucide-react";
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
@@ -34,12 +34,18 @@ const ALL_CATEGORIES = "all";
 const CATEGORY_IDS = Object.keys(THREAD_CATEGORY_LABELS);
 
 interface ThreadListFilterMenuProperties {
+    /** Classes for the menu's button: its size, where it sits. */
+    buttonClassName?: string;
+    /** The menu's button, so the caller can send focus back to it when a dialog the menu opened closes. */
+    buttonReference?: RefObject<HTMLButtonElement | null>;
     /** Opens the "New group chat" dialog. The dialog lives outside this menu, which unmounts its content on close. */
     onNewGroupChat: () => void;
+    /** Which side of the button the menu opens on. */
+    side?: "bottom" | "top";
 }
 
 /** The dock's filter menu: the category and tag filters, and the list-wide actions. What to search in is the top bar's switch. */
-const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupChat }) => {
+const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ buttonClassName, buttonReference, onNewGroupChat, side = "top" }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];
     // The Shared view is not the thread tree: nothing in it can be selected for a bulk action.
@@ -78,8 +84,9 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                             render={
                                 <Button
                                     aria-label={t`Search filters`}
-                                    className="text-muted-foreground hover:text-foreground relative size-[30px] p-0"
+                                    className={cn("text-muted-foreground hover:text-foreground relative size-[30px] p-0", buttonClassName)}
                                     data-filtered={isFiltered ? "" : undefined}
+                                    ref={buttonReference}
                                     size="sm"
                                     variant="ghost"
                                 >
@@ -92,7 +99,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                 />
                 <TooltipContent>{t`Search filters`}</TooltipContent>
             </Tooltip>
-            <DropdownMenuContent align="end" className="w-64" side="top" sideOffset={8}>
+            <DropdownMenuContent align="end" className="w-64" side={side} sideOffset={8}>
                 {/* The Mine list's filters: the Shared view has nothing they would act on. */}
                 {!isSharedView && (
                     <>

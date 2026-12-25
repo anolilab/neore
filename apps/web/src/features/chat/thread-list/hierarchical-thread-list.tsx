@@ -32,6 +32,7 @@ import {
     useUnpinProject,
     useUpdateProjectOrder,
 } from "@/features/projects/hooks/use-projects";
+import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useHasOpened } from "@/hooks/use-has-opened";
 import { useCRPC } from "@/lib/lunora/crpc";
 import settle from "@/lib/settle";
@@ -42,7 +43,8 @@ import CollectionDropTarget from "./components/collection-drop-target";
 import ThreadGroupRenderer from "./components/thread-group-renderer";
 import { KeyboardSelectionProvider } from "./contexts/keyboard-selection-context";
 import { SearchQueryContext } from "./contexts/search-query-context";
-import { GroupProjectContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
+import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
+import { WaitingDetailsProvider } from "./contexts/waiting-details-context";
 import GroupHeader from "./group-header";
 import useKeyboardNavigation from "./hooks/use-keyboard-navigation";
 import useStableCallback from "./hooks/use-stable-callback";
@@ -242,7 +244,9 @@ const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "to
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
-type VirtualItem = { group: ThreadGroup; groupType: GroupType; type: "group" } | { groupProjectId?: string; index: number; thread: BranchNode; type: "thread" };
+type VirtualItem =
+    | { group: ThreadGroup; groupType: GroupType; type: "group" }
+    | { groupProjectId?: string; index: number; isInToReview: boolean; thread: BranchNode; type: "thread" };
 
 // Separate component for virtualized rendering to isolate useVirtualizer from React Compiler
 // This allows the main component to be optimized while keeping virtualization working
@@ -422,27 +426,29 @@ const VirtualizedThreadList: FC<{
                                 })()
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
-                                    <div className="pb-0.5">
-                                        <SortableThreadItem
-                                            expandedThreads={props.expandedThreads}
-                                            handleCreateBranch={props.handleCreateBranch}
-                                            handleDeleteThread={props.handleDeleteThread}
-                                            handleDownloadThread={props.handleDownloadThread}
-                                            handleMouseEnter={props.handleMouseEnter}
-                                            handlePinThread={props.handlePinThread}
-                                            handleThreadToggle={props.handleThreadToggle}
-                                            handleUnpinThread={props.handleUnpinThread}
-                                            index={item.index}
-                                            isSelected={props.selectedThreadIds.has(item.thread.threadId)}
-                                            isSelectionMode={props.isSelectionMode}
-                                            key={item.thread.threadId}
-                                            loadingStates={props.loadingStates}
-                                            node={item.thread}
-                                            selectedThreadIds={props.selectedThreadIds}
-                                            toggleExpanded={props.toggleExpanded}
-                                            updateThread={props.updateThread}
-                                        />
-                                    </div>
+                                    <GroupToReviewContext value={item.isInToReview}>
+                                        <div className="pb-0.5">
+                                            <SortableThreadItem
+                                                expandedThreads={props.expandedThreads}
+                                                handleCreateBranch={props.handleCreateBranch}
+                                                handleDeleteThread={props.handleDeleteThread}
+                                                handleDownloadThread={props.handleDownloadThread}
+                                                handleMouseEnter={props.handleMouseEnter}
+                                                handlePinThread={props.handlePinThread}
+                                                handleThreadToggle={props.handleThreadToggle}
+                                                handleUnpinThread={props.handleUnpinThread}
+                                                index={item.index}
+                                                isSelected={props.selectedThreadIds.has(item.thread.threadId)}
+                                                isSelectionMode={props.isSelectionMode}
+                                                key={item.thread.threadId}
+                                                loadingStates={props.loadingStates}
+                                                node={item.thread}
+                                                selectedThreadIds={props.selectedThreadIds}
+                                                toggleExpanded={props.toggleExpanded}
+                                                updateThread={props.updateThread}
+                                            />
+                                        </div>
+                                    </GroupToReviewContext>
                                 </GroupProjectContext>
                             )}
                         </div>
@@ -804,6 +810,9 @@ const HierarchicalThreadList: FC<
     }, [threadGroups, expandedThreadsArray]);
 
     const visibleThreadIds = useMemo(() => visibleNodes.map((node) => node.threadId), [visibleNodes]);
+    // Asked only while a shown chat waits, after the first paint: a list with nothing waiting in it makes no query.
+    const hasWaitingThread = useMemo(() => visibleNodes.some((node) => node.awaitingInput !== undefined), [visibleNodes]);
+    const waitingDetailsReady = useAfterFirstPaint();
 
     // Select (never deselect) the visible threads active in the range. Pinned ones are skipped inside.
     const handleSelectByDate = useCallback(
@@ -1133,7 +1142,13 @@ const HierarchicalThreadList: FC<
 
             if (!group.isCollapsed) {
                 group.threads.forEach((thread, index) => {
-                    items.push({ groupProjectId: groupType === "project" ? group.projectId : undefined, index, thread, type: "thread" });
+                    items.push({
+                        groupProjectId: groupType === "project" ? group.projectId : undefined,
+                        index,
+                        isInToReview: groupType === "toReview",
+                        thread,
+                        type: "thread",
+                    });
                 });
             }
         });
@@ -1418,86 +1433,88 @@ const HierarchicalThreadList: FC<
         // The list root stays mounted while the list is, so it is the fallback focus target when a row unmounts during a rename.
         // Focused as the fallback when a rename's row has unmounted: its ring is the only focus cue there, so it stays visible.
         <PullRequestCountsProvider threadIds={visibleThreadIds}>
-            <KeyboardSelectionProvider threadId={keyboardThreadId}>
-                <SearchQueryContext value={searchQuery}>
-                    <ThreadRowHintsContext value={rowHints}>
-                        <div
-                            className="focus-visible:ring-ring/50 relative flex flex-col gap-2 rounded-md outline-none focus-visible:ring-2"
-                            ref={listRootReference}
-                            tabIndex={-1}
-                        >
-                            {isSelectionMode && (
-                                <SelectionToolbar
-                                    isAllSelected={isAllSelected}
-                                    onClearSelection={handleClearSelection}
-                                    onDeleteSelected={handleBulkDelete}
-                                    onDone={onExitSelectionMode}
-                                    onSelectAll={handleSelectAll}
-                                    onSelectByDate={handleSelectByDate}
-                                    onUnpinSelected={handleBulkUnpin}
-                                    pinnedCount={selectedPinnedIds.length}
-                                    selectedCount={selectedThreadIds.size}
-                                    selectedThreadIds={selectedIdList}
-                                />
-                            )}
-                            <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd} sensors={sensors}>
-                                {renderThreadGroups()}
-                            </DndContext>
-                            {hasOpenedProjectForm && (
-                                <Suspense fallback={null}>
-                                    <ProjectFormDialog
-                                        editingProject={editingProject}
-                                        onClose={() => setShowProjectFormDialog(false)}
-                                        open={showProjectFormDialog}
+            <WaitingDetailsProvider enabled={waitingDetailsReady && hasWaitingThread}>
+                <KeyboardSelectionProvider threadId={keyboardThreadId}>
+                    <SearchQueryContext value={searchQuery}>
+                        <ThreadRowHintsContext value={rowHints}>
+                            <div
+                                className="focus-visible:ring-ring/50 relative flex flex-col gap-2 rounded-md outline-none focus-visible:ring-2"
+                                ref={listRootReference}
+                                tabIndex={-1}
+                            >
+                                {isSelectionMode && (
+                                    <SelectionToolbar
+                                        isAllSelected={isAllSelected}
+                                        onClearSelection={handleClearSelection}
+                                        onDeleteSelected={handleBulkDelete}
+                                        onDone={onExitSelectionMode}
+                                        onSelectAll={handleSelectAll}
+                                        onSelectByDate={handleSelectByDate}
+                                        onUnpinSelected={handleBulkUnpin}
+                                        pinnedCount={selectedPinnedIds.length}
+                                        selectedCount={selectedThreadIds.size}
+                                        selectedThreadIds={selectedIdList}
                                     />
-                                </Suspense>
-                            )}
-                            <DeleteConfirmationDialog
-                                description={t`This will permanently delete the project and all associated threads. This action cannot be undone.`}
-                                isDeleting={isDeletingProject}
-                                itemName={projectToDelete?.name}
-                                onConfirm={handleConfirmDeleteProject}
-                                onOpenChange={(open) => {
-                                    if (!open) {
-                                        setProjectToDelete(null);
-                                    }
-                                }}
-                                open={!!projectToDelete}
-                                title={t`Delete Project`}
-                            />
-                            {threadHandlers.confirmDialog}
-                            <CollectionDialogs groups={collectionGroups} />
-                            {snoozeThread && (
-                                <SnoozeUntilDialog
-                                    key={snoozeThread.threadId}
+                                )}
+                                <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd} sensors={sensors}>
+                                    {renderThreadGroups()}
+                                </DndContext>
+                                {hasOpenedProjectForm && (
+                                    <Suspense fallback={null}>
+                                        <ProjectFormDialog
+                                            editingProject={editingProject}
+                                            onClose={() => setShowProjectFormDialog(false)}
+                                            open={showProjectFormDialog}
+                                        />
+                                    </Suspense>
+                                )}
+                                <DeleteConfirmationDialog
+                                    description={t`This will permanently delete the project and all associated threads. This action cannot be undone.`}
+                                    isDeleting={isDeletingProject}
+                                    itemName={projectToDelete?.name}
+                                    onConfirm={handleConfirmDeleteProject}
                                     onOpenChange={(open) => {
                                         if (!open) {
-                                            setSnoozeThreadId(null);
+                                            setProjectToDelete(null);
                                         }
                                     }}
-                                    open
-                                    previousUntil={snoozeThread.snoozedUntil}
-                                    restoreFocus={() => renameFocusTarget(listRootReference.current, snoozeThread.threadId)}
-                                    threadId={snoozeThread.threadId}
+                                    open={!!projectToDelete}
+                                    title={t`Delete Project`}
                                 />
-                            )}
-                            {renameThread && !isThreadLocked(renameThread.lockedAt) && (
-                                <RenameThreadDialog
-                                    onOpenChange={(open) => {
-                                        if (!open) {
-                                            setRenameThreadId(null);
-                                        }
-                                    }}
-                                    open
-                                    restoreFocus={() => renameFocusTarget(listRootReference.current, renameThread.threadId)}
-                                    storedTitle={renameThread.storedTitle ?? renameThread.title}
-                                    threadId={renameThread.threadId}
-                                />
-                            )}
-                        </div>
-                    </ThreadRowHintsContext>
-                </SearchQueryContext>
-            </KeyboardSelectionProvider>
+                                {threadHandlers.confirmDialog}
+                                <CollectionDialogs groups={collectionGroups} />
+                                {snoozeThread && (
+                                    <SnoozeUntilDialog
+                                        key={snoozeThread.threadId}
+                                        onOpenChange={(open) => {
+                                            if (!open) {
+                                                setSnoozeThreadId(null);
+                                            }
+                                        }}
+                                        open
+                                        previousUntil={snoozeThread.snoozedUntil}
+                                        restoreFocus={() => renameFocusTarget(listRootReference.current, snoozeThread.threadId)}
+                                        threadId={snoozeThread.threadId}
+                                    />
+                                )}
+                                {renameThread && !isThreadLocked(renameThread.lockedAt) && (
+                                    <RenameThreadDialog
+                                        onOpenChange={(open) => {
+                                            if (!open) {
+                                                setRenameThreadId(null);
+                                            }
+                                        }}
+                                        open
+                                        restoreFocus={() => renameFocusTarget(listRootReference.current, renameThread.threadId)}
+                                        storedTitle={renameThread.storedTitle ?? renameThread.title}
+                                        threadId={renameThread.threadId}
+                                    />
+                                )}
+                            </div>
+                        </ThreadRowHintsContext>
+                    </SearchQueryContext>
+                </KeyboardSelectionProvider>
+            </WaitingDetailsProvider>
         </PullRequestCountsProvider>
     );
 };

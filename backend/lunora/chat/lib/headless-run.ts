@@ -67,6 +67,7 @@ import { FIND_TOOLS, offerLoadedToolsEachStep } from "./tool-discovery";
 import { buildAgentTools } from "./agent-tools";
 import { appWrittenPrompt } from "./attached-text";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
+import { collectQuestionPreviews } from "./request-preview";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import type { ToolRunConfig } from "./tool-run-config";
@@ -374,7 +375,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     const modelFilterRules = await loadModelFilterRules(ctx, userId, runSpace);
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
     const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
-    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
+    const { allowTools, customProvider, leanTools } = await resolveRunModel(ctx, model, userId, modelFilterRules);
     const [prefs, userProviderKeys] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),
         loadUserProviderKeys(ctx, userId),
@@ -404,6 +405,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               // The same bot whose mode applies: its tool selection narrows the run like a chat with it.
               botLookup: { botId: options.botId, threadId: modeThreadId },
               headless: true,
+              ...(leanTools && { lean: true }),
               ...(continuedThreadId !== undefined && { threadId: continuedThreadId }),
               // Only for a model that calls tools: the list without the tool would name files nothing can read.
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
@@ -706,11 +708,14 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             // (`claimToolApproval`), so the caller ends the run as failed.
             await stampSavedToolCalls(ctx, { mcpLabels: toolResult.mcpLabels, savedMessages, userId });
             // The run's first pause (0: never resumed) moves it to `awaiting` before the owner is told, or ends it refused.
+            const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
+
             await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
                 approvalIds,
                 ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
                 awaitingInput: holdsOnlyQuestions ? "question" : "approval",
                 config: snapshot,
+                ...(questionPreviews.length > 0 && { questionPreviews }),
                 ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
                 subAgentResumedWith: 0,
                 threadId,

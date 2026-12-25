@@ -28,6 +28,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { usePauseState } from "@/features/chat/core/hooks/use-pause-state";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
+import BotComputerStatus from "@/features/settings/components/chat/bot-computer-status";
 import type { BotSkillsTarget } from "@/features/settings/components/chat/bot-skills-dialog";
 import BotSkillsDialog from "@/features/settings/components/chat/bot-skills-dialog";
 import { BotToolSelectionFields, useToolCatalog } from "@/features/settings/components/chat/bot-tool-selection";
@@ -184,6 +185,7 @@ const BotsSettings = () => {
 
     const botsQuery = crpc.bots.functions.listBots.queryOptions({});
     const { data: bots = [], isLoading } = useQuery(botsQuery);
+    const { data: computers } = useQuery(crpc.bots.computers.listBotComputers.queryOptions({}));
     const createMutation = useMutation(crpc.bots.functions.createBot.mutationOptions());
     const deleteMutation = useMutation(crpc.bots.functions.deleteBot.mutationOptions());
     const updateMutation = useMutation(crpc.bots.functions.updateBot.mutationOptions());
@@ -515,7 +517,12 @@ const BotsSettings = () => {
                                 <p className={bot.instructionsByImpersonator ? "font-medium break-words" : "truncate font-medium"}>{bot.name}</p>
                                 {bot.description && <p className="text-muted-foreground truncate text-sm">{bot.description}</p>}
                                 {bot.pausedAt !== undefined && <p className="text-xs font-medium">{t`Paused`}</p>}
-                                {bot.computerEnabled && <p className="text-muted-foreground text-xs">{t`Has a computer`}</p>}
+                                <BotComputerStatus
+                                    bot={bot}
+                                    computer={computers?.find((computer) => computer.botId === bot._id)}
+                                    disabled={impersonating}
+                                    isLoaded={computers !== undefined}
+                                />
                                 {bot.toolSelection && <p className="text-muted-foreground text-xs">{t`Custom tools`}</p>}
                                 {bot.skillSelection && <p className="text-muted-foreground text-xs">{t`Custom skills`}</p>}
                                 {bot.homeProjectId && <p className="text-muted-foreground text-xs">{t`Has a home project`}</p>}

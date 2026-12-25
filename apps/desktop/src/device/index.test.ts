@@ -119,8 +119,11 @@ vi.mock("electron", () => {
             handle: (channel: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(channel, handler),
         },
         Notification: Object.assign(NotificationStub, { isSupported: () => true }),
+        safeStorage: { isEncryptionAvailable: () => false },
     };
 });
+
+const agentRunsKill = vi.hoisted(() => vi.fn());
 
 vi.mock("./addon", () => {
     const CoreStub = function (_dataDirectory: string, onEvent: (json: string) => void) {
@@ -130,6 +133,9 @@ vi.mock("./addon", () => {
     };
 
     return {
+        loadAgentRuns: () => {
+            return { end: async () => {}, killAll: agentRunsKill, mark: () => null, watch: () => {} };
+        },
         loadDeviceCore: () => {
             if (fake.coreThrows) {
                 throw new Error("Cannot find module '@neore/device-core-node'");
@@ -152,7 +158,7 @@ vi.mock("./ssh-config", async (importOriginal) => {
 const spawnAgent = vi.hoisted(() => vi.fn());
 
 vi.mock("../acp/process", () => {
-    return { acpSupported: true, spawnAgent };
+    return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
 const registryFetch = vi.hoisted(() => vi.fn());
@@ -167,6 +173,7 @@ const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
+const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
 const SITE_ORIGIN = new URL("https://neore.example");
 /** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
@@ -256,6 +263,7 @@ const makeCore = () => {
         acpPermissionAnswerBatch: vi.fn(() => 2),
         acpPermissionAnswerRemote: vi.fn(),
         acpPermissionAsk: vi.fn(async () => '{"outcome":"cancelled"}'),
+        acpPermissionCancel: vi.fn(() => true),
         acpPermissionCancelSession: vi.fn(),
         acpPermissionDecline: vi.fn(),
         acpPermissionDeclineRemote: vi.fn(),
@@ -369,6 +377,8 @@ const makeCore = () => {
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
         stopShellJobs: vi.fn(async () => true),
+        sudoSessionEnded: vi.fn(),
+        sudoSessionStarted: vi.fn(),
     };
 };
 
@@ -2335,7 +2345,16 @@ describe("passphrases", () => {
 
         invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2");
 
-        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2");
+        expect(core.promptSecret).toHaveBeenCalledWith(4, "hunter2", false);
+
+        // Only a plain `true` lets a password be used again.
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", "yes");
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", false);
+
+        invoke(LOCAL_CHANNEL.promptSecret, localEvent(), 4, "hunter2", true);
+
+        expect(core.promptSecret).toHaveBeenLastCalledWith(4, "hunter2", true);
         // It is not a plain answer: the ordinary channel refuses it.
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 4, "hunter2")).toThrow("device: answer is invalid");
     });
@@ -2350,7 +2369,7 @@ describe("passphrases", () => {
                 message = String(error);
             }
 
-            expect(message).toContain("device: passphrase is invalid");
+            expect(message).toContain("device: what was typed is invalid");
             expect(message).not.toContain("x".repeat(20));
         }
 
@@ -2369,6 +2388,18 @@ describe("passphrases", () => {
 
         expect(JSON.stringify(fake.notifications)).not.toContain("correct horse");
         expect(fake.notifications.at(-1)?.body).toBe("A key passphrase for deploy@build");
+    });
+
+    it("names the agent in the notice for a sudo question, not its command", () => {
+        fake.coreEmit?.(
+            JSON.stringify({
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
+                type: "prompt",
+            }),
+        );
+
+        expect(fake.notifications.at(-1)?.body).toBe("Codex asks for your password");
+        expect(JSON.stringify(fake.notifications)).not.toContain("deploy --token");
     });
 });
 
@@ -2393,6 +2424,23 @@ describe("local channels (the device window)", () => {
         expect(core.promptAnswer).toHaveBeenCalledWith(7, "once");
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 7, "everything")).toThrow("device: answer is invalid");
         expect(() => invoke(LOCAL_CHANNEL.promptAnswer, localEvent(), 1.5, "once")).toThrow("device: prompt id is invalid");
+    });
+});
+
+describe("the inference servers' channels", () => {
+    it("answer the device window only: the site can read no address and register no server", async () => {
+        for (const channel of Object.values(INFERENCE_CHANNEL)) {
+            expect(() => invoke(channel, siteEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+            expect(() => invoke(channel, foreignEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+        }
+
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        expect(await invoke(INFERENCE_CHANNEL.view, localEvent())).toMatchObject({ enabled: false, servers: [] });
+    });
+
+    it("tell the site nothing while the person offers no server, and another origin never", async () => {
+        expect(await invoke(CHAT_SERVERS_CHANNEL, siteEvent())).toBeNull();
+        expect(() => invoke(CHAT_SERVERS_CHANNEL, foreignEvent())).toThrow();
     });
 });
 
@@ -2767,6 +2815,8 @@ describe("shutdown", () => {
         emitApp("will-quit");
 
         expect(core.stop).toHaveBeenCalledTimes(1);
+        // What the agents and terminals detached goes too.
+        expect(agentRunsKill).toHaveBeenCalledTimes(1);
     });
 });
 

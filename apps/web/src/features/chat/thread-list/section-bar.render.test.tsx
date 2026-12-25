@@ -31,7 +31,8 @@ const { default: SectionBar } = await import("./section-bar");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
 const SHARED = /^Shared/u;
-const counts = { active: 9, archived: 48, needsYou: 1, snoozed: 3 };
+const NEEDS_YOU = /^Needs you/u;
+const counts = { active: 9, archived: 48, snoozed: 3 };
 
 /** A fresh page load: new copies of the bar and its store, which has not read the saved choice yet. */
 const freshLoad = async () => {
@@ -69,9 +70,12 @@ describe("SectionBar", () => {
 
         expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
 
-        for (const name of ["Active, 9", "Needs you, 1", "Snoozed, 3", "Archived, 48"]) {
+        for (const name of ["Active, 9", "Snoozed, 3", "Archived, 48"]) {
             expect(screen.getByRole("button", { name })).toBeTruthy();
         }
+
+        // Needs you is the first group of Active, with its own count: the bar has no cell for it.
+        expect(screen.queryByRole("button", { name: NEEDS_YOU })).toBeNull();
 
         expect(pressed()).toEqual(["Active, 9"]);
     });
@@ -108,13 +112,12 @@ describe("SectionBar", () => {
         expect(pressed()).toEqual(["Archived, 48"]);
     });
 
-    it("leaves out Needs you and Snoozed while nothing is in them, unless the filter still names them", () => {
+    it("leaves out Snoozed while nothing is in it, unless the filter still names it", () => {
         act(() => {
-            useThreadListUIStore.getState().setSectionCounts({ ...counts, needsYou: 0, snoozed: 0 });
+            useThreadListUIStore.getState().setSectionCounts({ ...counts, snoozed: 0 });
         });
         const { unmount } = render(<SectionBar />);
 
-        expect(screen.queryByRole("button", { name: "Needs you, 0" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Snoozed, 0" })).toBeNull();
         unmount();
 
@@ -265,6 +268,22 @@ describe("SectionBar", () => {
         });
 
         expect(pressed()).toEqual(["Active, 9"]);
+    });
+
+    it.each([
+        ["only Needs you, a cell the bar no longer has,", ["needsYou"], ["Active, 9"]],
+        ["Needs you beside Archived", ["needsYou", "archived"], ["Archived, 48"]],
+    ] as const)("reads a saved choice of %s as what is left of it, Active when nothing is", async (_case, saved, shown) => {
+        localStorage.setItem("thread-list-sections", JSON.stringify({ state: { sectionFilter: saved }, version: 1 }));
+
+        const { FreshBar, freshStore } = await freshLoad();
+
+        render(<FreshBar />);
+        await act(async () => {
+            await freshStore.persist.rehydrate();
+        });
+
+        expect(pressed()).toEqual(shown);
     });
 
     it.each([

@@ -43,6 +43,9 @@ quick-xml = "0.42"
 encoding_rs = "0.8.44"
 # The patched copy (see [patch.crates-io]); the namespace budget is shared across the parts of one request.
 roxmltree = "0.21"
+# The patched copy (see [patch.crates-io]): html5ever interns every long attribute and tag name in its
+# global table, which the patched copy keeps in a growable set under a seeded hasher (`seed_name_interning`).
+string_cache = { version = "0.11", default-features = false }
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -88,3 +91,10 @@ quick-xml = { path = "vendor/quick-xml" }
 # The patched copy uses a set past 16 attributes and gives the same output (see
 # vendor/html5ever/PATCHES.md). Re-apply the patch on a bump.
 html5ever = { path = "vendor/html5ever" }
+
+# string_cache: html5ever and markup5ever intern every attribute and element name over 7 bytes in
+# one global table of 4,096 linked-list buckets under a public hash: N distinct names make chains of
+# N/4096 that every insert walks (800,000 plain names: 29 to 48 s), and names crafted into one
+# bucket are worse. The patched copy keeps the table in a growable hash set under a per-process
+# seeded hasher (see vendor/string_cache/PATCHES.md). Re-apply the patch on a bump.
+string_cache = { path = "vendor/string_cache" }

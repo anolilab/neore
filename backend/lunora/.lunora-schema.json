@@ -24,6 +24,7 @@
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
     "add-usage-limit-persistent-chunks",
+    "add-wait-left-persistent-chunks",
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
@@ -1130,6 +1131,12 @@
           "unique": false
         },
         "agentStateSeq": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "agentStoppedAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -9701,6 +9708,13 @@
                 "optional": false,
                 "unique": false,
                 "members": [
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"browser\""
+                  },
                   {
                     "kind": "literal",
                     "nullable": false,
@@ -25403,6 +25417,13 @@
                   "optional": false,
                   "unique": false,
                   "refined": true
+                },
+                "waitLeftMs": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "refined": true
                 }
               }
             },
@@ -25785,6 +25806,27 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"linked_server\""
+                },
+                "waiting": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"permission_resolved\""
                 },
                 "outcome": {
@@ -26023,6 +26065,28 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "toolPhase": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"running\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"writing\""
+            }
+          ]
         },
         "toolProgress": {
           "kind": "object",
@@ -34347,6 +34411,13 @@
           "optional": true,
           "unique": false
         },
+        "impersonated": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "loopExitedAt": {
           "kind": "number",
           "nullable": false,
@@ -39774,6 +39845,13 @@
           "optional": true,
           "unique": false
         },
+        "preview": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
         "reminderSentAt": {
           "kind": "number",
           "nullable": false,
@@ -39803,6 +39881,20 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "serverSignIn": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "status": {
           "kind": "union",
@@ -42301,6 +42393,12 @@
           "optional": true,
           "unique": false
         },
+        "askBeforeOtherModel": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "autoArchiveAfterDays": {
           "kind": "number",
           "nullable": false,
@@ -42327,6 +42425,12 @@
         },
         "autoReadReplies": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "backgroundModel": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -43297,6 +43401,50 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "computerCopy": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "deviceId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "folder": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "sha256": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "syncedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "version": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "enabled": {
           "kind": "boolean",

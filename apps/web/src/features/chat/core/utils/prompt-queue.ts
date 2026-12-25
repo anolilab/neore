@@ -23,6 +23,8 @@ import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
+import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
+import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 
 /**
@@ -289,6 +291,8 @@ export interface StoredAttachment {
     name: string;
     /** The uploaded file's size in bytes, so the composer can still estimate what it adds to the context. */
     size: number;
+    /** A voice note's words: the send carries them, so without them a model that cannot hear would get nothing. */
+    voiceNote?: VoiceNote;
 }
 
 /** What a queue looks like in sessionStorage. */
@@ -313,7 +317,7 @@ const ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["document", "file", "imag
 
 /** Storage is read back as untrusted: an entry missing a field, or with a blank file id, is not an attachment. */
 const readStoredAttachment = (value: unknown): StoredAttachment | undefined => {
-    const { fileId, kind, mediaType, name, size } = (value ?? {}) as Partial<Record<keyof StoredAttachment, unknown>>;
+    const { fileId, kind, mediaType, name, size, voiceNote } = (value ?? {}) as Partial<Record<keyof StoredAttachment, unknown>>;
 
     if (typeof fileId !== "string" || fileId === "" || typeof kind !== "string" || !ATTACHMENT_KINDS.has(kind) || typeof name !== "string") {
         return undefined;
@@ -325,6 +329,7 @@ const readStoredAttachment = (value: unknown): StoredAttachment | undefined => {
         mediaType: typeof mediaType === "string" ? mediaType : "",
         name,
         size: typeof size === "number" && Number.isFinite(size) && size > 0 ? Math.floor(size) : 0,
+        ...(isVoiceNote(voiceNote) && { voiceNote: { transcript: voiceNote.transcript, ...(voiceNote.isCut === true && { isCut: true }) } }),
     };
 };
 

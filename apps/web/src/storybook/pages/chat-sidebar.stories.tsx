@@ -108,7 +108,12 @@ export const AllSections: Story = {
         const root = await sidebar(canvasElement);
 
         await expect(await root.findByRole("link", { name: "Deploy the billing migration" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT)).toHaveAttribute("aria-pressed", "true");
+        const active = await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT);
+
+        await expect(active).toHaveAttribute("aria-pressed", "true");
+        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit. Polled: a
+        // phone's sheet is still opening when the bar is found.
+        await waitFor(async () => await expect(within(active).getByText("Active")).toBeVisible(), PAGE_WAIT);
         // Only the live list knows what was read, so this section can come after the rows.
         await expect(await root.findByRole("button", { name: /^To review\s*,\s*3$/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();
@@ -272,6 +277,25 @@ export const RowActions: Story = {
     },
 };
 
+/** The snooze menu's last choice has no end: the chat waits until its owner wakes it. */
+export const SnoozeMenu: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
+        const trigger = await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT);
+
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+
+        const menu = within(document.body);
+
+        await expect(await menu.findByRole("menuitem", { name: "Snooze until I wake it" }, PAGE_WAIT)).toBeInTheDocument();
+        // Nothing to wake: this chat is not snoozed.
+        await expect(menu.queryByRole("menuitem", { name: "Unsnooze" })).not.toBeInTheDocument();
+    },
+};
+
 /** Control held after the key left of 1: the recent chats, the one a release would open marked. */
 export const RecentChatSwitcher: Story = {
     play: async ({ canvasElement }) => {
@@ -321,6 +345,80 @@ export const CardStates: Story = {
         await expect(root.getByText("Runs on your computer")).toBeInTheDocument();
         await expect(root.getByRole("link", { name: "Locked chat" })).toBeInTheDocument();
         await expect(root.getByRole("link", { name: /^A very long thread title/ })).toBeInTheDocument();
+    },
+};
+
+const WAITING_IDS = {
+    approval: "0193c1b2-7d1e-7a3c-9f00-000000000042",
+    long: "0193c1b2-7d1e-7a3c-9f00-000000000044",
+    more: "0193c1b2-7d1e-7a3c-9f00-000000000043",
+    question: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+} as const;
+
+/** The longest question the server keeps: 200 characters, cut where the row's one line gives out. */
+const LONG_QUESTION =
+    "Before I rewrite the contract's termination clause, which of the three notice periods in the draft did the client's lawyers agree to, and should the penalty for late delivery stay in the final text too?";
+
+/** Four chats that wait: a question, a question with two more open, an approval and a very long question. */
+const WAITING_THREADS = [
+    THREADS.main,
+    thread({ _id: WAITING_IDS.question, awaitingInput: "question", lastReplyAt: ago(5 * MINUTE), title: "Pick a launch date", updatedAt: ago(5 * MINUTE) }),
+    thread({ _id: WAITING_IDS.more, awaitingInput: "question", lastReplyAt: ago(6 * MINUTE), title: "Plan the Q1 budget", updatedAt: ago(6 * MINUTE) }),
+    thread({
+        _id: WAITING_IDS.approval,
+        awaitingInput: "approval",
+        lastReplyAt: ago(7 * MINUTE),
+        title: "Deploy the billing migration",
+        updatedAt: ago(7 * MINUTE),
+    }),
+    thread({
+        _id: WAITING_IDS.long,
+        awaitingInput: "question",
+        lastReplyAt: ago(8 * MINUTE),
+        title: "Review the contract changes",
+        updatedAt: ago(8 * MINUTE),
+    }),
+];
+
+/** What the one read of the waiting chats answers: the time is of the oldest open request, not of the last message. */
+const WAITING_DETAILS = {
+    chats: [
+        { count: 1, preview: "Should the launch be on the 12th or the 19th of January?", since: ago(3 * HOUR), threadId: WAITING_IDS.question },
+        { count: 3, preview: "Which cost centre should the agency's invoice go to?", since: ago(26 * HOUR), threadId: WAITING_IDS.more },
+        { count: 1, since: ago(40 * MINUTE), threadId: WAITING_IDS.approval },
+        { count: 1, preview: LONG_QUESTION, since: ago(2 * DAY), threadId: WAITING_IDS.long },
+    ],
+    complete: true,
+} as ReturnOf<typeof api.chat.composite.getWaitingDetails>;
+
+/**
+ * A chat that waits shows the question itself on its last line, how long its oldest request has waited, and "+N" for the requests
+ * beyond the first. An approval keeps its general sentence, and a very long question is cut to one line, whole in the tooltip.
+ */
+export const WaitingChats: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: WAITING_THREADS, waiting: WAITING_DETAILS })),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // The question is the title link's description; the status region keeps the general sentence.
+        await expect(
+            await root.findByRole("link", { description: "Should the launch be on the 12th or the 19th of January?", name: "Pick a launch date" }, PAGE_WAIT),
+        ).toBeInTheDocument();
+        await expect(
+            await root.findByRole("link", { description: /^Which cost centre should the agency's invoice go to\?/, name: "Plan the Q1 budget" }, PAGE_WAIT),
+        ).toBeInTheDocument();
+        await expect(root.getByText("+2")).toBeInTheDocument();
+        // An approval says the general sentence, in the status region and on its line; so do the questions in their status regions.
+        await expect(await root.findByRole("link", { name: "Deploy the billing migration" }, PAGE_WAIT)).not.toHaveAccessibleDescription();
+        await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
+        await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
+        await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
     },
 };
 
@@ -476,6 +574,54 @@ export const LongListWithProject: Story = {
         await expect(await root.findByRole("link", { name: "Launch task 1" }, PAGE_WAIT)).toBeInTheDocument();
         // The section's header and the needs-you row: none of the twelve rows inside the section says "Launch" again.
         await expect(root.getAllByText("Launch")).toHaveLength(2);
+    },
+};
+
+/** `count` read chats, spread over Today, Last 7 days, Last month and Older (read, so none is listed under To review). */
+const datedThreads = (count: number) =>
+    Array.from({ length: count }, (_, index) => {
+        const reply = ago(([2 * HOUR, 3 * DAY, 15 * DAY, 45 * DAY][index % 4] ?? HOUR) + index * MINUTE);
+
+        return thread({
+            _id: `0193c1b2-7d1e-7a3c-9f00-0000000004${String(index).padStart(2, "0")}`,
+            createdAt: reply,
+            lastReplyAt: reply,
+            lastViewedAt: ago(MINUTE),
+            title: `Dated chat ${String(index + 1)}`,
+            updatedAt: reply,
+        });
+    });
+
+const datedParameters = (count: number) => {
+    const threads = datedThreads(count);
+
+    return {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ thread: threads[0], threads })) } },
+    };
+};
+
+/** A few chats in several date sections share one "Recent" heading, newest first: each row already says how old it is. */
+export const ShortListInRecent: Story = {
+    parameters: datedParameters(6),
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement);
+
+        await root.findByRole("link", { name: "Dated chat 1" }, PAGE_WAIT);
+        await expect(await root.findByRole("button", { name: /^Recent/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.queryByRole("button", { name: /^(Today|Last 7 days|Last month|Older)/ })).not.toBeInTheDocument();
+    },
+};
+
+/** Past ten chats the date sections come back, each with its own heading. */
+export const LongListByDate: Story = {
+    parameters: datedParameters(12),
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement);
+
+        await root.findByRole("link", { name: "Dated chat 1" }, PAGE_WAIT);
+        await expect(await root.findByRole("button", { name: /^Today/ }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: /^Older/ })).toBeInTheDocument();
+        await expect(root.queryByRole("button", { name: /^Recent/ })).not.toBeInTheDocument();
     },
 };
 
@@ -802,7 +948,7 @@ export const SharedChats: Story = {
         const carriers = await within(document.body).findAllByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT);
 
         await expect(carriers.length).toBeGreaterThan(1);
-        // The chat created long ago sits in Today for its reply an hour ago.
+        // The chat created long ago is dated by its reply an hour ago, so no section holds it as Older.
         await expect(root.queryByText("Older")).not.toBeInTheDocument();
     },
 };

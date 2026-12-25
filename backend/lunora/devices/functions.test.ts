@@ -1195,20 +1195,23 @@ describe("the relay", () => {
         await expect(createCall({ deviceId, threadId, userId: ownerId })).resolves.toEqual({ error: "ineligible" });
     });
 
-    it.each(["instructions_list", "instructions_read"])("never signs %s for a chat, even when the stored manifest lists it", async (toolName) => {
-        const { deviceId } = await pairedDevice(ownerId);
-        const threadId = await insertThread(ownerId);
+    it.each(["instructions_list", "instructions_read", "skills_list", "skills_read"])(
+        "never signs %s for a chat, even when the stored manifest lists it",
+        async (toolName) => {
+            const { deviceId } = await pairedDevice(ownerId);
+            const threadId = await insertThread(ownerId);
 
-        await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { manifest: [...TOOLS, { ...TOOLS[0], name: toolName }] }));
+            await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { manifest: [...TOOLS, { ...TOOLS[0], name: toolName }] }));
 
-        await expect(
-            harness.run(
-                async (ctx: any) =>
-                    await ctx.runMutation(internals.createDeviceCall, { deviceId, input: "{}", taintedBy: [], threadId, toolName, userId: ownerId }),
-            ),
-        ).resolves.toEqual({ error: "ineligible" });
-        expect(await harness.run(async (ctx: any) => await ctx.db.deviceCalls.findMany({ where: { deviceId } }))).toMatchObject({ page: [] });
-    });
+            await expect(
+                harness.run(
+                    async (ctx: any) =>
+                        await ctx.runMutation(internals.createDeviceCall, { deviceId, input: "{}", taintedBy: [], threadId, toolName, userId: ownerId }),
+                ),
+            ).resolves.toEqual({ error: "ineligible" });
+            expect(await harness.run(async (ctx: any) => await ctx.db.deviceCalls.findMany({ where: { deviceId } }))).toMatchObject({ page: [] });
+        },
+    );
 
     it("expiring a call the device already finished returns the finished state", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
@@ -2137,6 +2140,58 @@ describe("the pending device alert sweep", () => {
         await sweep();
 
         expect(await alertsOf(owner)).toHaveLength(1);
+    });
+});
+
+describe("the agents' browser", () => {
+    it("signs which agent asks, from the chat's own bot and for a browser call alone", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const tools = [
+            { description: "Open", inputSchema: { type: "object" }, kind: "browser", name: "browser_open", readOnly: false },
+            { description: "Read", inputSchema: { type: "object" }, kind: "fs", name: "fs_read", readOnly: true },
+        ];
+
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, Date.now(), { tools })) as never);
+
+        const insertBot = async (userId: string) =>
+            (await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("bots", {
+                        computerEnabled: false,
+                        createdAt: 1,
+                        instructions: "",
+                        model: "test-model",
+                        name: "Ada",
+                        updatedAt: 1,
+                        userId,
+                    }),
+            )) as string;
+        const envelopeOf = async (botId: string | undefined, toolName: string) => {
+            const threadId = await insertThread(ownerId, botId === undefined ? {} : { botId });
+            const { callId } = (await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(internals.createDeviceCall, { deviceId, input: "{}", taintedBy: [], threadId, toolName, userId: ownerId }),
+            )) as { callId: string };
+            const { envelope } = await readCall(callId);
+
+            // The budget of open calls is not what is tested.
+            await harness.run(async (ctx: any) => await ctx.db.patch("deviceCalls", callId, { status: "expired" }));
+
+            return JSON.parse(envelope as string) as Record<string, unknown>;
+        };
+        const bot = await insertBot(ownerId);
+
+        expect(await envelopeOf(bot, "browser_open")).toMatchObject({ agentId: bot, agentName: "Ada" });
+
+        for (const other of [
+            await envelopeOf(undefined, "browser_open"),
+            await envelopeOf(bot, "fs_read"),
+            // A chat that points at somebody else's bot must not reach that name.
+            await envelopeOf(await insertBot(STRANGER), "browser_open"),
+        ]) {
+            expect(other).not.toHaveProperty("agentId");
+            expect(other).not.toHaveProperty("agentName");
+        }
     });
 });
 

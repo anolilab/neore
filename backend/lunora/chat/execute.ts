@@ -25,7 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
-import { connectorSystemLine } from "../agent/connector-state-shape";
+import { connectorSystemLines } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage } from "../lib/not-typed-text";
@@ -83,6 +83,7 @@ import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrgan
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
+import { createLiveToolCalls } from "./lib/live-tool-calls";
 import { labelMcpToolCalls } from "./lib/mcp-tool-labels";
 import { isStreamStopped, pipeToPersistentChunks, type PipedStream, STOP_POLL_MS, stopWhenStopped, toolProgressSink } from "./lib/persist-stream";
 import { CAP_WRAP_UP_INSTRUCTION, endedOnStepCap } from "./lib/cap-wrap-up";
@@ -592,7 +593,7 @@ export const runStreamingAgent = internalAction
 
                 // A custom endpoint gets no tools (built-in or MCP) unless the user
                 // said its models support them.
-                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
+                const { allowTools, customProvider, leanTools } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
 
                 // Built-ins + MCP tools, with the user's per-tool permissions applied
                 // (`off` removed, `ask` gated behind a tool-approval request) — and
@@ -620,6 +621,7 @@ export const runStreamingAgent = internalAction
                               // Offered as a candidate like any built-in, only to a model that calls tools. A failed context read
                               // fails the run through `runContextPromise` below, and makes `buildAgentTools` close what it connected.
                               ...(modelSupportsTools(model) && { instructions: projectInstructions }),
+                              ...(leanTools && { lean: true }),
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
@@ -783,13 +785,9 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(REFUSED_SERVERS_NOTE);
                 }
 
-                // A connector the person signed in to that this run could not use: one fixed line each, so the model says why its tools
-                // are missing. Our own text with a cleaned catalogue name, nothing a person or a provider wrote, so it records no kind.
-                const signedOutConnectors = toolResult.signedOutConnectors ?? [];
-
-                for (const part of signedOutConnectors) {
-                    additionalParts.push(connectorSystemLine(part));
-                }
+                // What the person signed in to that this run could not use, so the model says why its tools are missing. Our own text, with a cleaned
+                // catalogue name and never an own server's: nothing a person or a provider wrote, so it records no kind.
+                additionalParts.push(...connectorSystemLines(toolResult.signedOutConnectors ?? []));
 
                 if (attachesDocuments) {
                     additionalParts.push(
@@ -1030,7 +1028,11 @@ export const runStreamingAgent = internalAction
                 };
 
                 try {
-                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, { runEpoch, steeredBefore: steering.steeredBefore });
+                    piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, {
+                        liveCalls: createLiveToolCalls(toolProgressSink(ctx, streamId, runEpoch), { labels: toolResult.mcpLabels }),
+                        runEpoch,
+                        steeredBefore: steering.steeredBefore,
+                    });
                 } catch (error) {
                     // The model call was aborted because a newer run took the stream: nothing of this run's is saved or ended.
                     if (wasReplaced(error)) {

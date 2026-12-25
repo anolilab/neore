@@ -16,7 +16,7 @@
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -145,6 +145,8 @@ pub struct PendingView {
     pub message: String,
     pub request_id: String,
     pub session_id: String,
+    /// How long the question still waits, for the window's countdown.
+    pub wait_left_ms: u64,
 }
 
 /// A question that is in the queue and has not ended: [`AcpQuestions::wait`] blocks on it.
@@ -154,6 +156,7 @@ pub struct Waiting {
 }
 
 struct Pending {
+    asked: Instant,
     id: u64,
     request: QuestionRequest,
     sender: Sender<Outcome>,
@@ -568,6 +571,7 @@ impl AcpQuestions {
             let mut next = self.next_id.lock().unwrap();
             *next += 1;
             queue.push(Pending {
+                asked: Instant::now(),
                 id: *next,
                 request,
                 sender,
@@ -609,6 +613,7 @@ impl AcpQuestions {
                 message: pending.request.message.clone(),
                 request_id: pending.request.request_id.clone(),
                 session_id: pending.request.session_id.clone(),
+                wait_left_ms: WAIT.saturating_sub(pending.asked.elapsed()).as_millis() as u64,
             })
             .collect()
     }
@@ -902,7 +907,11 @@ mod tests {
         assert!(questions.cancel_request("s1", "q1"));
         assert!(!questions.cancel_request("s1", "q1"));
         assert_eq!(one.join().unwrap(), Outcome::Cancelled);
-        assert_eq!(questions.view().len(), 1);
+        let left = questions.view();
+        assert_eq!(left.len(), 1);
+        // The window's countdown starts from the wait the core itself holds.
+        assert!(left[0].wait_left_ms <= WAIT.as_millis() as u64);
+        assert!(left[0].wait_left_ms > WAIT.as_millis() as u64 - 60_000);
         questions.decline_remote("s1", "q2").unwrap();
         assert_eq!(two.join().unwrap(), Outcome::Declined);
     }
