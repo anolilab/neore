@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Card } from "@neore/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRoundIcon, Loader2 } from "lucide-react";
@@ -109,7 +110,7 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
                         {t`Cancel`}
                     </Button>
 
-                    <Button
+                    <DialogAction
                         className={cn(classNames?.button, classNames?.destructiveButton)}
                         disabled={isLoading}
                         onClick={handleDelete}
@@ -118,7 +119,7 @@ const ApiKeyDeleteDialog = ({ apiKey, classNames, onOpenChange, refetch, ...prop
                     >
                         {isLoading && <Loader2 className="animate-spin" />}
                         {t`Delete`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Doc } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -187,9 +188,9 @@ const VariableFillDialog = ({ existingValues, onCancel, onUse, onUseAnyway, open
                     <Button onClick={handleUseAnyway} variant="outline">
                         {t`Use with Placeholders`}
                     </Button>
-                    <Button disabled={missingRequired.length > 0 && !allFilled} onClick={handleUse}>
+                    <DialogAction disabled={missingRequired.length > 0 && !allFilled} onClick={handleUse}>
                         {allFilled ? t`Use Prompt` : t`Fill & Use`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

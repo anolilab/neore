@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { ScrollArea } from "@neore/ui/components/scroll-area";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -159,11 +160,11 @@ const UserSessionsDialog = ({ onOpenChange, open, userId, userName }: UserSessio
                         {t`Close`}
                     </Button>
                     {activeSessions.length > 0 && (
-                        <Button disabled={revokeAll.isPending} onClick={handleRevokeAll} variant="destructive">
+                        <DialogAction disabled={revokeAll.isPending} onClick={handleRevokeAll} variant="destructive">
                             {revokeAll.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
                             <Trash2 className="mr-2 size-4" />
                             {t`Revoke All Sessions`}
-                        </Button>
+                        </DialogAction>
                     )}
                 </DialogFooter>
             </DialogContent>

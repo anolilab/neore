@@ -334,6 +334,7 @@ const SystemPromptPresetSettings: FC = () => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`This preset will be permanently removed.`}
+                destructive
                 onConfirm={handleDelete}
                 onOpenChange={(open: boolean) => {
                     if (!open) {

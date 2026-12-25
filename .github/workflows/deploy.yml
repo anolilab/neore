@@ -414,6 +414,13 @@ jobs:
                   LLM_GATEWAY_SIGNING_SECRET: "${{ secrets.LLM_GATEWAY_SIGNING_SECRET }}"
                   # The gateway's PUBLIC origin (custom domain, PUBLIC_GATEWAY_URL).
                   LLM_GATEWAY_URL: "${{ steps.origins.outputs.gateway }}"
+                  # The shared secret of the document-jobs Worker (services/document-jobs), which builds a Docker
+                  # image of the document-parser during this deploy (Dockerfile.ocr, Tesseract in) and pushes it to
+                  # Cloudflare's registry through Alchemy. Nothing calls that Worker yet; unset, it refuses every
+                  # call. A long random string.
+                  DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"
+                  # "true" (a repository or environment variable) declares the Worker, its container and its queues: off by default.
+                  DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
                   # Authenticates the backend's own job dispatch (the jobs queue
                   # consumer and the SchedulerDO). A long random string; nothing
                   # outside the backend Worker ever sends it.

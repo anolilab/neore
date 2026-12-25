@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { MAX_REFERENCE_VIDEO_BYTES } from "@neore/backend/document-limits";
 import { Button } from "@ui/components/button";
+import { DialogAction } from "@ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@ui/components/responsive-dialog";
 import type { SyntheticEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -240,9 +241,9 @@ const VideoTrimDialog = ({ file, onCancel, onConfirm, src }: VideoTrimDialogProp
                             {t`Upload without trimming`}
                         </Button>
                     )}
-                    <Button disabled={!canTrim} onClick={handleTrim}>
+                    <DialogAction disabled={!canTrim} onClick={handleTrim}>
                         {t`Trim and upload`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

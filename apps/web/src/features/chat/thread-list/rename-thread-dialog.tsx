@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -177,9 +178,9 @@ const RenameThreadDialog = ({ onOpenChange, open, restoreFocus, storedTitle, thr
                         <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={isPending || isBlank} type="submit">
+                        <DialogAction disabled={isPending || isBlank} type="submit">
                             {t`Save`}
-                        </Button>
+                        </DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

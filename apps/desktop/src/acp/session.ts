@@ -41,6 +41,8 @@ import type { Handshake } from "./protocol";
 import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
 import type { QuestionGate } from "./question";
 import { mapForm } from "./question";
+import type { QuotaPool } from "./quota";
+import { quotaPoolsOf } from "./quota";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
@@ -290,6 +292,8 @@ export interface SessionOptions {
     observer?: SessionObserver;
     /** Called when anything the window shows changed. Coalescing is the caller's. */
     onChange: () => void;
+    /** Told what the agent says is used of its account's plan (`quota.ts`). */
+    onQuota?: (pools: QuotaPool[]) => void;
     process: AgentProcess;
 
     /**
@@ -2000,6 +2004,7 @@ export class AgentSession {
                 // The label the user chose for the folder, never its path.
                 ...(this.options.hostInfo !== undefined && { folder: this.options.hostInfo.folderLabel }),
                 ...(described.command !== undefined && { command: described.command }),
+                ...(described.plan !== undefined && { plan: described.plan }),
                 ...(described.target !== undefined && { target: described.target }),
             }),
         );
@@ -2135,10 +2140,34 @@ export class AgentSession {
         }
     }
 
-    private onNotification(method: string, params: unknown): void {
+    /** What an agent says outside its session's updates. True when it was one of those. */
+    private onSideNotification(method: string, params: unknown): boolean {
         if (method === METHOD.cancelRequest) {
             this.withdraw(params);
 
+            return true;
+        }
+
+        // About the agent's account, not this session: it names none, and may come while the session still opens.
+        if (method === METHOD.quotaStatusUpdate) {
+            this.reportQuota(params);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private reportQuota(params: unknown): void {
+        const pools = quotaPoolsOf(params, this.options.process.scrub);
+
+        if (pools !== undefined) {
+            this.options.onQuota?.(pools);
+        }
+    }
+
+    private onNotification(method: string, params: unknown): void {
+        if (this.onSideNotification(method, params)) {
             return;
         }
 

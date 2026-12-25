@@ -5,6 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { AlertCircle } from "lucide-react";
 import type { FC } from "react";
 
@@ -155,9 +156,9 @@ const MessengerSetupDialog: FC<MessengerSetupDialogProps> = ({ isOpen, isPending
                     <Button onClick={onClose} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={isPending} onClick={onConfirm}>
+                    <DialogAction disabled={isPending} onClick={onConfirm}>
                         {isPending ? t`Activating...` : t`Activate Connection`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -105,6 +105,7 @@ const HeldRuns = ({ address, headSha, hostLabel }: { address: PullRequestAddress
             )}
             <ConfirmDialog
                 confirmLabel={t`Let it run`}
+                confirmShortcut="mod-enter"
                 description={t`The code of commit ${targetCommit} runs on the repository's runners.`}
                 onConfirm={start}
                 onOpenChange={(open) => {

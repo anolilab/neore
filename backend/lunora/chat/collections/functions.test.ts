@@ -219,7 +219,7 @@ describe("creating, renaming, pinning and deleting", () => {
 
         expect(row).not.toHaveProperty("icon");
         expect(row).not.toHaveProperty("tinted");
-        await expect(update({ icon: "https://example.com/x.svg" })).rejects.toThrow();
+        await expect(update({ icon: "https://example.com/x.svg" })).rejects.toThrow("Invalid icon name");
     });
 
     it("answers another person's collection and a missing one the same way", async () => {

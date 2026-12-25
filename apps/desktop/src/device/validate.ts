@@ -400,6 +400,12 @@ export const readRequestIds = (value: unknown): number[] => {
     return value.map((id) => readRequestId(id));
 };
 
+const SERVER_ID = /^job-[\da-f]{1,16}-\d{1,20}$/u;
+
+/** Which of the servers in the background may go on, by their ids. One that is none is left out: the page may have heard of it from another run of the app. */
+export const readServerIds = (value: unknown): string[] =>
+    (Array.isArray(value) ? value : []).slice(0, 50).filter((id): id is string => typeof id === "string" && SERVER_ID.test(id));
+
 /** What the page asks the computer to read: tool ids and a scope. The core refuses an id it does not know; this keeps wrong shapes out. */
 export const readMcpImportRequest = (value: unknown): { scope: "project" | "user"; tools: string[] } => {
     if (!isRecord(value) || Object.keys(value).some((key) => key !== "scope" && key !== "tools")) {

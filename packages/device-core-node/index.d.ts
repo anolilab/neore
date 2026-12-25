@@ -370,7 +370,7 @@ export declare class DeviceCore {
    */
   folderFilesCheck(payload: string, signature: string): string
   /**
-   * One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+   * One list, read, save or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
    * judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
    */
   folderFiles(payload: string, signature: string, request: string): Promise<HostFilesAnswer>
@@ -440,6 +440,10 @@ export declare class DeviceCore {
   reapIdleServers(): Promise<boolean>
   /** Shell commands left running in the background. */
   runningShellJobs(): number
+  /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+  shellServers(): string
+  /** These servers' chats are still there, so they may go on without a read. Never past their longest life. */
+  keepShellServers(ids: Array<string>): void
   /**
    * Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits
    * for their processes to end.

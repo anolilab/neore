@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { customSnoozeUntil } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -110,7 +111,7 @@ const SnoozeTimeDialog = ({ description, onChoose, onOpenChange, open, restoreFo
                         <Button onClick={() => onOpenChange(false)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button type="submit">{t`Snooze`}</Button>
+                        <DialogAction type="submit">{t`Snooze`}</DialogAction>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -251,6 +251,7 @@ const StackMerge = ({
             )}
             <ConfirmDialog
                 confirmLabel={mergeLabel}
+                confirmShortcut="mod-enter"
                 description={description}
                 onConfirm={run}
                 onOpenChange={(open) => {

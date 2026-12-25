@@ -38,7 +38,7 @@ pub(super) fn tools() -> [Value; 2] {
 }
 
 /// What the `shell_run` tool says about background commands.
-pub(super) const RUN_NOTE: &str = " A command still running at its timeout may keep running in the background: the result then names a job id for shell_job_output and shell_job_stop. Set background to true to start it that way (a server, a watcher). Background commands stop after 30 minutes, or after 10 minutes without a read.";
+pub(super) const RUN_NOTE: &str = " A command still running at its timeout may keep running in the background: the result then names a job id for shell_job_output and shell_job_stop. A background command stops after 30 minutes, or after 10 minutes without a read. Set background to true to start one that way (a server, a watcher): it can then keep running after your answer, for up to 12 hours, but may still stop after 10 minutes without a read, so read its output before you rely on it.";
 
 pub(super) fn plan(tool: &str, input: &Value) -> Option<Result<Action, String>> {
     let id = input
@@ -332,6 +332,10 @@ mod tests {
 
             assert_eq!(started["job"]["running"], true);
         }
+
+        // Only those asked to start in the background are servers.
+        assert_eq!(state.shell_servers().len(), crate::jobs::MAX_RUNNING - 1);
+        assert!(state.shell_servers().iter().all(|(_, chat)| chat == "t1"));
 
         let refused = run(
             "shell_run",

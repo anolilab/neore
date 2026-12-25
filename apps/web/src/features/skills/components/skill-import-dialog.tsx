@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import { parseSkillMarkdown, validateSkillFiles } from "@neore/backend/skills/markdown";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -244,10 +245,10 @@ const SkillImportDialogBody: FC<Omit<SkillImportDialogProps, "open">> = ({ onClo
                 <Button onClick={onClose} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button disabled={!preview?.ok || isPending || isFetching} onClick={handleImport} type="button">
+                <DialogAction disabled={!preview?.ok || isPending || isFetching} onClick={handleImport} shortcut="mod-enter" type="button">
                     {isPending && <Loader2Icon aria-hidden="true" className="mr-2 size-4 animate-spin" />}
                     {t`Import`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

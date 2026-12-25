@@ -45,6 +45,7 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
                 setCodeHighlightTheme: noop,
                 setCodeLineNumbers: noop,
                 setContrast: noop,
+                setDarkStyle: noop,
                 setDensity: noop,
                 setMainFont: noop,
                 setMermaidTheme: noop,

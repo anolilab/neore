@@ -17,6 +17,7 @@
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
+    "add-plan-permission-chunks",
     "add-preview-places-acp-sessions",
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
@@ -9207,6 +9208,12 @@
         },
         "jobId": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "jobStopAskedAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -25107,6 +25114,13 @@
                       }
                     }
                   },
+                  "refined": true
+                },
+                "plan": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
                   "refined": true
                 },
                 "requestId": {

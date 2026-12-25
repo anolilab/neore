@@ -7,15 +7,19 @@
  * against the open-call budget: a stop must go out however many calls are waiting.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { setInputNeeded } from "../../agent/table-writes";
 import { decryptKey } from "../../lib/encryption";
+import { isThreadLocked } from "../../lib/thread-lock";
 import { DEVICE_CALL_DEADLINE_MS, NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL, SHELL_JOB_STOP_TOOL } from "./constants";
+import { isDeviceInScope, resolveThreadProject } from "./scope";
 import { signDevicePayload } from "./signing";
 import { OPEN_CALL_STATUSES } from "./state";
 
 /** The longest a job lives (`LIFETIME` in `jobs.rs`): past it, no row offers a stop. */
 export const SHELL_JOB_LIFETIME_MS = 30 * 60_000;
+/** The same for one started as a server (`SERVER_LIFETIME`), while the computer asks about it ({@link serversToKeep}). */
+export const SHELL_SERVER_LIFETIME_MS = 12 * 60 * 60_000;
 
 /** Rows one lookup reads. Far above what a chat can have open or running at once. */
 const JOB_ROWS = 100;
@@ -80,12 +84,12 @@ export const insertSignedCall = async (
     return callId;
 };
 
-/** The chat's calls whose command may still run in the background, at most {@link JOB_ROWS}, newest first. */
-const liveJobCalls = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<Doc<"deviceCalls">[]> => {
+/** The chat's calls whose command may still run in the background at `at`, at most {@link JOB_ROWS}, newest first. One that is said to have ended is at 0. */
+const liveJobCalls = async (ctx: JobCtx, threadId: Id<"threads">, at: number): Promise<Doc<"deviceCalls">[]> => {
     const { page } = await ctx.db.deviceCalls.findMany({
         limit: JOB_ROWS,
         orderBy: [{ jobExpiresAt: "desc" }],
-        where: { jobExpiresAt: { gt: now }, threadId },
+        where: { jobExpiresAt: { gt: at }, threadId },
     });
 
     return page;
@@ -118,12 +122,38 @@ const stoppableDevice = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<D
     return device?.encryptedSecret !== undefined && device.manifest?.some((tool) => tool.name === SHELL_JOB_STOP_TOOL) ? device : undefined;
 };
 
+/** Until when a server that the call started may live; 0 for any other command. `in_background` in `shell_jobs.rs` tells the two apart. */
+const serverUntil = (call: Doc<"deviceCalls">): number => {
+    // A coding agent's call has its input cleared; a command's never is.
+    if (call.toolName !== "shell_run" || call.input === "") {
+        return 0;
+    }
+
+    const input = JSON.parse(call.input) as { background?: unknown } | null;
+
+    return input?.background === true ? call.createdAt + SHELL_SERVER_LIFETIME_MS : 0;
+};
+
+/**
+ * Written down as well as sent: a computer that sleeps never hears of the stop, and must not be told afterwards that the command may go on
+ * ({@link serversToKeep}). The row keeps its button until the computer has answered.
+ */
+const noteStop = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: number): Promise<void> => {
+    await ctx.db.patch("deviceCalls", call._id, { jobStopAskedAt: now });
+};
+
 /**
  * The person stopped a run: every computer that may still run a command for this chat is told to stop them all, one
  * whose call is still waiting included (the computer then refuses to start it).
  */
 export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<void> => {
-    const running = [...(await openRunCalls(ctx, threadId)), ...(await liveJobCalls(ctx, threadId, now))];
+    const open = await openRunCalls(ctx, threadId);
+    // Every command that has not been said to have ended, on a computer that sleeps as well.
+    const left = await liveJobCalls(ctx, threadId, now - SHELL_SERVER_LIFETIME_MS);
+
+    await Promise.all([...open, ...left].filter((call) => serverUntil(call) > now).map(async (call) => await noteStop(ctx, call, now)));
+
+    const running = [...open, ...left.filter((call) => (call.jobExpiresAt ?? 0) > now)];
 
     // The person is here and ends it: whatever waited for them does no more.
     await setInputNeeded(ctx.db, threadId, undefined);
@@ -144,21 +174,80 @@ export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: 
     }
 };
 
-/** The person's stop of one job from its chat row. `false` when there is nothing to stop or the computer cannot be asked. */
-export const stopJobOfCall = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: number): Promise<boolean> => {
+/**
+ * The person's stop of one job from its chat row: `asked` when its computer was told, `noted` when it cannot be told now and the command ends by itself soon
+ * after the computer is back, `false` when there is nothing to stop.
+ */
+export const stopJobOfCall = async (ctx: JobCtx, call: Doc<"deviceCalls">, now: number, isOnline: boolean): Promise<"asked" | "noted" | false> => {
     if (call.jobId === undefined || (call.jobExpiresAt ?? 0) <= now || call.threadId === undefined) {
         return false;
+    }
+
+    await noteStop(ctx, call, now);
+
+    if (!isOnline) {
+        return "noted";
     }
 
     const device = await stoppableDevice(ctx, call);
 
     if (!device) {
-        return false;
+        return "noted";
     }
 
     await signStop(ctx, device, call, { jobId: call.jobId }, now);
 
-    return true;
+    return "asked";
+};
+
+/** How much of its time a server's row has left when it is given more: not with every question of the computer. */
+const EXTEND_BELOW_MS = SHELL_JOB_LIFETIME_MS / 2;
+
+/**
+ * Which of a computer's servers may go on between answers: those a call of a chat left running that is still there and not locked, on a computer that may still
+ * work for it, not older than a server may be, and that nobody has asked to stop. The computer asks while it runs some; what is not named here ends by itself
+ * soon after (`IDLE` in `jobs.rs`). The row of one that goes on is good for another half hour, so a computer that stops asking leaves none that says "still
+ * running" for longer than it did before there were any.
+ */
+export const serversToKeep = async (
+    ctx: JobCtx & Pick<QueryCtx, "db">,
+    device: Doc<"devices">,
+    servers: { id: string; threadId: Id<"threads"> }[],
+    now: number,
+): Promise<string[]> => {
+    if (device.encryptedSecret === undefined) {
+        return [];
+    }
+
+    const kept = await Promise.all(
+        servers.map(async ({ id, threadId }) => {
+            const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+            if (!thread || thread.userId !== device.userId || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
+                return undefined;
+            }
+
+            const [calls, projectId] = await Promise.all([
+                // Also one whose half hour is over: the computer may have slept. No older than a server may be: those rows are never cleared.
+                liveJobCalls(ctx, threadId, now - SHELL_SERVER_LIFETIME_MS),
+                resolveThreadProject(ctx, thread, device.userId, [device], { primary: true }),
+            ]);
+            const call = calls.find((candidate) => candidate.deviceId === device._id && candidate.jobId === id);
+            const until = call === undefined ? 0 : serverUntil(call);
+
+            if (call === undefined || until <= now || call.jobStopAskedAt !== undefined || !isDeviceInScope(device, projectId)) {
+                return undefined;
+            }
+
+            if ((call.jobExpiresAt ?? 0) - now < EXTEND_BELOW_MS) {
+                await ctx.db.patch("deviceCalls", call._id, { jobExpiresAt: Math.min(until, now + SHELL_JOB_LIFETIME_MS) });
+            }
+
+            return id;
+        }),
+    );
+
+    return kept.filter((id) => id !== undefined);
 };
 
 const clearJob = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<void> => {

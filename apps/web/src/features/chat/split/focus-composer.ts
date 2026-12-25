@@ -41,6 +41,19 @@ export const COMPOSER_INPUT = '[role="textbox"], textarea[data-focus-area="compo
 /** Only a chat's composer, by the focus area every one carries: not another editor on the page, such as the canvas beside the chat. */
 export const COMPOSER_ONLY = '[data-focus-area="composer"]';
 
+/** The message field of the composer `element` sits in: a split view has several. */
+export const composerInputNear = (element: HTMLElement | null): HTMLElement | null => {
+    for (let root = element?.parentElement; root; root = root.parentElement) {
+        const input = root.querySelector<HTMLElement>(COMPOSER_ONLY);
+
+        if (input) {
+            return input;
+        }
+    }
+
+    return null;
+};
+
 /**
  * Moves focus into a pane's composer once it has mounted (it loads lazily). `onSettled` runs once: with `true` when the composer has taken
  * focus, with `false` when it did not mount within `FOCUS_FRAMES` frames. Returns a function that stops the retries.

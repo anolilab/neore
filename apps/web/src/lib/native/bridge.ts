@@ -21,6 +21,8 @@ export interface NativeDroppedFile {
 
 /** What the Electron preload exposes (`apps/desktop/src/preload.ts`). */
 export interface NativeBridge {
+    /** What each coding agent last said is used of its plan (`agent-quotas.ts`). Only with the `agent-quotas` capability. */
+    agentQuotas?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;
@@ -77,6 +79,8 @@ export interface NativeDeviceRelay {
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
+    /** The backend's word that these servers' chats are still there. Absent in an older shell. */
+    keepShellServers?: (ids: ReadonlyArray<string>) => Promise<void>;
     /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
     loadReport?: () => Promise<NativeSigned>;
     manifest: (deviceId?: string) => Promise<NativeSigned & { appVersion?: string }>;
@@ -84,6 +88,8 @@ export interface NativeDeviceRelay {
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
+    /** The commands started as servers that still run in the background. Absent in an older shell. */
+    shellServers?: () => Promise<{ id: string; threadId: string }[]>;
     status: () => Promise<NativeDeviceStatus | null>;
     /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
     stopShellJobs?: () => Promise<void>;

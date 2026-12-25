@@ -22,6 +22,8 @@ export interface PermissionRequestEvent {
     folder?: string;
     kind: "permission_request";
     options: PermissionOption[];
+    /** The plan the agent proposes, for a request to leave its plan mode. */
+    plan?: string;
     requestId: string;
     target?: string;
     tool: string;
@@ -324,6 +326,7 @@ export interface SessionObserver {
 const MAX_PROMPT_CHARS = 100_000;
 const MAX_OPTIONS = 16;
 const MAX_COMMAND_CHARS = 10_000;
+const MAX_PLAN_CHARS = 40_000;
 const MAX_TARGET_CHARS = 2000;
 const MAX_TOOL_KIND_CHARS = 64;
 
@@ -367,11 +370,13 @@ export const sessionOpenInfo = (info: HostSessionInfo): SessionOpenInfo => {
     };
 };
 
-/** A permission request, cut to what the backend takes. `command` and `target` may carry paths; the user chose to show them (plan §4.4). */
+/**
+ * A permission request, cut to what the backend takes and, by its plan, to one post. `command` and `target` may carry paths; the user chose to
+ * show them (plan §4.4).
+ */
 export const capPermissionRequest = (request: PermissionRequestEvent): PermissionRequestEvent => {
     const cut = (request.command?.length ?? 0) > MAX_COMMAND_CHARS || (request.target?.length ?? 0) > MAX_TARGET_CHARS;
-
-    return {
+    const capped: PermissionRequestEvent = {
         complete: request.complete !== false && !cut,
         kind: "permission_request",
         options: request.options.slice(0, MAX_OPTIONS).map((option) => {
@@ -384,6 +389,16 @@ export const capPermissionRequest = (request: PermissionRequestEvent): Permissio
         ...(request.target !== undefined && { target: request.target.slice(0, MAX_TARGET_CHARS) }),
         ...(request.toolKind !== undefined && { toolKind: request.toolKind.slice(0, MAX_TOOL_KIND_CHARS) }),
     };
+
+    if (request.plan === undefined) {
+        return capped;
+    }
+
+    const plan = cutToWire(request.plan, MAX_PLAN_CHARS, (text) => {
+        return { ...capped, plan: text };
+    });
+
+    return { ...capped, complete: capped.complete === true && plan.length === request.plan.length, plan };
 };
 
 export const capRequestId = (requestId: string): string => requestId.slice(0, 128);
@@ -456,7 +471,7 @@ const MAX_EVENT_BYTES = 150_000;
 const cutToWire = (text: string, limit: number, make: (cut: string) => object): string => {
     let cut = text.slice(0, limit);
 
-    while (wireBytes(make(cut)) > MAX_EVENT_BYTES) {
+    while (cut !== "" && wireBytes(make(cut)) > MAX_EVENT_BYTES) {
         cut = cut.slice(0, Math.floor(cut.length * 0.8));
     }
 

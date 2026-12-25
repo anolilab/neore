@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Doc } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -200,7 +201,7 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                                 <X className="mr-2 size-4" />
                                 {t`Reject`}
                             </Button>
-                            <Button disabled={isApplying} onClick={handleApply}>
+                            <DialogAction disabled={isApplying} onClick={handleApply} shortcut="mod-enter">
                                 {isApplying ? (
                                     <>
                                         <Loader2 className="mr-2 size-4 animate-spin" />
@@ -212,10 +213,10 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                                         {t`Apply`}
                                     </>
                                 )}
-                            </Button>
+                            </DialogAction>
                         </>
                     ) : (
-                        <Button disabled={isOptimizing} onClick={handleOptimize}>
+                        <DialogAction disabled={isOptimizing} onClick={handleOptimize} shortcut="mod-enter">
                             {isOptimizing ? (
                                 <>
                                     <Loader2 className="mr-2 size-4 animate-spin" />
@@ -227,7 +228,7 @@ const PromptOptimizeDialog = ({ onClose, onOptimized, open, prompt }: PromptOpti
                                     {t`Optimize`}
                                 </>
                             )}
-                        </Button>
+                        </DialogAction>
                     )}
                 </DialogFooter>
             </DialogContent>

@@ -19,6 +19,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon, Loader2Icon } from "lucide-react";
@@ -156,9 +157,9 @@ const PlanList: FC<ListProps> = ({ onClose, onMove, remoteAllowEnds, shown }) =>
                 <Button onClick={onClose} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
-                <Button onClick={onMove} type="button">
+                <DialogAction onClick={onMove} type="button">
                     {t`Move`}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );
@@ -431,9 +432,9 @@ const MoveBody: FC<BodyProps> = ({ onClose, onRetry, remoteAllowEnds: remoteAllo
             <DialogFooter>
                 {closeButton}
                 {action !== undefined && (
-                    <Button onClick={action.onClick} type="button">
+                    <DialogAction onClick={action.onClick} type="button">
                         {action.label}
-                    </Button>
+                    </DialogAction>
                 )}
             </DialogFooter>
         </>

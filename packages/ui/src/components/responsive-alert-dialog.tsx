@@ -178,11 +178,11 @@ const AlertDialogDescription = ({ className, ...props }: React.ComponentProps<"p
 // Action
 // ---------------------------------------------------------------------------
 
-const AlertDialogAction = ({ className, ...props }: React.ComponentProps<typeof Button>) => {
+const AlertDialogAction = ({ className, ...props }: React.ComponentProps<typeof BaseAlertDialogAction>) => {
     const isMobile = React.use(IsMobileContext);
 
     if (isMobile) {
-        return <Button className={cn("w-full", className)} data-slot="alert-dialog-action" {...props} />;
+        return <BaseAlertDialogAction className={cn("w-full", className)} {...props} />;
     }
 
     return <BaseAlertDialogAction className={className} {...props} />;
