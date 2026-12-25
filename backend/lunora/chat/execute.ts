@@ -25,7 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
-import { connectorSystemLine } from "../agent/connector-state-shape";
+import { connectorSystemLines } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage } from "../lib/not-typed-text";
@@ -784,13 +784,9 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(REFUSED_SERVERS_NOTE);
                 }
 
-                // A connector the person signed in to that this run could not use: one fixed line each, so the model says why its tools
-                // are missing. Our own text with a cleaned catalogue name, nothing a person or a provider wrote, so it records no kind.
-                const signedOutConnectors = toolResult.signedOutConnectors ?? [];
-
-                for (const part of signedOutConnectors) {
-                    additionalParts.push(connectorSystemLine(part));
-                }
+                // What the person signed in to that this run could not use, so the model says why its tools are missing. Our own text, with a cleaned
+                // catalogue name and never an own server's: nothing a person or a provider wrote, so it records no kind.
+                additionalParts.push(...connectorSystemLines(toolResult.signedOutConnectors ?? []));
 
                 if (attachesDocuments) {
                     additionalParts.push(

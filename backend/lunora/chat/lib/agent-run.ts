@@ -1304,8 +1304,8 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
     if (firstReplyRow && args.connectorStates && args.connectorStates.length > 0) {
         scheduled.push(
             ctx.scheduler.runAfter(0, internal.chat.connector_state.recordConnectorState, {
-                connectors: args.connectorStates.map(({ kind, name, slug }) => {
-                    return { kind, name, slug };
+                connectors: args.connectorStates.map(({ kind, name, slug, source }) => {
+                    return { kind, name, slug, ...(source && { source }) };
                 }),
                 messageId: firstReplyRow._id as Id<"messages">,
                 userId,
@@ -1779,7 +1779,7 @@ export const finishRun = async (
 
     if (approvalIds.length > 0) {
         const secretApprovalIds = collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME);
-        const connectorSignIns = collectConnectorSignIns(savedMessages, connectorSignInCalls);
+        const { connectorSignIns, serverSignIns } = collectConnectorSignIns(savedMessages, connectorSignInCalls);
         const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
 
         const recorded = await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
@@ -1788,6 +1788,7 @@ export const finishRun = async (
             config: snapshot,
             ...(connectorSignIns.length > 0 && { connectorSignIns }),
             ...(questionPreviews.length > 0 && { questionPreviews }),
+            ...(serverSignIns.length > 0 && { serverSignIns }),
             ...(run && { run }),
             streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),

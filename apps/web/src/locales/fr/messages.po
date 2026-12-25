@@ -611,10 +611,10 @@ msgstr "{0} ({1, plural, one {# membre} other {# membres}})"
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
-#. placeholder {0}: pendingTrust?.server.name ?? ""
-#. placeholder {1}: pendingTrust?.mcpServerHost ?? ""
-#. placeholder {2}: pendingTrust?.mcpServerHost ?? ""
-#: src/features/settings/components/chat/mcp-settings.tsx
+#. placeholder {0}: request?.serverName ?? ""
+#. placeholder {1}: request?.mcpServerHost ?? ""
+#. placeholder {2}: request?.mcpServerHost ?? ""
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "{0} ({1}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {2}. Continue only if you trust this server with that account."
 msgstr "{0} ({1}) vous demande de vous connecter sur {trustHosts}, qui est un autre site. L’accès que vous y accordez sera envoyé à {2}. Ne continuez que si vous faites confiance à ce serveur pour ce compte."
 
@@ -1893,6 +1893,10 @@ msgstr "{selectedCount} sur {MAX_PARALLEL} sélectionnés"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · jusqu’à {until}"
+
+#: src/features/chat/thread/use-connector-sign-in.tsx
+msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
+msgstr "{serverName} a besoin de votre propre client OAuth. Connectez-vous depuis cette liste pour en configurer un."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -16377,7 +16381,7 @@ msgstr "Impossible de démarrer l’import"
 msgid "Failed to start test run"
 msgstr "Impossible de lancer l’exécution de test"
 
-#: src/features/chat/thread/use-connector-sign-in.ts
+#: src/features/chat/thread/use-connector-sign-in.tsx
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "Impossible de lancer la connexion"
@@ -19596,7 +19600,7 @@ msgstr "J'ai enregistré ma clé API {providerName}."
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "J'ai enregistré l'en-tête {headerName} de mon serveur MCP {server}."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "I trust this server"
 msgstr "Je fais confiance à ce serveur"
 
@@ -35693,7 +35697,7 @@ msgstr "Reconnectez-vous pour envoyer."
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "Connectez-vous avec votre propre compte pour modifier ceci. Impossible de le modifier pendant l'usurpation d'un compte."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "Sign in on another site?"
 msgstr "Se connecter sur un autre site ?"
 

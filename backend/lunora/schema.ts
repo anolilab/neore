@@ -5493,6 +5493,8 @@ export const schema = defineSchema({
         // Whether the request is a `requestSecret` card (false: a plain approval or a question). Absent on rows written before it
         // existed, which `discardPausedThreadSecrets` classifies from the saved messages instead.
         secretRequest: v.optional(v.boolean()),
+        // The same for an MCP server the person added themselves: the name it is saved under, nothing else.
+        serverSignIn: v.optional(v.object({ name: v.string() })),
         status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
         streamId: v.optional(v.string()),
         threadId: v.string(),

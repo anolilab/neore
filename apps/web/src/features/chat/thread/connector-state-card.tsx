@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ConnectorStatePart } from "@neore/backend/agent/connector-state-shape";
+import { connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import { Button } from "@neore/ui/components/button";
 import { BanIcon, CheckIcon } from "lucide-react";
 import type { FC } from "react";
@@ -18,7 +19,7 @@ interface ConnectorStateCardProps {
 }
 
 /**
- * Under a reply: the connectors its run could not use, each with a sign-in button and, in the owner's own chat, one that leaves
+ * Under a reply: the connectors and own servers its run could not use, each with a sign-in button and, in the owner's own chat, one that leaves
  * the connector out of this chat. After the person signs in again (the callback page returns here) the same line says it is signed
  * in; a connector turned off for the chat says so, with the way back. Shown only to the person the reply was written for.
  */
@@ -26,7 +27,7 @@ const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId })
     const { t } = useLingui();
     const { data: session } = useAuthSession();
     const { connectors, enabled, isLoaded } = useSignedOutConnectors({ freshOnMount: true });
-    const { signIn, startingSlug } = useConnectorSignIn();
+    const { dialog, signIn, startingKey } = useConnectorSignIn();
     const chat = useThreadConnectorOff();
 
     // Off for the person (the rollout flag), the cards a reply already carries are hidden too.
@@ -38,18 +39,19 @@ const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId })
         <div className="text-muted-foreground mb-2 flex flex-col gap-1 text-sm" role="status">
             {parts.map((part) => {
                 // Unknown until the read lands: the card keeps showing what the reply recorded.
-                const current = connectors.find((connector) => connector.slug === part.slug);
-                const { name } = part;
+                const current = connectors.find((connector) => connectorStateKey(connector) === connectorStateKey(part));
+                const { name, slug, source } = part;
+                const key = connectorStateKey(part);
 
-                if (chat.available && chat.isOff(part.slug)) {
+                if (chat.available && chat.isOff(slug, source)) {
                     return (
-                        <div className="flex flex-wrap items-center gap-2" key={part.slug}>
+                        <div className="flex flex-wrap items-center gap-2" key={key}>
                             <BanIcon aria-hidden="true" className="size-4 shrink-0" />
                             <span>{t`${name} is turned off for this chat`}</span>
                             <Button
                                 aria-label={t`Turn ${name} back on for this chat`}
                                 disabled={chat.pending}
-                                onClick={() => chat.setOff(part.slug, false)}
+                                onClick={() => chat.setOff(slug, false, source)}
                                 size="sm"
                                 type="button"
                                 variant="ghost"
@@ -62,7 +64,7 @@ const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId })
 
                 if (isLoaded && current === undefined) {
                     return (
-                        <div className="flex items-center gap-2" key={part.slug}>
+                        <div className="flex items-center gap-2" key={key}>
                             <CheckIcon aria-hidden="true" className="size-4 shrink-0" />
                             <span>{t`${name} is signed in again`}</span>
                         </div>
@@ -71,15 +73,16 @@ const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId })
 
                 return (
                     <ConnectorSignInRow
-                        connector={{ kind: current?.kind ?? part.kind, name, slug: part.slug }}
-                        disabled={startingSlug !== undefined || chat.pending}
-                        key={part.slug}
+                        connector={{ kind: current?.kind ?? part.kind, name, slug, ...(source && { source }) }}
+                        disabled={startingKey !== undefined || chat.pending}
+                        key={key}
                         onSignIn={signIn}
-                        onTurnOff={chat.available ? ({ slug }) => chat.setOff(slug, true) : undefined}
-                        starting={startingSlug === part.slug}
+                        onTurnOff={chat.available ? () => chat.setOff(slug, true, source) : undefined}
+                        starting={startingKey === key}
                     />
                 );
             })}
+            {dialog}
         </div>
     );
 };
