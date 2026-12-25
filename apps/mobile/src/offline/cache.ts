@@ -70,6 +70,9 @@ const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_
  */
 const SCHEMA_VERSION = 4;
 
+/** Older versions whose saved chats stay: `setUp` adds the columns they lack. */
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3]);
+
 /** Columns versions three and four (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
 const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
     ["awaiting_input", "TEXT"],
@@ -287,7 +290,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
             }
         }
 
-        if (version === 1 || version === 2 || version === 3) {
+        if (version !== undefined && VERSIONS_KEPT.has(version)) {
             // They lack some or all of the chat state columns. Add those and keep the saved chats: they read as
             // uncollected, not asking and not snoozed until a live read replaces them. The collection table comes from SCHEMA below.
             const columns = await database.getAllAsync<{ name: string }>("PRAGMA table_info(cached_threads)");
