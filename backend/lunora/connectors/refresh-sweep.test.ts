@@ -27,9 +27,18 @@ const { default: schema } = await import("../schema");
 const { oauthHooksFor, obtainAccessToken } = await import("./lib/grant-runtime");
 const { deferredAttemptAt, isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
 const { decryptConnectorTokens, encryptConnectorTokens } = await import("./lib/token-crypto");
-const { deferGrants, getGrantForRefresh, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
-const { claimRefreshLease, getCurrentEncryptedTokens, markConnectorStatus, releaseRefreshLease, saveMcpServerGrant, storeRefreshedTokens, touchGrantUsed } =
-    await import("./store");
+const { deferGrants, getGrantForRefresh, markGrantSignedOut, refreshGrantInBackground, revokeDropped, runRefreshJob, sweepConnectorRefresh } =
+    await import("./refresh-sweep");
+const {
+    claimRefreshLease,
+    getCurrentEncryptedTokens,
+    grantIsSignedInAgain,
+    markConnectorStatus,
+    releaseRefreshLease,
+    saveMcpServerGrant,
+    storeRefreshedTokens,
+    touchGrantUsed,
+} = await import("./store");
 
 beforeAll(() => {
     vi.stubEnv("CONNECTOR_ENCRYPTION_KEY", btoa("k".repeat(32)));
@@ -704,6 +713,7 @@ describe("the refresh lease", () => {
             claimed: true,
             current: "c1:first",
             leaseUntil: expect.any(Number),
+            server: { clientId: "cid", issuer: oauthClient.issuer, serverName: expect.any(String), userId: expect.any(String) },
         });
         await expect(mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) })).resolves.toStrictEqual({
             claimed: false,
@@ -722,6 +732,56 @@ describe("the refresh lease", () => {
             claimed: false,
             current: "c1:second",
         });
+    });
+
+    it("tells a late save that the person has signed in to the server again, and not when they only signed out or point elsewhere", async () => {
+        const id = await insertServerGrant({ serverName: "Linear" });
+        const { server } = await mutate(claimRefreshLease, { expectedEncryptedTokens: "c1:first", grant: grantRef(id) });
+        const late = { encryptedTokens: "c1:second", expectedEncryptedTokens: "c1:first", grant: grantRef(id), hasRefreshToken: true, server };
+        const dropped = { grant: grantRef(id), server };
+        const signedInAgain = async () => await harness.run(async (context: any) => await context.runQuery(grantIsSignedInAgain, dropped));
+        const remove = async (row: string) => await harness.run(async (context: any) => await context.db.delete("mcpServerGrants", row));
+
+        await remove(id);
+        await expect(mutate(storeRefreshedTokens, late)).resolves.toStrictEqual({ applied: false, current: null });
+
+        const elsewhere = await insertServerGrant({ oauthClient: { ...oauthClient, issuer: "https://other.example.com" }, serverName: "Linear" });
+
+        await expect(signedInAgain()).resolves.toBe(false);
+        await remove(elsewhere);
+        await insertServerGrant({ encryptedTokens: "c1:new-sign-in", serverName: "Linear" });
+        await expect(signedInAgain()).resolves.toBe(true);
+        await expect(mutate(storeRefreshedTokens, late)).resolves.toStrictEqual({ applied: false, current: null, superseded: true });
+    });
+
+    it("revokes a dropped pair on a later try, and not once the person has signed in again", async () => {
+        const asked: string[] = [];
+        const answers = [503, 200];
+        const fetchImpl = async (url: string) => {
+            asked.push(url);
+
+            return new Response(null, { status: answers.shift() });
+        };
+        const client = { ...oauthClient, revocationEndpoint: "https://mcp.example.com/revoke" };
+        const pair = {
+            encryptedTokens: await encryptConnectorTokens({ accessToken: "a", refreshToken: "r" }),
+            grant: grantRef("gone") as never,
+            oauthClient: client,
+        };
+        const answering = (signedIn: boolean) => ({ runQuery: async () => signedIn }) as never;
+
+        enqueueJob.mockClear();
+        await revokeDropped(answering(false), pair, 0, fetchImpl);
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), { ...pair, attempt: 1 }, { delayMs: 2000 });
+        await revokeDropped(answering(false), pair, 1, fetchImpl);
+        expect(enqueueJob).toHaveBeenCalledTimes(1);
+        await revokeDropped(answering(true), pair, 1, fetchImpl);
+        expect(asked).toHaveLength(2);
+
+        // A try that cannot be queued is let out, so that the queue delivers this job again.
+        enqueueJob.mockRejectedValueOnce(new Error("the queue is down"));
+        answers.push(503);
+        await expect(revokeDropped(answering(false), pair, 0, fetchImpl)).rejects.toThrow("the queue is down");
     });
 
     it("lapses by itself when its holder died, and is given back when the exchange failed", async () => {

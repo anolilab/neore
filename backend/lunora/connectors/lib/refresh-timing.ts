@@ -18,8 +18,18 @@ export const FLAG_OFF_DEFER_MS = 6 * 60 * 60 * 1000;
 /** The `refreshAttemptedAt` that keeps a grant out of the sweep until `FLAG_OFF_DEFER_MS` from `now`. */
 export const deferredAttemptAt = (now: number): number => now + FLAG_OFF_DEFER_MS - REFRESH_RETRY_AFTER_MS;
 
-/** How long one caller holds the right to exchange a grant's refresh token. Longer than the token request's own deadline, so a holder that died frees the grant. */
-export const REFRESH_LEASE_MS = 30 * 1000;
+/**
+ * How long one caller holds the right to exchange a grant's refresh token. Longer than the token request's own deadline (20 seconds), the tries to save its
+ * answer and the first queued ones ({@link LATE_RETRY_MS}): until the new pair is stored, whoever got the lease would send a token that is spent.
+ * A holder that died still frees the grant.
+ */
+export const REFRESH_LEASE_MS = 3 * 60 * 1000;
+
+/** The pauses between the tries to save a renewed pair where it was renewed. */
+export const SAVE_RETRY_MS = [250, 1000, 3000];
+
+/** The delays of the queued tries that follow, for a save and for a revocation alike. All but the last two fall inside the lease. */
+export const LATE_RETRY_MS = [2000, 5000, 15_000, 30_000, 60_000, 5 * 60_000, 30 * 60_000];
 
 /** A caller that finds another one mid-exchange and has no usable token waits this long, up to `LEASE_POLLS` times, for the new pair to be stored. */
 export const LEASE_POLL_MS = 1000;
