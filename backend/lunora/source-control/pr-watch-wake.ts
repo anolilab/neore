@@ -965,6 +965,7 @@ export const runWatchWake = internalAction
 
         try {
             await runHeadlessAgent(ctx, {
+                feature: "pull_request_watch",
                 fence,
                 memory: false,
                 model: may.model,

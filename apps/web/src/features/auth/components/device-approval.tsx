@@ -213,7 +213,7 @@ const Review = ({ email, lookup, onRefresh, userCode }: ReviewProps) => {
                 ) : (
                     <>
                         <p className="text-muted-foreground text-base">
-                            {t`The command line on the computer below will be signed in as ${email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings.`}
+                            {t`The command line on the computer below will be signed in as ${email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings.`}
                         </p>
                         <DeviceCodeDetails code={formatCode(userCode)} hostname={lookup.hostname} />
                     </>

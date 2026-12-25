@@ -110,6 +110,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "discoverShareCards", ref: internal.agent.share_card_jobs.discoverShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
+    // Off unless the person or their organization chose a time (`chat/archive-retention-sweep.ts`); a no-op otherwise.
+    { name: "sweepArchivedChats", ref: internal.chat.archive_retention_sweep.sweepArchivedChats },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },
     { name: "handleGdprRequestTimeouts", ref: internal.gdpr.request_sweeps.handleGdprRequestTimeouts },
     { name: "pruneOldNotifications", ref: internal.notifications.functions.pruneOldNotifications },

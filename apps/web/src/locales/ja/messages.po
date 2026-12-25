@@ -1034,6 +1034,10 @@ msgstr "{characterCount, plural, other {# 文字}}"
 msgid "{characterCount}/{maxLength} characters"
 msgstr "{characterCount}/{maxLength} 文字"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
+msgstr "{chats, plural, other {# 件のチャット。開いて確認するか、残すチャットを選べます。}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 個のノード}}"
@@ -1049,6 +1053,10 @@ msgstr "{comparisonCount, plural, other {# 個のモデル}}"
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "{connectedCount} 件接続済み"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {# archived chat would be deleted.} other {# archived chats would be deleted.}}"
+msgstr "{count, plural, other {アーカイブ済みのチャット # 件が削除されます。}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# archived chat} other {# archived chats}}"
@@ -1117,6 +1125,10 @@ msgstr "{count, plural, other {# 件のスレッドを削除しました。}}"
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
 msgstr "{count, plural, other {ほか#件}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {At least # archived chat would be deleted.} other {At least # archived chats would be deleted.}}"
+msgstr "{count, plural, other {アーカイブ済みのチャットが少なくとも # 件削除されます。}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
@@ -1485,6 +1497,10 @@ msgstr "他 {left} 件"
 msgid "{local} your time today"
 msgstr "今日は現地時刻で {local}"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
+msgstr "{locked, plural, other {うち # 件はロックされているため、ここには表示されません。}}"
+
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, other {一度にリクエストできるレビュアーは最大 # 人です。}}"
@@ -1541,6 +1557,10 @@ msgstr "{more, plural, other {他に # 件のツールは表示されていま�
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {ほか # 件}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{more, plural, one {And # more.} other {And # more.}}"
+msgstr "{more, plural, other {ほか # 件。}}"
 
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
@@ -1962,6 +1982,10 @@ msgstr "{userName} が編集中"
 #: src/features/settings/components/account/teammate-steer-window-row.tsx
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, other {#秒後}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{value} days"
+msgstr "{value} 日"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
@@ -2839,6 +2863,10 @@ msgstr "ソフトウェアチーム"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "A stored setting could not be read, so nothing is deleted. Choose again to replace it."
+msgstr "保存された設定を読み取れなかったため、何も削除されません。もう一度選ぶと置き換えられます。"
 
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
@@ -4396,6 +4424,14 @@ msgstr "「{tool}」を許可しますか？"
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "下書きサーバーの「delete_files」を許可しますか？"
 
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion"
+msgstr "削除を許可"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion of {title}"
+msgstr "{title} の削除を許可"
+
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for 1 hour"
 msgstr "1 時間許可"
@@ -4994,6 +5030,10 @@ msgstr "適用"
 msgid "Applies to"
 msgstr "適用先"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
+msgstr "この組織に属するチャットにのみ適用され、メンバーの個人チャットには適用されません。メンバーがより短い期間を選んでいる場合はそれが維持されます。チャットが削除される 1 週間前に、各メンバーに通知が届きます。"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "このアカウントのすべてのデバイスで、プッシュ、スマートフォン、デスクトップの通知に適用されます。ベルにはこれまでどおりすべて表示されます。"
@@ -5275,10 +5315,24 @@ msgstr "{archivedOn} にアーカイブ"
 msgid "Archived chats"
 msgstr "アーカイブ済みチャット"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats are kept"
+msgstr "アーカイブ済みのチャットは残ります"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archived chats stay searchable, and you can restore them from the archive."
 msgstr "アーカイブしたチャットも検索でき、アーカイブから元に戻せます。"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats will be deleted after {days} days"
+msgstr "アーカイブ済みのチャットは {days} 日後に削除されます"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Archived chats will be deleted in a week"
+msgstr "アーカイブ済みのチャットが 1 週間後に削除されます"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Archived for at least"
@@ -5776,6 +5830,10 @@ msgstr "自動アーカイブは、まだオープンなプルリクエストに
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Auto-archive turned off"
 msgstr "自動アーカイブをオフにしました"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "auto-delete"
+msgstr "自動削除"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Auto-Delete Active"
@@ -7023,6 +7081,7 @@ msgstr "カナダ"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -7087,6 +7146,7 @@ msgstr "カナダ"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -7635,6 +7695,10 @@ msgstr "チャットには名前とこの行が表示され、該当するとき
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "このプロバイダーのモデルを使うチャットは、別のモデルを選ぶまで動作しなくなります。"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Chats that would be deleted"
+msgstr "削除されるチャット"
 
 #: src/features/chat/shared/shared-view-switch.tsx
 msgid "Chats to show"
@@ -10540,6 +10604,10 @@ msgstr "このスレッドの統計を読み込めませんでした。"
 msgid "Could not load the agent's questions."
 msgstr "エージェントの質問を読み込めませんでした。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "削除予定のチャットを読み込めませんでした。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "リンクされた Issue を読み込めませんでした。"
@@ -11004,9 +11072,17 @@ msgstr "追加できるモデルを読み込めませんでした。"
 msgid "Counted in whole weeks (Monday to Sunday, UTC) once each week has ended, so this week's usage shows next week."
 msgstr "使用量は各週（月曜日から日曜日、UTC）が終わってから週単位で集計されるため、今週の使用量は来週表示されます。"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Counting the chats that would be deleted…"
+msgstr "削除されるチャットを数えています…"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "country"
 msgstr "国"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Counts from the day a chat was archived, or from its last activity after that."
+msgstr "チャットをアーカイブした日、またはその後の最後の操作から数えます。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -12170,6 +12246,16 @@ msgstr "すべて削除"
 msgid "Delete API Key"
 msgstr "API キーを削除"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Delete archived chats after"
+msgstr "アーカイブ済みのチャットを削除するまでの期間"
+
+#. placeholder {0}: picked ?? 0
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Delete archived chats after {0} days?"
+msgstr "アーカイブ済みのチャットを {0} 日後に削除しますか？"
+
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 msgid "Delete Avatar"
@@ -12236,6 +12322,12 @@ msgstr "モデルを削除しますか？"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Delete node"
 msgstr "ノードを削除"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Delete old archived chats"
+msgstr "古いアーカイブ済みチャットを削除"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Delete open thread"
@@ -12397,6 +12489,10 @@ msgstr "{0, plural, other {# 件のプロンプトを削除しました}}"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
 msgstr "削除されたチャット"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
+msgstr "削除したチャットは元に戻せません。先に通知が届き、その 1 週間後までは何も削除されません。ピン留めしたチャット、残すと決めたチャット、使用中のチャットは削除されません。"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -13713,6 +13809,10 @@ msgstr "{title} を編集"
 msgid "Edit and run"
 msgstr "編集して実行"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "JSON として編集"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "ケースを編集"
@@ -13867,6 +13967,10 @@ msgstr "タスクを編集"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "{0} の OAuth クライアントを編集"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "ポリシーを JSON として編集"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -20848,6 +20952,18 @@ msgstr "カザフスタン"
 msgid "Keep {savedZone}"
 msgstr "{savedZone} のままにする"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "keep"
+msgstr "残す"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep"
+msgstr "残す"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep {title}"
+msgstr "{title} を残す"
+
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "古いシークレットを 24 時間引き続き受け付ける"
@@ -20928,6 +21044,10 @@ msgstr "ケニア"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "自分のものとして保持しました"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Kept from deletion"
+msgstr "削除対象外"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Kept private, not opened"
@@ -21951,6 +22071,10 @@ msgstr "モデルを読み込み、次のベース URL を使用してくださ�
 msgid "Load earlier messages"
 msgstr "以前のメッセージを読み込む"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "ファイルから読み込む"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -21996,6 +22120,10 @@ msgstr "現在のポリシーを読み込む"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "前のメッセージを読み込んでから、もう一度お試しください：この返信の元のメッセージが読み込まれていません。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "ポリシーをファイルから読み込むか、テキストとしてコピーします。"
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -22438,6 +22566,7 @@ msgstr "ロック済み"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
 msgstr "ロックされたチャット"
 
@@ -24961,6 +25090,7 @@ msgid "never"
 msgstr "しない"
 
 #: src/features/code/components/host-details.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Never"
 msgstr "しない"
 
@@ -25403,6 +25533,10 @@ msgstr "API キーがありません。作成して始めましょう。"
 msgid "No API permissions"
 msgstr "API の権限なし"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "No archived chat is that old yet. Nothing would be deleted now."
+msgstr "まだそこまで古いアーカイブ済みチャットはありません。今削除されるものはありません。"
+
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "No archived chats match “{query}”."
 msgstr "「{query}」に一致するアーカイブ済みチャットはありません。"
@@ -25732,6 +25866,10 @@ msgstr "組織との共有を終了"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "No longer shared with your organization"
 msgstr "組織との共有を終了しました"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "使用されなくなったため、ポリシーから除外されます: {ignored}。"
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -26351,6 +26489,10 @@ msgstr "添付されなかったファイル："
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Not before {when}"
+msgstr "{when} 以降"
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
@@ -26734,6 +26876,10 @@ msgstr "既定では無効です。チャットのコンテキストがモデル
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "デフォルトではオフです。長いチャットがしばらく使われていない間、古いメッセージをノートに要約して、アシスタントが覚えておけるようにします。少量のクレジットを使用します。オフにすると、作成済みの要約は削除されます。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
+msgstr "オンにするまでは無効です。チャットが削除される 1 週間前に通知が届き、1 件ずつ残すことができます。"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Off until you pick a model."
@@ -29331,6 +29477,11 @@ msgstr "Poimandres（既定）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "ポーランド"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "ポリシードキュメント"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -32393,6 +32544,10 @@ msgstr "自身のセッションを再開しました"
 msgid "Resuming your latest chat"
 msgstr "最新のチャットを再開しています"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "retention"
+msgstr "保持期間"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Retention period updated to {hours} hours"
 msgstr "保持期間を {hours} 時間に更新しました"
@@ -35031,6 +35186,7 @@ msgstr "「{title}」の指示を折りたたむ"
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Show more"
 msgstr "さらに表示"
@@ -38104,6 +38260,10 @@ msgstr "Telegram、WhatsApp、Slack、Discord — エージェントにメッセ
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram、WhatsApp、Slack、Discord"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "それまでは、すべてのメンバーのテレメトリがオフになります。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "望遠"
@@ -39011,6 +39171,10 @@ msgstr "チャットが見つかりませんでした。"
 msgid "The chat is archived."
 msgstr "チャットはアーカイブされています。"
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "The chat is kept"
+msgstr "チャットを残します"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is locked."
 msgstr "チャットはロックされています。"
@@ -39038,6 +39202,10 @@ msgstr "チャットの所有者がこのボットを一時停止しました。
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "The chats could not be counted, so this cannot be turned on now. Try again."
+msgstr "チャットを数えられなかったため、今はオンにできません。もう一度お試しください。"
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -39085,8 +39253,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "コマンドを停止できませんでした。もう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリへの読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリ、使用状況への読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
@@ -39241,6 +39409,10 @@ msgstr "ターン終了時点の差分です。これらのファイルへの後
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差分が大きすぎて保持できません。ファイルとその行数を表示しています。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "ドキュメントは有効です。"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "回答の取得元となるべきドキュメント。ヒット率、MRR、適合率、再現率の計算に使われます。"
@@ -39303,6 +39475,10 @@ msgstr "提案の後にファイルが変更されたため、適用できませ
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "提案の後にファイルが変更されました。新しい提案を依頼してください。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "ファイルを読み取れませんでした。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -39323,6 +39499,10 @@ msgstr "ファイルが 512 KB を超えています。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "ファイルは添付されたままで、メッセージと一緒に送信されます。"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "ファイルがポリシーとしては大きすぎます。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -39812,6 +39992,10 @@ msgstr "書きかけのメモは保存されていません。閉じると破棄
 #: src/features/auth/components/device-code-parts.tsx
 msgid "The operating system keychain"
 msgstr "OS のキーチェーン"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
+msgstr "保存された組織のポリシーを読み取れないため、チャットは削除されません。先に「組織のポリシー」カードで置き換えてください。"
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
@@ -40313,6 +40497,10 @@ msgstr "ハンズフリーモードが返信を読み上げる音声です。独
 msgid "The whole answer, exactly"
 msgstr "回答全体が完全に一致"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "ポリシー全体を1つのドキュメントとして表示します。ファイルに保管したり、別の組織にコピーしたりできます。ポリシーを保存するまで何も変わりません。"
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "ワーカーはビジー状態です。メッセージは先のメッセージの後に実行されます。"
@@ -40680,6 +40868,10 @@ msgstr "このチャットはすでに専用のワークツリーで作業して
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "このチャットはワーカーのものです。ワーカー自身のメッセージボックスからメッセージを送ってください。"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "This chat can be deleted again. You get a notice first."
+msgstr "このチャットは再び削除の対象になります。先に通知が届きます。"
 
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
@@ -42732,6 +42924,7 @@ msgstr "再試行"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "もう一度試す"
@@ -42838,6 +43031,10 @@ msgstr "このチャットでオフにする"
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
 msgstr ""
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Turn on"
+msgstr "オンにする"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
 msgstr "メモリをオンにする"
@@ -42853,6 +43050,10 @@ msgstr "Neore アプリのコンピューターウィンドウの「フォルダ
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "そのコンピューターの Neore デスクトップアプリの「フォルダー機能」で、このフォルダーのワークツリーをオンにしてください。それまでは、ワークツリーを求めるプロジェクトの新しいスレッドはそこで開始できません。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "メンバーのテレメトリをオフにする"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -43359,6 +43560,8 @@ msgstr "無題"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Untitled chat"
 msgstr "無題のチャット"
 
@@ -43880,6 +44083,10 @@ msgstr "これらのキーボードショートカットを使うと、データ
 #: src/features/devices/components/devices-settings.tsx
 msgid "Use this computer for agent tools"
 msgstr "このコンピューターをエージェントのツールに使う"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "このドキュメントを使う"
 
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
@@ -45326,6 +45533,10 @@ msgid "When needed"
 msgstr "必要なとき"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "オンにすると、メンバー自身の選択にかかわらず、ここでの操作に関する利用分析、録画、クラッシュレポートは送信されません。オフの場合は、各メンバーの選択に従います。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."
 msgstr "オンの場合、これらのプロバイダーのモデルだけが実行されます。オフ: すべてのプロバイダーを許可します。"
 
@@ -45542,6 +45753,10 @@ msgstr "返信の次のステップで追加されます。"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Will be added switched off"
 msgstr "オフの状態で追加されます"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Will be deleted"
+msgstr "削除予定"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Will be saved as your {provider} API key"
@@ -46207,6 +46422,10 @@ msgstr "これらの組織の Team プランはあなたが支払っています
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Neore の確認で「許可しない」を選択しました。もう一度確認するには、Neore アプリを再起動してください。"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "削除されるチャットの件数だけが表示され、誰のものかや名前は表示されません。"
+
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "前回は"
@@ -46621,6 +46840,10 @@ msgstr "次のメッセージから自動で消えるチャットが始まりま
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "メッセージを読み込めませんでした。メッセージは残っています。少ししてからもう一度お試しください。"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "組織に属するアーカイブ済みチャットは {organizationDays} 日後に削除されます。これらのチャットには短いほうの期間が適用されます。個人のチャットには影響しません。"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
