@@ -415,8 +415,8 @@ Two signs find such a process, and one is enough:
   marks). It grants nothing and is no secret. `SANDBOX_ENV` passes it on, so a sandboxed command has it too.
 - **The descent**, on macOS only. The system hides the environment of its own programs there (`/bin/sh`, `sleep`, `perl`), so the
   mark alone would miss a detached shell loop. A thread per run follows every fork through `kqueue`; a process whose parent is gone
-  is told by the number of the process it was born to (`p_puniqueid`), which launchd taking it over does not change, or by the group
-  it is in. The thread runs at a high priority because a shell in the middle can live for less than a millisecond.
+  is told by the number of the process it was born to (`p_puniqueid`), which stays when launchd takes it over and until it runs another
+  program, or by the group it is in. The thread runs at a high priority because a shell in the middle can live for less than a millisecond.
 
 They are asked to end (`SIGTERM`), and killed after two seconds; a quit, and a terminal that is killed, does without the wait. A
 process is told by its pid and its start (Linux, through a pidfd) or its unique number (macOS), never by a pid alone.
@@ -428,16 +428,17 @@ gone too.
 - An app opened with `open` on macOS inherits the environment and runs on in the person's hands. macOS holds such an app responsible
   for itself, and what an agent left behind is still under this app (`responsible_for`), so the mark counts only for the latter. The
   parent does not tell them apart: an orphan that runs another program after its parent has gone looks born to launchd as well. On
-  Linux, a program the desktop put in an `app-….scope` of its own.
+  Linux, a program the desktop put in a unit of its own (`app-….scope`, on KDE also `app-….service`).
 - The daemons there is one of per person, and what they started (`serves_everyone`): `gpg-agent` and its helpers, `ssh-agent`,
   `dbus-daemon`, and the master of a shared ssh connection.
 
 **Ends with the agent, by decision**: any other server it started first, also when others have come to use it, such as a `tmux`
-server or a Gradle daemon; and on Linux an editor or browser that it started directly (`code .`).
+server, a Gradle daemon or the `ProxyCommand` under a shared ssh connection; and on Linux an editor or browser that it started directly (`code .`).
 
 Not found: on Linux a program that left the tree and also dropped its environment, wrote over it for its title (`nginx`) or may not
-be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled; a
-process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
+be looked into; on macOS one of the system's own programs that detached itself within the moment the thread was not scheduled, and any
+program known by its mark alone once the program responsible for this one has quit (a `neore-host` or a development build that
+outlives its terminal); a process of another user (`sudo`); and anything after a crash of the app or the host itself, which leaves nobody to look.
 
 ## The `search` and `find_files` tools
 

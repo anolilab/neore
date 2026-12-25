@@ -64,18 +64,20 @@ pub(super) struct Snapshot {
     processes: Vec<(libc::pid_t, Process, Vec<u8>)>,
 }
 
-/// Whether the desktop took the process over as a program of its own: it is in another `app-….scope` than this one.
+/// Whether the desktop took the process over as a program of its own: it is in a unit for an app that this process is not in.
 fn handed_over(pid: libc::pid_t, own: &[u8]) -> bool {
     std::fs::read(format!("/proc/{pid}/cgroup"))
-        .is_ok_and(|group| group != own && is_app_scope(&group))
+        .is_ok_and(|group| group != own && is_app_unit(&group))
 }
 
-pub(super) fn is_app_scope(group: &[u8]) -> bool {
-    String::from_utf8_lossy(group).lines().any(|line| {
-        line.rsplit('/')
-            .next()
-            .is_some_and(|name| name.starts_with("app-") && name.ends_with(".scope"))
-    })
+/// GNOME starts an app in an `app-….scope`, KDE also in an `app-….service`. The app may have made groups of its own below that.
+pub(super) fn is_app_unit(group: &[u8]) -> bool {
+    String::from_utf8_lossy(group)
+        .lines()
+        .flat_map(|line| line.split('/'))
+        .any(|name| {
+            name.starts_with("app-") && (name.ends_with(".scope") || name.ends_with(".service"))
+        })
 }
 
 /// Whether the process runs as this user: one of another cannot be signalled.

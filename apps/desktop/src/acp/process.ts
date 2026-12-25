@@ -532,7 +532,10 @@ export const createSpawner = (tree: TreeControl, runs?: AgentRuns): Spawner => (
             exited,
             gone,
             killNow: () => {
-                tree.killNow(child);
+                // Once it has exited its group was ended with it, and the number may be another group's by now.
+                if (child.exitCode === null && child.signalCode === null) {
+                    tree.killNow(child);
+                }
             },
             pid: child.pid,
             scrub: (text) => scrub(text, plan),

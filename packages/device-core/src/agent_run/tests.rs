@@ -310,12 +310,16 @@ fn the_arguments_are_told_from_the_environment() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn a_program_the_desktop_took_over_is_in_a_scope_of_its_own() {
-    let scope =
-        b"0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-code-123.scope\n";
+fn a_program_the_desktop_took_over_is_in_a_unit_of_its_own() {
+    let below = |unit: &str| {
+        format!("0::/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}\n").into_bytes()
+    };
 
-    assert!(sys::is_app_scope(scope));
-    assert!(!sys::is_app_scope(
+    assert!(sys::is_app_unit(&below("app-gnome-code-123.scope")));
+    assert!(sys::is_app_unit(&below("app-org.kde.okular@4f1c.service")));
+    assert!(sys::is_app_unit(&below("app-gnome-code-123.scope/tab-1")));
+    assert!(!sys::is_app_unit(&below("dbus.service")));
+    assert!(!sys::is_app_unit(
         b"0::/user.slice/user-1000.slice/session-2.scope\n"
     ));
 }

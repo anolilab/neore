@@ -9,12 +9,12 @@
 //!   with this agent. A run inside another run carries both marks.
 //! - **The descent** (macOS only, where the system shows nobody the environment of its own programs, `/bin/sh` and `sleep`
 //!   among them): a thread is told by the kernel of every fork below the agent, and a process that its parent left behind is
-//!   told by the parent it was born to, which never changes.
+//!   told by the parent it was born to, or by the group it is in.
 //!
 //! Not found: a program that both left the tree and dropped its environment (on Linux), and one of another user (`sudo`).
 //!
 //! Left alone although they may carry the mark, because they are the person's by now: a program that was handed to the desktop (an
-//! app opened with `open` or in a scope of its own), and the daemons there is one of per person ([`serves_everyone`]).
+//! app opened with `open` or in a unit of its own), and the daemons there is one of per person ([`serves_everyone`]).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
