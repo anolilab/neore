@@ -4,7 +4,7 @@ import path from "node:path";
 
 import type { Git, GitResult } from "../commit";
 import { CANCELLED, isolatedGitEnvironment, NOT_A_REPOSITORY, requireRepo, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "../commit";
-import { HOOKS_OFF, IN_PROGRESS } from "../worktree";
+import { HOOKS_OFF, IN_PROGRESS, quietEnvironment } from "../worktree";
 import type { MoveChange, MoveWhy } from "./types";
 import { MOVE_LIMITS, MoveRefused } from "./types";
 
@@ -36,7 +36,7 @@ interface MoveGitOptions {
 export type MoveGit = (args: ReadonlyArray<string>, options?: MoveGitOptions) => Promise<GitResult>;
 
 export const gitIn = (folder: string, git: Git, signal: AbortSignal | undefined, variables: NodeJS.ProcessEnv = {}): MoveGit => {
-    const env = { ...isolatedGitEnvironment(process.env, process.platform), ...variables };
+    const quiet = quietEnvironment(git, folder, { ...isolatedGitEnvironment(process.env, process.platform), ...variables }, signal);
 
     return async (args, options = {}) => {
         if (signal?.aborted === true) {
@@ -48,7 +48,7 @@ export const gitIn = (folder: string, git: Git, signal: AbortSignal | undefined,
             return await git([...SAFE_FLAGS, ...HOOKS_OFF, "--no-optional-locks", ...args], {
                 bytes: options.bytes === true,
                 cwd: folder,
-                env,
+                env: await quiet(),
                 ...(options.input !== undefined && { input: options.input }),
                 maxOutputBytes: OUTPUT_BYTES,
                 signal,

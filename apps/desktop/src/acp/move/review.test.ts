@@ -739,7 +739,8 @@ describe("an undo only removes what the call made and wrote", () => {
         expect(noTrace(world)).toEqual(NOTHING);
     });
 
-    it("leaves nothing of a repository that tracks a name that is not UTF-8", async () => {
+    // MacOS makes no file with such a name. By platform, so CI never skips it.
+    it.skipIf(process.platform === "darwin")("leaves nothing of a repository that tracks a name that is not UTF-8", async () => {
         const world = makeMoveWorld();
         const name = Buffer.from("caf\u{E9}.txt", "latin1");
 

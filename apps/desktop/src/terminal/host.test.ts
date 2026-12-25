@@ -160,7 +160,7 @@ afterAll(() => {
     rmSync(bundleDirectory, { force: true, recursive: true });
 });
 
-describe.skipIf(!supported)("terminal host (real pty)", { timeout: windows ? 120_000 : 60_000 }, () => {
+describe.skipIf(!supported)("terminal host (real pty)", { timeout: 120_000 }, () => {
     it("starts a shell in the folder and returns what it prints", async () => {
         const folder = mkdtempSync(path.join(tmpdir(), "neore-term-"));
 
@@ -283,16 +283,19 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: windows ? 120
         run.session.write("yes | head -c 3000000; echo done-$((1+1))-flooding\n");
         // Nothing is acknowledged, so the flow must stall near the high watermark instead of growing without bound.
         await waitFor(() => chars > 400_000, "the first output");
-        await new Promise((resolve) => {
-            setTimeout(resolve, 500);
-        });
 
-        const stalledAt = chars;
+        // Still for a second, however long a busy computer takes to get there.
+        let stalledAt = chars;
+        let stillSince = Date.now();
 
-        await new Promise((resolve) => {
-            setTimeout(resolve, 500);
-        });
-        expect(chars).toBe(stalledAt);
+        await waitFor(() => {
+            if (chars !== stalledAt) {
+                stalledAt = chars;
+                stillSince = Date.now();
+            }
+
+            return Date.now() - stillSince > 1000;
+        }, "the output to stall", 30_000);
         // 512 KiB high watermark, one in-flight batch (64 KiB) of slack, plus whatever the pty had already read.
         expect(stalledAt).toBeLessThan(1_000_000);
 
@@ -305,7 +308,23 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: windows ? 120
     });
 
     it.skipIf(windows)("moves heavy output at the rate of the pty itself", async () => {
-        const total = 10_000_000;
+        const command = "yes | head -c 3000000; echo done-$((1+1))-throughput\n";
+        const isDone = (output: string): boolean => output.includes("done-2-throughput");
+        const { spawn } = await import("node-pty");
+        const bare = spawn(dialect.file, dialect.args, { cols: 80, cwd: tmpdir(), env: shellEnvironment(), rows: 24 });
+        const bareStarted = performance.now();
+        let bareOutput = "";
+
+        bare.onData((data) => {
+            bareOutput += data;
+        });
+        bare.write(command);
+        await waitFor(() => isDone(bareOutput), "node-pty's own output to finish", 30_000);
+
+        const bareRate = bareOutput.length / (performance.now() - bareStarted);
+
+        bare.kill();
+
         let chars = 0;
         const run = await open(tmpdir(), (chunk) => {
             chars += chunk.length;
@@ -313,17 +332,16 @@ describe.skipIf(!supported)("terminal host (real pty)", { timeout: windows ? 120
         });
         const started = performance.now();
 
-        run.session.write(`yes | head -c ${String(total)}; echo done-$((1+1))-throughput\n`);
-        await waitFor(() => run.output().includes("done-2-throughput"), "the output to finish", 60_000);
+        run.session.write(command);
+        await waitFor(() => isDone(run.output()), "the output to finish", 60_000);
 
-        const seconds = (performance.now() - started) / 1000;
-        const megabytesPerSecond = chars / 1e6 / seconds;
+        const rate = chars / (performance.now() - started);
 
         // eslint-disable-next-line no-console -- the measured rate is the point of this test
-        console.info(`terminal throughput: ${String(Math.round(megabytesPerSecond))} MB/s over ${String(Math.round(chars / 1e6))} MB`);
-        // The pty itself is the limit: node-pty alone moves `yes` at about 1-2 MB/s on macOS (it reads ~14 bytes per
-        // chunk), and this path matches it. The floor only catches a stalled pipe, not a slow machine.
-        expect(megabytesPerSecond).toBeGreaterThan(0.3);
+        console.info(`terminal throughput: ${(rate / 1000).toFixed(1)} MB/s, node-pty alone ${(bareRate / 1000).toFixed(1)} MB/s`);
+        // Against node-pty alone, measured right before, since that is the limit and how fast it is depends on the computer and what else
+        // runs on it (about 1-2 MB/s on an idle Mac, where it reads ~14 bytes per chunk). The factor leaves room for noise between the two.
+        expect(rate).toBeGreaterThan(bareRate / 5);
         run.session.kill();
     });
 });
