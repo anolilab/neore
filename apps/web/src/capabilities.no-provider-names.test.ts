@@ -42,8 +42,6 @@ const PROVIDER_NAMES = [
 const ALLOWED_FILES: Readonly<Record<string, string>> = {
     "apps/web/src/features/chat/thread/composer-tiptap/extensions/slash-command.ts": "a model id in a comment's example of the /model command",
     "apps/web/src/features/chat/core/hooks/use-model-info.ts": "formats a model id for the token-count library; decides no capability",
-    "apps/web/src/features/chat/thread/attach-secret.ts":
-        "maps the prefix of a pasted API key to the provider that issued it, to preselect a save destination; decides no capability",
 };
 
 const CAMEL_BOUNDARY_RE = /([a-z\d])([A-Z])/g;
