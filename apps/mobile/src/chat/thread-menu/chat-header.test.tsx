@@ -37,6 +37,7 @@ vi.mock(import("expo-router"), () => ({
 interface Thread {
     lockedAt?: number;
     snoozedUntil?: number;
+    snoozePullRequestSince?: number;
     status: string;
     title?: string;
     userId?: string;
@@ -48,6 +49,7 @@ describe("a chat's title", () => {
     const mounted: { container: HTMLElement; root: Root } = {} as never;
     const onPutAway = vi.fn<() => void>();
     const mutation = vi.fn<(...args: unknown[]) => Promise<{ applied: boolean }>>();
+    const query = vi.fn<(...args: unknown[]) => Promise<{ count: number; open: number; threadId: string }[]>>();
     const action = vi.fn<(...args: unknown[]) => Promise<string>>();
     const changes: ThreadChange[] = [];
     let stopHearing: () => void = () => {};
@@ -55,6 +57,7 @@ describe("a chat's title", () => {
     const client = {
         action,
         mutation,
+        query,
         subscribe: (_query: unknown, _args: unknown, onValue: typeof push) => {
             push = onValue;
 
@@ -81,6 +84,7 @@ describe("a chat's title", () => {
         onPutAway.mockClear();
         alert.mockClear();
         action.mockReset().mockResolvedValue("ok");
+        query.mockReset().mockResolvedValue([]);
         mutation.mockReset().mockResolvedValue({ applied: true });
         changes.length = 0;
         stopHearing = threadChanges.subscribe((change) => {
@@ -106,6 +110,26 @@ describe("a chat's title", () => {
         expect(mutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { chosenAt: expect.any(Number), threadId: "t1", until: 8_640_000_000_000_000 }, { onlineOnly: true });
         expect(changes.map((change) => change.result.done)).toStrictEqual([["t1"]]);
         expect(onPutAway).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers to wait for its pull request only when it has an open one, and says so while it waits, never the time it holds", async () => {
+        show(chat);
+        await press("Fix the build");
+        await press("Snooze");
+
+        expect(mounted.container.textContent).not.toContain("pull request");
+
+        await press("Cancel");
+        query.mockResolvedValue([{ count: 2, open: 2, threadId: "t1" }]);
+        await press("Fix the build");
+        await press("Snooze");
+        await press("Until any of its pull requests changes");
+
+        expect(mutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { chosenAt: expect.any(Number), threadId: "t1", until: "pullRequestChange" }, { onlineOnly: true });
+
+        show({ ...chat, snoozedUntil: Date.now() + 1000, snoozePullRequestSince: 1 });
+
+        expect(mounted.container.textContent).toContain("Until its pull request changes");
     });
 
     it("archives the chat and leaves, and says so when it could not", async () => {

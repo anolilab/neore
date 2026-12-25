@@ -67,8 +67,8 @@ to `apps/mobile` unless they start with a top-level folder.
 
 - **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
   and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
-  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
-  an older read refused by its stamp); schemas 3 and 4 add the columns to a saved file and keep its chats. A chat renders once, inside
+  `lastReplyAt`, `lastViewedAt`, `snoozedUntil`, `snoozePullRequestSince`, `inputNeededUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
+  an older read refused by its stamp); schemas 3, 4 and 5 add the columns to a saved file and keep its chats. A chat renders once, inside
   its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
   `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
   loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"

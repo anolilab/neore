@@ -98,7 +98,7 @@
   Archiving is our "settle"; the list offers Undo for 10 s. An action elsewhere reaches the list through `threadChanges`. Neither a snooze nor
   a restore moves the chat's stamp, so what was done here is kept over a read that began before it (`list-changes.ts`) and saved, never re-read: a first page
   need not hold the chat. Actions run one after another (`inTurn`). Snoozed chats in no
-  collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
+  collection sit in one fold, closed at first. A snooze with no end, and one that waits for a pull request, hold a time that is never printed: `snoozeLineOf`.
 - **Secrets in the message box** (`src/chat/secrets/`) — a secret that arrives by paste, share or dictation is taken out of the draft: its value stays in memory for
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
   through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:

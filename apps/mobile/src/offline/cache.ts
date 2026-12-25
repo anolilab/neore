@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS cached_threads (
     last_viewed_at INTEGER,
     snoozed_until INTEGER,
     collection_id TEXT,
-    input_needed_until INTEGER
+    input_needed_until INTEGER,
+    snooze_pull_request_since INTEGER
 );
 CREATE TABLE IF NOT EXISTS cached_collections (
     id TEXT PRIMARY KEY NOT NULL,
@@ -69,12 +70,12 @@ const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 /** Older versions whose saved chats stay: `setUp` adds the columns they lack. */
-const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3]);
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4]);
 
-/** Columns versions three and four (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
+/** Columns versions three, four and five (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
 const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
     ["awaiting_input", "TEXT"],
     ["last_reply_at", "INTEGER"],
@@ -82,6 +83,7 @@ const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER
     ["snoozed_until", "INTEGER"],
     ["collection_id", "TEXT"],
     ["input_needed_until", "INTEGER"],
+    ["snooze_pull_request_since", "INTEGER"],
 ];
 
 /** The key in `cache_meta` that holds when the saved collection list was read. */
@@ -142,6 +144,7 @@ interface ThreadSql {
     last_reply_at: number | null;
     last_viewed_at: number | null;
     runner: string | null;
+    snooze_pull_request_since: number | null;
     snoozed_until: number | null;
     status: string;
     synced_at: number;
@@ -479,6 +482,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             ...row.last_viewed_at !== null && { lastViewedAt: row.last_viewed_at },
                             ...row.runner === "host" && { runner: "host" as const },
                             ...row.snoozed_until !== null && { snoozedUntil: row.snoozed_until },
+                            ...row.snooze_pull_request_since !== null && { snoozePullRequestSince: row.snooze_pull_request_since },
                         };
                     });
                 }),
@@ -588,12 +592,13 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         for (const thread of threads) {
                             // eslint-disable-next-line no-await-in-loop -- statements of one transaction run in order
                             await database.runAsync(
-                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at, awaiting_input, last_reply_at, last_viewed_at, snoozed_until, collection_id, input_needed_until)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                `INSERT INTO cached_threads (id, title, status, runner, updated_at, synced_at, awaiting_input, last_reply_at, last_viewed_at, snoozed_until, collection_id, input_needed_until, snooze_pull_request_since)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                  ON CONFLICT(id) DO UPDATE SET title = excluded.title, status = excluded.status, runner = excluded.runner,
                                      updated_at = excluded.updated_at, synced_at = excluded.synced_at, awaiting_input = excluded.awaiting_input,
                                      last_reply_at = excluded.last_reply_at, last_viewed_at = excluded.last_viewed_at, snoozed_until = excluded.snoozed_until,
-                                     collection_id = excluded.collection_id, input_needed_until = excluded.input_needed_until
+                                     collection_id = excluded.collection_id, input_needed_until = excluded.input_needed_until,
+                                     snooze_pull_request_since = excluded.snooze_pull_request_since
                                  ${newerThan("cached_threads")}`,
                                 [
                                     thread.id,
@@ -608,6 +613,7 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                                     orNull(thread.snoozedUntil),
                                     orNull(thread.collectionId),
                                     orNull(thread.inputNeededUntil),
+                                    orNull(thread.snoozePullRequestSince),
                                 ],
                             );
                         }

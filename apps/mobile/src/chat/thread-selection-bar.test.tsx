@@ -44,6 +44,7 @@ const mounted: Root[] = [];
 beforeEach(() => {
     // React reads this to allow `act` outside a testing library.
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    counts.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -56,6 +57,13 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
+/** The answer to how many open pull requests the picked chats have. */
+const counts = vi.fn<(...args: unknown[]) => Promise<{ count: number; open: number; threadId: string }[]>>();
+const client = () => {
+    return { query: counts } as never;
+};
+const picked = (count: number) => new Set(Array.from({ length: count }, (_, index) => `t${String(index)}`));
+
 const mount = (props: Partial<Parameters<typeof ThreadSelectionBar>[0]> = {}) => {
     const handlers = { onAction: vi.fn(), onCancel: vi.fn(), onSelectAll: vi.fn() };
     const container = document.createElement("div");
@@ -64,7 +72,7 @@ const mount = (props: Partial<Parameters<typeof ThreadSelectionBar>[0]> = {}) =>
     document.body.append(container);
     mounted.push(root);
     act(() => {
-        root.render(<ThreadSelectionBar count={2} disabled={false} reason={undefined} {...handlers} {...props} />);
+        root.render(<ThreadSelectionBar client={client} disabled={false} reason={undefined} threadIds={picked(2)} {...handlers} {...props} />);
     });
 
     return { ...handlers, container };
@@ -80,21 +88,21 @@ const press = (container: HTMLElement, label: string) => {
 
 describe(ThreadSelectionBar, () => {
     it("says how many chats are picked", () => {
-        expect(mount({ count: 1 }).container.textContent).toContain("1 chat selected");
-        expect(mount({ count: 3 }).container.textContent).toContain("3 chats selected");
+        expect(mount({ threadIds: picked(1) }).container.textContent).toContain("1 chat selected");
+        expect(mount({ threadIds: picked(3) }).container.textContent).toContain("3 chats selected");
     });
 
     it("tells VoiceOver each new count once, and not again on an unrelated render", () => {
         announceForAccessibility.mockClear();
 
-        const { container } = mount({ count: 1 });
+        const { container } = mount({ threadIds: picked(1) });
         const root = mounted.at(-1);
 
         act(() => {
-            root?.render(<ThreadSelectionBar count={1} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" />);
+            root?.render(<ThreadSelectionBar client={client} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" threadIds={picked(1)} />);
         });
         act(() => {
-            root?.render(<ThreadSelectionBar count={4} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" />);
+            root?.render(<ThreadSelectionBar client={client} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" threadIds={picked(4)} />);
         });
 
         expect(announceForAccessibility.mock.calls).toStrictEqual([["1 chat selected"], ["4 chats selected"]]);
@@ -135,6 +143,23 @@ describe(ThreadSelectionBar, () => {
 
         expect(onAction).toHaveBeenCalledWith({ choice: "tomorrow", kind: "snooze" });
         expect(container.textContent).not.toContain("Next week");
+    });
+
+    it("offers to wait for a pull request once one of the picked chats is known to have an open one", async () => {
+        counts.mockResolvedValue([{ count: 2, open: 0, threadId: "t0" }, { count: 1, open: 1, threadId: "t1" }]);
+
+        const { container, onAction } = mount();
+
+        await act(async () => {
+            press(container, "Snooze");
+            await Promise.resolve();
+        });
+
+        expect(counts).toHaveBeenCalledExactlyOnceWith(expect.anything(), { threadIds: ["t0", "t1"] });
+
+        press(container, "Until their pull requests change");
+
+        expect(onAction).toHaveBeenCalledWith({ choice: "pullRequestChange", kind: "snooze" });
     });
 
     it("tells assistive technology whether the snooze choices are shown", () => {

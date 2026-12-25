@@ -37,6 +37,14 @@ describe(createViewMarker, () => {
         expect(mark).not.toHaveBeenCalled();
     });
 
+    it("marks a chat its pull request brought back, though its last reply was read", () => {
+        const mark = vi.fn(async () => {});
+
+        createViewMarker(mark)("a", { ...unread, chat: { lastReplyAt: 20, lastViewedAt: 20, snoozeWake: { at: 30 } } });
+
+        expect(mark).toHaveBeenCalledOnce();
+    });
+
     it("marks when the person returns to a reply that finished in the background", () => {
         const mark = vi.fn(async () => {});
         const markViewed = createViewMarker(mark);
