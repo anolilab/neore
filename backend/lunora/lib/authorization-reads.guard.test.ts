@@ -99,7 +99,10 @@ const readsWithoutConsistency = (file: string, code: string): string[] => {
     return offenders;
 };
 
-describe("an access check's reads of membership, grants and policies", () => {
+/** The first test parses every file under `lunora/`, which takes seconds on a loaded machine. */
+const SCAN_TIMEOUT_MS = 60_000;
+
+describe("an access check's reads of membership, grants and policies", { timeout: SCAN_TIMEOUT_MS }, () => {
     it("name their consistency", () => {
         const offenders = sourceFiles(LUNORA).flatMap((path) =>
             readsWithoutConsistency(relative(LUNORA, path).split(sep).join("/"), readFileSync(path, "utf8")),
