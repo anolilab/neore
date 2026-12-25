@@ -24,14 +24,19 @@ import { queueHostTurn } from "./lib/send-turn";
 import { endHostSessionsOfDevice } from "./lib/revoke";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
-const { activeOrganization, sessionFrom } = vi.hoisted(() => {
+const { activeOrganization, impersonation, sessionFrom } = vi.hoisted(() => {
+    /** The admin who acts as the caller, if one does. */
+    const acting = { by: undefined as string | undefined };
     /** The caller's verified active organization, as `getSessionUser` resolves it; `null` is the personal space. */
     const active = { current: null as null | { id: string; name: string; role: string; slug: null } };
 
     return {
         activeOrganization: active,
+        impersonation: acting,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: active.current, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: active.current, id: context.auth.userId, impersonatedBy: acting.by, isAdmin: false, userId: context.auth.userId }
+                : null,
     };
 });
 
@@ -7332,6 +7337,20 @@ describe("answerHostPermission", () => {
         expect(pending).toHaveLength(1);
         expect(pending[0]?.options.map((option: Row) => option.kind)).toEqual(["allow_once", "reject_once"]);
         expect(JSON.stringify(pending)).not.toContain("always");
+    });
+
+    it("takes a decline from an admin acting as the person, and never an allow", async () => {
+        const { threadId } = await waiting();
+
+        impersonation.by = "admin";
+
+        try {
+            await expect(answer(threadId, "r1", "r1-allow_once")).rejects.toThrow("Only the person can allow this");
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+            await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ sent: true });
+        } finally {
+            impersonation.by = undefined;
+        }
     });
 
     it("offers only a decline for a request that was cut, and refuses an allow for it", async () => {

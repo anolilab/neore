@@ -1406,6 +1406,12 @@ export const answerHostPermission = authMutation
 
         // A request that runs a command or proposes a plan is not allowed from the phone's alert, which cannot show it; the card and the computer's window can.
         const allowing = request.options.some((option) => option.optionId === args.optionId && option.kind === "allow_once");
+
+        // What an agent does on the person's computer, or with their accounts, is theirs to allow. A decline still goes on.
+        if (allowing && ctx.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Only the person can allow this, not an admin acting as them.");
+        }
+
         const channelProblem = hostChannelRefusal(args.channel, allowing, request);
 
         if (channelProblem !== undefined) {
