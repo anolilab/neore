@@ -40,6 +40,7 @@ const stored = {
     quietWhenEmpty: false,
     systemPrompt: null,
     timezone: null,
+    timezoneMode: null,
     triggerCount: 0,
     type: "schedule",
     updatedAt: 11,
@@ -223,6 +224,19 @@ describe("trigger routes", () => {
             triggerId: "trg1",
         });
         expect(calls.find((entry) => entry.name === "triggers_functions:deleteTrigger")?.args).toEqual({ triggerId: "trg1" });
+    });
+
+    it("passes a schedule that follows the person's time zone through create and update, and reads it back", async () => {
+        const { calls, request } = call({ triggers: ["read", "write"] }, { ...stored, timezone: "Europe/Berlin", timezoneMode: "follow" });
+
+        await request("/triggers", json("POST", { cronExpression: "0 9 * * 1", model: "m", name: "n", timezoneMode: "follow", type: "schedule" }));
+        await request("/triggers/trg1", json("PATCH", { timezoneMode: "fixed" }));
+
+        const read = await request("/triggers/trg1", {});
+
+        expect(calls.find((entry) => entry.name === "triggers_functions:createTrigger")?.args).toMatchObject({ timezoneMode: "follow" });
+        expect(calls.find((entry) => entry.name === "triggers_functions:updateTrigger")?.args).toMatchObject({ timezoneMode: "fixed" });
+        expect(await read.json()).toMatchObject({ timezone: "Europe/Berlin", timezoneMode: "follow" });
     });
 
     it("passes botComputer and quietWhenEmpty through create and update", async () => {

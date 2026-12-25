@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { gdprLogger } from "../../lib/logger";
 import { MAX_LENGTH } from "../../lib/validators";
+import { analyticsIdOf } from "../../usage/run-analytics-logic";
 import { deletePostHogPerson, erasePostHogPerson } from "./posthog-steps";
 
 const CONFIGURED = { POSTHOG_HOST: "https://eu.i.posthog.com", POSTHOG_PERSONAL_API_KEY: "phx_key", POSTHOG_PROJECT_ID: "42" };
@@ -36,7 +37,11 @@ describe(erasePostHogPerson, () => {
         const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
 
         expect(url).toBe("https://eu.posthog.com/api/projects/42/persons/bulk_delete/");
-        expect(JSON.parse(init.body as string)).toStrictEqual({ delete_events: true, distinct_ids: ["user-1"] });
+        expect(JSON.parse(init.body as string)).toStrictEqual({
+            delete_events: true,
+            // The browser's id, and the one the server's own events carry.
+            distinct_ids: ["user-1", await analyticsIdOf("user-1")],
+        });
     });
 
     it("cancels the body of a 2xx answer instead of leaving it unread", async () => {

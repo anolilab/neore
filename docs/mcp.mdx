@@ -66,6 +66,23 @@ Tool names in Neore follow the format `mcp_<ServerName>__<toolName>`, where
 non-alphanumeric characters in the server name are replaced with underscores.
 You don't need to use this format directly — it's handled internally.
 
+## Which task a call comes from
+
+When a scheduled or manual **task** runs, every tool call it makes to your server, from the task itself or from a sub-agent it started, says so in the request's metadata:
+
+```json
+{
+  "method": "tools/call",
+  "params": {
+    "name": "create_report",
+    "arguments": {},
+    "_meta": { "chat.neore/task": { "taskId": "…", "runId": "…" } }
+  }
+}
+```
+
+`taskId` is the task and `runId` the attempt, both as the API returns them (`GET /tasks/{taskId}`). Only ids are sent, never the task's title or instructions. A call from a chat carries no `chat.neore/task`. Use it for logs and to tell runs apart, not to decide access: it is not signed.
+
 ## MCP Apps (interactive UIs)
 
 Some MCP servers provide not just tools but also interactive UIs called

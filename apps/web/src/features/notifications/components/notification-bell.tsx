@@ -17,7 +17,7 @@ import { notifyNative, setNativeBadge } from "@/lib/native/bridge";
 
 import useNotificationInbox from "../hooks/use-notification-inbox";
 import { findNewArrivals, nativeAlertOptions, pickAlertArrival, wantedArrivals } from "../lib/new-arrivals";
-import useNotificationHeadline from "../lib/notification-labels";
+import useNotificationHeadline, { useNotificationSubject } from "../lib/notification-labels";
 import NotificationList from "./notification-list";
 
 /** Items the popover lists; the full history is on the home page. */
@@ -34,6 +34,7 @@ const POPOVER_ITEMS = 15;
 const NotificationBell: FC<{ className?: string }> = ({ className }) => {
     const { t } = useLingui();
     const headline = useNotificationHeadline();
+    const subject = useNotificationSubject();
     const afterFirstPaint = useAfterFirstPaint();
     const { items, loaded, markAllRead, markAllReadPending, markRead, unreadCount } = useNotificationInbox({ enabled: afterFirstPaint });
     const [open, setOpen] = useState(false);
@@ -73,12 +74,12 @@ const NotificationBell: FC<{ className?: string }> = ({ className }) => {
 
         const alertable = pickAlertArrival(wanted(arrivals));
 
-        setAnnouncement(arrivals.length === 1 ? `${headline(newest)}: ${newest.title}` : t`${arrivals.length} new notifications`);
+        setAnnouncement(arrivals.length === 1 ? `${headline(newest)}: ${subject(newest)}` : t`${arrivals.length} new notifications`);
 
         if (alertable) {
-            void notifyNative({ body: alertable.title, title: headline(alertable), ...alertOptions(alertable) });
+            void notifyNative({ body: subject(alertable), title: headline(alertable), ...alertOptions(alertable) });
         }
-    }, [headline, items, loaded, t]);
+    }, [headline, items, loaded, subject, t]);
 
     const badge = unreadCount > 99 ? "99+" : String(unreadCount);
     const label = unreadCount > 0 ? t`Notifications, ${badge} unread` : t`Notifications`;

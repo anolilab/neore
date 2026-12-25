@@ -14,6 +14,8 @@ import type { MCPClient } from "@ai-sdk/mcp";
 
 import { currentProgressCall, readProgressParams } from "./mcp-progress";
 import type { ProgressCall } from "./mcp-progress";
+import type { McpTaskMeta } from "./mcp-task-meta";
+import { MCP_TASK_META_KEY } from "./mcp-task-meta";
 
 interface Message {
     id?: number | string;
@@ -30,6 +32,27 @@ const transportOf = (client: MCPClient): HookableTransport | undefined => {
     const { transport } = client as unknown as { transport?: Partial<HookableTransport> };
 
     return typeof transport?.send === "function" ? (transport as HookableTransport) : undefined;
+};
+
+/** Names the task whose run this is in the metadata of `client`'s tool calls (`mcp-task-meta.ts`). A no-op without one. */
+export const attachTaskMeta = (client: MCPClient, task: McpTaskMeta | undefined): void => {
+    const transport = transportOf(client);
+
+    if (!transport || !task) {
+        return;
+    }
+
+    const { send } = transport;
+
+    transport.send = async (message, options) => {
+        if (message.method !== "tools/call") {
+            return await send.call(transport, message, options);
+        }
+
+        const params = { ...message.params, _meta: { ...(message.params?._meta as object), [MCP_TASK_META_KEY]: task } };
+
+        return await send.call(transport, { ...message, params }, options);
+    };
 };
 
 /** Makes `client`'s tool calls report progress to the call they run under. Call it once per client. */

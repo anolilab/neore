@@ -36,6 +36,7 @@ import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { claimOnce, claimRow, hasClaim, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_SCOPE } from "../lib/job-once";
+import { readPersonTimeZone } from "../lib/schedule-zone";
 import { gatewayFetch } from "../lib/services";
 import { currentUserShard } from "../lib/shard-context";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -177,7 +178,14 @@ export const dispatchScheduleIdeas = internalMutation
  */
 export const prepareScheduleIdeas = internalMutation
     .input({ day: v.string(), userId: v.string() })
-    .output(v.object({ messages: v.array(v.object({ text: v.string(), threadId: v.id("threads") })), skipped: v.optional(v.boolean()) }))
+    .output(
+        v.object({
+            messages: v.array(v.object({ text: v.string(), threadId: v.id("threads") })),
+            skipped: v.optional(v.boolean()),
+            // The person's own zone, which the proposed schedules are meant in.
+            timezone: v.optional(v.string()),
+        }),
+    )
     .mutation(async ({ args: { day, userId }, ctx }) => {
         const key = scheduleIdeasDayKeyFor(userId, day);
 
@@ -251,7 +259,9 @@ export const prepareScheduleIdeas = internalMutation
             scanned: scanned.length,
         });
 
-        return { messages };
+        const timezone = await readPersonTimeZone(ctx, userId);
+
+        return { messages, ...(timezone !== undefined && { timezone }) };
     });
 
 /**
@@ -333,6 +343,8 @@ export const generateScheduleIdeas = internalAction
 
             messages = prepared.messages;
 
+            const { timezone } = prepared;
+
             if (messages.length === 0) {
                 return null;
             }
@@ -370,12 +382,14 @@ export const generateScheduleIdeas = internalAction
                 maxOutputTokens: IDEAS_MAX_OUTPUT_TOKENS,
                 model,
                 output: Output.object({ schema: ideasSchema }),
-                prompt: buildIdeasPrompt(messages),
+                prompt: buildIdeasPrompt(messages, timezone),
                 system: SCHEDULE_IDEAS_SYSTEM_PROMPT,
             });
             const suggestions = toSuggestions(result.output?.ideas ?? [], messages);
             const { inserted } =
-                suggestions.length > 0 ? await ctx.runMutation(internal.tasks.suggestions.insertTaskSuggestions, { suggestions, userId }) : { inserted: 0 };
+                suggestions.length > 0
+                    ? await ctx.runMutation(internal.tasks.suggestions.insertTaskSuggestions, { suggestions, timezone, userId })
+                    : { inserted: 0 };
 
             ctx.log.event("tasks.schedule_ideas_done", { inserted, messages: messages.length, proposed: suggestions.length });
         } catch (error) {

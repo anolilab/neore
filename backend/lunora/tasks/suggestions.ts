@@ -72,6 +72,7 @@ const vSuggestionView = v.object({
     cronExpression: v.string(),
     instructions: v.string(),
     sourceThreadIds: v.array(v.string()),
+    timezone: v.union(v.string(), v.null()),
     title: v.string(),
 });
 
@@ -109,6 +110,7 @@ export const listTaskSuggestions = authQuery
                 cronExpression: row.cronExpression,
                 instructions: row.instructions,
                 sourceThreadIds: row.sourceThreadIds,
+                timezone: row.timezone ?? null,
                 title: row.title,
             };
         });
@@ -143,7 +145,7 @@ export const acceptTaskSuggestion = authMutation
         const { recurring, taskId } = await insertTask(
             ctx,
             { now, organizationId: ctx.user.activeOrganization?.id, userId },
-            { cronExpression: row.cronExpression, dependsOn: [], instructions: row.instructions, title: row.title },
+            { cronExpression: row.cronExpression, dependsOn: [], instructions: row.instructions, timezone: row.timezone, title: row.title },
         );
 
         await ctx.db.patch("taskSuggestions", row._id, { decidedAt: now, status: "accepted", taskId });
@@ -195,10 +197,12 @@ export const insertTaskSuggestions = internalMutation
                 title: v.string(),
             }),
         ),
+        // The zone the schedules are meant in; absent is UTC.
+        timezone: v.optional(v.string()),
         userId: v.string(),
     })
     .output(v.object({ inserted: v.number() }))
-    .mutation(async ({ args: { suggestions, userId }, ctx }) => {
+    .mutation(async ({ args: { suggestions, timezone, userId }, ctx }) => {
         // The job only runs with both switches on, and this is its last write: memory turned off while the model ran stores nothing.
         if (!(await readScheduleIdeasEnabled(ctx, userId)) || !(await readMemoryEnabled(ctx, userId))) {
             return { inserted: 0 };
@@ -232,7 +236,7 @@ export const insertTaskSuggestions = internalMutation
 
             // Accepting runs the task rules: a schedule they refuse, or one that never fires, is dropped here, not left pending.
             // A model's schedule fires at most once an hour (its prompt says so): one fixed minute, never `*`, a step or a list.
-            if (agentScheduleProblem(cronExpression, ctx.now) !== undefined) {
+            if (agentScheduleProblem(cronExpression, ctx.now, timezone) !== undefined) {
                 continue;
             }
 
@@ -242,6 +246,7 @@ export const insertTaskSuggestions = internalMutation
                 instructions,
                 sourceThreadIds: [...new Set(suggestion.sourceThreadIds)].slice(0, MAX_SUGGESTION_SOURCES),
                 status: "pending",
+                timezone,
                 title,
                 userId,
             });

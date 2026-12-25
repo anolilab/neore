@@ -67,6 +67,7 @@ import { AUDIT_TABLES, auditTriggersFor } from "./lib/audit-triggers";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
+import { vTimeZoneMode } from "./lib/schedule-zone";
 import { notificationInputFields } from "./notifications/validators";
 import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
@@ -94,6 +95,7 @@ import {
 import {
     vGoalStatus,
     vTaskRunDestination,
+    vTaskScope,
     vTaskRunNoticeReason,
     vTaskRunOrigin,
     vTaskRunStatus,
@@ -570,6 +572,27 @@ export const schema = defineSchema({
         .index("configId", ["configId"])
         .index("key", ["key"])
         .index("referenceId", ["referenceId"]),
+
+    /**
+     * An archived chat on its way to deletion, or kept from it (`chat/archive-retention.ts`). At most one row a chat, on its owner's shard.
+     * `announced`: the notice that says it will go was written, in the same transaction as this row; it may be deleted a week after
+     * `noticeAt`, if every rule still says so. No row, no deletion. `kept`: the person said keep, and nothing deletes it until they take
+     * that back. The row holds no title, and goes with the chat.
+     */
+    archivedChatRetention: defineTable({
+        // When a sweep last handed the chat to a delete job: the ones tried longest ago go first, so one that keeps failing holds up no other.
+        deleteTriedAt: v.optional(v.number()),
+        noticeAt: v.optional(v.number()),
+        notificationId: v.optional(v.id("notifications")),
+        // Since when the chat was archived and untouched when it was announced: any other value now voids the notice.
+        quietSince: v.optional(v.number()),
+        state: v.union(v.literal("announced"), v.literal("kept")),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_user_state_noticeAt", ["userId", "state", "noticeAt"]),
 
     auditLog: defineTable({
         action: v.string(),
@@ -2781,6 +2804,8 @@ export const schema = defineSchema({
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
         document: v.string(),
         organizationId: v.string(),
+        // When the document's `retention` last changed: a notice a member got before it was about another window (`chat/archive-retention.ts`).
+        retentionChangedAt: v.optional(v.number()),
         // Moves on every write, so a reader can tell a newer policy from the one it holds.
         revision: v.number(),
         schemaVersion: v.number(),
@@ -4469,6 +4494,8 @@ export const schema = defineSchema({
         // The task, trigger or eval run whose chain this run belongs to (`sub-agents/logic.ts:chainSourceKey`); unset for a
         // chain the owner's chat started. One waiting child per source (`chainWaitProblem`); an eval's chain never waits.
         chainSource: v.optional(v.string().max(200)),
+        // The round of that task (`taskRuns`) this run belongs to, for its tools and the servers they call.
+        chainTaskRunId: v.optional(v.string().max(200)),
         childThreadId: v.optional(v.string()),
         // Set on a run the user typed into a worker thread (`dispatchToWorker`); the dedupe key of that dispatch.
         clientId: v.optional(v.string()),
@@ -4572,6 +4599,8 @@ export const schema = defineSchema({
         finalAnswer: v.optional(v.string()),
         origin: vTaskRunOrigin,
         round: v.number(),
+        // The limits the task had when this round was claimed: what the run could use, whatever the task says since.
+        scope: v.optional(vTaskScope),
         startedAt: v.number(),
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
@@ -4597,7 +4626,7 @@ export const schema = defineSchema({
         createdAt: v.number(),
         // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
-        // Recurrence, in the trigger schedule format (5-field UTC cron).
+        // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
@@ -4630,6 +4659,8 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
+        // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
+        scope: v.optional(vTaskScope),
         skillId: v.optional(v.id("skills")),
         // The chat an agent-created task was proposed in (`createdBy: "agent"`).
         sourceThreadId: v.optional(v.string()),
@@ -4642,6 +4673,9 @@ export const schema = defineSchema({
         // The last stuck notice sent (2 or 7 idle days) and the episode it was sent in (`updatedAt` when that began).
         stuckNotice: v.optional(v.object({ days: v.number(), since: v.number() })),
         successCriteria: v.optional(v.string()),
+        // The IANA zone the cron is read in; unset is UTC. In the `follow` mode it is the person's own, kept in step (`tasks/follow-zone.ts`).
+        timezone: v.optional(v.string()),
+        timezoneMode: v.optional(vTimeZoneMode),
         title: v.string(),
         updatedAt: v.number(),
         userId: v.string(),
@@ -4666,7 +4700,7 @@ export const schema = defineSchema({
      */
     taskSuggestions: defineTable({
         createdAt: v.number(),
-        // The proposed schedule, in the task's format (5-field UTC cron).
+        // The proposed schedule, in the task's format (5-field cron), read in `timezone`.
         cronExpression: v.string(),
         // Set with `status` when the person accepts or dismisses.
         decidedAt: v.optional(v.number()),
@@ -4676,6 +4710,8 @@ export const schema = defineSchema({
         status: vTaskSuggestionStatus,
         // The task an accept created.
         taskId: v.optional(v.id("tasks")),
+        // The IANA zone the person had when it was proposed, which the schedule is meant in; unset is UTC.
+        timezone: v.optional(v.string()),
         title: v.string(),
         userId: v.string(),
     })
@@ -4848,6 +4884,11 @@ export const schema = defineSchema({
      * per thread (`SUMMARIES_KEPT_PER_THREAD`), erased with the thread.
      */
     threadContextSummaries: defineTable({
+        /**
+         * A compaction nobody asked for by itself: the idle-summary opt-in did (`tasks/warm-compaction.ts`), or it extends one made so.
+         * It is read and kept only while that opt-in holds, as an idle summary is.
+         */
+        bySetting: v.optional(v.literal(true)),
         /** Rows of the path covered, counted from its top; orders the rows of one thread. */
         coveredCount: v.number(),
         coveredUpToMessageId: v.id("messages"),
@@ -5582,6 +5623,8 @@ export const schema = defineSchema({
         sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
+        // `follow`: `timezone` is the person's own, kept in step (`triggers/follow-zone.ts`). Unset = fixed.
+        timezoneMode: v.optional(vTimeZoneMode),
         triggerCount: v.number(),
         type: v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event")),
         updatedAt: v.number(),
@@ -5603,6 +5646,8 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        // The triggers a change of the person's time zone moves (`triggers/follow-zone.ts`).
+        .index("by_userId_timezoneMode_timezone", ["userId", "timezoneMode", "timezone"])
         .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
         // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
@@ -5905,6 +5950,8 @@ export const schema = defineSchema({
         autoCompactThreshold: v.optional(v.number()),
         // Opt-in: speak every finished reply aloud (`features/chat/voice-mode`). Absent = off.
         autoReadReplies: v.optional(v.boolean()),
+        // Opt-in: a device that moves to another time zone changes `timezone` and says so; absent, the person is asked (`time-zone/` in the web app).
+        autoUpdateTimezone: v.optional(v.boolean()),
         // The single backup model saved before `backupModels`, read only while that list is absent (`chat/lib/backup-model.ts#storedBackupModels`).
         backupModel: v.optional(v.string()),
         // Models a reply is retried on, in order, when the chosen model fails with an infrastructure error (`chat/lib/backup-model.ts`). Empty = none; absent = `backupModel`.
@@ -5935,6 +5982,11 @@ export const schema = defineSchema({
         dailyBriefOfferDismissedAt: v.optional(v.number()),
         // The permission mode a new chat starts with (`chat/lib/thread-permission-mode.ts`). Absent = auto.
         defaultPermissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Delete archived chats for good after this many days (`chat/archive-retention.ts`): 30, 90 or 365. Absent, 0 or any other value
+        // deletes nothing. Written only by `setArchivedRetention`, never by `updateUserSettings`.
+        deleteArchivedAfterDays: v.optional(v.number()),
+        // When the person last changed it (server time). A notice from before it announced another window and no longer counts.
+        deleteArchivedChangedAt: v.optional(v.number()),
         // Appearance: UI spacing preset (accepted values: `auth/fields.ts`).
         density: v.optional(v.string()),
         dictationLanguage: v.optional(v.string()),

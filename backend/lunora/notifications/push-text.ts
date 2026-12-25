@@ -5,6 +5,7 @@
  * language (`features/notifications/lib/notification-labels.ts`).
  */
 const HEADLINES: Record<string, { failure?: string; success: string }> = {
+    archived_chats: { success: "Archived chats will be deleted in a week" },
     ask_user: { success: "A question is waiting for you" },
     chat_import: { failure: "Chat import failed", success: "Chat import finished" },
     coding_agent: { failure: "Coding agent run failed", success: "Coding agent run finished" },
@@ -52,8 +53,11 @@ export const pushHeadline = (notification: {
     title: string;
     type: string;
 }): { body: string; title: string } => {
+    // This subject is a bare number.
+    const subject = notification.type === "archived_chats" ? `Chats: ${notification.title}. Open to see them or keep one.` : notification.title;
+
     return {
-        body: (notification.body ? `${notification.title}\n${notification.body}` : notification.title).slice(0, PUSH_BODY_MAX),
+        body: (notification.body ? `${subject}\n${notification.body}` : subject).slice(0, PUSH_BODY_MAX),
         title: pushTitle(notification.type, notification.outcome),
     };
 };
