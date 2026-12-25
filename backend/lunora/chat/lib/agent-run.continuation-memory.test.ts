@@ -11,6 +11,7 @@ import { afterRun, mayExtractMemory, memoryToCarry, resumeApprovedRun } from "./
 import { guestTextPart } from "./attached-text";
 import { buildAgentTools } from "./agent-tools";
 import getAgent from "./get-agent";
+import { reportRunEnd } from "../../usage/run-analytics";
 import type { ToolRunConfig } from "./tool-run-config";
 
 // The thread's space is not what this file tests: a personal one, so no organization's model list is read.
@@ -34,6 +35,10 @@ vi.mock("./agent-tools", () => {
             return { mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, tools: {} };
         }),
     };
+});
+
+vi.mock("../../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../../usage/run-analytics")>()), reportRunEnd: vi.fn() };
 });
 
 const BASE_CONFIG = { autoMediaEnrichment: false, mcpServerNames: [], model: "gpt-4o", searchMode: "chat", toolNames: [] } as unknown as ToolRunConfig;
@@ -158,6 +163,50 @@ describe("a run that pauses on a tool approval", () => {
 
         expect(extractions).toHaveLength(1);
         expect((extractions[0] as unknown[])[2]).toMatchObject({ userMessage: "Plan my dinner\n\nno nuts" });
+    });
+});
+
+describe("what a tool-approval continuation tells product analytics", () => {
+    const counted = { ...reply, usage: { totalTokens: 5 } };
+
+    it("reports the whole run where it ends: the name it started with, all its tokens, and the person who started it", async () => {
+        vi.mocked(reportRunEnd).mockClear();
+        await resume({ ...BASE_CONFIG, measured: { feature: "sub_agent", tokens: 20 }, startedBy: "collaborator-1" }, [counted]);
+
+        expect(vi.mocked(reportRunEnd).mock.calls.map(([, userId, ended]) => [userId, ended])).toEqual([
+            ["collaborator-1", { feature: "sub_agent", model: "gpt-4o", organizationId: null, outcome: "completed", tokens: 25 }],
+        ]);
+    });
+
+    it("reports nothing when it pauses again, and hands the next one the sum", async () => {
+        vi.mocked(reportRunEnd).mockClear();
+
+        const { runMutation } = await resume({ ...BASE_CONFIG, measured: { feature: "sub_agent", tokens: 20 } }, [counted, pausedAgain]);
+        const recorded = runMutation.mock.calls.find((call) => (call as unknown[])[0] === internal.chat.tool_permissions.recordPendingToolApprovals);
+
+        expect(reportRunEnd).not.toHaveBeenCalled();
+        expect((recorded as unknown[] | undefined)?.[1]).toMatchObject({ config: { measured: { feature: "sub_agent", tokens: 25 } } });
+    });
+
+    it("reports a continuation whose model call failed once, as failed, with what the run had used before", async () => {
+        vi.mocked(reportRunEnd).mockClear();
+
+        // A sub-agent's continuation reads the steps it used, which is where the failed call shows.
+        const failedSteps = Promise.reject(new Error("model call failed"));
+
+        const config = { ...BASE_CONFIG, measured: { feature: "sub_agent", tokens: 20 }, stepsLeft: 3, subAgentRunId: "run-1" } as unknown as ToolRunConfig;
+
+        await expect(resume(config, [reply], true, true, failedSteps as never)).rejects.toThrow();
+
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => [call[2].feature, call[2].outcome])).toEqual([["sub_agent", "failed"]]);
+    });
+
+    it("names a run paused before the name was kept by what started it", async () => {
+        vi.mocked(reportRunEnd).mockClear();
+        await resume(BASE_CONFIG, [reply]);
+        await resume({ ...BASE_CONFIG, dispatchOrigin: "outside_agent" }, [reply]);
+
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2].feature)).toEqual(["chat", "outside_agent"]);
     });
 });
 

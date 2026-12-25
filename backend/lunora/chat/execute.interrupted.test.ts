@@ -98,6 +98,10 @@ vi.mock("../usage/schedule", async (importOriginal) => {
     return { ...original, scheduleReplyUsage: vi.fn(original.scheduleReplyUsage) };
 });
 
+vi.mock("../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../usage/run-analytics")>()), reportRunEnd: vi.fn() };
+});
+
 vi.mock("./lib/agent-run", async (importOriginal) => {
     const original = await importOriginal<typeof import("./lib/agent-run")>();
 
@@ -200,6 +204,7 @@ vi.mock("./lib/get-agent", () => {
 });
 
 const { scheduleReplyUsage } = await import("../usage/schedule");
+const { reportRunEnd } = await import("../usage/run-analytics");
 const { afterRun } = await import("./lib/agent-run");
 const { runStreamingAgent } = await import("./execute");
 const { addChunk, claimRunResume } = await import("./streaming/persistent/library");
@@ -273,6 +278,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     vi.mocked(scheduleReplyUsage).mockClear();
+    vi.mocked(reportRunEnd).mockClear();
     enqueued.length = 0;
     modelState.builtAgents = 0;
     modelState.withTools = false;
@@ -569,6 +575,7 @@ describe("a run whose worker dies mid-step", () => {
         expect(enqueued).toHaveLength(0);
         // What the reply had saved is recorded once, as one reply.
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2])).toMatchObject([{ feature: "chat", outcome: "failed" }]);
     });
 
     it("resumes three times in a row and fails the fourth", async () => {
@@ -910,6 +917,7 @@ describe("a run the watchdog reads wrongly", () => {
 
         expect(state230.streamStatus).toBe("done");
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2])).toMatchObject([{ feature: "chat", outcome: "completed" }]);
     });
 
     it("gives a recovered reply the rest of its end: memory, activity, tool names; usage once", async () => {

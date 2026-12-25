@@ -562,6 +562,27 @@ export const schema = defineSchema({
         .index("key", ["key"])
         .index("referenceId", ["referenceId"]),
 
+    /**
+     * An archived chat on its way to deletion, or kept from it (`chat/archive-retention.ts`). At most one row a chat, on its owner's shard.
+     * `announced`: the notice that says it will go was written, in the same transaction as this row; it may be deleted a week after
+     * `noticeAt`, if every rule still says so. No row, no deletion. `kept`: the person said keep, and nothing deletes it until they take
+     * that back. The row holds no title, and goes with the chat.
+     */
+    archivedChatRetention: defineTable({
+        // When a sweep last handed the chat to a delete job: the ones tried longest ago go first, so one that keeps failing holds up no other.
+        deleteTriedAt: v.optional(v.number()),
+        noticeAt: v.optional(v.number()),
+        notificationId: v.optional(v.id("notifications")),
+        // Since when the chat was archived and untouched when it was announced: any other value now voids the notice.
+        quietSince: v.optional(v.number()),
+        state: v.union(v.literal("announced"), v.literal("kept")),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_user_state_noticeAt", ["userId", "state", "noticeAt"]),
+
     auditLog: defineTable({
         action: v.string(),
         adminEmail: v.string(),
@@ -2749,6 +2770,8 @@ export const schema = defineSchema({
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
         document: v.string(),
         organizationId: v.string(),
+        // When the document's `retention` last changed: a notice a member got before it was about another window (`chat/archive-retention.ts`).
+        retentionChangedAt: v.optional(v.number()),
         // Moves on every write, so a reader can tell a newer policy from the one it holds.
         revision: v.number(),
         schemaVersion: v.number(),
@@ -5910,6 +5933,11 @@ export const schema = defineSchema({
         dailyBriefOfferDismissedAt: v.optional(v.number()),
         // The permission mode a new chat starts with (`chat/lib/thread-permission-mode.ts`). Absent = auto.
         defaultPermissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Delete archived chats for good after this many days (`chat/archive-retention.ts`): 30, 90 or 365. Absent, 0 or any other value
+        // deletes nothing. Written only by `setArchivedRetention`, never by `updateUserSettings`.
+        deleteArchivedAfterDays: v.optional(v.number()),
+        // When the person last changed it (server time). A notice from before it announced another window and no longer counts.
+        deleteArchivedChangedAt: v.optional(v.number()),
         // Appearance: UI spacing preset (accepted values: `auth/fields.ts`).
         density: v.optional(v.string()),
         dictationLanguage: v.optional(v.string()),
