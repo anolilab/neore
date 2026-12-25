@@ -274,7 +274,7 @@ const ProjectRepositories: FC<{ projectId: string }> = ({ projectId }) => {
         <section aria-busy={loading} aria-labelledby={labelId} className="border-border/50 space-y-3 border-t pt-5 outline-none" ref={sectionRef} tabIndex={-1}>
             <div className="space-y-1">
                 <Label className="text-sm font-medium" id={labelId}>{t`Repositories`}</Label>
-                <p className="text-muted-foreground text-xs">{t`Coding-agent runs in this project offer these repositories, with the default preselected.`}</p>
+                <p className="text-muted-foreground text-xs">{t`Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch.`}</p>
             </div>
 
             {projectFailed && !project && (

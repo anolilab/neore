@@ -9465,6 +9465,7 @@ msgstr "このドキュメントを表示するには、別のチャットで開
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "このファイルをパネルで表示するには、開いているドキュメントを閉じてください。"
 
@@ -9672,8 +9673,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Mistral の開発特化型モデルを必要とするコーディングタスク"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリが選択肢に表示され、デフォルトがあらかじめ選択されます。"
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリが選択肢に表示され、デフォルトがあらかじめ選択されます。"
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "このプロジェクトのコーディングエージェントの実行では、これらのリポジトリから選べ、既定のものがあらかじめ選択されます。新しいワークツリーはリポジトリの既定ブランチから始まり、プルリクエストはそのブランチに向けて作成されます。"
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22516,8 +22521,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "今回だけ実行します。次回はまた確認します。"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "フォルダーの最新のコミットから始まります。フォルダー内のコミットされていない変更や、リポジトリが無視するファイルは含まれません。"
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "プロジェクトがこのリポジトリに設定した既定ブランチがフォルダーにあればそこから、なければフォルダーの最後のコミットから始まります。フォルダー内のコミットされていない変更と、リポジトリが無視するファイルは含まれません。"
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "フォルダーの最新のコミットから始まります。フォルダー内のコミットされていない変更や、リポジトリが無視するファイルは含まれません。"
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -25069,6 +25078,11 @@ msgstr "スキーママイグレーションとバックアップ付きのマネ
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Manual Edit"
 msgstr "手動編集"
+
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "{0} という名前のファイルが多数あります。「ファイル」タブで検索してください。"
 
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
@@ -29760,6 +29774,10 @@ msgstr "{filename} を開く"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "{modelName} をチャット全体で開く"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "{place} を開く"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49678,6 +49696,10 @@ msgstr "ブラウザーがまだ開いているか確認できませんでした
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "この確認がまだ開いているかを確かめられませんでした。"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "どのファイルですか?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

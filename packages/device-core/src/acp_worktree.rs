@@ -120,7 +120,25 @@ pub struct StartWorktree {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handoff: Option<StartHandoff>,
     pub id: String,
+    /// The branches the project's repositories start from, for a NEW worktree: the desktop takes the one whose repository is this folder's own
+    /// remote, where the folder has that branch, and the folder's own commit otherwise. Never set together with another way to name a start.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub start_branches: Vec<StartBranch>,
 }
+
+/// The branch new work in one repository of the project starts from. A branch and an address only: the desktop compares the address with the
+/// folder's remote and never asks it for anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartBranch {
+    pub branch: String,
+    pub repository: String,
+}
+
+/// The most repositories a project lists (the backend's `MAX_PROJECT_REPOSITORIES`).
+const START_BRANCHES_MAX: usize = 20;
+/// The longest repository address taken, in bytes.
+const REPOSITORY_MAX_BYTES: usize = 2048;
 
 /// A handoff branch by its id, with the two keyed hashes the desktop checks before a worktree is made: that this folder's remote is the one the work
 /// was pushed to, and that the branch still holds the commit that was pushed (`acp_handoff.rs`).
@@ -363,10 +381,12 @@ pub(crate) fn start_worktree(
         return Err(START_ON_SERVER.into());
     }
 
-    if request
-        .keys()
-        .any(|key| !matches!(key.as_str(), "id" | "branch" | "baseBranch" | "handoff"))
-    {
+    if request.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "id" | "branch" | "baseBranch" | "handoff" | "startBranches"
+        )
+    }) {
         return Err(START_INVALID.into());
     }
 
@@ -393,6 +413,14 @@ pub(crate) fn start_worktree(
         Some(_) => return Err(START_INVALID.into()),
     };
 
+    let start_branches = match request.get("startBranches") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(value) if branch.is_none() && base_branch.is_none() && handoff.is_none() => {
+            start_branches_of(value)?
+        }
+        Some(_) => return Err(START_INVALID.into()),
+    };
+
     if !worktrees_on(settings, folder_id) {
         return Err(START_OFF.into());
     }
@@ -414,7 +442,48 @@ pub(crate) fn start_worktree(
         branch,
         handoff,
         id: id.to_owned(),
+        start_branches,
     }))
+}
+
+fn start_branches_of(value: &Value) -> Result<Vec<StartBranch>, String> {
+    let entries = value
+        .as_array()
+        .filter(|entries| entries.len() <= START_BRANCHES_MAX)
+        .ok_or(START_INVALID)?;
+
+    entries
+        .iter()
+        .map(|entry| {
+            let entry = entry
+                .as_object()
+                .filter(|entry| {
+                    entry
+                        .keys()
+                        .all(|key| matches!(key.as_str(), "branch" | "repository"))
+                })
+                .ok_or(START_INVALID)?;
+            let branch = entry
+                .get("branch")
+                .and_then(Value::as_str)
+                .filter(|branch| valid_branch(branch))
+                .ok_or(START_INVALID)?;
+            let repository = entry
+                .get("repository")
+                .and_then(Value::as_str)
+                .filter(|repository| {
+                    !repository.is_empty()
+                        && repository.len() <= REPOSITORY_MAX_BYTES
+                        && !repository.chars().any(char::is_control)
+                })
+                .ok_or(START_INVALID)?;
+
+            Ok(StartBranch {
+                branch: branch.to_owned(),
+                repository: repository.to_owned(),
+            })
+        })
+        .collect()
 }
 
 fn start_handoff(value: &Value) -> Result<StartHandoff, String> {

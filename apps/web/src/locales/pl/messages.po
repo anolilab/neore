@@ -9465,6 +9465,7 @@ msgstr "Zamknij dokument otwarty w innym czacie, aby zobaczyć ten."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Zamknij otwarty dokument, aby zobaczyć ten plik w panelu."
 
@@ -9672,8 +9673,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "Zadania programistyczne wymagające wyspecjalizowanego modelu Mistral nastawionego na rozwój oprogramowania"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry."
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "Uruchomienia agentów kodujących w tym projekcie oferują te repozytoria, z domyślnym wybranym z góry. Nowe worktree zaczynają się od domyślnej gałęzi repozytorium, a pull requesty do niej trafiają."
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22516,8 +22521,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "Uruchomi to tylko tym razem. Następnym razem znów zapyta."
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "Zaczyna się od domyślnej gałęzi, którą projekt ustawia dla tego repozytorium, jeśli folder ma tę gałąź, a w przeciwnym razie od ostatniego commita folderu. Nie zawiera niezatwierdzonych zmian w folderze ani plików ignorowanych przez repozytorium."
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "Zaczyna od ostatniego commita folderu. Niezatwierdzone zmiany w folderze i pliki ignorowane przez repozytorium nie są w nim zawarte."
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -25069,6 +25078,11 @@ msgstr "Zarządzany Postgres z migracjami schematu i kopiami zapasowymi"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Manual Edit"
 msgstr "Ręczna edycja"
+
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "Wiele plików nosi nazwę {0}. Wyszukaj go na karcie Pliki."
 
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
@@ -29760,6 +29774,10 @@ msgstr "Otwórz {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "Otwórz {modelName} w pełnym czacie"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "Otwórz {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49678,6 +49696,10 @@ msgstr "Nie udało się sprawdzić, czy przeglądarka jest nadal otwarta."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Nie udało się sprawdzić, czy ta weryfikacja jest nadal otwarta."
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "Który plik?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

@@ -23,6 +23,7 @@ import { useCopyFileAction } from "@/features/chat/copy-file/copy-file-action";
 import useMCPToolMeta from "@/features/chat/core/hooks/use-mcp-tool-meta";
 import LinkPreviewSlot from "@/features/chat/link-preview/link-preview-slot";
 import PinnableImage from "@/features/chat/pins/pinnable-image";
+import ReplyFiles from "@/features/chat/thread/reply-files";
 import ToolAutoApproval from "@/features/chat/thread/tool-auto-approval";
 import TOOL_WIDGETS from "@/features/chat/thread/widgets";
 import KnowledgeSourceGroup from "@/features/knowledge/components/knowledge-source-group";
@@ -211,15 +212,17 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
     return (
         <FetchableOriginsProvider origins={FETCHABLE_ORIGINS}>
             <ToolOutputLoaderProvider value={loadToolOutput}>
-                <FileActionContext value={copyFileAction}>
-                    <MessageContentUI
-                        citationLabel={citationLabel}
-                        className={className}
-                        components={components}
-                        isStreaming={isStreaming}
-                        message={message as unknown as ChatMessage}
-                    />
-                </FileActionContext>
+                <ReplyFiles message={message}>
+                    <FileActionContext value={copyFileAction}>
+                        <MessageContentUI
+                            citationLabel={citationLabel}
+                            className={className}
+                            components={components}
+                            isStreaming={isStreaming}
+                            message={message as unknown as ChatMessage}
+                        />
+                    </FileActionContext>
+                </ReplyFiles>
                 <LinkPreviewSlot isStreaming={isStreaming} message={message} />
             </ToolOutputLoaderProvider>
         </FetchableOriginsProvider>

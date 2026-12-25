@@ -9465,6 +9465,7 @@ msgstr "请关闭在其他聊天中打开的文档，以查看此文档。"
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "请先关闭已打开的文档，再在面板中查看此文件。"
 
@@ -9672,8 +9673,12 @@ msgid "Coding tasks requiring Mistral's specialized development-focused model"
 msgstr "需要 Mistral 开发专用模型的编程任务"
 
 #: src/features/projects/components/project-repositories.tsx
-msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
-msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+#~ msgid "Coding-agent runs in this project offer these repositories, with the default preselected."
+#~ msgstr "此项目中的编码代理运行会提供这些仓库，并预先选中默认仓库。"
+
+#: src/features/projects/components/project-repositories.tsx
+msgid "Coding-agent runs in this project offer these repositories, with the default preselected. New worktrees and pull requests start from and go into a repository's default branch."
+msgstr "此项目中的编码代理运行会提供这些仓库,并预先选中默认仓库。新的工作树从仓库的默认分支开始,拉取请求也会合并到该分支。"
 
 #: src/lib/model-descriptions.ts
 msgid "Coding-specialized model from Alibaba"
@@ -22516,8 +22521,12 @@ msgid "It runs this once. Next time, it asks again."
 msgstr "仅运行这一次。下次会再次询问。"
 
 #: src/features/chat/host/host-worktree.tsx
-msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
-msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
+msgid "It starts from the default branch the project sets for this repository, if the folder has that branch, and from the folder's last commit otherwise. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+msgstr "如果文件夹中有项目为此仓库设置的默认分支,则从该分支开始,否则从文件夹的最后一次提交开始。文件夹中未提交的更改以及仓库忽略的文件不包含在内。"
+
+#: src/features/chat/host/host-worktree.tsx
+#~ msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
+#~ msgstr "它从文件夹的最新提交开始。文件夹中尚未提交的更改和仓库忽略的文件不会包含在内。"
 
 #: src/features/develop/components/start-on-computer-dialog.tsx
 msgid "It starts now, from the folder {folderLabel}. It is asked to change the code, run the tests, push a branch and open a {requestNoun}."
@@ -25069,6 +25078,11 @@ msgstr "托管 Postgres，支持架构迁移和备份"
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "Manual Edit"
 msgstr "手动编辑"
+
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "有许多名为 {0} 的文件。请在“文件”标签页中搜索。"
 
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
@@ -29760,6 +29774,10 @@ msgstr "打开 {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "在完整聊天中打开 {modelName}"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "打开 {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49678,6 +49696,10 @@ msgstr "无法确认浏览器是否仍处于打开状态。"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "无法确认此验证是否仍然开放。"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "哪个文件?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

@@ -1,7 +1,8 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { isWorktreeCapable } from "../../devices/lib/state";
+import { isStartBranchCapable, isWorktreeCapable } from "../../devices/lib/state";
 import { sha256Hex } from "../../lib/crypto";
+import { projectStartBranches, readableProject } from "../../projects/functions";
 import { LunoraError } from "lunorash/server";
 import type { HandoffStart } from "./handoff-work";
 import { pendingHandoffStart, worktreeBeforeHandoff } from "./handoff-work";
@@ -110,6 +111,15 @@ export type WorktreeStart = {
     /** The work of another computer the new worktree begins with (`handoff-work.ts`). Never set with `branch` or `baseBranch`. */
     handoff?: HandoffStart;
     id: string;
+    /** The branch new work starts from in each repository of the project; the computer picks the one of its folder. Never set with another start. */
+    startBranches?: StartBranch[];
+};
+
+/** The branch new work in one repository of a project starts from (`projectRepositories.defaultBranch`). */
+export type StartBranch = {
+    branch: string;
+    /** The repository's address, as the project lists it. */
+    repository: string;
 };
 
 /** What a caller that starts a session says about a worktree: that it wants one (and, for a fork, what it forks), or the id and branch it wants it to have. */
@@ -146,6 +156,21 @@ const branchOnTarget = async (
 
     // Of this worktree: a chat that came back with its work has a new one, and the branch of the one before does not hold it.
     return page.find((session) => session.worktreeBranch !== undefined && session.worktreeId === worktreeId)?.worktreeBranch;
+};
+
+/** The branches new work starts from in the project the thread is in. One the computer would refuse is left out, so the start goes on without it. */
+const startBranchesOf = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<StartBranch[]> => {
+    const thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+    // As its owner reads it now: a project they have left since says nothing any more.
+    const project = thread?.projectId && thread.userId ? await readableProject(ctx as MutationCtx, thread.projectId, thread.userId, { primary: true }) : null;
+
+    if (project === null) {
+        return [];
+    }
+
+    const branches = await projectStartBranches(ctx as MutationCtx, project._id);
+
+    return branches.filter((entry) => isWorktreeBranch(entry.branch));
 };
 
 /** How many of a thread's newest sessions on one computer and folder are read for its branch. */
@@ -224,7 +249,17 @@ export const worktreeStartFor = async (
             ? undefined
             : await pendingHandoffStart(ctx, { deviceId: args.device._id, folderId: args.folderId, threadId: args.threadId, worktreeId: id }));
 
-    return { id, ...(branch !== undefined && { branch }), ...(baseBranch !== undefined && { baseBranch }), ...(handoff !== undefined && { handoff }) };
+    // The computer makes a new branch: a first start, or one after a start that failed before it had made any (the thread then already has an id).
+    const isNew = branch === undefined && baseBranch === undefined && handoff === undefined;
+    const startBranches = isNew && isStartBranchCapable(args.device) ? await startBranchesOf(ctx, args.threadId) : [];
+
+    return {
+        id,
+        ...(branch !== undefined && { branch }),
+        ...(baseBranch !== undefined && { baseBranch }),
+        ...(handoff !== undefined && { handoff }),
+        ...(startBranches.length > 0 && { startBranches }),
+    };
 };
 
 /** `error.data.code` of a start refused because the computer cannot make a worktree. */
