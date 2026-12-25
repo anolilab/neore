@@ -95,6 +95,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return { name: "createThreadRelationshipPublic" };
                             },
                         },
+                        softDeleteThread: {
+                            mutationOptions: () => {
+                                return { name: "softDeleteThread" };
+                            },
+                        },
                     },
                 },
             };
@@ -487,10 +492,10 @@ describe("useComparisonChat first send refused by a child", () => {
         await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
         expect(parentDraft()).toMatchObject({ composerDraftFrom: "promptLink" });
         expect(parentDraft()?.composerAttachments.map((attachment) => attachment.fileId)).toStrictEqual(["file-1"]);
-        expect(Object.keys(localStorage).some((key) => key.includes("thread-1"))).toBe(true);
+        expect(localStorage.getItem("neore-draft:user-1:thread-1")).not.toBeNull();
     });
 
-    it("still goes to the parent and names the column whose thread could not be created, when another got the prompt", async () => {
+    it("names a column whose link could not be written, and hands over no draft when the others took it", async () => {
         answerBy({});
 
         let links = 0;
@@ -504,7 +509,62 @@ describe("useComparisonChat first send refused by a child", () => {
         await send();
 
         expect(harness.navigate).toHaveBeenCalledOnce();
-        expect(String(harness.showError.mock.calls[0]?.[0])).toContain("Not sent to");
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
+            "model-b could not be added to the comparison. Something went wrong on our end. Please try again later.",
+        );
+        expect(useChatUIStore.getState().composerText).toBe("");
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        // A resend from the parent reaches only the linked column, so the draft is not handed over.
+        expect(parentDraft()).toBeUndefined();
+    });
+
+    it("names both groups and hands the draft over when one column was refused and another was never added", async () => {
+        const paused = () => Response.json({ error: "PAUSED" }, { status: 409 });
+
+        answerBy({ "model-a": paused });
+
+        let links = 0;
+
+        mutationFailure.once = () => {
+            links += 1;
+
+            return links === 2;
+        };
+        await send();
+
+        const shown = String(harness.showError.mock.calls[0]?.[0]);
+
+        expect(shown).toContain("Not sent to Model A.");
+        expect(shown).toContain("model-b could not be added to the comparison.");
         await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+    });
+
+    it("removes the parent this send made, keeps the draft and does not navigate when no column was created", async () => {
+        answerBy({});
+        mutationFailure.once = () => true;
+        await send();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        expect(mutations.filter((entry) => entry.name === "softDeleteThread").map((entry) => entry.args)).toStrictEqual([{ threadId: "thread-1" }]);
+        expect(parentDraft()).toBeUndefined();
+    });
+
+    it("never removes a parent that was there before", async () => {
+        answerBy({});
+        mutationFailure.once = () => true;
+
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt", parentThreadId: "existing" }));
+
+        useChatUIStore.getState().setComposerText("compare these");
+        await act(async () => {
+            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"]);
+        });
+
+        expect(mutations.some((entry) => entry.name === "softDeleteThread")).toBe(false);
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        expect(harness.navigate).not.toHaveBeenCalled();
     });
 });

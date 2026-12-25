@@ -1688,6 +1688,10 @@ msgstr "{name}，无法预览"
 msgid "{name}: no longer shared with you."
 msgstr "{name}：已不再与你共享。"
 
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
+msgid "{names} could not be added to the comparison."
+msgstr "无法将 {names} 添加到比较中。"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}，另有 {more} 项"

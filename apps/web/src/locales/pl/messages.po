@@ -1688,6 +1688,10 @@ msgstr "{name}, podgląd niedostępny"
 msgid "{name}: no longer shared with you."
 msgstr "{name}: nie jest już Ci udostępniany."
 
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
+msgid "{names} could not be added to the comparison."
+msgstr "Nie udało się dodać do porównania: {names}."
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}, +{more} więcej"

@@ -161,6 +161,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
     // Mutations
     const { mutateAsync: createThreadMutation } = useMutation(crpc.chat.functions.createThread.mutationOptions());
     const { mutateAsync: createRelationshipMutation } = useMutation(crpc.chat.functions.createThreadRelationshipPublic.mutationOptions());
+    const { mutateAsync: deleteThreadMutation } = useMutation(crpc.chat.functions.softDeleteThread.mutationOptions());
 
     // Check if any branch is streaming
     const isStreaming = useMemo(() => branches.some((b) => b.isLoading || !!b.activeStreamId), [branches]);
@@ -279,10 +280,15 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 // Wait for all branches to be created and messages sent
                 const results = await Promise.all(branchPromises);
 
-                // Nothing was created for any column: nothing exists to go to, and the draft stays where it is.
+                // Nothing was created for any column: nothing exists to go to, and the draft stays where it is. The parent this
+                // send made is moved to the trash (best effort), so retries do not pile up empty comparisons; a parent that was
+                // there before (the prop) is never touched.
                 if (results.every(({ created }) => !created)) {
                     if (createdParent !== undefined) {
                         setParentThread(null);
+                        void deleteThreadMutation({ threadId: createdParent as Id<"threads"> }).catch((deleteError: unknown) => {
+                            console.error("[useComparisonChat] Could not remove the empty comparison:", deleteError);
+                        });
                     }
 
                     throw results[0]?.outcome.error ?? new Error("No comparison column was created");
@@ -290,7 +296,14 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
                 setBranches(results.map(({ branch }) => branch));
 
-                const refusal = refusalMessageOf(results.map(({ outcome }) => outcome));
+                const refusal = refusalMessageOf(
+                    results.map(({ created, outcome }) => {
+                        return { ...outcome, notAdded: !created };
+                    }),
+                );
+                // Only a column that joined the comparison can be sent to again from the parent: its composer posts to the linked
+                // children. A column that was never created gets no hand-over, or a resend would repeat the message for the others.
+                const handOver = results.some(({ created, outcome }) => created && outcome.error !== undefined);
 
                 // The composer is emptied first, then the draft is handed to the parent's composer in the same step as the route
                 // change, never after it: the navigation can wait (a pending app update holds it) or never settle.
@@ -298,8 +311,12 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
                 if (refusal !== undefined) {
                     showError(refusal, { duration: 10_000, id: "comparison-send-refused" });
+                }
+
+                if (handOver) {
                     // Sending from the parent repeats it through the follow-up path. Parked or stored now, it is restored when that
                     // composer mounts (`composer.tsx`, `chat-split-view.tsx`).
+                    // Without a session (and a navigation that never happens) it is only parked in memory, and a reload loses it.
                     appendToComposerFor(
                         comparisonParentId,
                         { attachments: attachments ?? [], draftFrom, text },
@@ -329,6 +346,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
             newChatsTemporary,
             createThreadMutation,
             createRelationshipMutation,
+            deleteThreadMutation,
             navigate,
             t,
             effortFor,
