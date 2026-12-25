@@ -95,6 +95,9 @@ vi.mock(import("./kept-files"), () => ({
     },
 } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- native image module
+vi.mock(import("./prepare-photo"), () => ({ preparePhoto: async (file: unknown) => file } as never));
+
 const Probe = () => {
     useShareIn();
 
