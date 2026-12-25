@@ -2482,6 +2482,10 @@ msgstr "まずはいくつか質問させてください"
 msgid "A few things people like to know before they start."
 msgstr "始める前によく聞かれることをまとめました。"
 
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "A field of a result: <0>{{step.title}}</0>"
+msgstr "結果のフィールド: <0>{{step.title}}</0>"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "「ファイルが一致したとき」に適用するファイルには、パターンが 1 つ以上必要です。"
@@ -3914,6 +3918,7 @@ msgstr "外部コンテンツ参照後"
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/types/index.ts
 msgid "Agent"
 msgstr "エージェント"
 
@@ -4398,6 +4403,10 @@ msgstr "「{tool}」を許可しますか？"
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "下書きサーバーの「delete_files」を許可しますか？"
 
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Allow a typed answer too"
+msgstr "自由入力の回答も許可"
+
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for 1 hour"
 msgstr "1 時間許可"
@@ -4477,6 +4486,10 @@ msgstr "アカウントをお持ちですか？"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Already linked to this thread."
 msgstr "すでにこのスレッドにリンクされています。"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Also read from connected apps"
+msgstr "接続済みアプリからも読み取る"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Also these"
@@ -4803,6 +4816,10 @@ msgstr "回答済み"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "会話を使わずに回答しました。このチャットはお使いのコンピュータ上で実行されています。"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Answers to choose from, one per line (optional)"
+msgstr "選択肢の回答、1 行に 1 つ（任意）"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "anthropic"
@@ -5499,6 +5516,10 @@ msgstr "エージェントにテキストを書いてもらう"
 msgid "Ask this in the chat"
 msgstr "チャットで頼む"
 
+#: src/features/workflow/types/index.ts
+msgid "Ask you and wait for the answer"
+msgstr "質問して回答を待つ"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "別のアシスタントに覚えていることの一覧を出してもらい、その回答を貼り付けて、残す事実を選んでください。貼り付けたテキストは事実のリストとしてのみ読み取られます。"
@@ -5595,6 +5616,10 @@ msgstr "チェックの間隔は最低 {EVENT_MIN_INTERVAL_MINUTES} 分です。
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "At least {minLength} characters"
 msgstr "{minLength} 文字以上"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "At most 30 days. The run goes on by itself afterwards."
+msgstr "最長 30 日。その後、実行は自動的に続きます。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -11763,6 +11788,8 @@ msgid "Date"
 msgstr "日付"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
+#: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Date and time"
 msgstr "日付と時刻"
 
@@ -11780,6 +11807,7 @@ msgid "Day {monthDay} of the months that have one, at {time} UTC"
 msgstr "その日がある月の{monthDay}日 {time} UTC"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
+#: src/features/workflow/components/nodes/wait-node.tsx
 msgid "days"
 msgstr "日"
 
@@ -17288,6 +17316,10 @@ msgstr "対象: {name}"
 msgid "For a deleted account"
 msgstr "対象: 削除されたアカウント"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "For a while"
+msgstr "一定時間"
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For another member"
 msgstr "対象: 別のメンバー"
@@ -18147,6 +18179,10 @@ msgstr "戻る"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Go Back"
 msgstr "戻る"
+
+#: src/features/workflow/types/index.ts
+msgid "Go on after a while or at a time"
+msgstr "一定時間後または指定日時に続行"
 
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
@@ -19193,9 +19229,17 @@ msgstr "時間"
 msgid "Hour of the day"
 msgstr "時刻"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "hours"
+msgstr "時間"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Hours"
 msgstr "時間"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Hours to wait for an answer"
+msgstr "回答を待つ時間数"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Hover a day, or focus the chart and use the arrow keys."
@@ -19229,6 +19273,10 @@ msgstr "仕組み"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "一時チャットが自動削除されるまでの保持期間です。既定：24 時間。"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "How long to wait"
+msgstr "待機時間"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
@@ -20201,6 +20249,14 @@ msgstr "上に行を挿入"
 msgid "Insert row below"
 msgstr "下に行を挿入"
 
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "Insert the result of an earlier step"
+msgstr "前のステップの結果を挿入"
+
+#: src/features/workflow/components/nodes/placeholder-field.tsx
+msgid "Insert the result of…"
+msgstr "結果を挿入…"
+
 #: src/features/prompts/components/variable-insertion.tsx
 msgid "Insert Variable"
 msgstr "変数を挿入"
@@ -20275,6 +20331,7 @@ msgstr "指示"
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
 msgid "Instructions"
 msgstr "指示"
 
@@ -21637,6 +21694,10 @@ msgstr ""
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Let a quick check approve low-risk calls"
 msgstr "クイックチェックで低リスクの呼び出しを承認する"
+
+#: src/features/workflow/types/index.ts
+msgid "Let an agent work on its own with reading tools"
+msgstr "読み取り用ツールでエージェントに自動で作業させる"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Let Claude Code change my repository on GitHub. Repository: … What to do: …"
@@ -23875,6 +23936,10 @@ msgstr "MiniMax の最も高性能な推論 LLM"
 msgid "MiniMax's most refined production model"
 msgstr "MiniMax の最も洗練された本番向けモデル"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "minutes"
+msgstr "分"
+
 #: src/features/auth/hooks/use-captcha.tsx
 msgid "Missing captcha response"
 msgstr "CAPTCHA の応答がありません"
@@ -24006,6 +24071,7 @@ msgstr "モード: {0}"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
+#: src/features/workflow/components/nodes/agent-node.tsx
 #: src/features/workflow/components/nodes/ai-node.tsx
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
@@ -25414,6 +25480,14 @@ msgstr "クローンの応答がありませんでした。もう一度試す前
 msgid "No answer recorded"
 msgstr "回答の記録なし"
 
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "No answer: fail the run"
+msgstr "回答なし: 実行を失敗にする"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "No answer: go on without one"
+msgstr "回答なし: そのまま続ける"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
 msgstr "絞りが選択されていません"
@@ -26252,6 +26326,10 @@ msgstr "いいえ。Neore なら、1 つのアカウントで {0} を含むす�
 msgid "Nobody"
 msgstr "なし"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Nobody is there to approve anything, so an agent step can only read."
+msgstr "承認する人がいないため、エージェントのステップは読み取りのみ可能です。"
+
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Node content"
 msgstr "ノードのコンテンツ"
@@ -26775,6 +26853,10 @@ msgstr "オフ: 返信のストリーミング中に送ったメッセージは�
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Off: no tool calls"
 msgstr "オフ: ツール呼び出し不可"
+
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Offer at most 10 different answers, and wait at most 30 days for one"
+msgstr "選べる回答は異なるもの10個まで、待つ期間は30日までにしてください"
 
 #: src/features/devices/components/device-scope.tsx
 msgid "Offered only in chats that belong to the projects above. It applies from the next message."
@@ -30560,8 +30642,13 @@ msgid "Query usage analytics and costs"
 msgstr "使用状況の分析とコストを照会"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/workflow/types/index.ts
 msgid "Question"
 msgstr "質問"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Question for you"
+msgstr "あなたへの質問"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -30911,6 +30998,10 @@ msgstr "リストを読み直す"
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "新しいサポートチケットを読んで要約を書く"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Read web pages"
+msgstr "ウェブページを読む"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
@@ -33641,6 +33732,10 @@ msgstr "名前またはメールアドレスで検索..."
 msgid "Search chats"
 msgstr "チャットを検索"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search code examples"
+msgstr "コード例を検索"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 msgid "Search columns..."
 msgstr "列を検索..."
@@ -33691,6 +33786,10 @@ msgstr "アイコンを検索..."
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Search for the latest news about space exploration"
 msgstr "宇宙探査に関する最新ニュースを検索する"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search GitHub"
+msgstr "GitHub を検索"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Search GitHub repositories and code"
@@ -33769,6 +33868,10 @@ msgstr "変数を検索または作成..."
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Search pages"
 msgstr "ページを検索"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search papers"
+msgstr "論文を検索"
 
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Search prompts"
@@ -33855,6 +33958,10 @@ msgstr "マーケットプレイスを検索"
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "開いているスレッドのメッセージを検索して、一致する箇所をハイライトします。ブラウザの検索（{0}）を使い続けるには、割り当てないままにしてください"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search the web"
+msgstr "ウェブを検索"
+
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search thread titles and summaries"
 msgstr "スレッドのタイトルと要約を検索"
@@ -33880,6 +33987,10 @@ msgstr "ワークフローを検索..."
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Search X posts"
 msgstr "X の投稿を検索"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Search your knowledge base"
+msgstr "ナレッジベースを検索"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Search your knowledge files and score retrieval (hit rate, MRR, precision, recall) and faithfulness."
@@ -34655,6 +34766,10 @@ msgstr "{serverName} MCP サーバー（{address}）の {header} ヘッダーと
 msgid "Set color to {color}"
 msgstr "色を {color} に設定"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "Set how long to wait, at most 30 days"
+msgstr "待機時間を設定してください（最長 30 日）"
+
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Set Password"
 msgstr "パスワードを設定"
@@ -34960,6 +35075,10 @@ msgstr "ショートカット"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Shortcuts"
 msgstr "ショートカット"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "Should this be sent?"
+msgstr "これを送信しますか？"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Show {fieldLabel}"
@@ -38823,6 +38942,14 @@ msgstr "エージェントループは体系的なタスク実行のため常に
 msgid "The agent made no file changes."
 msgstr "エージェントはファイルを変更しませんでした。"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "The agent must answer with these fields."
+msgstr "エージェントはこれらのフィールドで回答する必要があります。"
+
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "The agent needs instructions"
+msgstr "エージェントに指示が必要です"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "お使いのコンピュータ上のエージェントが変更を読み取っています…"
@@ -40014,6 +40141,10 @@ msgstr "プロバイダーリストに、{EMBEDDING_MODEL_ID} と {RERANK_MODEL_
 #: src/features/chat/header/direct-commit.tsx
 msgid "The pull request could not be opened."
 msgstr "プルリクエストを開けませんでした。"
+
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "The question is empty"
+msgstr "質問が空です"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The question waited too long. Ask again."
@@ -42052,6 +42183,10 @@ msgstr "TikTok 動画"
 msgid "Tilt-Shift"
 msgstr "ティルトシフト"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Time to wait"
+msgstr "待つ時間"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "time zone"
 msgstr "タイムゾーン"
@@ -42429,6 +42564,10 @@ msgstr "{0} のツール"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Tools for this project"
 msgstr "このプロジェクトのツール"
+
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "Tools it may use"
+msgstr "使用できるツール"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -43262,6 +43401,10 @@ msgstr "「{0}」をアンインストールしました"
 msgid "Unique approach to language modeling"
 msgstr "言語モデリングへの独自のアプローチ"
 
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Unit"
+msgstr "単位"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "United States"
 msgstr "米国"
@@ -43423,6 +43566,10 @@ msgstr "{until} まで"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Until a chat is paired, the bot answers only that it is private. Send /pair with the code from settings to link your contact."
 msgstr "チャットがペアリングされるまで、ボットは非公開であることのみ返信します。設定のコードを添えて /pair を送信し、連絡先をリンクしてください。"
+
+#: src/features/workflow/components/nodes/wait-node.tsx
+msgid "Until a date"
+msgstr "指定日時まで"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -44780,6 +44927,10 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "幅"
 
+#: src/features/workflow/types/index.ts
+msgid "Wait"
+msgstr "待機"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Wait a moment, then try again."
 msgstr "しばらく待ってから、もう一度お試しください。"
@@ -45264,6 +45415,10 @@ msgstr "ガイドで何に注目すべきですか？"
 msgid "What the agent asked your devices to do in the last 30 days."
 msgstr "過去 30 日間にエージェントがあなたのデバイスに依頼した内容です。"
 
+#: src/features/workflow/components/nodes/agent-node.tsx
+msgid "What the agent should do…"
+msgstr "エージェントにしてほしいこと…"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "What the agent's browser sees"
 msgstr "エージェントのブラウザーに表示されている内容"
@@ -45382,6 +45537,10 @@ msgstr "ファイルが一致したとき"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "必要なとき"
+
+#: src/features/workflow/components/nodes/ask-node.tsx
+msgid "When nobody answers in time"
+msgstr "時間内に回答がない場合"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."

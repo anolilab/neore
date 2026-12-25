@@ -1,7 +1,9 @@
 import type { NodeTypes } from "@xyflow/react";
 
 import AdvancedControlsNode from "./advanced-controls-node";
+import AgentNode from "./agent-node";
 import AINode from "./ai-node";
+import AskNode from "./ask-node";
 import AudioNode from "./audio-node";
 import BackgroundRemovalNode from "./background-removal-node";
 import BranchNode from "./branch-node";
@@ -25,10 +27,13 @@ import TextNode from "./text-node";
 import TranscriptionNode from "./transcription-node";
 import UpscaleNode from "./upscale-node";
 import VideoNode from "./video-node";
+import WaitNode from "./wait-node";
 
 export const nodeTypes: NodeTypes = {
     "advanced-controls": AdvancedControlsNode,
+    agent: AgentNode,
     ai: AINode,
+    ask: AskNode,
     audio: AudioNode,
     "background-removal": BackgroundRemovalNode,
     branch: BranchNode,
@@ -52,10 +57,13 @@ export const nodeTypes: NodeTypes = {
     transcription: TranscriptionNode,
     upscale: UpscaleNode,
     video: VideoNode,
+    wait: WaitNode,
 };
 
 export { default as AdvancedControlsNode } from "./advanced-controls-node";
+export { default as AgentNode } from "./agent-node";
 export { default as AINode } from "./ai-node";
+export { default as AskNode } from "./ask-node";
 export { default as AudioNode } from "./audio-node";
 export { default as BackgroundRemovalNode } from "./background-removal-node";
 export { default as BaseNode } from "./base-node";
@@ -80,3 +88,4 @@ export { default as TextNode } from "./text-node";
 export { default as TranscriptionNode } from "./transcription-node";
 export { default as UpscaleNode } from "./upscale-node";
 export { default as VideoNode } from "./video-node";
+export { default as WaitNode } from "./wait-node";

@@ -8,6 +8,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@ui/utils/cn";
 import { useReactFlow } from "@xyflow/react";
 import {
+    Bot,
     BoxSelect,
     Brain,
     Code,
@@ -16,9 +17,11 @@ import {
     Expand,
     File,
     GitBranch,
+    Hourglass,
     Image,
     ListChecks,
     Maximize2,
+    MessageCircleQuestion,
     MessageSquare,
     Mic,
     Monitor,
@@ -47,7 +50,9 @@ interface NodeSearchDialogProps {
 
 const NODE_ICONS: Record<WorkflowNodeType, React.ComponentType<{ className?: string }>> = {
     "advanced-controls": SlidersHorizontal,
+    agent: Bot,
     ai: Brain,
+    ask: MessageCircleQuestion,
     audio: Volume2,
     "background-removal": Scissors,
     branch: GitBranch,
@@ -71,6 +76,7 @@ const NODE_ICONS: Record<WorkflowNodeType, React.ComponentType<{ className?: str
     transcription: Mic,
     upscale: Maximize2,
     video: Video,
+    wait: Hourglass,
 };
 
 const ALL_TYPES = Object.keys(NODE_CONFIGS) as WorkflowNodeType[];
