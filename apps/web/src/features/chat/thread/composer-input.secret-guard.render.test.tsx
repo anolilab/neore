@@ -850,6 +850,58 @@ describe("ComposerInput with the attach flag on", () => {
         await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(HELD_ALONE), { timeout: SLOW });
     });
 
+    it("keeps the file's text out of the draft when a secret of it was decided while it was going up", async () => {
+        const upload = deferred();
+
+        harness.upload.mockImplementationOnce(async ({ file }) => {
+            await upload.promise;
+
+            return { file, metadata: { fileId: "file-1" }, name: file.name };
+        });
+        useChatUIStore.getState().setComposerText(`password: hunter22x\n${"a line of notes\n".repeat(40)}`);
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Convert" }));
+        await waitFor(() => expect(harness.upload).toHaveBeenCalled(), { timeout: SLOW });
+        pressSend();
+
+        const [row] = await rows();
+
+        fireEvent.change(within(row ?? document.body).getByLabelText("Where it goes"), { target: { value: "as-typed" } });
+        fireEvent.click(screen.getByRole("button", { name: "Continue and send" }));
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toContain("hunter22x"), { timeout: SLOW });
+        await act(async () => {
+            upload.resolve();
+            await upload.promise;
+        });
+
+        await waitFor(() => expect(harness.sendMessage).toHaveBeenCalledTimes(1), { timeout: SLOW });
+        expect(JSON.stringify(harness.sendMessage.mock.calls)).not.toContain("a line of notes");
+        expect(JSON.stringify(harness.sendMessage.mock.calls)).toContain("hunter22x");
+    });
+
+    it("takes no change to a secret while the save of it runs", async () => {
+        const save = deferred();
+
+        harness.hold = save.promise;
+        await pasteAndSend(`use ${SECRET}`);
+
+        const [row] = await rows();
+
+        fireEvent.click(screen.getByRole("button", { name: "Continue and send" }));
+        await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
+
+        expect(
+            within(row ?? document.body)
+                .getByLabelText("Where it goes")
+                .matches(":disabled"),
+        ).toBe(true);
+
+        await act(async () => {
+            save.resolve();
+            await save.promise;
+        });
+    });
+
     it("closes the review when the account changes, and drops the values", async () => {
         await pasteAndSend(`use ${SECRET}`);
         await rows();

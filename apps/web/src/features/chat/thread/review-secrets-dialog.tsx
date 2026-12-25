@@ -167,7 +167,13 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                         const problem = problemOf(row);
 
                         return (
-                            <div aria-labelledby={headingId} className="flex flex-col gap-3 rounded-md border p-3" key={row.id} role="group">
+                            // A save in flight has read the rows already: a change now would not count.
+                            <fieldset
+                                aria-labelledby={headingId}
+                                className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
+                                disabled={isSaving}
+                                key={row.id}
+                            >
                                 <p className="text-sm font-medium" id={headingId}>
                                     {t`Secret ${row.id}`}
                                 </p>
@@ -198,7 +204,7 @@ const ReviewSecretsDialog = ({ isCurrent, isSending, missing, onCancel, onDone, 
                                         {problem}
                                     </p>
                                 )}
-                            </div>
+                            </fieldset>
                         );
                     })}
                     {missing.length > 0 && (

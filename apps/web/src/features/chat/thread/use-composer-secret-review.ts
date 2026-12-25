@@ -1,7 +1,8 @@
 import type { HeldSecret } from "@neore/ai/utils";
 import { containsSecret, secretToken, secretTokenIds, settleSecretToken, withSecretLine } from "@neore/ai/utils";
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { heldSecretsOf, useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
@@ -46,6 +47,17 @@ export const useComposerSecretReview = ({ getChatKey, setText, threadId }: Compo
     const epoch = useHeldSecretsStore((state) => state.epoch);
     const [attaching, setAttaching] = useState<Pick<SecretReview, "epoch" | "isCurrent" | "threadId"> | null>(null);
     const [review, setReview] = useState<SecretReview | null>(null);
+
+    const { data: sessionData, isPending } = useAuthSession();
+    // `undefined` while it is not known who is signed in; nobody counts as an account of its own.
+    const account = sessionData?.user?.id ?? (isPending ? undefined : "");
+
+    // Before the first paint of a composer that another account uses now.
+    useLayoutEffect(() => {
+        if (account !== undefined) {
+            useHeldSecretsStore.getState().claim(account);
+        }
+    }, [account]);
 
     // Another chat or account came up under a dialog: it is not about that one's draft. Adjusted during render, so it never shows there.
     if (review !== null && (review.threadId !== threadId || review.epoch !== epoch)) {
@@ -124,9 +136,9 @@ export const useComposerSecretReview = ({ getChatKey, setText, threadId }: Compo
         [isEnabled, open],
     );
 
-    /** One secret is decided. The draft is read as it is now: the person may have kept typing. */
+    /** One secret is decided. The draft is read as it is now: the person may have kept typing. Returns what took the token's place. */
     const settle = useCallback(
-        (id: string, replacement: "typed" | { line: string }): void => {
+        (id: string, replacement: "typed" | { line: string }): string => {
             const [secret] = heldSecretsOf([id]);
             const text = replacement === "typed" ? (secret?.value ?? "") : replacement.line;
             const store = useHeldSecretsStore.getState();
@@ -134,6 +146,8 @@ export const useComposerSecretReview = ({ getChatKey, setText, threadId }: Compo
             store.settle(text);
             store.release(id);
             setText(settleSecretToken(useChatUIStore.getState().composerText, id, text));
+
+            return text;
         },
         [setText],
     );
