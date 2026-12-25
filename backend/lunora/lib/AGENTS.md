@@ -86,4 +86,4 @@
 
 - **Feature flags** — new code reads a flag through `ctx.flags` (`lunora/flags.ts`, `@lunora/flags`; `ctx.flags.boolean("key", false)`), which asks PostHog for the
   signed-in user's id through `lib/posthog-flag-provider.ts` and resolves with the default on any failure. `lib/feature-flag.ts` (`isFeatureFlagEnabled`,
-  `readFeatureFlag`) is for code with no `ctx` (a queue job, a sweep) and for the handlers that already call it (handoff, connector tools), which are not moved yet; both share one request (`lookUpFlag`). Never add a second PostHog caller.
+  `readFeatureFlag`) is for code with no `ctx` (a queue job, a sweep) and for the handlers that already call it (handoff, connector tools), which are not moved yet; both share one request (`lookUpFlag`). Never add a second PostHog caller. The two relay flags (`agent-sign-in-relay`, `connector-sign-in-card`) reach every client only through `getRelayFlags` (`devices/relay-flags.ts`, no argument, caller's own id, each flag off on failure); the web hook is `useRelayFlag` (`apps/web/src/hooks/use-relay-flags.ts`), so a client never reads them from PostHog's browser client.

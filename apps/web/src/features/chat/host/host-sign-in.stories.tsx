@@ -56,9 +56,8 @@ const meta = {
         ),
     ],
     parameters: {
-        featureFlags: ["agent-sign-in-relay"],
         layout: "centered",
-        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), answered({})) } },
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({})) } },
     },
     title: "Chat/Host sign-in card",
 } satisfies Meta<typeof Card>;
@@ -82,7 +81,7 @@ export const Waiting: Story = {
         msw: {
             handlers: {
                 lunora: lunoraHandlers(
-                    ...userFixtures(),
+                    ...userFixtures({ relayFlags: { agentSignInRelay: true } }),
                     answered({
                         attempts: [
                             {
@@ -110,7 +109,9 @@ export const Waiting: Story = {
 
 /** The computer's own switch is off: the old sentence stays, with where to turn the switch on. */
 export const SwitchOff: Story = {
-    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), answered({ remoteAllowed: false })) } } },
+    parameters: {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({ remoteAllowed: false })) } },
+    },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/turn on "Let my other devices sign in coding agents on this computer"/u)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: /Sign in with|Check/u })).toBeNull();

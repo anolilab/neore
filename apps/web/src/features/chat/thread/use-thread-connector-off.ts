@@ -1,5 +1,4 @@
 import { useLingui } from "@lingui/react/macro";
-import { CONNECTOR_SIGN_IN_FLAG } from "@neore/backend/agent/connector-state-shape";
 import type { ThreadOffKind } from "@neore/backend/chat/thread-server-off";
 import { threadOffEntry } from "@neore/backend/chat/thread-server-off";
 import type { Id } from "@neore/backend/dataModel";
@@ -9,7 +8,7 @@ import { toast } from "sonner";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
-import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 export interface ThreadConnector {
@@ -40,7 +39,7 @@ const useThreadConnectorOff = ({ withCatalog = false }: { withCatalog?: boolean 
     const queryClient = useQueryClient();
     const { thread, threadId } = useChatThread();
     const { data: session } = useAuthSession();
-    const enabled = useFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG) === true;
+    const { isOn: enabled } = useRelayFlag("connectorSignInCard");
     const afterFirstPaint = useAfterFirstPaint();
     const available = enabled && threadId !== undefined && thread?.userId !== undefined && thread.userId === session?.user?.id;
     const { data: catalog } = useQuery({
