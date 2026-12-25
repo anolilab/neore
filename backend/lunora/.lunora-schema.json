@@ -25,6 +25,7 @@
     "add-purchase-look-browser",
     "add-run-args-impersonated",
     "add-run-args-system-context",
+    "add-simulator-tool-kind",
     "add-steer-text-length",
     "add-teammate-steer-fields",
     "add-tool-kind-permission-chunks",
@@ -10809,6 +10810,13 @@
                     "optional": false,
                     "unique": false,
                     "literal": "\"shell\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"simulator\""
                   }
                 ]
               },
