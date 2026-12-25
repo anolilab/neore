@@ -51,7 +51,16 @@ describe("the export", () => {
 
         try {
             await harness.run((async (context: any) => {
-                await context.db.insert("threadCollections", { color: "teal", createdAt: 1, icon: "rocket", name: "Release", pinnedAt: 5, tinted: true, updatedAt: 2, userId: USER });
+                await context.db.insert("threadCollections", {
+                    color: "teal",
+                    createdAt: 1,
+                    icon: "rocket",
+                    name: "Release",
+                    pinnedAt: 5,
+                    tinted: true,
+                    updatedAt: 2,
+                    userId: USER,
+                });
                 await context.db.insert("threadCollections", { color: "red", createdAt: 3, name: "Backend", updatedAt: 4, userId: USER });
                 await context.db.insert("threadCollections", { color: "blue", createdAt: 1, name: "Not mine", updatedAt: 1, userId: OTHER });
             }) as never);

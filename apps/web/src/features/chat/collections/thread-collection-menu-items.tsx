@@ -5,8 +5,8 @@ import type { FC } from "react";
 
 import { showError } from "@/lib/toast";
 
-import CollectionIcon from "./collection-icon";
 import { useCollectionDialogStore } from "./collection-dialog-store";
+import CollectionIcon from "./collection-icon";
 import { useCollectionActions } from "./use-collection-actions";
 import { useThreadCollections } from "./use-thread-collections";
 

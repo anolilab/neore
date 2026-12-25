@@ -35838,6 +35838,12 @@
           "optional": false,
           "unique": false
         },
+        "icon": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "name": {
           "kind": "string",
           "nullable": false,
@@ -35846,6 +35852,12 @@
         },
         "pinnedAt": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "tinted": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

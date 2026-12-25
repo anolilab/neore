@@ -446,7 +446,9 @@ describe("thread list cache", () => {
                 collectedThreads: [
                     { _creationTime: 1, _id: "far", collectionId: "c1", createdAt: 2, lastReplyAt: 8, status: "active", title: "Past the page", userId },
                 ],
-                threadCollections: [{ _id: "c1", color: "blue", createdAt: 1, icon: "rocket", name: "Release", pinnedAt: 5, tinted: true, updatedAt: 2, userId }],
+                threadCollections: [
+                    { _id: "c1", color: "blue", createdAt: 1, icon: "rocket", name: "Release", pinnedAt: 5, tinted: true, updatedAt: 2, userId },
+                ],
                 threads: { ...list.threads, page: [{ ...list.threads.page[0]!, collectionId: "c1" }] },
             };
         };
@@ -457,7 +459,9 @@ describe("thread list cache", () => {
 
             expect(stored?.threads[0]?.collectionId).toBe("c1");
             expect(stored?.collectedThreads[0]).toMatchObject({ _id: "far", collectionId: "c1", title: "Past the page" });
-            expect(stored?.threadCollections).toEqual([{ _id: "c1", color: "blue", createdAt: 1, icon: "rocket", name: "Release", pinnedAt: 5, tinted: true, updatedAt: 2 }]);
+            expect(stored?.threadCollections).toEqual([
+                { _id: "c1", color: "blue", createdAt: 1, icon: "rocket", name: "Release", pinnedAt: 5, tinted: true, updatedAt: 2 },
+            ]);
             expect(toThreadListData(stored!)).toMatchObject({ collectedThreads: [{ _id: "far" }], threadCollections: [{ _id: "c1" }] });
         });
 
