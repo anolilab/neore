@@ -27,6 +27,7 @@
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
+    "backfill-memory-organization",
     "backfill-memory-retired-at",
     "backfill-message-typed-text",
     "backfill-pull-request-watch-active",
@@ -15064,6 +15065,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "pinned": {

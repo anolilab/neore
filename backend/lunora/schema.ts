@@ -2384,6 +2384,10 @@ export const schema = defineSchema({
         // merge, a user edit). Unset reads as `updatedAt` — see `memory/taxonomy.ts`.
         lastConfirmedAt: v.optional(v.number()),
         memory: v.string(),
+        // The organization the memory was learned in (the space of the chat that taught it, `memory/organization-scope.ts`).
+        // Unset = the person's own memory, usable in every chat. Set = used only in a run in that organization, by a current
+        // member: it is never injected, searched, merged, revised or compressed outside it.
+        organizationId: v.optional(v.string()),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
         // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
