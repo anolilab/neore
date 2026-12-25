@@ -9,6 +9,7 @@ import type { StopCondition, ToolSet } from "ai";
 
 import { HOST_TEXT_MARK } from "../acp/lib/reply";
 import { RUN_STALE_MS, RUN_WATCH_MS } from "../chat/lib/interrupted-run";
+import { CHECK_LIMITS_TOOL_NAME } from "../chat/lib/limits-output";
 
 /**
  * How deep delegation may nest. A user's own thread is depth 0; its sub-agent
@@ -166,6 +167,17 @@ export const subAgentCapProblem = (input: { activeChildren: number; parentDepth:
     return undefined;
 };
 
+/** How many more sub-agents {@link subAgentCapProblem} lets start one after the other from here, none of them ending. */
+export const subAgentRoom = (input: { activeChildren: number; parentDepth: number; totalChildren?: number }): number => {
+    let room = 0;
+
+    while (subAgentCapProblem({ ...input, activeChildren: input.activeChildren + room, totalChildren: (input.totalChildren ?? 0) + room }) === undefined) {
+        room += 1;
+    }
+
+    return room;
+};
+
 /**
  * The allowlist as stored: trimmed, de-duplicated, valid names only.
  * `undefined` (no list) means the child gets its normal tool set; an empty
@@ -219,9 +231,13 @@ export const intersectWithLeadTools = (
         : { error: `A worker cannot use ${missing.slice(0, 64)}: this conversation does not have that tool.` };
 };
 
+/** Named by a list that lets a run delegate, it keeps the read of what a delegation may still spend. */
+const DELEGATE_TOOL_NAMES: ReadonlyArray<string> = [SUB_AGENT_TOOL_NAME, MESSAGE_WORKER_TOOL_NAME];
+
 /**
  * Narrows a built tool set to an allowlist. It only ever removes: a name the
  * set does not contain (off, unavailable, `ask` in a headless run) stays absent.
+ * A list that names a delegate tool keeps `checkLimits` too, which reads the person's own limits and spends nothing.
  */
 export const applyToolAllowlist = (tools: ToolSet, allowlist: ReadonlyArray<string> | undefined): ToolSet => {
     if (allowlist === undefined) {
@@ -229,6 +245,10 @@ export const applyToolAllowlist = (tools: ToolSet, allowlist: ReadonlyArray<stri
     }
 
     const allowed = new Set(allowlist);
+
+    if (DELEGATE_TOOL_NAMES.some((name) => allowed.has(name))) {
+        allowed.add(CHECK_LIMITS_TOOL_NAME);
+    }
 
     return Object.fromEntries(Object.entries(tools).filter(([name]) => allowed.has(name)));
 };

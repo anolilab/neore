@@ -5,7 +5,7 @@
  * that case says it could not be confirmed instead of claiming it was not sent. The words are fixed and carry nothing of the request.
  */
 import { pickByLocale } from "./approval-category";
-import { HOST_ANSWER_UNKNOWN, HOST_COMMAND } from "./host-permission-answer";
+import { HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_PLAN } from "./host-permission-answer";
 
 export interface HostAnswerFailedText {
     body: string;
@@ -44,6 +44,23 @@ const NEEDS_READING: Readonly<Record<string, HostAnswerFailedText>> & { en: Host
     "zh-hk": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
     "zh-mo": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
     "zh-tw": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
+};
+
+/** The same, for an Approve the phone declined to send because the request proposes a plan the alert cannot show. */
+const PLAN_NEEDS_READING: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } = {
+    de: { body: "Öffne den Chat, um ihn zu lesen und zu antworten.", title: "Diese Anfrage enthält einen Plan" },
+    en: { body: "Open the chat to read it and answer.", title: "This request proposes a plan" },
+    es: { body: "Abre el chat para leerlo y responder.", title: "Esta solicitud propone un plan" },
+    fr: { body: "Ouvrez la discussion pour le lire et répondre.", title: "Cette demande propose un plan" },
+    it: { body: "Apri la chat per leggerlo e rispondere.", title: "Questa richiesta propone un piano" },
+    ja: { body: "チャットを開き、内容を確認して回答してください。", title: "このリクエストは計画を提案しています" },
+    pl: { body: "Otwórz czat, aby go przeczytać i odpowiedzieć.", title: "To żądanie proponuje plan" },
+    pt: { body: "Abra a conversa para o ler e responder.", title: "Este pedido propõe um plano" },
+    zh: { body: "请打开聊天，查看后再回复。", title: "此请求提出了一个计划" },
+    "zh-hant": { body: "請開啟聊天，查看後再回覆。", title: "此要求提出了一個計畫" },
+    "zh-hk": { body: "請開啟聊天，查看後再回覆。", title: "此要求提出了一個計劃" },
+    "zh-mo": { body: "請開啟聊天，查看後再回覆。", title: "此要求提出了一個計劃" },
+    "zh-tw": { body: "請開啟聊天，查看後再回覆。", title: "此要求提出了一個計畫" },
 };
 
 /** The same, for an answer call that failed without a refusal (a lost connection): the answer may have been queued, so the text claims neither outcome. */
@@ -87,6 +104,10 @@ const textsFor = (code: string): Readonly<Record<string, HostAnswerFailedText>> 
         return NEEDS_READING;
     }
 
+    if (code === HOST_PLAN) {
+        return PLAN_NEEDS_READING;
+    }
+
     // The server's refusal of a locked chat (`throwThreadLocked`).
     if (code === "FORBIDDEN") {
         return LOCKED;
@@ -95,5 +116,5 @@ const textsFor = (code: string): Readonly<Record<string, HostAnswerFailedText>> 
     return code === HOST_ANSWER_UNKNOWN ? UNCONFIRMED : NOT_SENT;
 };
 
-/** The words for a failed answer, in the phone's language: one for an Approve refused for its command, one for an unknown outcome, one for a chat locked since, one for every other failure. */
+/** The words for a failed answer, in the phone's language: one for an Approve refused for its command and one for its plan, one for an unknown outcome, one for a chat locked since, one for every other failure. */
 export const hostAnswerFailedText = (code: string, locale: string | undefined): HostAnswerFailedText => pickByLocale(textsFor(code), locale);

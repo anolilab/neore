@@ -66,15 +66,18 @@ export const waitingRequests = async (
         }
 
         const incomplete = event.complete === false;
+        // An older computer sends the kind alone, and an agent can ask with no plan in a place the computer reads.
+        const planMissing = event.toolKind === "switch_mode" && (event.plan === undefined || event.plan.trim() === "");
 
         found.set(event.requestId, {
-            // A request that was cut is declined or answered on the computer, never allowed from here.
+            // A request that was cut, or whose plan did not come with it, is declined or answered on the computer, never allowed from here.
             options: event.options.filter(
-                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && localOnly === undefined),
+                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !planMissing && localOnly === undefined),
             ),
             requestId: event.requestId,
             tool: event.tool,
             ...(incomplete && { incomplete: true }),
+            ...(planMissing && { planMissing: true }),
             ...(localOnly === "tainted" && { tainted: true }),
             ...(localOnly === "restored" && { restored: true }),
             ...(event.command !== undefined && { command: event.command }),

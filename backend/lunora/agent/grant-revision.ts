@@ -50,23 +50,95 @@ export const PURGE_MARK_TTL_MS = 24 * 60 * 60 * 1000;
  * is no transaction across `.global()` writes, so a check of the chat before the write could not close that race.
  */
 export const markThreadPurged = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">): Promise<void> => {
-    if (await isThreadPurged(ctx, threadId)) {
-        return;
+    await writePurgeMark(ctx, threadId, null);
+};
+
+/**
+ * How long a delete's claim ({@link claimThreadPurge}) holds with no mark after it: far past the job that writes the mark, and the longest
+ * a chat whose delete failed, without being able to give its claim back, cannot be joined.
+ */
+export const PURGE_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+const PURGE_MARK_ATTEMPTS = 4;
+
+const purgeMarkOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">) =>
+    storedRow(await ctx.db.threadPurgeMarks.findFirst({ consistency: "primary", where: { threadId } }));
+
+/**
+ * Writes the chat's mark, or its claim until `claimedUntil`, over whatever is there; a mark is never made a claim again. Conditional on the
+ * row read, as the purge and another pass of a delete may write at once.
+ */
+const writePurgeMark = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">, claimedUntil: number | null): Promise<void> => {
+    for (let attempt = 0; attempt < PURGE_MARK_ATTEMPTS; attempt += 1) {
+        const mark = await purgeMarkOf(ctx, threadId);
+
+        if (mark === null) {
+            try {
+                await ctx.db.insert("threadPurgeMarks", { ...(claimedUntil !== null && { claimedUntil }), purgedAt: ctx.now, threadId });
+
+                return;
+            } catch (error: unknown) {
+                if (!isUniqueViolation(error)) {
+                    throw error;
+                }
+            }
+        } else if (typeof mark.claimedUntil === "number") {
+            const { applied } = await ctx.db.patchIf("threadPurgeMarks", mark._id, {
+                patch: { claimedUntil, purgedAt: ctx.now },
+                where: { claimedUntil: mark.claimedUntil },
+            });
+
+            if (applied) {
+                return;
+            }
+        } else {
+            return;
+        }
     }
 
-    try {
-        await ctx.db.insert("threadPurgeMarks", { purgedAt: ctx.now, threadId });
-    } catch (error: unknown) {
-        // Another pass of the purge wrote it first.
-        if (!isUniqueViolation(error)) {
-            throw error;
-        }
+    throw new LunoraError("CONFLICT", "This chat is being deleted elsewhere. Try again in a moment.");
+};
+
+/** D1 queries a claim takes uncontended: the read of the invites, the mark's, and its insert (or the conditional write over a claim that is there). */
+export const PURGE_CLAIM_STATEMENTS = 4;
+
+/**
+ * Claims `threadId` for its delete, before the delete's first page changes anything. An invite is redeemed on the invitee's shard, which
+ * cannot read the chat's `deletingAt`; the mark that refuses it there cannot be written by the page itself, because a `.global()` write
+ * stays when the page's own transaction is rolled back, and the chat could never be shared again. A claim can be written there: it lapses.
+ * The delete's job then makes it the mark. A chat with no pending invite takes none: nothing can be redeemed for it, and an invite is made
+ * on this shard, where the delete's stamp refuses it. Returns the queries it took.
+ */
+export const claimThreadPurge = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">): Promise<number> => {
+    const invite = await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { status: "pending", threadId } });
+
+    if (invite === null) {
+        return 1;
+    }
+
+    await writePurgeMark(ctx, threadId, ctx.now + PURGE_CLAIM_TTL_MS);
+
+    return PURGE_CLAIM_STATEMENTS;
+};
+
+/**
+ * Drops the claim of a delete whose first page failed; a mark stays. Only for a chat whose delete never committed: every pass of a delete
+ * runs on the chat's shard, one after another, so the claim there is the failed pass's own, or that of one that failed before it.
+ */
+export const releaseThreadPurgeClaim = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    const mark = await purgeMarkOf(ctx, threadId);
+
+    if (typeof mark?.claimedUntil === "number") {
+        await ctx.db.delete("threadPurgeMarks", mark._id);
     }
 };
 
-/** Whether `threadId` was deleted for good ({@link markThreadPurged}), read from the primary. */
-export const isThreadPurged = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<boolean> =>
-    (await ctx.db.threadPurgeMarks.findFirst({ consistency: "primary", where: { threadId } })) !== null;
+/** Whether `threadId` was deleted for good ({@link markThreadPurged}) or its delete has begun ({@link claimThreadPurge}), read from the primary. */
+export const isThreadPurged = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
+    const mark = await purgeMarkOf(ctx, threadId);
+
+    return mark !== null && (typeof mark.claimedUntil !== "number" || mark.claimedUntil > Date.now());
+};
 
 /** The refusal of a grant write to a chat deleted for good. */
 export const throwThreadPurged = (): never => {

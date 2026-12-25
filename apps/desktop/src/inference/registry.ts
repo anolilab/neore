@@ -7,12 +7,13 @@
  * for before that.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import type { NetworkInterfaceInfo } from "node:os";
 import path from "node:path";
 
 import { servesModel } from "@neore/ai/models";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import { parseServerAddress } from "./address";
 import type { ServerEndpoint } from "./client";
 import type { FoundServer, Network } from "./find";
@@ -153,11 +154,8 @@ const readRegistry = (file: string): StoredRegistry => {
 
 /** Written beside the file and moved over it, so a crash leaves the old one whole. Readable by this account only. */
 const writeRegistry = (file: string, registry: StoredRegistry): void => {
-    const draft = `${file}.tmp`;
-
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(draft, JSON.stringify(registry, undefined, 2), { mode: 0o600 });
-    renameSync(draft, file);
+    writeFileAtomicSync(file, JSON.stringify(registry, undefined, 2), { mode: 0o600 });
 };
 
 /** A name for a server the person gave none. Never its address: the site learns the name, and saves it in the account. */

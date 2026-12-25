@@ -156,7 +156,9 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
     let { deltaCursor } = args;
 
     // Phase 1: Get a thread to work on if we don't have one
-    if (!threadsCursor || !threadInProgress) {
+    // Asked for by the thread alone: the page that holds the last chat has no cursor after it, so a missing cursor says nothing about the chat
+    // in progress. Once that one is gone the read starts over and finds none left.
+    if (!threadInProgress) {
         const threads = await context.db
             .query("threads")
             .withIndex("by_user_and_status", (q) => q.eq("userId", args.userId))

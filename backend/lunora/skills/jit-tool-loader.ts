@@ -64,6 +64,7 @@ const TOOL_REGISTRY: ToolDescriptor[] = [
     { category: "analysis", description: "Analyze image content", name: "visionAnalysis" },
     { category: "utility", description: "Get weather information", name: "weather" },
     { category: "utility", description: "Get current date/time", name: "dateTime" },
+    { category: "utility", description: "Read what is left of the user's limits and credits", name: "checkLimits" },
     { category: "utility", description: "Convert between currencies", name: "currencyConverter" },
     { category: "utility", description: "Translate text between languages", name: "textTranslate" },
     { category: "utility", description: "Compute with Wolfram Alpha", name: "wolframAlpha" },

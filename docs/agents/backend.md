@@ -382,7 +382,7 @@ to undefined`) although its type accepts it. `null` removes a `v.optional`
       `page-public:<token>` — every writer of those rows keeps its route).
     - **Workflows** bind `context.run` to the user's shard
       (`lib/workflow-shard.ts#onUserShard`); **auth hooks** call
-      `createShardClient(env.SHARD).forShard(userId)`.
+      `appShardClient` (`lib/app-shard-client.ts`, the one place a client is made: it pins the EU).
     - **Crossing into another user's shard from server code** is
       `lib/cross-shard.ts#callOnShard` (actions / HTTP only): anonymous public
       views (`getPublicThread`/`getPublicPage`/`getPublicWorkflow` are ACTIONS
