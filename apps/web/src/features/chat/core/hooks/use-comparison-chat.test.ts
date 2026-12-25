@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { peekComposerDraft, saveComposerDraft } from "../../split/composer-drafts";
+import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
 import useComparisonChat from "./use-comparison-chat";
@@ -11,9 +12,11 @@ const settings = { newChatsTemporary: false };
 const mutations: { args: Record<string, unknown>; name: string }[] = [];
 // Holds the comparison link write open (or fails it) so a test can see what the column's first request waits for.
 const linkGate: { pending?: Promise<void> } = {};
+// Makes one link write fail: asked for each, answers whether this one throws.
+const mutationFailure: { once?: () => boolean } = {};
 
 const harness = vi.hoisted(() => {
-    return { navigate: vi.fn(async () => {}), showError: vi.fn() };
+    return { navigate: vi.fn(async () => {}), session: { userId: undefined as string | undefined }, showError: vi.fn() };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -39,7 +42,7 @@ vi.mock("@lingui/react/macro", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: undefined };
+            return { data: harness.session.userId ? { user: { id: harness.session.userId } } : undefined };
         },
     };
 });
@@ -111,6 +114,10 @@ vi.mock("@tanstack/react-query", () => {
 
                     if (options.name === "createThreadRelationshipPublic") {
                         await linkGate.pending;
+
+                        if (mutationFailure.once?.()) {
+                            throw new Error("link refused");
+                        }
                     }
 
                     return options.name === "createThread" ? `thread-${mutations.length}` : undefined;
@@ -130,6 +137,7 @@ const createdThreads = () => mutations.filter((entry) => entry.name === "createT
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mutationFailure.once = undefined;
     mutations.length = 0;
     useChatUIStore.getState().clearComposer();
     saveComposerDraft("thread-1", {});
@@ -375,13 +383,13 @@ describe("useComparisonChat first send refused by a child", () => {
             }),
         );
     };
-    const send = async (draftFrom?: "promptLink") => {
+    const send = async (draftFrom?: "promptLink", attachments: PendingAttachment[] = []) => {
         const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
 
         useChatUIStore.getState().setComposerText("compare these");
 
         await act(async () => {
-            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"], [], draftFrom);
+            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"], attachments, draftFrom);
         });
 
         return result;
@@ -390,12 +398,18 @@ describe("useComparisonChat first send refused by a child", () => {
     const parentDraft = () => peekComposerDraft("thread-1");
 
     beforeEach(() => {
+        harness.session.userId = undefined;
+        harness.navigate.mockImplementation(async () => {});
         vi.spyOn(console, "error").mockImplementation(() => {});
     });
 
     it("clears the composer and shows nothing when every model took it", async () => {
         answerBy({});
         await send();
+        // The hand-over is asynchronous: give it the chance it would need before saying nothing arrived.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
 
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-1" }, to: "/chat/$threadId" });
         expect(harness.showError).not.toHaveBeenCalled();
@@ -450,5 +464,47 @@ describe("useComparisonChat first send refused by a child", () => {
         expect(harness.showError).toHaveBeenCalledOnce();
         expect(useChatUIStore.getState().composerText).toBe("compare these");
         expect(parentDraft()).toBeUndefined();
+    });
+
+    it("settles and keeps the draft when the navigation never resolves", async () => {
+        answerBy({ "model-b": () => Response.json({ error: "PAUSED" }, { status: 409 }) });
+        harness.navigate.mockImplementation(() => new Promise<void>(() => {}));
+        await send();
+
+        expect(harness.showError).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+        expect(useChatUIStore.getState().composerText).toBe("");
+    });
+
+    it("hands a signed-in person's draft, mark and files to the parent's stored draft", async () => {
+        harness.session.userId = "user-1";
+        answerBy({ "model-b": () => Response.json({ error: "PAUSED" }, { status: 409 }) });
+
+        const file = { file: new File([""], "a.png"), fileId: "file-1", id: "att-1", name: "a.png", status: "complete", type: "image" } as PendingAttachment;
+
+        await send("promptLink", [file]);
+
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+        expect(parentDraft()).toMatchObject({ composerDraftFrom: "promptLink" });
+        expect(parentDraft()?.composerAttachments.map((attachment) => attachment.fileId)).toStrictEqual(["file-1"]);
+        expect(Object.keys(localStorage).some((key) => key.includes("thread-1"))).toBe(true);
+    });
+
+    it("still goes to the parent and names the column whose thread could not be created, when another got the prompt", async () => {
+        answerBy({});
+
+        let links = 0;
+
+        // The second child's link write fails; the first child's goes through.
+        mutationFailure.once = () => {
+            links += 1;
+
+            return links === 2;
+        };
+        await send();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(String(harness.showError.mock.calls[0]?.[0])).toContain("Not sent to");
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
     });
 });

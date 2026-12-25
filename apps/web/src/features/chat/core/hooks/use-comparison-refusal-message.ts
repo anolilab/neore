@@ -10,6 +10,7 @@ import { ErrorUtilities } from "@/lib/errors";
 
 import { toAppError } from "../context/chat-action-shared";
 import { GatewayError } from "../context/chat-gateway";
+import type { ComparisonSendOutcome } from "./use-comparison-chat";
 
 const SENTENCE_END = /[.!?。！？]$/u;
 
@@ -17,10 +18,7 @@ const SENTENCE_END = /[.!?。！？]$/u;
 const asSentence = (text: string): string => (SENTENCE_END.test(text) ? text : `${text}.`);
 
 /** What became of one child's copy of a comparison message: `error` is why the child does not have it, absent when it does. */
-interface RefusalOutcome {
-    error?: Error;
-    model: string;
-}
+type RefusalOutcome = Pick<ComparisonSendOutcome, "error" | "model">;
 
 /**
  * The words that tell which models of a comparison did not get a message, and why. Shared by the first send and a follow-up.

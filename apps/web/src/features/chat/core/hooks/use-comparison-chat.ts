@@ -182,6 +182,10 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
             setIsLoading(true);
 
             const comparisonTitle = t`Model Comparison`;
+            // Read before any request: a draft must never land in the storage of an account that signed in or out meanwhile.
+            const userId = sessionData?.user?.id;
+            const generation = draftGeneration(userId);
+            let createdParent: string | undefined;
 
             try {
                 const pendingSettings = getPendingSettings();
@@ -206,6 +210,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                             : undefined,
                         ...temporaryFields,
                     });
+                    createdParent = comparisonParentId;
                     setParentThread(comparisonParentId);
                 }
 
@@ -213,91 +218,104 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
 
                 // Create child threads and send messages in parallel
-                const branchPromises = models.map(async (model): Promise<{ branch: ComparisonBranch; outcome: ComparisonSendOutcome }> => {
+                const branchPromises = models.map(async (model): Promise<{ branch: ComparisonBranch; created: boolean; outcome: ComparisonSendOutcome }> => {
+                    let childThreadId = "";
                     const reasoningEffort = effortFor(model, pendingSettings?.reasoningEffort);
-                    // Create child thread for this model
-                    const childThreadId = await createThreadMutation({
-                        branchName: model,
-                        customSystemPrompt: pendingSettings?.customSystemPrompt,
-                        enabledFeatures: pendingSettings?.enabledFeatures,
-                        language: pendingSettings?.language,
-                        model,
-                        reasoningEffort,
-                        statelessMode: pendingSettings?.statelessMode,
-                        ...temporaryFields,
-                    });
 
-                    // The link comes first: a comparison column takes its parent's permission mode through it, and the run reads
-                    // the mode when it starts.
-                    await createRelationshipMutation({
-                        branchPoint: 0,
-                        branchType: "comparison",
-                        // Both ids are widened to `string` here: the parent may come
-                        // from the `parentThreadId` prop and `createThreadMutation`
-                        // returns the new thread's id, so re-apply the brand.
-                        parentThreadId: comparisonParentId! as Id<"threads">,
-                        threadId: childThreadId as Id<"threads">,
-                    });
+                    try {
+                        // Create child thread for this model
+                        childThreadId = await createThreadMutation({
+                            branchName: model,
+                            customSystemPrompt: pendingSettings?.customSystemPrompt,
+                            enabledFeatures: pendingSettings?.enabledFeatures,
+                            language: pendingSettings?.language,
+                            model,
+                            reasoningEffort,
+                            statelessMode: pendingSettings?.statelessMode,
+                            ...temporaryFields,
+                        });
 
-                    const body = {
-                        customSystemPrompt: pendingSettings?.customSystemPrompt,
-                        enabledFeatures: pendingSettings?.enabledFeatures,
-                        fileIds,
-                        language: pendingSettings?.language,
-                        model,
-                        prompt: text,
-                        ...(draftFrom !== undefined && { draftFrom }),
-                        reasoningEffort,
-                        statelessMode: pendingSettings?.statelessMode,
-                        threadId: childThreadId,
-                    };
-                    const { error, streamId } = await postPrompt(body, authHeader);
+                        // The link comes first: a comparison column takes its parent's permission mode through it, and the run reads
+                        // the mode when it starts.
+                        await createRelationshipMutation({
+                            branchPoint: 0,
+                            branchType: "comparison",
+                            // Both ids are widened to `string` here: the parent may come
+                            // from the `parentThreadId` prop and `createThreadMutation`
+                            // returns the new thread's id, so re-apply the brand.
+                            parentThreadId: comparisonParentId! as Id<"threads">,
+                            threadId: childThreadId as Id<"threads">,
+                        });
 
-                    return {
-                        branch: { activeStreamId: streamId || null, isLoading: error === undefined, messages: [], model, threadId: childThreadId },
-                        outcome: { error, model, threadId: childThreadId },
-                    };
+                        const body = {
+                            customSystemPrompt: pendingSettings?.customSystemPrompt,
+                            enabledFeatures: pendingSettings?.enabledFeatures,
+                            fileIds,
+                            language: pendingSettings?.language,
+                            model,
+                            prompt: text,
+                            ...(draftFrom !== undefined && { draftFrom }),
+                            reasoningEffort,
+                            statelessMode: pendingSettings?.statelessMode,
+                            threadId: childThreadId,
+                        };
+                        const { error, streamId } = await postPrompt(body, authHeader);
+
+                        return {
+                            created: true,
+                            branch: { activeStreamId: streamId || null, isLoading: error === undefined, messages: [], model, threadId: childThreadId },
+                            outcome: { error, model, threadId: childThreadId },
+                        };
+                    } catch (error) {
+                        // This column never got its thread or link: the others are still sent, and this one is named as not sent.
+                        return {
+                            branch: { activeStreamId: null, isLoading: false, messages: [], model, threadId: childThreadId },
+                            created: false,
+                            outcome: { error: error instanceof Error ? error : new Error(String(error)), model, threadId: childThreadId },
+                        };
+                    }
                 });
 
                 // Wait for all branches to be created and messages sent
                 const results = await Promise.all(branchPromises);
 
+                // Nothing was created for any column: nothing exists to go to, and the draft stays where it is.
+                if (results.every(({ created }) => !created)) {
+                    if (createdParent !== undefined) {
+                        setParentThread(null);
+                    }
+
+                    throw results[0]?.outcome.error ?? new Error("No comparison column was created");
+                }
+
                 setBranches(results.map(({ branch }) => branch));
 
                 const refusal = refusalMessageOf(results.map(({ outcome }) => outcome));
 
-                // Navigate to comparison view (parent thread). The threads exist whatever the children said.
-                const navigated = navigate({
-                    params: { threadId: comparisonParentId },
-                    to: "/chat/$threadId",
-                });
-
+                // The composer is emptied first, then the draft is handed to the parent's composer in the same step as the route
+                // change, never after it: the navigation can wait (a pending app update holds it) or never settle.
                 useChatUIStore.getState().clearComposer();
 
                 if (refusal !== undefined) {
                     showError(refusal, { duration: 10_000, id: "comparison-send-refused" });
-
-                    // The draft goes to the parent's composer, so sending there repeats it through the follow-up path. It waits for
-                    // that composer (and its stored draft) to be there: the new-chat composer is gone after the route change.
-                    const parentId = comparisonParentId;
-                    const userId = sessionData?.user?.id;
-                    const generation = draftGeneration(userId);
-
-                    await navigated;
+                    // Sending from the parent repeats it through the follow-up path. Parked or stored now, it is restored when that
+                    // composer mounts (`composer.tsx`, `chat-split-view.tsx`).
                     appendToComposerFor(
-                        parentId,
+                        comparisonParentId,
                         { attachments: attachments ?? [], draftFrom, text },
-                        {
-                            // Nothing lands in the composer of an account that signed in meanwhile.
-                            isStillWanted: () => generation === draftGeneration(userId),
-                            onAdded: () => undefined,
-                            userId,
-                        },
+                        // Nothing lands in the composer of an account that changed meanwhile.
+                        { isStillWanted: () => generation === draftGeneration(userId), userId },
                     );
                 }
+
+                // Navigate to comparison view (parent thread). The threads exist whatever the children said.
+                void navigate({
+                    params: { threadId: comparisonParentId },
+                    to: "/chat/$threadId",
+                });
             } catch (error) {
                 console.error("[useComparisonChat] Error sending comparison message:", error);
-                // The draft stays where it is: nothing was sent that the person could not see.
+                // The draft stays in the composer: nothing exists to send it again from.
                 showError(ErrorUtilities.getUserMessage(toAppError(error), i18n), { id: "comparison-send-refused" });
             } finally {
                 setIsLoading(false);
