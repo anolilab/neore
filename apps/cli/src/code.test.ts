@@ -444,6 +444,7 @@ describe("neore code", () => {
                     open: () => {
                         seen.push("open");
                     },
+                    release: () => {},
                     size: () => {
                         return { columns: 80, rows: 24 };
                     },

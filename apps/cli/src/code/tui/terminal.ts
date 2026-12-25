@@ -6,11 +6,13 @@ import { writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import type { ReadStream, WriteStream } from "node:tty";
 
-export type StopSignal = "SIGHUP" | "SIGTERM";
+export type StopSignal = "SIGHUP" | "SIGQUIT" | "SIGTERM" | "SIGUSR2";
 
 export interface TerminalListeners {
     /** The program is in the foreground again after `suspend` or a stop from outside: everything has to be drawn anew. */
     onContinue: () => void;
+    /** The process ends now, whatever the reason: only what is done at once is done. */
+    onExit: () => void;
     onInput: (text: string) => void;
     onResize: () => void;
     onStop: (signal: StopSignal) => void;
@@ -18,9 +20,11 @@ export interface TerminalListeners {
 
 /** What the UI needs of a terminal; `bin.ts` supplies the real one. */
 export interface Terminal {
-    /** Gives the terminal back as it was. Safe to call twice. */
+    /** Gives the terminal back as it was. The signals are still heard, for the time the agent takes to end. Safe to call twice. */
     close: () => void;
     open: (listeners: TerminalListeners) => void;
+    /** After `close`: the signals do again what they do to any program. */
+    release: () => void;
     size: () => { columns: number; rows: number };
     /** Ctrl-Z: gives the terminal back and stops the program until the shell continues it. */
     suspend: () => void;
@@ -31,13 +35,21 @@ export interface Terminal {
 const ENTER = "\u{1B}[?1049h\u{1B}[?7l\u{1B}[?2004h\u{1B}[0m\u{1B}[2J\u{1B}[H";
 const LEAVE = "\u{1B}[?2026l\u{1B}[r\u{1B}[0m\u{1B}[?2004l\u{1B}[?7h\u{1B}[?25h\u{1B}[?1049l";
 
+/** What asks a program to end. Windows knows the first two. */
+const STOP_SIGNALS: ReadonlyArray<StopSignal> = process.platform === "win32" ? ["SIGHUP", "SIGTERM"] : ["SIGHUP", "SIGTERM", "SIGQUIT", "SIGUSR2"];
+
 /** With no job control above it the kernel does not stop the program: then it goes on by itself after this long. */
 const NOT_STOPPED_MS = 250;
 
 export class TtyTerminal implements Terminal {
     private readonly decoder = new StringDecoder("utf8");
 
+    /** The terminal is gone, as its streams said, and the signal that comes with it has been heard. */
+    private hangUp = { isGone: false, isSignalled: false };
+
     private isEntered = false;
+
+    private isOpen = false;
 
     private isSuspended = false;
 
@@ -56,12 +68,15 @@ export class TtyTerminal implements Terminal {
 
     public open(listeners: TerminalListeners): void {
         this.listeners = listeners;
+        this.isOpen = true;
         // `exit` is the net under every other way out (an error nobody caught, `process.exit`); the monitor comes before the error
         // is printed, so it is printed on the ordinary screen.
-        process.on("exit", this.restoreNow);
+        process.on("exit", this.onExit);
         process.on("uncaughtExceptionMonitor", this.restoreNow);
-        process.on("SIGTERM", this.onTerminate);
-        process.on("SIGHUP", this.onHangUp);
+
+        for (const signal of STOP_SIGNALS) {
+            process.on(signal, this.onStopSignal);
+        }
 
         if (process.platform !== "win32") {
             process.on("SIGCONT", this.onContinue);
@@ -79,28 +94,34 @@ export class TtyTerminal implements Terminal {
     }
 
     public close(): void {
-        if (!this.listeners) {
+        if (!this.isOpen) {
             return;
         }
 
-        this.listeners = undefined;
+        this.isOpen = false;
         clearTimeout(this.notStopped);
         this.leave();
         this.input.off("data", this.onData);
         this.input.off("end", this.onHangUp);
         this.input.pause();
         this.output.off("resize", this.onResize);
-        process.off("SIGTERM", this.onTerminate);
-        process.off("SIGHUP", this.onHangUp);
         process.off("SIGCONT", this.onContinue);
         process.off("SIGTSTP", this.onStopRequest);
-        process.off("exit", this.restoreNow);
-        process.off("uncaughtExceptionMonitor", this.restoreNow);
         // The two `error` listeners stay: a terminal that is gone can still report a late failure, which nobody needs to hear.
     }
 
+    public release(): void {
+        for (const signal of STOP_SIGNALS) {
+            process.off(signal, this.onStopSignal);
+        }
+
+        process.off("exit", this.onExit);
+        process.off("uncaughtExceptionMonitor", this.restoreNow);
+        this.listeners = undefined;
+    }
+
     public suspend(): void {
-        if (this.isSuspended || !this.listeners || process.platform === "win32") {
+        if (this.isSuspended || !this.isOpen || process.platform === "win32") {
             return;
         }
 
@@ -123,7 +144,7 @@ export class TtyTerminal implements Terminal {
     }
 
     private readonly onContinue = (): void => {
-        if (!this.listeners) {
+        if (!this.isOpen) {
             return;
         }
 
@@ -143,14 +164,25 @@ export class TtyTerminal implements Terminal {
         }
 
         this.enter();
-        this.listeners.onContinue();
+        this.listeners?.onContinue();
     };
 
     private readonly onData = (chunk: Buffer | string): void => {
         this.listeners?.onInput(typeof chunk === "string" ? chunk : this.decoder.write(chunk));
     };
 
+    private readonly onExit = (): void => {
+        this.restoreNow();
+        this.listeners?.onExit();
+    };
+
+    /** Reading or writing the terminal failed. The signal that says the same may come before or after: together they are one hang-up. */
     private readonly onHangUp = (): void => {
+        if (!this.isOpen || this.hangUp.isGone) {
+            return;
+        }
+
+        this.hangUp.isGone = true;
         this.listeners?.onStop("SIGHUP");
     };
 
@@ -162,8 +194,16 @@ export class TtyTerminal implements Terminal {
         this.suspend();
     };
 
-    private readonly onTerminate = (): void => {
-        this.listeners?.onStop("SIGTERM");
+    private readonly onStopSignal = (signal: NodeJS.Signals): void => {
+        const isKnown = signal === "SIGHUP" && this.hangUp.isGone && !this.hangUp.isSignalled;
+
+        if (signal === "SIGHUP") {
+            this.hangUp = { isGone: true, isSignalled: true };
+        }
+
+        if (!isKnown) {
+            this.listeners?.onStop(signal as StopSignal);
+        }
     };
 
     /** The last chance, in a process that will not run another turn: written at once, not queued. */

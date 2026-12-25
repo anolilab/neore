@@ -32,7 +32,7 @@ export class Workbench {
 
     public readonly config: string;
 
-    /** Loaded into the program with `--import`: it throws an error nobody catches on SIGUSR2. */
+    /** Loaded into the program with `--import`: it throws an error nobody catches on SIGXCPU. */
     public readonly faulty: string;
 
     public readonly folder: string;
@@ -57,7 +57,7 @@ export class Workbench {
         );
         chmodSync(this.agent, 0o755);
         this.faulty = join(this.folder, "faulty.mjs");
-        writeFileSync(this.faulty, 'process.on("SIGUSR2", () => { throw new Error("planted"); });\n');
+        writeFileSync(this.faulty, 'process.on("SIGXCPU", () => { throw new Error("planted"); });\n');
     }
 
     public async bundle(): Promise<void> {
@@ -87,6 +87,17 @@ export class Workbench {
                 return false;
             }
         });
+    }
+
+    /** Resolves once no agent runs: one that is killed takes a moment to be gone. */
+    public async agentsGone(): Promise<void> {
+        const until = Date.now() + WAIT_LIMIT_MS;
+
+        while (this.liveAgents().length > 0 && Date.now() < until) {
+            await new Promise<void>((resolve) => {
+                setImmediate(resolve);
+            });
+        }
     }
 
     public remove(): void {

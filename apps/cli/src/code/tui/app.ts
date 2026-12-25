@@ -3,7 +3,7 @@
  * what arrives (keys, frames of the agent, signals) into the next frame. The parts are pure and next to this file; only this
  * one has effects.
  */
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { dirname } from "node:path";
 
 import { EXIT } from "../../client";
@@ -65,7 +65,9 @@ const SLOW_STOP_MS = 700;
 
 const NOT_FOUND = -32_002;
 
-const SIGNAL_CODES: Record<StopSignal, number> = { SIGHUP: 129, SIGTERM: 143 };
+/** 128 and the number of the signal, as a shell counts it. SIGUSR2 has another number on each system. */
+const codeOf = (signal: StopSignal): number => 128 + constants.signals[signal];
+const HUNG_UP = 129;
 
 /** Whether this terminal can hold the full-screen UI. A `dumb` or unnamed one (outside Windows) cannot place text. */
 export const canUseUi = (context: Pick<Context, "code" | "io" | "stdinIsTTY">): boolean => {
@@ -256,6 +258,10 @@ export class CodeApp {
             onContinue: () => {
                 this.redraw();
             },
+            onExit: () => {
+                // Nothing waits for it any more, so it is not asked first. It is a no-op for an agent that has ended.
+                this.agent?.kill();
+            },
             onInput: (text) => {
                 this.onInput(text);
             },
@@ -264,7 +270,7 @@ export class CodeApp {
                 this.plan();
             },
             onStop: (signal) => {
-                this.leave(SIGNAL_CODES[signal]);
+                this.leave(codeOf(signal));
             },
         });
 
@@ -272,7 +278,9 @@ export class CodeApp {
             this.interrupt();
         });
         const onReaderGone = (): void => {
-            this.leave(SIGNAL_CODES.SIGHUP);
+            if (!this.isLeaving) {
+                this.leave(HUNG_UP);
+            }
         };
 
         host.stdoutClosed.addEventListener("abort", onReaderGone, { once: true });
@@ -289,7 +297,7 @@ export class CodeApp {
             const code = await this.exit.promise;
             // A terminal that hung up shows nothing, and writing to it would fail.
             const say = (line: string): void => {
-                if (code !== SIGNAL_CODES.SIGHUP) {
+                if (code !== HUNG_UP) {
                     io.stderr.write(`${line}\n`);
                 }
             };
@@ -308,6 +316,7 @@ export class CodeApp {
             return code;
         } finally {
             this.terminal.close();
+            this.terminal.release();
             restore();
             host.stdoutClosed.removeEventListener("abort", onReaderGone);
         }

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { constants } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -441,6 +442,8 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
         it.each([
             ["SIGTERM", 143],
             ["SIGHUP", 129],
+            ["SIGQUIT", 128 + constants.signals.SIGQUIT],
+            ["SIGUSR2", 128 + constants.signals.SIGUSR2],
         ] as const)("gives the terminal back on %s in the middle of a turn", async (signal, code) => {
             const run = await open();
 
@@ -448,6 +451,29 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             await run.sees("working hard");
             process.kill(run.pid, signal);
             await expectRestored(run, code);
+        });
+
+        it.each(["SIGTERM", "SIGHUP"] as const)("ends an agent that will not go when %s comes a second time", async (signal) => {
+            const run = await open();
+
+            run.type("stubborn\r");
+            await run.sees("stuck");
+            process.kill(run.pid, signal);
+            // The terminal is an ordinary one while the agent is waited for, and the signal is still heard.
+            await run.until(() => !run.isFullScreen);
+            process.kill(run.pid, signal);
+            await expectRestored(run, signal === "SIGTERM" ? 143 : 129);
+        });
+
+        it("takes an agent that will not go with it when it fails", async () => {
+            const run = await open({ env: { NODE_OPTIONS: `--import=${bench.faulty}` } });
+
+            run.type("stubborn\r");
+            await run.sees("stuck");
+            process.kill(run.pid, "SIGXCPU");
+            expect(await run.ended()).toEqual({ code: 1, signal: 0 });
+            await bench.agentsGone();
+            expect(bench.liveAgents()).toEqual([]);
         });
 
         it("ends with its agent when the terminal goes away", async () => {
@@ -463,7 +489,7 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
         it("gives the terminal back before an error nobody caught is printed", async () => {
             const run = await open({ env: { NODE_OPTIONS: `--import=${bench.faulty}` } });
 
-            process.kill(run.pid, "SIGUSR2");
+            process.kill(run.pid, "SIGXCPU");
             expect(await run.ended()).toEqual({ code: 1, signal: 0 });
             expect(run.isFullScreen).toBe(false);
             expect(run.modes).toEqual({ isPasteMarked: false, isWrapping: true });
