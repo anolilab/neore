@@ -11,9 +11,14 @@ import TutorialsPage from "@/features/marketing/components/tutorials-page";
 import { TEXT_MODELS } from "@/features/marketing/data/models-data";
 import DatenschutzPage from "@/features/marketing/pages/datenschutz-page";
 import ImpressumPage from "@/features/marketing/pages/impressum-page";
+import ComparePage from "@/features/marketing/search-pages/compare-page";
+import PricingPage from "@/features/marketing/search-pages/pricing-page";
+import SwitchPage from "@/features/marketing/search-pages/switch-page";
 import { USE_CASES } from "@/features/marketing/use-cases/use-case-data";
 import { UseCasePage } from "@/features/marketing/use-cases/use-case-page";
 import { UseCasesIndexPage } from "@/features/marketing/use-cases/use-cases-index-page";
+import { userFixtures } from "@/storybook/fixtures/user";
+import { lunoraHandlers } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 const PAGE_WAIT = { timeout: 15_000 } as const;
@@ -77,6 +82,42 @@ export const UseCase: Story = {
     args: at(() => (firstUseCase ? <UseCasePage useCase={firstUseCase} /> : null), "/use-cases/one"),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("heading", { level: 2, name: "How it works" }, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+export const Compare: Story = {
+    args: at(ComparePage, "/compare"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { level: 1, name: /who disagrees/u }, PAGE_WAIT)).toBeVisible();
+        // Comparing needs an account, and the visitor comes back to a chat.
+        await expect(canvas.getByRole("link", { name: "Compare them" })).toHaveAttribute(
+            "href",
+            expect.stringMatching(/^\/auth\/sign-(?:in|up)\?redirectTo=%2Fchat$/u),
+        );
+    },
+};
+
+export const SwitchFromChatGpt: Story = {
+    args: at(SwitchPage, "/chatgpt-alternative"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Bring my chats" }, PAGE_WAIT)).toHaveAttribute(
+            "href",
+            expect.stringMatching(/redirectTo=%2Fdashboard%2Fsettings%2Fprivacy$/u),
+        );
+    },
+};
+
+export const Pricing: Story = {
+    args: at(PricingPage, "/pricing"),
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures()) } } },
+    play: async ({ canvas }) => {
+        const row = await canvas.findByRole("row", { name: /^Messages/u }, PAGE_WAIT);
+
+        await expect(
+            within(row)
+                .getAllByRole("cell")
+                .map((cell) => cell.textContent),
+        ).toEqual(["20", "1,000", "1,000 each"]);
     },
 };
 

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, reviewTask, runTask, updateTask } from "./functions";
+import { cancelTask, createTask, reviewTask, runTask, TASK_SPACE_UNKNOWN_MESSAGE, updateTask } from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -71,7 +71,8 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-const as = (userId: string) => harness.withIdentity({ userId } as never);
+// A bare identity names no sign-in to place, which creating a task refuses: these callers are API keys, which are personal.
+const as = (userId: string) => harness.withIdentity({ apiKeyId: "key-1", apiKeyScopes: {}, authMethod: "api_key", userId } as never);
 
 const definition = (overrides: Record<string, unknown> = {}) => {
     return { dependsOn: [], instructions: "Summarise the news", title: "News", ...overrides };
@@ -87,6 +88,60 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("the space a task is created in", () => {
+    const SESSION_ORG = "org-session";
+    const HOUR_MS = 60 * 60 * 1000;
+
+    /** A session of USER, active in `organizationId` (a member of it), and the id it was stored under. */
+    const signIn = async (organizationId?: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            if (organizationId) {
+                await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId: USER });
+            }
+
+            return await ctx.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + HOUR_MS,
+                token: "token-1",
+                updatedAt: 0,
+                userId: USER,
+                ...(organizationId && { activeOrganizationId: organizationId }),
+            });
+        });
+
+    const taskRow = async () => await harness.run(async (ctx: any) => await ctx.db.tasks.findFirst({ where: { userId: USER } }));
+
+    it("is the organization of an app's grant sign-in, which has no `activeOrganization` of its own", async () => {
+        const grantSessionId = await signIn(SESSION_ORG);
+
+        await harness.withIdentity({ grantSessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
+
+        expect(await taskRow()).toMatchObject({ organizationId: SESSION_ORG });
+    });
+
+    it("is personal for a verified session with no organization", async () => {
+        const sessionId = await signIn();
+
+        await harness.withIdentity({ sessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
+
+        expect((await taskRow()).organizationId).toBeUndefined();
+    });
+
+    it("is refused, never stored as personal, when the sign-in names no session the server can confirm", async () => {
+        await expect(harness.withIdentity({ userId: USER } as never).mutation(createTask as never, definition() as never)).rejects.toThrow(
+            TASK_SPACE_UNKNOWN_MESSAGE,
+        );
+
+        expect(await taskRow()).toBeNull();
+    });
+
+    it("is personal for an API key, which has no active organization, as the chats it starts are", async () => {
+        await as(USER).mutation(createTask as never, definition() as never);
+
+        expect((await taskRow()).organizationId).toBeUndefined();
+    });
 });
 
 describe("anonymous accounts", () => {

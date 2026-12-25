@@ -14,6 +14,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalQuery } from "../_generated/server";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
 import { typedTextOf } from "../chat/lib/attached-text";
 import { type AskedRefusal, type ExtractionOutcome, vAskedRefusal, vRunFact } from "./extract";
 import { checkRequestedSource, REMEMBER_SCOPE, type RequestedRefusal, vRequestedRefusal } from "./functions";
@@ -102,7 +103,14 @@ export const rememberResultOf = (outcome: ExtractionOutcome): { keepClaim: boole
 
 type SourceArgs = { now: number; organizationId?: string; promptMessageId: string; replyKey?: string; threadId: Id<"threads">; userId: string };
 
-type Source = { botId: string | undefined; promptAt: number; raw: string; typed: string };
+type Source = {
+    botId: string | undefined;
+    /** The space the chat is in (`policyOrganizationOf`): the organization a fact learned here is filed under, or none. */
+    organization: string | null;
+    promptAt: number;
+    raw: string;
+    typed: string;
+};
 
 /** The turn's prompt as a source for a remembered fact (`checkRequestedSource`), or why it is none. */
 const readSource = async (ctx: Pick<QueryCtx, "db">, { now, ...source }: SourceArgs): Promise<{ reason: RequestedRefusal } | { source: Source }> => {
@@ -120,6 +128,7 @@ const readSource = async (ctx: Pick<QueryCtx, "db">, { now, ...source }: SourceA
     return {
         source: {
             botId: bot?.userId === source.userId ? (thread.botId as string) : undefined,
+            organization: policyOrganizationOf(thread, source.organizationId),
             promptAt: prompt._creationTime,
             raw: prompt.text ?? typed,
             typed,
@@ -137,7 +146,13 @@ const vSourceArgs = {
     userId: v.string(),
 };
 
-const vSource = v.object({ botId: v.optional(v.string()), promptAt: v.number(), raw: v.string(), typed: v.string() });
+const vSource = v.object({
+    botId: v.optional(v.string()),
+    organization: v.union(v.string(), v.null()),
+    promptAt: v.number(),
+    raw: v.string(),
+    typed: v.string(),
+});
 
 export const readRememberSource = internalQuery
     .input({ ...vSourceArgs })
@@ -181,14 +196,30 @@ const releaseDispatch = async (ctx: ActionCtx, dispatch: { promptMessageId: stri
 };
 
 /** Reads the source, takes the prompt's one request, and runs the extractor in its requested mode over the typed prompt. */
-export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "now">): Promise<RememberResult> => {
+export const rememberFactFor = async (
+    ctx: ActionCtx,
+    { sessionOrganizationUnknown, ...args }: Omit<SourceArgs, "now"> & { sessionOrganizationUnknown?: boolean },
+): Promise<RememberResult> => {
     const read = await ctx.runQuery(internal.memory.remember.readRememberSource, { ...args, now: Date.now() });
 
     if ("reason" in read) {
         return { facts: [], status: read.reason };
     }
 
-    const { botId, promptAt, raw, typed } = read.source;
+    const { botId, organization, promptAt, raw, typed } = read.source;
+
+    // Nothing is saved and the prompt is not claimed, so the user can ask again, when the fact has no organization to be filed under:
+    // the run's cannot be told and the chat names none (it would be filed as the person's own), or the person no longer belongs to it
+    // (nothing could read the fact).
+    const unfileable =
+        organization === null
+            ? sessionOrganizationUnknown === true
+            : (await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId: organization, userId: args.userId }).catch(() => null)) ===
+              null;
+
+    if (unfileable) {
+        return { facts: [], status: "unavailable" };
+    }
 
     // The marker opts the whole message out, wherever it sits in it.
     if (hasPrivacyMarker(raw)) {
@@ -216,6 +247,7 @@ export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "no
                 botId,
                 messageAt: promptAt,
                 ...(args.organizationId && { organizationId: args.organizationId }),
+                ...(sessionOrganizationUnknown === true && { sessionOrganizationUnknown }),
                 promptAt,
                 promptMessageId: args.promptMessageId,
                 quotablePrompt: typed,
@@ -250,6 +282,8 @@ export const rememberFact = internalAction
         organizationId: v.optional(v.string()),
         promptMessageId: v.string(),
         replyKey: v.optional(v.string()),
+        /** The run could not confirm its session's organization (`setRunSessionOrganizationUnknown`). */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         threadId: v.id("threads"),
         userId: v.string(),
     })
