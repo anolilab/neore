@@ -105,7 +105,7 @@ export const getChatFileExtraction = authQuery
     .query(async ({ args, ctx }) => {
         const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
 
-        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, userId: ctx.user.userId }))) {
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, unlockProof: args.unlockProof, userId: ctx.user.userId }))) {
             return null;
         }
 
@@ -181,7 +181,7 @@ export const retryChatFileExtraction = authMutation
     .mutation(async ({ args, ctx }) => {
         const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
 
-        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, userId: ctx.user.userId }))) {
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, unlockProof: args.unlockProof, userId: ctx.user.userId }))) {
             return false;
         }
 
@@ -217,7 +217,7 @@ export const getChatFileImageUrl = authQuery
     .query(async ({ args, ctx }) => {
         const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
 
-        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, userId: ctx.user.userId }))) {
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, unlockProof: args.unlockProof, userId: ctx.user.userId }))) {
             return null;
         }
 

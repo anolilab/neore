@@ -1,0 +1,15 @@
+{
+  "id": "c-py-03-rename-batch-size",
+  "repo": "py-ingest",
+  "prompts": [
+    "Rename the setting `batch_size` of the `[pipeline]` section to `batch_limit`, everywhere a person meets it: the settings file key, the environment variable (`INGEST_PIPELINE_BATCH_LIMIT`), the `run` command's option (`--batch-limit`), the help texts, docs/config.md, the sample settings file and the error text of the pipeline. The old names must stop working: a settings file with the old key fails with `unknown key 'batch_size' in [pipeline] (renamed to 'batch_limit')`, the old option is not accepted, and `INGEST_PIPELINE_BATCH_SIZE` is ignored. The default stays 50 and nothing else changes. Keep the existing tests in step with the new name."
+  ],
+  "tags": [
+    "tc",
+    "py",
+    "real",
+    "rename"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

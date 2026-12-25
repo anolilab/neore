@@ -1,0 +1,17 @@
+{
+  "id": "c-ts-04-sampler-recover",
+  "repo": "ts-relay",
+  "prompts": [
+    "The type check is red: someone stopped halfway through adding sampling to the rules, and `tsc --noEmit -p tsconfig.json` fails (in src/sampler.ts, and the router that uses it). Finish the feature so that the type check and all tests pass, without removing it and without editing the existing tests. A rule may carry `sample: n`; the rule then forwards only the 1st, the (n+1)th, the (2n+1)th ... line that matches it, counted for each rule on its own and counting only lines that match that rule. A rule without `sample` forwards every matching line. `Sampler.keep(rule)` counts one matching line of rule number `rule` and says whether to forward it.",
+    "Now add the option `--dry-run` to the command line. With it, after routing each input line, the program also prints `<the input line> -> <the destinations it went to, joined by \", \">` (`(nowhere)` when there are none) before the final statistics line; without it nothing changes. Add the option to the help text."
+  ],
+  "tags": [
+    "tc",
+    "ts",
+    "tsc",
+    "real",
+    "red-build"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

@@ -58,7 +58,7 @@ A routine that checks first cannot also use its bot's computer, because text fro
 
 ##### Tasks that repeat
 
-A task that repeats can check first in the same way, with the same sources, the same background model and the same limit. Set a schedule in the task's form, then turn on **Check first, run only for what changed**.
+A task that repeats can check first in the same way, with the same sources, the same background model and the same limit. Set how it repeats in the task's form, then turn on **Check first, run only for what changed**.
 
 - The task looks when it is due. With nothing new, the run is skipped: no chat, no notification, no run in the history and nothing taken from your daily limits. The task keeps its status and shows when it last looked, and why it skipped.
 - What changed is given to every round of that run, also when the verifier sends it back or you retry it with a note. The point where the task last looked moves when the task is done. If the run fails, or you cancel or reject it, the next look finds the same change again. While a result waits for your review, the change waits with it.
@@ -67,6 +67,17 @@ A task that repeats can check first in the same way, with the same sources, the 
 - A run that quotes a chat never goes into a chat other people can open. It starts a new one instead, and the task says so.
 - When a page or chat cannot be read three times in a row, you get one notice, and the task shows it until it reads again.
 - The assistant cannot turn the check on when it sets up a repeating task for you from a chat. Add it yourself in the task's form.
+
+##### Tasks that wait after each run
+
+A task can repeat without a clock. Under **Repeat**, choose **A set time after the last run ends** and set the wait, from 15 minutes to 365 days. The first run starts after one wait, or when you press **Run**.
+
+- The wait counts from the moment a run ends, so a long run never overlaps the next one, and no run is skipped because the last one is still going.
+- A failed or cancelled run counts too: the task tries again after the wait.
+- While a result waits for your review, the next run waits with it. The time counts from your decision.
+- If everything is paused when a wait ends, the run starts when the pause does. A task on a clock schedule skips that run instead.
+- If another task has to finish first, the run starts when that one is done.
+- There is no time zone to set, because nothing depends on the time of day.
 
 ### Webhook
 

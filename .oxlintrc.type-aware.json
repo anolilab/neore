@@ -1,0 +1,31 @@
+// Hand-written. The rules that need type information, which `.oxlintrc.json` (generated from ESLint) cannot hold:
+// ESLint with type information took 6 min 15 s on the backend alone and then ran out of memory, so ESLint keeps
+// them off and this config runs them through oxlint's type-aware mode (tsgolint) in about 2 s.
+// `pnpm lint:oxlint:types` runs it; it needs the built packages and the backend codegen, like `lint:types`.
+// Widen `overrides[0].files` as a project is cleaned up; see docs/agents/tooling.md.
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["typescript"],
+    "categories": {
+        "correctness": "off",
+        "nursery": "off",
+        "pedantic": "off",
+        "perf": "off",
+        "restriction": "off",
+        "style": "off",
+        "suspicious": "off"
+    },
+    "options": {
+        "typeAware": true
+    },
+    "ignorePatterns": ["**/_generated/**", "**/dist/**", "**/node_modules/**", "**/*.test.{ts,tsx}", "**/*.stories.tsx", "**/__tests__/**"],
+    "overrides": [
+        {
+            "files": ["backend/**/*.{ts,tsx}", "services/llm-gateway/**/*.{ts,tsx}"],
+            "rules": {
+                "typescript/no-floating-promises": "error",
+                "typescript/no-misused-promises": "error"
+            }
+        }
+    ]
+}

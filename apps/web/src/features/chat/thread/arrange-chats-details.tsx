@@ -11,6 +11,8 @@ import { arrangeProblem } from "@neore/backend/chat/arrange-chats-input";
 import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+
 /** The saved call's moves, or `null` when it is not such a call (a card never guesses). */
 export const readChatMoves = (input: unknown): ChatMove[] | null => {
     const moves = (input as { moves?: unknown } | null)?.moves;
@@ -40,6 +42,7 @@ interface ArrangeChatsDetailsProps {
 
 const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, names, onRetry }) => {
     const { i18n, t } = useLingui();
+    const { requestNouns } = useRequestWords();
 
     if (!isOwner) {
         return <p className="text-muted-foreground mt-2 text-sm">{t`A change to the chat list is waiting for the chat owner to approve.`}</p>;
@@ -61,7 +64,7 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
     const chats = new Map(names.chats.map((chat) => [chat.id, chat]));
     const collections = new Map(names.collections.map((collection) => [collection.id, collection.name]));
 
-    const wordsOf = ({ collectionId, move, newCollection, until }: ChatMove): string => {
+    const wordsOf = ({ collectionId, move, newCollection, until, untilPullRequestChange }: ChatMove): string => {
         switch (move) {
             case "archive": {
                 return t`Archive`;
@@ -84,6 +87,10 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
                 return t`Bring back from the archive`;
             }
             case "snooze": {
+                if (untilPullRequestChange === true) {
+                    return t`Snooze until any of their open ${requestNouns} changes`;
+                }
+
                 const when = until === undefined ? "" : new Date(until).toLocaleString(i18n.locale, { dateStyle: "medium", timeStyle: "short" });
 
                 return until === undefined ? t`Snooze until you wake them` : t`Snooze until ${when}`;

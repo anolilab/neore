@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 use super::{
     ContentFormat, ExtractFailure, ExtractResponse, extract_document,
-    shape::{DOCX, PPTX},
+    shape::{DOCX, ODP, PPTX},
     test_fixtures::block_on,
 };
 
@@ -33,6 +33,7 @@ const CASES: &[(&str, &str)] = &[
     ("docx-footnote-comment.docx", DOCX),
     ("xlsx-two-sheets.xlsx", XLSX),
     ("pptx-notes.pptx", PPTX),
+    ("odp-two-slides.odp", ODP),
     ("csv-utf8.csv", "text/csv"),
     ("csv-cp1252-german.csv", "text/csv"),
     ("csv-cp1252-short.csv", "text/csv"),

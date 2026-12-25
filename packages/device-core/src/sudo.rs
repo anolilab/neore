@@ -14,9 +14,11 @@
 //! child of a root process that the app's own process started ([`sudo_process`]). A session's kept password is
 //! used for that agent's commands only.
 //!
-//! The password is held in this process's memory only, under the session of one agent process, and is wiped when that
+//! Here the password is held in this process's memory only, under the session of one agent process, and is wiped when that
 //! process ends, when the switch goes off, on a pairing or an unpair, after [`KEEP_FOR`], and as soon as `sudo` refuses
-//! it. It is in no file, no log, no event, no prompt, and nothing of it leaves this computer.
+//! it. It is in no log, no event, no prompt, and nothing of it leaves this computer. Nor is it in a file, unless the person
+//! has it saved for Touch ID on a Mac: that is `engine/sudo_touch_id.rs`, which this module only tells what `sudo` said
+//! ([`Settled`]).
 //!
 //! This is not isolation from other programs of the same user, which can read the memory of an unprotected app or replace its
 //! files, as they could read a password typed in a terminal.
@@ -80,20 +82,36 @@ pub struct Question {
 }
 
 pub struct Answer {
+    /// A finger released it: nobody typed it.
+    pub by_finger: bool,
     /// Use it again in this chat without asking.
     pub keep: bool,
     pub password: Zeroizing<String>,
+    pub settled: Option<Settled>,
+}
+
+/// Told the password and whether `sudo` accepted it, as soon as `sudo` said so, and again when it refuses one that was kept.
+pub type Settled = Arc<dyn Fn(&str, bool) + Send + Sync>;
+
+/// Where the password for a command came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Finger,
+    /// The chat kept it: nobody was asked.
+    Kept,
+    Typed,
 }
 
 /// Whether the command is still waiting: an agent can end, or be stopped, while the person reads.
 pub type Waiting<'a> = &'a dyn Fn() -> bool;
 /// Asks the person. `None` when they declined or did not answer, or when nothing waits for it any more.
 pub type Ask = Arc<dyn Fn(Question, Waiting) -> Option<Answer> + Send + Sync>;
-/// Records that a command is about to run, and whether the person was asked for its password.
-pub type Record = Arc<dyn Fn(&Question, bool) + Send + Sync>;
+/// Records that a command is about to run, and where its password came from.
+pub type Record = Arc<dyn Fn(&Question, Source) + Send + Sync>;
 
 struct Kept {
     password: Zeroizing<String>,
+    settled: Option<Settled>,
     /// Both clocks: one stands still while the computer sleeps, the other can be set back.
     since: (Instant, SystemTime),
 }
@@ -760,18 +778,28 @@ impl Served {
                         .kept
                         .as_ref()
                         .filter(|kept| !kept.is_over())
-                        .map(|kept| kept.password.clone())
+                        .map(|kept| (kept.password.clone(), kept.settled.clone()))
                 })
                 .ok_or(ENDED)?;
-            let asked = kept.is_none();
-            let Answer { keep, password } = match kept {
-                Some(password) => Answer {
-                    keep: true,
-                    password,
-                },
-                None => (self.ask)(question.clone(), waits)
-                    .filter(|_| waits())
-                    .ok_or("no password was given")?,
+            let (source, keep, password, settled) = match kept {
+                Some((password, settled)) => (Source::Kept, false, password, settled),
+                None => {
+                    let answer = (self.ask)(question.clone(), waits)
+                        .filter(|_| waits())
+                        .ok_or("no password was given")?;
+                    let source = if answer.by_finger {
+                        Source::Finger
+                    } else {
+                        Source::Typed
+                    };
+
+                    (source, answer.keep, answer.password, answer.settled)
+                }
+            };
+            let settle = |accepted| {
+                if let Some(settled) = &settled {
+                    settled(&password, accepted);
+                }
             };
 
             if password.is_empty()
@@ -786,25 +814,33 @@ impl Served {
                     // The agent can have ended while the password was checked: then there is no session to keep it for.
                     state
                         .session(&job.session, |session| {
-                            if asked && keep {
+                            if keep {
                                 session.kept = Some(Kept {
-                                    password,
+                                    password: password.clone(),
+                                    settled: settled.clone(),
                                     since: (Instant::now(), SystemTime::now()),
                                 });
                             }
                         })
                         .ok_or(ENDED)?;
-                    (self.record)(&question, asked);
+                    (self.record)(&question, source);
+
+                    if source != Source::Kept {
+                        settle(true);
+                    }
 
                     return Ok(runner);
                 }
                 Ok(Checked::Failed(reason)) => {
                     state.session(&job.session, |session| session.kept = None);
+                    // Where `sudo` takes one try only (`passwd_tries`), this is how a wrong password ends.
+                    settle(false);
 
                     return Err(reason);
                 }
                 Ok(Checked::Refused(reason)) => {
                     state.session(&job.session, |session| session.kept = None);
+                    settle(false);
                     question.refused = true;
                     last = reason;
                 }

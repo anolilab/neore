@@ -113,6 +113,18 @@ describe("share text", () => {
         expect(JSON.stringify(saved)).not.toContain("secret");
     });
 
+    it("saves what a voice note says with the text, so it can be read offline", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+        const files = [{ isImage: false, isVoiceNote: true as const, mediaType: "audio/wav", name: "voice-note.wav", url: "https://api.neore.test/k?sig=x" }];
+
+        await scoped.saveMessages("t1", [message("m1", "t1", 1, { files, text: "", voiceTranscript: "Move the review" })]);
+
+        const [saved] = await scoped.loadMessages("t1");
+
+        expect(saved?.text).toBe("Move the review\n[Attachment]");
+    });
+
     it("keeps the display text and the share text apart through a save and a read", async () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);
@@ -614,7 +626,7 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(5);
+        expect(version?.user_version).toBe(6);
         // The chat state columns were added on the way up: the chat reads as uncollected.
         expect(threads[0]?.collectionId).toBeUndefined();
     });
@@ -742,11 +754,11 @@ describe("chat state and collections", () => {
         const { cache } = makeCache();
         const scoped = await owned(cache);
 
-        await scoped.saveThreads([thread("a", 10, { awaitingInput: "question", collectionId: "c1", inputNeededUntil: 77, lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99 }), thread("b", 5)]);
+        await scoped.saveThreads([thread("a", 10, { awaitingInput: "question", collectionId: "c1", inputNeededUntil: 77, lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99, snoozePullRequestSince: 98 }), thread("b", 5)]);
 
         const [first, second] = await scoped.loadThreads();
 
-        expect(first).toMatchObject({ awaitingInput: "question", collectionId: "c1", inputNeededUntil: 77, lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99 });
+        expect(first).toMatchObject({ awaitingInput: "question", collectionId: "c1", inputNeededUntil: 77, lastReplyAt: 8, lastViewedAt: 5, snoozedUntil: 99, snoozePullRequestSince: 98 });
         expect(second?.collectionId).toBeUndefined();
         expect(second?.awaitingInput).toBeUndefined();
     });
@@ -816,17 +828,20 @@ describe("chat state and collections", () => {
         });
     });
 
-    it("keeps the chats of a version-three file and takes the time a command waits until", async () => {
+    it.each([
+        ["three", 3, ""],
+        ["four", 4, ", input_needed_until INTEGER"],
+    ])("keeps the chats of a version-%s file and takes the columns it lacks", async (_name, version, columns) => {
         const database = createTestDatabase();
 
         open.push(database);
         await database.execAsync(`
-            CREATE TABLE cached_threads (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, runner TEXT, updated_at INTEGER NOT NULL, synced_at INTEGER NOT NULL, awaiting_input TEXT, last_reply_at INTEGER, last_viewed_at INTEGER, snoozed_until INTEGER, collection_id TEXT);
+            CREATE TABLE cached_threads (id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, runner TEXT, updated_at INTEGER NOT NULL, synced_at INTEGER NOT NULL, awaiting_input TEXT, last_reply_at INTEGER, last_viewed_at INTEGER, snoozed_until INTEGER, collection_id TEXT${columns});
             CREATE TABLE cached_messages (id TEXT PRIMARY KEY NOT NULL, thread_id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, share_text TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, synced_at INTEGER NOT NULL);
             CREATE TABLE cache_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
             INSERT INTO cached_threads (id, title, status, updated_at, synced_at, collection_id) VALUES ('t1', 'Saved one', 'finish', 10, 10, 'c1');
             INSERT INTO cache_meta VALUES ('owner', 'u1');
-            PRAGMA user_version = 3;
+            PRAGMA user_version = ${String(version)};
         `);
 
         const scoped = await owned(createOfflineCache(database, { now: () => 1000 }));
@@ -835,11 +850,11 @@ describe("chat state and collections", () => {
         expect(saved).toMatchObject({ collectionId: "c1", title: "Saved one" });
         expect(saved?.inputNeededUntil).toBeUndefined();
 
-        await scoped.saveThreads([thread("t1", 30, { inputNeededUntil: 77 })]);
+        await scoped.saveThreads([thread("t1", 30, { inputNeededUntil: 77, snoozePullRequestSince: 88 })]);
 
         const [taken] = await scoped.loadThreads();
 
-        expect(taken?.inputNeededUntil).toBe(77);
+        expect(taken).toMatchObject({ inputNeededUntil: 77, snoozePullRequestSince: 88 });
     });
 
     describe("the saved collection list", () => {

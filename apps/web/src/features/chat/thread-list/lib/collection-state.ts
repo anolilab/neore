@@ -34,7 +34,8 @@ const stateOf = (node: BranchNode, { now, openThreadId }: StateOptions): MemberS
         return "failed";
     }
 
-    return hasUnreadReply(node, { isOpen: node.threadId === openThreadId, isStreaming: false }) ? "unread" : "idle";
+    // A chat its pull request brought back asks for a look, as a new reply does.
+    return node.snoozeWake !== undefined || hasUnreadReply(node, { isOpen: node.threadId === openThreadId, isStreaming: false }) ? "unread" : "idle";
 };
 
 /**

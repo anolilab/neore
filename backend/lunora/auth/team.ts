@@ -106,12 +106,10 @@ export const listTeams = authQuery.output(v.from(vListTeamsOutput)).query(async 
     const { page: teams } = await context.db.team.findMany({ limit: DEFAULT_LIST_LIMIT, where: { organizationId: orgId } });
 
     return asyncMap(teams, async (team) => {
-        const { page: members } = await context.db.teamMember.findMany({ limit: DEFAULT_LIST_LIMIT, where: { teamId: team._id } });
-
         return {
             createdAt: toEpochMs(team.createdAt),
             id: team._id,
-            memberCount: members.length,
+            memberCount: await context.db.teamMember.count({ teamId: team._id }),
             name: team.name,
             updatedAt: toOptionalEpochMs(team.updatedAt),
         };
@@ -141,12 +139,10 @@ export const getTeam = authQuery
             return null;
         }
 
-        const { page: members } = await context.db.teamMember.findMany({ limit: DEFAULT_LIST_LIMIT, where: { teamId: args.teamId } });
-
         return {
             createdAt: toEpochMs(team.createdAt),
             id: team._id,
-            memberCount: members.length,
+            memberCount: await context.db.teamMember.count({ teamId: args.teamId }),
             name: team.name,
             updatedAt: toOptionalEpochMs(team.updatedAt),
         };

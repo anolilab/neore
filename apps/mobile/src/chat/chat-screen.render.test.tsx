@@ -152,6 +152,8 @@ const stable = vi.hoisted(() => {
                 return noop;
             },
         },
+        /** Stops a voice note that plays. */
+        closeVoice: vi.fn<() => void>(),
         insets: { bottom: 0, left: 0, right: 0, top: 0 },
         offline: { cache: undefined, refreshTick: 0, reportRead: noop },
         router: { setParams: noop },
@@ -277,6 +279,9 @@ vi.mock(import("expo-router"), async () => {
         useRouter: () => stable.router,
     } as never;
 });
+
+// eslint-disable-next-line no-restricted-syntax -- a native module; the player has its own test (`files/voice-note.test.tsx`)
+vi.mock(import("@/chat/files/phone-voice-player"), () => ({ voicePlayer: { close: stable.closeVoice, isHeld: () => false, stateOf: () => undefined, subscribe: () => () => {} } } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- native module
 vi.mock(import("expo-crypto"), () => ({
@@ -1948,7 +1953,9 @@ describe("the chat screen of a chat that runs on a computer", () => {
     };
     const content = () => mounted.container?.textContent ?? "";
     const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
-    const open = async (over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; status?: string } = {}) => {
+    const open = async (
+        over: { canReopen?: boolean; lastEndReason?: string; move?: { state: string }; projectUntrusted?: true; signedOut?: "locked" | "sign_in"; status?: string } = {},
+    ) => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
@@ -2144,6 +2151,25 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await press("Send", () => expect(posted).toHaveLength(1));
     });
 
+    it.each([
+        ["the project is not trusted there", { projectUntrusted: true as const }, "trust the project under Coding agents"],
+        ["it is signed out there", { signedOut: "sign_in" as const }, "The agent is signed out."],
+    ])("says why the agent did not start when %s, and still takes the next message", async (_case, over, reason) => {
+        await open({ canReopen: true, status: "ended", ...over });
+
+        expect(content()).toContain(reason);
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+    });
+
+    it("says it at the message box, and once, in a session that takes no message", async () => {
+        await open({ projectUntrusted: true, status: "ended" });
+        type("Fix the build");
+
+        expect(button("Send")?.disabled).toBe(true);
+        expect(content().split("trust the project under Coding agents")).toHaveLength(2);
+    });
+
     it("shows nothing of the computer once the chat is refused", async () => {
         answer = () => Response.json({ error: "locked" }, { status: 403 });
         await open();
@@ -2192,6 +2218,17 @@ describe("the chat screen's title", () => {
 
     afterEach(() => {
         harness.showsHeader = false;
+    });
+
+    it("stops a voice note that plays when the chat is left", () => {
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        stable.closeVoice.mockClear();
+
+        act(() => mounted.root?.unmount());
+
+        expect(stable.closeVoice).toHaveBeenCalledTimes(1);
     });
 
     it("closes no other screen when the chat was left before its archive was answered", async () => {

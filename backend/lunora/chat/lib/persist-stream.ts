@@ -112,12 +112,18 @@ const STOPPED = Symbol("stopped");
  * Whether a sidebar stop ended the stream row: `done` is only ever written to a run's live stream by
  * `stopActiveForThread`. A failed read is not a stop. Without `runQuery` there is nothing to ask.
  */
-export const isStreamStopped = async (ctx: Partial<Pick<ActionCtx, "runQuery">>, streamId: string): Promise<boolean> =>
-    ctx.runQuery !== undefined &&
-    (await ctx
-        .runQuery(internal.chat.streaming.persistent.library.getStreamStatus, { streamId: streamId as Id<"persistentStreams"> })
-        .then((status) => status === "done")
-        .catch(() => false));
+export const isStreamStopped = async (ctx: Partial<Pick<ActionCtx, "runQuery">>, streamId: string): Promise<boolean> => {
+    if (ctx.runQuery === undefined) {
+        return false;
+    }
+
+    // A try block, not a `.catch` on the call: a `runQuery` that throws before it returns a promise is a failed read too.
+    try {
+        return (await ctx.runQuery(internal.chat.streaming.persistent.library.getStreamStatus, { streamId: streamId as Id<"persistentStreams"> })) === "done";
+    } catch {
+        return false;
+    }
+};
 
 /**
  * The `stopWhen` for a run's `streamText`: the step cap, and a stop found after a step's tools finished, so the
@@ -186,18 +192,22 @@ async function* untilStopped<T>(
     let consumerHoldsPart = false;
     // The wait for the part being read, if there is one. Each wait is its own promise, so nothing long-lived holds on to a settled part.
     let wake: (() => void) | undefined;
+    // `isStopped` answers false for a failed read, so a poll never rejects and always schedules the next one.
+    const poll = async () => {
+        if (watching && Date.now() - lastActivityAt() >= pollMs && (await isStopped())) {
+            stopFound = true;
+            wake?.();
+
+            return;
+        }
+
+        if (watching) {
+            tick();
+        }
+    };
     const tick = () => {
-        timer = setTimeout(async () => {
-            if (watching && Date.now() - lastActivityAt() >= pollMs && (await isStopped())) {
-                stopFound = true;
-                wake?.();
-
-                return;
-            }
-
-            if (watching) {
-                tick();
-            }
+        timer = setTimeout(() => {
+            void poll();
         }, pollMs);
     };
 

@@ -155,6 +155,8 @@ export interface RequiredChecks {
 
 export interface CheckSummary {
     checks: CheckRun[];
+    /** When the newest of the finished checks finished, on a host that says so. */
+    finishedAt?: number;
     /** The rules' required-check patterns: a required check that has not reported is not in `checks`. */
     required: RequiredChecks;
     /** How many the host reports; `checks` holds at most one bounded page of them. */

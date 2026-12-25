@@ -24,7 +24,7 @@ use crate::actions::{
     self, canonical_home, plan_builtin, plan_mcp_launch, platform, refused_root, shareable_roots,
     Action, McpLaunch, ShellSettings, MAX_ROOTS,
 };
-use crate::approval::{Answer, Prompt, PromptBody, Prompts, SandboxState};
+use crate::approval::{Answer, By, Given, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
 use crate::computer_skills;
 use crate::envelope::{self, Domain, NonceSet, Signed};
@@ -48,6 +48,8 @@ mod panel;
 mod reconnect;
 mod shell_jobs;
 mod sudo_prompts;
+#[cfg(unix)]
+mod sudo_touch_id;
 
 pub use folder_files::{FilesAnswer, FilesCheck, FilesOp, FilesRequest};
 pub use hosts::{HostProbe, HostSpec, HostUpdate};
@@ -450,9 +452,23 @@ impl DeviceState {
             .answer(id, Answer::parse(answer).ok_or("unknown answer")?)
     }
 
-    /// Answers a passphrase or `sudo` prompt with what the user typed; `keep` lets the chat use a `sudo` password again.
-    pub fn prompt_secret(&self, id: u64, secret: String, keep: bool) -> Result<(), String> {
-        self.prompts.answer_secret(id, secret, keep)
+    /// Answers a passphrase or `sudo` prompt with what the user typed; `keep` lets the chat use a `sudo` password again, and
+    /// `save` saves it for Touch ID once `sudo` accepted it, where the question offered that.
+    pub fn prompt_secret(
+        &self,
+        id: u64,
+        secret: String,
+        keep: bool,
+        save: bool,
+    ) -> Result<(), String> {
+        self.prompts.answer_secret(
+            id,
+            Given {
+                by: By::Typing { save },
+                keep,
+                secret: secret.into(),
+            },
+        )
     }
 
     /// Closing the approval window is a "no" to everything it was asking.
@@ -542,7 +558,8 @@ impl DeviceState {
         )?;
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
-        self.end_sudo_prompts();
+        self.end_saved_sudo(sudo_prompts::SudoEnd::Pairing);
+        self.sudo_settings_changed(true);
         // The window shows the switch off, and the site sends its manifest again.
         self.emit(Event::Changed);
 
@@ -733,6 +750,7 @@ impl DeviceState {
                 .map(|pairing| pairing.account_label.clone()),
             acp_context: settings.acp_context,
             acp_remote_sign_in: settings.acp_remote_sign_in,
+            acp_ssh_agent: settings.acp_ssh_agent,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -743,6 +761,8 @@ impl DeviceState {
             mcp_import: settings.mcp_import,
             sudo_prompts: settings.sudo_prompts,
             sudo_unavailable: self.sudo_unavailable(),
+            #[cfg(unix)]
+            sudo_touch_id: self.sudo_touch_id(),
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
@@ -835,6 +855,15 @@ impl DeviceState {
         // Filled by the change below and acted on once it is saved: a save that fails deletes nothing.
         let mut wipe: Vec<String> = Vec::new();
         let unpair = update.unpair;
+
+        let touch_id_refused = (update.sudo_touch_id == Some(true))
+            .then(|| self.sudo_touch_id_refused())
+            .flatten();
+
+        if let Some(end) = sudo_prompts::SudoEnd::of(&update) {
+            self.end_saved_sudo(end);
+        }
+
         // What a running background command was approved under: when it narrows, they all stop.
         let shell_policy = |settings: &Settings| {
             (
@@ -853,7 +882,9 @@ impl DeviceState {
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
                 || update.acp_remote_sign_in == Some(true)
+                || update.acp_ssh_agent == Some(true)
                 || update.sudo_prompts == Some(true)
+                || update.sudo_touch_id == Some(true)
                 || update.browser_tools == Some(true)
                 || update.simulator_tools == Some(true)
                 || update
@@ -874,8 +905,12 @@ impl DeviceState {
                     "importing MCP servers"
                 } else if update.acp_remote_sign_in == Some(true) {
                     "signing in from other devices"
+                } else if update.acp_ssh_agent == Some(true) {
+                    "the use of your SSH keys"
                 } else if update.sudo_prompts == Some(true) {
                     "asking for your password"
+                } else if update.sudo_touch_id == Some(true) {
+                    "Touch ID for sudo"
                 } else if update.browser_tools == Some(true) {
                     "the agents' browser"
                 } else if update.simulator_tools == Some(true) {
@@ -938,8 +973,32 @@ impl DeviceState {
                 settings.acp_remote_sign_in = allowed;
             }
 
+            if let Some(allowed) = update.acp_ssh_agent {
+                settings.acp_ssh_agent = allowed;
+            }
+
             if let Some(allowed) = update.sudo_prompts {
                 settings.sudo_prompts = allowed;
+                settings.sudo_touch_id &= allowed;
+            }
+
+            if let Some(allowed) = update.sudo_touch_id {
+                if allowed {
+                    if let Some(reason) = touch_id_refused {
+                        return Err(reason);
+                    }
+
+                    if !settings.sudo_prompts {
+                        return Err("let coding agents ask for your password first".into());
+                    }
+
+                    // It puts a password on the disk: never without the pairing the person said yes under.
+                    if update.expect_pairing_epoch.is_none() {
+                        return Err("Touch ID for sudo is turned on from the device window, which names the pairing it read".into());
+                    }
+                }
+
+                settings.sudo_touch_id = allowed;
             }
 
             if let Some(allowed) = update.browser_tools {
@@ -1001,9 +1060,7 @@ impl DeviceState {
         self.stop_panels_unless_allowed();
         self.drop_stale_connections();
 
-        if !self.settings().sudo_prompts {
-            self.end_sudo_prompts();
-        }
+        self.sudo_settings_changed(unpair);
 
         if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
             self.jobs.revoke();
@@ -2137,6 +2194,8 @@ pub struct SettingsView {
     pub acp_context: bool,
     /// Other devices may check, start and cancel an agent's sign-in here (`acp_auth_*`).
     pub acp_remote_sign_in: bool,
+    /// Whether this computer's coding agents may use the person's ssh agent.
+    pub acp_ssh_agent: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -2154,6 +2213,9 @@ pub struct SettingsView {
     pub sudo_prompts: bool,
     /// Why it cannot here, in the person's words.
     pub sudo_unavailable: Option<String>,
+    /// That password saved behind Touch ID. `None` on a computer that is not a Mac.
+    #[cfg(unix)]
+    pub sudo_touch_id: Option<sudo_touch_id::TouchIdView>,
     /// One per server in `mcp_servers`, in order.
     pub mcp_status: Vec<McpServerStatus>,
     pub mcp_servers: Vec<McpServerConfig>,
@@ -2218,6 +2280,8 @@ pub struct SettingsUpdate {
     /// Lets the person's other devices check, start and cancel an agent's sign-in here. Only the local window sends a settings update;
     /// turning it on names `expect_pairing_epoch`.
     pub acp_remote_sign_in: Option<bool>,
+    /// Lets this computer's coding agents use the person's ssh agent. Local window only.
+    pub acp_ssh_agent: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -2236,6 +2300,11 @@ pub struct SettingsUpdate {
     pub mcp_import: Option<bool>,
     /// Lets a coding agent's `sudo` ask for the person's password here. Only the local window sends a settings update.
     pub sudo_prompts: Option<bool>,
+    /// Lets that password be saved on this Mac for Touch ID. Turning it on names `expect_pairing_epoch`; off deletes what is saved.
+    pub sudo_touch_id: Option<bool>,
+    /// Deletes the password saved for Touch ID, and leaves the switch as it is.
+    #[serde(default)]
+    pub forget_sudo_password: bool,
     pub mcp_servers: Option<Vec<McpServerConfig>>,
     pub require_shell_sandbox: Option<bool>,
     pub roots: Option<Vec<String>>,
@@ -2279,8 +2348,10 @@ fn are_places(value: &Value) -> bool {
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
     settings.acp_remote_sign_in = false;
+    settings.acp_ssh_agent = false;
     settings.mcp_import = false;
     settings.sudo_prompts = false;
+    settings.sudo_touch_id = false;
     settings.browser_tools = false;
     settings.simulator_tools = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
@@ -4410,6 +4481,30 @@ mod tests {
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
         assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn the_ssh_agent_is_off_until_switched_on_names_its_pairing_and_ends_with_an_unpair() {
+        let (state, _dir, _) = paired_state_as("ssh-agent", "dev-ssh-agent");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+
+        assert!(!state.settings_view().acp_ssh_agent);
+        assert!(
+            update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch + 1 }))
+                .err()
+                .is_some_and(|error| error.contains("your SSH keys"))
+        );
+
+        update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch })).unwrap();
+        assert!(state.settings_view().acp_ssh_agent);
+        update(json!({ "acpSshAgent": false, "expectPairingEpoch": 999 })).unwrap();
+        assert!(!state.settings_view().acp_ssh_agent);
+
+        update(json!({ "acpSshAgent": true, "expectPairingEpoch": epoch })).unwrap();
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings().acp_ssh_agent);
     }
 
     #[test]

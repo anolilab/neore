@@ -18,10 +18,10 @@ describe("launch.sh", () => {
     const task = path.join(work, "neore-eval-ts-01-tag-case-AbC123");
     const argvFile = path.join(root, "argv.txt");
 
-    const launch = (agent, cwd = task) => {
+    const launch = (agent, cwd = task, options = []) => {
         rmSync(argvFile, { force: true });
 
-        const result = spawnSync("bash", [launcher, agent], {
+        const result = spawnSync("bash", [launcher, agent, ...options], {
             cwd,
             encoding: "utf8",
             // The real key sits in the launcher's own environment here, as a worst case: it must not reach the container's.
@@ -124,6 +124,60 @@ describe("launch.sh", () => {
         assert.equal(config.provider.anthropic.options.baseURL, "http://host.docker.internal:8799/r/opencode__neore-eval-ts-01-tag-case-AbC123/v1");
         assert.equal(config.provider.anthropic.options.apiKey, "placeholder-not-a-key");
         assert.ok(argv.includes("neore-h2h-opencode"));
+    });
+
+    describe("on the closed task network", () => {
+        for (const agent of ["claude", "opencode"]) {
+            it(`puts the ${agent} container on that network only, reaching the proxy by its alias`, () => {
+                const { argv, status } = launch(agent, task, ["--net", "h2h-task"]);
+
+                assert.equal(status, 0);
+                assert.deepEqual(values(argv, "--network"), ["h2h-task"]);
+                assert.equal(argv.includes("--add-host"), false, "no route to the host's own address");
+                assert.equal(
+                    argv.some((arg) => arg.includes("host.docker.internal")),
+                    false,
+                );
+                assert.ok(argv.some((arg) => arg.includes("http://h2h-proxy:8799/r/")));
+                assert.deepEqual(values(argv, "-v"), [`${task}:${task}`], "still the one mount");
+            });
+        }
+
+        it("refuses an option it does not know, and a window that is not a number", () => {
+            assert.equal(launch("claude", task, ["--bridge"]).status, 2);
+            assert.equal(launch("claude", task, ["--window", "big"]).status, 2);
+        });
+    });
+
+    describe("a declared window", () => {
+        it("sets Claude Code's own two settings, and only when asked", () => {
+            const env = values(launch("claude", task, ["--window", "200000"]).argv, "-e");
+
+            assert.ok(env.includes("CLAUDE_CODE_DISABLE_1M_CONTEXT=1"));
+            assert.ok(env.includes("CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000"));
+            assert.equal(
+                values(launch("claude").argv, "-e").some(
+                    (entry) => entry.startsWith("CLAUDE_CODE_AUTO_COMPACT_WINDOW") || entry.startsWith("CLAUDE_CODE_DISABLE_1M_CONTEXT"),
+                ),
+                false,
+            );
+        });
+
+        it("puts the window in opencode's model limit and turns compaction on, and only when asked", () => {
+            const configOf = (options) =>
+                JSON.parse(
+                    values(launch("opencode", task, options).argv, "-e")
+                        .find((entry) => entry.startsWith("OPENCODE_CONFIG_CONTENT="))
+                        .slice("OPENCODE_CONFIG_CONTENT=".length),
+                );
+            const declared = configOf(["--window", "200000"]);
+            const plain = configOf([]);
+
+            assert.deepEqual(declared.provider.anthropic.models["claude-sonnet-5-6"].limit, { context: 200000, output: 32000 });
+            assert.deepEqual(declared.compaction, { auto: true });
+            assert.equal(plain.provider.anthropic.models["claude-sonnet-5-6"].limit, undefined);
+            assert.equal(plain.compaction, undefined);
+        });
     });
 
     it("refuses a folder that is not a working copy under the eval's temp root, and starts nothing", () => {

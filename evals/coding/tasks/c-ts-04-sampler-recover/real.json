@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/hidden-sampler.test.ts"
+  ],
+  "required": [
+    "hidden: --dry-run prints each input line with where it went",
+    "hidden: a rule with sample forwards one matching line in n",
+    "hidden: a sampler keeps the 1st, then every nth",
+    "hidden: counts are kept per rule",
+    "hidden: only lines that match the rule are counted",
+    "hidden: the sample of a rule is read from the configuration",
+    "hidden: the statistics count what was delivered",
+    "hidden: without --dry-run the output has no routing lines, and the help mentions the option"
+  ],
+  "minPassed": 42,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

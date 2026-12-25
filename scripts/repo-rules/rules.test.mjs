@@ -112,6 +112,19 @@ const cases = {
         good: [`new URL(url).hostname === "localhost";`, `/^localhost$/u.test(host);`, `test("localhost", () => {});`],
         path: "packages/a/src/b.ts",
     },
+    "leading-important-modifier": {
+        bad: [
+            `const a = <Handle className="!bg-muted-foreground !h-3" />;`,
+            `const a = <p className={cn("flex", open && "hover:!opacity-100")} />;`,
+            `const a = <p className="data-[variant=destructive]:*:[svg]:!text-destructive" />;`,
+        ],
+        good: [
+            `const a = <Handle className="bg-muted-foreground! h-3!" />;`,
+            `const a = <p className="hover:opacity-100! [&>div:first-child]:rounded!" />;`,
+            `const a = <p className="[&[data-x!=y]]:hidden" />; const b = !open && "a";`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "long-agents-md-item": {
         bad: [`# Chat\n\n- ${"a long story, ".repeat(120)}\n- short`],
         good: [`# Chat\n\n- short\n\n\`\`\`\n${"x".repeat(3000)}\n\`\`\`\n\n| a |\n| ${"y".repeat(2000)} |`],

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { SNOOZE_NO_END as SERVER_NO_END } from "../../../backend/lunora/chat/lib/thread-state-logic";
-import { customSnoozeUntil, isSnoozed, isSnoozedWithoutEnd, nextSnoozeChoiceAt, snoozeUntil } from "./snooze";
+import {
+    SNOOZE_NO_END as SERVER_NO_END,
+    UNTIL_PULL_REQUEST_CHANGE as SERVER_UNTIL_PULL_REQUEST_CHANGE,
+} from "../../../backend/lunora/chat/lib/thread-state-logic";
+import {
+    customSnoozeUntil,
+    isSnoozed,
+    isSnoozedWithoutEnd,
+    nextSnoozeChoiceAt,
+    snoozeColumnsOf,
+    snoozeEndOf,
+    snoozeUntil,
+    UNTIL_PULL_REQUEST_CHANGE,
+} from "./snooze";
 
 describe("isSnoozed", () => {
     it("holds only while the wake time is ahead", () => {
@@ -41,14 +53,30 @@ describe("snoozeUntil", () => {
 
 describe("a snooze with no end", () => {
     it("stays ahead of any clock, and is told apart from a snooze with a time", () => {
-        const until = snoozeUntil("untilWoken", new Date(2026, 9, 28));
+        const until = snoozeUntil("untilWoken", new Date(2026, 9, 28)) as number;
 
         expect(isSnoozed(until, new Date(9999, 0, 1).getTime())).toBe(true);
         // The server accepts exactly its own value as "no end".
         expect(until).toBe(SERVER_NO_END);
         expect(isSnoozedWithoutEnd(until)).toBe(true);
-        expect(isSnoozedWithoutEnd(snoozeUntil("nextWeek", new Date(2026, 9, 28)))).toBe(false);
+        expect(isSnoozedWithoutEnd(snoozeUntil("nextWeek", new Date(2026, 9, 28)) as number)).toBe(false);
         expect(isSnoozedWithoutEnd(undefined)).toBe(false);
+    });
+});
+
+describe("a snooze that waits for a pull request", () => {
+    it("is hidden until then, and is asked for again as it was, never as the time it holds", () => {
+        const now = 1_700_000_000_000;
+        const end = snoozeUntil("pullRequestChange", new Date(now));
+        const { snoozedUntil, snoozePullRequestSince } = snoozeColumnsOf(end, now);
+
+        expect(end).toBe(SERVER_UNTIL_PULL_REQUEST_CHANGE);
+        expect(isSnoozed(snoozedUntil, now)).toBe(true);
+        expect(snoozeEndOf({ snoozedUntil, snoozePullRequestSince }, now)).toBe(UNTIL_PULL_REQUEST_CHANGE);
+        expect(snoozeEndOf({ snoozedUntil }, now)).toBe(snoozedUntil);
+        // The latest it may last has passed, or the chat was woken.
+        expect(snoozeEndOf({ snoozedUntil: now, snoozePullRequestSince }, now)).toBeUndefined();
+        expect(snoozeEndOf(snoozeColumnsOf(undefined, now), now)).toBeUndefined();
     });
 });
 

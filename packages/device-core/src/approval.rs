@@ -44,6 +44,32 @@ pub struct SandboxState {
     pub note: String,
 }
 
+/// What Touch ID can do for a [`PromptBody::Sudo`] question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TouchId {
+    /// A password is saved: a finger gives it for this question.
+    Release,
+    /// None is saved yet: the one typed now may be.
+    Save,
+}
+
+/// A secret the person gave for a prompt.
+pub struct Given {
+    pub secret: Zeroizing<String>,
+    /// The chat may use it again.
+    pub keep: bool,
+    pub by: By,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+    /// Released with a finger ([`TouchId::Release`]). `record`: which saved one it is.
+    Finger { record: u64 },
+    /// `save`: once `sudo` accepted it, it is saved for Touch ID ([`TouchId::Save`]).
+    Typing { save: bool },
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(
     rename_all = "camelCase",
@@ -102,6 +128,8 @@ pub enum PromptBody {
         program: Option<String>,
         /// `sudo` did not take the last password.
         refused: bool,
+        /// What Touch ID can do for this question. `None` where the person did not switch it on, or it does not work now.
+        touch_id: Option<TouchId>,
     },
     /// Run one tool call.
     Call {
@@ -147,9 +175,9 @@ const WAITING_CHECK: Duration = Duration::from_millis(250);
 pub struct Prompts {
     next_id: Mutex<u64>,
     queue: Mutex<VecDeque<(Prompt, Sender<Answer>)>>,
-    /// Secrets typed into a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt, by prompt id, until its asker takes
-    /// them, each with whether it may be used again. Memory only, and wiped when dropped.
-    secrets: Mutex<HashMap<u64, (Zeroizing<String>, bool)>>,
+    /// Secrets given for a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt, by prompt id, until its asker takes
+    /// them. Memory only, and wiped when dropped.
+    secrets: Mutex<HashMap<u64, Given>>,
 }
 
 impl Prompts {
@@ -220,11 +248,11 @@ impl Prompts {
         on_queued: impl FnOnce(&Prompt),
     ) -> Option<String> {
         self.ask_kept_secret(body, expires_at, wait, &|| true, on_queued)
-            .map(|(secret, _)| secret.to_string())
+            .map(|given| given.secret.to_string())
     }
 
-    /// [`Self::ask_secret`], with whether the person lets it be used again. The prompt goes as soon as nothing is `waiting`
-    /// for its answer.
+    /// [`Self::ask_secret`], with how it was given and whether it may be used again. The prompt goes as soon as nothing is
+    /// `waiting` for its answer.
     pub fn ask_kept_secret(
         &self,
         body: PromptBody,
@@ -232,7 +260,7 @@ impl Prompts {
         wait: Duration,
         waiting: &dyn Fn() -> bool,
         on_queued: impl FnOnce(&Prompt),
-    ) -> Option<(Zeroizing<String>, bool)> {
+    ) -> Option<Given> {
         let queued = Mutex::new(0);
         let answer = self.ask_while(body, expires_at, wait, waiting, |prompt| {
             *queued.lock().unwrap() = prompt.id;
@@ -250,10 +278,9 @@ impl Prompts {
         }
     }
 
-    /// Answers a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt with what the user typed. `keep` counts for a
-    /// `sudo` password only: a passphrase is never kept.
-    pub fn answer_secret(&self, id: u64, secret: String, keep: bool) -> Result<(), String> {
-        let secret = Zeroizing::new(secret);
+    /// Answers a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt. `keep` and `by` count for a `sudo` password only: a
+    /// passphrase is never kept or saved.
+    pub fn answer_secret(&self, id: u64, given: Given) -> Result<(), String> {
         let asking = self.queue.lock().unwrap().iter().any(|(prompt, _)| {
             prompt.id == id
                 && matches!(
@@ -266,7 +293,7 @@ impl Prompts {
             return Err("that request is no longer waiting".into());
         }
 
-        self.secrets.lock().unwrap().insert(id, (secret, keep));
+        self.secrets.lock().unwrap().insert(id, given);
 
         self.answer(id, Answer::Once).inspect_err(|_| {
             self.secrets.lock().unwrap().remove(&id);
@@ -326,6 +353,14 @@ mod tests {
             thread_title: String::new(),
             tool: "fs_read".into(),
             tool_kind: "fs".into(),
+        }
+    }
+
+    fn typed(secret: &str) -> Given {
+        Given {
+            by: By::Typing { save: false },
+            keep: true,
+            secret: Zeroizing::new(secret.into()),
         }
     }
 
@@ -416,15 +451,11 @@ mod tests {
 
         // A plain answer is not a passphrase: it is a denial of the question.
         assert!(!serde_json::to_string(&prompt).unwrap().contains("hunter2"));
-        prompts
-            .answer_secret(prompt.id, "hunter2".into(), true)
-            .unwrap();
+        prompts.answer_secret(prompt.id, typed("hunter2")).unwrap();
 
         assert_eq!(asking.join().unwrap().as_deref(), Some("hunter2"));
         assert!(prompts.secrets.lock().unwrap().is_empty());
-        assert!(prompts
-            .answer_secret(prompt.id, "late".into(), false)
-            .is_err());
+        assert!(prompts.answer_secret(prompt.id, typed("late")).is_err());
         assert!(prompts.secrets.lock().unwrap().is_empty());
     }
 
@@ -445,7 +476,7 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         };
 
-        assert!(prompts.answer_secret(id, "x".into(), true).is_err());
+        assert!(prompts.answer_secret(id, typed("x")).is_err());
         prompts.deny_all();
         assert_eq!(waiting.join().unwrap(), Answer::Deny);
     }

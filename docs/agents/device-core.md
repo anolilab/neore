@@ -378,7 +378,7 @@ not measured closed.
 
 ## The `apply_patch` arm
 
-An arm is a feature of the first-party agent (a tool, notes on a tool's result, or how it manages a long conversation) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+An arm is a feature of the first-party agent (a tool, notes on a tool's result, how it manages a long conversation, the loop guard, or a paragraph of the system prompt) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
 list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
@@ -521,6 +521,12 @@ nor the person's tools. Every agent gets the login shell's `PATH` (`login_path.r
 environment (`login_path::extend_path`, on a computer and on a server), the shell's entries first and then the ones the app had. Relative
 entries and ones inside the agent's folder are left out, so a repository cannot answer for `node` or for the agent itself. A `PATH` the
 person set for the agent, or for all agents, is the last word. The list of variables an agent is given (`BUILT_ENV_NAMES`) did not grow.
+
+**The person's ssh agent** (`Settings.acp_ssh_agent`, off by default, `login_path::agent_socket`) is a switch of the local window and no entry of
+that list: with `SSH_AUTH_SOCK` every command an agent runs, unasked by Neore, can log in with every key loaded there. The person chose a switch
+over passing it on always and over leaving it out (2026-12-25). It goes to agents other than Neore's own, in a folder, never to a version probe;
+a pairing or an unpair switches it off; a server has `forward_agent`. The socket is the one of the person's terminal: macOS gives every app an
+empty default agent of its own (`com.apple.launchd…`), so the login shell's wins over that one, and over that one only.
 
 ## The `search` and `find_files` tools
 
@@ -762,7 +768,9 @@ compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the 
 gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
 and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
 `NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
-default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+default window and no cost line. A `NEORE_AGENT_CONTEXT` the starter named is the window of every model (`session.rs#window`) and goes
+before the provider's own figure too, so the thresholds of arm `s3a`, which are shares of the window, follow it (a model with a long-context
+mode lists 1,000,000 and would otherwise move them fivefold); not named, nothing changed. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
 `MIN_WINDOW`, and a price only with both halves above zero.
 
 ## Saved sessions
@@ -894,17 +902,33 @@ so the same refusal is expected on both (measured on macOS only; the Linux run o
 
 **Fix, chosen and why.** `Confinement::own_git_config` (set only by the first-party agent's tool path, `agent_policy.rs`; carried as
 `sandbox::Policy::own_git_config` so `bash` and `process` start from one plan) makes `spawn` write an empty file `gitconfig` in the run's own temp
-folder and set `GIT_CONFIG_GLOBAL` to it, `GIT_CONFIG_NOSYSTEM=1`, and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
-(`shell::git_config_env`). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+folder and set `GIT_CONFIG_GLOBAL` to it and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
+(`shell::git_config_env`, built on `shell::empty_global_git_env`, which a local MCP server's environment uses too, with `/dev/null` as the global
+file: it only reads). **The machine's system file is kept** (no `GIT_CONFIG_NOSYSTEM`): the sandbox never hid it (Linux lists `/etc` as readable, the
+macOS profile denies reads only under `$HOME`), so its filters, `core.autocrlf`, `safe.directory` and credential helper still apply, and
+`GIT_CONFIG_GLOBAL` alone cures the refusal. The code sets it on every platform, Windows included (nothing turns `own_git_config` off there), but
+**on Windows none of this matters today: `git` does not run in the confinement at all** (see the end of this section). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
 path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
 same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
 cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
 helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
-`-c user.name=… -c user.email=…` or set them in the repository's own config; `XDG_CONFIG_HOME` is also the empty place for any other tool the run
+`-c user.name=… -c user.email=…`. Setting them in the repository's own config does not work where `.git/config` is protected (macOS, `protect.rs`: exit
+255), and `git config --global` writes the run's own file, which is lost with the temp folder though it exits 0. The Unix tool's description says all
+of this (the person's global settings are not applied; pass the identity with `-c`); the PowerShell one makes no such promise (below). A person with a `~/.gitconfig` used to see `git` fail loudly
+and now sees it succeed without their global ignore file, hooks path or signing; the description is how the model learns it. `XDG_CONFIG_HOME` is also the empty place for any other tool the run
 starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
 cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
 stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
-the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+a `shell.rs` unit test (macOS) plants a home of its own with a `.gitconfig`, so the control does not depend on the host; the machine's system
+config is read in the confined run as it is outside it; the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
+**On Windows `git` does not run in the confinement (measured, not caused by the variables above).** On Windows 11 Pro 26200 and Windows 10 Pro 19045
+(x64, a standard user, Tier B; Tier A is not available on either) every `git` call of the agent's `powershell` tool exits 128 with
+`fatal: could not open '/dev/null' for reading and writing: Permission denied`, with git for Windows 2.56.1 installed; the numbers, the variants
+and the unconfined control are in `windows-confinement-measurements.md`, "Git inside the confinement". It is not diagnosed why the `NUL` device cannot
+be opened there. The PowerShell tool's description therefore says that git does not run in the sandbox and promises nothing about an identity or a
+global configuration; a person who allows commands outside the sandbox gets git as usual. This predates the git variables and affects every Windows
+run of the agent's shell today.
 
 ## The closing check arm
 
@@ -913,7 +937,7 @@ unless named): the system prompt gets one more paragraph (`acp/session.rs#CLOSIN
 task again and check each rule it states and each edge case it names; where the task does not say how something is worded or named (an error
 message, a name, a format), to use the conventional wording of the language's standard library or of the well-known version of the problem; and,
 where the project has its own build or test command, to run it and read what it prints. It names no task and no test, and it is left out in plan
-mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` and `tests/agent_binary.rs` pin it).
+mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` pins the text itself); `tests/agent_binary.rs` checks through the binary only that the paragraph is in the prompt with `NEORE_AGENT_ARMS=s7` and not without it.
 
 **Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: in the runs measured the model's own
 checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph
@@ -989,6 +1013,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
   ends. A stopped command gets a TERM through `sudo`, since only root may signal it. That `sudo` passes on no signal sent by a
   process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`).
+- **Touch ID** (a Mac only; `engine/sudo_touch_id.rs`, `touch_id.rs`, `packages/device-core-node/src/touch_id.{rs,swift}`; switch
+  `sudoTouchId`): the one way a `sudo` password reaches the disk, and a choice of the person's own. [Below](#the-sudo-password-behind-touch-id).
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
   could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
   file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
@@ -1004,6 +1030,55 @@ asks the person in the device window and runs `sudo` itself. The agent's command
 - **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
   throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
   password there is logged and can alert its administrator.
+
+### The `sudo` password behind Touch ID
+
+Until this existed, a `sudo` password was in no file. With the switch on (off by default), the person may tick a box while typing it,
+and the app saves it, encrypted, once `sudo` accepted it. The next question for a password then has a "Use Touch ID" button. The idea
+of a password behind `biometryCurrentSet`, bound to its target, is from [t3-approve](https://github.com/BrennerSpear/t3-approve) (MIT);
+its button in a page, its port on the loopback and its sending of passwords to other Macs are not.
+
+- **The order.** The window shows the command, the person clicks, and only then macOS asks for a finger (`prompt_touch_id`, for the prompt
+  at the front of the queue and no other). The prompt stays queued meanwhile, so the command stays in view and typing works. The sensor's
+  question is taken back when the command ends, the prompt is answered another way, or the password is deleted.
+- **The key.** Each saved password has its own P-256 key, made in the Secure Enclave with `biometryCurrentSet` and
+  `WhenUnlockedThisDeviceOnly`: no password, watch or later finger in place of the ones set up. The password is AES-GCM under what that key
+  and a key used once agree on (HKDF). The binding (user id, hardware id, the app's data folder, the paired device id) is part of the
+  key's derivation and of what is authenticated.
+- **Only in a signed build.** `readiness` answers "missing" unless the running process has a team's signature, the hardened runtime and
+  no entitlement that lets foreign libraries in (`touch_id.swift#isSealedApp`); the switch then says why it stays off. An agent runs as the
+  same user. It can start an app without the hardened runtime with a library of its own (`DYLD_INSERT_LIBRARIES`), read the item as
+  that app, and ask for the finger itself with no command on show. macOS builds are not signed yet (`.github/workflows/desktop.yml`),
+  so **nobody can switch this on before they are**. Do not loosen this for a development build. Nor when the app was started with any switch: with `--remote-debugging-port` a program can
+  rewrite the command on show in the real, signed app (`isStartedPlainly`). The packaged app's fuses close Node's own doors (`after-pack.cjs`).
+- **The place.** One item in the login keychain (service `dev.neore.sudo`, account: a hash of the data folder), which does not sync. It
+  is opened by its place, since any program can make a keychain of its own the default. The keychain gives an item's data only to the app that made it, so another program of the same user needs the person's consent there and
+  a finger after it. An item is only ever added, never written into: one that somebody planted would keep its own list of programs.
+  Deleting does not read it, since reading can ask the person.
+- **The marker.** `sudo-touch-id.json` beside `device.json` says that a saved password may be used and holds a hash that stands for the
+  fingerprints. Without it nothing is read, and a start deletes what is left. No reader needs the keychain to show the settings.
+- **When it goes.** `Vault::delete`, the one way: either switch off, a pairing (the same device again too), an unpair, "Forget", a refusal by
+  `sudo` (also of the copy a chat kept, and where `passwd_tries` is 1), other fingerprints, or a record that cannot be read. It ends the use
+  first (the marker and the epoch) and the item after that; "Forget" and a switch that goes off do so even when the settings cannot be saved.
+  What was asked under an older epoch neither saves, releases nor deletes. An item the keychain does not delete is told to the person, is not
+  used, and is tried again at the next start. A cancel, a wrong finger, a lockout, a closed lid or an Enclave that does not answer deletes nothing.
+- **No lock over a question.** macOS can put a dialog of its own before the person in any keychain call, and the app's own thread reads the
+  settings. So `state` is never held while the sensor or the keychain is asked, and whoever saves or deletes waits a second at most.
+- **Other fingerprints** are noticed when the settings or a question are shown, and at the latest by the key, which then does not work.
+- **The key and signing.** A key the keychain itself holds needs an entitlement and so a provisioning profile, which this app has not.
+  CryptoKit's wrapped key needs neither: it was tried with an ad-hoc signature, with and without the hardened runtime and
+  `apps/desktop/build/entitlements.mac.plist`. The price is that a wrapped key is not tied to this app: whoever has the item can have macOS
+  ask for the finger under another name. That is why the item is in the keychain and the build must be signed. `neore-host` links none of
+  this and needs nothing.
+- **What only a signed build can prove.** That `isSealedApp` says yes to Neore (its rule was tried on other signed apps); that the notarized
+  app loads the addon with the Swift parts of macOS under library validation; that macOS names "Neore" in its question; and that the
+  keychain knows the app again after an update.
+- **What only a finger can prove.** No test gives one. `packages/device-core-node` tests the keychain calls in a keychain of its own,
+  the encryption with a real key of the Secure Enclave that wants no finger, and that a key that wants the person refuses without them; the rules around it are tested with a
+  stand-in for the sensor. A person has to try once: save, use, cancel, a wrong finger, and add a fingerprint.
+- **CryptoKit ends the process** over some damaged wrapped keys instead of throwing, so the record carries a checksum that is looked at first.
+- **What it does not protect from.** The same as a password typed here, and someone whose finger is set up on this Mac. A saved copy also is
+  something to go for where before there was none: the signature, the keychain and the finger stand before it.
 
 ## The headless service
 

@@ -31,6 +31,7 @@ fn a_kept_password_is_wiped_by_the_clock_and_not_only_when_it_is_wanted() {
     let broker = broker(&dir);
     let kept = |hours: u64| Kept {
         password: Zeroizing::new("mine".into()),
+        settled: None,
         since: (
             Instant::now(),
             SystemTime::now() - Duration::from_secs(hours * 60 * 60),

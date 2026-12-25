@@ -66,6 +66,7 @@ const jobStateOf = (job: { allow_failure?: boolean; status: string }): CheckStat
 
 const jobSchema = z.object({
     allow_failure: z.boolean().optional(),
+    finished_at: z.string().nullable().optional(),
     id: z.int(),
     name: z.string(),
     stage: z.string().optional(),
@@ -85,6 +86,8 @@ interface Pipeline {
 /** One read of a pipeline and those it starts: what it may still ask for (child pipelines, job pages past each first one), and what waits. */
 interface PipelineWalk {
     children: number;
+    /** When the newest of the jobs met finished; 0 while none did. */
+    finishedAt: number;
     /** The jobs met that hold their pipeline until a person starts them. */
     held: RunAwaitingApproval[];
     pages: number;
@@ -133,6 +136,7 @@ export const gitlabChecks = (host: GitlabHost): GitlabChecks => {
                 const run = { id: `${String(pipeline.project)}/${String(job.id)}`, name: `${prefix}${job.name}`, url: host.webUrl(job.web_url) };
 
                 checks.push({ ...run, required: job.allow_failure !== true, state: jobStateOf(job) });
+                walk.finishedAt = Math.max(walk.finishedAt, toMs(job.finished_at));
 
                 if (isHeld(job)) {
                     walk.held.push({ ...run, name: `Manual job "${run.name}"${job.stage === undefined ? "" : ` (stage ${job.stage})`}` });
@@ -242,11 +246,9 @@ export const gitlabChecks = (host: GitlabHost): GitlabChecks => {
             return { checks: [], required, total: 0 };
         }
 
-        const { checks, total } = await listPipeline(request, { id: newest.id, project: newest.project_id }, "", {
-            children: MAX_CHILD_PIPELINES,
-            held: [],
-            pages: maxPages - 1,
-        });
+        const walk: PipelineWalk = { children: MAX_CHILD_PIPELINES, finishedAt: 0, held: [], pages: maxPages - 1 };
+        const { checks, total } = await listPipeline(request, { id: newest.id, project: newest.project_id }, "", walk);
+        const finished = walk.finishedAt > 0 && { finishedAt: walk.finishedAt };
         const state = jobStateOf(newest);
         const counted = new Set(checks.filter((check) => check.required !== false).map((check) => check.state));
         const failed = state === "failure" || state === "cancelled";
@@ -254,7 +256,9 @@ export const gitlabChecks = (host: GitlabHost): GitlabChecks => {
         const explained = checks.length > 0 && accounted;
 
         // The pipeline's own result, where the listed jobs do not account for it: a refused file, or jobs an outside CI reported.
-        return explained ? { checks, required, total } : { checks: [...checks, whole(state, host.webUrl(newest.web_url))], required, total: total + 1 };
+        return explained
+            ? { checks, ...finished, required, total }
+            : { checks: [...checks, whole(state, host.webUrl(newest.web_url))], ...finished, required, total: total + 1 };
     };
 
     /** The path of a job `listChecks` named, once its project is known to be one of the merge request's two. */
@@ -330,7 +334,7 @@ export const gitlabChecks = (host: GitlabHost): GitlabChecks => {
         }
 
         const pipeline = await readHeadPipeline(request, mergeRequest);
-        const walk: PipelineWalk = { children: MAX_CHILD_PIPELINES, held: [], pages: HELD_JOB_PAGES };
+        const walk: PipelineWalk = { children: MAX_CHILD_PIPELINES, finishedAt: 0, held: [], pages: HELD_JOB_PAGES };
 
         if (pipeline !== undefined) {
             await listPipeline(request, { id: pipeline.id, project: pipeline.project_id }, "", walk);

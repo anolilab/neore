@@ -31,6 +31,7 @@ import { exceedsFreePlanCap, FAL_IMAGE, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, reso
 import { getFollowupSuggestionsPrompt, getThreadTitlePrompt } from "@neore/ai/prompts";
 import { buildCinemaPrompt } from "@neore/ai/prompts/cinema";
 import { markAiGeneratedImage, sniffImageMediaType, withPngOutput } from "@neore/ai/provenance";
+import { stripHiddenText } from "@neore/ai/utils";
 import {
     buildIteratePrompt,
     buildSystemOptimizerPrompt,
@@ -863,7 +864,7 @@ export const createThreadWithInitialMessage = internalMutation
  */
 export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
-    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof: string | null | undefined; userId: string },
 ): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
     const outcome = await threadGateOutcome(context, args);
 
@@ -906,7 +907,7 @@ export const gateThreadAction = internalQuery
             ownerId: v.optional(v.string()),
         }),
     )
-    .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, args));
+    .query(async ({ args, ctx: context }) => await gateThreadActionHandler(context, { ...args, unlockProof: args.unlockProof }));
 
 /**
  * Whether `userId`, who is not the thread's owner, would send past a request the owner has open that only they can answer (see
@@ -2957,7 +2958,7 @@ export const getChildThreads = authQuery
             }),
         ),
     )
-    .query(async ({ args: input, ctx }) => readChildThreads(ctx, { ...input, userId: ctx.user.userId }));
+    .query(async ({ args: input, ctx }) => readChildThreads(ctx, { ...input, unlockProof: input.unlockProof, userId: ctx.user.userId }));
 
 export const deleteThreadRelationship = internalMutation
     .input({
@@ -4101,7 +4102,8 @@ const runOptimizer = async (
 
     const { object } = await thread.generateObject(
         {
-            prompt: `${systemPrompt}\n\n${userPrompt}`,
+            // The person's text, which can carry characters a model reads and a person does not see (`@neore/ai/utils`).
+            prompt: `${systemPrompt}\n\n${stripHiddenText(userPrompt).text}`,
             schema: z.object({ improvedPrompt: z.string() }).strict(),
         },
         {
@@ -6201,7 +6203,7 @@ export const stopRun = authMutation
 
         // No message: a thread the caller cannot write is not found, as a missing one is. From the primary, so a revoked grant
         // that a replica still holds cannot stop a run.
-        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, unlockProof: undefined, userId }));
 
         const stopped = await keepOwnerRunCode(
             async () =>

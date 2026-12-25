@@ -20,17 +20,19 @@ export interface ChatMove {
     newCollection?: { color?: CollectionColor; name: string };
     /** `snooze`: when the chats come back, an ISO time with its offset. Without it they stay away until the person wakes them. */
     until?: string;
+    /** `snooze`: they come back when a pull request linked to them changes, instead of `until`. */
+    untilPullRequestChange?: boolean;
 }
 
 /** Why a chat was left as it was. */
-export type MoveRefusal = ArchiveSkipCode | CollectionRefusalCode | "newer_choice" | "not_archived";
+export type MoveRefusal = ArchiveSkipCode | CollectionRefusalCode | "newer_choice" | "no_open_pull_request" | "not_archived";
 
 export const MAX_MOVES = 10;
 /** Chats one move may name: as many as a collection holds. */
 export const MAX_CHATS_PER_MOVE = 25;
 export const MAX_LISTED_CHATS = 100;
 
-const moveProblem = ({ chatIds, collectionId, move, newCollection, until }: ChatMove): string | undefined => {
+const moveProblem = ({ chatIds, collectionId, move, newCollection, until, untilPullRequestChange }: ChatMove): string | undefined => {
     if (chatIds.length === 0 || chatIds.length > MAX_CHATS_PER_MOVE) {
         return `A move names 1 to ${String(MAX_CHATS_PER_MOVE)} chats.`;
     }
@@ -44,6 +46,10 @@ const moveProblem = ({ chatIds, collectionId, move, newCollection, until }: Chat
             validateCollectionName(normalizeCollectionName(newCollection.name)) ??
             (newCollection.color === undefined || COLLECTION_COLORS.includes(newCollection.color) ? undefined : "That is not a collection colour.")
         );
+    }
+
+    if (untilPullRequestChange === true && (move !== "snooze" || until !== undefined)) {
+        return "Only the move `snooze` takes `untilPullRequestChange`, and not together with `until`.";
     }
 
     if (until === undefined) {

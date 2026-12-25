@@ -19,6 +19,7 @@ vi.mock("@/lib/env", () => {
 
 const PAIRING = { deviceId: "d1", secret: "ab".repeat(32) };
 const MAIL = "mail.example";
+const START = 1_800_000_000_000;
 
 type Fields = Record<string, boolean | number | Partial<Step>[] | string | string[] | undefined>;
 
@@ -32,11 +33,13 @@ let commands: PageCommand[];
 let opened: string[];
 /** Whether the chat still waits for the call when it is about to run. */
 let onRead: () => void;
+/** What the page says its address was when it was read, when that is not the tab's. */
+let readAddress: string | undefined;
 let isAwaited: boolean;
 /** Whether the browser is still paired as it was when the question was asked. */
 let isStillPaired: boolean;
-/** The browser's clock, ahead of the real one by this much, and how often a call looked at it. */
-let ahead: number;
+/** The browser's clock, which moves only when a test moves it, and how often a call looked at it. */
+let clock: number;
 let looks: number;
 let answer: (question: Question) => Answer | Promise<Answer>;
 let onStep: (command: PageCommand & { do: "step" }) => PageAnswer;
@@ -74,7 +77,7 @@ const ports: AgentPorts = {
 
             documents += 1;
 
-            return { address: address ?? "", document: `doc${String(documents)}`, ok: true, text: '[1] button "Send"', title: "Inbox" };
+            return { address: readAddress ?? address ?? "", document: `doc${String(documents)}`, ok: true, text: '[1] button "Send"', title: "Inbox" };
         }
 
         if (command.document !== `doc${String(documents)}`) {
@@ -87,7 +90,7 @@ const ports: AgentPorts = {
     now: () => {
         looks += 1;
 
-        return Date.now() + ahead;
+        return clock;
     },
     openIn: async (_thread, url) => {
         opened.push(url.href);
@@ -115,7 +118,7 @@ const envelopeOf = (tool: string, input: Fields, fields: Fields = {}): string =>
     return JSON.stringify({
         callId: `c${String(calls)}`,
         deviceId: "d1",
-        expiresAt: Date.now() + 60_000,
+        expiresAt: START + 60_000,
         input,
         kind: "call",
         taintedBy: [],
@@ -147,8 +150,9 @@ beforeEach(() => {
     elements = { 1: element({ name: "Send" }) };
     isAwaited = true;
     onRead = () => {};
+    readAddress = undefined;
     isStillPaired = true;
-    ahead = 0;
+    clock = START;
     looks = 0;
     asked = [];
     commands = [];
@@ -450,6 +454,13 @@ describe("a yes for one site", () => {
         await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
         expect(asked.at(-1)?.address).toBe(`https://${MAIL}/`);
 
+        // Or it says afterwards that it is another by now.
+        address = `https://${MAIL}/`;
+        answer = yes;
+        readAddress = `https://${MAIL}/other`;
+        await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
+        readAddress = undefined;
+
         // Up to the last moment, when nothing but the script in the page can still tell.
         address = `https://${MAIL}/`;
         answer = yes;
@@ -520,7 +531,7 @@ describe("a call that is over", () => {
 
         // Taken in time, it waits behind the question.
         await vi.waitFor(() => expect(looks).toBeGreaterThan(before), { interval: 5 });
-        ahead = 60_000;
+        clock = START + 60_000;
         say(yes());
 
         await expect(late).resolves.toMatchObject({ status: "failed" });

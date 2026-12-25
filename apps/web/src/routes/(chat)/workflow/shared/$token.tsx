@@ -161,7 +161,7 @@ const SharedWorkflowPage = () => {
                             zoomOnScroll
                         >
                             <Background gap={16} size={1} variant={BackgroundVariant.Dots} />
-                            <MiniMap className="!bg-background/80 !border-border" maskColor="rgba(0,0,0,0.1)" />
+                            <MiniMap className="bg-background/80! border-border!" maskColor="rgba(0,0,0,0.1)" />
                         </ReactFlow>
                     </ReactFlowProvider>
 

@@ -1196,10 +1196,14 @@ export const runStreamingAgent = internalAction
                     // Nothing else polls this call's stream (there is no pipe), so a sidebar stop is looked for here and aborts the
                     // call: the stop then ends the run as any other stop does.
                     const wrapUpStop = new AbortController();
-                    const watchForStop = setInterval(async () => {
+                    // `isStreamStopped` answers false for a failed read, so a poll never rejects.
+                    const pollForStop = async () => {
                         if (await isStreamStopped(ctx, streamId)) {
                             wrapUpStop.abort();
                         }
+                    };
+                    const watchForStop = setInterval(() => {
+                        void pollForStop();
                     }, STOP_POLL_MS);
 
                     let wrapUpPlaceholderId: string | undefined;

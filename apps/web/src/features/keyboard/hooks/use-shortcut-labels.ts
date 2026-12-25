@@ -50,6 +50,7 @@ const useShortcutLabels = () => {
         previousTurn: t`Go to the previous prompt`,
         previousTab: t`Previous chat tab (split view)`,
         promptSearch: t`Search sent prompts (in the composer)`,
+        readAloud: t`Read the latest reply aloud, or stop reading`,
         recentChat: t`Switch to a recent chat (hold Ctrl, press again for the next)`,
         sendAndNextThread: t`Send and open next chat`,
         sidebarLeft: t`Toggle left sidebar`,

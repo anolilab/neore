@@ -7,6 +7,13 @@ export const SNOOZE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
  */
 export const SNOOZE_NO_END = 8_640_000_000_000_000;
 
+/**
+ * What ends a snooze that has no time of its own: a change of a pull request linked to the chat. Clients send it in place of the time.
+ * It is stored as the latest such a snooze may last ({@link SNOOZE_MAX_MS}) beside `threads.snoozePullRequestSince`, so a client that does
+ * not know it still hides the chat, and the chat comes back by itself should nothing ever read its pull request again.
+ */
+export const UNTIL_PULL_REQUEST_CHANGE = "pullRequestChange";
+
 /** A snooze ends in the future, and not more than {@link SNOOZE_MAX_MS} from now, or it has no end ({@link SNOOZE_NO_END}). */
 export const isSnoozeInRange = (until: number, now: number): boolean => until === SNOOZE_NO_END || (until > now && until <= now + SNOOZE_MAX_MS);
 

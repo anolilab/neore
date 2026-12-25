@@ -72,7 +72,13 @@ export const makerMayStillShare = async (
     context: QueryContext,
     args: { organizationId?: string; threadId: Id<"threads">; userId: string },
 ): Promise<boolean> => {
-    const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
+    const access = await checkThreadAccessBatchHandler(context, {
+        primary: true,
+        requiredPermission: "admin",
+        threadId: args.threadId,
+        unlockProof: undefined,
+        userId: args.userId,
+    });
 
     if (!access.hasAccess || access.thread === null || snapshotRefusal(access.thread) !== null) {
         return false;
@@ -103,7 +109,13 @@ export const buildSnapshotDraft = async (
     ownerId: string;
     title?: string;
 }> => {
-    const access = await checkThreadAccessBatchHandler(context, { primary: true, requiredPermission: "admin", threadId: args.threadId, userId: args.userId });
+    const access = await checkThreadAccessBatchHandler(context, {
+        primary: true,
+        requiredPermission: "admin",
+        threadId: args.threadId,
+        unlockProof: undefined,
+        userId: args.userId,
+    });
 
     if (!access.hasAccess || !access.thread) {
         throw new LunoraError("FORBIDDEN", "Admin access required to share a snapshot of this chat");

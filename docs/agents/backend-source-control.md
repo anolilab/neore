@@ -12,7 +12,7 @@ form the chain of branches and match the host's `size`, else the read throws. `b
 and is no argument anywhere; `merge_action` is left to the host. A push below the top, or to the base, after the PUT and before
 the host runs the merge is not caught. A 409 is followed only when the waiting merge has our head, method and no bypass. The answer is where the background merge stands (`pending` with
 the host's id, `enqueued` is final and not a merge, `failed` with untrusted reason); `merged` only when the host says so, then each
-confirmed pull request shown merged at its head is recorded (`recordMergedPullRequest`). Status reads are person-driven, bounded
+confirmed pull request shown merged at its head is recorded (`recordOwnMergedPullRequest`). Status reads are person-driven, bounded
 (`getStackMergeResult`). Auto-merge is refused for a stacked pull request. The agent merges a stack only with `stack` naming the
 exact list readPullRequest's `stack.merge` gave; the card shows it, once only.
 
@@ -30,3 +30,27 @@ and clears only the reasons whose occurrence marker is unchanged. A claim that f
 for it. A failed turn is recorded in `watchWakeFailure` with the cooldown as retry spacing; the watch stops at the third failure in
 a row or at once on a terminal error. The claim refuses a chat model that is no longer available (noted once on `watchWakeFailure`, no job). The turn is fenced to its lease: before every tool call and after every step `wakeFenceHolds` must still say the lease is its own, in the future, the watch running and the chat takable, else the turn stops (`fencedWatchWake`: nothing counted, lease released, reasons pending, occurrence kept model-reached). Locking, deleting or REPLYING in the chat waits while a lease is held (`pr-watch-wake-lease.ts`, `chat/http.ts`). The agent
 tools `watchPullRequest` and `unwatchPullRequest` (both ask by default, never always-allow) use the same linked-pull-request gate.
+
+## Snoozed until its pull request changes
+
+**Snoozed until its pull request changes** (`pr-snooze.ts`, `pr-snooze-logic.ts`, `pr-snooze-poll.ts`) — the owner's choice
+`until: "pullRequestChange"` on a chat with an open linked pull request. Stored as `threads.snoozePullRequestSince` (when it was chosen, so an
+offline choice counts from then) beside a `snoozedUntil` a year ahead. That time is real: an older client hides the chat with it, and the chat
+comes back by it if every read were lost. No client prints it (`snoozeEndOf`, `snoozeLineOf`).
+
+- **One column decides.** `snoozePullRequestSince` is cleared by every wake (`wokenThreadFields`), by any other snooze and by "Unsnooze". A link
+  still carrying `snooze` for it is released by `followersOf` before the host is asked, so no wake path needs to know the links. A chat found
+  archived or in the trash ends its snooze there, without a mark, or it would come back from there hidden.
+- **Reads.** `pollSnoozedPullRequest` leases ONE read for all of the person's links on the pull request; the answer is judged per link, against
+  that chat's own `since`. The interval is the watch's (3 minutes) per ten pull requests waited on, a failed read waits the lease (10 minutes),
+  and five failures in a row that retrying cannot cure wake the chat as `unreadable`. `dispatchDueSnoozes` in the housekeeping sweep restarts a
+  lost chain. A signed webhook of a watched repository moves the next read forward (`hurrySnoozedReads`), within the same rate.
+- **First look.** It records silently, and reports what the host's times put after the snooze: a review, a comment, finished checks
+  (`CheckSummary.finishedAt`, GitHub and GitLab), a merge. No host gives the time of a push, so "last changed" more than 5 seconds after the
+  snooze is reported as `updated`. Azure DevOps gives no finish time for checks: ones that finish before the first look there are its baseline.
+- **The end of the pull request** recorded by anything else (the state sweep, a status read) wakes the chat through the `pullRequestThreads`
+  trigger. The owner's own merge goes through `recordOwnMergedPullRequest`, which first lets the chats go: only one with nothing else to wait on
+  comes back.
+- **The mark** (`threads.snoozeWake`) is fixed words, the number and the repository; `markThreadViewed` removes it. A locked chat's stub keeps
+  only the reason. A time snooze ends without a notification, and so does this one.
+- A pull request linked while the chat is snoozed is waited on too (`waitOnNewLink`), and only what happens after the link counts (`countsFrom`).

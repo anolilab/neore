@@ -17,6 +17,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import type { HostTokenOutcome } from "./host-token";
 import { openHost } from "./open-host";
+import { isOpenLink, pullRequestKeyOf, waitOnNewLink } from "./pr-snooze";
 import { rereadRelinkedLink } from "./pr-state";
 import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrlOf, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
 import { readFromHost } from "./read-host";
@@ -29,8 +30,11 @@ const MAX_LINKS_PER_THREAD = 20;
 const MAX_LINKS_READ_PER_THREAD = 100;
 /** Threads one count read takes: the sidebar asks for the rows it shows, up to this many. */
 const MAX_COUNT_THREADS = 200;
-/** Link rows read per thread for its badge: above the attach cap, so a thread's badge is whole unless agents opened many more. */
+/** Link rows read per thread for its badge: above the attach cap, so one read is the whole unless agents opened many more. */
 const MAX_COUNT_ROWS_PER_THREAD = 25;
+/** Link rows read of a thread that has more than that, its newest first. Few threads do, and one call reads this many of them all together at most. */
+const MAX_COUNT_ROWS_OF_A_LARGE_THREAD = 500;
+const MAX_COUNT_ROWS_OF_LARGE_THREADS = 5000;
 
 const vAddress = v.object({ number: v.number(), repository: v.string().max(MAX_LENGTH.key) });
 
@@ -90,7 +94,7 @@ const linkToThread = async (
         return "thread_full";
     }
 
-    await ctx.db.insert("pullRequestThreads", {
+    const linkId = await ctx.db.insert("pullRequestThreads", {
         ...(link.baseBranch !== undefined && { baseBranch: link.baseBranch }),
         createdAt: ctx.now,
         ...(link.headBranch !== undefined && { headBranch: link.headBranch }),
@@ -104,6 +108,8 @@ const linkToThread = async (
         url: await pullRequestUrlOf(ctx, userId, address),
         userId,
     });
+
+    await waitOnNewLink(ctx, linkId);
 
     return "attached";
 };
@@ -292,9 +298,10 @@ export const listForThread = authQuery
 
 /**
  * How many pull requests each of the given threads is linked to, for the sidebar's badges: the sidebar asks once, for
- * the threads it shows, and each row reads its number from that one answer. Link rows only, a few per thread, so a
- * change to a thread or its size never re-runs or outgrows it; a thread past the per-thread read is left out, so its
- * badge is never a partial count. A deleted thread is not in the sidebar, and a link its soft delete flagged is not counted.
+ * the threads it shows, and each row reads its number from that one answer. Link rows only, a few per thread and more for the
+ * few threads that have many, so a change to a thread or its size never re-runs or outgrows it. A thread whose links were not all
+ * read has `count` 0, so its badge is never a partial count; its `open` still tells that some are. A deleted thread is not in the sidebar, and a link its soft delete flagged is not counted.
+ * `open` is how many of them can still change, as far as is known: a chat with none is not offered to be snoozed until one does.
  */
 export const countsForThreads = authQuery
     .input({
@@ -302,28 +309,35 @@ export const countsForThreads = authQuery
             .array(v.string().max(MAX_LENGTH.id))
             .check((value) => value.length <= MAX_COUNT_THREADS, { message: "Ask for at most 200 threads at a time" }),
     })
-    .output(v.array(v.object({ count: v.number(), threadId: v.string() })))
+    .output(v.array(v.object({ count: v.number(), open: v.number(), threadId: v.string() })))
     .query(async ({ args, ctx }) => {
-        const counts: { count: number; threadId: string }[] = [];
+        const counts: { count: number; open: number; threadId: string }[] = [];
 
         const threadIds = new Set(args.threadIds);
+        let left = MAX_COUNT_ROWS_OF_LARGE_THREADS;
 
         for (const threadId of threadIds) {
-            const rows = await ctx.db
-                .query("pullRequestThreads")
-                .withIndex("by_user_and_threadId", (q) => q.eq("userId", ctx.user.userId).eq("threadId", threadId as Id<"threads">))
-                .take(MAX_COUNT_ROWS_PER_THREAD + 1);
+            const newest = async (limit: number) =>
+                await ctx.db
+                    .query("pullRequestThreads")
+                    .withIndex("by_user_and_threadId", (q) => q.eq("userId", ctx.user.userId).eq("threadId", threadId as Id<"threads">))
+                    .order("desc")
+                    .take(limit);
+            let limit = MAX_COUNT_ROWS_PER_THREAD;
+            let rows = await newest(limit + 1);
 
-            // Past the read, the number would be a part of the whole: that thread shows no badge rather than a wrong one.
-            if (rows.length > MAX_COUNT_ROWS_PER_THREAD) {
-                continue;
+            if (rows.length > limit && left > 0) {
+                limit = Math.min(MAX_COUNT_ROWS_OF_A_LARGE_THREAD, left);
+                rows = await newest(limit + 1);
+                left -= rows.length;
             }
 
             // A pull request counts once per thread, however many links name it.
-            const distinct = new Set(rows.filter((row) => row.threadDeleted !== true).map((row) => `${row.repository}#${String(row.number)}`));
+            const distinct = new Set(rows.filter((row) => row.threadDeleted !== true).map((row) => pullRequestKeyOf(row)));
+            const open = new Set(rows.filter((row) => isOpenLink(row)).map((row) => pullRequestKeyOf(row)));
 
             if (distinct.size > 0) {
-                counts.push({ count: distinct.size, threadId });
+                counts.push({ count: rows.length > limit ? 0 : distinct.size, open: open.size, threadId });
             }
         }
 

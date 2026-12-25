@@ -1270,13 +1270,19 @@ export const useAttachPullRequests = () => useAction(api.source_control.pr_threa
 /** Threads one count read asks for: the backend's own cap. The rows past it show no badge. */
 const MAX_COUNT_THREADS = 200;
 
+export interface LinkedPullRequestCount {
+    count: number;
+    /** Those that can still change, as far as is known. */
+    open: number;
+}
+
 /**
- * How many pull requests each of the given threads is linked to, read ONCE for a whole list (the sidebar), not per
- * row. The first 200 in list order are kept, then sorted so the query keeps one identity while the list only reorders,
- * and nothing is asked until
- * the page has painted, so the sidebar does not add to the queries the first paint waits for.
+ * How many pull requests each of the given threads is linked to, and how many of them are still open, read ONCE for a
+ * whole list (the sidebar), not per row. The first 200 in list order are kept, then sorted so the query keeps one identity
+ * while the list only reorders, and nothing is asked until the page has painted, so the sidebar does not add to the queries
+ * the first paint waits for.
  */
-export const usePullRequestCounts = (threadIds: ReadonlyArray<string>, ready: boolean): ReadonlyMap<string, number> => {
+export const usePullRequestCounts = (threadIds: ReadonlyArray<string>, ready: boolean): ReadonlyMap<string, LinkedPullRequestCount> => {
     const crpc = useCRPC();
     const sorted = useMemo(() => [...new Set(threadIds)].slice(0, MAX_COUNT_THREADS).toSorted((left, right) => left.localeCompare(right)), [threadIds]);
     const { data } = useQuery({
@@ -1285,5 +1291,5 @@ export const usePullRequestCounts = (threadIds: ReadonlyArray<string>, ready: bo
         placeholderData: keepPreviousData,
     });
 
-    return useMemo(() => new Map((data ?? []).map((row) => [row.threadId, row.count])), [data]);
+    return useMemo(() => new Map((data ?? []).map(({ count, open, threadId }) => [threadId, { count, open }])), [data]);
 };

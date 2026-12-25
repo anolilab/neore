@@ -78,6 +78,10 @@
   is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step.
   A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent
   baseline for watches already running (`extended`; the comment and rebase keys are their own). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
+- **Snoozed until its pull request changes** (`pr-snooze*.ts`) — no run and no message: only the snooze ends. `threads.snoozePullRequestSince` alone decides (every wake
+  clears it); `pullRequestThreads.snooze` holds what was seen, one lease for all of a person's chats on that pull request, and is let go before the next read when the
+  thread no longer waits. It uses the watch's reader and give-up rule, never its columns. A new trigger is a reason in `chat/snooze-validators.ts`, a rule in
+  `pr-snooze-logic.ts` (what came between the snooze and the first look must count), and words on web and phone. [Whole rule](../../../docs/agents/backend-source-control.md#snoozed-until-its-pull-request-changes).
 - **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
   a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads
   nothing without a link and never fails the message. `url` is BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links

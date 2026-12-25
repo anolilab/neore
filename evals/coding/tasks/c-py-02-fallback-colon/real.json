@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "python",
+  "hidden": [
+    "tests/test_hidden_fallback.py"
+  ],
+  "required": [
+    "test_a_fallback_ends_at_the_first_closing_brace",
+    "test_config_fallback_may_be_empty_or_hold_dashes",
+    "test_config_fallback_may_hold_colons",
+    "test_settings_files_use_it",
+    "test_several_references_in_one_value",
+    "test_sink_paths",
+    "test_source_addresses",
+    "test_the_variable_wins_over_the_fallback",
+    "test_unset_without_a_fallback_is_still_an_error"
+  ],
+  "minPassed": 66,
+  "pythonPaths": [
+    "vendor"
+  ]
+}

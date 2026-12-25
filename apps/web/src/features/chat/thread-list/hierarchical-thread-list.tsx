@@ -1536,7 +1536,7 @@ const HierarchicalThreadList: FC<
                                             }
                                         }}
                                         open
-                                        previousUntil={snoozeThread.snoozedUntil}
+                                        previous={snoozeThread}
                                         restoreFocus={() => renameFocusTarget(listRootReference.current, snoozeThread.threadId)}
                                         threadId={snoozeThread.threadId}
                                     />

@@ -1,4 +1,5 @@
 import type { DraftFrom } from "@neore/backend/not-typed-text";
+import type { SnoozeWake } from "@neore/client-runtime";
 
 import type { ChatFile } from "@/chat/files/chat-files";
 
@@ -20,6 +21,8 @@ export interface CachedThread {
     /** "host" for a thread run on a paired computer. */
     runner?: "host";
     snoozedUntil?: number;
+    /** The snooze ends when a pull request of the chat changes; `snoozedUntil` is the latest it may last. */
+    snoozePullRequestSince?: number;
     status: string;
     title: string;
     updatedAt: number;
@@ -47,6 +50,8 @@ export interface CachedMessage {
     threadId: string;
     /** The message's own version stamp; the creation time when the server gives none. */
     updatedAt?: number;
+    /** What the message's voice note says, on a live row only: a save adds it to the text. */
+    voiceTranscript?: string;
 }
 
 export interface CachedStatus {
@@ -63,6 +68,8 @@ export interface CachedStatus {
 export type ThreadRow = Synced<CachedThread> & {
     /** What the settle rule reads and the saved copy does not hold: set on a row a live read answered, and only there (`chat/settled.ts`). */
     settle?: { isPinned: boolean; lastUserMessageAt?: number; pullRequestEventAt?: number };
+    /** Why its pull request brought the chat back, until the person opens it. On a live row only: a saved copy cannot say it still holds. */
+    snoozeWake?: SnoozeWake;
 };
 export type CollectionRow = Synced<CachedCollection>;
 export type MessageRow = Synced<CachedMessage> & { updatedAt: number };

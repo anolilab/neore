@@ -1,0 +1,15 @@
+{
+  "id": "c-rs-03-rename-decimal-mark",
+  "repo": "rs-ledgerx",
+  "prompts": [
+    "Rename the setting `decimal_mark` to `decimal_separator`, everywhere a person meets it: the settings file key, the environment variable (`LEDGERX_DECIMAL_SEPARATOR`), the command-line option (`--decimal-separator`), the help text, docs/usage.md and the sample settings file. The old names must stop working: the settings file gives `unknown key \"decimal_mark\" (renamed to \"decimal_separator\")` (inside the usual `settings: line N:` text), the option gives `unknown option --decimal-mark (renamed to --decimal-separator)`, and `LEDGERX_DECIMAL_MARK` is ignored. The Rust API (the `Settings` and `Options` fields) and everything else stays as it is. Keep the existing tests in step with the new name."
+  ],
+  "tags": [
+    "tc",
+    "rs",
+    "real",
+    "rename"
+  ],
+  "check": "../../real/check.mjs",
+  "timeoutMs": 900000
+}

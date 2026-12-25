@@ -35,6 +35,8 @@ const THREAD_OWNER_KEYS = [
     "shareCard",
     "snoozeChosenAt",
     "snoozedUntil",
+    "snoozePullRequestSince",
+    "snoozeWake",
     "source",
     "tagIds",
     "tags",

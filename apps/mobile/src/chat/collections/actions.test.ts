@@ -73,7 +73,7 @@ describe("fileThreads", () => {
 describe("the collection writes", () => {
     it("tells every write to fail at once when offline instead of queueing it", async () => {
         const { client, mutation } = fakeClient(async () => {
-            return { applied: [], archived: [], batchAt: 1, collectionId: "c1", refused: [], restored: [], skipped: [], snoozed: [] };
+            return { applied: [], archived: [], batchAt: 1, collectionId: "c1", refused: [], restored: [], skipped: [], snoozed: [], withoutPullRequest: 0 };
         });
 
         await fileThreads(client, ["a"], "c1");
@@ -93,7 +93,7 @@ describe("the collection writes", () => {
 
     it("sends the snooze stamp and the batch stamp it was given", async () => {
         const { client, mutation } = fakeClient(async () => {
-            return { restored: [], snoozed: [] };
+            return { restored: [], snoozed: [], withoutPullRequest: 0 };
         });
 
         await snoozeAll(client, "c1", 10, 5);

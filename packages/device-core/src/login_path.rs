@@ -6,7 +6,8 @@
 //!
 //! The shell is the one in the account database, not `$SHELL` (unset on a server). It runs detached, as a login and
 //! interactive shell, from the home folder, with standard input closed and a time limit, and prints a fixed marker line
-//! followed by `printenv PATH` (`printenv`, not `echo`: fish joins `PATH` with spaces under `echo`). The rc files print
+//! followed by `printenv PATH` (`printenv`, not `echo`: fish joins `PATH` with spaces under `echo`), and the same for the socket of the person's
+//! ssh agent, which only an agent they let use it is given ([`agent_socket`]). The rc files print
 //! to standard output too, so only the text after the last marker is taken. On a timeout or any failure there is no
 //! answer and the caller keeps the `PATH` it has. Nothing is read on Windows.
 
@@ -24,31 +25,79 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(unix)]
 const MARKER: &str = "NEORE_LOGIN_PATH:";
 
+/// Printed before the ssh agent's socket, which many people set in their rc files (1Password, Secretive, `gpg-agent`).
+#[cfg(unix)]
+const SOCKET_MARKER: &str = "NEORE_LOGIN_SSH:";
+
 /// The most of its output that is read: a `PATH` is short.
 #[cfg(unix)]
 const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
 
-/// The login shell's `PATH` for this account, or `None` where it cannot be read. Cached for the run: the first answer is
-/// kept, and a failure is not retried.
+/// What the login shell says: its `PATH`, and the ssh agent its rc files name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LoginShell {
+    pub path: Option<String>,
+    pub ssh_auth_sock: Option<String>,
+}
+
+/// The login shell's answer for this account, empty where it cannot be read. Cached for the run: the first answer is kept, and a failure is
+/// not retried.
 #[cfg(not(any(test, feature = "test-support")))]
-pub fn login_path() -> Option<String> {
-    static CACHE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+fn login_shell() -> LoginShell {
+    static CACHE: std::sync::OnceLock<LoginShell> = std::sync::OnceLock::new();
 
     CACHE
         .get_or_init(|| {
-            let (shell, home) = account_shell()?;
-
-            read_from(&shell, &home)
+            account_shell()
+                .and_then(|(shell, home)| read_from(&shell, &home))
+                .unwrap_or_default()
         })
         .clone()
 }
 
 /// A test never runs the real person's shell: it names a stand-in ([`test_shell`]), or gets no answer.
 #[cfg(any(test, feature = "test-support"))]
-pub fn login_path() -> Option<String> {
+fn login_shell() -> LoginShell {
     let home = std::env::var_os("HOME").map_or_else(|| std::path::PathBuf::from("/"), Into::into);
 
-    test_shell::get().and_then(|shell| read_from(&shell, &home))
+    test_shell::get()
+        .and_then(|shell| read_from(&shell, &home))
+        .unwrap_or_default()
+}
+
+/// The login shell's `PATH` for this account, or `None` where it cannot be read.
+pub fn login_path() -> Option<String> {
+    login_shell().path
+}
+
+/// The socket of the person's ssh agent, for a coding agent they let use it: the one this process has, unless that is the empty default macOS
+/// gives every app (`com.apple.launchd…`) and the login shell names another; else the login shell's. Only a socket that is there.
+pub fn agent_socket() -> Option<String> {
+    choose_socket(std::env::var("SSH_AUTH_SOCK").ok(), || {
+        login_shell().ssh_auth_sock
+    })
+}
+
+fn choose_socket(own: Option<String>, login: impl FnOnce() -> Option<String>) -> Option<String> {
+    let is_default = |socket: &str| socket.contains("com.apple.launchd.");
+
+    match own.filter(|socket| is_socket(socket)) {
+        Some(own) if !is_default(&own) => Some(own),
+        own => login().filter(|socket| is_socket(socket)).or(own),
+    }
+}
+
+#[cfg(unix)]
+fn is_socket(path: &str) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+
+    Path::new(path).is_absolute()
+        && std::fs::metadata(path).is_ok_and(|meta| meta.file_type().is_socket())
+}
+
+#[cfg(not(unix))]
+fn is_socket(_path: &str) -> bool {
+    false
 }
 
 /// Gives an agent that is not Neore's own (which gets the answer in its policy) the `PATH` the person's terminal has: the login shell's
@@ -123,19 +172,19 @@ fn account_shell() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     None
 }
 
-/// The text after the last marker line in `stdout`: the shell's `PATH`, or `None` when there is none.
+/// The text after the last line in `stdout` that begins with `marker`, or `None` when there is none.
 #[cfg(unix)]
-fn path_in(stdout: &str) -> Option<String> {
-    let path = stdout
+fn after_marker(stdout: &str, marker: &str) -> Option<String> {
+    let text = stdout
         .lines()
         .rev()
-        .find_map(|line| line.trim_end().strip_prefix(MARKER))?
+        .find_map(|line| line.trim_end().strip_prefix(marker))?
         .trim();
 
-    (!path.is_empty() && !path.contains('\0')).then(|| path.to_owned())
+    (!text.is_empty() && !text.contains('\0')).then(|| text.to_owned())
 }
 
-/// Runs `shell` as a login, interactive shell in `home` and returns its `PATH`. The shell gets this process's own
+/// Runs `shell` as a login, interactive shell in `home` and returns its `PATH` and its ssh agent's socket. The shell gets this process's own
 /// environment, which on a Dock start is bare: what it reads from its rc files is the point.
 ///
 /// The shell is a session leader of its own (`setsid`: no controlling terminal to stall on), and standard output is read
@@ -147,7 +196,7 @@ fn path_in(stdout: &str) -> Option<String> {
 /// own and is not ended with the shell's, so the reader thread and the job can outlive this call; a job without job
 /// control is in the shell's group and goes with it.
 #[cfg(unix)]
-pub fn read_from(shell: &Path, home: &Path) -> Option<String> {
+pub fn read_from(shell: &Path, home: &Path) -> Option<LoginShell> {
     use std::io::Read;
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -158,7 +207,10 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<String> {
     const LAST_BYTES: Duration = Duration::from_millis(300);
 
     // `printenv`, after the marker, on its own line: fish and others print `PATH` as one colon-separated line there.
-    let script = format!("printf '\\n{MARKER}'; printenv PATH");
+    // An unset socket prints nothing, and its marker then stands alone on its line.
+    let script = format!(
+        "printf '\\n{SOCKET_MARKER}'; printenv SSH_AUTH_SOCK; printf '\\n{MARKER}'; printenv PATH"
+    );
     let mut command = Command::new(shell);
 
     command
@@ -233,11 +285,17 @@ pub fn read_from(shell: &Path, home: &Path) -> Option<String> {
         return None;
     }
 
-    path_in(&String::from_utf8_lossy(&output))
+    let output = String::from_utf8_lossy(&output);
+    let path = after_marker(&output, MARKER)?;
+
+    Some(LoginShell {
+        path: Some(path),
+        ssh_auth_sock: after_marker(&output, SOCKET_MARKER),
+    })
 }
 
 #[cfg(not(unix))]
-pub fn read_from(_shell: &Path, _home: &Path) -> Option<String> {
+pub fn read_from(_shell: &Path, _home: &Path) -> Option<LoginShell> {
     None
 }
 
@@ -311,17 +369,85 @@ mod tests {
     use crate::test_dir::TestDir;
 
     #[test]
-    fn the_path_is_the_text_after_the_last_marker_whatever_the_rc_files_printed() {
+    fn the_answer_is_the_text_after_the_last_marker_whatever_the_rc_files_printed() {
+        let path = |text: &str| after_marker(text, MARKER);
+
         assert_eq!(
-            path_in("welcome\nNEORE_LOGIN_PATH:/a:/b\n").as_deref(),
+            path("welcome\nNEORE_LOGIN_PATH:/a:/b\n").as_deref(),
             Some("/a:/b")
         );
         assert_eq!(
-            path_in("NEORE_LOGIN_PATH:/old\nbanner\nNEORE_LOGIN_PATH:/new\n").as_deref(),
+            path("NEORE_LOGIN_PATH:/old\nbanner\nNEORE_LOGIN_PATH:/new\n").as_deref(),
             Some("/new")
         );
-        assert_eq!(path_in("just a banner\n"), None);
-        assert_eq!(path_in("NEORE_LOGIN_PATH:\n"), None);
+        assert_eq!(path("just a banner\n"), None);
+        assert_eq!(path("NEORE_LOGIN_PATH:\n"), None);
+    }
+
+    /// The person's own agent, named in their rc files, wins over the empty one macOS gives every app; one this process was started with on
+    /// purpose stays; and what is not a socket is no agent.
+    #[test]
+    fn the_ssh_agent_is_the_one_the_persons_terminal_uses() {
+        let dir = TestDir::new("login-ssh");
+        let listen = |name: &str| {
+            let path = dir.join(name);
+
+            (
+                std::os::unix::net::UnixListener::bind(&path).unwrap(),
+                path.to_string_lossy().into_owned(),
+            )
+        };
+        // Short names: a socket's path has a small limit.
+        let (_own, own) = listen("own");
+        let (_mine, mine) = listen("mine");
+        let (_apple, apple) = listen("com.apple.launchd.x");
+        let file = dir.join("file").to_string_lossy().into_owned();
+
+        std::fs::write(&file, "").unwrap();
+
+        let shell = || Some(mine.clone());
+
+        assert_eq!(
+            choose_socket(Some(apple.clone()), shell),
+            Some(mine.clone())
+        );
+        assert_eq!(choose_socket(None, shell), Some(mine.clone()));
+        assert_eq!(
+            choose_socket(Some(own.clone()), || panic!("not asked")),
+            Some(own)
+        );
+        assert_eq!(
+            choose_socket(Some(apple.clone()), || None),
+            Some(apple.clone())
+        );
+        assert_eq!(
+            choose_socket(Some(apple.clone()), || Some(file.clone())),
+            Some(apple)
+        );
+        assert_eq!(
+            choose_socket(Some(file.clone()), || Some("relative".into())),
+            None
+        );
+        assert_eq!(choose_socket(None, || None), None);
+    }
+
+    #[test]
+    fn the_login_shell_names_its_ssh_agent_beside_its_path() {
+        let dir = TestDir::new("login-ssh-shell");
+        let with =
+            |body: &str| read_from(&fake_shell(&dir, body), &dir).expect("the shell answers");
+
+        assert_eq!(
+            with("echo hi\nSSH_AUTH_SOCK=/run/mine.sock\nexport SSH_AUTH_SOCK")
+                .ssh_auth_sock
+                .as_deref(),
+            Some("/run/mine.sock")
+        );
+
+        let without = with("unset SSH_AUTH_SOCK");
+
+        assert_eq!(without.ssh_auth_sock, None);
+        assert!(without.path.is_some());
     }
 
     /// A Dock-style start: the app's own `PATH` is bare (this process has whatever cargo gave it, the stand-in shell
@@ -333,7 +459,9 @@ mod tests {
             &dir,
             &format!("echo 'last login: today'\nPATH=\"/usr/bin:/bin:{TOOLS_DIR}\"\nexport PATH"),
         );
-        let path = read_from(&shell, &dir).expect("the shell answers");
+        let path = read_from(&shell, &dir)
+            .and_then(|answer| answer.path)
+            .expect("the shell answers");
 
         assert_eq!(path, format!("/usr/bin:/bin:{TOOLS_DIR}"));
     }
@@ -394,7 +522,7 @@ mod tests {
                 pids.display()
             ),
         );
-        let path = read_from(&shell, &dir);
+        let path = read_from(&shell, &dir).and_then(|answer| answer.path);
         let job = std::fs::read_to_string(&pids)
             .ok()
             .and_then(|text| text.trim().parse::<i32>().ok());

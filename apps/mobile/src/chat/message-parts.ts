@@ -1,3 +1,5 @@
+import { isVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
+
 /** The `type` of one stored message part; undefined for a value that is not an object. */
 const partKind = (part: unknown): unknown => {
     if (typeof part !== "object" || part === null) {
@@ -10,9 +12,20 @@ const partKind = (part: unknown): unknown => {
 /** Stands for an attachment that is not shown as a file: in a saved copy, or one with no address to get it from. */
 export const ATTACHMENT_LABEL = "[Attachment]";
 
-/** What one stored message part shows: its text, or a label for an attachment. */
+/** The line for a turn a coding agent began itself, between two messages (`data-ownTurn`, the backend's `own-turn-shape.ts`): nobody typed what follows. */
+const ownTurnText = (part: unknown): string => {
+    const label = (part as { data?: { agentLabel?: unknown } | null }).data?.agentLabel;
+
+    return `${typeof label === "string" && label !== "" ? label : "The agent"} continued on its own`;
+};
+
+/** What one stored message part shows: its text, a label for an attachment, or the line of a divider. */
 const partText = (part: unknown): string => {
     const kind = partKind(part);
+
+    if (kind === "data-ownTurn") {
+        return ownTurnText(part);
+    }
 
     if (kind === "text") {
         return String((part as { text?: unknown }).text ?? "");
@@ -21,10 +34,15 @@ const partText = (part: unknown): string => {
     return kind === "image" || kind === "file" ? ATTACHMENT_LABEL : "";
 };
 
+const isTranscript = (part: unknown): boolean => partKind(part) === "text" && isVoiceTranscript(part as { type: string });
+
+/** What a message's voice note says, or `undefined` for a message without one. It was heard, not typed, so it is shown apart. */
+export const voiceTranscriptOf = (parts: unknown[]): string | undefined => partText(parts.find((part) => isTranscript(part))) || undefined;
+
 /** What the reader shows for a message: its text, with a label where an attachment is that `isShown` does not say is shown as a file. */
 export const displayTextOf = (parts: unknown[], isShown: (part: unknown) => boolean = () => false): string =>
     parts
-        .filter((part) => !isShown(part))
+        .filter((part) => !isShown(part) && !isTranscript(part))
         .map((part) => partText(part))
         .join("");
 
@@ -39,7 +57,7 @@ const isPageContext = (part: unknown): boolean => {
 };
 
 /**
- * The typed text parts only, which is all the share sheet receives. Attachments and the attached page are never shared.
+ * The text parts only, a voice note's words among them, which is all the share sheet receives. Attachments and the attached page are never shared.
  * Parts are joined with a space and empty ones skipped, the same rule the server uses for a message's text.
  */
 export const shareTextOf = (parts: unknown[]): string =>

@@ -22,7 +22,7 @@ import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
 import { openHost } from "./open-host";
 import { HostApiError } from "./origin-fetch";
-import { recordMergedPullRequest } from "./pr-merged";
+import { recordOwnMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
 import type { StackChange } from "./stack-merge";
@@ -91,7 +91,7 @@ const recordLanded = async (
         for (const landed of outcome.merged) {
             if (landed !== undefined) {
                 // The host's time is whole seconds: the merge lies in the second it names.
-                await recordMergedPullRequest(
+                await recordOwnMergedPullRequest(
                     ctx,
                     userId,
                     { number: landed.number, repository: repo },

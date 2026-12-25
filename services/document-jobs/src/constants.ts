@@ -29,6 +29,9 @@ export const MAX_EVENT_LINE_BYTES = 8 * 1024 * 1024;
 export const MAX_WARNINGS_PER_SLICE = 20;
 export const MAX_WARNINGS_PER_JOB = 100;
 
+/** Degraded and failed pages kept by number for the manifest: the counts are always complete, the list is not. */
+export const MAX_PROBLEM_PAGES_PER_JOB = 500;
+
 /** The port the native server listens on (`PORT` in the Dockerfile). */
 export const CONTAINER_PORT = 8080;
 

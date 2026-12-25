@@ -19,6 +19,7 @@ import {
 import { unpinnedBaseImage, unpinnedPipInstall } from "./image-rules.mjs";
 import { testTimeoutOverride, unrestoredStub } from "./test-rules.mjs";
 import { sliceSplitsPair } from "./text-rules.mjs";
+import { leadingImportantModifier } from "./web-rules.mjs";
 
 /** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
 export default [
@@ -36,6 +37,7 @@ export default [
     fetchWithoutDeadline((path) => isSource(path) && !/\.tsx$|(?:^|\/)(?:client|components|e2e|features|pages|routes|scripts|tools)\//u.test(path)),
     fireEventForInput,
     hostMatchedAsText,
+    leadingImportantModifier,
     longAgentsItem,
     looseTimestampBound,
     missingRateLimitTier,

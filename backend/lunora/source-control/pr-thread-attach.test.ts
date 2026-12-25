@@ -259,8 +259,8 @@ describe("the thread list and the sidebar counts", () => {
 
         expect(counts).toEqual(
             expect.arrayContaining([
-                { count: 2, threadId },
-                { count: 1, threadId: otherId },
+                { count: 2, open: 2, threadId },
+                { count: 1, open: 1, threadId: otherId },
             ]),
         );
     });
@@ -274,7 +274,7 @@ describe("the thread list and the sidebar counts", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", deletedId, { deleted: true, deletedAt: 1 }));
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, deletedId as never, true));
 
-        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId, deletedId] } as never)).toEqual([{ count: 1, threadId }]);
+        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId, deletedId] } as never)).toEqual([{ count: 1, open: 1, threadId }]);
     });
 
     it("counts a restored thread's links again", async () => {
@@ -284,7 +284,7 @@ describe("the thread list and the sidebar counts", () => {
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, threadId as never, true));
         await harness.run(async (ctx: any) => await setLinksThreadDeleted(ctx, A, threadId as never, false));
 
-        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([{ count: 1, threadId }]);
+        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([{ count: 1, open: 1, threadId }]);
     });
 
     it("counts only the asking user's links, and refuses a list longer than the sidebar asks for", async () => {
@@ -349,25 +349,31 @@ describe("the thread list and the sidebar counts", () => {
         expect(listed.map((row: any) => row.number)).not.toContain(1);
     });
 
-    it("gives no badge to a thread past the per-thread read, rather than a partial count", async () => {
+    it("counts a thread with many links whole, and gives one past every read no number but still says that some are open", async () => {
         const threadId = await threadOf(A);
+        const insert = async (from: number, to: number) =>
+            await harness.run(async (ctx: any) => {
+                for (let number = from; number <= to; number += 1) {
+                    await ctx.db.insert("pullRequestThreads", {
+                        createdAt: number,
+                        kind: "opened",
+                        number,
+                        repository: "octo/hello",
+                        state: number % 2 === 0 ? "open" : "merged",
+                        threadId,
+                        title: "t",
+                        url: `https://github.com/octo/hello/pull/${String(number)}`,
+                        userId: A,
+                    });
+                }
+            });
+        const counts = async () => await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never);
 
-        await harness.run(async (ctx: any) => {
-            for (let number = 1; number <= 26; number += 1) {
-                await ctx.db.insert("pullRequestThreads", {
-                    createdAt: number,
-                    kind: "opened",
-                    number,
-                    repository: "octo/hello",
-                    threadId,
-                    title: "t",
-                    url: `https://github.com/octo/hello/pull/${String(number)}`,
-                    userId: A,
-                });
-            }
-        });
+        await insert(1, 26);
+        await expect(counts()).resolves.toEqual([{ count: 26, open: 13, threadId }]);
 
-        expect(await as(A).query(countsForThreads as never, { threadIds: [threadId] } as never)).toEqual([]);
+        await insert(27, 502);
+        await expect(counts()).resolves.toEqual([{ count: 0, open: expect.any(Number), threadId }]);
     });
 
     it("stores and finds a pull request whatever the case it was typed in", async () => {
