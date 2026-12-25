@@ -51,8 +51,8 @@ export const createQuestions = (now: () => number = Date.now): Questions => {
 
     return {
         answer: (id, answer) => {
-            // Only the one on screen, and a yes only once it could be read.
-            const counts = shown?.question.id === id && (!answer.allowed || now() - shown.shownAt >= SETTLE_MS);
+            // Only the one on screen, and a yes only once it could be read and while it still counts.
+            const counts = shown?.question.id === id && (!answer.allowed || (now() - shown.shownAt >= SETTLE_MS && now() < shown.until));
 
             if (counts) {
                 end(id, answer);

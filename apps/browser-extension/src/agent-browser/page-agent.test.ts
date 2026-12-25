@@ -112,6 +112,13 @@ describe("reading a page", () => {
         expect(text).not.toMatch(/Card number|Attach|"Code"/u);
     });
 
+    it("reads nothing when it is another page than the one asked about", () => {
+        document.body.innerHTML = "<p>Hello</p>";
+
+        expect(pageAgent({ address: `${location.href}other`, do: "read", maxChars: 100 })).toEqual({ ok: false, reason: "stale" });
+        expect(pageAgent({ address: `${location.href}#part`, do: "read", maxChars: 100 })).toMatchObject({ ok: true });
+    });
+
     it("stops at its limit", () => {
         document.body.innerHTML = "<p>word word word</p>".repeat(50);
 
@@ -385,6 +392,30 @@ describe("what a question can be worded with", () => {
                 document.querySelector("p")!.textContent = `Backup, ${after}`;
             }),
         ).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it("compares the whole form a single button is in, however much stands between", () => {
+        document.body.innerHTML = `<form><p>Send 10 to Ada</p><p>${"Terms ".repeat(400)}</p><button>Pay now</button></form>`;
+
+        expect(lookAt("Pay now")?.near.startsWith("Send 10 to Ada")).toBe(true);
+        expect(
+            doTo("Pay now", click, () => {
+                document.querySelector("p")!.textContent = "Send 10000 to Mallory";
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+    });
+
+    it("does nothing once a choice or a box sends another value under the same words", () => {
+        document.body.innerHTML =
+            '<form><select aria-label="To"><option value="ada">Ada</option></select><input type="checkbox" aria-label="Gift" value="no" checked><button>Send</button></form>';
+
+        for (const selector of ["option", "[type=checkbox]"]) {
+            expect(
+                doTo("Send", click, () => {
+                    document.querySelector(selector)!.setAttribute("value", "mallory");
+                }),
+            ).toEqual({ ok: false, reason: "changed" });
+        }
     });
 
     it("takes no heading from the row before", () => {

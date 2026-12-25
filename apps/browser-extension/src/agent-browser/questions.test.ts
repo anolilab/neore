@@ -55,4 +55,14 @@ describe("the questions of an agent's calls", () => {
         await expect(questions.ask(question("3"), Date.now() + 60_000, stop.signal)).resolves.toEqual({ allowed: false, reason: "stopped" });
         expect(questions.current()).toBeUndefined();
     });
+
+    it("take no yes at the end of their time, also before anything has noticed it", () => {
+        let now = 0;
+        const questions = createQuestions(() => now);
+
+        void questions.ask(question("1"), 60_000, new AbortController().signal);
+        now = 60_000;
+        expect(questions.answer("1", yes)).toBe(false);
+        expect(questions.answer("1", { allowed: false, reason: "denied" })).toBe(true);
+    });
 });

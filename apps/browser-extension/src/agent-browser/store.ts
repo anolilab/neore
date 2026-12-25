@@ -11,6 +11,8 @@ const KEY = "neore.agentBrowser";
 export type SiteMode = "ask" | "read";
 
 export interface AgentBrowserState {
+    /** The newest try to pair this browser, until it is answered. Switching off ends it too. */
+    attempt?: string;
     /** The pairing: the device row's id, its secret, and whose account it is. */
     pairing?: { deviceId: string; secret: string; userId: string };
     /** Stopped by the person: paired still, and offline until they resume it. */
@@ -29,7 +31,7 @@ const parse = (stored: unknown): AgentBrowserState => {
         return EMPTY;
     }
 
-    const { pairing, paused, sites } = stored;
+    const { attempt, pairing, paused, sites } = stored;
     const kept: AgentBrowserState["sites"] = {};
 
     const entries = isRecord(sites) ? Object.entries(sites) : [];
@@ -42,6 +44,7 @@ const parse = (stored: unknown): AgentBrowserState => {
 
     return {
         sites: kept,
+        ...(typeof attempt === "string" && { attempt }),
         ...(paused === true && { paused }),
         ...(isRecord(pairing) &&
             typeof pairing.deviceId === "string" &&
@@ -66,20 +69,45 @@ const change = async (update: (state: AgentBrowserState) => AgentBrowserState): 
     });
 };
 
-export const savePairing = async (pairing: NonNullable<AgentBrowserState["pairing"]>): Promise<void> => {
+/** Starts a try to pair, and ends any other. */
+export const beginPairing = async (): Promise<string> => {
+    const attempt = crypto.randomUUID();
+
     await change((state) => {
-        return { ...state, pairing };
+        return { ...state, attempt };
     });
+
+    return attempt;
+};
+
+/** Keeps what the backend answered to `attempt`. False when it is over by now: switched off, or tried again in another panel. */
+export const savePairing = async (pairing: NonNullable<AgentBrowserState["pairing"]>, attempt: string): Promise<boolean> => {
+    let isSaved = false;
+
+    await change(({ attempt: current, ...state }) => {
+        isSaved = current === attempt;
+
+        return isSaved ? { ...state, pairing } : { ...state, ...(current !== undefined && { attempt: current }) };
+    });
+
+    return isSaved;
 };
 
 export const setPaused = async (paused: boolean): Promise<void> => {
     await change(({ paused: _before, ...state }) => (paused ? { ...state, paused } : state));
 };
 
-export const saveSite = async (host: string, mode: SiteMode): Promise<void> => {
+/** Allows a site for the pairing `deviceId`. False when that one is gone: what its person allowed must not reach the next one. */
+export const saveSite = async (host: string, mode: SiteMode, deviceId: string): Promise<boolean> => {
+    let isSaved = false;
+
     await change((state) => {
-        return { ...state, sites: { ...state.sites, [host]: mode } };
+        isSaved = state.pairing?.deviceId === deviceId;
+
+        return isSaved ? { ...state, sites: { ...state.sites, [host]: mode } } : state;
     });
+
+    return isSaved;
 };
 
 /** Takes a site back, with the browser's permission for it. */
@@ -111,10 +139,20 @@ export const releaseUnused = async (): Promise<void> => {
     }
 };
 
-/** Forgets everything: the pairing and every site, with the browser's permission for each. The storage goes first, so a failed removal leaves no site allowed. */
-export const forgetAll = async (): Promise<void> => {
+/**
+ * Forgets everything: the pairing and every site, with the browser's permission for each. The storage goes first, so a failed removal leaves no site allowed.
+ * With `deviceId` only while that is still the pairing: another panel can have made a new one meanwhile. Returns the pairing that went.
+ */
+export const forgetAll = async (deviceId?: string): Promise<AgentBrowserState["pairing"]> => {
+    let gone: AgentBrowserState["pairing"];
+
     await navigator.locks.request(KEY, async () => {
-        await chrome.storage.local.remove(KEY);
+        const { pairing } = await readState();
+
+        if (deviceId === undefined || pairing?.deviceId === deviceId) {
+            await chrome.storage.local.remove(KEY);
+            gone = pairing;
+        }
     });
 
     try {
@@ -122,21 +160,41 @@ export const forgetAll = async (): Promise<void> => {
     } catch {
         // Without its entry here a site is not allowed, whatever the browser still grants: a sign-out must not fail for it.
     }
+
+    return gone;
 };
 
-/** A row of this browser on the backend that nobody could remove there: its account's session was over. An id only. */
+/** Rows of this browser on the backend that nobody could remove there: their account's session was over. Ids only. */
 const LEFT_KEY = "neore.agentBrowserLeft";
 
-export const saveLeft = async (left: { deviceId: string; userId: string } | undefined): Promise<void> => {
-    await (left === undefined ? chrome.storage.local.remove(LEFT_KEY) : chrome.storage.local.set({ [LEFT_KEY]: left }));
-};
+/** An account has few devices, and a browser profile few accounts. */
+const MAX_LEFT = 20;
 
-export const readLeft = async (): Promise<{ deviceId: string; userId: string } | undefined> => {
+interface LeftRow {
+    deviceId: string;
+    userId: string;
+}
+
+const isLeftRow = (value: unknown): value is LeftRow => isRecord(value) && typeof value.deviceId === "string" && typeof value.userId === "string";
+
+export const readLeft = async (): Promise<LeftRow[]> => {
     const left = await read(LEFT_KEY);
 
-    return isRecord(left) && typeof left.deviceId === "string" && typeof left.userId === "string"
-        ? { deviceId: left.deviceId, userId: left.userId }
-        : undefined;
+    return Array.isArray(left) ? left.filter((row) => isLeftRow(row)) : [];
+};
+
+const changeLeft = async (update: (rows: LeftRow[]) => LeftRow[]): Promise<void> => {
+    await navigator.locks.request(LEFT_KEY, async () => {
+        await chrome.storage.local.set({ [LEFT_KEY]: update(await readLeft()).slice(-MAX_LEFT) });
+    });
+};
+
+export const addLeft = async ({ deviceId, userId }: LeftRow): Promise<void> => {
+    await changeLeft((rows) => [...rows.filter((row) => row.deviceId !== deviceId), { deviceId, userId }]);
+};
+
+export const dropLeft = async (deviceId: string): Promise<void> => {
+    await changeLeft((rows) => rows.filter((row) => row.deviceId !== deviceId));
 };
 
 /** How the site is allowed now, or `undefined`. */

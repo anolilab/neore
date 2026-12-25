@@ -88,6 +88,11 @@ page. The question for every rule is what a fully hostile agent could do.
 | A compromised backend | Send calls | It can ask; rules 1, 2, 3, 5, 6 and 7 are enforced in the extension |
 | The model provider | Sees what is read | The same as for anything in a chat; the switch says so |
 
+## Rolling back
+
+A paired browser is a `devices` row with `transport: "extension"`. A backend from before it cannot answer `listDevices` with such a row in it. Before a
+rollback past this, switch the flag off and remove those rows while the newer backend still serves.
+
 ## Left open, and said to the person
 
 - What an allowed page says goes into the chat and to the chat's model, like an attached page.

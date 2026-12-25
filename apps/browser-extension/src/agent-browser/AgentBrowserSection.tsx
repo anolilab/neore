@@ -22,7 +22,7 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
     const isOn = state.pairing !== undefined;
     const sites = Object.entries(state.sites).toSorted(([left], [right]) => left.localeCompare(right));
 
-    const run = async (work: () => Promise<void>) => {
+    const run = async (work: () => Promise<unknown>) => {
         setIsBusy(true);
         setError(undefined);
 
@@ -82,7 +82,7 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
                                 aria-label={`Opening and reading ${host}`}
                                 className="h-7 rounded-md border border-gray-200 bg-white px-1 text-xs focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900"
                                 onChange={(event) => {
-                                    void run(async () => await saveSite(host, event.target.value as SiteMode));
+                                    void run(async () => await saveSite(host, event.target.value as SiteMode, state.pairing?.deviceId ?? ""));
                                 }}
                                 value={mode}
                             >

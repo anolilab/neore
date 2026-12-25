@@ -54,7 +54,8 @@ export interface AgentPorts {
     pageOf: (thread: string) => Promise<AgentPage | { refused: string }>;
     /** Tells the chat that the person is asked. */
     prompting: (callId: string) => void;
-    saveSite: (host: string, mode: SiteMode) => Promise<void>;
+    /** False when this browser is no longer paired as it was: then nothing was allowed. */
+    saveSite: (host: string, mode: SiteMode) => Promise<boolean>;
 }
 
 /** What a page may bring into the chat. */
@@ -224,8 +225,16 @@ const REASONS: Readonly<Record<string, string>> = {
     stale: "The page changed since it was read, so nothing was done. Read it again.",
 };
 
-/** The page as text. Only of the site the person said yes to: another one they allowed has its own mode, and its own question. */
-const reading = async (call: Call, host: string, ports: AgentPorts, aborted: AbortSignal): Promise<{ document: string; output: string }> => {
+/**
+ * The page as text. Only of the site the person said yes to: another one they allowed has its own mode, and its own question. With `address` only that page:
+ * the script in it looks at the address before it reads anything.
+ */
+const reading = async (
+    call: Call,
+    { address, host }: { address?: string; host: string },
+    ports: AgentPorts,
+    aborted: AbortSignal,
+): Promise<{ document: string; output: string }> => {
     const page = await ports.pageOf(call.thread);
 
     if ("refused" in page) {
@@ -236,7 +245,7 @@ const reading = async (call: Call, host: string, ports: AgentPorts, aborted: Abo
         throw new Refusal(`The page went on to ${page.host}, so it was not read. Use ${READ} to ask for it.`);
     }
 
-    const answer = await ports.inPage(page, { do: "read", maxChars: MAX_PAGE_CHARS }, aborted);
+    const answer = await ports.inPage(page, { do: "read", maxChars: MAX_PAGE_CHARS, ...(address !== undefined && { address }) }, aborted);
     const after = await ports.pageOf(call.thread);
 
     // The page can have moved on while it was read: what came back is kept only when it says itself that it is of this site, and the tab is still there.
@@ -254,9 +263,6 @@ interface CallResult {
     output?: string;
     status: "completed" | "denied" | "failed";
 }
-
-/** Two addresses of one page: what follows `#` is a place in it. */
-const isSamePage = (left: URL, right: URL): boolean => left.href.split("#", 1)[0] === right.href.split("#", 1)[0];
 
 export interface AgentBrowser {
     /** Ends one call, which is over in the chat: its question goes, and no step of it is done any more. */
@@ -350,8 +356,8 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             throw new Denial(answer.reason);
         }
 
-        if (site.mode === undefined) {
-            await ports.saveSite(site.host, answer.mode ?? "ask");
+        if (site.mode === undefined && !(await ports.saveSite(site.host, answer.mode ?? "ask"))) {
+            throw new Refusal("The user switched agents in this browser off.");
         }
 
         return "once";
@@ -380,7 +386,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         await ports.openIn(call.thread, site.url, call.over);
         assertGoing(call);
 
-        const { document, output } = await reading(call, site.host, ports, call.over);
+        const { document, output } = await reading(call, site, ports, call.over);
 
         documents.set(call.thread, document);
 
@@ -403,14 +409,13 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 
         await begin(call);
 
-        // A yes is for the page on the card, and it can have gone on by itself while the card was open.
-        const now = await currentPage(call);
-
-        if (decision === "once" && !isSamePage(now.url, page.url)) {
-            throw new Refusal("The page moved on while the user was asked, so it was not read. Read it again.");
-        }
-
-        const { document, output } = await reading(call, page.host, ports, call.over);
+        const { document, output } = await reading(
+            call,
+            // A yes is for the page on the card, and it can go on by itself up to the last moment.
+            { host: page.host, ...(decision === "once" && { address: page.url.href }) },
+            ports,
+            call.over,
+        );
 
         documents.set(call.thread, document);
 
@@ -492,7 +497,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         try {
             assertGoing(call);
 
-            const { document: next, output } = await reading(call, page.host, ports, call.over);
+            const { document: next, output } = await reading(call, { host: page.host }, ports, call.over);
 
             documents.set(call.thread, next);
 

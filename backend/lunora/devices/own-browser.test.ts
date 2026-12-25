@@ -128,8 +128,12 @@ describe("pairing the person's own browser", () => {
 
         expect(device).toMatchObject({ toolNames: ["browser_open", "browser_read", "browser_act"], transport: "extension" });
 
-        for (const field of ["acpOffers", "acpRemoteSignIn", "contextPush", "filesFolders", "hostProtocol"]) {
-            expect(device?.[field], field).toBeUndefined();
+        const stored = await run(async (ctx) => await ctx.db.get("devices", browser.deviceId));
+
+        expect(stored.acpOffers).toEqual([]);
+
+        for (const field of ["acpRemoteSignIn", "contextPush", "filesFolders", "hostProtocol"]) {
+            expect(stored[field], field).toBeUndefined();
         }
     });
 });

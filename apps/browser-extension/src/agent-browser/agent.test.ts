@@ -31,7 +31,13 @@ let asked: Question[];
 let commands: PageCommand[];
 let opened: string[];
 /** Whether the chat still waits for the call when it is about to run. */
+let onRead: () => void;
 let isAwaited: boolean;
+/** Whether the browser is still paired as it was when the question was asked. */
+let isStillPaired: boolean;
+/** The browser's clock, ahead of the real one by this much, and how often a call looked at it. */
+let ahead: number;
+let looks: number;
 let answer: (question: Question) => Answer | Promise<Answer>;
 let onStep: (command: PageCommand & { do: "step" }) => PageAnswer;
 let calls = 0;
@@ -60,6 +66,12 @@ const ports: AgentPorts = {
         commands.push(command);
 
         if (command.do === "read") {
+            onRead();
+
+            if (command.address !== undefined && command.address !== address) {
+                return { ok: false, reason: "stale" };
+            }
+
             documents += 1;
 
             return { address: address ?? "", document: `doc${String(documents)}`, ok: true, text: '[1] button "Send"', title: "Inbox" };
@@ -72,7 +84,11 @@ const ports: AgentPorts = {
         return command.do === "look" ? { elements: command.refs.map((ref) => elements[ref] ?? null), ok: true } : onStep(command);
     },
     modeOf: async (host) => (permitted.has(host) ? sites.get(host) : undefined),
-    now: () => Date.now(),
+    now: () => {
+        looks += 1;
+
+        return Date.now() + ahead;
+    },
     openIn: async (_thread, url) => {
         opened.push(url.href);
         address = url.href;
@@ -86,6 +102,8 @@ const ports: AgentPorts = {
     prompting: () => {},
     saveSite: async (host, mode) => {
         sites.set(host, mode);
+
+        return isStillPaired;
     },
 };
 
@@ -128,6 +146,10 @@ beforeEach(() => {
     address = undefined;
     elements = { 1: element({ name: "Send" }) };
     isAwaited = true;
+    onRead = () => {};
+    isStillPaired = true;
+    ahead = 0;
+    looks = 0;
     asked = [];
     commands = [];
     opened = [];
@@ -195,6 +217,14 @@ describe("a call", () => {
         await expect(send("browser_open", { url: `https://${MAIL}/?leak=1` }, { taintedBy: ["web"] })).resolves.toMatchObject({ decision: "once" });
         await send("browser_read", {}, { taintedBy: undefined });
         expect(asked.map((question) => question.tainted)).toEqual([true, true]);
+    });
+
+    it("allows no site for a browser that was switched off while the person answered", async () => {
+        permitted.clear();
+        isStillPaired = false;
+
+        await expect(send("browser_open", { url: `https://${MAIL}/` })).resolves.toMatchObject({ status: "failed" });
+        expect(opened).toEqual([]);
     });
 
     it("never opens a site on the never list, whatever is stored", async () => {
@@ -419,6 +449,14 @@ describe("a yes for one site", () => {
 
         await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
         expect(asked.at(-1)?.address).toBe(`https://${MAIL}/`);
+
+        // Up to the last moment, when nothing but the script in the page can still tell.
+        address = `https://${MAIL}/`;
+        answer = yes;
+        onRead = () => {
+            address = `https://${MAIL}/other`;
+        };
+        await expect(send("browser_read", {})).resolves.toMatchObject({ status: "failed" });
     });
 });
 
@@ -465,23 +503,25 @@ describe("a call that is over", () => {
     });
 
     it("does not run after its time, whether it waited behind a question or for its own", async () => {
-        // Five seconds are kept back for the answer.
-        const soon = { expiresAt: Date.now() + 5200 };
+        let say: (given: Answer) => void = () => {};
 
-        answer = async () => {
+        answer = async () =>
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- newer than the library this project compiles against
             await new Promise((resolve) => {
-                // repo-rule-disable-next-line real-delay-in-test -- signing is real cryptography, which fake timers never let finish
-                setTimeout(resolve, 300);
+                say = resolve;
             });
 
-            return yes();
-        };
-
-        const late = send("browser_act", { steps: [{ do: "click", ref: 1 }] }, soon);
+        const late = send("browser_act", { steps: [{ do: "click", ref: 1 }] });
 
         await vi.waitFor(() => expect(asked).toHaveLength(1), { interval: 5 });
 
-        const queued = send("browser_open", { url: `https://${MAIL}/` }, soon);
+        const before = looks;
+        const queued = send("browser_open", { url: `https://${MAIL}/` });
+
+        // Taken in time, it waits behind the question.
+        await vi.waitFor(() => expect(looks).toBeGreaterThan(before), { interval: 5 });
+        ahead = 60_000;
+        say(yes());
 
         await expect(late).resolves.toMatchObject({ status: "failed" });
         await expect(queued).resolves.toMatchObject({ error: "The time for this call is over.", status: "failed" });

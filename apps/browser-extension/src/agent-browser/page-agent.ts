@@ -32,8 +32,8 @@ export type PageStep =
     | { do: "type"; ref: number; submit: boolean; text: string };
 
 export type PageCommand =
-    /** The page as text, with a number before each element that can be used. Starts the numbers over. */
-    | { do: "read"; maxChars: number }
+    /** The page as text, with a number before each element that can be used. Starts the numbers over. Nothing of it when `address` is another page. */
+    | { address?: string; do: "read"; maxChars: number }
     /** What the named elements are now, to word a question. Changes nothing. */
     | { do: "look"; document: string; refs: number[] }
     /** One step, on the element only if it is still the one that was shown. */
@@ -668,6 +668,11 @@ export function pageAgent(command: PageCommand): PageAnswer {
     };
 
     if (command.do === "read") {
+        // What follows `#` is a place in the page.
+        if (command.address !== undefined && command.address.split("#", 1)[0] !== location.href.split("#", 1)[0]) {
+            return { ok: false, reason: "stale" };
+        }
+
         const kept: Kept = { address: location.href, elements: new Map(), id: crypto.randomUUID() };
         const lines: string[] = [];
         let line = "";
@@ -957,7 +962,11 @@ export function pageAgent(command: PageCommand): PageAnswer {
                 // A single one is compared by everything near it, whatever of that the card shows: what is paid can stand further off than the terms.
                 const isAlone = alike.length === 1;
 
-                known.set(one, { found: { ...(described.get(one) ?? found), near: short(own), place }, isAlone, words: isAlone ? wideOf(one) : own });
+                known.set(one, {
+                    found: { ...(described.get(one) ?? found), near: short(own), place },
+                    isAlone,
+                    words: isAlone ? `${own} | ${wideOf(one)}` : own,
+                });
             }
 
             return known.get(element) ?? null;
@@ -970,9 +979,9 @@ export function pageAgent(command: PageCommand): PageAnswer {
         const collect = (root: Document | ShadowRoot): void => {
             for (const element of root.querySelectorAll("*")) {
                 if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
-                    states.push(String(element.checked));
+                    states.push(`${String(element.checked)}:${element.value}`);
                 } else if (element instanceof HTMLSelectElement) {
-                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}`).join(","));
+                    states.push([...element.selectedOptions].map((option) => `${String(option.index)}:${option.label}:${option.value}`).join(","));
                 } else if (isField(element)) {
                     states.push(element.value);
                 } else if (isEditor(element) && element.parentElement?.isContentEditable !== true) {

@@ -131,6 +131,11 @@ export const openIn = async (thread: string, url: URL, aborted: AbortSignal): Pr
     }
 
     const known = await findTab(thread);
+
+    if (aborted.aborted) {
+        return;
+    }
+
     const tab = known?.id === undefined ? await chrome.tabs.create({ active: false, url: url.href }) : await chrome.tabs.update(known.id, { url: url.href });
     const id = tab?.id;
 
@@ -145,6 +150,10 @@ export const openIn = async (thread: string, url: URL, aborted: AbortSignal): Pr
 };
 
 export const goBack = async (page: AgentPage, aborted: AbortSignal): Promise<void> => {
+    if (aborted.aborted) {
+        return;
+    }
+
     await guarded(page.tab, async () => {
         await chrome.tabs.goBack(page.tab);
         await settle(page.tab, aborted);

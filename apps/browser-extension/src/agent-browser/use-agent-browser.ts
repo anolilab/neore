@@ -15,7 +15,20 @@ import { createAgentBrowser, signedManifest, signedProgress } from "./agent";
 import type { OpenQuestion } from "./questions";
 import { createQuestions } from "./questions";
 import type { AgentBrowserState } from "./store";
-import { forgetAll, modeOf, onStateChanged, readLeft, readState, releaseUnused, saveLeft, savePairing, saveSite, setPaused } from "./store";
+import {
+    addLeft,
+    beginPairing,
+    dropLeft,
+    forgetAll,
+    modeOf,
+    onStateChanged,
+    readLeft,
+    readState,
+    releaseUnused,
+    savePairing,
+    saveSite,
+    setPaused,
+} from "./store";
 import { goBack, inPage, onWorking, openIn, pageOf, tellWorking } from "./tab";
 import { TOOLS } from "./tools";
 
@@ -27,8 +40,8 @@ const questions = createQuestions();
 /** Each window has a panel of its own: one of them works for agents, and the next takes over when it is closed. */
 const PANEL_LOCK = "neore.agentBrowser.panel";
 
-/** The calls whose end in the chat is looked for. A panel does one at a time and few wait. */
-const WATCHED_CALLS = 10;
+/** The newest calls whose end in the chat is looked for: far more than are made while one question is open. */
+const WATCHED_CALLS = 30;
 
 const platformOf = async (): Promise<"linux" | "macos" | "windows"> => {
     const { os } = await chrome.runtime.getPlatformInfo();
@@ -42,29 +55,35 @@ const platformOf = async (): Promise<"linux" | "macos" | "windows"> => {
 
 const NAMES = { linux: "Linux", macos: "macOS", windows: "Windows" } as const;
 
+const revoke = async (deviceId: string): Promise<void> => {
+    await lunora.mutation(api.devices.functions.revokeDevice, { deviceId: deviceId as DeviceId });
+};
+
 /** Pairs this browser with the account that is signed in here. */
 export const switchOn = async (userId: string): Promise<void> => {
     const platform = await platformOf();
+    const attempt = await beginPairing();
     const paired = await lunora.action(api.devices.own_browser.pairOwnBrowser, {
         name: `${IS_FIREFOX ? "Firefox" : "Chrome"} on ${NAMES[platform]}`,
         platform,
     });
 
-    await savePairing({ ...paired, userId });
+    // Switched off, or on in another window, while the backend answered.
+    if (!(await savePairing({ ...paired, userId }, attempt))) {
+        await revoke(paired.deviceId);
+    }
 };
 
 const REVOKE_MS = 5000;
 
 /** Switches it off for good: the pairing goes here and on the backend, with every allowed site. Here first, and whatever the backend says. */
 export const switchOff = async (): Promise<void> => {
-    const { pairing } = await readState();
-
-    await forgetAll();
+    const pairing = await forgetAll();
 
     if (pairing !== undefined) {
         try {
             await Promise.race([
-                lunora.mutation(api.devices.functions.revokeDevice, { deviceId: pairing.deviceId as DeviceId }),
+                revoke(pairing.deviceId),
                 new Promise((resolve) => {
                     setTimeout(resolve, REVOKE_MS);
                 }),
@@ -104,13 +123,22 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     const { isPending, userId } = session;
 
     useEffect(() => {
-        const read = () => {
-            void readState().then(setState);
+        const read = async () => {
+            const next = await readState();
+
+            // Stop in another window ends what runs here at once, before anything is drawn again.
+            if (next.paused === true) {
+                agent.current?.stop();
+            }
+
+            setState(next);
         };
 
-        read();
+        void read();
 
-        return onStateChanged(read);
+        return onStateChanged(() => {
+            void read();
+        });
     }, []);
 
     // Whose browser it is: signed out, or another account, and nothing of it stays.
@@ -127,8 +155,8 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
 
         void (async () => {
             // Its session is over, so the backend cannot be told now: it is, when its person signs in here again.
-            await saveLeft({ deviceId: foreignId, userId: foreignUser });
-            await forgetAll();
+            await addLeft({ deviceId: foreignId, userId: foreignUser });
+            await forgetAll(foreignId);
         })();
     }, [foreignId, foreignUser]);
 
@@ -138,22 +166,24 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
         }
 
         void (async () => {
-            const left = await readLeft();
+            const rows = await readLeft();
 
-            if (left?.userId !== userId) {
-                return;
-            }
-
-            try {
-                await lunora.mutation(api.devices.functions.revokeDevice, { deviceId: left.deviceId as DeviceId });
-            } catch (error) {
-                // Not there any more is as good; anything else is tried again by the next panel.
-                if ((error as { code?: unknown }).code !== "NOT_FOUND") {
-                    return;
+            for (const { deviceId, userId: owner } of rows) {
+                if (owner !== userId) {
+                    continue;
                 }
-            }
 
-            await saveLeft(undefined);
+                try {
+                    await revoke(deviceId);
+                } catch (error) {
+                    // Not there any more is as good; anything else is tried again by the next panel.
+                    if ((error as { code?: unknown }).code !== "NOT_FOUND") {
+                        continue;
+                    }
+                }
+
+                await dropLeft(deviceId);
+            }
         })();
     }, [userId]);
 
@@ -269,7 +299,15 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
 
                 report(callId, "prompting").catch(() => {});
             },
-            saveSite,
+            saveSite: async (host, mode) => {
+                const isSaved = await saveSite(host, mode, deviceId);
+
+                if (!isSaved) {
+                    await releaseUnused();
+                }
+
+                return isSaved;
+            },
         });
 
         agent.current = browser;
@@ -312,7 +350,7 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
 
                 // Removed under Devices on the web.
                 if (!paired) {
-                    await forgetAll();
+                    await forgetAll(deviceId);
 
                     return;
                 }

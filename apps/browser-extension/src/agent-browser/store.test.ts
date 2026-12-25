@@ -1,7 +1,7 @@
 /** What the extension keeps of an agent's browser. The browser's storage and its permissions are stand-ins. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { forgetAll, modeOf, readState, releaseUnused, removeSite, savePairing, saveSite, setPaused } from "./store";
+import { addLeft, beginPairing, dropLeft, forgetAll, modeOf, readLeft, readState, releaseUnused, removeSite, savePairing, saveSite, setPaused } from "./store";
 
 // eslint-disable-next-line no-restricted-syntax -- the addresses of the build, which are read from its environment on import
 vi.mock("@/lib/env", () => {
@@ -57,10 +57,13 @@ beforeEach(() => {
     vi.stubGlobal("navigator", { locks: { request: async (_name: string, work: () => Promise<unknown>) => await work() } });
 });
 
+const pairAs = async (pairing: typeof PAIRING): Promise<boolean> => await savePairing(pairing, await beginPairing());
+
 describe("the sites agents may use", () => {
     it("count only while the browser itself still grants them", async () => {
         granted.add("https://mail.example/*");
-        await saveSite("mail.example", "read");
+        await pairAs(PAIRING);
+        await saveSite("mail.example", "read", "d1");
         await expect(modeOf("mail.example")).resolves.toBe("read");
         await expect(modeOf("other.example")).resolves.toBeUndefined();
 
@@ -81,17 +84,28 @@ describe("the sites agents may use", () => {
 
     it("give back what the browser granted for a question that was over by then", async () => {
         granted.add("https://mail.example/*").add("https://late.example/*");
-        await saveSite("mail.example", "ask");
+        await pairAs(PAIRING);
+        await saveSite("mail.example", "ask", "d1");
 
         await releaseUnused();
         expect([...granted]).toEqual(["https://mail.example/*"]);
     });
 
+    it("are kept for the pairing they were allowed under, and never reach the next one", async () => {
+        await pairAs(PAIRING);
+        await forgetAll();
+        await expect(saveSite("mail.example", "read", "d1")).resolves.toBe(false);
+
+        await pairAs({ ...PAIRING, deviceId: "d2" });
+        await expect(saveSite("mail.example", "read", "d1")).resolves.toBe(false);
+        await expect(readState()).resolves.toMatchObject({ sites: {} });
+    });
+
     it("go with the browser's permission, one at a time or all with the pairing", async () => {
         granted = new Set(["https://a.example/*", "https://b.example/*"]);
-        await savePairing(PAIRING);
-        await saveSite("a.example", "read");
-        await saveSite("b.example", "ask");
+        await pairAs(PAIRING);
+        await saveSite("a.example", "read", "d1");
+        await saveSite("b.example", "ask", "d1");
 
         await removeSite("a.example");
         expect([...granted]).toEqual(["https://b.example/*"]);
@@ -104,5 +118,41 @@ describe("the sites agents may use", () => {
         await forgetAll();
         expect([...granted]).toEqual([]);
         await expect(readState()).resolves.toEqual({ sites: {} });
+    });
+});
+
+describe("the pairing", () => {
+    it("is kept only for the newest try, and for none once it was switched off", async () => {
+        const first = await beginPairing();
+        const second = await beginPairing();
+
+        await expect(savePairing(PAIRING, first)).resolves.toBe(false);
+        await expect(savePairing(PAIRING, second)).resolves.toBe(true);
+        await expect(readState()).resolves.toEqual({ pairing: PAIRING, sites: {} });
+
+        const third = await beginPairing();
+
+        await forgetAll();
+        await expect(savePairing(PAIRING, third)).resolves.toBe(false);
+        await expect(readState()).resolves.toEqual({ sites: {} });
+    });
+
+    it("is forgotten only while it is the one that was meant", async () => {
+        await pairAs({ ...PAIRING, deviceId: "d2" });
+
+        await expect(forgetAll("d1")).resolves.toBeUndefined();
+        await expect(readState()).resolves.toMatchObject({ pairing: { deviceId: "d2" } });
+        await expect(forgetAll("d2")).resolves.toMatchObject({ deviceId: "d2" });
+        await expect(readState()).resolves.toEqual({ sites: {} });
+    });
+
+    it("leaves a note for each row the backend still has, until that one is removed", async () => {
+        await addLeft(PAIRING);
+        await addLeft({ deviceId: "d2", userId: "u2" });
+        await addLeft(PAIRING);
+        expect(JSON.stringify(stored)).not.toContain("secret");
+
+        await dropLeft("d2");
+        await expect(readLeft()).resolves.toEqual([{ deviceId: "d1", userId: "u1" }]);
     });
 });
