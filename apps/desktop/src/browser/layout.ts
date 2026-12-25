@@ -15,16 +15,20 @@ export const MIN_PANEL_WIDTH = 320;
 export const MIN_SITE_WIDTH = 420;
 /** The tab row and the address row. */
 export const CONTROLS_HEIGHT = 84;
+/** The most the controls may take when they ask the person something. */
+const MAX_CONTROLS_HEIGHT = 420;
 
 export const clampPanelWidth = (wanted: number, window: Size): number => Math.round(Math.max(MIN_PANEL_WIDTH, Math.min(wanted, window.width - MIN_SITE_WIDTH)));
 
-export const panelLayout = (window: Size, wanted: number): { controls: Box; page: Box; site: Size } => {
+/** `controlsHeight` is what the controls need for what they show now. */
+export const panelLayout = (window: Size, wanted: number, controlsHeight: number = CONTROLS_HEIGHT): { controls: Box; page: Box; site: Size } => {
     const width = Math.min(clampPanelWidth(wanted, window), window.width);
     const x = window.width - width;
+    const controls = Math.min(window.height, Math.max(CONTROLS_HEIGHT, Math.min(controlsHeight, MAX_CONTROLS_HEIGHT)));
 
     return {
-        controls: { height: Math.min(CONTROLS_HEIGHT, window.height), width, x, y: 0 },
-        page: { height: Math.max(0, window.height - CONTROLS_HEIGHT), width, x, y: CONTROLS_HEIGHT },
+        controls: { height: controls, width, x, y: 0 },
+        page: { height: window.height - controls, width, x, y: controls },
         // A window too narrow for both keeps a usable site under the panel instead of a sliver beside it.
         site: { height: window.height, width: Math.max(MIN_PANEL_WIDTH, x) },
     };
