@@ -10,6 +10,16 @@ const NOT_PRODUCT = /(?:^|\/)(?:storybook|stories|e2e)\/|\.stories\./u;
 
 const inWeb = (pattern) => (path) => isSource(path) && pattern.test(path) && !NOT_PRODUCT.test(path);
 
+/** The attribute of an opening JSX element, by name. */
+const attribute = (opening, name) => opening.attributes.find((entry) => entry.type === "JSXAttribute" && entry.name.name === name);
+
+/** The text of `name="text"` or `name={"text"}`. */
+const attributeText = (opening, name) => {
+    const { value } = attribute(opening, name) ?? {};
+
+    return value?.type === "Literal" ? value.value : value?.expression?.value;
+};
+
 /** Every string a `className` is built from, however it is wrapped in `cn(…)`, ternaries or templates. */
 const classNames = (attribute) => {
     const found = [];
@@ -107,7 +117,7 @@ export const enterWithoutCompositionCheck = {
                 return;
             }
 
-            const entry = node.attributes.find((attribute) => attribute.type === "JSXAttribute" && attribute.name.name === "onKeyDown");
+            const entry = attribute(node, "onKeyDown");
             const expression = entry?.value?.type === "JSXExpressionContainer" ? unwrap(entry.value.expression) : undefined;
             const handler = isFunction(expression) ? expression : handlers.get(expression?.name);
 
@@ -129,9 +139,8 @@ export const smallIconButtonWithoutCoarseArea = {
             return;
         }
 
-        const attribute = (name) => node.attributes.find((entry) => entry.type === "JSXAttribute" && entry.name.name === name);
-        const size = attribute("size")?.value?.value ?? attribute("size")?.value?.expression?.value;
-        const className = attribute("className");
+        const size = attributeText(node, "size");
+        const className = attribute(node, "className");
 
         if (size !== "icon-sm" && size !== "icon-xs") {
             return;
@@ -148,4 +157,39 @@ export const smallIconButtonWithoutCoarseArea = {
     id: "small-icon-button-without-coarse-area",
     message:
         "An icon-sm or icon-xs button is 20 to 24 px. Add `pointer-coarse:size-11` (or `pointer-coarse:min-h-11 pointer-coarse:min-w-11`) so a finger can hit it.",
+};
+
+const NOTHING = (node) => (node?.type === "Literal" && node.value === null) || (node?.type === "Identifier" && node.name === "undefined");
+
+const isLive = (opening) => {
+    const live = attributeText(opening, "aria-live");
+
+    return attributeText(opening, "role") === "status" || (live !== undefined && live !== "off");
+};
+
+/** A live region that is added to the page together with its first message is not announced. */
+export const liveRegionMountedWithItsMessage = {
+    enter: (node, parents, file) => {
+        // `role="alert"` is announced when it appears; `role="status"` and `aria-live` are not.
+        if (node.type !== "JSXElement" || !isLive(node.openingElement)) {
+            return;
+        }
+
+        const parent = parents.at(-1);
+        const shown =
+            parent?.type === "LogicalExpression" && parent.operator === "&&" && parent.right === node
+                ? parents.slice(0, -1).findLast((entry) => entry.type !== "LogicalExpression")?.type === "JSXExpressionContainer"
+                : parents.at(-2)?.type === "JSXExpressionContainer" &&
+                  parent?.type === "ConditionalExpression" &&
+                  NOTHING(parent.consequent === node ? parent.alternate : parent.consequent);
+
+        // Inside a region that is mounted already, the message is added to it and announced.
+        if (shown && !parents.some((entry) => entry.type === "JSXElement" && isLive(entry.openingElement))) {
+            file.report(node);
+        }
+    },
+    files: inWeb(WEB_OR_PACKAGE_COMPONENT),
+    id: "live-region-mounted-with-its-message",
+    message:
+        'A live region that appears together with its first message is not announced. Keep it mounted and put the message inside it: <p role="status">{message}</p>.',
 };

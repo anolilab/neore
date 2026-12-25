@@ -126,6 +126,21 @@ const cases = {
         ],
         path: "apps/web/src/a.tsx",
     },
+    "live-region-mounted-with-its-message": {
+        bad: [
+            `const a = <div>{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{ready && stale && <p aria-live="polite">Out of date.</p>}</div>;`,
+            `const a = <div>{failed ? <p role="status">Could not load.</p> : null}</div>;`,
+        ],
+        good: [
+            `const a = <p role="status">{failed ? "Could not load." : null}</p>;`,
+            `const a = <div>{failed && <p role="alert">Could not load.</p>}</div>;`,
+            `const a = <div role="status">{failed && <p>Could not load.</p>}</div>;`,
+            `const a = <div aria-live="polite">{failed && <p role="status">Could not load.</p>}</div>;`,
+            `const a = <div>{failed && <p aria-live="off">Quiet.</p>}</div>;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "long-agents-md-item": {
         bad: [`# Chat\n\n- ${"a long story, ".repeat(120)}\n- short`],
         good: [`# Chat\n\n- short\n\n\`\`\`\n${"x".repeat(3000)}\n\`\`\`\n\n| a |\n| ${"y".repeat(2000)} |`],
