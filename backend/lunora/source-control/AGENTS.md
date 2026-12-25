@@ -13,6 +13,10 @@
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
   answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
 
+- **GitLab** (`drivers/gitlab*.ts`) — a review is staged as draft notes and published once: a failure while staging deletes what this call staged, and
+  a server too old to be told WHICH notes to publish (before 19.7) refuses while the person has drafts of their own. The approval comes last, since
+  it can let the merge request merge. GitLab runs a line such as `/merge` in a comment or a description (not in a title), so each goes
+  out through `plainText`. A manual job is offered to be started only when GitLab says that it deploys to no environment.
 - **A repository's name** (`repo-address.ts`) — `owner/name` on the connector's host, the server's own address and the project's path on any
   other (`gitlab.com/group/project`). Every `repository` argument, row and link holds that one string, and a driver takes and returns it whole:
   never cut the server off or add a second field for the host.

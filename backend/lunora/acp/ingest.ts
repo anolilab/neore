@@ -431,7 +431,8 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
 const isAgentEvent = (event: Event): boolean =>
     // A file checkpoint's state is the computer's own bookkeeping around the turn, not the agent speaking: it must not move the turn to `running`
     // or record the account guidance as handed over.
-    event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open" && event.kind !== "checkpoint";
+    // The same goes for a word about the server an agent is linked to: it comes before the agent has heard the prompt.
+    event.kind !== "turn_start" && event.kind !== "turn_end" && event.kind !== "session_open" && event.kind !== "checkpoint" && event.kind !== "linked_server";
 
 /** The chunk an event leaves. Text and reasoning are the chunk's own fields; anything else rides as `event`. */
 const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reasoning" | "text"> => {

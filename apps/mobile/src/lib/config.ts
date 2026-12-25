@@ -53,3 +53,10 @@ export const loadConfig = (): MobileConfig =>
         EXPO_PUBLIC_POSTHOG_API_KEY: process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
         EXPO_PUBLIC_POSTHOG_HOST: process.env.EXPO_PUBLIC_POSTHOG_HOST,
     });
+
+/**
+ * Whether this build shows the screen that signs a coding agent in on a computer. Off unless the build says `true`. The web switches the same rollout
+ * with the PostHog flag `agent-sign-in-relay`; the phone's PostHog client reads no remote flags (crash reports only), so here it is a build value.
+ * The name is written out literally for Metro. Whether a computer takes the sign-in is still decided by that computer's own switch.
+ */
+export const isAgentSignInRelayOn = (): boolean => process.env.EXPO_PUBLIC_AGENT_SIGN_IN_RELAY === "true";

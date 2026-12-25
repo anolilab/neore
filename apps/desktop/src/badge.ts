@@ -1,5 +1,5 @@
 /**
- * The dock / launcher badge for finished runs, set from the site through
+ * The dock / launcher badge for the chats waiting for the person, set from the site through
  * `neoreNative.setBadge(count)`. `app.setBadgeCount` covers macOS and Linux.
  * Windows is skipped: its taskbar overlay needs a generated icon per count.
  */

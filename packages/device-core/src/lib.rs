@@ -41,12 +41,15 @@ pub mod agent;
 pub mod agent_env;
 pub mod agent_host;
 pub mod agent_policy;
+#[cfg(unix)]
+pub mod agent_run;
 pub mod agent_sessions;
 #[cfg(feature = "keychain")]
 pub mod approval;
 pub mod archive;
 pub(crate) mod base64;
 pub mod browser_call;
+pub mod computer_skills;
 pub mod config_dir;
 pub mod egress;
 #[cfg(feature = "keychain")]
