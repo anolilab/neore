@@ -1,25 +1,32 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
 import type { IssueRef } from "@neore/backend/source-control/issue-types";
 import { Badge } from "@neore/ui/components/badge";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessageSquare, MessageSquarePlus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
+import { hostOffersFor, offerKey } from "../lib/guide";
 import { buildIssueWorkPrompt } from "../lib/issue-work-prompt";
 import { isSessionUnder } from "../lib/session-live";
+import { useComputerRefusals } from "../lib/use-computer-refusals";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
+import { useGuideDevices, useNow } from "../lib/use-guide";
 import { useIssueChats, useStartWorkOnIssue } from "../lib/use-issue-work";
 import { useReviewMessages } from "../lib/use-review-messages";
+import RunnerChoice, { CLOUD_RUNNER } from "./runner-choice";
+import StartOnComputerDialog from "./start-on-computer-dialog";
 
 /**
- * Hands an issue to an agent: opens a chat with the issue as its first turn and the request in its message box, for the person to read
- * and send. When a chat was opened for the issue already and is still open, that one comes first and another is the second choice. Below, every chat of theirs
+ * Hands an issue to an agent. A cloud chat opens with the issue as its first turn and the request in its message box, for the person to
+ * read and send; a coding agent on one of their computers that offers the repository gets both and starts at once, after a dialog that
+ * says so. When a chat was opened for the issue already and is still open, that one comes first and another is the second choice. Below, every chat of theirs
  * linked to the issue, whoever linked it; they stay listed on a closed issue, which starts no new one.
  */
 const WorkOnIssue = ({
@@ -45,11 +52,32 @@ const WorkOnIssue = ({
     const userId = useDevelopUser();
     const grant = useDevelopGrant(userId);
     const [error, setError] = useState<string | null>(null);
+    const devices = useGuideDevices(canStart);
+    const now = useNow();
+    const offers = useMemo(() => hostOffersFor(devices.data ?? [], address.repository, now), [address.repository, devices.data, now]);
+    const [target, setTarget] = useState<string>(CLOUD_RUNNER);
+    // A computer that went offline is not offered any more: the choice falls back to the one that is shown as chosen.
+    const chosen = offers.find((offer) => offerKey(offer) === target);
+    // What the open dialog confirms. Whether it is another chat is settled when it opens: one that appears meanwhile (another tab) is then
+    // opened instead of a second agent being started beside it.
+    const [confirming, setConfirming] = useState<{ another: boolean } | null>(null);
+
+    // The computer went offline under the open dialog: it is not opened again by itself when the computer is back.
+    if (confirming !== null && chosen === undefined) {
+        setConfirming(null);
+    }
+
+    const refusals: Record<string, string> = {
+        ...useComputerRefusals(),
+        closed: t`This issue was closed meanwhile, so no chat was opened. Reload the page to see it as it is now.`,
+        guest: t`Sign in to an account to use an agent on your computer.`,
+        too_large: t`This issue is too large for that computer to take in one message.`,
+    };
 
     const rows = chats.data ?? [];
     const current = rows.find((row) => row.current);
 
-    const run = async () => {
+    const run = async (another: boolean, runner?: { agentKey: string; deviceId: Id<"devices">; folderId: string; worktree: boolean }) => {
         if (start.isPending || userId === undefined) {
             return;
         }
@@ -57,7 +85,12 @@ const WorkOnIssue = ({
         setError(null);
 
         const result = await start
-            .mutateAsync({ another: current !== undefined, confirmedBy: userId, stillUnder: () => isSessionUnder(userId, grant) })
+            .mutateAsync({
+                another,
+                confirmedBy: userId,
+                ...(runner && { runner }),
+                stillUnder: () => isSessionUnder(userId, grant),
+            })
             .catch(() => undefined);
 
         // The chat, and what is said of it, belong to the account that asked: nothing of it reaches one that signed in meanwhile.
@@ -67,19 +100,24 @@ const WorkOnIssue = ({
 
         if (result === undefined) {
             setError(t`Could not open a chat for this issue. Try again.`);
-        } else if (result.status === "closed") {
-            setError(t`This issue was closed meanwhile, so no chat was opened. Reload the page to see it as it is now.`);
         } else if (result.status === "ok") {
-            // A chat that was there already has its own draft and turns: only a new one gets the request.
-            if (result.created) {
+            if (!result.created) {
+                // It has its own draft and turns: nothing is added to them.
+                toast.info(
+                    runner === undefined
+                        ? t`A chat for this issue was open already, so that one was opened.`
+                        : t`A chat for this issue was open already, so that one was opened and no agent was started.`,
+                );
+            } else if (runner === undefined) {
+                // An agent on a computer was sent the request with the issue.
                 prefillComposer(result.threadId, buildIssueWorkPrompt(address, requestNoun, i18n));
-            } else {
-                toast.info(t`A chat for this issue was open already, so that one was opened.`);
             }
 
             await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
         } else {
-            setError(messages.write(result));
+            const reason = result.status === "unavailable" ? result.reason : result.status;
+
+            setError("readAs" in result ? messages.write(result) : (refusals[reason] ?? messages.write(result)));
         }
     };
 
@@ -98,7 +136,13 @@ const WorkOnIssue = ({
                     )}
                     {canStart && (
                         // Until the chats are read it is not known whether one is on the issue already.
-                        <Button disabled={start.isPending || chats.isPending} focusableWhenDisabled onClick={run} size="sm" variant="outline">
+                        <Button
+                            disabled={start.isPending || chats.isPending}
+                            focusableWhenDisabled
+                            onClick={() => (chosen === undefined ? run(current !== undefined) : setConfirming({ another: current !== undefined }))}
+                            size="sm"
+                            variant="outline"
+                        >
                             <MessageSquarePlus aria-hidden className="size-4" />
                             {start.isPending && t`Opening a chat…`}
                             {!start.isPending && (current === undefined ? t`Work on this issue` : t`Start another chat`)}
@@ -106,6 +150,40 @@ const WorkOnIssue = ({
                     )}
                 </div>
             </div>
+            {canStart && offers.length > 0 && (
+                <RunnerChoice
+                    cloudLabel={t`Neore, in a cloud chat`}
+                    disabled={start.isPending}
+                    label={t`Who works on it`}
+                    offers={offers}
+                    onChange={setTarget}
+                    value={chosen === undefined ? CLOUD_RUNNER : target}
+                />
+            )}
+            {chosen !== undefined && (
+                <StartOnComputerDialog
+                    key={target}
+                    offer={chosen}
+                    onConfirm={(worktree) => {
+                        setConfirming(null);
+
+                        return run(confirming?.another === true, {
+                            agentKey: chosen.agentKey,
+                            deviceId: chosen.deviceId as Id<"devices">,
+                            folderId: chosen.folderId,
+                            worktree,
+                        });
+                    }}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setConfirming(null);
+                        }
+                    }}
+                    open={confirming !== null}
+                    repository={address.repository}
+                    requestNoun={requestNoun}
+                />
+            )}
             <div aria-live="polite" role="status">
                 {error !== null && <p className="text-destructive text-sm">{error}</p>}
             </div>

@@ -1,4 +1,5 @@
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import type { IssueRef } from "@neore/backend/source-control/issue-types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -23,7 +24,16 @@ export const useStartWorkOnIssue = (address: IssueRef, url: string) => {
         networkMode: "always",
         // `confirmedBy` is the account that asked, which the backend holds the start to. `stillUnder` asks whether the session still holds
         // that account and grant, checked at dispatch.
-        mutationFn: async ({ stillUnder, ...input }: { another: boolean; confirmedBy: string; stillUnder: () => boolean }) => {
+        mutationFn: async ({
+            stillUnder,
+            ...input
+        }: {
+            another: boolean;
+            confirmedBy: string;
+            /** The agent on one of the person's computers that takes it; left out, the chat is a cloud chat. */
+            runner?: { agentKey: string; deviceId: Id<"devices">; folderId: string; worktree: boolean };
+            stillUnder: () => boolean;
+        }) => {
             if (!stillUnder()) {
                 throw new Error("The session changed since this was confirmed");
             }

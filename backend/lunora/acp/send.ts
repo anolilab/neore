@@ -91,7 +91,7 @@ export interface SendToHostInput {
     appWritten?: boolean;
     /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
     fromMessageId?: string;
-    /** The turn may carry the person's account guidance (`lib/host-context-send.ts`): their own send and the pull-request guide's, unless an admin is acting as them. */
+    /** The turn may carry the person's account guidance (`lib/host-context-send.ts`): their own send, the pull-request guide's and the work on an issue, unless an admin is acting as them. */
     hostContext?: boolean;
     /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
