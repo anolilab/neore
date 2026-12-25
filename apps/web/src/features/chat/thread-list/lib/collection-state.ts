@@ -6,7 +6,7 @@ import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { isThreadLocked } from "../thread-lock";
 import type { BranchNode, CollectionSummary, ThreadGroup } from "../types";
 import { lastActivityAt } from "./elapsed";
-import { hasUnreadReply } from "./thread-state-rules";
+import { hasUnreadReply, waitOf } from "./thread-state-rules";
 
 interface StateOptions {
     now: number;
@@ -16,18 +16,18 @@ interface StateOptions {
     showStatus: boolean;
 }
 
-const stateOf = (node: BranchNode, { openThreadId }: StateOptions): MemberState => {
+const stateOf = (node: BranchNode, { now, openThreadId }: StateOptions): MemberState => {
     if (isThreadLocked(node.lockedAt)) {
         return "idle";
     }
 
-    // A run in flight shows as streaming on its row, so it is working even when it also asks something.
-    if (node.status === "running") {
-        return "working";
+    // Before the run in flight: a command it left running can wait for the person (`waitOf`).
+    if (waitOf(node, now) !== undefined) {
+        return "needsYou";
     }
 
-    if (node.awaitingInput !== undefined) {
-        return "needsYou";
+    if (node.status === "running") {
+        return "working";
     }
 
     if (node.status === "error") {

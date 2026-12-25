@@ -63,7 +63,7 @@ import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
 import { insertVector, searchVectors } from "./vector/index";
-import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
+import { deleteVectorRow, setInputNeeded, takeThreadRunSeq } from "./table-writes";
 import { findVectorRow, validateVectorDimension, type VectorTableId, type VectorTableName, vVectorId } from "./vector/tables";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { admittedThreadDb } from "./admitted-thread-db";
@@ -500,6 +500,11 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         const now = Date.now();
 
         await context.db.patch("threads", threadId, { updatedAt: now, ...(fromUser === true && { lastUserMessageAt: now }) });
+
+        // The owner is back in the chat: a command there no longer has to call them. One that still waits is marked again by its agent.
+        if (fromUser === true && threadDocument.inputNeededUntil !== undefined && args.userId === threadDocument.userId) {
+            await setInputNeeded(context.db, threadId, undefined);
+        }
     }
 
     // Only for a reply that was saved: an empty batch starts nothing.

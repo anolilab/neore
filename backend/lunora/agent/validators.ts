@@ -754,6 +754,8 @@ export const vThreadDocFields = {
     hasContextReset: v.optional(v.boolean()),
     // Written only by `chat/agent-switch.ts`, when a switch stores a handoff.
     hasHandoff: v.optional(v.boolean()),
+    // Written only by `agent/table-writes.ts#setInputNeeded`: the owner's own turn marks it, never a client.
+    inputNeededUntil: v.optional(v.number()),
     // Written with the status write that ends a successful run, never by a client.
     lastReplyAt: v.optional(v.number()),
     // Written only by `agent/messages.ts#addMessagesHandler`, never by a client.

@@ -80,6 +80,7 @@ vi.mock("../tools", () => {
         "videoGeneration",
         "videoSearch",
         "visionAnalysis",
+        "waitForPerson",
         "watchPullRequest",
         "weather",
         "webSearch",

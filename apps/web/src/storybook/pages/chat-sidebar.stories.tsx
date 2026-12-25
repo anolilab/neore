@@ -123,6 +123,34 @@ export const AllSections: Story = {
     },
 };
 
+const INPUT_NEEDED_THREAD = thread({
+    _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+    inputNeededUntil: ago(-20 * MINUTE),
+    status: "running",
+    title: "Publish the package",
+    updatedAt: ago(MINUTE),
+});
+
+/** A command the assistant left running waits for the person: the chat says so while its reply goes on. */
+export const InputNeeded: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] })),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("link", { name: "Publish the package" }, PAGE_WAIT)).toBeInTheDocument();
+        // Said to a screen reader too, so the text is there more than once: the last one is the row's second line.
+        const said = await root.findAllByText("Input needed for a command on your computer", undefined, PAGE_WAIT);
+
+        await expect(said.at(-1)).toBeVisible();
+    },
+};
+
 /** A click on one section shows only that section; the open thread stays in view. */
 export const ArchivedOnly: Story = {
     play: async ({ canvasElement }) => {
@@ -423,6 +451,7 @@ const WAITING_DETAILS = {
         { count: 1, since: ago(40 * MINUTE), threadId: WAITING_IDS.approval },
         { count: 1, preview: LONG_QUESTION, since: ago(2 * DAY), threadId: WAITING_IDS.long },
     ],
+    commandWaits: 0,
     complete: true,
 } as ReturnOf<typeof api.chat.composite.getWaitingDetails>;
 

@@ -26,6 +26,8 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
+    /** A background command of the chat waits for its owner, at the latest until then (`waitOf`). Owned threads only. */
+    inputNeededUntil?: number;
     /** A sub-agent's or worker's chat: search lists it after the person's own. */
     isChildRun?: boolean;
     /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */

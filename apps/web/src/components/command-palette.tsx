@@ -443,6 +443,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 const threadTitle = (thread as { title?: string })?.title;
                 const row = thread as {
                     awaitingInput?: "approval" | "question";
+                    inputNeededUntil?: number;
                     lastReplyAt?: number;
                     lastUserMessageAt?: number;
                     snoozedUntil?: number;
@@ -457,6 +458,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     state: threadStateOf(
                         {
                             awaitingInput: row.awaitingInput,
+                            inputNeededUntil: row.inputNeededUntil,
                             lastReplyAt: row.lastReplyAt,
                             lastUserMessageAt: row.lastUserMessageAt,
                             scheduled: resumableThreadIds === undefined ? undefined : resumableThreadIds.has(threadId),

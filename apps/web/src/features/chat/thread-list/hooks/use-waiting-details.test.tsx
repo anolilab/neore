@@ -8,7 +8,9 @@ const SKIP = vi.hoisted(() => Symbol("skip"));
 /** What `getWaitingDetails` answers (undefined: not answered yet), and the argument the hook asked it with. */
 const read = vi.hoisted(() => {
     return {
-        answer: undefined as { chats: { count: number; preview?: string; since: number; threadId: string }[]; complete: boolean } | undefined,
+        answer: undefined as
+            | { chats: { count: number; preview?: string; since: number; threadId: string }[]; commandWaits: number; complete: boolean }
+            | undefined,
         asked: undefined as unknown,
     };
 });
@@ -48,7 +50,7 @@ const waiting = [
 ];
 
 beforeEach(() => {
-    read.answer = { chats: waiting, complete: true };
+    read.answer = { chats: waiting, commandWaits: 0, complete: true };
     read.asked = undefined;
 });
 
@@ -70,7 +72,7 @@ describe("useWaitingDetails", () => {
     });
 
     it("gives no details from a read that was cut short, as a chat it missed would show details of the others only", () => {
-        read.answer = { chats: waiting, complete: false };
+        read.answer = { chats: waiting, commandWaits: 0, complete: false };
 
         expect(renderHook(() => useWaitingDetails(true)).result.current).toBeUndefined();
     });
@@ -88,8 +90,14 @@ describe("useWaitingChatCount", () => {
         expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(2);
     });
 
+    it("counts a chat that waits only for a command on the computer", () => {
+        read.answer = { chats: waiting, commandWaits: 1, complete: true };
+
+        expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(3);
+    });
+
     it("counts none once answered with none, but nothing before the first answer", () => {
-        read.answer = { chats: [], complete: true };
+        read.answer = { chats: [], commandWaits: 0, complete: true };
 
         expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(0);
 
@@ -99,7 +107,7 @@ describe("useWaitingChatCount", () => {
     });
 
     it("shows a read cut short as the lower bound it is", () => {
-        read.answer = { chats: waiting, complete: false };
+        read.answer = { chats: waiting, commandWaits: 0, complete: false };
 
         expect(renderHook(() => useWaitingChatCount(true)).result.current).toBe(2);
     });

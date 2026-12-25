@@ -36,6 +36,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-input-needed-notifications",
     "widen-move-reasons",
     "widen-not-typed-steer-collaborator",
     "widen-not-typed-steer-drafts",
@@ -16843,6 +16844,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"eval\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"input_needed\""
             },
             {
               "kind": "literal",
@@ -38591,6 +38599,12 @@
           "optional": true,
           "unique": false
         },
+        "inputNeededUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "isPublic": {
           "kind": "boolean",
           "nullable": false,
@@ -39125,6 +39139,13 @@
           "fields": [
             "userId",
             "collectionId"
+          ],
+          "unique": false
+        },
+        "by_user_and_inputNeededUntil": {
+          "fields": [
+            "userId",
+            "inputNeededUntil"
           ],
           "unique": false
         },

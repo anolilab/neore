@@ -46,6 +46,7 @@ import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import { readRunThreadOffServers } from "./run-thread-off";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
+import { SHELL_JOB_OUTPUT_TOOL } from "../../devices/lib/constants";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
@@ -316,6 +317,9 @@ const readBotToolSelection = async (
     }
 };
 
+/** They join a run only when it has what they act on: a chat that may take an issue link, a computer that can leave a command running. */
+const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([ToolName.LinkIssue, ToolName.WaitForPerson]);
+
 /**
  * The tools offered only for a person at their own chat: `scheduleFollowUp` and `createAgent`. A run nobody is at, an outside
  * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
@@ -394,12 +398,14 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // skill's extra tool is not in the mode's set, and the narrowing below keeps
     // this from ever exceeding the snapshot). Unavailable tools are never added.
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
-    // A skill never adds the pull request tools or `linkIssue`: they join a run only through the thread checks below (a
+    // A skill never adds the pull request tools, `linkIssue` or `waitForPerson`: they join a run only through the checks below (a
     // snapshot rebuild keeps the ones its run had, and each tool checks the thread again when it runs).
     // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
     // snapshot names them.
     const baseExtraBuiltIns = (
-        snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && name !== ToolName.LinkIssue)
+        snapshot
+            ? snapshot.toolNames
+            : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && !THREAD_CHECKED_TOOLS.has(name))
     ).filter((name) => !OWNER_CHAT_TOOLS.has(name));
     const linkThreadId = threadId ?? deviceThreadId;
 
@@ -556,7 +562,9 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...(snapshot ? [] : [ToolName.WaitForPerson]), ...ownerChatTools].filter(
+        (name) => availableBuiltIns.has(name),
+    );
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,
@@ -647,6 +655,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                 }),
             }),
     };
+
+    // `waitForPerson` only beside a computer that can leave a command running: without one there is nothing that could wait for the person.
+    const deviceToolNames = new Set(Array.from(deviceResult.descriptors.values(), (descriptor) => descriptor.toolName));
+
+    if (!deviceToolNames.has(SHELL_JOB_OUTPUT_TOOL)) {
+        candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => name !== ToolName.WaitForPerson));
+    }
 
     if (snapshot) {
         const allowed = new Set(snapshot.toolNames);

@@ -5231,6 +5231,9 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
+        // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
+        inputNeededUntil: v.optional(v.number()),
         isPublic: v.optional(v.boolean()),
         isTemporary: v.optional(v.boolean()),
         language: v.optional(v.string()),
@@ -5359,6 +5362,8 @@ export const schema = defineSchema({
         .index("by_user_and_shareCard", ["userId", "shareCard"])
         // A collection's members, and the person's collected chats for the first-paint list (`chat/collections/`).
         .index("by_user_and_collection", ["userId", "collectionId"])
+        // The few chats whose background command waits for the person, for the count of waiting chats.
+        .index("by_user_and_inputNeededUntil", ["userId", "inputNeededUntil"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
