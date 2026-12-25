@@ -1,12 +1,6 @@
 {
-    "mustContain": [],
-    "mustNotContain": [],
+    "mustContain": ["Müller", "Köln"],
+    "mustNotContain": ["M黮ler"],
     "tables": 1,
-    "knownDefects": [
-        {
-            "present": "M黮ler",
-            "fixedBy": "#1717"
-        }
-    ],
-    "note": "Three lines of cp1252 is too little text for the charset guess: main reads Müller/Köln as M黮ler/K鰈n."
+    "note": "Three lines of cp1252 is too little text for xberg's charset guess (it read M黮ler); the body is decoded before xberg."
 }

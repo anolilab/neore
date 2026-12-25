@@ -1,22 +1,6 @@
 {
-    "mustContain": ["# Field Report", "## Observations", "Counted from the east bank in April.", "Check the nest count with the warden."],
-    "mustNotContain": [],
+    "mustContain": ["# Field Report", "## Observations", "Counted from the east bank in April.", "Check the nest count with the warden.", "Comments:"],
+    "mustNotContain": ["SECRET-HIDDEN-RUN", "[cmt:0]", "[^cmt0]"],
     "tables": 0,
-    "note": "The hidden run and the comments-as-notes are today's output, recorded as it is; each flips the run when fixed.",
-    "knownDefects": [
-        {
-            "present": "SECRET-HIDDEN-RUN",
-            "fixedBy": "plan 042 (hidden text)"
-        },
-        {
-            "present": "[^cmt0]",
-            "format": "markdown",
-            "fixedBy": "#1717"
-        },
-        {
-            "present": "[cmt:0]",
-            "format": "plain",
-            "fixedBy": "#1717"
-        }
-    ]
+    "note": "The hidden run is dropped, and the comments come after the text under a Comments: line."
 }

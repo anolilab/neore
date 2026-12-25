@@ -26,6 +26,33 @@ ingestion.
   comes back as `pages: [{ pageNumber, content }]` with an empty `content`.
   Absent or `plain` is the plain-text response; any other value, or a repeated
   `format`, is a 400.
+- Footnotes and hidden text (`content_filter` in `config()`, set where it has an effect: DOCX,
+  `.doc` and a PDF read as Markdown). A footnote's text is kept, since a qualifier in a footnote
+  can reverse the sentence it hangs on. xberg 1.5.5 already kept the footnotes of DOCX, ODT and
+  RTF with its defaults (DOCX and ODT as a `[^n]:` definition after the body, matching the
+  markers in Markdown; RTF as text after the body), and the tests pin that: `include_footnotes`
+  is what keeps the notes of a PDF's structured reader and of a `.doc`. Text Word hides
+  (`w:vanish` on a run, a character style, a paragraph style or the document defaults) is
+  dropped, because a reader never sees it and a model would obey it. Headers, footers and
+  watermarks stay off. Any filter moves xberg's PDF reader onto its structured path (re-reads
+  every page, joins the lines of a paragraph, and on an OCR build skips the checks of the flat
+  path), so a PDF read as plain text gets none, and no footnote handling. A body sent as
+  `application/octet-stream` that starts with `%PDF-` is read as a PDF; any other gets the filter.
+- The reviewer comments of a DOCX are appended to `content` under a `Comments:` line, one per
+  line as `Author: text` (`src/comments.rs`), so they do not read as text of the document.
+  xberg would write them as unmarked paragraphs after the body, with a `[cmt:n]` marker in the
+  text. Other formats keep xberg's own comment handling. A comment is data from the file's
+  author, so the author (at most 80 characters) and the text are collapsed to one line without
+  control or invisible formatting characters, and a leading `#`, `>`, `-`, `*` or `+` is
+  escaped. Text hidden in a comment is left out by the same rules as xberg applies to the body
+  (`w:vanish` is a toggle: a value on the run is final, else the document default is the start
+  and the paragraph style, or the default paragraph style when there is none, and then the
+  character style each flip it when on; `basedOn` is followed; `w:vanish` inside a tracked
+  formatting change does not count). A leading `#`, `>`, `-`, `*`, `+`, `|`, `[`, or a number
+  followed by `.` or `)` on a line is escaped. The pass reads `word/comments.xml` and `word/styles.xml`,
+  each at most 1 MB compressed and 2 MB inflated, under the same zip checks as the diagram pass;
+  a part over the cap, or nested more than 256 levels (read no further), puts a `comments` entry in `warnings` (and drops the comments if it is
+  the styles part, which would otherwise let hidden text through).
 - The SmartArt text of a DOCX is appended to `content` under a `Diagram text:`
   line, one diagram point per line, in part-number order (`src/diagrams.rs`).
   xberg already reads a PPTX diagram into its slide. The DOCX pass opens at most
@@ -96,12 +123,29 @@ ingestion.
   byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
   mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
   mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
-  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
-  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes). Decoded text
+  the text and adds a warning. HTML and XML keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`).
+- A `text/csv` or `text/tab-separated-values` body is decoded before xberg too
+  (`shape::decode_delimited`), because xberg's own guess reads Windows-1252 German as a CJK
+  charset (`Straße` came out as `Stra遝`). The order: a byte-order mark (UTF-8 dropped in place,
+  UTF-16LE/BE decoded); UTF-16 without a mark (zero bytes on
+  alternating positions in the first 4 KB); UTF-8, kept as it is (one with a stray byte too,
+  which is replaced); else a legacy charset from `chardetng` (Mozilla's
+  detector, no domain hint, first 256 KB). Its CJK answers (Shift_JIS, EUC-JP, GBK, Big5,
+  EUC-KR) count only when the body decodes cleanly into CJK characters (Han, kana, Hangul, CJK and
+  full-width punctuation, full-width forms, half-width katakana) and does not have
+  the shape of Western text (accents inside Latin words); otherwise Windows-1252. chardetng
+  cannot tell a two-line Shift_JIS file from Windows-1250, so Shift_JIS is tried by the same
+  test, plus a lead byte in 0x81 to 0x9F (or nothing but half-width katakana) and at least twice
+  as many high bytes as ASCII letters, when it answers a Western or Cyrillic single-byte
+  charset (half-width katakana are the same bytes as Cyrillic capitals, so a Shift_JIS file of nothing but half-width katakana reads as Windows-1251 where chardetng says so, and all-capital Russian reads as Russian; one kanji in the file is enough for Shift_JIS). DOS code page 850 is chosen when Windows-1252 would
+  read a letter inside a word as a symbol (`ö` is 0x94, a quote mark, in 1252; an apostrophe, dash or ellipsis does not count) and 850 reads
+  none that way; a CP850 file whose only accented letters are also letters in 1252 reads as 1252. A code page 850 body is decoded into a buffer of exactly its UTF-8 size, counted first and refused past the cap, and handed to xberg without a copy. The detected charset is in the response as `metadata.charset` (`utf-8`, `utf-16le`,
+  `windows-1252`, `ibm850`, `shift_jis`, and so on). Decoded text
   past `MAX_TEXT_BYTES` (32 MB, also xberg's `max_content_size`) is a `413` with
   `reason: "text_too_large"`: Windows-1252 can triple in UTF-8, which the cap on the body
-  does not bound. The native server applies its own `max_content_size` instead. HTML, XML,
-  CSV and Markdown are decoded inside xberg, which this cap
+  does not bound. The native server applies its own `max_content_size` instead. HTML, XML
+  and Markdown are decoded inside xberg, which this cap
   does not reach.
 - Limits, as they stand:
     - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to

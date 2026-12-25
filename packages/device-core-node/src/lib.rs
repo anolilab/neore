@@ -417,7 +417,8 @@ impl DeviceCore {
         let state = Arc::clone(&self.state);
 
         blocking(env, move || {
-            let signed = state.manifest_taken_by(device_id.as_deref(), takes_simulators == Some(true))?;
+            let signed =
+                state.manifest_taken_by(device_id.as_deref(), takes_simulators == Some(true))?;
 
             serde_json::to_string(&signed).map_err(|error| error.to_string())
         })

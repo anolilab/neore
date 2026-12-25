@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SignInAgentView, SignInAttemptView } from "./agent-sign-in";
-import { agentSignInEndReason, agentSignInRefusalCode, safeSignInLink, signInAgentRow, signInAvailability } from "./agent-sign-in";
+import { agentSignInEndReason, agentSignInRefusalCode, safeSignInLink, signInAgentRow, signInAvailability, signInRunningElsewhere } from "./agent-sign-in";
 
 const DEVICE = { id: "device", kind: "agent", name: "Device code", remote: true } as const;
 const BROWSER = { id: "browser", kind: "agent", name: "Browser", remote: false } as const;
@@ -132,5 +132,38 @@ describe(signInAgentRow, () => {
 
         expect(row.signInMethods).toEqual([DEVICE]);
         expect(row.showSignOut).toBe(false);
+    });
+
+    it("hints that an offline computer cannot be asked, and that an unchecked agent needs a Check first", () => {
+        expect(signInAgentRow(agent(), undefined, { online: false }).hint).toBe("offline");
+        expect(signInAgentRow(agent({ methods: [] }), undefined).hint).toBe("unchecked");
+        expect(signInAgentRow(agent({ methods: [] }), undefined, { online: false }).hint).toBe("offline");
+        expect(signInAgentRow(agent({ checkedAt: 5, methods: [] }), undefined).hint).toBeUndefined();
+        expect(signInAgentRow(agent({ methods: [], state: "signed_in" }), undefined).hint).toBeUndefined();
+        expect(signInAgentRow(agent({ methods: [], state: "signed_in" }), undefined, { inChat: true }).hint).toBe("unchecked");
+    });
+
+    it("hints that another sign-in is running only where a sign-in button would have been", () => {
+        expect(signInAgentRow(agent(), undefined, { otherRunning: true }).hint).toBe("other_running");
+        expect(signInAgentRow(agent({ methods: [TERMINAL] }), undefined, { otherRunning: true }).hint).toBeUndefined();
+        expect(signInAgentRow(agent({ state: "signed_in" }), undefined, { otherRunning: true }).hint).toBeUndefined();
+    });
+
+    it("has no hint while its own sign-in runs", () => {
+        expect(signInAgentRow(agent(), { state: "waiting" }, { online: false, otherRunning: true }).hint).toBeUndefined();
+    });
+});
+
+describe(signInRunningElsewhere, () => {
+    const attempts = [
+        { agentKey: "a2", deadline: 2000, state: "waiting" },
+        { agentKey: "a3", deadline: 500, state: "starting" },
+        { agentKey: "a4", deadline: 5000, state: "failed" },
+    ];
+
+    it("is true for another agent's live attempt, never for the agent's own, an ended one or one past its deadline", () => {
+        expect(signInRunningElsewhere(attempts, "a1", 1000)).toBe(true);
+        expect(signInRunningElsewhere(attempts, "a2", 1000)).toBe(false);
+        expect(signInRunningElsewhere(attempts, "a1", 3000)).toBe(false);
     });
 });

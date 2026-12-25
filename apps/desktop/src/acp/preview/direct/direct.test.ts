@@ -554,6 +554,14 @@ describe("where the sharing computer listens", () => {
         }
     });
 
+    it("finds Tailscale and NetBird by their addresses, whatever the interface is called, and no range of an administrator's that is public", () => {
+        expect(placesToListen({ tailscale0: [face("100.101.102.103"), face("fd7a:115c:a1e0::1")] })).toEqual(["100.101.102.103", "fd7a:115c:a1e0::1"]);
+        // On Linux and Windows, and on a Mac.
+        expect(placesToListen({ wt0: [face("100.90.1.2")] })).toEqual(["100.90.1.2"]);
+        expect(placesToListen({ utun100: [face("100.127.255.254")] })).toEqual(["100.127.255.254"]);
+        expect(placesToListen({ wt0: [face("100.128.0.1"), face("100.63.0.1"), face("203.0.113.7")] })).toEqual([]);
+    });
+
     it("follows the networks, and lets everybody go when the share ends", async () => {
         const now = { addresses: ["127.0.0.1"] };
         const own = listenDirect({ addresses: () => now.addresses, key: KEY, log: () => {}, onLink: () => {}, share: SHARE });

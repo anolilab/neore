@@ -1145,6 +1145,10 @@ msgstr "{commits, plural, one {# lokalny commit} few {# lokalne commity} many {#
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
 msgstr "{comparisonCount, plural, one {# model} few {# modele} many {# modeli} other {# modelu}}"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "{computer} is offline, so nothing can be asked of it right now."
+msgstr "{computer} jest offline, więc teraz nie można o nic go zapytać."
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "Połączone: {connectedCount}"
@@ -5390,6 +5394,10 @@ msgstr "Inny sekret z tej listy trafia już w to miejsce."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
 msgstr "Trwa inna sesja tego folderu. Zatrzymaj ją i spróbuj ponownie."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Another sign-in is running on {computer}. Wait for it to finish, or cancel it."
+msgstr "Na {computer} trwa już inne logowanie. Poczekaj, aż się zakończy, albo je anuluj."
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Another snapshot link was being made at the same time. Try again."
@@ -20839,6 +20847,10 @@ msgstr "Jeśli któryś z nich lub gałąź bazowa zmieniły się przed Twoim za
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "Jeśli recenzja została zachowana jako oczekująca, najpierw prześlij ją lub usuń w tamtym miejscu."
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "If no link comes within about 30 seconds, the sign-in stops by itself."
+msgstr "Jeśli w ciągu około 30 sekund nie pojawi się link, logowanie zatrzyma się samo."
+
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "If this problem persists, please contact support."
@@ -29466,6 +29478,10 @@ msgstr "Otwórz konektory"
 msgid "Open current URL"
 msgstr "Otwórz bieżący URL"
 
+#: src/features/devices/components/open-device-settings.tsx
+msgid "Open device settings"
+msgstr "Otwórz ustawienia urządzenia"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Otwórz diff"
@@ -38016,6 +38032,10 @@ msgstr "Strona logowania (opcjonalnie)"
 msgid "Sign-in page: {0}"
 msgstr "Strona logowania: {0}"
 
+#: src/features/devices/components/devices-settings.tsx
+msgid "Sign-in progress checks: {count}"
+msgstr "Kontrole postępu logowania: {count}"
+
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Sign-in request"
 msgstr "Żądanie logowania"
@@ -41710,8 +41730,12 @@ msgid "The agent on your computer is reading the change…"
 msgstr "Agent na Twoim komputerze czyta zmianę…"
 
 #: src/features/devices/lib/agent-sign-in-text.ts
-msgid "The agent sent no sign-in link. Sign in on the computer instead."
-msgstr "Agent nie wysłał linku logowania. Zaloguj się zamiast tego na komputerze."
+msgid "The agent sent no sign-in link within about 30 seconds, so the sign-in was stopped. Sign in on the computer instead."
+msgstr "Agent nie przysłał linku do logowania w ciągu około 30 sekund, więc logowanie zostało zatrzymane. Zaloguj się zamiast tego na komputerze."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+#~ msgid "The agent sent no sign-in link. Sign in on the computer instead."
+#~ msgstr "Agent nie wysłał linku logowania. Zaloguj się zamiast tego na komputerze."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
