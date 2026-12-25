@@ -27,9 +27,12 @@ vi.mock("../../../../../../packages/chat-ui/node_modules/@mcp-ui/client/dist/ind
     };
 });
 
-it("collapses an app that reports no height, keeps its frame, and opens again when it has content", () => {
+it("collapses an app that reports no height, keeps its frame, and opens again when it has content", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ contents: [{ mimeType: "text/html;profile=mcp-app", text: "<p>app</p>", uri: "ui://x" }] }));
     render(
         <McpAppView
+            framePath="/frame"
+            frameSource="frame"
             lunoraSiteUrl="https://lunora.test"
             part={{ state: "output-available", toolCallId: "1", type: "tool-x" } as never}
             resourceUri="ui://x"
@@ -37,7 +40,7 @@ it("collapses an app that reports no height, keeps its frame, and opens again wh
             toolName="tool"
         />,
     );
-    const frame = screen.getByTitle("app");
+    const frame = await screen.findByTitle("app");
     // eslint-disable-next-line testing-library/no-node-access -- the collapse is a layout state with nothing a query finds
     const isEmpty = () => frame.closest("[data-mcp-app-empty]") !== null;
 

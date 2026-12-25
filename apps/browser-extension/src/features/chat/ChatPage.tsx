@@ -4,14 +4,13 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import ChatView from "@neore/chat-ui/chat/chat-view";
 import DocumentArtifact from "@neore/chat-ui/chat/document-artifact";
-import McpAppView from "@neore/chat-ui/chat/mcp-app-view";
 import PresentationArtifact from "@neore/chat-ui/chat/presentation-artifact";
 import type { ToolOutputLoader } from "@neore/chat-ui/chat/tool-output-loader";
 import { ToolOutputLoaderProvider } from "@neore/chat-ui/chat/tool-output-loader";
 import { FetchableOriginsProvider } from "@neore/ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@neore/ui/hooks/use-fetchable-origins";
 import { AlertCircleIcon, FilePlus2Icon, Loader2Icon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LUNORA_URL } from "@/lib/env";
 import { lunora } from "@/lib/lunora-client";
@@ -47,24 +46,12 @@ const loadToolOutput: ToolOutputLoader = async (ref) => {
     return output;
 };
 
-// MCP App proxy calls go to the backend's HTTP routes on the Lunora Worker. They name the thread the app is shown in: the proxy
-// applies that thread's permission mode. A call that names none has no thread mode: it gets the tool defaults, so a read-only
-// tool runs and one that would ask is refused.
-const componentsFor = (threadId: string | null) => {
-    return {
-        DocumentArtifact,
-        McpApp: LUNORA_URL
-            ? (props: Omit<Parameters<typeof McpAppView>[0], "lunoraSiteUrl" | "threadId">) => (
-                  <McpAppView {...props} lunoraSiteUrl={LUNORA_URL} {...(threadId !== null && { threadId })} />
-              )
-            : undefined,
-        PresentationArtifact,
-    };
-};
+// No `McpApp`: an app runs in a frame page the web app serves (`apps/web/src/features/chat/mcp-app-frame/`), whose policy depends on what the
+// app's server declared. An extension page cannot give one, so a tool with an app shows its result here.
+const COMPONENTS = { DocumentArtifact, PresentationArtifact };
 
 export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPageProps) {
     const settings = useSettings();
-    const components = useMemo(() => componentsFor(threadId), [threadId]);
     const models = useModels();
     const thread = useQuery(api.chat.functions.getThread, threadId ? { threadId: threadId as Id<"threads"> } : "skip");
 
@@ -197,7 +184,7 @@ export function ChatPage({ onBack, onThreadCreated, seed, threadId }: ChatPagePr
                 <ToolOutputLoaderProvider value={loadToolOutput}>
                     <ChatView
                         availableModels={models}
-                        components={components}
+                        components={COMPONENTS}
                         composerDraft={draft}
                         composerSlot={composerSlot}
                         hasMoreMessages={hasMore}

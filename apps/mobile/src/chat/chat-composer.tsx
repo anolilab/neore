@@ -4,7 +4,7 @@ import { K } from "react-native-external-keyboard";
 
 import { COLORS } from "../lib/colors";
 import { useDictation } from "../voice/use-dictation";
-import { VoiceButton, VoiceStatus } from "../voice/voice-button";
+import { VoiceBar, VoiceButton } from "../voice/voice-button";
 import type { AttachControl } from "./attachments/attach-menu";
 import { useAttachMenu } from "./attachments/use-attach-menu";
 import type { DraftStore } from "./draft-store";
@@ -44,6 +44,25 @@ interface ChatComposerProps {
     suggestion?: Suggestion;
 }
 
+/** The suggestion, while the empty box can take it and has not held text beside it. */
+const openSuggestion = ({
+    isDisabled,
+    spentReplyId,
+    suggestion,
+    text,
+}: {
+    isDisabled: boolean;
+    spentReplyId: string | undefined;
+    suggestion: Suggestion | undefined;
+    text: string;
+}): Suggestion | undefined => {
+    if (isDisabled || text !== "" || spentReplyId === suggestion?.replyId) {
+        return undefined;
+    }
+
+    return suggestion;
+};
+
 const hasContent = (text: string, hasFiles: boolean): boolean => hasFiles || text.trim() !== "";
 
 /**
@@ -63,7 +82,9 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
     // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
     // Android reports the submit before the field inserts the newline; the order on iOS is not known.
     const [hardwareEnter] = useState(() => createHardwareEnter({ canNewlineComeFirst: Platform.OS !== "android" }));
-    const enter = { canSend: !isSendBlocked, draft, send: secrets.send };
+    // While the person dictates, it ends the recording instead: the words come first, and are read before they are sent.
+    const isDictating = voice.phase === "recording";
+    const enter = isDictating ? { canSend: true, draft, send: voice.finish } : { canSend: !isSendBlocked, draft, send: secrets.send };
     // The suggestion the box has held text beside: taken or typed over, it does not come back when the box is emptied.
     // Known by its reply: the same suggestion is a new object after a send that did not go through.
     const [spentReplyId, setSpentReplyId] = useState<string>();
@@ -72,7 +93,7 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
         setSpentReplyId(suggestion.replyId);
     }
 
-    const offered = text === "" && spentReplyId !== suggestion?.replyId && !control.disabled ? suggestion : undefined;
+    const offered = openSuggestion({ isDisabled: control.disabled, spentReplyId, suggestion, text });
     const accept = () => {
         if (offered !== undefined) {
             draft.fill(offered.prompt, "suggestion");
@@ -161,7 +182,7 @@ export const ChatComposer = ({ attach, client, control, draft, hasFiles = false,
                     )
                     : null}
             </View>
-            <VoiceStatus error={voice.error} phase={voice.phase} />
+            <VoiceBar voice={voice} />
             {sendReason ? <Text style={{ fontSize: 12, paddingBottom: 8 + safeBottom, paddingHorizontal: 12 }}>{sendReason}</Text> : null}
         </>
     );
