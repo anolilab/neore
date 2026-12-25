@@ -6084,6 +6084,18 @@ export const schema = defineSchema({
     userSkills: defineTable({
         addedAt: v.number(),
         autoRun: v.optional(v.boolean()),
+        // Where on one of the person's computers this skill's text came from (`skills/computer-copies.ts`), with the fingerprint of that text and the
+        // skill's revision it became: what tells "changed there" from "changed here". On this row, which only its owner reads, and gone with it.
+        computerCopy: v.optional(
+            v.object({
+                deviceId: v.string(),
+                folder: v.string(),
+                name: v.string(),
+                sha256: v.string(),
+                syncedAt: v.number(),
+                version: v.number(),
+            }),
+        ),
         enabled: v.boolean(),
         skillId: v.id("skills"),
         userId: v.string(),

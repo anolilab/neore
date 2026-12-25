@@ -771,6 +771,11 @@ msgstr "{0} モデル"
 msgid "{0} more"
 msgstr "ほか {0} 件"
 
+#. placeholder {0}: listing.answer?.unlisted ?? 0
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "{0} more skills are on this computer and not listed."
+msgstr "このコンピューターには、一覧にないスキルがあと {0} 件あります。"
+
 #. placeholder {0}: arrivals.length
 #: src/features/notifications/components/notification-bell.tsx
 msgid "{0} new notifications"
@@ -1648,6 +1653,7 @@ msgid "{name} could not be reached"
 msgstr "{name}に接続できませんでした"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} could not read the files."
 msgstr "{name} はファイルを読み込めませんでした。"
 
@@ -1656,6 +1662,7 @@ msgid "{name} did not add your message to their reply, so it was not sent."
 msgstr "{name}さんがあなたのメッセージを返信に追加しなかったため、送信されませんでした。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} did not answer in time. Open the desktop app on it and try again."
 msgstr "{name} から時間内に応答がありませんでした。そのコンピューターでデスクトップアプリを開いて、もう一度お試しください。"
 
@@ -1668,6 +1675,7 @@ msgid "{name} hidden from the model picker"
 msgstr "{name} をモデルピッカーから非表示にしました"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is busy with other requests. Try again in a moment."
 msgstr "{name} は他のリクエストを処理中です。少し待ってからもう一度お試しください。"
 
@@ -1676,6 +1684,7 @@ msgid "{name} is installed"
 msgstr "{name} はインストール済みです"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "{name} is offline. Open the desktop app on it and try again."
 msgstr "{name} はオフラインです。そのコンピューターでデスクトップアプリを開いて、もう一度お試しください。"
 
@@ -3001,6 +3010,10 @@ msgstr ""
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A thread gets a reply"
 msgstr "スレッドに返信があったとき"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "A ticked skill was also changed in Neore. Its text here is replaced; the version before stays in its history."
+msgstr "選択したスキルは Neore でも変更されています。ここのテキストは置き換えられ、以前のバージョンは履歴に残ります。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "a tool"
@@ -7353,6 +7366,10 @@ msgstr "候補となる事実は、種類（アイデンティティ、好み、
 msgid "Cannot be exported: {0}"
 msgstr "エクスポートできません: {0}"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Cannot be read"
+msgstr "読み取れません"
+
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 #: src/features/prompts/hooks/use-prompt-loader.tsx
 msgid "Cannot use prompt: {errorMessages}"
@@ -7568,9 +7585,17 @@ msgstr "変更あり"
 msgid "Changed by an admin"
 msgstr "管理者が変更しました"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed in Neore since"
+msgstr "その後 Neore で変更"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Changed on {hostLabel}"
 msgstr "{hostLabel} で変更されました"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed on this computer"
+msgstr "このコンピューターで変更"
 
 #: src/features/chat/host/host-guidance.tsx
 msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
@@ -7579,6 +7604,10 @@ msgstr "前回の送信（{deliveredAt}）から変更されています。次�
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "このターン以降に変更あり"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Changed there and in Neore"
+msgstr "両方で変更"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "Changes carried over to the worktree"
@@ -8499,6 +8528,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
@@ -9367,6 +9397,7 @@ msgstr "コンピュータ"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Computer"
 msgstr "コンピュータ"
 
@@ -17812,6 +17843,10 @@ msgstr "開始日"
 msgid "From {title}"
 msgstr "{title} から"
 
+#: src/features/skills/components/skill-list.tsx
+msgid "From my computer"
+msgstr "コンピューターから"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
 msgstr "以後、このチャットのリクエストを許可できるのはお使いのコンピュータだけで、Web やスマートフォンからは許可できません。"
@@ -20040,6 +20075,11 @@ msgstr "Notion のエクスポートをインポート（.zip）"
 msgid "Import one kind of export at a time."
 msgstr "一度にインポートできるのは 1 種類のエクスポートだけです。"
 
+#. placeholder {0}: picked.length
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Import or update ({0})"
+msgstr "インポートまたは更新（{0}）"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Import progress"
 msgstr "インポートの進行状況"
@@ -20305,6 +20345,10 @@ msgstr "WeChat 公式アカウントの管理画面（mp.weixin.qq.com）で「�
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "In this project"
 msgstr "このプロジェクト内"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "In your account, up to date"
+msgstr "アカウントにあり、最新"
 
 #: src/features/marketing/landing-chat/places-answer.tsx
 msgid "In your messenger"
@@ -20898,6 +20942,10 @@ msgstr "すでに専用のワークツリーで動作しています。"
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "送信や支払いができるため、「自動」には設定できません。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It did not fit beside the others. Import it again on its own."
+msgstr "他のスキルと一緒には収まりませんでした。単独でもう一度インポートしてください。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "存在しないか、お使いの {hostLabel} アカウントでは表示できません。"
@@ -20924,6 +20972,10 @@ msgstr "サイズは {0} で、ファイルビューで開ける上限を超え�
 #: src/features/chat/files/files-notice.tsx
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "リンク、デバイス、またはコンピューターが読み取れなかったファイルです。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "It is larger than 48 KB."
+msgstr "48 KB を超えています。"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "It is more than the files view opens."
@@ -21043,6 +21095,10 @@ msgstr "この手順は所有者が編集したため、所有者として操作
 #: src/features/chat/files/files-notice.tsx
 msgid "Its path is not one the files view can read."
 msgstr "このパスはファイルビューでは読み取れません。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Its scripts and other files stay on the computer: only SKILL.md is taken."
+msgstr "スクリプトなどのファイルはコンピューターに残ります。取り込むのは SKILL.md だけです。"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Japan"
@@ -22950,6 +23006,10 @@ msgstr "Anthropicのフラッグシップ、Opusが必要な長時間のコー�
 msgid "Longest the answer may take, in milliseconds"
 msgstr "回答にかけられる最大時間（ミリ秒）"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look again"
+msgstr "もう一度探す"
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "ほかのベーカリー 3 軒の価格を見て、変わった点を教えて"
@@ -22957,6 +23017,10 @@ msgstr "ほかのベーカリー 3 軒の価格を見て、変わった点を教
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
 msgstr "プルリクエスト {address} で変更をリクエストしたレビューを確認してください。リクエストされた各変更を、コードとプルリクエストの目的に照らして検討し、妥当なものを反映してプッシュしてください。レビューで求められたというだけで変更しないでください。反映しなかったものとその理由を一覧にし、私が確認できるようにしてください。テストをローカルで実行し、成功することを示してください。プッシュした後、プルリクエストでチェックがグリーンになったことを確認してください。最後に、レビューごとに何を変更したかをまとめてください。"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Look for skills"
+msgstr "スキルを探す"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Look on this computer"
@@ -25845,6 +25909,10 @@ msgstr "コメントはまだありません。"
 msgid "No community workflows in this category yet."
 msgstr "このカテゴリにはまだコミュニティワークフローがありません。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
+msgstr "ペアリングされたコンピューターがありません。デスクトップアプリをインストールし、設定 → デバイスでペアリングしてください。"
+
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
 msgstr "このカテゴリには利用可能なコネクタがありません"
@@ -26419,6 +26487,10 @@ msgstr "スキルなし"
 msgid "No skills found matching your search"
 msgstr "検索に一致するスキルは見つかりませんでした"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "No skills were found on {name}. It looks in the skill folders of Claude Code, Codex, Cursor and Gemini, and in ~/.agents/skills."
+msgstr "{name} にスキルは見つかりませんでした。Claude Code、Codex、Cursor、Gemini のスキルフォルダーと ~/.agents/skills を探します。"
+
 #: src/features/skills/components/skill-empty-state.tsx
 msgid "No skills yet"
 msgstr "スキルはまだありません"
@@ -26776,6 +26848,10 @@ msgstr "すべての共有チャットが表示されているわけではあり
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "見つかりません"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Not in your account"
+msgstr "アカウントにありません"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Not linked"
@@ -27144,6 +27220,7 @@ msgstr "公式"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "Offline"
 msgstr "オフライン"
@@ -27417,6 +27494,7 @@ msgstr "ワンタイムパスワードは必須です"
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/host-details.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Online"
 msgstr "オンライン"
 
@@ -32776,6 +32854,7 @@ msgid "restyle"
 msgstr "リスタイル"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
@@ -33776,6 +33855,7 @@ msgid "Save workflow"
 msgstr "ワークフローを保存"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Saved"
 msgstr "保存済み"
@@ -33867,6 +33947,7 @@ msgstr "保存しています..."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Saving…"
@@ -34394,6 +34475,10 @@ msgstr "ダウンロードを見る"
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
 msgstr "新機能を見る →"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
+msgstr "AI ツールがコンピューターに保存しているスキルを確認し、必要なものをアカウントに取り込めます。何かを伝えたり送ったりする前にコンピューターが確認を求め、コンピューター側は何も変更されません。"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
@@ -36076,6 +36161,10 @@ msgstr "スキルを読み込めませんでした。スキルなしで転送す
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Skills for {0}"
 msgstr "{0} のスキル"
+
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Skills on my computers"
+msgstr "自分のコンピューターのスキル"
 
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
@@ -39702,6 +39791,10 @@ msgstr "貼り付けの準備ができる前に入力欄がロックされたた
 msgid "The computer could not commit and push."
 msgstr "コンピューターはコミットとプッシュを行えませんでした。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "The computer could not read it."
+msgstr "コンピューターが読み取れませんでした。"
+
 #: src/features/chat/header/commit-reasons.ts
 #: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
@@ -39732,6 +39825,7 @@ msgid "The computer's answer could not be read."
 msgstr "コンピューターの応答を読み取れませんでした。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "コンピューターからの応答を読み取れませんでした。もう一度試すか、{name} のデスクトップアプリを更新してください。"
 
@@ -40685,6 +40779,7 @@ msgid "The repository's origin is not an https address this app will push to."
 msgstr "リポジトリの origin は、このアプリがプッシュする https アドレスではありません。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request could not be sent."
 msgstr "リクエストを送信できませんでした。"
 
@@ -40701,6 +40796,7 @@ msgid "The request timed out. Please try again."
 msgstr "リクエストがタイムアウトしました。もう一度お試しください。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "The request was denied on {name}."
 msgstr "{name} でリクエストが拒否されました。"
 
@@ -40842,6 +40938,7 @@ msgstr "提案の後にスキルが変更されたため、適用できません
 msgid "The skill changed since this was suggested. Ask for a new suggestion."
 msgstr "提案の後にスキルが変更されました。新しい提案を依頼してください。"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
 msgstr "スキルをインポートできませんでした。"
@@ -41668,6 +41765,7 @@ msgid "This computer is no longer paired."
 msgstr "このコンピューターはペアリングされなくなりました。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "This computer is no longer paired. Pair it again in Settings → Devices."
 msgstr "このコンピューターはペアリングされていません。設定 → デバイスでもう一度ペアリングしてください。"
 
@@ -43057,6 +43155,7 @@ msgstr "現在リクエストが多すぎます。しばらくしてからもう
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Too many requests. Please try again in a moment."
 msgstr "リクエストが多すぎます。少ししてからもう一度お試しください。"
 
@@ -44222,6 +44321,7 @@ msgid "Update Server"
 msgstr "サーバーを更新"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Update the desktop app on {name} first."
 msgstr "まず {name} のデスクトップアプリを更新してください。"
 
@@ -45658,6 +45758,10 @@ msgstr "あなたの回答を待っています"
 msgid "Waiting for your answer in {0}"
 msgstr "{0} であなたの回答を待っています"
 
+#: src/features/skills/components/computer-skills-dialog.tsx
+msgid "Waiting for your answer in the Neore window on {name}…"
+msgstr "{name} の Neore ウィンドウでの回答を待っています…"
+
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -46840,6 +46944,7 @@ msgstr "オフラインです。ネットワークが戻ると Neore が再接�
 
 #: src/features/chat/thread/composer-runs-on.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 msgid "You are offline. Reconnect and try again."
 msgstr "オフラインです。再接続してからもう一度お試しください。"
@@ -47299,6 +47404,7 @@ msgid "Your computer went offline."
 msgstr "お使いのコンピュータがオフラインになりました。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
+#: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Your computers could not be loaded."
 msgstr "コンピューターを読み込めませんでした。"
 
