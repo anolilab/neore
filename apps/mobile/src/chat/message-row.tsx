@@ -2,21 +2,34 @@ import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { ShownRow } from "./chunk-batcher";
+import type { ChatFile } from "./files/chat-files";
+import { MessageFiles } from "./files/message-files";
+import type { OpenOutcome } from "./files/open-file";
 import { HostQuestionsRecord } from "./host-questions/host-questions-record";
 import { shareableMessageText, shareLabel } from "./share-message";
 
+interface MessageRowProps {
+    onOpenFile: (file: ChatFile) => Promise<OpenOutcome>;
+    onShare: (text: string) => void;
+    row: ShownRow;
+}
+
 /**
  * One message of the chat. Memoised on the row's identity: a streamed chunk replaces only the row it lands in
- * (`appendTexts`), so every other row skips its render. `onShare` must be stable for that to hold.
+ * (`appendTexts`), so every other row skips its render. `onShare` and `onOpenFile` must be stable for that to hold.
  */
-export const MessageRowView = memo(({ onShare, row }: { onShare: (text: string) => void; row: ShownRow }) => {
+export const MessageRowView = memo(({ onOpenFile, onShare, row }: MessageRowProps) => {
     // Only a finished message can be shared: one still streaming, or one that failed, is not the whole text.
     const isFinished = row.status === "success" || row.finished === true;
     const shareText = isFinished ? shareableMessageText({ text: row.shareText }) : undefined;
 
+    // A reply can be a file or an answered question alone: there are no words to wait for then.
+    const hasOnlyParts = row.text === "" && (row.hostQuestions !== undefined || row.files !== undefined);
+
     return (
         <View style={{ alignSelf: row.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: 12 }}>
-            {row.text === "" && row.hostQuestions !== undefined ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
+            {hasOnlyParts ? null : <Text selectable>{row.text || (row.role === "assistant" ? "..." : "")}</Text>}
+            {row.files === undefined ? null : <MessageFiles files={row.files} onOpen={onOpenFile} threadId={row.threadId} />}
             {row.hostQuestions === undefined ? null : <HostQuestionsRecord questions={row.hostQuestions} />}
             {shareText !== undefined && (
                 <Pressable

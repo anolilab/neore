@@ -1,4 +1,5 @@
 import { mediaRunBy, STOPPABLE_MEDIA_MARKERS } from "@neore/backend/chat/media-run-stamp";
+import { hasClearDivider } from "@neore/client-runtime";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import type { UIMessage } from "@/lib/agent";
@@ -8,12 +9,8 @@ import type { PendingSettings } from "../stores/model-store";
 
 const HTTP_STATUS_RE = /HTTP (\d+)/;
 
-/**
- * Whether `message` is a `/clear` divider. A scheduled task's run leaves the same part with `reason: "task_run"`, which
- * marks where that run began and cuts nothing.
- */
-export const isClearDivider = (message: UIMessage): boolean =>
-    message.parts.some((part) => part.type === "data-contextReset" && (part as { data?: { reason?: unknown } }).data?.reason === "clear");
+/** Whether `message` is a `/clear` divider. */
+export const isClearDivider = (message: UIMessage): boolean => hasClearDivider(message.parts);
 
 /**
  * The messages after the last context reset (`/clear`) divider: a local model is sent only these, for a send, a

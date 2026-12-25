@@ -38,6 +38,7 @@ import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import { voiceTranscriptOf } from "../utils/voice-note";
 import useComparisonRefusalMessage from "./use-comparison-refusal-message";
 
 /** Chat stream endpoint — all requests go through the LLM Gateway */
@@ -217,6 +218,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
                 // Prepare file IDs from attachments
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
+                const voiceTranscript = voiceTranscriptOf(attachments);
 
                 // Create child threads and send messages in parallel
                 const branchPromises = models.map(async (model): Promise<{ branch: ComparisonBranch; created: boolean; outcome: ComparisonSendOutcome }> => {
@@ -256,6 +258,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                             model,
                             prompt: text,
                             ...(draftFrom !== undefined && { draftFrom }),
+                            voiceTranscript,
                             reasoningEffort,
                             statelessMode: pendingSettings?.statelessMode,
                             threadId: childThreadId,
@@ -375,6 +378,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 const authHeader = bearerHeader(lunora.getAuthToken() ?? jwtToken);
 
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
+                const voiceTranscript = voiceTranscriptOf(attachments);
 
                 const outcomes = await Promise.all(
                     children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
@@ -387,6 +391,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                                 model,
                                 prompt: text,
                                 ...(draftFrom !== undefined && { draftFrom }),
+                                voiceTranscript,
                                 reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),
                                 statelessMode: pendingSettings?.statelessMode,
                                 threadId: childThreadId,
