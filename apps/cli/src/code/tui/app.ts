@@ -537,20 +537,16 @@ export class CodeApp {
         this.stopFlush?.();
         this.stopFlush = undefined;
 
-        if (text === CTRL_C && this.isPasteStalled) {
-            this.isPasteStalled = false;
-            this.flash = undefined;
-            this.onEvents(this.decoder.endPaste());
-            this.plan();
-
-            return;
-        }
-
         if (this.isPasteStalled) {
-            // It goes on.
             this.isPasteStalled = false;
             this.flash = undefined;
             this.plan();
+
+            if (text === CTRL_C) {
+                this.onEvents(this.decoder.endPaste());
+
+                return;
+            }
         }
 
         this.onEvents(this.decoder.read(text));

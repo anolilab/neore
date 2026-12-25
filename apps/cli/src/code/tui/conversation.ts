@@ -76,6 +76,13 @@ const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(va
 const bounded = (value: string, limit = MAX_BLOCK_TEXT): string =>
     value.length > limit ? `${value.slice(0, limit)}\n[cut here: ${String(value.length - limit)} more characters]` : value;
 
+/** The first `limit` units of `value`, or one less where the cut would go through a character. */
+const headOf = (value: string, limit: number): string => {
+    const head = value.slice(0, limit);
+
+    return value.length > limit && HIGH_SURROGATE_AT_END.test(head) ? head.slice(0, -1) : head;
+};
+
 const STATUSES: Record<string, ToolStatus> = { completed: "done", failed: "failed", in_progress: "running", pending: "waiting" };
 const PLAN_STATUSES: Record<string, PlanEntry["status"]> = { completed: "done", in_progress: "now", pending: "todo" };
 
@@ -239,12 +246,9 @@ export class Conversation {
             return;
         }
 
-        const isAnswerOpen = last.isOpen;
-
         this.blocks.pop();
         this.add({ kind: "log", text: bounded(line) }, true);
         this.blocks.push(last);
-        last.isOpen = isAnswerOpen;
     }
 
     public setting(category: string): Setting | undefined {
@@ -253,17 +257,16 @@ export class Conversation {
 
     /** The last answer the agent gave, as it came: all of it, also when it was too long for one block. */
     public get lastAnswer(): string | undefined {
-        const isAnswer = (block: Block | undefined): block is Block & { kind: "answer"; text: string } => block?.kind === "answer";
-        const end = this.blocks.findLastIndex((block) => isAnswer(block) && block.text.trim() !== "");
+        const end = this.blocks.findLastIndex((block) => block.kind === "answer" && block.text.trim() !== "");
         let start = end;
 
         while (start > 0 && this.blocks[start]?.isContinued) {
             start -= 1;
         }
 
-        const parts = end === -1 ? [] : this.blocks.slice(start, end + 1).filter((block) => isAnswer(block));
+        const parts = this.blocks.slice(start, end + 1).map((block) => (block.kind === "answer" ? block.text : ""));
 
-        return parts.length === 0 ? undefined : parts.map((block) => block.text).join("");
+        return end === -1 ? undefined : parts.join("");
     }
 
     /** The turn is over: nothing is still being written, and a call without an end has none. */
@@ -392,21 +395,20 @@ export class Conversation {
         while (rest !== "") {
             const last = this.blocks.at(-1);
             const open = last?.isOpen && last.kind === kind ? last : undefined;
-            const room = MAX_BLOCK_TEXT - (open?.text.length ?? 0);
-            // Not between the two halves of one character.
-            const end = rest.length > room && HIGH_SURROGATE_AT_END.test(rest.slice(0, room)) ? room - 1 : room;
-            const taken = rest.slice(0, end);
+            const taken = headOf(rest, MAX_BLOCK_TEXT - (open?.text.length ?? 0));
 
-            if (open && taken !== "") {
+            if (open && taken === "") {
+                this.add({ kind, text: "" }, true, true);
+            } else if (open) {
                 open.text += taken;
                 open.version += 1;
                 this.size += taken.length;
                 this.trim();
             } else {
-                this.add({ kind, text: open ? rest.slice(0, MAX_BLOCK_TEXT) : taken }, true, open !== undefined);
+                this.add({ kind, text: taken }, true);
             }
 
-            rest = rest.slice(open && taken === "" ? MAX_BLOCK_TEXT : taken.length);
+            rest = rest.slice(taken.length);
         }
     }
 
