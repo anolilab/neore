@@ -436,7 +436,7 @@ describe("a thread grant's revision", () => {
                     messagesCursor: null,
                     streamsInProgress: true,
                     threadInProgress: threadId,
-                    threadsCursor: "page",
+                    threadsCursor: null,
                     userId: OWNER,
                 }),
         );

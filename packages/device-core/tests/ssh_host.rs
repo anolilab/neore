@@ -1588,6 +1588,7 @@ impl Desktop {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
                     acp_context: false,
+                    acp_trusted_projects: Default::default(),
                     alternates: Vec::new(),
                     address: target.address.clone(),
                     allow_shell_network: false,

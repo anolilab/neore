@@ -116,7 +116,7 @@ let deletedProjects: Set<string>;
 let taskProject: Record<string, "fail" | string | null>;
 let taskReads: unknown[];
 /** What the task allows its runs (`getTaskRunLimits`); `"fail"` throws. */
-let taskLimits: "fail" | { skillIds?: string[]; tools?: string[] };
+let taskLimits: "fail" | { skillIds?: string[]; tools?: string[]; withheld?: string[] };
 /** The entries turned off for each chat (`getRunOffServers`); `"fail"` throws, absent = nothing off. */
 let threadOff: Record<string, "fail" | string[]>;
 let offReads: unknown[];
@@ -659,6 +659,14 @@ describe("buildAgentTools with the tools a task allows its runs", () => {
 
         taskLimits = { tools: [] };
         expect(await ofTask()).toStrictEqual([]);
+    });
+
+    it("keeps back a tool the task's runs never get, whether or not its list names it", async () => {
+        taskLimits = { withheld: ["webSearch"] };
+        expect(await ofTask()).toStrictEqual(["dateTime", "mcp_docs__read"]);
+
+        taskLimits = { tools: ["dateTime", "webSearch"], withheld: ["webSearch"] };
+        expect(await ofTask()).toStrictEqual(["dateTime"]);
     });
 
     it("lets a run read the project's listed files only when the task names that tool", async () => {

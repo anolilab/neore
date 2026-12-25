@@ -32,6 +32,7 @@ pub mod dacl;
 pub mod journal;
 mod jsonfile;
 pub mod machine;
+pub mod nul_access;
 pub mod reach;
 pub mod spec;
 pub mod tree;
@@ -43,12 +44,14 @@ pub mod launcher;
 #[cfg(windows)]
 pub mod machine_cli;
 #[cfg(windows)]
+pub mod nul_cli;
+#[cfg(windows)]
 mod session;
 #[cfg(windows)]
 pub(crate) mod win;
 #[cfg(all(windows, any(test, feature = "test-support")))]
 #[doc(hidden)]
-pub use win::Disk;
+pub use win::{Disk, NulDevice};
 
 use std::path::{Path, PathBuf};
 

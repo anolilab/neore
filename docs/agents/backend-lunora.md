@@ -426,6 +426,11 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   takes back what it wrote, a raise included. A grant from before the claim stands until the purge, but reads nothing:
   `resolveThreadReadAccess` and the public link answer only the owner once the chat has `deletingAt`. An account's erasure
   stamps every chat (`deleteUserThreadCascade`), and `acceptThreadInvite` refuses while the owner is being erased.
+- A delete that takes several passes (`deleteAllForThreadIdAsync`, the erasure's `_deletePageForUserId`, a stream's pages)
+  reads from the START on every pass and keeps no cursor: what a pass visits is gone, and a place kept from the pass before
+  skips a row that took a place ahead of it since (a message that finished, a chat archived meanwhile). A job's arguments
+  are validated: pass an unset one as absent, never as `null`, or the job is refused and retried without end. The erasure
+  workflow drives the walk over the chats itself and waits for its end; `addMessagesHandler` refuses a chat that is gone.
 - The rows stop growing with their chats and people: a chat deleted for good purges its counts (`revokeThreadGrantsPage`
   with `purge`), account erasure drains the user's held and given ones (`eraseGrantRevisionsForUser`). The export holds
   only the ones the user held (chat and revision); the counts on the user's own chats name other people and stay out.

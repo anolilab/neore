@@ -131,6 +131,28 @@ const zTaskScopeSchema = z
             "Limits on what the task's runs may use. Each list only narrows what a run would get; absent, it limits nothing, and empty, it leaves nothing. Refused for a task a coding agent works.",
     });
 
+const zPrecheckSchema = z
+    .object({
+        model: z.boolean().optional().meta({ description: "One short background model call may also find that a changed page gives the task nothing to do." }),
+        sources: z
+            .array(
+                z.discriminatedUnion("kind", [
+                    z.object({
+                        kind: z.literal("page"),
+                        selector: z.string().max(200).optional().meta({ description: "One part of the page: a tag, #id, .class, tag.class or tag#id." }),
+                        url: z.string().max(2048),
+                    }),
+                    z.object({ kind: z.literal("thread"), threadId: zIdSchema }),
+                ]),
+            )
+            .min(1)
+            .max(3),
+    })
+    .meta({
+        description:
+            "Recurring tasks only: look at these pages and chats at each slot and run only when something in them is new. What changed is given to the run as data. Such a task's runs get no shell, file, code execution or coding agent tool. Refused for a task a coding agent works.",
+    });
+
 export const zTaskSchema = z.object({
     attemptCount: z.number(),
     createdAt: z.number(),
@@ -141,8 +163,14 @@ export const zTaskSchema = z.object({
     instructions: z.string(),
     lastError: z.string().nullable(),
     lastRunThreadId: z.string().nullable(),
+    lastSkippedAt: z.number().nullable().meta({ description: "The last slot of a recurring task that passed without a run." }),
+    lastSkipReason: z.string().nullable().meta({
+        description: "still_running | awaiting_review | blocked | paused | nothing_new | nothing_to_do | check_failed | check_edited",
+    }),
     model: z.string().nullable(),
     nextRunAt: z.number().nullable(),
+    precheck: zPrecheckSchema.nullable(),
+    precheckLookedAt: z.number().nullable().meta({ description: "When the task last looked at the sources in `precheck`." }),
     resultSummary: z.string().nullable(),
     scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
@@ -385,6 +413,7 @@ export const zTaskCreateRequestSchema = z.object({
     instructions: z.string().min(1).max(20_000),
     maxRepairRounds: z.int().min(0).max(10).optional(),
     model: z.string().max(200).optional(),
+    precheck: zPrecheckSchema.optional(),
     scope: zTaskScopeSchema.optional(),
     skillId: zIdSchema.optional(),
     successCriteria: z.string().max(5000).optional(),

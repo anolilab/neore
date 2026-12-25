@@ -32,4 +32,15 @@ describe("TaskSkippedSlot", () => {
         expect(screen.getByText("skipped: still running", { exact: false })).toBeTruthy();
         expect(screen.getByText(new Date(at).toISOString())).toBeTruthy();
     });
+
+    it("shows what the model said about a change with nothing to do", () => {
+        render(
+            <dl>
+                <TaskSkippedSlot at={0} note="Only the footer differs." reason="nothing_to_do" />
+            </dl>,
+        );
+
+        expect(screen.getByText("skipped: a change it had nothing to do for", { exact: false })).toBeTruthy();
+        expect(screen.getByText("Only the footer differs.")).toBeTruthy();
+    });
 });

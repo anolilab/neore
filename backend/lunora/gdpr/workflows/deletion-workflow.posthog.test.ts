@@ -77,7 +77,7 @@ const runWorkflow = async (
 
         // The owner sweeps report one page each, with no owner shards fenced and no further page.
         if (OWNER_SWEEP_STEP.test(current)) {
-            return { cursor: null, hasMore: false, owners: [] };
+            return { cursor: null, hasMore: false, isDone: true, owners: [] };
         }
 
         // Batched steps are drained until `hasMore` is false; everything else returns null.
@@ -97,7 +97,7 @@ const runWorkflow = async (
             return postHog;
         }
 
-        return { hasMore: false };
+        return { hasMore: false, isDone: true };
     };
 
     const context = {

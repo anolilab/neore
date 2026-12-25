@@ -249,6 +249,25 @@ describe("the time zone of a repeating task", () => {
         expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ cronExpression: "0 9 * * 1-5", timezoneMode: "follow" });
         expect(onSubmit.mock.lastCall?.[0]).not.toHaveProperty("timezone");
     });
+
+    it("checks a page first, and is not saved while the page has no address", async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn(async (_payload: Record<string, unknown>) => {});
+
+        mountRepeating(onSubmit);
+
+        await user.click(await screen.findByRole("switch", { name: "Check first, run only for what changed" }));
+        await user.click(screen.getByRole("button", { name: "Create task" }));
+
+        expect(screen.getByRole("alert").textContent).toBe("Fill in every source to check first, or turn the check off");
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        await user.type(screen.getByLabelText("Page address"), "https://example.com/prices");
+        await user.click(screen.getByRole("button", { name: "Create task" }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+
+        expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ precheck: { sources: [{ kind: "page", url: "https://example.com/prices" }] } });
+    });
 });
 
 describe("the messenger destination of a task", () => {
@@ -267,11 +286,15 @@ describe("the messenger destination of a task", () => {
             lastRunNotice: null,
             lastRunThreadId: null,
             lastSkippedAt: null,
+            lastSkipNote: null,
             lastSkipReason: null,
             maxRepairRounds: 2,
             model: null,
             nextRunAt: null,
             parentTaskId: null,
+            precheck: null,
+            precheckLookedAt: null,
+            precheckUnreadable: false,
             projectId: null,
             reasoningEffort: null,
             resultSummary: null,

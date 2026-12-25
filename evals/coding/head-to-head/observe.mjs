@@ -6,6 +6,9 @@
  * fields, the number of blocks of each type the response returned (a block that carries thinking is `thinking`), the number of characters in those blocks
  * (thinking text is only returned when the request asks for a summary) and the output tokens the response reports.
  *
+ * It also counts the fold notes ("Call recall with T<n>") in the history of each request, lists the names of the tools offered, and logs a marker for each
+ * model-list request (how a first-party run begins), so that a log can be cut into runs.
+ *
  * Environment: H2H_OBSERVE_LOG (the JSONL file, required), H2H_OBSERVE_PORT (default 8800), H2H_PORT (the proxy's port, default 8799).
  */
 import { appendFileSync } from "node:fs";
@@ -25,11 +28,14 @@ const requestShape = (text) => {
         const json = JSON.parse(text);
 
         return {
+            // How many fold notes the history sent carries (each says "Call recall with T<n> ...") and the names of the tools offered: counts and names, no text.
+            fold_notes: (text.match(/Call recall with T\d+/gu) ?? []).length,
             fields: Object.keys(json).sort(),
             max_tokens: json.max_tokens,
             model: json.model,
             output_config: json.output_config,
             thinking: json.thinking,
+            tool_names: Array.isArray(json.tools) ? json.tools.map((tool) => tool.name).sort() : [],
         };
     } catch {
         return { fields: [] };
@@ -101,6 +107,11 @@ http.createServer((req, res) => {
                     res.write(text);
                 });
                 back.on("end", () => {
+                    // A model-list request is how a first-party run begins: it is logged as a marker that cuts the log into runs.
+                    if (req.method === "GET" && req.url.includes("/v1/models")) {
+                        appendFileSync(logFile, `${JSON.stringify({ marker: "models", tag: req.url.split("/")[2], t: new Date().toISOString() })}\n`);
+                    }
+
                     if (shape !== undefined) {
                         appendFileSync(
                             logFile,

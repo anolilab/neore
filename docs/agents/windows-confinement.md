@@ -259,6 +259,86 @@ neore-host windows-deny-home-folders    # takes it out, and puts the descriptor 
   elevated prompt, `"<install folder>\resources\neore-host\neore-host-x86_64-pc-windows-msvc.exe" windows-deny-home-folders`; without
   the binary, `icacls C:\Users /remove "*S-1-15-2-1"` takes out every entry for that trustee.
 
+### E: the NUL entry (opt-in, a second machine-wide step)
+
+Three more subcommands of `neore-host` (**Windows only**; the first two refuse unless the process is elevated, exit 3, nothing changed):
+
+```text
+neore-host windows-allow-nul             # the entry and its record, nothing else; it lasts until the next restart
+neore-host windows-allow-nul --persist   # also a copy of the host and a boot task that puts the entry back
+neore-host windows-allow-nul --reapply   # what the task (or a startup script) runs: the entry back, only with a valid record
+neore-host windows-deny-nul              # takes the task, the entry, the record and the copy out again
+neore-host windows-nul-status            # what is in place; no administrator needed
+```
+
+Exit codes of `windows-allow-nul`: 0 done (or already in place), 1 failed, 2 usage, 3 not elevated, **4 an entry that gives the same rights is
+there and this program has no record of making it** (made by hand, or its record was lost): nothing was changed, nothing was made and nothing
+survives a restart, so a script that wants the entry can tell. An entry made by hand is never removed by `windows-deny-nul`.
+
+- **Why.** The NUL device's own list has no entry for `ALL APPLICATION PACKAGES`, so **no AppContainer** can open `NUL` (measured on both
+  guests, the system's own AppContainer programs included). In Tier B that makes `cmd`'s `> nul` print `Access is denied.`, every `git`
+  call exit 128 (`could not open '/dev/null'`) and every child started with std's `Command::output()` fail (std opens `NUL` for the
+  child's input). Numbers: [windows-confinement-measurements.md](windows-confinement-measurements.md), "The NUL step".
+- **The entry:** `(A;;0x1201bf;;;AC)`, appended to the device's discretionary list, nothing else. `0x1201bf` is exactly what Everyone has on
+  the device: read and write data (and append), attributes, extended attributes, `FILE_EXECUTE` (0x20, which a device that is not a program
+  makes no use of), `READ_CONTROL` and `SYNCHRONIZE`; not `WRITE_DAC`, `WRITE_OWNER` or `DELETE`, no generic bit, no inheritance. The
+  device discards what is written and reads as an empty file, so the entry gives a container no data and no way to change anything; what it
+  widens is **which processes can open the device: every AppContainer of the computer**, which is why it is an administrator's decision.
+  It is never made at install or at first run.
+- **Lost at every restart.** `\Device\Null` is made again by the kernel at boot (measured: the list is the default afterwards, with the
+  task disabled). **By default nothing puts the entry back**: `windows-allow-nul` says so, and the computer's management can: a startup
+  script (a group policy startup script, Intune or SCCM) that runs `windows-allow-nul` or `windows-allow-nul --reapply` as the system.
+  `--reapply` adds the one entry **only if the record exists and is valid**; with none it changes nothing and exits 1 with a line that says
+  why. Example for a startup script (the host in a folder only administrators can write):
+
+    ```text
+    "C:\Program Files\Neore\neore-host.exe" windows-allow-nul
+    ```
+
+- **`--persist`** makes that part itself, and is **off by default** (see "Endpoint products"): it copies the host into the record's folder,
+  `ProgramData\Neore\neore-host-nul.exe` (owner `BA`, system and administrators only, links refused: the `private_folder` checks the
+  home-folder record has), synced, and registers the task **`Neore NUL access`** from XML (by `schtasks.exe` by its whole path under
+  `System32`, without `/F`, read back): at start, as the system (`S-1-5-18`, highest privileges, no battery condition, one minute at most),
+  it runs that copy with `windows-allow-nul --reapply`. A task of that name that is not this program's is refused, not replaced.
+  **The copy is taken from the program that was started**, with no check of its bytes: run `--persist` from a copy of the host that only
+  administrators can write, never from the per-user install folder (the desktop installs per user, where a standard user could replace the
+  file before an administrator ran it, and the system would then run it at every boot). The copy is why the task does not run the installed
+  program: a standard user could replace that one later. Run `--persist` again after an update to refresh the copy (it says so when it does).
+- **Order and undo.** Allow: the record (the list found, written first), the entry, then with `--persist` the copy, then the task; any
+  failure after the entry was added by this run takes the entry, the copy and the task this run made out again. Deny: **the task, the
+  entry, the record, the copy**: once the task is gone nothing puts the entry back, and nothing runs the copy without the task; a removal
+  that stops in between is finished by running it again. A second `deny` with no record and no task still removes a copy left behind, and a
+  task of ours that has no record (it can only fail at every start) is deleted too. The entry is taken out with `without_exact` (the one
+  `0x1201bf` entry for the trustee, no flags): any other entry stays, **a broader one made by hand included**, and "exactly as they were"
+  is said only when the list then reads as the record's text. With **no record nothing on the device is touched**, and an entry made by
+  hand is named, not removed (a restart removes it). The list is read and written as `DACL_SECURITY_INFORMATION` only: the full descriptor
+  carries a label (`S:AI(ML;;NW;;;LW)`) that the text helpers would take for an entry, so any text with an owner, group or label is refused.
+- **Policy** (default off): `HKLM\SOFTWARE\Policies\Neore\Agent`, DWORD `NulAccessExpected` = `1`. `windows-nul-status` then exits 1 when the
+  entry is missing. Nothing else reads it.
+- **The agent's text.** `powershell::DESCRIPTION` says git does not run in the sandbox; that was **measured in Tier B only**. The toolkit reads
+  once, when it is built (`powershell::git_in_sandbox`), whether the tier is Tier B and whether the device has an entry that gives the container
+  those rights (read without an administrator): Tier B without the entry keeps the sentence, Tier B with it says git runs and the programs of
+  its Unix runtime (`sh`, `ssh`, hooks, filters, `gpg`) do not, and any other tier (Tier A, or none) says neither (`description`). An
+  administrator who runs the step while the agent runs is seen at its next start.
+- **What it does not cure.** Those programs (MSYS) fail on a **second** denial, in the container's own named-object folder
+  (`NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-...)`): measured with the entry in place, `sh.exe` still fails to start. A hook,
+  a filter, `ssh` or `gpg` still cannot run in Tier B.
+- **Status** shows three states per item and never turns "cannot look" into "absent": the entry is readable by anyone, but a standard user
+  cannot read the task's registry key or the record's folder **when they are there** (access denied), so those two read "cannot be told
+  without an administrator"; a task that is not there reads "not registered" (the key does not exist), and an administrator sees the record's state.
+- **Endpoint products.** On Windows 11 26200 with Defender on, an **unsigned release build** of the host ran `windows-allow-nul` with the
+  task once and was then reported as `Behavior:Win32/Persistence.A!ml` (the program, the task file and its registry key): the file could not be
+  run or copied again, the task's copy included (last result `0x800700E1`). A debug build of the same code in the same flow was not flagged. The
+  program the administrator ran from is quarantined when that happens, which in the field is the app's own host. Not known: why that build
+  and not the other, whether a signed build is spared, and what a managed computer's other products do. **That is why the task is opt-in
+  (`--persist`) and the default is the entry and its record only**; treat `--persist` as unfit for a fleet until a signed build has run on a
+  managed computer.
+- **CI.** The test on the real device (`nul_access::allow`, a confined `> nul`, the tool's text, the re-apply, `nul_access::deny`) and the
+  command line without `--persist` run on the hosted runners, which are thrown away (the precedent is `machine.rs`). The task and the copy are
+  made in a test only with `NEORE_NUL_TASK_TEST=1`, on the guests: see "Endpoint products". Their behaviour on the hosted images is not verified.
+- **Uninstall:** as for the home folders, by hand: `neore-host windows-deny-nul` before removing the app; without the binary,
+  `schtasks /Delete /TN "Neore NUL access" /F` (if there is a task) and a restart.
+
 ### What is not shown
 
 - The hosted runners are administrators, so the standard-user tests (`standard_user.rs`) skip there and say so; the machine tests

@@ -60,7 +60,7 @@ interface DeviceView {
     scopeProjects?: { _id: string; title: string }[];
     toolNames: string[];
     /** `ssh`: a server this desktop reaches over SSH and speaks for. */
-    transport?: "headless" | "ssh";
+    transport?: "extension" | "headless" | "ssh";
     /** The computer reported a protocol older than the backend serves: it gets no calls until it is updated. */
     updateRequired?: boolean;
     viaDeviceId?: string;
@@ -369,8 +369,8 @@ export const DeviceRow: FC<{
                     <p className="text-muted-foreground text-xs break-words">
                         {device.toolNames.length > 0 ? t`${device.toolNames.length} tools: ${device.toolNames.join(", ")}` : t`No tools shared yet`}
                     </p>
-                    {/* A server over SSH runs the host software, not the desktop app, so it has no app version to report. */}
-                    {device.transport !== "ssh" && (
+                    {/* A server over SSH runs the host software, not the desktop app, so it has no app version to report; nor has a browser. */}
+                    {device.transport !== "ssh" && device.transport !== "extension" && (
                         <p className="text-muted-foreground text-xs text-pretty tabular-nums">
                             {device.appVersion === undefined ? t`Neore version not reported` : t`Neore ${device.appVersion}`}
                         </p>
@@ -388,6 +388,7 @@ export const DeviceRow: FC<{
                 <div className="flex min-w-0 flex-wrap items-center gap-2 @3xl/device-row:justify-end">
                     {isThisComputer && <Badge variant="outline">{t`This computer`}</Badge>}
                     {device.transport === "ssh" && <Badge variant="outline">{t`Server over SSH`}</Badge>}
+                    {device.transport === "extension" && <Badge variant="outline">{t`Your browser`}</Badge>}
                     <Badge variant={online ? "default" : "secondary"}>{online ? t`Online` : t`Offline`}</Badge>
                     {reconnect?.phase === "gaveUp" && <Badge variant="destructive">{t`Connection lost`}</Badge>}
                     {(reconnect?.phase === "waiting" || reconnect?.phase === "connecting") && <Badge variant="secondary">{t`Reconnecting`}</Badge>}

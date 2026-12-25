@@ -12,7 +12,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { CONNECTOR_SIGN_IN_FLAG, connectorStateKey } from "@neore/backend/agent/connector-state-shape";
+import { connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, X } from "lucide-react";
@@ -22,7 +22,7 @@ import { useId, useState } from "react";
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { RequestCard } from "@/features/chat/requests/request-card";
 import { RequestButton } from "@/features/chat/requests/request-control";
-import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -145,19 +145,21 @@ interface ConnectorSignInGateProps {
 /**
  * Around the plain approval card of an MCP tool: with the rollout flag on for the person, when the server says the request waits for a
  * connector's sign-in, the sign-in card is shown instead; for every other request, and with the flag off (nothing is read then), the
- * plain card. Only the thread's owner is asked (the read is theirs alone). While the flag has not arrived the plain card shows, as
- * for the cards above the composer.
+ * plain card. Only the thread's owner is asked (the read is theirs alone). While the server's answer about the flag is out, the owner sees nothing
+ * (the answer is kept for 30 minutes, so only the first card waits), for a plain approval card would offer buttons a sign-in request does not have.
  */
 const ConnectorSignInGate: FC<ConnectorSignInGateProps> = ({ approvalId, children, isOwner, threadId, tool }) => {
     const crpc = useCRPC();
     const thread = threadId as Id<"threads"> | undefined;
-    const enabled = useFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG) === true && isOwner && approvalId !== undefined && thread !== undefined;
+    const { isChecking: isFlagChecking, isOn: isFlagOn } = useRelayFlag("connectorSignInCard");
+    const asks = isOwner && approvalId !== undefined && thread !== undefined;
+    const enabled = isFlagOn && asks;
     const { data, isPending } = useQuery(
         crpc.chat.connector_sign_in_request.getConnectorSignInRequest.queryOptions(enabled ? { approvalId, threadId: thread } : skipToken),
     );
 
-    // Until the server has said which kind of request this is, no answer button is shown: a sign-in request has none that works.
-    if (enabled && isPending) {
+    // Until the server has said whether the rollout is on, and then which kind of request this is, no answer button is shown: a sign-in request has none that works.
+    if ((asks && isFlagChecking) || (enabled && isPending)) {
         return null;
     }
 

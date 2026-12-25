@@ -74,7 +74,7 @@ vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.o
 const text = computersText("en");
 const OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "my-app" };
 
-const computer = (over: { acpOffers?: unknown[]; lastSeenAt?: number; projectIds?: string[]; scopeProjects?: unknown[]; updateRequired?: boolean } = {}) => {
+const computer = (over: { acpOffers?: unknown[]; lastSeenAt?: number; projectIds?: string[]; scopeProjects?: unknown[]; transport?: string; updateRequired?: boolean } = {}) => {
     return { _id: "d1", acpOffers: [OFFER], lastSeenAt: Date.now(), name: "Studio Mac", updateRequired: false, ...over };
 };
 
@@ -113,7 +113,7 @@ describe(ComputersScreen, () => {
         mutation.mockReset().mockResolvedValue({ started: true, threadId: "t9" });
         stable.client.mutation = mutation;
         stable.client.action = vi.fn(async () => {
-            return { isOn: true };
+            return { agentSignInRelay: true, connectorSignInCard: false };
         });
         stable.session.user = null;
         mounted.container = document.createElement("div");
@@ -147,7 +147,7 @@ describe(ComputersScreen, () => {
             mounted.root.unmount();
         });
         stable.client.action = vi.fn(async () => {
-            return { isOn: false };
+            return { agentSignInRelay: false, connectorSignInCard: false };
         });
         mounted.root = createRoot(mounted.container);
         await open(computer());
@@ -226,6 +226,7 @@ describe(ComputersScreen, () => {
 
     it.each([
         ["no computer is online", [computer({ lastSeenAt: 1 })], text.noComputer],
+        ["only the person's own browser is", [computer({ acpOffers: undefined, transport: "extension" })], text.noComputer],
         ["no agent is approved", [computer({ acpOffers: [] })], text.noAgent],
         ["the app there is too old", [computer({ updateRequired: true })], text.update],
     ])("says why nothing can start when %s", async (_case, computers, words) => {

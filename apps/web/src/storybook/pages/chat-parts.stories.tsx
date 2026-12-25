@@ -203,34 +203,31 @@ const WITHOUT_NOTION = /^Continue without it\s*, Notion$/u;
 const CONTINUE_NOTION = /^Continue\s*, Notion$/u;
 
 /** A connector tool paused because its sign-in went bad mid-run: the card asks for the sign-in, or to go on without the connector. */
-const signInRequest = (signedIn: boolean) => {
-    return {
-        featureFlags: ["connector-sign-in-card"],
-        ...withMessages(
-            [
-                userMessage("Find the launch notes in Notion.", 0),
-                reply("I will search Notion for them.", 0, [
-                    {
-                        approval: { id: "approval_sign_in" },
-                        input: { query: "launch notes" },
-                        state: "approval-requested",
-                        toolCallId: "call_sign_in",
-                        type: "tool-mcp_Notion__search",
-                    },
-                ]),
-            ],
-            lunora(api.chat.connector_sign_in_request.getConnectorSignInRequest, {
-                name: "Notion",
-                signedIn,
-                slug: "notion",
-                source: "connector",
-                state: "open",
-            }),
-            lunora(api.connectors.signed_out.listMySignedOutConnectors, signedIn ? [] : [{ kind: "signed_out", name: "Notion", slug: "notion" }]),
-            lunora(api.connectors.user_connectors.listConnectorCatalog, []),
-        ),
-    };
-};
+const signInRequest = (signedIn: boolean) =>
+    withMessages(
+        [
+            userMessage("Find the launch notes in Notion.", 0),
+            reply("I will search Notion for them.", 0, [
+                {
+                    approval: { id: "approval_sign_in" },
+                    input: { query: "launch notes" },
+                    state: "approval-requested",
+                    toolCallId: "call_sign_in",
+                    type: "tool-mcp_Notion__search",
+                },
+            ]),
+        ],
+        lunora(api.chat.connector_sign_in_request.getConnectorSignInRequest, {
+            name: "Notion",
+            signedIn,
+            slug: "notion",
+            source: "connector",
+            state: "open",
+        }),
+        lunora(api.connectors.signed_out.listMySignedOutConnectors, signedIn ? [] : [{ kind: "signed_out", name: "Notion", slug: "notion" }]),
+        lunora(api.connectors.user_connectors.listConnectorCatalog, []),
+        lunora(api.devices.relay_flags.getRelayFlags, { agentSignInRelay: false, connectorSignInCard: true }),
+    );
 
 export const ConnectorSignInRequest: Story = {
     parameters: signInRequest(false),

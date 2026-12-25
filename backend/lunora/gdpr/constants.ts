@@ -17,6 +17,9 @@ export const DELETION_SESSION_FRESH_AGE_MS = 24 * 60 * 60 * 1000;
 /** Owner written onto ledger rows of a deleted account (`auth/gdpr.ts`, `gdpr/steps/residual-deletion-steps.ts`). */
 export const DELETED_USER_MARKER = "deleted-user";
 
+/** The status of a deletion whose walk over the chats failed: fixed and not personal, as the message below. */
+export const CHATS_LEFT_MESSAGE = "Some chats could not be deleted";
+
 /** Fixed and non-personal (no error text, email or user id), so it survives `minimiseGdprRecords`. */
 export const POSTHOG_FAILED_MESSAGE = "Your account data was erased, but deleting your analytics profile failed.";
 

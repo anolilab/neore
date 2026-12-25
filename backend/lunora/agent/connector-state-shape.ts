@@ -9,7 +9,7 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
-/** The PostHog flag the sign-in card (the note, the line to the model, the card above the composer) rolls out behind. */
+/** The PostHog flag the sign-in card (the note, the line to the model, the card above the composer) rolls out behind. The web reads it from the server (`devices/relay-flags.ts`), not from PostHog. */
 export const CONNECTOR_SIGN_IN_FLAG = "connector-sign-in-card";
 
 /** The `providerMetadata.neore` key the note is stored under. */

@@ -9,14 +9,11 @@ import type { FC } from "react";
 import { toast } from "sonner";
 
 import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
-import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { copySignInText, signInEndText, signInHintText, signInRefusalText } from "../lib/agent-sign-in-text";
 import OpenDeviceSettings from "./open-device-settings";
-
-/** Off by default: the rows below start a sign-in on the person's computer, so they are switched on per account, beside the computer's own switch. */
-export const AGENT_SIGN_IN_FLAG = "agent-sign-in-relay";
 
 interface DeviceRef {
     _id: string;
@@ -271,12 +268,13 @@ const AgentSignInRows: FC<{ device: DeviceRef; online: boolean }> = ({ device, o
 /**
  * Each coding agent of a paired computer with whether it is signed in, and the buttons to check it, sign it in with a method that sends a link,
  * cancel that, and sign it out. Neore never sees a login: the agent signs itself in on the computer and the person finishes on the provider's own
- * page. Behind a flag, and only once the computer's own switch (set in the Neore app there) is on.
+ * page. Off by default: the rows start a sign-in on the person's computer, so they are behind the per-account rollout flag, and only once the computer's own
+ * switch (set in the Neore app there) is on.
  */
 const AgentSignIn: FC<{ device: DeviceRef; online: boolean }> = ({ device, online }) => {
-    const enabled = useFeatureFlagEnabled(AGENT_SIGN_IN_FLAG) === true;
+    const { isOn } = useRelayFlag("agentSignInRelay");
 
-    return enabled ? <AgentSignInRows device={device} online={online} /> : null;
+    return isOn ? <AgentSignInRows device={device} online={online} /> : null;
 };
 
 export default AgentSignIn;

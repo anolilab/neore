@@ -1,6 +1,9 @@
 import { AlertCircleIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { QuestionCard } from "@/agent-browser/QuestionCard";
+import { answerQuestion, useAgentBrowser } from "@/agent-browser/use-agent-browser";
+import { WorkingBar } from "@/agent-browser/WorkingBar";
 import { AuthPage } from "@/features/auth/AuthPage";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
@@ -37,6 +40,7 @@ const seedFor = async (request: Exclude<PanelRequest, { kind: "error" }>): Promi
 export default function App() {
     const { data: session, isPending } = useSession();
     const userId = session?.user.id;
+    const agentBrowser = useAgentBrowser({ isPending, userId });
     const [panel, setPanel] = useState<AccountPanel>({ activeOrgId: null, userId, view: THREADS_VIEW });
     const { activeOrgId, view } = panelFor(panel, userId);
     const setView = useCallback(
@@ -109,7 +113,7 @@ export default function App() {
             <ChatPage key={view.key} onBack={() => setView({ type: "threads" })} onThreadCreated={onThreadCreated} seed={view.seed} threadId={view.threadId} />
         );
     } else if (view.type === "settings") {
-        page = <SettingsPage onBack={() => setView({ type: "threads" })} />;
+        page = <SettingsPage agentBrowser={agentBrowser} onBack={() => setView({ type: "threads" })} />;
     } else {
         page = (
             <ThreadsPage
@@ -141,7 +145,11 @@ export default function App() {
                     </button>
                 </div>
             )}
+            {agentBrowser.working !== undefined && <WorkingBar onStop={agentBrowser.stop} thread={agentBrowser.working} />}
             <div className="min-h-0 flex-1">{page}</div>
+            {agentBrowser.question && (
+                <QuestionCard key={agentBrowser.question.question.id} onAnswer={answerQuestion} onStop={agentBrowser.stop} open={agentBrowser.question} />
+            )}
         </div>
     );
 }

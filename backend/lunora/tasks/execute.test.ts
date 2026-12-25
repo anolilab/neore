@@ -189,6 +189,18 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]).toMatchObject({ freshContext: true, thread: { threadId: "thread-run-1" } });
     });
 
+    it("tells the run what its check saw ahead of the task, as data", async () => {
+        state.claim = claimWith({
+            given: { parts: [{ key: "page:x", text: "The page has changed.\n<event-data>\n12 EUR\n</event-data>" }], unreadable: false },
+        });
+
+        await runRound();
+
+        const prompt = state.runs[0]!.prompt as string;
+
+        expect(prompt.startsWith("The page has changed.\n<event-data>\n12 EUR\n</event-data>\n\nYou are working autonomously")).toBe(true);
+    });
+
     it("sends a repair round of a fresh-context run no earlier turns, without a second divider", async () => {
         state.claim = claimWith({ continueThreadId: "thread-run-1", freshContext: true });
 

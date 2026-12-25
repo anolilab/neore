@@ -107,6 +107,25 @@ describe("tasks in GDPR flows", () => {
 
         expect(exported.tasks[0]).toMatchObject({ deliverTo: "conn-1" });
     });
+
+    it("exports what a task checks first, never the text of a watched chat its run was given", async () => {
+        const precheck = { sources: [{ kind: "thread", threadId: "chat-1" }] };
+
+        await seed(A, 1);
+        await harness.run(async (ctx: any) => {
+            const [task] = await ctx.db.query("tasks").collect();
+
+            await ctx.db.patch("tasks", task._id, {
+                precheck,
+                precheckGiven: { cursors: [], parts: [{ key: "thread:chat-1", text: "somebody's words", threadId: "chat-1" }], rev: 0, unreadable: false },
+            });
+        });
+
+        const exported = await harness.run(async (ctx: any) => await ctx.runQuery(collectTasksForExport, { userId: A }));
+
+        expect(exported.tasks[0]).toMatchObject({ precheck });
+        expect(JSON.stringify(exported)).not.toContain("somebody's words");
+    });
 });
 
 describe("tasks in the deletion workflow", () => {

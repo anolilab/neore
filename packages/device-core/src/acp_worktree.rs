@@ -44,6 +44,10 @@ pub(crate) const START_OTHER_THREAD: &str = "that worktree belongs to another th
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderFeatures {
+    /// The person trusts what this project tells coding agents to run by itself (`project_settings.rs`). Set by its own question in the local
+    /// window ([`AcpUpdate::TrustProject`](crate::acp::AcpUpdate)), never by [`FolderFeaturesUpdate`].
+    #[serde(default)]
+    pub agent_settings: bool,
     /// File checkpoints of a coding thread's turns may be recorded and restored for this folder (the desktop's `checkpoints/`).
     #[serde(default)]
     pub checkpoints: bool,
@@ -167,6 +171,37 @@ impl SessionRoot {
                 worktree.path.as_str()
             })
     }
+}
+
+/// Whether the person trusts the project's own agent settings in this folder.
+pub(crate) fn project_trusted(settings: &Settings, folder_id: &str) -> bool {
+    settings
+        .folder_features
+        .get(folder_id)
+        .is_some_and(|features| features.agent_settings)
+}
+
+/// Sets or takes back the trust in a project's own agent settings. The folder must be one an agent is approved for.
+pub(crate) fn trust_project(
+    settings: &mut Settings,
+    folder_id: &str,
+    trusted: bool,
+) -> Result<(), String> {
+    if !settings
+        .acp_consents
+        .iter()
+        .any(|consent| consent.folder_id == folder_id)
+    {
+        return Err("that folder is not approved for any agent".into());
+    }
+
+    settings
+        .folder_features
+        .entry(folder_id.to_owned())
+        .or_default()
+        .agent_settings = trusted;
+
+    Ok(())
 }
 
 /// Whether the person switched the files view on for this folder.

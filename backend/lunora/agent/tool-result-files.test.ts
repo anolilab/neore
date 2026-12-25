@@ -121,11 +121,14 @@ describe("tool-result files", () => {
     });
 
     it("are released when the account is deleted, and collected", async () => {
-        const { deleteAllForUserIdAsync } = await import("./users");
+        const { _deleteAllForUserIdAsync } = await import("./users");
         const file = await storeOutput();
 
         await saveToolResult({ files: [{ url: `storage:${file.storageId}` }] });
-        await harness.run(async (ctx: any) => await ctx.runMutation(deleteAllForUserIdAsync, { userId: OWNER }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(_deleteAllForUserIdAsync, { messagesCursor: null, threadInProgress: null, threadsCursor: null, userId: OWNER }),
+        );
 
         expect(await fileRow(file.fileId)).toMatchObject({ refcount: 0 });
 

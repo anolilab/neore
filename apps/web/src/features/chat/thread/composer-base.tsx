@@ -3,8 +3,8 @@
 /**
  * ComposerBase - Shared visual component for composer
  *
- * Used by both the chat Composer and the landing page composer.
- * Provides the container structure with slots for customization.
+ * A tray with a card on it. The card (drawn by `ComposerInputArea`) holds what the person says; the tray holds how it is done:
+ * what matters now on its top edge (the mode switch, what is running, a request), the model and the settings on its bottom edge.
  */
 
 import cn from "@neore/ui/utils/cn";
@@ -12,6 +12,9 @@ import { clsx } from "clsx";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useImperativeHandle, useRef } from "react";
+
+import { FoldAway } from "./composer-fold";
+import { COMPOSER_STRIP, COMPOSER_TRAY } from "./composer-tray";
 
 export type ComposerMode = "text" | "image" | "video" | "audio";
 
@@ -36,8 +39,6 @@ export interface ComposerBaseProps {
     isDragging?: boolean;
     /** Current composer mode */
     mode: ComposerMode;
-    /** Content to render in the mode settings row (above input) */
-    modeSettings?: ReactNode;
     /** The output mode switch, at the top of the panel (a new chat only) */
     modeTabs?: ReactNode;
     /** Drag event handlers */
@@ -53,14 +54,6 @@ export interface ComposerBaseProps {
     viewTransitionName?: string;
 }
 
-/** A faint wash of the mode's colour from the top-left corner: the composer's cue for which mode it is in. */
-const MODE_TINT = {
-    audio: "from-rose-500/[0.03] dark:from-rose-400/[0.05]",
-    image: "from-violet-500/[0.03] dark:from-violet-400/[0.05]",
-    text: "from-foreground/[0.02] dark:from-foreground/[0.03]",
-    video: "from-sky-500/[0.03] dark:from-sky-400/[0.05]",
-} as const;
-
 /**
  * Container component that provides the composer structure.
  */
@@ -75,7 +68,6 @@ const ComposerBase = ({
     isDragging,
     mode,
     modeTabs,
-    modeSettings,
     onDragEnter,
     onDragLeave,
     onDragOver,
@@ -122,10 +114,11 @@ const ComposerBase = ({
                 type: "spring",
             }}
         >
-            {/* Main composer container: one raised panel, the input sits on it without a box of its own. */}
+            {/* The tray. The compact composer has no edges to hold anything, so it stays one flat box. */}
             <motion.div
                 className={clsx(
-                    "surface-flat w-full overflow-hidden rounded-[20px]",
+                    "w-full overflow-hidden",
+                    compact ? "surface-flat rounded-[20px]" : COMPOSER_TRAY,
                     "data-[dragging=true]:outline-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:-outline-offset-2 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed",
                     "relative z-10",
                 )}
@@ -133,42 +126,20 @@ const ComposerBase = ({
                 data-mode={mode}
                 data-view-transition={viewTransitionName}
             >
-                <div aria-hidden="true" className={clsx("pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent", MODE_TINT[mode])} />
-                {/* Content wrapper, above the tint */}
-                <div className="relative z-10">
-                    {/* The mode switch starts where the settings strip below starts; a panel too narrow for it scrolls it sideways */}
-                    {modeTabs && <div className="flex overflow-x-auto px-1.5 pt-1.5">{modeTabs}</div>}
-                    {/* Status line: chips for what is going on; the wrapper hides itself while the line renders nothing */}
-                    {status && <div className="px-3 pt-2.5 empty:hidden">{status}</div>}
+                {/* A tray too narrow for the mode switch scrolls it sideways */}
+                {modeTabs && <div className="flex overflow-x-auto px-0.5 pt-0.5 pb-2">{modeTabs}</div>}
+                {/* Status line: chips for what is going on; the wrapper hides itself while the line renders nothing */}
+                {status && <div className="px-2 pt-1 pb-2 empty:hidden">{status}</div>}
 
-                    {/* Mode settings row (image/video/audio options) */}
-                    <AnimatePresence mode="popLayout">
-                        {modeSettings && (
-                            <motion.div
-                                animate={{ height: "auto", opacity: 1 }}
-                                className="flex flex-row items-center justify-between gap-2 overflow-hidden px-3 pt-2 pb-0"
-                                exit={{ height: 0, opacity: 0 }}
-                                initial={skipEntrance ? false : { height: 0, opacity: 0 }}
-                                key="mode-settings"
-                                transition={{ duration: 0.15, ease: "easeOut" }}
-                            >
-                                {modeSettings}
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+                <div className={cn("relative min-w-0", compact && "flex items-center justify-center px-3 pt-1.5")}>{children}</div>
 
-                    {/* Input row: attach, the text, voice and send. No box of its own, the panel is the surface */}
-                    <div className="relative flex min-w-0 items-center justify-center px-3 pt-1.5">{children}</div>
-
-                    {/* The settings strip, pressed into the panel; hidden in compact mode */}
+                {/* The tray's bottom edge; hidden in compact mode */}
+                <FoldAway>
                     <AnimatePresence>
                         {bottomToolbar && !compact && (
                             <motion.div
                                 animate={{ height: "auto", opacity: 1 }}
-                                className={cn(
-                                    "@container/strip mx-2 mb-2 flex flex-row flex-wrap items-center gap-0.5 rounded-[12px] px-1 py-0.5",
-                                    touchToolbar && "max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11",
-                                )}
+                                className={cn(COMPOSER_STRIP, touchToolbar && "max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11")}
                                 exit={{ height: 0, opacity: 0 }}
                                 initial={skipEntrance ? false : { height: 0, opacity: 0 }}
                                 transition={{ duration: 0.15, ease: "easeOut" }}
@@ -177,10 +148,14 @@ const ComposerBase = ({
                             </motion.div>
                         )}
                     </AnimatePresence>
-                </div>
+                </FoldAway>
             </motion.div>
             {/* Context row, under the panel: where the chat runs. The wrapper hides itself while the row renders nothing. */}
-            {context && <div className="px-2 pt-2 empty:hidden">{context}</div>}
+            {context && (
+                <FoldAway>
+                    <div className="px-2 pt-2 empty:hidden">{context}</div>
+                </FoldAway>
+            )}
         </motion.div>
     );
 };

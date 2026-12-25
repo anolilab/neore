@@ -17,7 +17,6 @@ const env = vi.hoisted(() => {
         local: false,
         localWait: undefined as { position: number } | { serverDown: string } | undefined,
         ownerId: "owner-1",
-        permission: "supervised",
         runStartedBy: undefined as string | undefined,
         users: [{ email: "ana@example.test", name: "Ana Writer", userId: "writer-1" }],
         viewerId: "owner-1",
@@ -108,34 +107,16 @@ vi.mock("./composer-model-selector", () => {
         },
     };
 });
-vi.mock("./composer-permission-mode", () => {
-    return { useShownPermissionMode: () => env.permission };
-});
-vi.mock("./composer-research-depth", () => {
-    return {
-        useResearchDepthLabels: () => {
-            return {};
-        },
-    };
-});
-vi.mock("./composer-search-mode", () => {
-    return {
-        useSearchModeInfo: () => {
-            return { icon: () => null, label: "" };
-        },
-    };
-});
 
-const GOAL = "Goal: run until done";
+const GOAL = "A goal is pinned: run until done";
 const RUN_BY = /Run by/;
-const renderLine = () => render(<ComposerStatusLine researchDepth={"standard" as never} searchMode="chat" textMode />);
+const renderLine = () => render(<ComposerStatusLine textMode />);
 
 beforeEach(() => {
     env.cachedPin = undefined;
     env.impersonating = false;
     env.local = false;
     env.localWait = undefined;
-    env.permission = "supervised";
     env.runStartedBy = undefined;
     env.viewerId = "owner-1";
     useGoalComposer.setState({ enabled: false });
@@ -150,7 +131,7 @@ describe(ComposerStatusLine, () => {
     ])("announces what a local reply waits for: %j", (wait, text) => {
         env.local = true;
         env.localWait = wait;
-        render(<ComposerStatusLine researchDepth="balanced" searchMode="chat" textMode />);
+        render(<ComposerStatusLine textMode />);
 
         expect(screen.getByRole("status").textContent).toContain(text);
     });
@@ -202,14 +183,6 @@ describe(ComposerStatusLine, () => {
         expect(screen.queryByText(GOAL)).toBeNull();
     });
 
-    it("shows neither web search nor full access for a local model, which runs neither", () => {
-        env.local = true;
-        env.permission = "full";
-        const { container } = render(<ComposerStatusLine researchDepth={"standard" as never} searchMode="web" textMode />);
-
-        expect(container.textContent).toBe("");
-    });
-
     it("names whose account a running reply is on when a teammate started it", () => {
         env.runStartedBy = "writer-1";
         renderLine();
@@ -226,12 +199,13 @@ describe(ComposerStatusLine, () => {
 
         env.viewerId = "writer-2";
         env.runStartedBy = "owner-1";
-        rerender(<ComposerStatusLine researchDepth={"standard" as never} searchMode="chat" textMode />);
+        rerender(<ComposerStatusLine textMode />);
 
         expect(screen.queryByText(RUN_BY)).toBeNull();
     });
 
-    it("renders nothing with no goal, pinned or armed", () => {
+    it("renders nothing with no pinned goal: an armed one shows in the strip below", () => {
+        useGoalComposer.setState({ enabled: true });
         const { container } = renderLine();
 
         expect(container.textContent).toBe("");

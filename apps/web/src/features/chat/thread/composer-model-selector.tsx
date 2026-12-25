@@ -21,6 +21,7 @@ import { showError } from "@/lib/toast";
 
 interface ComposerModelSelectorProps {
     className?: string;
+    composerModel: ComposerModel;
 }
 
 /**
@@ -42,41 +43,21 @@ export const useBotThread = () => {
     return { botId, isBotThread, liveBot };
 };
 
-const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) => {
-    const { t } = useLingui();
+/**
+ * The composer's model: the pick, and whether Neore may pick for each message (Auto). The picker and the Auto row of the More menu
+ * are two controls of one state, so the composer reads it once and hands it to both: a pick and a toggle keep their order.
+ */
+export const useComposerModel = () => {
     const { model, thread, threadId } = useChatThread();
-    const {
-        autoModel,
-        autoModelPending,
-        cancelSwitch,
-        changeModel,
-        confirmSwitch,
-        pendingSwitch,
-        setAutoModel,
-        thread: loadedThread,
-    } = useModelCombobox({ threadId });
-    const autoLabelId = useId();
+    const combobox = useModelCombobox({ threadId });
+    const { thread: loadedThread } = combobox;
     const { isAnonymous } = useIsAnonymous();
-    // A switch is refused while a reply streams, so the picker waits for it (`chat.agent_switch`).
-    const isRunning = useChatIsRunning();
-
-    const { botId, isBotThread, liveBot } = useBotThread();
+    const { botId } = useBotThread();
     const crpc = useCRPC();
-
-    // Get current composer mode to show mode-appropriate model for anonymous users
     const storeNewThreadMode = useModelStore((state) => state.newThreadMode);
     const storeThreadMode = useModelStore((state) => state.threadModes.get(threadId || ""));
     const currentMode = threadId ? (storeThreadMode ?? "text") : storeNewThreadMode;
-
-    // For anonymous users: only show the free router model in text mode.
-    // In image/video/audio modes, show the actual model selected by the mode switch
-    // so the picker button reflects the correct mode-appropriate model.
-    // A bot chat shows the bot's current model: runs use it, while the thread may still store an older one.
-    const effectiveModelId = resolveRetiredModelId(liveBot?.model ?? (isAnonymous && currentMode === "text" ? ANONYMOUS_FREE_MODEL : model));
     const comparisonMode = useModelStore((state) => state.comparisonMode);
-    const selectedModelsForComparison = useModelStore((state) => state.selectedModelsForComparison);
-    const setComparisonMode = useModelStore((state) => state.setComparisonMode);
-    const setSelectedModelsForComparison = useModelStore((state) => state.setSelectedModelsForComparison);
 
     // Auto routes plain hosted text threads: a bot, a coding agent, a switched thread (its path decides the agent), a
     // custom endpoint, a media mode and a comparison each name their own model.
@@ -93,6 +74,68 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
         thread?.runner !== "host" &&
         !thread?.activeAgent &&
         enabledModelOf(model, { mode: "text" }) !== undefined;
+
+    return { ...combobox, canRouteAuto };
+};
+
+type ComposerModel = ReturnType<typeof useComposerModel>;
+
+/** The Auto switch, a row of the composer's More menu. Nothing where Auto does not apply. */
+export const ComposerAutoModel: FC<{ state: ComposerModel }> = ({ state }) => {
+    const { t } = useLingui();
+    const { threadId } = useChatThread();
+    const { autoModel, autoModelPending, canRouteAuto, setAutoModel } = state;
+    const isRunning = useChatIsRunning();
+    const autoLabelId = useId();
+
+    if (!canRouteAuto) {
+        return null;
+    }
+
+    return (
+        <div aria-labelledby={autoLabelId} className="flex min-h-8 items-center justify-between gap-3 px-2.5 max-sm:min-h-11" role="group">
+            <span className="text-muted-foreground text-xs" id={autoLabelId}>{t`Auto model`}</span>
+            <Switch
+                aria-labelledby={autoLabelId}
+                // The switch is 14px tall; its hit area (an `after:` box) is a 44px square centred on the track on a phone, filling the 44px box the group reserves.
+                checked={autoModel}
+                className="max-sm:after:inset-auto max-sm:after:top-1/2 max-sm:after:left-1/2 max-sm:after:size-11 max-sm:after:-translate-1/2"
+                disabled={(Boolean(threadId) && isRunning) || autoModelPending}
+                onCheckedChange={(checked) => {
+                    setAutoModel(checked).catch((error: unknown) => {
+                        showError(error instanceof Error ? error : t`Could not change Auto. Please try again.`);
+                    });
+                }}
+                size="sm"
+            />
+        </div>
+    );
+};
+
+const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className, composerModel }) => {
+    const { t } = useLingui();
+    const { model, threadId } = useChatThread();
+    const { autoModel, cancelSwitch, canRouteAuto, changeModel, confirmSwitch, pendingSwitch } = composerModel;
+    const { isAnonymous } = useIsAnonymous();
+    // A switch is refused while a reply streams, so the picker waits for it (`chat.agent_switch`).
+    const isRunning = useChatIsRunning();
+
+    const { isBotThread, liveBot } = useBotThread();
+
+    // Get current composer mode to show mode-appropriate model for anonymous users
+    const storeNewThreadMode = useModelStore((state) => state.newThreadMode);
+    const storeThreadMode = useModelStore((state) => state.threadModes.get(threadId || ""));
+    const currentMode = threadId ? (storeThreadMode ?? "text") : storeNewThreadMode;
+
+    // For anonymous users: only show the free router model in text mode.
+    // In image/video/audio modes, show the actual model selected by the mode switch
+    // so the picker button reflects the correct mode-appropriate model.
+    // A bot chat shows the bot's current model: runs use it, while the thread may still store an older one.
+    const effectiveModelId = resolveRetiredModelId(liveBot?.model ?? (isAnonymous && currentMode === "text" ? ANONYMOUS_FREE_MODEL : model));
+    const comparisonMode = useModelStore((state) => state.comparisonMode);
+    const selectedModelsForComparison = useModelStore((state) => state.selectedModelsForComparison);
+    const setComparisonMode = useModelStore((state) => state.setComparisonMode);
+    const setSelectedModelsForComparison = useModelStore((state) => state.setSelectedModelsForComparison);
 
     const handleSelect = (modelId: string) => {
         // Single model selected — exit comparison mode (also clears selectedModelsForComparison)
@@ -115,7 +158,7 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
         className ||
         cn(
             "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-foreground h-7 max-w-[200px] @max-[26rem]/strip:max-w-[160px]",
-            !isComparing && "max-sm:@max-[26rem]/strip:max-w-[100px]",
+            !isComparing && "max-sm:@max-[26rem]/strip:max-w-[130px]",
         );
 
     return (
@@ -132,27 +175,9 @@ const ComposerModelSelector: FC<ComposerModelSelectorProps> = ({ className }) =>
                 size="sm"
                 variant="ghost"
             />
-            {canRouteAuto && (
-                <div
-                    aria-labelledby={autoLabelId}
-                    className="flex items-center gap-1.5 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center max-sm:px-2.5"
-                    role="group"
-                >
-                    <span className="text-muted-foreground text-xs @max-[26rem]/strip:sr-only" id={autoLabelId}>{t`Auto model`}</span>
-                    <Switch
-                        aria-labelledby={autoLabelId}
-                        // The switch is 14px tall; its hit area (an `after:` box) is a 44px square centred on the track on a phone, filling the 44px box the group reserves.
-                        checked={autoModel}
-                        className="max-sm:after:inset-auto max-sm:after:top-1/2 max-sm:after:left-1/2 max-sm:after:size-11 max-sm:after:-translate-1/2"
-                        disabled={(Boolean(threadId) && isRunning) || autoModelPending}
-                        onCheckedChange={(checked) => {
-                            setAutoModel(checked).catch((error: unknown) => {
-                                showError(error instanceof Error ? error : t`Could not change Auto. Please try again.`);
-                            });
-                        }}
-                        size="sm"
-                    />
-                </div>
+            {canRouteAuto && autoModel && (
+                // On, it decides per message, so the model beside it is only what it falls back to.
+                <span className="text-muted-foreground pe-1 text-xs">{t`Auto`}</span>
             )}
             <AgentSwitchConfirmDialog onCancel={cancelSwitch} onConfirm={confirmSwitch} pending={pendingSwitch} />
         </>

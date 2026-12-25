@@ -626,6 +626,18 @@ const setFolderFeature = (feature: "checkpoints" | "files" | "worktrees", folder
     });
 };
 
+/** Trusts what a project tells coding agents to run by itself, or takes it back. The question is the main process's own, not this page's. */
+const trustProject = (folderId: string, trusted: boolean): void => {
+    guarded(async () => {
+        try {
+            await globalThis.neoreDevice.acpTrustProject(folderId, trusted);
+        } finally {
+            state.view = await globalThis.neoreDevice.acpView();
+            renderAgents();
+        }
+    });
+};
+
 /** What the person is asked before the files view goes on: it says who can look, and that nothing leaves the computer. */
 const filesConfirmation = (folderLabel: string): string =>
     `Let the Neore app on this computer show the files of “${folderLabel}” to you while a coding thread works there? You can browse the folder and open a file, read-only. `
@@ -778,9 +790,20 @@ const renderFolders = (): void => {
                 checkpointsLabel.append(checkpointsBox, checkpointsText(checkpointsBox.checked, available));
                 checkpointsLabel.setAttribute("aria-label", `Checkpoints for ${folder.folderPath}, ${available ? switchWord : "not available on Windows"}`);
 
+                const trustBox = document.createElement("input");
+                const trustLabel = document.createElement("label");
+
+                trustBox.type = "checkbox";
+                trustBox.checked = view.folderFeatures?.[folder.folderId]?.agentSettings === true;
+                trustBox.addEventListener("change", () => trustProject(folder.folderId, trustBox.checked));
+                trustLabel.append(trustBox, " Trust its agent settings");
+                trustLabel.title = "Hooks, MCP servers, helper commands and plugins this project tells coding agents to run. An agent does not start in a project that has any until you trust it.";
+                trustLabel.setAttribute("aria-label", `Trust the agent settings of ${folder.folderPath}`);
+
                 const row = item(folder.folderPath);
 
                 row.append(
+                    trustLabel,
                     label,
                     filesLabel,
                     checkpointsLabel,

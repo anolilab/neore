@@ -98,7 +98,7 @@ export const buildManifest = (input: ManifestInput): ExtensionManifest => {
     // grant routes) and the LLM gateway (chat start + stream). Nothing else is ever fetched, and page
     // content is read through `activeTab` + `scripting`, which needs no host
     // permission at all — so there is no `<all_urls>` and no persistent content
-    // script. These grants are also what exempt the extension's requests from
+    // script. (A site the person lets agents use is asked for by name, `optional_host_permissions` below.) These grants are also what exempt the extension's requests from
     // CORS, which is why the backend needs no origin allow-listing for it.
     const configured = [input.lunoraUrl, input.gatewayUrl];
     const hostPermissions = [...new Set(configured.map((value) => toMatchPattern(value)).filter(present))];
@@ -130,6 +130,8 @@ export const buildManifest = (input: ManifestInput): ExtensionManifest => {
         },
         permissions: permissions as Manifest["permissions"],
         host_permissions: hostPermissions,
+        // Nothing until the person allows an agent one site: `permissions.request` then asks for that host alone (`src/agent-browser/`).
+        optional_host_permissions: ["https://*/*"],
         commands: {
             "open-side-panel": {
                 description: "Open Neore",

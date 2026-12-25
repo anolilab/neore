@@ -1,8 +1,7 @@
 # TASKS — AGENT NOTES
 
-The rules for working in `backend/lunora/tasks/`: agent-run tasks with a verifier, their repair rounds, and
-recurring tasks. State machine and idempotency are explained at the top of `internal.ts`. The daily schedule
-ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` before touching it.
+The rules for working in `backend/lunora/tasks/`. State machine and idempotency are explained at the top of `internal.ts`. The daily
+schedule ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` before touching it.
 
 ## RUNNING A ROUND
 
@@ -15,17 +14,25 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 
 - The sweep is `checkDueTasks`, on the shard's minute tick and on housekeeping.
 - **One look per slot.** The sweep advances `nextRunAt` before deciding, so a task that cannot start is not re-examined every minute.
-- **Next slot from `now`, never from the slot being served** (`nextRecurrenceAt(cron, now)`). After the sweep was
-  down for several slots, the first sweep starts ONE catch-up run and moves on to the next future slot. Never
-  replay the missed slots as a burst, and never add a "missed N slots" queue.
+- **Next slot from `now`, never from the slot being served** (`nextRecurrenceAt(cron, now)`). After an outage of several slots, the first sweep
+  starts ONE catch-up run and moves on to the next future slot: no burst, no "missed N slots" queue.
 - **Stale rounds are failed BEFORE the due scan.** A round that went silent during an outage is failed first, so its slot starts the catch-up instead of being skipped as "still running".
 - **A slot a task cannot run now is recorded, not dropped.** `lastSkippedAt` and `lastSkipReason` on the task: `still_running` (queued or running), `awaiting_review` (needs review), `blocked` (already blocked, or found
-  blocked by `startTask` at this slot; it runs once its dependencies finish). The task view shows it while the task repeats (`task-skipped-slot.tsx`). A skipped slot is NOT run later.
+  blocked by `startTask` at this slot; it runs once its dependencies finish), and what a check adds (below). The task view shows it while the task repeats (`task-skipped-slot.tsx`). A skipped slot is NOT run later; `updateTask` clears it with the schedule.
 - **Only real slots are recorded** (`latestSlotAtOrBefore`): the latest slot at or before the sweep on the scheduler's own 15-minute grid, never before `createdAt`, at most a week back. A schedule that matches no date records no skip, and costs one cron search, so a skipped task never holds up the rest of the batch.
 - **A cron is read in `timezone`, UTC when none.** `timezoneMode: "follow"` stores the zone in force too; every writer of `userSettings.timezone` moves those rows in its save (`applyPersonTimeZone`, triggers too).
 - **A moved schedule keeps its pending wall-clock slot** (`movePendingSlot`), not "the next match after now", which repeats or loses a slot. One already due keeps its old zone until it is served (`zoneAfterSlot`).
 - **A skip never touches `updatedAt`.** The stale-round check reads it as the run's last sign of life; bumping it would keep a dead run alive.
 - Fairness: at most `MAX_RECURRENCES_PER_USER_PER_SWEEP` per user and `SWEEP_BATCH` per sweep; the rest are the oldest-due next minute.
+
+## CHECK FIRST (`precheck`)
+
+Read [docs/agents/tasks-check-first.md](../../../docs/agents/tasks-check-first.md) before changing `precheck.ts` or `check-state.ts`; the looks are shared with routines (`lib/check-first.ts`).
+
+- **Only a slot looks**, in an action the sweep queues (`queueTaskLook`). The task stays at rest: no charge, run row, notice or `updatedAt` for a skip. `finishTaskLook` takes the look's token once and judges the task again before it queues the cycle.
+- **The cursor commits in the write that marks the task done** (`committedCheck`); every other end spreads `RELEASED_CHECK`. A new writer of `done`, or of an end, spreads one of them. `needs_review` keeps the change.
+- **What was seen is `precheckGiven`**, told to every round as data ahead of the prompt. A chat's access is read again before each round. It never goes to a client, an export, or a chat others can open.
+- **No run of such a task gets a tool that runs commands** (`WITHHELD_WHEN_CHECKING`, by `getTaskRunLimits`), and a coding agent is refused with it. A new such tool joins the list.
 
 ## A FAILED RUN IS NEVER RECORDED AS SUCCEEDED
 
@@ -36,9 +43,7 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 - `reviewTask` rejecting a result is the one other writer of `failed`. It patches `lastError: "Rejected in review"`
   and keeps `resultSummary`, because the summary is the result the person rejected.
 - The stale sweep also sends an inbox failure: a catch-up in the same sweep clears `lastError`, and a round that never started has no run row.
-- `updateTask` clears the recorded skip when the schedule is removed or changed.
-- A run is `passed` only on a verifier pass. An answer the verifier could not check is an `error` run and a
-  `needs_review` task; an empty answer is an error.
+- A run is `passed` only on a verifier pass. An unchecked answer is an `error` run and a `needs_review` task; an empty one is an error.
 - Only `completeRound` reaching `done` sends a success notification (`notifyTaskRound`); an error, a
   `needs_review` result and the stale sweep send a failure, and a decision in `reviewTask` sends none.
 
@@ -87,12 +92,8 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
   `projectInstructions`, from `projectRunContext` (the chat runs' helper, same cap), re-read with `runProjectFor` right before the run uses them (access can go in between).
 - A repair round continues the thread its cycle's previous round ran in (`resolveRunPlace`), after a passing fallback not `lastRunThreadId`.
 - `continue_thread`: after the verdict the thread may be compacted from the provider's still warm cache (`warm-compaction*.ts`). Its call is the run's last request plus one message: change nothing else in it, or it pays full price. Detail: `docs/agents/backend-chat.md`.
-- The divider is `agent/context-reset.ts` (`appendContextReset`): a `system` row with no text and
-  `providerMetadata.neoreContextReset`, written through `addMessagesHandler` with the displayed leaf as its parent. Models never see it
-  (`docsToModelMessages` drops empty rows); `toUIMessages` turns it into a `data-contextReset` part. It is written
-  before the run, and the run passes `contextOptions: { recentMessages: 0 }` (`runHeadlessAgent`'s
-  `freshContext`), which also skips the thread summary. Do not use `statelessMode` for this: it skips the order
-  bookkeeping.
+- The divider is `agent/context-reset.ts` (`appendContextReset`): an empty `system` row models never see, written before the run, which passes
+  `contextOptions: { recentMessages: 0 }` (`freshContext`; no thread summary either). Not `statelessMode`: it skips the order bookkeeping.
 - A new run thread is filed in `tasks.projectId` from `onThread` (so a failed run is filed too); a deleted project leaves it unfiled.
 - `tasks.reasoningEffort` is on the chat's 0-100 scale (the effort slider) and wins over the skill's; a coding-agent task takes none.
 - A tool that sends or pays is left out of a task run (nobody can approve it) and named on that round's `taskRuns.unavailableTools`, written before generation so a failed run has it too. Triggers build no server tools.

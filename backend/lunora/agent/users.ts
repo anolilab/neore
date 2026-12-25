@@ -18,7 +18,10 @@ import { deleteMessage } from "./messages";
 import { revokeOrgShare } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
+import { omit } from "../lib/collections";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { deleteStreamsPageForThreadId } from "./streams";
+import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { vPaginationResult } from "./validators";
 import { tombstoneStartClaimsOfThread } from "../chat/start-claim";
 // Note: it only searches for users with threads
@@ -77,25 +80,7 @@ export const deleteAllForUserId = internalAction
         return null;
     });
 
-export const deleteAllForUserIdAsync = internalMutation
-    .input({
-        userId: v.string(),
-    })
-    .output(v.boolean())
-    .mutation(async ({ args, ctx }) => {
-        const isDone = await deleteAllForUserIdAsyncHandler(ctx, {
-            deltaCursor: undefined,
-            messagesCursor: null,
-            streamOrder: undefined,
-            streamsInProgress: false,
-            threadInProgress: null,
-            threadsCursor: null,
-            userId: args.userId,
-        });
-
-        return isDone;
-    });
-
+// The cursors and the order are what jobs scheduled by an older version carry; the walk reads from the start and none of them.
 const deleteAllArgs = {
     deltaCursor: v.optional(v.string()),
     messagesCursor: nullable(v.string()),
@@ -119,6 +104,7 @@ const deleteAllReturns = {
 
 type DeleteAllReturns = InferArgs<typeof deleteAllReturns>;
 
+/** The walk as a chain of jobs. The account erasure drives its pages itself (`gdpr/workflows/deletion-workflow.ts`); this ends chains begun before that. */
 export const _deleteAllForUserIdAsync = internalMutation
     .input(deleteAllArgs)
     .output(v.boolean())
@@ -128,15 +114,13 @@ async function deleteAllForUserIdAsyncHandler(context: MutationContext, args: De
     const result = await deletePageForUserId(context, args);
 
     if (!result.isDone) {
-        await context.scheduler.runAfter(0, internal.agent.users._deleteAllForUserIdAsync, {
-            deltaCursor: result.deltaCursor,
-            messagesCursor: result.messagesCursor,
-            streamOrder: result.streamOrder,
-            streamsInProgress: result.streamsInProgress ?? false,
-            threadInProgress: result.threadInProgress,
-            threadsCursor: result.threadsCursor,
-            userId: args.userId,
-        });
+        await runAfterWithRetry(
+            context.scheduler,
+            0,
+            internal.agent.users._deleteAllForUserIdAsync,
+            { ...omit(result, ["isDone"]), userId: args.userId },
+            CLEANUP_RETRY,
+        );
     }
 
     return result.isDone;
@@ -149,44 +133,30 @@ export const _deletePageForUserId = internalMutation
 
 async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs): Promise<DeleteAllReturns> {
     let { threadInProgress } = args;
-    let { threadsCursor } = args;
-    let { messagesCursor } = args;
     let isStreamsInProgress: boolean = args.streamsInProgress ?? false;
-    let { streamOrder } = args;
-    let { deltaCursor } = args;
+    const at = (isDone: boolean): DeleteAllReturns => {
+        return { isDone, messagesCursor: null, streamsInProgress: isStreamsInProgress, threadInProgress, threadsCursor: null };
+    };
 
     // Phase 1: Get a thread to work on if we don't have one
-    // Asked for by the thread alone: the page that holds the last chat has no cursor after it, so a missing cursor says nothing about the chat
-    // in progress. Once that one is gone the read starts over and finds none left.
+    // Every page reads from the start, the chats as their messages: what a page visits is gone after it, and a cursor kept from the page before
+    // skips what took a place ahead of it since (a chat archived or trashed, a message that finished). The walk is over once nothing is left.
     if (!threadInProgress) {
         const threads = await context.db
             .query("threads")
             .withIndex("by_user_and_status", (q) => q.eq("userId", args.userId))
             .order("desc")
             .paginate({
-                cursor: args.threadsCursor ?? null,
+                cursor: null,
                 numItems: 1,
             });
-
-        threadsCursor = threads.continueCursor;
         const firstThread = threads.page[0];
 
         if (firstThread) {
             threadInProgress = firstThread._id;
-            messagesCursor = null;
             isStreamsInProgress = false;
-            streamOrder = undefined;
-            deltaCursor = undefined;
         } else {
-            return {
-                deltaCursor,
-                isDone: true,
-                messagesCursor,
-                streamOrder,
-                streamsInProgress: isStreamsInProgress,
-                threadInProgress,
-                threadsCursor,
-            };
+            return at(true);
         }
     }
 
@@ -197,7 +167,7 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
             .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", threadInProgress!))
             .order("desc")
             .paginate({
-                cursor: args.messagesCursor,
+                cursor: null,
                 numItems: 100,
             });
 
@@ -208,30 +178,13 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
 
         if (messages.isDone) {
             isStreamsInProgress = true;
-            messagesCursor = null;
-            streamOrder = undefined;
-            deltaCursor = undefined;
-        } else {
-            messagesCursor = messages.continueCursor;
         }
 
-        return {
-            deltaCursor,
-            isDone: false,
-            messagesCursor,
-            streamOrder,
-            streamsInProgress: isStreamsInProgress,
-            threadInProgress,
-            threadsCursor,
-        };
+        return at(false);
     }
 
     // Phase 3: Delete streams for the current thread
-    const streamResult = await deleteStreamsPageForThreadId(context, {
-        deltaCursor,
-        streamOrder,
-        threadId: threadInProgress!,
-    });
+    const streamResult = await deleteStreamsPageForThreadId(context, { threadId: threadInProgress! });
 
     // The thread's follow rows go first, one batch per call; the pins and routes to it go next, one batch per call too, and the thread
     // goes once none of those are left (`chat/gdpr.ts`: a collaborator's pins are stored on this shard).
@@ -251,31 +204,27 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
     // Its saved send claims lose their thread and message ids, a batch per call, before the thread goes (`chat/start-claim.ts`).
     const claimsLeft = threadDrained && !pinsBatch.hasMore && eventsGone && (await tombstoneStartClaimsOfThread(context, threadInProgress!));
 
-    if (threadDrained && !pinsBatch.hasMore && eventsGone && !claimsLeft) {
+    // A run that was ending while the chat's messages went can have saved one more.
+    const lateMessage =
+        threadDrained &&
+        (await context.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", threadInProgress!))
+            .first()) !== null;
+
+    if (lateMessage) {
+        isStreamsInProgress = false;
+    } else if (threadDrained && !pinsBatch.hasMore && eventsGone && !claimsLeft) {
         await context.db.delete("threads", threadInProgress);
         // Grants and revisions written after the cascade erased this chat's (an invite accepted in between) go with it.
         // The cascade deleted its invites first; only an acceptance already past its invite check can land after this.
         // `shareEnded`: this call ended the organization share before the pin routes, and the chat is gone, so it is not read again.
         await revokeThreadGrants(context, threadInProgress!, { purge: true, shareEnded: true });
         threadInProgress = null;
-        messagesCursor = null;
         isStreamsInProgress = false;
-        streamOrder = undefined;
-        deltaCursor = undefined;
-    } else {
-        streamOrder = streamResult.streamOrder;
-        deltaCursor = streamResult.deltaCursor;
     }
 
-    return {
-        deltaCursor,
-        isDone: false,
-        messagesCursor,
-        streamOrder,
-        streamsInProgress: isStreamsInProgress,
-        threadInProgress,
-        threadsCursor,
-    };
+    return at(false);
 }
 
 export const getThreadUserId = internalQuery

@@ -6,7 +6,10 @@
  * Inline `v.union(...)` literals rather than derived from `TASK_STATUSES`:
  * codegen resolves an inline validator expression, not one built by a call.
  */
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
+
+import { vPrecheckCursor } from "../triggers/validators";
 
 export const vTaskStatus = v.union(
     v.literal("todo"),
@@ -41,9 +44,35 @@ export const vVerdict = v.object({
 /**
  * Why the sweep let a recurring task's slot pass without a run: the previous run
  * was still queued or running, its result waits on a review, or it waits on its
- * dependencies.
+ * dependencies. Or its check ("check first", `tasks/precheck.ts`) found nothing new
+ * (`nothing_new`), its model gate found nothing to do (`nothing_to_do`), the check
+ * could not be finished (`check_failed`), or the task was edited while it was being
+ * checked (`check_edited`).
  */
-export const vTaskSkipReason = v.union(v.literal("still_running"), v.literal("awaiting_review"), v.literal("blocked"), v.literal("paused"));
+export const vTaskSkipReason = v.union(
+    v.literal("still_running"),
+    v.literal("awaiting_review"),
+    v.literal("blocked"),
+    v.literal("paused"),
+    v.literal("nothing_new"),
+    v.literal("nothing_to_do"),
+    v.literal("check_failed"),
+    v.literal("check_edited"),
+);
+
+/** The look a due slot is waiting for (`tasks/precheck.ts`): `token` names it, `slotAt` is the slot a skip records (absent when the schedule has no real one). */
+export const vTaskLook = v.object({ slotAt: v.optional(v.number()), startedAt: v.number(), token: v.string() });
+
+/** One thing a look saw, as the run is told it. `threadId` is set for a thread's reply, which another person wrote. */
+export const vTaskGivenPart = v.object({ key: v.string(), text: v.string(), threadId: v.optional(v.string()) });
+
+/**
+ * The change the task's current work was given: what every round of it is told (`parts`) and the cursors that commit when that work is
+ * done, at the revision the look read them (`rev`). `unreadable`: some source could not be read.
+ */
+export const vTaskGiven = v.object({ cursors: v.array(vPrecheckCursor), parts: v.array(vTaskGivenPart), rev: v.number(), unreadable: v.boolean() });
+
+export type TaskGiven = Infer<typeof vTaskGiven>;
 
 /**
  * What a task's runs are limited to (`tasks/scope.ts`). Each list only narrows; absent, it limits nothing, and empty, it leaves nothing.
