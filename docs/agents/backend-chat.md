@@ -420,3 +420,16 @@ policy of an organization the person is not in at the moment, go through `system
 **An organization owner sees a number**, never a title or which member: `previewOrganizationArchivedRetention` asks each member's shard and adds
 up. It counts fixed groups of 20 members or more, named by a page number and never by a member's id, because an owner who could choose where a
 group starts could count one member alone. It says when somebody could not be counted.
+
+**The sweep** (`archive-retention-sweep.ts`) runs in the shard's housekeeping and has two steps that never meet in one transaction. Once a day it
+announces: one notice with a number, and in the same transaction one `announced` row a chat (200 at most), so a notice that was not written
+leaves nothing to delete. It first asks whether the person or one of their organizations has a window at all, so everybody else's archive is
+never read. And once an hour it hands chats whose week is over to a job each, 20 at most, the ones tried longest ago first.
+
+**The deleting mutation** (`deleteAnnouncedChat`) trusts nothing the sweep saw. It reads the `.global()` rows first (shares, project, policy,
+membership), then this shard's (setting, chat, notice, everything in `keptHere`), and starts the delete in that same transaction through
+`beginThreadDelete`, the first page of the delete every other path uses. A pin, a message or the setting switched off in between wins. A reason
+to keep the chat removes its row, so it needs a new notice and a new week. An error takes everything back.
+
+A shard with no activity for 30 days gets no housekeeping (`HOUSEKEEPING_HORIZON_MS`), so the chats of a person who stays away are not deleted
+until they are back; by then the notice is void and a new one comes first.

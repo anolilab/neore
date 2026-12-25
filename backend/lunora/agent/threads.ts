@@ -887,6 +887,17 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
     };
 }
 
+/**
+ * Starts the delete of a chat inside the caller's own transaction, so what the caller read to decide on it still holds when the chat is
+ * marked as going. The first page runs here with a single message, as the caller has spent `.global()` statements of its own;
+ * `deleteAllForThreadIdAsync` goes on from it in the scheduled chain every other delete uses.
+ */
+export const beginThreadDelete = async (ctx: MutationContext, threadId: Id<"threads">): Promise<void> => {
+    const { cursor, isDone } = await deletePageForThreadIdHandler(ctx, { limit: 1, threadId });
+
+    await runAfterWithRetry(ctx.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { cursor, messagesDone: isDone, threadId }, CLEANUP_RETRY);
+};
+
 // Thread pinning functions
 export const pinThread = internalMutation
     .input({ threadId: v.id("threads") })
@@ -1365,18 +1376,23 @@ export const getChildThreads = query
         return relationships;
     });
 
+/** Removes the link of a branch, side chat or sub-agent chat to the chat it came from. */
+export const removeThreadRelationship = async (ctx: Pick<MutationContext, "db">, threadId: Id<"threads">): Promise<void> => {
+    const relationship = await ctx.db
+        .query("threadRelationships")
+        .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+        .unique();
+
+    if (relationship) {
+        await ctx.db.delete("threadRelationships", relationship._id);
+    }
+};
+
 export const deleteThreadRelationship = internalMutation
     .input({ threadId: v.id("threads") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const relationship = await ctx.db
-            .query("threadRelationships")
-            .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
-            .unique();
-
-        if (relationship) {
-            await ctx.db.delete("threadRelationships", relationship._id);
-        }
+        await removeThreadRelationship(ctx, args.threadId);
 
         return null;
     });

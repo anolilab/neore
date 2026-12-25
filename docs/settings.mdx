@@ -202,6 +202,20 @@ See [Messenger Integration](/docs/messenger).
 
 **Blocked websites for web search:** enter one domain per line (for example `example.com`). The assistant's web search never returns results from those sites or their subdomains, even when it asks for them. This covers web search only; it does not stop the browser tool from visiting a site.
 
+### Delete old archived chats
+
+Settings → Archived chats → **Delete archived chats after**: never (the default), 30, 90 or 365 days. Deleted chats cannot be recovered.
+
+- **Before you turn it on**, a dialog shows how many of your archived chats would be deleted now, with their titles. Locked chats are counted and not named.
+- **You get a notice first.** It says how many chats will be deleted. Nothing is deleted until a full week after it, and each later group of chats gets a notice and a week of its own.
+- **Keep a chat**: open the notice, or Settings → Archived chats, and choose **Keep** next to it under **Will be deleted**. You can take that back later in the list of archived chats.
+- **Turn it off** at any time. That stops deletions already announced. If you change the time, the notices start again.
+- The time counts from the day a chat was archived, or from its last activity after that.
+
+These are never deleted: pinned chats and chats in a pinned project, chats you keep, chats that are running or wait for you, chats a task or trigger goes on with, chats with an open linked pull request, chats that others can open (shared with a person or an organization, with an open invite, a public link, a snapshot link or a guest link), chats of a messenger conversation, and a sub-agent's chat while its main chat is there.
+
+An organization can set a time for its own chats too, see [Organizations](/organizations). The shorter time counts for those chats.
+
 ### Devices
 
 Let the AI use shared folders, a shell and local MCP servers on your own

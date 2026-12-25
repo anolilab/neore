@@ -188,7 +188,8 @@ export const KEEPERS: [string, (harness: Harness, threadId: string) => Promise<u
                     shouldAutoContinue: false,
                     toolNames: [],
                 },
-                createdAt: START - DAY,
+                // Asked late enough to stay open (seven days) through every clock the tests run to.
+                createdAt: START + 14 * DAY,
                 status: "pending",
                 threadId: id,
                 userId: OWNER,
