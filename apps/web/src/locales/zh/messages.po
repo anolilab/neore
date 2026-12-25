@@ -22475,6 +22475,10 @@ msgstr "本地请求失败：{0}"
 msgid "Local request failed."
 msgstr "本地请求失败。"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local, linked server"
+msgstr "本地，关联服务器"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "locale"
 msgstr "区域设置"
@@ -45132,6 +45136,10 @@ msgstr "正在等待智能体…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "正在等待智能体的登录链接…"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
+msgstr "正在等待你电脑上关联的服务器。它正忙或未运行。点击停止可结束等待。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

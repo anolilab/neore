@@ -20,6 +20,8 @@ main process is the one that connects, and the page reaches it through a loopbac
 | `queue.ts` | The line for one server. |
 | `router.ts` | Sends a prompt: line, fallback, waiting for a server that is down. |
 | `door.ts` | The loopback listener. |
+| `links.ts` | Which coding agent uses which server, the agents' door, and what a session knows of its server. |
+| `agent-launch.ts` | How each agent is told at launch. |
 | `log.ts`, `usage.ts` | Figures and failure causes of the last 500 requests, never any text. |
 | `host.ts` | Puts these together for `device/index.ts`. |
 
@@ -41,3 +43,24 @@ main process is the one that connects, and the page reaches it through a loopbac
 - **The chat door's port is kept.** Endpoints saved in the account carry it. When another program took it, the page swaps the port in
   (`apps/web/.../network-servers.ts`), because the path names the server. A send never uses the saved address:
   the program that took the port would get the chat.
+
+## Coding agents (`links.ts`)
+
+- **A linked turn never reaches a cloud model.** Everything below follows from it: a link that cannot be honoured stops the start, a
+  removed server ends the session's turns, and there is no way back to the agent's own account except to unlink it.
+- **Told at launch, never in the agent's files.** Codex takes `CODEX_CONFIG` and `MODEL_PROVIDER`, OpenCode `OPENCODE_CONFIG_CONTENT`,
+  Pi (through `pi-acp`) `PI_ACP_PI_COMMAND`, a small script that adds an extension. Checked with codex-acp 2.18.0, OpenCode 2.6.7 and
+  pi-acp 0.0.36 with Pi 1.11.0, each with a stub cloud set as its default: linked, the stub got no request; unlinked, it got every one.
+- **Pi needs a guard of its own.** It lists the models of every account it knows, and picking one works. The extension sets the linked
+  model back and gives every other provider a closed port as its address. Throwing in Pi's `before_provider_request` does not stop a
+  request, Pi reports the error and sends it. In OpenCode `enabled_providers` does the job; in Codex a model's name does not change
+  its provider.
+- **The door names the model.** Codex asks for a model of OpenAI's to title a chat, whatever its settings say. The door replaces the
+  name; the server refuses the format of that one request and Codex keeps its own title.
+- **424 instead of a 5xx.** The agents send again after a 5xx, three to thirteen times in the measurement. The wait in the router was
+  the retry, and a request that broke off may have run. After such a failure the door refuses the rest of the turn.
+- **Empty comments while it is silent.** The agents' clients give up after some minutes without a byte; a streamed request gets
+  `: waiting` every 20 seconds until the server answers.
+- **The prompt is held in the session** (`AgentSession.awaitLinkedServer`), so an agent whose server is down never hears it and a Stop
+  has nothing to cancel in the agent.
+- **What leaves this computer**: the event `linked_server { waiting }`. The reply keeps `linkedServer: true`.

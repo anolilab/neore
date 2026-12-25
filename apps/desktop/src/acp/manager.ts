@@ -9,6 +9,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
+import type { AgentLinks } from "../inference/links";
+import type { SessionLink } from "../inference/session-link";
 import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
@@ -204,6 +206,13 @@ export interface ManagerOptions {
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel" | "worktreeBranch" | "worktreeId"> | undefined;
+
+    /**
+     * The agents linked to a model server of the person's own (`inference/links.ts`). A start of one gets what it is handed here or does not happen:
+     * without it the agent would use its own account. Absent (a server's manager): no agent is linked.
+     */
+    links?: Pick<AgentLinks, "isLinked" | "start">;
+
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
     /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
@@ -264,6 +273,15 @@ const checkpointsOf = (checkpoints: Pick<Checkpoints, "afterTurn" | "beforeTurn"
         afterTurn: async (turnId) => await checkpoints.afterTurn(root, turnId),
         beforeTurn: async (turn) => await checkpoints.beforeTurn(root, turn),
     };
+};
+
+/** A plan that is not used, or whose start failed: the scratch folder a probe plan made for itself goes, and so does a link's address. */
+const dropPlan = async (plan: SpawnPlan, link: SessionLink | undefined): Promise<void> => {
+    link?.close();
+
+    if (plan.scratch) {
+        await removeQuietly(plan.cwd);
+    }
 };
 
 /** Whether a session still holds its folder: not ended, or ended with the agent's process not yet gone. */
@@ -514,7 +532,7 @@ export class AcpManager {
         try {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
-            session = await this.planCurrent(agentKey, folder, (plan) => {
+            session = await this.planCurrent(agentKey, folder, (plan, link) => {
                 requireSupported(plan, this.options.platform);
                 firstParty = plan.firstParty;
                 // The session takes over the place the start held.
@@ -557,6 +575,7 @@ export class AcpManager {
                         lifecycle: {
                             ended: () => {
                                 runner?.stop();
+                                link?.close();
 
                                 // Once per session object, whatever ended it, a failed start included.
                                 if (remote !== undefined) {
@@ -568,6 +587,7 @@ export class AcpManager {
                             turnEnded: () => runner?.turnEnded(),
                             turnStarted: () => runner?.turnStarted(),
                         },
+                        ...link !== undefined && { link },
                         log: this.options.log,
                         // A start that asked for a token and went on without one says so, once, in the session itself.
                         ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
@@ -613,7 +633,7 @@ export class AcpManager {
                 }
 
                 return created;
-            }, ask);
+            }, ask, true);
         } catch (error) {
             // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
             if (remote !== undefined) {
@@ -1319,11 +1339,17 @@ export class AcpManager {
      * session it would become is not yet there for `closeUnapproved` to close. `start` runs in the same continuation as the
      * last check, so nothing can revoke the plan between that check and what `start` does with it.
      */
-    private async planCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started, ask?: GatewayStart): Promise<Started> {
+    private async planCurrent<Started>(
+        agentKey: string,
+        folder: string | null,
+        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        ask?: GatewayStart,
+        takesPrompts = false,
+    ): Promise<Started> {
         this.planning.set(agentKey, (this.planning.get(agentKey) ?? 0) + 1);
 
         try {
-            return await this.planUntilCurrent(agentKey, folder, start, ask);
+            return await this.planUntilCurrent(agentKey, folder, start, ask, takesPrompts);
         } finally {
             const left = (this.planning.get(agentKey) ?? 1) - 1;
 
@@ -1343,36 +1369,44 @@ export class AcpManager {
         return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
     }
 
+    /** The plan of an agent linked to a model server, with what sends its requests there. */
+    private async withServer(plan: SpawnPlan, agentKey: string): Promise<{ link?: SessionLink; plan: SpawnPlan }> {
+        const linked = await this.options.links?.start(agentKey);
+
+        return linked === undefined ? { plan } : { link: linked.link, plan: { ...plan, env: { ...plan.env, ...linked.env } } };
+    }
+
     private async planUntilCurrent<Started>(
         agentKey: string,
         folder: string | null,
-        start: (plan: SpawnPlan) => Started,
-        ask?: GatewayStart,
+        start: (plan: SpawnPlan, link?: SessionLink) => Started,
+        ask: GatewayStart | undefined,
+        takesPrompts: boolean,
     ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
             // eslint-disable-next-line no-await-in-loop -- each plan depends on the approvals as they are now
-            const plan = await this.planFor(agentKey, folder, ask);
+            const planned = await this.planFor(agentKey, folder, ask);
+            // Only a session that takes prompts is given its server: a sign-in and an import ask no model. Nothing is awaited for an agent that is not
+            // linked, as for one with no gateway to ask (`planFor`).
+            const isLinked = takesPrompts && this.options.links?.isLinked(agentKey) === true;
+            // eslint-disable-next-line no-await-in-loop -- as above
+            const { link, plan } = isLinked ? await this.withServer(planned, agentKey) : { plan: planned };
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {
-                    return start(plan);
+                    return start(plan, link);
                 } catch (error) {
                     // The folder exists before anything starts; a start that fails must not leave it behind.
-                    if (plan.scratch) {
-                        // eslint-disable-next-line no-await-in-loop -- the loop ends here either way
-                        await removeQuietly(plan.cwd);
-                    }
+                    // eslint-disable-next-line no-await-in-loop -- the loop ends here either way
+                    await dropPlan(plan, link);
 
                     throw error;
                 }
             }
 
-            // The plan is dropped, and with it the scratch folder a probe plan made for itself.
-            if (plan.scratch) {
-                // eslint-disable-next-line no-await-in-loop -- the folder goes before the next plan makes another
-                await removeQuietly(plan.cwd);
-            }
+            // eslint-disable-next-line no-await-in-loop -- the folder goes before the next plan makes another
+            await dropPlan(plan, link);
 
             if (attempt >= 3) {
                 throw new Error("The agent's approvals changed while it started. Try again.");

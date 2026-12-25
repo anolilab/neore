@@ -389,6 +389,9 @@ export const vHostEvent = v.union(
         state: v.union(v.literal("after"), v.literal("before")),
         status: v.union(v.literal("not_recorded"), v.literal("recorded")),
     }),
+    // The turn runs on a model server of the person's own that the agent is linked to on that computer, and whether it waits for it. Only this:
+    // which server it is stays there. Not agent output (`isAgentEvent`).
+    v.object({ kind: v.literal("linked_server"), waiting: v.boolean() }),
     v.object({ kind: v.literal("turn_start"), text: v.string().max(100_000) }),
     v.object({ kind: v.literal("text"), text: v.string().max(65_536) }),
     v.object({ kind: v.literal("reasoning"), text: v.string().max(65_536) }),

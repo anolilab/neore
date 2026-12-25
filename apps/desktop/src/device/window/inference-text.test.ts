@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { ServerUse } from "../../inference/host";
 import type { ServerProbe } from "../../inference/probe";
-import { loadLine, modelLines, statusLine, useLines } from "./inference-text";
+import { linkChoices, linkLine, loadLine, modelLines, statusLine, useLines } from "./inference-text";
 
 const probe = (overrides: Partial<ServerProbe>): ServerProbe => {
     return { checkedAt: 0, kind: "Ollama", latencyMs: 12, models: [{ id: "a" }], state: "ready", ...overrides };
@@ -62,5 +63,42 @@ describe(modelLines, () => {
 
         expect(modelLines([{ contextWindow: 8192, id: "x", loaded: true, vision: true }])).toStrictEqual(["x (8,192 tokens, reads images, loaded)"]);
         expect(modelLines(models).at(-1)).toBe("and 2 more models");
+    });
+});
+
+describe("the coding agents' links", () => {
+    const server = (id: string, state: ServerProbe["state"]): ServerUse => {
+        return {
+            baseUrl: "",
+            hasKey: false,
+            id,
+            isFresh: true,
+            limit: 1,
+            limitIsSet: false,
+            line: { active: 0, waiting: 0 },
+            name: id,
+            probe: probe({ models: [{ id: "a" }, { id: "b" }], state }),
+            stats: { failed: 0, requests: 0, tokens: 0 },
+        };
+    };
+    const link = { model: "b", serverId: "box" };
+
+    it("offers each ready server's models, and what is linked also while its server is down", () => {
+        expect(linkChoices([server("box", "ready"), server("off", "down")], undefined).map(({ name }) => name)).toStrictEqual(["box: a", "box: b"]);
+        expect(linkChoices([server("box", "down")], link)).toStrictEqual([{ link, name: "box: b" }]);
+        expect(linkChoices([server("box", "ready")], link)).toHaveLength(2);
+    });
+
+    it("says what a link does now", () => {
+        const view = (enabled: boolean, state: ServerProbe["state"]) => {
+            return { agentLinks: { agents: [], enabled }, servers: [server("box", state)] };
+        };
+        const agent = { key: "pi", label: "Pi" };
+
+        expect(linkLine(agent, view(true, "ready"))).toContain("Not linked");
+        expect(linkLine({ ...agent, link }, view(false, "ready"))).toContain("does nothing while the switch above is off");
+        expect(linkLine({ ...agent, link }, view(true, "ready"))).toContain("Linked to box from its next session on");
+        expect(linkLine({ ...agent, link }, view(true, "down"))).toContain("wait until the server is back");
+        expect(linkLine({ ...agent, taken: "CODEX_CONFIG" }, view(true, "ready"))).toContain("CODEX_CONFIG");
     });
 });

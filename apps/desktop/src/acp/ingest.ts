@@ -537,6 +537,11 @@ export class HostPoster implements SessionObserver {
         }
     }
 
+    /** The turn runs on the linked server, and whether it waits for it now. Queued by itself, like a checkpoint. */
+    public linkedServer(_sessionId: string, turnId: string, waiting: boolean): void {
+        this.channels.get(turnId)?.enqueue({ kind: "linked_server", waiting });
+    }
+
     public text(_sessionId: string, turnId: string, delta: string): void {
         const channel = this.channels.get(turnId);
 

@@ -781,6 +781,7 @@ export const getStreamText = internalQuery
                             toolKind: v.string().max(64),
                         }),
                     ),
+                    waitsForServer: v.optional(v.literal(true)),
                 }),
             ),
             /** A coding agent's turn only (`acp/`). */

@@ -1,5 +1,6 @@
 /** The words of the inference server list, apart from the page so they can be tested. */
-import type { ServerUse } from "../../inference/host";
+import type { InferenceUseView, ServerUse } from "../../inference/host";
+import type { AgentLinkView } from "../../inference/links";
 import type { FailureCause } from "../../inference/log";
 import type { ServerModel, ServerProbe } from "../../inference/probe";
 import type { ServerView } from "../../inference/registry";
@@ -123,3 +124,43 @@ export const modelLines = (models: ReadonlyArray<ServerModel>): string[] => [
     ...models.slice(0, SHOWN_MODELS).map((model) => modelLine(model)),
     ...(models.length > SHOWN_MODELS ? [`and ${count(models.length - SHOWN_MODELS, "more model")}`] : []),
 ];
+
+/** Every model a linked agent could use, by server. What it is linked to is in the list also while its server says nothing. */
+export const linkChoices = (servers: ReadonlyArray<ServerUse>, linked: AgentLinkView["link"]): { link: { model: string; serverId: string }; name: string }[] => {
+    const choices = servers.flatMap(({ id, name, probe }) =>
+        probe?.state === "ready"
+            ? probe.models.map((model) => {
+                  return { link: { model: model.id, serverId: id }, name: `${name}: ${model.id}` };
+              })
+            : [],
+    );
+
+    if (linked && choices.every(({ link }) => link.model !== linked.model || link.serverId !== linked.serverId)) {
+        const name = servers.find(({ id }) => id === linked.serverId)?.name ?? "a removed server";
+
+        choices.unshift({ link: linked, name: `${name}: ${linked.model}` });
+    }
+
+    return choices;
+};
+
+/** What an agent's link does now. */
+export const linkLine = ({ link, taken }: AgentLinkView, { agentLinks, servers }: Pick<InferenceUseView, "agentLinks" | "servers">): string => {
+    if (taken !== undefined) {
+        return `It has its own ${taken} variable, which a link would replace. Remove that variable from the agent to link it.`;
+    }
+
+    if (link === undefined) {
+        return "Not linked: it uses its own settings.";
+    }
+
+    if (!agentLinks.enabled) {
+        return "Its link does nothing while the switch above is off: it uses its own settings.";
+    }
+
+    const server = servers.find(({ id }) => id === link.serverId);
+
+    return server?.probe?.state === "down"
+        ? `Linked to ${server.name}, which is not reachable. Its turns wait until the server is back.`
+        : `Linked to ${server?.name ?? "a removed server"} from its next session on. A running session keeps what it started with.`;
+};

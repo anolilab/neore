@@ -95,6 +95,7 @@ const vStreamBody = v.object({
                     toolKind: v.string().max(64),
                 }),
             ),
+            waitsForServer: v.optional(v.literal(true)),
         }),
     ),
     /** A coding agent's turn only (`acp/`): "Sending" until `received`, "Working" from `running`. */

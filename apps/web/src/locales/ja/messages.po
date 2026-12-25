@@ -22475,6 +22475,10 @@ msgstr "ローカルリクエストに失敗しました：{0}"
 msgid "Local request failed."
 msgstr "ローカルリクエストに失敗しました。"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local, linked server"
+msgstr "ローカル（リンク先サーバー）"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "locale"
 msgstr "ロケール"
@@ -45132,6 +45136,10 @@ msgstr "エージェントを待っています…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "エージェントのサインインリンクを待っています…"
+
+#: src/features/chat/thread/host-activity.tsx
+msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
+msgstr "コンピューター上のリンク先サーバーを待っています。使用中か、起動していません。停止で待機を終了します。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

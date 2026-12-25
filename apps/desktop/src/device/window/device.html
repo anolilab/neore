@@ -176,6 +176,17 @@
                     <button type="button" id="inference-find">Find servers</button>
                     <ul id="inference-found" aria-label="Servers found"></ul>
                     <p id="inference-notice" class="muted" role="status" aria-live="polite"></p>
+                    <h3 id="inference-agents-heading">Coding agents</h3>
+                    <p id="inference-agents-help" class="muted">
+                        A linked coding agent sends its model requests to your server, never to a cloud model. While the server is down, its turns wait. Only the model requests
+                        are covered: the agent's updates, its own telemetry and the tools it runs still use the internet. The agent's own settings are not changed.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="inference-agents" aria-describedby="inference-agents-help" />
+                        Let coding agents use these servers
+                    </label>
+                    <p id="inference-agents-none" class="muted" hidden>No agent on this computer can be linked. Codex, OpenCode and Pi can, once you have added them.</p>
+                    <ul id="inference-agent-links" aria-labelledby="inference-agents-heading"></ul>
                 </div>
                 <p id="inference-error" class="error" role="alert"></p>
 

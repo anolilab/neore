@@ -25791,6 +25791,27 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"linked_server\""
+                },
+                "waiting": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"permission_resolved\""
                 },
                 "outcome": {
