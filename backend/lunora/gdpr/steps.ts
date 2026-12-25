@@ -108,11 +108,16 @@ export const collectProfile = internalQuery
         };
     });
 
+/** One row per purpose, and only `measurement` exists: far above what one person holds. */
+const CONSENT_PURPOSES_MAX = 20;
+
 export const collectSettings = internalQuery
     .input({ userId: v.string() })
     .output(
         v.object({
             aiUserPreferences: v.union(v.any(), v.null()),
+            // The person's stored consent choices (`gdpr/consent.ts`), one per purpose; the audit history holds the earlier ones.
+            consents: v.array(v.object({ granted: v.boolean(), grantedAt: v.number(), purpose: v.string(), revokedAt: v.optional(v.number()) })),
             // The OAuth clients kept for the person's own MCP servers (`connectors/mcp-oauth-clients.ts`): never the secret.
             mcpOAuthClients: v.array(
                 v.object({
@@ -128,6 +133,10 @@ export const collectSettings = internalQuery
         }),
     )
     .query(async ({ args: { userId }, ctx: context }) => {
+        const consents = await context.db
+            .query("gdprConsent")
+            .withIndex("by_user_and_purpose", (q) => q.eq("userId", userId))
+            .take(CONSENT_PURPOSES_MAX);
         const userSettings = await context.db
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -164,6 +173,9 @@ export const collectSettings = internalQuery
                       sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
+            consents: consents.map(({ granted, grantedAt, purpose, revokedAt }) => {
+                return { granted, grantedAt, purpose, ...(revokedAt !== undefined && { revokedAt }) };
+            }),
             mcpOAuthClients: await collectMcpOAuthClientsForExport(context, userId),
             userSettings: userSettings || null,
         };
@@ -384,6 +396,8 @@ export const collectConversations = internalAction.input({ userId: v.string() })
     // `thread.summaryTYPO` an error; this annotation only has to describe the
     // wire shape.
     const conversations: {
+        /** Archived-chat deletion (`chat/archive-retention.ts`): the person kept the chat from it, or was told it would go, and when. */
+        archivedRetention?: { noticeAt?: number; state: "announced" | "kept" };
         /** The condensed copies of the thread's older turns made while it sat idle (`agent/thread-summaries.ts`). */
         contextSummaries: { coveredCount: number; coveredUpToMessageId: string; createdAt: number; kind?: "compact"; summary: string }[];
         /** The thread's guest links, with or without notes: when each was made and when it lapses. */
@@ -446,6 +460,11 @@ export const collectConversations = internalAction.input({ userId: v.string() })
             userTags: string[];
         };
     }[] = [];
+
+    const retentionRows = await readAllPages(
+        async (cursor) => await context.runQuery(internal.chat.archive_retention.listRetentionForExport, { cursor, userId }),
+    );
+    const retentionByThread = new Map(retentionRows.map(({ threadId, ...retention }) => [threadId, retention]));
 
     // The user's snapshot links, one `.global()` read per page by owner (not one per chat), grouped by the chat they are on.
     const snapshotsByThread = new Map<string, (typeof conversations)[number]["snapshots"]>();
@@ -574,7 +593,16 @@ export const collectConversations = internalAction.input({ userId: v.string() })
                     async (cursor) => await context.runQuery(internal.chat.pins.functions.listPinsForExport, { cursor, threadId, userId }),
                 );
 
-                conversations.push({ ...collected, guestLinks, guestNotes, pins, snapshots: snapshotsByThread.get(threadId) ?? [] });
+                const archivedRetention = retentionByThread.get(threadId);
+
+                conversations.push({
+                    ...collected,
+                    ...(archivedRetention && { archivedRetention }),
+                    guestLinks,
+                    guestNotes,
+                    pins,
+                    snapshots: snapshotsByThread.get(threadId) ?? [],
+                });
             }
         }
 
