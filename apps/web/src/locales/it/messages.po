@@ -2599,6 +2599,10 @@ msgstr "Un link GitHub a una cartella di skill o al suo SKILL.md, un link skills
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "Un obiettivo raggruppa più attività. Il suo avanzamento dipende da quante sono completate."
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "un obiettivo è fissato"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "Una chat di gruppo. Una domanda del proprietario riceve risposta da tre agenti a turno: un revisore della sicurezza, un revisore delle prestazioni e un responsabile che riassume."
@@ -4916,6 +4920,10 @@ msgstr "Risposta pronta"
 msgid "Answer sent — continuing"
 msgstr "Risposta inviata — si continua"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "Rispondi presto: scade tra {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "Rispondere al fornitore"
@@ -5875,7 +5883,6 @@ msgstr "auto"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5890,6 +5897,10 @@ msgstr "Auto"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "Arricchimento multimediale automatico"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "Modello automatico"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -9315,21 +9326,9 @@ msgstr "Ragionamento visivo complesso che richiede un pensiero trasparente sugli
 msgid "Composer"
 msgstr "Composer"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "Opzioni del composer"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "Opzioni del composer, il contesto si sta riempiendo"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "Opzioni del composer, il contesto è pieno"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "Opzioni del composer, il contesto è quasi pieno"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -15488,6 +15487,10 @@ msgstr "Scade il {expires}"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Expires in {remainingTime}"
 msgstr "Scade tra {remainingTime}"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "Scade tra {time}"
 
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
@@ -21854,6 +21857,14 @@ msgstr "Tipo di obiettivo"
 msgid "Less"
 msgstr "Meno"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "Restano meno di 5 minuti per rispondere."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "Resta meno di un minuto per rispondere."
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -24549,6 +24560,10 @@ msgstr "Altre richieste sono in attesa nella conversazione del sub-agente."
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "Più passaggi = qualità più alta, generazione più lunga"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "Restano più di 5 minuti per rispondere."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -32624,6 +32639,10 @@ msgstr "Risposta non riuscita: riprova"
 msgid "Response language: {0}"
 msgstr "Lingua della risposta: {0}"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "lingua della risposta: {languageName}"
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Restart Ollama ({0})"
@@ -39669,6 +39688,18 @@ msgstr "La connessione non è stata completata: {reason}"
 msgid "The connection was not completed."
 msgstr "La connessione non è stata completata."
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "il contesto si sta riempiendo"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "il contesto è pieno"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "il contesto è quasi pieno"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
 msgstr "La conversazione è in fase di condensazione. Riprova tra un momento."
@@ -40826,6 +40857,10 @@ msgstr "Il testo è troppo lungo. Il limite è di {bodyLimit} byte."
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "Il thread lascia il tuo elenco attivo fino ad allora. Un’approvazione, una domanda o un’esecuzione non riuscita lo riportano prima."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "Il tempo per rispondere è scaduto. Puoi ancora inviare, ma l’agente potrebbe essere già andato avanti."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."

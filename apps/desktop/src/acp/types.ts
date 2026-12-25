@@ -69,6 +69,8 @@ export interface QuestionView {
     id: number;
     message: string;
     sessionId: string;
+    /** How long the core still waits for an answer. */
+    waitLeftMs: number;
 }
 
 /** What a registry install pinned; set only on an agent that came from one. */

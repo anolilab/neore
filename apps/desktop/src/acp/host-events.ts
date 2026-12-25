@@ -5,7 +5,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { PlanEntry } from "./plan";
 import type { HostAnswer, HostQuestionField } from "./question";
-import { cutText, QUESTION_LIMITS } from "./question";
+import { cutText, QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
 import type { StopReason } from "./types";
 import type { UsageLimit } from "./usage-limit";
 
@@ -33,6 +33,8 @@ export type PermissionOutcomeKind = "allowed" | "cancelled" | "declined";
 
 /** A form question the agent asked (`question.ts`): the fields are the host's own (ids `f0`, `f1` ..., choices as labels), never the agent's keys. */
 export interface QuestionRequestEvent {
+    /** When it was asked, on this computer's clock. Never posted: the post says how long the question still waits (`wirePost`). */
+    askedAt?: number;
     fields: HostQuestionField[];
     kind: "question_request";
     message: string;
@@ -169,14 +171,28 @@ export interface PlanEvent {
 
 /**
  * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), and the event
- * itself is what the backend stores. Never changes the events a channel keeps, so a retry makes the same post.
+ * itself is what the backend stores. A form question says how long it still waits as of `now`, so one held up by an outage does not promise the whole
+ * wait. Never changes the events a channel keeps: the backend drops a repeated slot, whatever it says then.
  */
-export const wirePost = (events: HostEvent[]): { carriesHandoff?: true; events: HostEvent[] } => {
-    if (events.every((event) => event.kind !== "turn_start" || event.carriesHandoff !== true)) {
-        return { events };
-    }
+export const wirePost = (events: HostEvent[], now: number): { carriesHandoff?: true; events: WireEvent[] } => {
+    const carriesHandoff = events.some((event) => event.kind === "turn_start" && event.carriesHandoff === true);
 
-    return { carriesHandoff: true, events: events.map((event) => (event.kind === "turn_start" ? { kind: event.kind, text: event.text } : event)) };
+    return {
+        ...(carriesHandoff && { carriesHandoff: true }),
+        events: events.map((event): WireEvent => {
+            if (event.kind === "turn_start") {
+                return { kind: event.kind, text: event.text };
+            }
+
+            if (event.kind !== "question_request") {
+                return event;
+            }
+
+            const { askedAt, ...request } = event;
+
+            return askedAt === undefined ? request : { ...request, waitLeftMs: Math.min(QUESTION_WAIT_MS, Math.max(0, QUESTION_WAIT_MS - (now - askedAt))) };
+        }),
+    };
 };
 
 /**
@@ -205,6 +221,9 @@ export type HostEvent =
     | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
     | { carriesHandoff?: boolean; kind: "turn_start"; text: string }
     | { kind: "reasoning" | "text"; text: string };
+
+/** An event as it is posted. */
+type WireEvent = HostEvent | (QuestionRequestEvent & { waitLeftMs: number });
 
 export interface HostSessionInfo {
     agentKey: string;
