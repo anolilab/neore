@@ -7,7 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
-import { EXTRACTED_TEXT_PREVIEW_BYTES, MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES, extractedTextKeyFor, readExtractedText } from "../lib/extracted-text";
+import { EXTRACTED_TEXT_PREVIEW_BYTES, MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES, extractedTextKeyFor, readDocumentTexts } from "../lib/extracted-text";
 import { EXTRACTION_MESSAGES, type ExtractionReason } from "../lib/extraction-reason";
 import schema from "../schema";
 import { getFile } from "./client/files";
@@ -35,6 +35,8 @@ vi.mock("../lib/services", async (importOriginal) => {
 });
 
 const OWNER = "user-owner";
+const CUT_PREVIEW = /^x+\n\n\[Only the first 262144 of 1900001 characters of plan\.docx are shown\.\]$/u;
+const CUT_OF_700K = /Only the first \d+ of 700000 characters/u;
 const LEAKED_WORDING = /xberg|pdfium|[{}]|Parser returned/u;
 const HASH = "a".repeat(64);
 // The old shared form of a key, which needs no upload record to be stored (`lib/chat-file-key.ts`).
@@ -224,17 +226,17 @@ describe("extracted text past the row's preview", () => {
     it("keeps the first 256 KB in the row, cut on a character, and the whole text in R2", async () => {
         const text = twoByte(EXTRACTED_TEXT_PREVIEW_BYTES) + twoByte(EXTRACTED_TEXT_PREVIEW_BYTES * 2);
 
-        mocks.extractDocument.mockResolvedValue(parsed(`é${text}`));
+        mocks.extractDocument.mockResolvedValue(parsed(`a${text}`));
 
         await extract();
 
         const stored = (await row())!;
 
-        // `é` first shifts the cut off a character boundary: the preview ends one byte early rather than inside one.
-        expect(new TextEncoder().encode(stored.extractedText).byteLength).toBe(EXTRACTED_TEXT_PREVIEW_BYTES);
+        // The one-byte `a` shifts every two-byte character to an odd offset, so the cut at 256 KB falls inside one: the preview ends a byte early.
+        expect(new TextEncoder().encode(stored.extractedText).byteLength).toBe(EXTRACTED_TEXT_PREVIEW_BYTES - 1);
         expect(stored.extractedText).not.toContain("\u{FFFD}");
         expect(stored).toMatchObject({ extractedChars: text.length + 1, extractedTextKey: extractedTextKeyFor(fileId), extractionStatus: "completed" });
-        expect(new TextDecoder().decode(objects.get(extractedTextKeyFor(fileId)))).toBe(`é${text}`);
+        expect(new TextDecoder().decode(objects.get(extractedTextKeyFor(fileId)))).toBe(`a${text}`);
     });
 
     it("keeps a text that fits the row in the row", async () => {
@@ -247,39 +249,97 @@ describe("extracted text past the row's preview", () => {
         expect(bucket.store).not.toHaveBeenCalled();
     });
 
+    const readers = async () => {
+        const { extractedChars, extractedText, extractedTextKey } = await getFile({ ...actionContext(), storage: bucket } as never, fileId, { userId: OWNER });
+
+        return { extractedChars, extractedText, extractedTextKey, filename: "plan.docx" };
+    };
+    const saveBig = async (text: string) => {
+        mocks.extractDocument.mockResolvedValue(parsed(text));
+        await extract();
+    };
+
     it("is read whole by the readers, from R2", async () => {
         const text = "x".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 3);
 
-        mocks.extractDocument.mockResolvedValue(parsed(text));
-        await extract();
+        await saveBig(text);
 
-        const { extractedText } = await getFile({ ...actionContext(), storage: bucket } as never, fileId, { userId: OWNER });
-
-        expect(extractedText).toBe(text);
+        expect(await readDocumentTexts({ storage: bucket }, [await readers()])).toEqual([text]);
     });
 
-    it("is not handed to a message when it is too long for the message's row, so the file goes as itself", async () => {
-        mocks.extractDocument.mockResolvedValue(parsed("x".repeat(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES + 1)));
-        await extract();
+    it("never downloads an object whose character count cannot fit the message, and sends the preview with a marker", async () => {
+        await saveBig("x".repeat(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES + 1));
+        bucket.download.mockClear();
 
-        const { extractedText, filePart } = await getFile({ ...actionContext(), storage: bucket } as never, fileId, { userId: OWNER });
+        const [text] = await readDocumentTexts({ storage: bucket }, [await readers()]);
 
-        expect(extractedText).toBeUndefined();
-        expect(filePart).toBeDefined();
+        expect(bucket.download).not.toHaveBeenCalled();
+        expect(text).toMatch(CUT_PREVIEW);
     });
 
-    it("falls back to the preview when the object cannot be read", async () => {
-        const text = "y".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 2);
+    it("never reads an object past what the message has left, even when its character count says it fits", async () => {
+        // 700,000 UTF-16 units pass for fitting by count, but at three bytes each they are 2.1 MB: the read is capped, not trusted.
+        await saveBig("€".repeat(700_000));
+        const [text] = await readDocumentTexts({ storage: bucket }, [await readers()]);
 
-        mocks.extractDocument.mockResolvedValue(parsed(text));
-        await extract();
+        expect(new TextEncoder().encode(text).byteLength).toBeLessThanOrEqual(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES);
+        expect(text).toMatch(CUT_OF_700K);
+    });
+
+    it("shares one budget between documents, so two long texts never pass the row", async () => {
+        await saveBig("a".repeat(1_200_000));
+
+        const document = await readers();
+        const texts = await readDocumentTexts({ storage: bucket }, [document, document]);
+        const bytes = texts.map((text) => new TextEncoder().encode(text).byteLength);
+
+        expect(bytes[0]).toBeGreaterThan(1_100_000);
+        expect(texts[0]).not.toContain("Only the first");
+        expect(texts[1]).toContain("Only the first");
+        expect(bytes[0]! + bytes[1]!).toBeLessThanOrEqual(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES);
+    });
+
+    it("falls back to the preview, with a marker, when the object cannot be read", async () => {
+        await saveBig("y".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 2));
         objects.delete(extractedTextKeyFor(fileId));
-
-        const stored = (await row())!;
-
         vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-        expect(await readExtractedText({ storage: bucket }, stored)).toBe(stored.extractedText);
+        const document = await readers();
+        const [text] = await readDocumentTexts({ storage: bucket }, [document]);
+
+        expect(text).toBe(
+            `${document.extractedText}\n\n[Only the first ${String(document.extractedText!.length)} of ${String(EXTRACTED_TEXT_PREVIEW_BYTES * 2)} characters of plan.docx are shown.]`,
+        );
+    });
+
+    it("takes the object back when saving its key throws, so nothing is orphaned", async () => {
+        mocks.extractDocument.mockResolvedValue(parsed("z".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 2)));
+
+        const context = actionContext();
+        const run = context.runMutation;
+
+        context.runMutation = async (reference: unknown, args: unknown) => {
+            if ((args as { extractedTextKey?: string }).extractedTextKey) {
+                throw new Error("D1 unavailable");
+            }
+
+            return await run(reference, args);
+        };
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await (extractDocumentText as any).handler(context, { fileId, mediaType: "application/pdf", storageId: SOURCE_KEY });
+
+        expect(objects.has(extractedTextKeyFor(fileId))).toBe(false);
+        expect(await row()).toMatchObject({ extractionReason: "failed", extractionStatus: "failed" });
+    });
+
+    it("refuses to save into a row a delete has marked, even though it is still there, and takes the object back", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("chatFiles", fileId, { discardingAt: Date.now() }));
+        mocks.extractDocument.mockResolvedValue(parsed("z".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 2)));
+
+        await extract();
+
+        expect(objects.has(extractedTextKeyFor(fileId))).toBe(false);
+        expect((await row())!.extractedTextKey).toBeUndefined();
     });
 
     it("takes the object back when the file was deleted while its text was read", async () => {
@@ -359,5 +419,30 @@ describe("deleting a file", () => {
         await runRecordedDeletes(page.map((record) => record._id));
 
         expect(objects.has(extractedTextKeyFor(fileId))).toBe(false);
+    });
+
+    it("records the text object of a file deleted while its extraction was still running, before any key is on the row", async () => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteFiles, { fileIds: [fileId], force: true }));
+
+        const { page } = (await harness.run(async (ctx: any) => await ctx.db.chatFileObjectDeletes.findMany({ where: {} }))) as {
+            page: { storageId: string }[];
+        };
+
+        expect(page.map((record) => record.storageId)).toContain(extractedTextKeyFor(fileId));
+    });
+
+    it("does not delete the text object a re-extraction wrote again under the same key", async () => {
+        await saveLargeText();
+        mocks.extractDocument.mockResolvedValue(parsed("now short"));
+        await extract();
+        // The recorded delete of the first object has not run yet; a second extraction writes the key again.
+        mocks.extractDocument.mockResolvedValue(parsed("q".repeat(EXTRACTED_TEXT_PREVIEW_BYTES * 2)));
+        await extract();
+
+        const { page } = (await harness.run(async (ctx: any) => await ctx.db.chatFileObjectDeletes.findMany({ where: {} }))) as { page: { _id: string }[] };
+
+        await deleteStoredObjects(actionContext() as never, page.map((record) => record._id) as never);
+
+        expect(objects.has(extractedTextKeyFor(fileId))).toBe(true);
     });
 });

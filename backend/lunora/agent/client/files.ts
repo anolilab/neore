@@ -1,6 +1,5 @@
 import type { AssistantContent, FilePart, ImagePart, ModelMessage, UserContent } from "ai";
 
-import { readExtractedText } from "../../lib/extracted-text";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
@@ -225,8 +224,11 @@ export const getFile = async (
 
     return {
         ...getParts(toStorageRef(file.storageId), file.mediaType, file.filename),
-        // The whole text, from R2 when the row holds only a preview (`lib/extracted-text.ts`).
-        extractedText: await readExtractedText(ctx, file),
+        // The row's own text, a preview when `extractedTextKey` names an object; `readDocumentTexts` (`lib/extracted-text.ts`) reads
+        // the whole under the message's one budget.
+        extractedChars: file.extractedChars,
+        extractedText: file.extractedText,
+        extractedTextKey: file.extractedTextKey,
         extractionReason: file.extractionReason,
         extractionStatus: file.extractionStatus,
         file: {

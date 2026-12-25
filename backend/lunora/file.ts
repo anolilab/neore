@@ -24,7 +24,7 @@ import { v } from "lunorash/server";
 
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/internal";
-import { internalAction, internalMutation } from "./_generated/server";
+import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
@@ -121,6 +121,39 @@ export const getChatFileExtraction = authQuery
     });
 
 /**
+ * Take a failed file back to `pending` in one conditional write (a double click gets `false`) and schedule its extraction. `chatFiles` is
+ * `.global()`, so the write is not undone with the mutation: when the scheduler refuses, the failure is put back, so the chip is not
+ * left reading a run that was never scheduled, and the error goes on to the caller.
+ */
+export const startReadingAgain = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    file: { _id: string; mediaType: string; storageId: string },
+): Promise<boolean> => {
+    const { applied } = await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, {
+        patch: { extractionStatus: "pending" },
+        where: { discardingAt: null, extractionStatus: "failed" },
+    });
+
+    if (!applied) {
+        return false;
+    }
+
+    try {
+        await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
+            fileId: file._id as Id<"chatFiles">,
+            mediaType: file.mediaType,
+            storageId: file.storageId,
+        });
+    } catch (error) {
+        await ctx.db.patch("chatFiles", file._id as Id<"chatFiles">, { extractionStatus: "failed" });
+
+        throw error;
+    }
+
+    return true;
+};
+
+/**
  * Read a chat attachment again after a failure that was the reader's, not the file's (`timeout`, `unavailable`). Only the holder of
  * a `chatFileAccess` grant may ask, and only for a file whose last try failed for such a reason: the row goes back to `pending` in one
  * conditional write, so a double click schedules one run. Answers whether a run was scheduled.
@@ -151,22 +184,7 @@ export const retryChatFileExtraction = authMutation
             return false;
         }
 
-        const { applied } = await ctx.db.patchIf("chatFiles", file._id, {
-            patch: { extractionStatus: "pending" },
-            where: { discardingAt: null, extractionStatus: "failed" },
-        });
-
-        if (!applied) {
-            return false;
-        }
-
-        await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
-            fileId: file._id as Id<"chatFiles">,
-            mediaType: file.mediaType,
-            storageId: file.storageId,
-        });
-
-        return true;
+        return await startReadingAgain(ctx, file);
     });
 
 /**

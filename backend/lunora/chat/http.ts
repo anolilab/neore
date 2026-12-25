@@ -53,7 +53,8 @@ import {
     withNotTypedMarks,
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
-import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
+import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
+import { readDocumentTexts } from "../lib/extracted-text";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
@@ -1141,7 +1142,7 @@ const runChatStartOnShard = async (
 
             const fileResults = await Promise.all(
                 body.fileIds.map(async (fileId) => {
-                    const { extractedText, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
+                    const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
                         context as HttpActionCtx & { storage: Signer },
                         fileId,
                         {
@@ -1152,7 +1153,7 @@ const runChatStartOnShard = async (
                     );
 
                     return {
-                        extractedText,
+                        columns: { extractedChars, extractedText, extractedTextKey, filename: file.filename },
                         filename: file.filename,
                         filePart,
                         imagePart,
@@ -1160,17 +1161,24 @@ const runChatStartOnShard = async (
                     };
                 }),
             );
+            // One at a time, under one budget for the message's document text (`lib/extracted-text.ts`).
+            const texts = await readDocumentTexts(
+                context,
+                fileResults.map(({ columns }) => columns),
+            );
 
-            for (const { extractedText, filename, filePart, imagePart, unread } of fileResults) {
-                if (imagePart && Object.keys(imagePart).length > 0) {
-                    messageContent.push(imagePart);
-                } else if (extractedText) {
-                    messageContent.unshift(documentTextPart(filename, extractedText));
-                    documentTexts.push(extractedText);
-                } else if (unread) {
-                    messageContent.unshift(unread);
-                } else if (filePart && Object.keys(filePart).length > 0) {
-                    messageContent.push(filePart);
+            for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
+                const text = texts[index];
+                const chosen = attachmentContentPart({ filename, filePart, imagePart, text, unread });
+
+                if (chosen?.kind === "text" || chosen?.kind === "unread") {
+                    messageContent.unshift(chosen.part as never);
+                } else if (chosen) {
+                    messageContent.push(chosen.part as never);
+                }
+
+                if (chosen?.kind === "text" && text) {
+                    documentTexts.push(text);
                 }
             }
         } catch (error) {
@@ -2425,18 +2433,15 @@ const editMessageAttached = async (
                     fileIds.map(async (fileId) => {
                         // Same check as `/chat/start`: the caller stored it, or it is
                         // already on a message in this thread.
-                        const { extractedText, extractionReason, extractionStatus, file, filePart, imagePart } = await getFile(
-                            context as HttpActionCtx & { storage: Signer },
-                            fileId,
-                            {
+                        const { extractedChars, extractedText, extractedTextKey, extractionReason, extractionStatus, file, filePart, imagePart } =
+                            await getFile(context as HttpActionCtx & { storage: Signer }, fileId, {
                                 threadId: threadId as string,
                                 unlockProof,
                                 userId,
-                            },
-                        );
+                            });
 
                         return {
-                            extractedText,
+                            columns: { extractedChars, extractedText, extractedTextKey, filename: file.filename },
                             fileId,
                             filename: file.filename,
                             filePart,
@@ -2448,15 +2453,17 @@ const editMessageAttached = async (
 
                 keepsRecording = fileResults.some(({ fileId, filePart }) => isRecording(filePart) && message.fileIds?.includes(fileId as Id<"chatFiles">));
 
-                for (const { extractedText, filename, filePart, imagePart, unread } of fileResults) {
-                    if (imagePart && Object.keys(imagePart).length > 0) {
-                        messageContent.push(imagePart);
-                    } else if (extractedText) {
-                        messageContent.push(documentTextPart(filename, extractedText));
-                    } else if (unread) {
-                        messageContent.push(unread);
-                    } else if (filePart && Object.keys(filePart).length > 0) {
-                        messageContent.push(filePart);
+                // One at a time, under one budget for the message's document text (`lib/extracted-text.ts`).
+                const texts = await readDocumentTexts(
+                    context,
+                    fileResults.map(({ columns }) => columns),
+                );
+
+                for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
+                    const chosen = attachmentContentPart({ filename, filePart, imagePart, text: texts[index], unread });
+
+                    if (chosen) {
+                        messageContent.push(chosen.part as never);
                     }
                 }
             } catch (error) {

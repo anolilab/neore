@@ -25,23 +25,62 @@ export const documentTextPart = (filename: string | undefined, extractedText: st
     return { text: `${label}\n\n${extractedText}`, type: "text" };
 };
 
-/** Types a model reads as the file itself, so a failed extraction still sends them whole. */
-const READ_AS_FILE = /^(?:image\/|application\/pdf$)/u;
+/** Office and e-book types a model cannot be trusted to open as a file; a failed extraction of one is told to it as a note. Text, images and PDFs keep their raw part. */
+const NEEDS_EXTRACTION = new Set([
+    "application/epub+zip",
+    "application/msword",
+    "application/rtf",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
 
 /**
  * The note that replaces a document whose text could not be read, so the model is told rather than handed a DOCX, PPTX, ODT or
- * XLSX it may not open. `undefined` for a document that was read, one still being read, and an image or PDF (models read those).
+ * XLSX it may not open. `undefined` for a document that was read, one still being read, and any type a model reads as the file (text, images, PDFs).
  * It opens with the document label, so it counts as attached text like the text it stands in for (`isAttachedLine`).
  */
 export const unreadDocumentPart = (
     filename: string | undefined,
     file: { extractionReason?: unknown; extractionStatus?: string; mediaType?: string },
 ): { text: string; type: "text" } | undefined => {
-    if (file.extractionStatus !== "failed" || READ_AS_FILE.test(file.mediaType ?? "")) {
+    if (file.extractionStatus !== "failed" || !NEEDS_EXTRACTION.has((file.mediaType ?? "").toLowerCase())) {
         return undefined;
     }
 
     return documentTextPart(filename, extractionFailureNote(filename, file.extractionReason));
+};
+
+/**
+ * What one attached file becomes in the user message: an image as itself, a document's text (`text`, read under the message's
+ * budget) with its label, the note of a document that could not be read, or else the raw file. `text` and `unread` are placed
+ * at the front of the message by `/chat/start` and at the end by an edit; `kind` says which.
+ */
+export const attachmentContentPart = (attachment: {
+    filename: string | undefined;
+    filePart?: object;
+    imagePart?: object;
+    text?: string;
+    unread?: { text: string; type: "text" };
+}): { kind: "file" | "image" | "text" | "unread"; part: object } | undefined => {
+    if (attachment.imagePart && Object.keys(attachment.imagePart).length > 0) {
+        return { kind: "image", part: attachment.imagePart };
+    }
+
+    if (attachment.text) {
+        return { kind: "text", part: documentTextPart(attachment.filename, attachment.text) };
+    }
+
+    if (attachment.unread) {
+        return { kind: "unread", part: attachment.unread };
+    }
+
+    return attachment.filePart && Object.keys(attachment.filePart).length > 0 ? { kind: "file", part: attachment.filePart } : undefined;
 };
 
 /** Whether one line opens with an attachment's label. */

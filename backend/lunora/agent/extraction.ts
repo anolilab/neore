@@ -244,12 +244,21 @@ const saveText = async (ctx: ActionContext, fileId: Id<"chatFiles">, text: strin
 
     await ctx.storage.store(key, bytes, { allowedContentTypes: ["text/plain"], contentType: "text/plain", maxSize: MAX_EXTRACTED_TEXT_BYTES });
 
-    const saved = await ctx.runMutation(internal.agent.files.saveExtractedText, {
-        extractedChars,
-        extractedText: extractedTextPreview(bytes),
-        extractedTextKey: key,
-        fileId,
-    });
+    let saved: boolean;
+
+    try {
+        saved = await ctx.runMutation(internal.agent.files.saveExtractedText, {
+            extractedChars,
+            extractedText: extractedTextPreview(bytes),
+            extractedTextKey: key,
+            fileId,
+        });
+    } catch (error) {
+        // Nothing may name the object now: take it back, then let the failure stand.
+        await ctx.storage.delete(key).catch(() => undefined);
+
+        throw error;
+    }
 
     // The file went while this ran: nothing names the object, so it goes too.
     if (!saved) {

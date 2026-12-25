@@ -11,7 +11,7 @@ import { mintUnlockProof, newPasscodeEpoch } from "./lib/thread-lock";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { changeMessageFiles } from "./agent/files";
-import { getChatFileExtraction, getChatFileImageUrl, retryChatFileExtraction } from "./file";
+import { getChatFileExtraction, getChatFileImageUrl, retryChatFileExtraction, startReadingAgain } from "./file";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -221,5 +221,28 @@ describe("a failed extraction's reason and its retry", () => {
         const args = { fileId: secretFileId, threadId: lockedId, unlockProof: await proofFor(lockedId) };
 
         await expect(as(OWNER).mutation(retryChatFileExtraction as never, args as never)).resolves.toBe(true);
+    });
+
+    it("puts the failure back when the scheduler refuses, so the chip is not left reading", async () => {
+        await failWith(openFileId, "unavailable");
+
+        const refusing = async (ctx: any) => {
+            const row = await ctx.db.chatFiles.findFirst({ where: { _id: openFileId } });
+
+            return await startReadingAgain(
+                {
+                    db: ctx.db,
+                    scheduler: {
+                        runAfter: () => {
+                            throw new Error("queue down");
+                        },
+                    },
+                } as never,
+                row,
+            );
+        };
+
+        await expect(run(refusing)).rejects.toThrow("queue down");
+        expect(await statusOf(openFileId)).toBe("failed");
     });
 });

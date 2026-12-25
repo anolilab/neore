@@ -889,7 +889,7 @@ export const schema = defineSchema({
          * (and the delete skips the row) or finds it marked and stores its own row.
          */
         discardingAt: v.optional(v.number()),
-        /** Characters in the whole extracted text; set with `extractedTextKey`, when `extractedText` holds only a preview. */
+        /** UTF-16 units in the whole extracted text, set whenever text was saved; `extractedText` holds only a preview when `extractedTextKey` is set. */
         extractedChars: v.optional(v.number()),
         /** The first 256 KB of the extracted text; the whole of it unless `extractedTextKey` names an R2 object (`lib/extracted-text.ts`). */
         extractedText: v.optional(v.string()),

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTextPart, isAttachedContentText, isStoredAttachmentText, messagesCarryAttachedText, unreadDocumentPart } from "./attached-text";
+import {
+    documentTextPart,
+    isAttachedContentText,
+    isStoredAttachmentText,
+    attachmentContentPart,
+    messagesCarryAttachedText,
+    unreadDocumentPart,
+} from "./attached-text";
 import { formatPageContextPart } from "./page-context";
 
 describe("documentTextPart", () => {
@@ -30,11 +37,35 @@ describe("unreadDocumentPart", () => {
         );
     });
 
+    it("leaves readable text files, which a model opens as the file, alone", () => {
+        expect(unreadDocumentPart("a.txt", { extractionStatus: "failed", mediaType: "text/plain" })).toBeUndefined();
+        expect(unreadDocumentPart("a.csv", { extractionStatus: "failed", mediaType: "text/csv" })).toBeUndefined();
+    });
+
     it("leaves images, PDFs, and documents that were read or are still being read alone", () => {
         expect(unreadDocumentPart("a.pdf", { extractionStatus: "failed", mediaType: "application/pdf" })).toBeUndefined();
         expect(unreadDocumentPart("a.png", { extractionStatus: "failed", mediaType: "image/png" })).toBeUndefined();
         expect(unreadDocumentPart("a.docx", { extractionStatus: "completed", mediaType: DOCX })).toBeUndefined();
         expect(unreadDocumentPart("a.docx", { extractionStatus: "pending", mediaType: DOCX })).toBeUndefined();
+    });
+});
+
+describe("attachmentContentPart", () => {
+    const filePart = { data: "u", mediaType: "application/octet-stream", type: "file" };
+
+    it("puts a failed DOCX's note where its text would go, never the raw file", () => {
+        const unread = unreadDocumentPart("a.docx", { extractionStatus: "failed", mediaType: "application/msword" });
+
+        expect(attachmentContentPart({ filename: "a.docx", filePart, unread })).toEqual({ kind: "unread", part: unread });
+    });
+
+    it("prefers an image, then the text, then the note, then the raw file", () => {
+        const imagePart = { image: "u", type: "image" };
+
+        expect(attachmentContentPart({ filename: "a", filePart, imagePart, text: "t" })?.kind).toBe("image");
+        expect(attachmentContentPart({ filename: "a", filePart, text: "t", unread: { text: "n", type: "text" } })).toMatchObject({ kind: "text" });
+        expect(attachmentContentPart({ filename: "a", filePart })).toEqual({ kind: "file", part: filePart });
+        expect(attachmentContentPart({ filename: "a" })).toBeUndefined();
     });
 });
 

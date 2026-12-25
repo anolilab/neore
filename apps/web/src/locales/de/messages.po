@@ -10964,6 +10964,10 @@ msgstr "Der Agent konnte nicht gewechselt werden. Bitte versuchen Sie es erneut.
 msgid "Could not switch the model. Please try again."
 msgstr "Das Modell konnte nicht gewechselt werden. Bitte versuche es erneut."
 
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "Could not try reading this document again. Try again in a moment."
+msgstr "Das Dokument konnte nicht erneut gelesen werden. Versuche es gleich noch einmal."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Could not turn on the Daily Brief. Try again."
 msgstr "Daily Brief konnte nicht aktiviert werden. Versuche es erneut."
@@ -40990,6 +40994,10 @@ msgstr "Diese CSV-Datei scheint leer oder ungültig zu sein."
 #: src/features/develop/components/files-tab.tsx
 msgid "This diff is cut short."
 msgstr "Dieser Diff ist abgeschnitten."
+
+#: src/features/chat/thread/use-attachment-extraction.ts
+msgid "This document can no longer be read again."
+msgstr "Dieses Dokument kann nicht mehr erneut gelesen werden."
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "This document could not be read."

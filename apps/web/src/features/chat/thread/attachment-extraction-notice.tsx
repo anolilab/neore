@@ -55,7 +55,7 @@ export const AttachmentExtractionNotice: FC<{
     const canRetry = Boolean(onRetry) && isRetryableExtractionReason(reason);
 
     return (
-        <div className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300">
+        <div aria-live="polite" className="mt-1 flex max-w-md items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300">
             <span id={id}>{text}</span>
             {canRetry && (
                 <button
