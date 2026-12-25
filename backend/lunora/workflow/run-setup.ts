@@ -1,11 +1,7 @@
-/**
- * What both run paths (the action executor and the streaming endpoint) set up before a node runs: the
- * run's account, the refusals for the whole graph, and the execution context. One implementation, so the
- * two entry points cannot disagree on who pays or on what a run may start with.
- */
+/** What a run is checked against before its first step: the account it runs for, and the refusals for the whole graph. */
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
-import type { ExecutionContext, WorkflowContent } from "./core";
+import type { WorkflowContent } from "./core";
 import { workflowVideoErrors } from "./video-billing";
 import { workflowInputErrors } from "./media-args";
 import { workflowMediaErrors } from "./media-billing";
@@ -50,20 +46,3 @@ export const workflowRunErrors = (account: RunAccount, content: Pick<WorkflowCon
     ...workflowVideoErrors(account, content.nodes, content.edges),
     ...workflowMediaErrors(account, content.nodes),
 ];
-
-/** The execution context of one run. The organization is the account's, so a clip is charged to it. */
-export const buildExecutionContext = (options: {
-    account: RunAccount;
-    content: Pick<WorkflowContent, "edges" | "nodes">;
-    runId: string;
-    variables?: Record<string, string>;
-}): ExecutionContext => {
-    return {
-        data: {},
-        graph: { edges: options.content.edges, nodes: options.content.nodes },
-        nodeOutputs: {},
-        orgId: options.account.orgId,
-        runId: options.runId,
-        variables: options.variables ?? {},
-    };
-};

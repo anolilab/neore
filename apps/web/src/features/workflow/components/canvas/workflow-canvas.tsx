@@ -40,6 +40,7 @@ interface WorkflowCanvasProps {
     onSave?: () => void;
     /** Callback when user starts editing a node */
     onStartEditingNode?: (nodeId: string) => void;
+    onStop?: () => void;
     /** Callback when user stops editing a node */
     onStopEditingNode?: () => void;
 }
@@ -55,6 +56,7 @@ const WorkflowCanvasInner = ({
     onNodeSelect,
     onRun,
     onSave,
+    onStop,
     onStartEditingNode,
     onStopEditingNode,
 }: WorkflowCanvasProps) => {
@@ -367,6 +369,7 @@ const WorkflowCanvasInner = ({
                     onRun={onRun}
                     onSave={onSave}
                     onShowShortcuts={() => setShowShortcuts(true)}
+                    onStop={onStop}
                     onToggleHistory={() => setShowHistory((v) => !v)}
                     showHistory={showHistory}
                 />

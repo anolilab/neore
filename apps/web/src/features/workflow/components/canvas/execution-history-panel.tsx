@@ -59,6 +59,8 @@ interface StatusConfigEntry {
 const pendingStatusConfig: StatusConfigEntry = { color: "text-yellow-500", icon: <Clock aria-hidden="true" className="size-3.5" />, label: msg`Pending` };
 
 const statusConfig: Record<string, StatusConfigEntry> = {
+    cancelling: { color: "text-yellow-500", icon: <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Stopping…` },
+    ready: { color: "text-blue-500", icon: <Clock aria-hidden="true" className="size-3.5" />, label: msg`Queued` },
     cancelled: { color: "text-yellow-500", icon: <XCircle aria-hidden="true" className="size-3.5" />, label: msg`Cancelled` },
     completed: { color: "text-green-500", icon: <CheckCircle2 aria-hidden="true" className="size-3.5" />, label: msg`Completed` },
     failed: { color: "text-red-500", icon: <AlertCircle aria-hidden="true" className="size-3.5" />, label: msg`Failed` },

@@ -51,6 +51,10 @@ export const mediaKindOf = (node: WorkflowNode): MediaKind | undefined => {
 
 /** A guest may not run a graph with a paid media node. `workflowVideoErrors` already says so for video, so it is not repeated then. */
 export const workflowMediaErrors = (account: RunAccount, nodes: ReadonlyArray<WorkflowNode>): string[] => {
+    if (account.isAnonymous && nodes.some((node) => node.type === "agent" || node.type === "code")) {
+        return ["Create an account to run agent or code steps in a workflow"];
+    }
+
     if (!account.isAnonymous || nodes.some((node) => isVideoNode(node)) || nodes.every((node) => mediaKindOf(node) === undefined)) {
         return [];
     }
