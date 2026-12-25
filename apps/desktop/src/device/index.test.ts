@@ -328,6 +328,8 @@ const makeCore = () => {
         hostForgetAllSessions: vi.fn(async (_deviceId: string) => 0),
         hostForgetKey: vi.fn(),
         hostForgetSessions: vi.fn(async (_deviceId: string, _ids: string[]) => 0),
+        hostForward: vi.fn(async (_deviceId: string, port: number) => port),
+        hostForwardClose: vi.fn(async (_deviceId: string) => {}),
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),

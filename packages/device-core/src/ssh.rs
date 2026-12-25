@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -446,6 +447,102 @@ pub fn control_args(target: &Target, paths: &SshPaths, operation: &str) -> Vec<S
     args.splice(at..at, ["-O".to_owned(), operation.to_owned()]);
 
     args
+}
+
+/// [`control_args`] that make a port the server serves to itself reachable from this computer, or end that: `forward` or
+/// `cancel`. The listener is on this computer's own address only. Every other run clears its forwardings, so this is the
+/// one place that says otherwise.
+fn forward_args(
+    target: &Target,
+    paths: &SshPaths,
+    operation: &str,
+    local: u16,
+    remote: u16,
+) -> Vec<String> {
+    let mut args = control_args(target, paths, operation);
+
+    for arg in &mut args {
+        if arg == "ClearAllForwardings=yes" {
+            *arg = "ClearAllForwardings=no".into();
+        }
+    }
+
+    let at = args.len() - 2;
+
+    args.splice(
+        at..at,
+        [
+            "-L".to_owned(),
+            format!("127.0.0.1:{local}:localhost:{remote}"),
+        ],
+    );
+
+    args
+}
+
+/// Whether something on the server answers behind a forward. `ssh` takes the connection here in any case, and drops it at once
+/// when there is nothing, or the server allows no forwards. A server that waits for a request keeps it.
+fn forward_answers(local: u16) -> bool {
+    let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, local)) else {
+        return false;
+    };
+
+    if stream.set_read_timeout(Some(FORWARD_PROBE)).is_err() {
+        return false;
+    }
+
+    match stream.read(&mut [0_u8; 1]) {
+        Ok(read) => read > 0,
+        Err(error) => matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        ),
+    }
+}
+
+/// Brings a port of the server's own to this computer, over the master that is already up, and answers the port here. Never the
+/// same one: the server's page would share what a browser keeps for that port with a project of the person's own.
+pub fn open_forward(target: &Target, paths: &SshPaths, remote: u16) -> Result<u16, String> {
+    target.validate()?;
+
+    if remote == 0 {
+        return Err("that is not a port".into());
+    }
+
+    if !control_within(&control_args(target, paths, "check")) {
+        return Err(format!("the connection to {} is not up", target.label()));
+    }
+
+    let local = (0..FORWARD_ATTEMPTS)
+        .filter_map(|_| {
+            // Free a moment ago: one that is taken in between makes ssh refuse, and the next is tried.
+            TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                .and_then(|listener| listener.local_addr())
+                .map(|address| address.port())
+                .ok()
+        })
+        .find(|local| {
+            *local != remote
+                && control_within(&forward_args(target, paths, "forward", *local, remote))
+        })
+        .ok_or_else(|| format!("the port could not be reached on {}", target.label()))?;
+
+    if forward_answers(local) {
+        Ok(local)
+    } else {
+        close_forward(target, paths, local, remote);
+
+        Err(format!("nothing answers there on {}", target.label()))
+    }
+}
+
+/// How long a connection may take to be dropped before it counts as taken: a way to the server and back.
+const FORWARD_PROBE: Duration = Duration::from_millis(700);
+const FORWARD_ATTEMPTS: usize = 3;
+
+/// Ends a forward of [`open_forward`]. Without the master it is gone already.
+pub fn close_forward(target: &Target, paths: &SshPaths, local: u16, remote: u16) {
+    control_within(&forward_args(target, paths, "cancel", local, remote));
 }
 
 /// Runs one control operation on a master and answers whether it succeeded, within a limit: a wedged master never answers,
@@ -2383,6 +2480,26 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["-e", "none"]));
         assert!(args.windows(2).any(|pair| pair == ["-F", NULL_DEVICE]));
         assert_eq!(&args[args.len() - 2..], ["--", "build.example.com"]);
+    }
+
+    #[test]
+    fn a_forward_listens_on_this_computer_only_and_is_the_one_run_that_keeps_it() {
+        let args = forward_args(&target(), &paths(), "forward", 40_000, 5173);
+
+        assert_eq!(
+            &args[args.len() - 6..],
+            [
+                "-O",
+                "forward",
+                "-L",
+                "127.0.0.1:40000:localhost:5173",
+                "--",
+                "build.example.com"
+            ]
+        );
+        assert!(args.contains(&"ClearAllForwardings=no".to_owned()));
+        assert!(!args.contains(&"ClearAllForwardings=yes".to_owned()));
+        assert!(ssh_args(&target(), &paths()).contains(&"ClearAllForwardings=yes".to_owned()));
     }
 
     #[test]

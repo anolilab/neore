@@ -6,8 +6,10 @@
  */
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 
+import { OSC_OPEN_PAGE, parsePageAddress, parsePageRequest } from "../page-request";
 import { SCROLLBACK_LINES } from "../scrollback";
 import { MAX_COPY_CHARS, MAX_INPUT_CHARS } from "../validate";
 import type { TerminalExit } from "./api";
@@ -15,6 +17,7 @@ import { createCopyPrompt } from "./copy-prompt";
 import { createFindBar } from "./find-bar";
 import { createInputHold } from "./input-hold";
 import { parseOsc52 } from "./osc52";
+import { createPagePrompt } from "./page-prompt";
 
 const OSC_SET_CLIPBOARD = 52;
 
@@ -41,12 +44,48 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
     }
 };
 
+const LINK_KEY = isMac ? "⌘" : "Ctrl";
+
+/** Set once the view exists: opens the address of a link the person clicked. */
+const links: { open: (address: string) => void } = { open: () => {} };
+
+/** A plain click selects text, as in every terminal, so a link takes the key as well. */
+const activateLink = (event: MouseEvent, address: string): void => {
+    if (isMac ? event.metaKey : event.ctrlKey) {
+        links.open(address);
+    }
+};
+
+const MAX_SHOWN = 300;
+const shorten = (address: string): string => (address.length > MAX_SHOWN ? `${address.slice(0, MAX_SHOWN)}…` : address);
+
+/**
+ * Says where a link goes, in the form that will be opened: a program can print a link whose text is another address (OSC 8), or one that only looks like
+ * another in its own letters.
+ */
+const describeLink = (address?: string): void => {
+    const url = parsePageAddress(address);
+
+    if (address === undefined) {
+        $("terminal").title = "";
+    } else if (url === undefined) {
+        $("terminal").title = "Not a web page";
+    } else {
+        $("terminal").title = `${shorten(url.href)}\n${LINK_KEY}+click to open`;
+    }
+};
+
 const createView = (): { fit: FitAddon; search: SearchAddon; term: Terminal } => {
     const term = new Terminal({
         allowProposedApi: false,
         cursorBlink: true,
         fontFamily: "ui-monospace, \"SF Mono\", Menlo, Consolas, \"DejaVu Sans Mono\", monospace",
         fontSize: 13,
+        linkHandler: {
+            activate: (event, address) => activateLink(event, address),
+            hover: (_event, address) => describeLink(address),
+            leave: () => describeLink(),
+        },
         scrollback: SCROLLBACK_LINES,
         theme: { background: "#1e1e1e", foreground: "#f2f2f2" },
     });
@@ -55,6 +94,7 @@ const createView = (): { fit: FitAddon; search: SearchAddon; term: Terminal } =>
 
     term.loadAddon(fit);
     term.loadAddon(search);
+    term.loadAddon(new WebLinksAddon(activateLink, { hover: (_event, address) => describeLink(address), leave: () => describeLink() }));
     term.open($("terminal"));
     fit.fit();
 
@@ -97,6 +137,40 @@ const copyPrompt = createCopyPrompt({
         $("allow").hidden = false;
     },
     write: (text) => quietly(api.programCopy(text)),
+});
+
+const PAGE_ASK_MS = 60_000;
+const PAGE_SETTLE_MS = 500;
+
+const openPage = async (address: string): Promise<void> => {
+    try {
+        const refusal = await api.openPage(address);
+
+        if (refusal !== undefined) {
+            showNotice(refusal);
+        }
+    } catch {
+        showNotice("The page could not be opened.");
+    }
+};
+
+links.open = openPage;
+
+/** A program that wants a browser. It has a row of its own, like the clipboard's question. */
+const pagePrompt = createPagePrompt({
+    hide: () => {
+        $("page").hidden = true;
+    },
+    lapseMs: PAGE_ASK_MS,
+    now: () => performance.now(),
+    open: openPage,
+    settleMs: PAGE_SETTLE_MS,
+    show: (address) => {
+        // The site first and by itself: what follows it can be long, and look like another one.
+        $("page-host").textContent = new URL(address).host;
+        $("page-address").textContent = shorten(address);
+        $("page").hidden = false;
+    },
 });
 
 const pasteFromClipboard = async (): Promise<void> => {
@@ -224,6 +298,7 @@ const start = async (): Promise<void> => {
     state.generation += 1;
     state.ended = false;
     copyPrompt.reset();
+    pagePrompt.reset();
     startupInput.clear();
     $("ended").hidden = true;
     // A new shell starts on an empty screen and an empty buffer.
@@ -289,6 +364,16 @@ term.parser.registerOscHandler(OSC_SET_CLIPBOARD, (data) => {
     // Handled in every case: no other handler sees the sequence, and the clipboard is never read back to the program.
     return true;
 });
+term.parser.registerOscHandler(OSC_OPEN_PAGE, (data) => {
+    const page = parsePageRequest(data);
+
+    // One parsed after the shell's exit has nobody to answer for it.
+    if (page !== undefined && !state.ended) {
+        pagePrompt.ask(page.href);
+    }
+
+    return true;
+});
 term.attachCustomKeyEventHandler(handleKey);
 term.onData((data) => {
     if (state.running) {
@@ -319,9 +404,22 @@ api.onExit((exit: TerminalExit) => {
     state.ended = true;
     state.running = false;
     copyPrompt.reset();
+    pagePrompt.reset();
     showEnded(endedText(exit));
 });
 
+$("page-open").addEventListener("click", () => {
+    pagePrompt.answer(true);
+    term.focus();
+});
+$("page-dismiss").addEventListener("click", () => {
+    pagePrompt.answer(false);
+    term.focus();
+});
+$("page-mute").addEventListener("click", () => {
+    pagePrompt.mute();
+    term.focus();
+});
 $("restart").addEventListener("click", () => start());
 findInput.addEventListener("input", () => findBar.retype(findInput.value));
 findCase.addEventListener("change", () => findBar.setCaseSensitive(findCase.checked, findInput.value));
