@@ -142,9 +142,9 @@ const done = (page: unknown[]) => {
 const holder = { client: new QueryClient(), hasSwitch: true, hasList: true };
 const listTree = () => (
     <QueryClientProvider client={holder.client}>
-        {/* Stand-ins for what sits around the list in the sidebar: the Mine / Shared switch and a control outside the list. */}
+        {/* Stand-ins for what sits around the list in the sidebar: the section bar and a control outside the list. */}
         {holder.hasSwitch && (
-            <div data-shared-view-switch="">
+            <div data-section-bar="">
                 <button aria-pressed="true" type="button">
                     Mine
                 </button>
@@ -645,7 +645,7 @@ describe("SharedThreadList", () => {
             expect(focused()).toBe(screen.getByRole("link", { name: TWO_LINK }));
         });
 
-        it("hands focus to the Mine / Shared switch when the refused row was the only one", async () => {
+        it("hands focus to the section bar when the refused row was the only one", async () => {
             const refetch = deferred<ReturnType<typeof done>>();
 
             backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);

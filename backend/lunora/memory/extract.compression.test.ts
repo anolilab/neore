@@ -24,8 +24,9 @@ vi.mock("ai", async (importOriginal) => {
 vi.mock("../chat/lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
-        jobPolicySpace: async () => {
-            return { organizationId: null };
+        // A chat that is not on this shard: the space the run resolved and handed over is the job's.
+        jobPolicySpace: async (_ctx: unknown, _threadId: string, given: { organizationId?: string | null; policyUserId?: string }) => {
+            return { organizationId: given.organizationId ?? null, ...(given.organizationId && given.policyUserId && { policyUserId: given.policyUserId }) };
         },
         threadPolicySpace: async () => {
             return { organizationId: null };

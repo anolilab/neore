@@ -26,6 +26,8 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
+    /** A sub-agent's or worker's chat: search lists it after the person's own. */
+    isChildRun?: boolean;
     /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */
     isIdle?: boolean;
     isPinned?: boolean;
@@ -82,11 +84,15 @@ export interface CollectionSummary {
 }
 
 export interface ThreadGroup {
+    /** Of a read-only group: its chats can still be dragged out, into a project or a collection. They are listed apart from their own project. */
+    canDragOut?: boolean;
     /** Set on a collection's section. */
     collection?: CollectionSummary;
     groupType?: GroupType;
     isCollapsed?: boolean;
-    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, Working, Snoozed): read-only, nothing in it may be reordered or moved. */
+    /** The project's active chats are all listed in derived sections (Needs you, To review…): it looks empty and is not. */
+    isEmptiedBySections?: boolean;
+    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, To review, Working, Snoozed): read-only, nothing in it may be reordered or moved (but see `canDragOut`). */
     isPlaceholder?: boolean;
     /** Shown only to keep the open thread in the list, its section being filtered out: the path down to that thread stays open. */
     keepsOpenThread?: boolean;
@@ -99,6 +105,7 @@ export interface ThreadGroup {
 
 export type GroupType =
     | "needsYou"
+    | "toReview"
     | "working"
     | "snoozed"
     | "pinned"

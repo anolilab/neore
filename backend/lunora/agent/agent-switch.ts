@@ -29,15 +29,21 @@ type Reader = Pick<QueryCtx, "db">;
 /** Rows read per step of a path walk: a switch is usually near the end, so most walks end in the first. */
 const PATH_PAGE_ROWS = 100;
 
+/** Pages a search for switches walks up a path (5000 rows, as a fork's end is searched): a longer path is not read to its top. */
+const MAX_SWITCH_PAGES = 50;
+
 /** The row a new prompt would hang off: the displayed leaf, or the last row of a thread that never branched. */
 export const leafRowOf = async (context: QueryCtx, thread: Doc<"threads">): Promise<Row | null> =>
     thread.activeLeafMessageId ? await resolveLeafRow(context, thread._id, thread.activeLeafMessageId) : await getMaxMessage(context, thread._id);
 
-/** The newest switch on the path ending at `from` (inclusive), walking up a page at a time. */
-const findPathSwitch = async (context: Reader, threadId: Id<"threads">, from: Row | null): Promise<AgentSwitchPart | undefined> => {
+/**
+ * The newest switch on the path ending at `from` (inclusive), walking up a page at a time; `"unknown"` when none was found
+ * within {@link MAX_SWITCH_PAGES} and the path goes on.
+ */
+const findPathSwitch = async (context: Reader, threadId: Id<"threads">, from: Row | null): Promise<AgentSwitchPart | "unknown" | undefined> => {
     let cursor = from;
 
-    while (cursor) {
+    for (let page = 0; cursor && page < MAX_SWITCH_PAGES; page += 1) {
         const { next, rows } = await walkPath(context, threadId, cursor, { limit: PATH_PAGE_ROWS });
         const found = lastAgentSwitch(rows);
 
@@ -48,15 +54,15 @@ const findPathSwitch = async (context: Reader, threadId: Id<"threads">, from: Ro
         cursor = next;
     }
 
-    return undefined;
+    return cursor ? "unknown" : undefined;
 };
 
-/** Every switch row of the path ending at `from` (inclusive) with its part, newest first. */
+/** The switch rows of the path ending at `from` (inclusive), with their parts, newest first, as far as {@link MAX_SWITCH_PAGES} reach. */
 const findPathSwitchRows = async (context: Reader, threadId: Id<"threads">, from: Row | null): Promise<{ part: AgentSwitchPart; row: Row }[]> => {
     const found: { part: AgentSwitchPart; row: Row }[] = [];
     let cursor = from;
 
-    while (cursor) {
+    for (let page = 0; cursor && page < MAX_SWITCH_PAGES; page += 1) {
         const { next, rows } = await walkPath(context, threadId, cursor, { limit: PATH_PAGE_ROWS });
 
         for (const row of rows) {
@@ -80,6 +86,11 @@ const findPathSwitchRows = async (context: Reader, threadId: Id<"threads">, from
  */
 export const resolvePathAgent = async (context: Reader, thread: Doc<"threads">, from: Row | null): Promise<AgentRef | null> => {
     const found = thread.activeAgent ? await findPathSwitch(context, thread._id, from) : undefined;
+
+    // Too far up to look: the thread's own record of the agent on its displayed path.
+    if (found === "unknown") {
+        return thread.activeAgent ?? null;
+    }
 
     // A host agent never runs a cloud thread's turns: a divider that names one (a thread that took over from a
     // coding agent) is read for its model target only.

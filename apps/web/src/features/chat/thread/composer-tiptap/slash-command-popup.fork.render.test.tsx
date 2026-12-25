@@ -93,6 +93,7 @@ const popup = (
             models={[]}
             onDismiss={handlers.onDismiss ?? vi.fn()}
             onFork={handlers.onFork}
+            onPrepend={() => {}}
             onReplace={handlers.onReplace ?? vi.fn()}
             readDraft={handlers.readDraft ?? (() => "")}
         />

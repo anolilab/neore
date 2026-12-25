@@ -278,6 +278,33 @@ describe("holdSecrets", () => {
         }
     });
 
+    it("leaves a decided value whole when it begins with another secret of the draft", () => {
+        const [short, long] = ["hunter22", "hunter22XYZ"];
+        const { held, text } = hold(`${labelled(long)}\n${labelled(short)}\nagain ${short} and ${long}!`, { settled: [long] });
+
+        expect(held.map(({ value }) => value)).toEqual([short]);
+        expect(text.startsWith(`${labelled(long)}\n`)).toBe(true);
+        // Not the decided text any more with a character right after it, so what is another secret in it goes.
+        expect(text.match(/hunter22/gu)).toHaveLength(1);
+    });
+
+    it("reads thousands of copies of a decided value in reasonable time", () => {
+        const long = "hunter22XYZ";
+        const start = performance.now();
+
+        hold(`${labelled("hunter22")}\n${`${long} `.repeat(80_000)}`, { settled: [long] });
+
+        expect(performance.now() - start).toBeLessThan(1500);
+    });
+
+    it("reads a value that ends in thousands of brackets in reasonable time", () => {
+        const start = performance.now();
+        const { held } = hold(labelled(`${"a".repeat(200_000)}${")".repeat(200_000)}`));
+
+        expect(held).toHaveLength(1);
+        expect(performance.now() - start).toBeLessThan(5000);
+    });
+
     it("still takes a decided value for itself between quotes and separators", () => {
         for (const text of ['{"password":"Summer2024"}', "password: Summer2024, thanks", 'password: "Summer2024";']) {
             expect(hold(text, { settled: ["Summer2024"] }).text).toContain("Summer2024");

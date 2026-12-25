@@ -26,6 +26,10 @@ const collectionOfTarget = (overId: string, groups: ThreadGroup[]): string | und
     return groups.find((group) => group.collection && group.threads.some((thread) => thread.threadId === overId))?.collection?.id;
 };
 
+/** The project a chat is in: its section's, or its own where the section lists project chats apart from their project. */
+const projectOf = (group: ThreadGroup, threadId: string): string | undefined =>
+    group.canDragOut ? group.threads.find((thread) => thread.threadId === threadId)?.projectId : group.projectId;
+
 /**
  * Saves what a drop in the thread list means: a project group reordered, a thread moved into, out of or between
  * projects, threads reordered within a group, or a thread filed in or taken out of a collection. Throws when a save fails.
@@ -136,7 +140,7 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
 
         for (const group of threadGroups) {
             if (group.threads.some((candidate) => candidate.threadId === threadId)) {
-                currentProjectId = group.projectId;
+                currentProjectId = projectOf(group, threadId);
                 break;
             }
         }
@@ -187,8 +191,10 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
 
     // Check if we're moving between different groups (including project groups)
     if (activeGroup && overGroup && activeGroup !== overGroup) {
+        const activeProjectId = projectOf(activeGroup, threadId);
+
         // If moving from one project to another, use project move
-        if (activeGroup.projectId && overGroup.projectId && activeGroup.projectId !== overGroup.projectId) {
+        if (activeProjectId && overGroup.projectId && activeProjectId !== overGroup.projectId) {
             await moveThreadToProject({
                 projectId: overGroup.projectId as Id<"projects">,
                 threadId,
@@ -198,7 +204,7 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
         }
 
         // If moving from project to non-project group, remove from project
-        if (activeGroup.projectId && !overGroup.projectId) {
+        if (activeProjectId && !overGroup.projectId) {
             await moveThreadToProject({
                 projectId: undefined,
                 threadId,
@@ -208,7 +214,7 @@ const applyDragEnd = async (active: DragItem, over: DragItem, threadGroups: Thre
         }
 
         // If moving from non-project to project group, add to project
-        if (!activeGroup.projectId && overGroup.projectId) {
+        if (!activeProjectId && overGroup.projectId) {
             await moveThreadToProject({
                 projectId: overGroup.projectId as Id<"projects">,
                 threadId,

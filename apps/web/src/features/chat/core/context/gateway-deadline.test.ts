@@ -155,7 +155,8 @@ describe("gateway deadline in chat actions", () => {
         const pending = runEditMessage(env as never, "u1", "edited");
 
         await vi.advanceTimersByTimeAsync(31_000);
-        await pending;
+        // The edit box keeps its text on `false`.
+        expect(await pending).toBe(false);
 
         expect(env.handleError).toHaveBeenCalledWith(expect.any(GatewayDeadlineError));
         expect(env.setIsRegenerating).toHaveBeenLastCalledWith(false);

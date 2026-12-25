@@ -135,6 +135,26 @@ export const ChecksWithFailure: Story = {
     },
 };
 
+/** A first change from a fork: the host holds its run until someone lets it start. */
+export const ChecksHeldRun: Story = {
+    args: { levels: LEVELS, url: at("checks") },
+    parameters: { msw: { handlers: handlers({ heldRuns: [{ id: "5", name: "Pull request checks", url: null }] }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Let it run: Pull request checks" }, PAGE_WAIT)).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
+/** The description with the comments on the pull request below it, one of them being edited. */
+export const Conversation: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: /Edit your comment of/ }, PAGE_WAIT));
+        await expect(await canvas.findByRole("textbox", { name: "Edit your comment" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
 export const ChecksEmpty: Story = {
     args: { levels: LEVELS, url: at("checks") },
     parameters: { msw: { handlers: handlers({ checks: CHECKS_EMPTY }) } },

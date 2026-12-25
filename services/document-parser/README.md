@@ -3,8 +3,7 @@
 A Cloudflare Worker written in **Rust** (workers-rs 0.9.0 and the xberg crate,
 pinned exactly) that extracts text, tables and metadata from PDF, Office,
 spreadsheet, HTML, XML and archive files. Design, measured limits and the layout
-rules xberg applies are in `document-parser.md` (document-parser.md);
-user-facing notes in [`docs/services/document-parser.mdx`](../../docs/services/document-parser.mdx).
+rules xberg applies are summarised below; user-facing notes in [`docs/services/document-parser.mdx`](../../docs/services/document-parser.mdx).
 
 ## Who calls it
 
@@ -36,18 +35,70 @@ ingestion.
 - A presentation is checked before xberg sees it (`src/slides.rs`), because
   xberg reads a chart or SmartArt part again for every frame that shows it, and
   a notes part for every slide that names it. It is refused like any other
-  unreadable document (a 500) with more than 4,096 chart and SmartArt frames,
+  unreadable document (a 422) with more than 4,096 chart and SmartArt frames,
   with frames and notes that together reread more than xberg's archive limit
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
   declarations the check cannot follow (PowerPoint writes none such).
+- XML is read with a patched roxmltree (`vendor/roxmltree/`, changes in its `PATCHES.md`),
+  because the cost is in the parser: the duplicate-attribute check was quadratic, every
+  element that declares a namespace copied all those in scope, and entity expansion was
+  unbounded. `ParsingOptions` has budgets, with defaults, because xberg only ever builds
+  its options as `ParsingOptions { allow_dtd: true, ..Default::default() }` or calls
+  `Document::parse`: 4,096 attributes (and namespace declarations) per element,
+  4 M namespace steps per document (the parts of one request share 4 M,
+  with 64,000 left for each part after that) and 1 MiB of entity expansion per document
+  (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
+  truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
+  (`cargo test --profile attack-test`, which `test:rust` runs). The shared namespace budget
+  is thread-local, which is right on the single-threaded Worker; a multi-threaded native
+  server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
+  to 4 M per document, and a task resumed on another thread would draw on another
+  request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
+  formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
+  HTML reader takes 0.7 s for a custom element of 65,000 attributes.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
-- The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
-  `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
-  composer through `@neore/backend/document-limits`).
-  `backend/lunora/lib/document-limits.test.ts` pins that they agree.
+- A failure carries a status a caller can branch on, never xberg's own wording
+  (that stays in the Worker log): `400` for an empty body or an unknown `format`,
+  `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
+  document that is corrupt or refused, `422` with `reason: "no_text"` when the
+  document reads but holds no text (a PDF with pages adds `scanned: true`),
+  `422` with `reason: "too_many_pages"` (and `maxPages: 600`) for a document of more than 600
+  pages, and `500` only for what was not expected. xberg's `processing_warnings` come back
+  as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
+  per source, never xberg's text (that goes to the log).
+- Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
+  and for a `text/*` type xberg has no reader for (read as plain text): by
+  byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
+  mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
+  mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
+  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
+- Limits, as they stand:
+    - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to
+      5 MiB (`MARKDOWN_EXTRACTION_MAX_BYTES`); a larger file is read as plain text.
+    - Pages: 600 (`MAX_PAGES` in `src/lib.rs`, `MAX_EXTRACTION_DOCUMENT_PAGES` in the backend). xberg
+      checks `max_pages` for PDF, PPTX and ODP only (this build has no `iwork` or `ocr` feature, so
+      Keynote never registers and TIFF answers 415); DOCX, ODT, XLSX and the rest have no page count to check.
+      **This is a regression for long documents:** a document of more than 600 pages that read before
+      (sparse PDFs, long catalogues or slide exports, knowledge ingest's Markdown-then-plain fallback) is now
+      refused. The cap is a heuristic against dense text, not a memory bound: 400 pages of very dense text can
+      still run out of memory. Large documents are supported once the container service lands (plan 041). The refusal comes from the page count alone, before any
+      text is read (a 967-page PDF in 28 ms at 31 MiB).
+    - Time: 60 s of parser CPU (`limits.cpuMs` in `alchemy.run.ts`) and a 60 s deadline on the caller
+      (`FETCH_TIMEOUT_LONG_MS`).
+    - Memory: about 33 bytes of wasm memory per extracted character (measured 2026-12-25), so the
+      128 MB isolate fills at about 3.3 M characters, roughly 950 dense pages. A 9 MB, 967-page PDF
+      needed 122 MiB before the request buffer and the JSON response.
+- The 25 MB number lives in: `MAX_DOCUMENT_BYTES` in `src/shape.rs`,
+  `backend/lunora/lib/document-limits.ts` (also used by the composer through
+  `@neore/backend/document-limits`), `backend/lunora/knowledge/ingest.ts`,
+  `backend/lunora/agent/extraction.ts`, `backend/lunora/lib/chat-upload.ts`, and the e2e test
+  `test/extract.test.ts`. `backend/lunora/lib/document-limits.test.ts` pins that the backend and the
+  parser agree.
 - The OpenAPI description the SDK is generated from is maintained by hand in
   `packages/service-sdk/openapi/document-parser.json`.
 - Output shaping (`src/shape.rs`) is unit-tested on the host: DOCX heading

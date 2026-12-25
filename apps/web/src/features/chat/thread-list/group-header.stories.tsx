@@ -120,5 +120,20 @@ export const ActionsMenu: Story = {
         await expect(await menu.findByRole("menuitem", { name: "Name and icon" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Archive all" })).toBeVisible();
         await expect(menu.getByRole("menuitem", { name: "Delete collection" })).toBeVisible();
+        // Nothing is snoozed, so there is nothing to bring back.
+        await expect(menu.queryByRole("menuitem", { name: "Unsnooze all" })).not.toBeInTheDocument();
+    },
+};
+
+/** A snoozed chat in the collection adds "Unsnooze all", the way back from "Snooze until I wake them". */
+export const SnoozedChats: Story = {
+    args: { group: collectionGroup({ status: "idle", waiting: 0 }, [{ ...member("a", "Ship the release"), snoozedUntil: 8_640_000_000_000_000 }]) },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Actions for collection Release" }));
+
+        const popup = await within(document.body).findByRole("menu");
+
+        await animationsEnded(popup);
+        await expect(await within(popup).findByRole("menuitem", { name: "Unsnooze all" })).toBeVisible();
     },
 };
