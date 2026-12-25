@@ -245,14 +245,34 @@ async fn run_xberg(
 /// A real 15 MB slide used 2.3 million of this.
 const XML_NAMESPACE_BUDGET: usize = 4_000_000;
 
+/// The namespace budget the XML parts of one request share (see `vendor/roxmltree/PATCHES.md`):
+/// set on creation, cleared on drop. The pool is thread-local, which is right on this
+/// single-threaded Worker.
+struct NamespaceBudget;
+
+impl NamespaceBudget {
+    fn share(copies: usize) -> Self {
+        roxmltree::set_shared_namespace_budget(Some(copies));
+
+        Self
+    }
+}
+
+impl Drop for NamespaceBudget {
+    fn drop(&mut self) {
+        roxmltree::set_shared_namespace_budget(None);
+    }
+}
+
 /// Extracts one document and shapes it into the `/extract` response.
 pub async fn extract_document(
     body: Vec<u8>,
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
-    // The XML parts of this one upload (a package has hundreds) share one namespace budget.
-    roxmltree::set_shared_namespace_budget(Some(XML_NAMESPACE_BUDGET));
+    // The XML parts of this one upload (a package has hundreds) share one namespace budget,
+    // cleared when the request ends, on every path.
+    let _budget = NamespaceBudget::share(XML_NAMESPACE_BUDGET);
 
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {

@@ -51,7 +51,11 @@ ingestion.
   with 64,000 left for each part after that) and 1 MiB of entity expansion per document
   (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
   truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
-  (`cargo test --profile attack-test`, which `test:rust` runs). An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  (`cargo test --profile attack-test`, which `test:rust` runs). The shared namespace budget
+  is thread-local, which is right on the single-threaded Worker; a multi-threaded native
+  server must pass `namespace_copies` per request (a `spawn_blocking` parse would fall back
+  to 4 M per document, and a task resumed on another thread would draw on another
+  request's pool), or use a process-wide counter with one job per instance. An xberg or roxmltree bump must re-apply `PATCHES.md`.
   Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
   formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
   HTML reader takes 0.7 s for a custom element of 65,000 attributes.

@@ -32,7 +32,12 @@ defaults, set in `impl Default for ParsingOptions`.
    `set_shared_namespace_budget(Some(n))` (a thread-local, off by default) makes the documents of
    one thread that leave `namespace_copies` at `None` draw from one pool of `n`: each spends what
    it used, and may always use 64,000. The service sets it at the start of each request, so the
-   hundreds of parts of one upload share one budget.
+   hundreds of parts of one upload share one budget, and clears it (`None`) when the request ends.
+   The pool is thread-local, which is right on the single-threaded Worker. On a multi-threaded
+   native runtime it is wrong both ways: a parse moved to `spawn_blocking` falls back to 4 M per
+   document, and a task resumed on another thread draws on another request's pool. A native
+   server must pass `namespace_copies` explicitly per request, or use a process-wide counter
+   given one job per instance.
 4. **`ParsingOptions::entity_expansion_bytes: Option<usize>`**, `None` = 1 MiB per document, with
    no per-byte term: an expanded byte costs about 40 bytes of tree. Charged: the length of an
    entity's replacement text every time it is expanded (text and attribute values), and the part
