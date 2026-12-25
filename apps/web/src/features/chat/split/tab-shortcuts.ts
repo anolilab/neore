@@ -87,6 +87,9 @@ const hasModalDialog = (root: ParentNode): boolean =>
         }
     });
 
+/** Whether a dialog or menu that takes the keyboard is open. */
+export const isModalOpen = (root: ParentNode = document): boolean => root.querySelector(MODAL_LAYER) !== null || hasModalDialog(root);
+
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
 
 /**
@@ -97,5 +100,5 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 export const isTabShortcutBlocked = (event: Pick<KeyboardEvent, "defaultPrevented" | "repeat" | "target">, root: ParentNode = document): boolean => {
     const target = event.target instanceof Element ? event.target : undefined;
 
-    return event.defaultPrevented || event.repeat || target?.closest(EDITABLE) != null || root.querySelector(MODAL_LAYER) !== null || hasModalDialog(root);
+    return event.defaultPrevented || event.repeat || target?.closest(EDITABLE) != null || isModalOpen(root);
 };

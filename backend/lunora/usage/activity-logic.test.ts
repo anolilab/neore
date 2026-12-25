@@ -134,6 +134,33 @@ describe("foldSkillTotals", () => {
     });
 });
 
+describe("thinking tokens in the breakdowns", () => {
+    const projectOf = (projectKey: string, reasoningTokens?: number) =>
+        row({ projectKey, skillKey: PROJECT_SKILL_KEY, tokens: 10, ...(reasoningTokens !== undefined && { reasoningTokens }) });
+
+    it("sums what was reported, and stays unset where nothing was", () => {
+        const days = foldDayTotals([row({ reasoningTokens: 4 }), row({}), row({ date: "2026-09-02" })]);
+
+        expect(days.map((day) => day.reasoningTokens)).toStrictEqual([4, undefined]);
+
+        const skills = foldSkillTotals([
+            row({ costMicrodollars: 2, reasoningTokens: 5, skillKey: "sk_1" }),
+            row({ reasoningTokens: 6, skillKey: "sk_1" }),
+            row({ skillKey: "sk_2" }),
+        ]);
+
+        expect(skills.map((skill) => skill.reasoningTokens)).toStrictEqual([11, undefined]);
+    });
+
+    it("gives replies outside a project the rest of the thinking", () => {
+        const projects = foldProjectTotals([projectOf("p_a", 3), projectOf("p_b")]);
+        const total = { costMicrodollars: 0, replies: 3, tokens: 30 };
+
+        expect(remainderOf({ ...total, reasoningTokens: 8 }, projects).reasoningTokens).toBe(5);
+        expect(remainderOf(total, projects)).not.toHaveProperty("reasoningTokens");
+    });
+});
+
 describe("replyUsageArgs", () => {
     const at = Date.parse("2026-09-25T23:30:00Z");
 

@@ -1,7 +1,7 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import usePresentationViewerStore from "@/features/slides/hooks/use-presentation-viewer-store";
@@ -130,6 +130,69 @@ export const ToolApproval: Story = {
     ]),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Approve searchDocs once" }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
+const QUESTIONS = {
+    approval: { id: "ask_1" },
+    input: {
+        questions: [
+            { choices: ["Friday", "Monday"], question: "When should it go out?" },
+            { choices: ["Customers", "The team", "Both"], multiSelect: true, question: "Who gets the email?" },
+        ],
+    },
+    state: "approval-requested",
+    toolCallId: "call_ask_1",
+    type: "tool-askUser",
+};
+
+const REQUESTS = { name: "Requests waiting for you" };
+
+/** Two requests at once: they wait in the tray above the message box, the oldest first, and the transcript links to them. */
+export const RequestsInTray: Story = {
+    parameters: withMessages([
+        userMessage("Plan the launch email.", 0),
+        reply("I need two things from you.", 0, [
+            {
+                approval: { id: "approval_2" },
+                input: { query: "launch email templates", site: "docs.example.com" },
+                state: "approval-requested",
+                toolCallId: "call_approval_2",
+                type: "tool-searchDocs",
+            },
+            QUESTIONS,
+        ]),
+    ]),
+    play: async ({ canvas }) => {
+        const tray = within(await canvas.findByRole("region", REQUESTS, PAGE_WAIT));
+
+        await waitFor(() => expect(tray.getAllByRole("group")).not.toHaveLength(0), PAGE_WAIT);
+        await expect(await tray.findByRole("button", { name: "Approve searchDocs once" }, PAGE_WAIT)).toBeVisible();
+        await expect(await tray.findByRole("radio", { name: "Friday" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getAllByRole("button", { name: "Go to the request" })).toHaveLength(2);
+    },
+};
+
+/** A question card answered from the keyboard: with nothing focused, each number picks the choice it stands beside. */
+export const NumberedQuestions: Story = {
+    parameters: withMessages([userMessage("Plan the launch email.", 0), reply("Two questions first.", 0, [QUESTIONS])]),
+    play: async ({ canvas }) => {
+        const tray = within(await canvas.findByRole("region", REQUESTS, PAGE_WAIT));
+        const monday = await tray.findByRole("radio", { name: "Monday" }, PAGE_WAIT);
+
+        (document.activeElement as HTMLElement | null)?.blur();
+        // A card's keys count from half a second after it shows, so the press is repeated until it does.
+        await waitFor(async () => {
+            if (!(monday as HTMLInputElement).checked) {
+                await userEvent.keyboard("2");
+            }
+
+            await expect(monday).toBeChecked();
+        }, PAGE_WAIT);
+        await userEvent.keyboard("35");
+        await expect(tray.getByRole("checkbox", { name: "Customers" })).toBeChecked();
+        await expect(tray.getByRole("checkbox", { name: "Both" })).toBeChecked();
+        await expect(tray.getByRole("button", { name: "Send answer" })).toBeEnabled();
     },
 };
 

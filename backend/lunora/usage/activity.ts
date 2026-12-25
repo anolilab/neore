@@ -610,7 +610,9 @@ export const getActivityHeatmap = authQuery
     .input({ toDate: vDayKey() })
     .output(
         v.object({
-            days: v.array(v.object({ costMicrodollars: v.number(), date: v.string(), replies: v.number(), tokens: v.number() })),
+            days: v.array(
+                v.object({ costMicrodollars: v.number(), date: v.string(), reasoningTokens: v.optional(v.number()), replies: v.number(), tokens: v.number() }),
+            ),
             trackingSince: v.optional(v.string()),
         }),
     )
@@ -644,6 +646,7 @@ export const getSkillBreakdown = authQuery
             skills: v.array(
                 v.object({
                     costMicrodollars: v.number(),
+                    reasoningTokens: v.optional(v.number()),
                     replies: v.number(),
                     skillKey: v.string(),
                     skillName: v.optional(v.string()),
@@ -668,7 +671,7 @@ export const getSkillBreakdown = authQuery
         };
     });
 
-const vTotals = { costMicrodollars: v.number(), replies: v.number(), tokens: v.number() };
+const vTotals = { costMicrodollars: v.number(), reasoningTokens: v.optional(v.number()), replies: v.number(), tokens: v.number() };
 
 /** Projects one breakdown names, costliest first; the rest are summed as `otherProjects`, with no title read. */
 const PROJECTS_LISTED = 100;

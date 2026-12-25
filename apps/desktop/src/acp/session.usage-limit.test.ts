@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { turnEndEvent } from "./host-events";
 import type { SessionObserver } from "./ingest";
+import type { QuotaPool } from "./quota";
 import { RpcError } from "./rpc-error";
 import { AgentSession } from "./session";
 import { memoryAgent, readTranscript, transcriptPlayer } from "./testing/harness";
@@ -10,7 +11,7 @@ import { usageLimitOf } from "./usage-limit";
 
 const RESETS_AT = "2026-12-23T10:00:00.000Z";
 
-const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}) => {
+const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}, onQuota?: (pools: QuotaPool[]) => void) => {
     const agent = memoryAgent();
     const session = new AgentSession({
         agentKey: "example",
@@ -36,6 +37,7 @@ const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}
             ...observed,
         },
         onChange: () => {},
+        onQuota,
         process: agent.process,
     });
     const steps = readTranscript("handshake-and-prompt");
@@ -55,6 +57,18 @@ const failPrompt = async (error: Record<string, unknown>) => {
 
     return session;
 };
+
+describe("a quota report", () => {
+    it("reaches the app from an open session, and one that is no snapshot does not", async () => {
+        const onQuota = vi.fn();
+        const { agent } = await setup({}, onQuota);
+
+        agent.say({ method: "quota/status_update", params: { pools: "none" } });
+        agent.say({ method: "quota/status_update", params: { pools: [{ label: "Plan usage", meters: [{ label: "Weekly limit", meterId: "w", usedPercent: 12 }], poolId: "plan" }] } });
+
+        await expect.poll(() => onQuota.mock.calls).toEqual([[[{ label: "Plan usage", meters: [{ label: "Weekly limit", usedPercent: 12 }] }]]]);
+    });
+});
 
 describe("a usage-limit stop", () => {
     it("ends the turn as a usage limit with the agent's reset time, and keeps the session", async () => {

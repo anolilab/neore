@@ -61,6 +61,7 @@ export const METHOD = {
     newSession: "session/new",
     processes: "neore/processes",
     prompt: "session/prompt",
+    quotaStatusUpdate: "quota/status_update",
     requestPermission: "session/request_permission",
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
