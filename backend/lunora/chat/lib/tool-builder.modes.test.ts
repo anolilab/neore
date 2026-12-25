@@ -81,6 +81,7 @@ vi.mock("../tools", () => {
         "unwatchPullRequest",
         "updateDesign",
         "updateDocument",
+        "updateProject",
         "updateSlide",
         "videoGeneration",
         "videoSearch",

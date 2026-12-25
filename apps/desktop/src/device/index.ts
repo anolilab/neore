@@ -2352,7 +2352,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await options.terminal.openSsh({
             args: () => requireTransport().hostTerminal(id),
             attach: () => requireTransport().hostTerminalAttach(id),
+            closeForwards: async () => await requireTransport().hostForwardClose(id),
             deviceId: id,
+            forward: async (port) => await requireTransport().hostForward(id, port),
             label: `${host.user}@${host.address}`,
         });
     });

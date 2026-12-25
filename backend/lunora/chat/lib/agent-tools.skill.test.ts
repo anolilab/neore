@@ -113,6 +113,11 @@ const noBot = (runQuery: (reference: unknown, args: never) => unknown): ActionCt
                 return chatMarksAllowed;
             }
 
+            // The chat is in no project the agent could change.
+            if (reference === internal.projects.agent_update.projectUpdateOffered) {
+                return false;
+            }
+
             // Nothing is turned off for the chat, which takes no turn of them either.
             if (reference === internal.chat.thread_servers.getRunOffServers) {
                 return [];

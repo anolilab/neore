@@ -170,7 +170,24 @@ const RULES: Record<PrivateTool, Rule> = {
             return { hits: [], unavailable: why };
         },
     },
+    // The call's input is the text of the owner's project, the passage an edit replaces included: it is stored empty. A refusal's
+    // reason can repeat a title of it, so it is replaced; an updated result holds no text and stays.
+    updateProject: {
+        chat: "requested",
+        holdsPrivateText: (output) => output.reason !== undefined,
+        input: () => {
+            return { name: "" };
+        },
+        refusal: () => {
+            return { reason: "The chat is no longer the person's alone.", status: "refused" };
+        },
+    },
 };
+
+/** What the owner alone reads back: text of theirs that later runs follow (an agent's instructions, a project's), and the titles of their other chats. */
+const OWNER_ONLY_TOOLS: ReadonlySet<string | undefined> = new Set(["arrangeChats", "createAgent", "listChats", "updateProject"]);
+/** The tools that hold no memory text: memory being off leaves their calls as they are. */
+const MEMORY_FREE_TOOLS: ReadonlySet<string | undefined> = new Set([...OWNER_ONLY_TOOLS, "scheduleFollowUp"]);
 
 type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown }; toolCallId?: string; toolName?: string; type?: string };
 
@@ -225,11 +242,8 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
-/** What the owner alone reads back: a proposed agent's text, and the titles of their other chats. */
-const OWNER_ONLY_TOOLS: ReadonlySet<string> = new Set(["arrangeChats", "createAgent", "listChats"]);
-
 /** Whether a stored part is a call or result only the owner may read ({@link OWNER_ONLY_TOOLS}). */
-export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== undefined && OWNER_ONLY_TOOLS.has((part as SavedPart).toolName ?? "");
+export const isOwnerOnlyPart = (part: unknown): boolean => ruleOf(part) !== undefined && OWNER_ONLY_TOOLS.has((part as SavedPart).toolName);
 
 /**
  * Stored rows as `readerId` may read them: what `isOwnerOnlyPart` names is the owner's alone, so anyone else (a grantee of a chat shared
@@ -261,9 +275,6 @@ export const withholdOwnerOnlyParts = async <ROW extends { message?: unknown; th
         }),
     );
 
-/** Private-chat-only tools that hold no memory text: memory being off leaves their calls and results. */
-const WITHOUT_MEMORY_TEXT: ReadonlySet<string> = new Set([...OWNER_ONLY_TOOLS, "scheduleFollowUp"]);
-
 /** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
 export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>
     messages.some((message) => modelContentOf(message).some((part) => ruleOf(part) !== undefined));
@@ -284,7 +295,7 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
                       const rule = ruleOf(part);
-                      const allowed = readable.chat && (readable.memory || WITHOUT_MEMORY_TEXT.has(saved.toolName ?? ""));
+                      const allowed = readable.chat && (readable.memory || MEMORY_FREE_TOOLS.has(saved.toolName));
 
                       if (!rule || allowed) {
                           return part;

@@ -28,9 +28,10 @@ const MAX_PROCESSES: usize = 8;
 const MAX_TOTAL: usize = 16;
 /// How much of a process's output is kept: the last of it.
 const TAIL_BYTES: usize = 1 << 20;
-/// How long a process lives when the model names no time, and the longest it may ask for.
-const DEFAULT_LIFETIME: Duration = Duration::from_secs(600);
-const MAX_LIFETIME: Duration = Duration::from_secs(3600);
+/// How long a process lives when the model names no time, and the longest it may ask for: a dev server is there for the
+/// next turns, and for a working day when it is asked for one. It ends with the agent whatever it was given.
+const DEFAULT_LIFETIME: Duration = Duration::from_secs(60 * 60);
+const MAX_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 /// How much one read returns when the model names no size, and the most it may ask for.
 const READ_DEFAULT: usize = 8_000;
 const READ_MAX: usize = 30_000;

@@ -179,6 +179,21 @@ describe("tool approval card", () => {
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
     });
 
+    it("shows the exact change an updateProject call makes, and offers only Approve and Deny", () => {
+        const { unmount } = render(<ToolApproval part={part("tool-updateProject", { editInstructions: { newText: "Use spaces.", oldText: "Use tabs." } })} />);
+
+        expect(screen.getByRole("region", { name: "Text to replace" }).textContent).toBe("Use tabs.");
+        expect(screen.getByRole("region", { name: "New text" }).textContent).toBe("Use spaces.");
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
+
+        unmount();
+        render(<ToolApproval part={part("tool-updateProject", { description: "", name: "Shop" })} />);
+
+        expect(screen.getByText("Shop")).toBeTruthy();
+        expect(screen.getByText("The description is removed.")).toBeTruthy();
+    });
+
     it("offers the time-boxed choices for an ordinary tool", () => {
         render(<ToolApproval part={part("tool-mcp_Files__delete")} />);
 

@@ -46,6 +46,7 @@ import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
+import ProjectUpdateDetails, { readProjectUpdateInput } from "./project-update-details";
 import StackMergeDetails, { readStackMergeInput } from "./stack-merge-details";
 import type { ToolApprovalDecision, ToolApprovalViewProps } from "./tool-approval-view";
 import { ToolApprovalView } from "./tool-approval-view";
@@ -480,6 +481,25 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
 
     if (!mcp && tool === "delegateToSubAgent") {
         return <DelegationApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
+    }
+
+    // A change to the chat's project: the exact text that will be stored, approved or denied once.
+    const projectUpdate = !mcp && tool === "updateProject" ? readProjectUpdateInput(part.input) : null;
+
+    if (projectUpdate !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<ProjectUpdateDetails isOwner={isOwner} update={projectUpdate} />}
+                heading={t`Change the project of this chat?`}
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
     }
 
     const plain = (

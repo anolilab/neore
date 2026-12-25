@@ -58,6 +58,7 @@ describe(latchTools, () => {
         "delegateToCodingAgent",
         "keepChatAfterMerge",
         "linkIssue",
+        "updateProject",
         "waitForPerson",
         "requestSecret",
         "saveSecretAsProviderKey",

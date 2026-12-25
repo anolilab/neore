@@ -60,6 +60,7 @@ import { ARRANGE_CHATS_TOOL_NAME, LIST_CHATS_TOOL_NAME } from "./arrange-chats-i
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
+import { UPDATE_PROJECT_TOOL_NAME } from "../../projects/agent-update-input";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, LEAN_CORE_TOOLS, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
@@ -347,11 +348,18 @@ const offeredChatMarkTools = async (ctx: ActionCtx, threadId: string, userId: st
 const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([...CHAT_MARK_TOOLS, ToolName.WaitForPerson]);
 
 /**
- * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent`, `listChats` and `arrangeChats`. A run nobody is at, an outside
+ * The tools offered only for a person at their own chat: `scheduleFollowUp`, `createAgent`, `updateProject`, `listChats` and
+ * `arrangeChats`. A run nobody is at, an outside
  * agent's run and a group turn (no thread of its own) are never offered them; a continuation is offered one only when its paused
  * run had it, and only while the read still says yes. A failed read offers nothing.
  */
-const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([ARRANGE_CHATS_TOOL_NAME, CREATE_AGENT_TOOL_NAME, FOLLOW_UP_TOOL, LIST_CHATS_TOOL_NAME]);
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set([
+    ARRANGE_CHATS_TOOL_NAME,
+    CREATE_AGENT_TOOL_NAME,
+    FOLLOW_UP_TOOL,
+    LIST_CHATS_TOOL_NAME,
+    UPDATE_PROJECT_TOOL_NAME,
+]);
 
 const offeredOwnerChatTools = async (
     ctx: ActionCtx,
@@ -383,6 +391,7 @@ const offeredOwnerChatTools = async (
         offer(LIST_CHATS_TOOL_NAME, sidebarOffered),
         offer(ARRANGE_CHATS_TOOL_NAME, sidebarOffered),
         offer(CREATE_AGENT_TOOL_NAME, async () => await ctx.runQuery(internal.skills.agent_creation.agentCreationOffered, args)),
+        offer(UPDATE_PROJECT_TOOL_NAME, async () => await ctx.runQuery(internal.projects.agent_update.projectUpdateOffered, args)),
     ]);
 
     return offered.flat();

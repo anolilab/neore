@@ -17,6 +17,8 @@ export interface TerminalWindowApi {
     onExit: (handler: (exit: TerminalExit) => void) => () => void;
     /** The system's screen reader was switched on or off while this window is open. */
     onScreenReader: (handler: (active: boolean) => void) => () => void;
+    /** Opens a web page the person clicked, or allowed a program to open. Resolves why it did not, in plain words. */
+    openPage: (address: string) => Promise<string | undefined>;
     paste: () => Promise<string>;
     /** A copy a program asked for (OSC 52). Resolves `false`, and copies nothing, when the shell has no grant. */
     programCopy: (text: string) => Promise<boolean>;

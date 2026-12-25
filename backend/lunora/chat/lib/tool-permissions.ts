@@ -121,6 +121,7 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
+    "updateProject",
     "videoGeneration",
     "watchPullRequest",
 ]);
@@ -154,6 +155,7 @@ export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["dele
  * - arrangeChats: takes the person's chats out of their list; the person approves the exact chats every time.
  * - createAgent: stores instructions that reach later system prompts; the person approves the exact text every time.
  * - scheduleFollowUp: creates an automation that runs later with nobody present; the person approves its exact schedule and prompt every time.
+ * - updateProject: changes the project's name, description or instructions, which every later chat of it reads; the person approves the exact text every time.
  *
  * `tool-permissions.grants.test.ts` checks that every name here is a real built-in.
  */
@@ -176,6 +178,7 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
+    "updateProject",
     "videoGeneration",
     "watchPullRequest",
 ]);
