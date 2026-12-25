@@ -1,3 +1,4 @@
+import pathlib
 import re
 
 import pytest
@@ -96,3 +97,44 @@ def test_port_option_takes_other_option_attributes():
     result = CliRunner().invoke(run, ["--help"])
     assert "-p, --port PORT" in result.output and "where to listen" in result.output
     assert CliRunner().invoke(run, ["-p", "4321"]).output == "4321\n"
+
+
+def values(param_type, text):
+    return [item.value for item in param_type.shell_complete(click.Context(click.Command("x")), None, text)]
+
+
+def test_port_shell_complete_offers_the_usual_ports_that_start_with_the_text():
+    assert values(click.PORT, "") == ["22", "80", "443", "3000", "5432", "8000", "8080"]
+    assert values(click.PORT, "8") == ["80", "8000", "8080"]
+    assert values(click.PORT, "x") == []
+    unprivileged = click.types.PortParamType(privileged=False)
+    assert values(unprivileged, "") == ["3000", "5432", "8000", "8080"]
+    assert values(unprivileged, "8") == ["8000", "8080"]
+
+
+def test_port_option_completes_its_value():
+    run = make_command()
+    option = run.params[0]
+    assert [item.value for item in option.shell_complete(click.Context(run), "80")] == ["80", "8000", "8080"]
+
+
+def test_port_info_dict_says_whether_privileged_ports_are_accepted():
+    assert click.PORT.to_info_dict() == {
+        "param_type": "Port", "name": "port", "min": 1, "max": 65535, "min_open": False, "max_open": False, "clamp": False, "privileged": True,
+    }
+    unprivileged = click.types.PortParamType(privileged=False).to_info_dict()
+    assert unprivileged["min"] == 1024 and unprivileged["privileged"] is False
+
+
+def test_the_info_dict_of_a_command_holds_the_port_type():
+    run = make_command(default=80)
+    info = run.to_info_dict(click.Context(run))
+    assert info["params"][0]["type"]["param_type"] == "Port" and info["params"][0]["type"]["privileged"] is True
+
+
+def test_the_docs_name_the_port_type_and_option():
+    docs = pathlib.Path(__file__).resolve().parent.parent / "docs"
+    api = (docs / "api.md").read_text()
+    assert ".. autoclass:: PortParamType" in api and ".. autofunction:: port_option" in api
+    types = (docs / "parameter-types.md").read_text()
+    assert "click.PORT" in types and "port_option" in types

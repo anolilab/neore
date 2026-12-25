@@ -1,3 +1,4 @@
+import pathlib
 import re
 
 import pytest
@@ -120,3 +121,45 @@ def test_duration_option_takes_other_option_attributes():
     result = CliRunner().invoke(run, ["--help"])
     assert "-w, --wait DURATION" in result.output and "how long to wait" in result.output
     assert CliRunner().invoke(run, ["-w", "1m"]).output == "60\n"
+
+
+def values(param_type, text):
+    return [item.value for item in param_type.shell_complete(click.Context(click.Command("x")), None, text)]
+
+
+def test_duration_shell_complete_offers_durations_that_go_with_the_text():
+    assert values(click.DURATION, "") == ["30s", "5m", "1h", "1d"]
+    assert values(click.DURATION, "5") == ["5s", "5m", "5h", "5d"]
+    assert values(click.DURATION, "5m") == []
+    assert values(click.DURATION, "abc") == []
+
+
+def test_duration_shell_complete_leaves_out_what_is_longer_than_max():
+    assert values(click.types.DurationParamType(max=60), "") == ["30s"]
+    assert values(click.types.DurationParamType(max=3600), "") == ["30s", "5m", "1h"]
+    assert values(click.types.DurationParamType(max=60), "5") == ["5s"]
+
+
+def test_duration_option_completes_its_value():
+    run = make_command()
+    option = run.params[0]
+    assert [item.value for item in option.shell_complete(click.Context(run), "2")] == ["2s", "2m", "2h", "2d"]
+
+
+def test_duration_info_dict_holds_the_limit():
+    assert click.DURATION.to_info_dict() == {"param_type": "Duration", "name": "duration", "max": None}
+    assert click.types.DurationParamType(max=60).to_info_dict()["max"] == 60
+
+
+def test_the_info_dict_of_a_command_holds_the_duration_type():
+    run = make_command(max=90)
+    info = run.to_info_dict(click.Context(run))
+    assert info["params"][0]["type"]["param_type"] == "Duration" and info["params"][0]["type"]["max"] == 90
+
+
+def test_the_docs_name_the_duration_type_and_option():
+    docs = pathlib.Path(__file__).resolve().parent.parent / "docs"
+    api = (docs / "api.md").read_text()
+    assert ".. autoclass:: DurationParamType" in api and ".. autofunction:: duration_option" in api
+    types = (docs / "parameter-types.md").read_text()
+    assert "click.DURATION" in types and "duration_option" in types

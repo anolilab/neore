@@ -68,12 +68,13 @@ export const validateManifest = (manifest) => {
             "the prompt names no address, pull request number or commit: it is written, not pasted",
         );
     } else {
-        // A long session is three prompts in one conversation: the exploration with its rules, then two changes.
+        // A long session is three to eight prompts in one conversation: the exploration with its rules, then the changes (the pilot's first run showed three phases kept the context far under the window).
         need(
             Array.isArray(manifest.prompts) &&
-                manifest.prompts.length === 3 &&
+                manifest.prompts.length >= 3 &&
+                manifest.prompts.length <= 8 &&
                 manifest.prompts.every((text) => typeof text === "string" && text.trim().length >= 80),
-            "prompts are three texts of at least 80 characters",
+            "prompts are three to eight texts of at least 80 characters",
         );
         need(manifest.window?.declared === 200_000, "window.declared is the 200,000-token window of the track");
     }

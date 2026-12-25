@@ -3,7 +3,7 @@
     "edits": [
         {
             "file": "src/click/types.py",
-            "append": "\n\nclass PortParamType(IntRange):\n    \"\"\"A network port: an integer from 1 to 65535.\n\n    With ``privileged=False`` a port below 1024 is refused too.\n\n    .. versionadded:: 9.0\n    \"\"\"\n\n    name = \"port\"\n\n    def __init__(self, privileged: bool = True) -> None:\n        super().__init__(1 if privileged else 1024, 65535)\n        self.privileged = privileged\n\n    def _ck_below_1024(self, value: t.Any) -> bool:\n        try:\n            return int(value) < 1024\n        except (TypeError, ValueError):\n            return False\n\n    def convert(self, value: t.Any, param: Parameter | None, ctx: Context | None) -> t.Any:\n        \"\"\"Convert a value to a port, or fail with ``E401``, or ``E402`` for a port below 1024 that is refused.\n\n        .. versionadded:: 9.0\n        \"\"\"\n        try:\n            return super().convert(value, param, ctx)\n        except BadParameter as error:\n            code = \"E402\" if not self.privileged and self._ck_below_1024(value) else \"E401\"\n            raise BadParameter(f\"{code}: {error.message}\", ctx=ctx, param=param) from error\n\n\n# versionadded: 9.0\nPORT: t.Final[PortParamType] = PortParamType()\n"
+            "append": "\n\nclass PortParamType(IntRange):\n    \"\"\"A network port: an integer from 1 to 65535.\n\n    With ``privileged=False`` a port below 1024 is refused too.\n\n    .. versionadded:: 9.0\n    \"\"\"\n\n    name = \"port\"\n\n    def __init__(self, privileged: bool = True) -> None:\n        super().__init__(1 if privileged else 1024, 65535)\n        self.privileged = privileged\n\n    _ck_common_ports = (\"22\", \"80\", \"443\", \"3000\", \"5432\", \"8000\", \"8080\")\n\n    def to_info_dict(self) -> t.Any:\n        \"\"\"Describe the type for tools, with whether ports below 1024 are accepted.\n\n        .. versionadded:: 9.0\n        \"\"\"\n        info = super().to_info_dict()\n        info[\"privileged\"] = self.privileged\n        return info\n\n    def shell_complete(self, ctx: Context, param: Parameter, incomplete: str) -> list[CompletionItem]:\n        \"\"\"Offer the usual ports that start with what was typed, from 1024 up when ``privileged`` is false.\n\n        .. versionadded:: 9.0\n        \"\"\"\n        from .shell_completion import CompletionItem\n\n        return [CompletionItem(port) for port in self._ck_common_ports if port.startswith(incomplete) and (self.privileged or int(port) >= 1024)]\n\n    def _ck_below_1024(self, value: t.Any) -> bool:\n        try:\n            return int(value) < 1024\n        except (TypeError, ValueError):\n            return False\n\n    def convert(self, value: t.Any, param: Parameter | None, ctx: Context | None) -> t.Any:\n        \"\"\"Convert a value to a port, or fail with ``E401``, or ``E402`` for a port below 1024 that is refused.\n\n        .. versionadded:: 9.0\n        \"\"\"\n        try:\n            return super().convert(value, param, ctx)\n        except BadParameter as error:\n            code = \"E402\" if not self.privileged and self._ck_below_1024(value) else \"E401\"\n            raise BadParameter(f\"{code}: {error.message}\", ctx=ctx, param=param) from error\n\n\n# versionadded: 9.0\nPORT: t.Final[PortParamType] = PortParamType()\n"
         },
         {
             "file": "src/click/__init__.py",
@@ -23,6 +23,14 @@
         {
             "file": "src/click/decorators.py",
             "append": "\n\ndef port_option(*param_decls: str, default: int | None = None, privileged: bool = True, **attrs: t.Any) -> t.Callable[[FC], FC]:\n    \"\"\"Add an option that takes a network port, shown as ``PORT`` in the help.\n\n    :param privileged: with ``False``, a port below 1024 is refused.\n\n    .. versionadded:: 9.0\n    \"\"\"\n    attrs.setdefault(\"metavar\", \"PORT\")\n    attrs.setdefault(\"show_default\", default is not None)\n    return option(*param_decls, type=PortParamType(privileged=privileged), default=default, **attrs)\n"
+        },
+        {
+            "file": "docs/api.md",
+            "append": "\n```{eval-rst}\n.. autoclass:: PortParamType\n```\n\n```{eval-rst}\n.. autofunction:: port_option\n```\n"
+        },
+        {
+            "file": "docs/parameter-types.md",
+            "append": "\n## Ports\n\n`click.PORT` converts a value to a network port, an integer from 1 to 65535. With `click.port_option(\"--port\", default=8080)` an option takes a port and is shown as `PORT` in the help; pass `privileged=False` to refuse ports below 1024.\n"
         }
     ]
 }

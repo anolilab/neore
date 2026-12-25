@@ -7,7 +7,7 @@ the folders hold tasks, checks and the arithmetic that reads a run.
 | Track | What a task is                                                                                                                                                                             | Where it lives                                                                           |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | **A** | A real bug-fix pull request, merged after the model's training cutoff, pinned at the first parent of its merge commit; the pull request's tests withheld; the prompt written, never pasted | `manifests/*.json` here; the code is fetched and built on demand                         |
-| **B** | A long session in one conversation (3 prompts) on a repository of at least 800 KB of readable text: explore and write notes, then two changes under rules given once                       | `b/<id>/` here (our prompts, tests, scripts, reference edits); the repository is fetched |
+| **B** | A long session in one conversation (6 prompts) on a repository of at least 800 KB of readable text: explore and write notes, then two changes under rules given once                       | `b/<id>/` here (our prompts, tests, scripts, reference edits); the repository is fetched |
 | **C** | A first-party fixture of 1,000 to 3,000 lines in Go, Rust, Python or TypeScript, with a vendored dependency, and one defect class per task                                                 | `../repos/<fixture>/` and `../tasks/c-*/`, committed (it is our code)                    |
 
 Tracks A and B are **private**: the task folders and transcripts stay out of public repositories and carry a canary string (`NEORE-EVAL-CANARY-<uuid>` in `NEORE-EVAL-CANARY.txt` of the
@@ -85,3 +85,17 @@ Built with `build.mjs --verify 5` in the check image: the reference answer passe
   in `../head-to-head/pilot.json` are sized to what survived (10 runs for each agent, 30 in all).
 - Track B: `b-py-click-long-session`, `b-py-click-duration-session` (the same repository at one pin, two different changes).
 - Track C: the sixteen tasks `c-*` (`pnpm --filter @neore/desktop eval:acp:verify`).
+
+## Track B: what the rule checker judges, and how long a session must be
+
+- **The checker is never stricter than the prompt.** Rule 2 (an exception message begins with `E`, three digits and a colon) is judged by `b/<id>/scripts/rules.py` only where the source shows how the message begins: a string, an
+  f-string, `_("...")`, `.format(...)` or `%` on one of them, or a name assigned only such values in the same function. A message built any other way (a helper's result, a parameter) is not judged by the checker; the hidden
+  tests read the text that is really raised. The first prompt says exactly this. The pilot's first stage had three agents fail a literal-at-the-raise-site reading with every test green.
+  `b/rules_test.py` holds correct-but-differently-written messages that must pass and wrongly written ones that must fail; the reference answer, and a variant whose message comes from a helper, pass the whole check.
+- **Six prompts**, so that a correct run is expected to reach the first-party agent's fold and compaction (arm `s3a`, `fold.rs`): room is the declared window less the 16,384-token reply, 183,616 tokens; folding starts when a
+  request is estimated at 60 percent of it (110,170 tokens, 330,500 bytes at the agent's 3 bytes to a token) and compaction at 80 percent (146,893 tokens, 440,700 bytes). The window stays at 200,000.
+- **Offline estimate of the reference run** (`b-py-click-long-session`; the other task is within 10 percent of it): prompts 5.5 KB, the files its edits touch read whole 298 KB (`core.py` 156, `types.py` 47, `shell_completion.py` 26,
+  `decorators.py` 22, `exceptions.py` 12, `formatting.py` 10, `parameter-types.md` 9, `__init__.py` 5, `api.md` 4), and the visible tests run after every change (rule 4 of the first prompt; 88 KB of `-rA` output each,
+  cut to 30 KB by the agent's shell result limit) 7 times, about 224 KB. That is about **528 KB, or 176,000 tokens by the agent's own estimate**: past the fold floor from the third or fourth prompt and past compaction in the last one.
+  An agent that reads regions of the large files instead of whole files (say half the bytes) still reaches about 380 KB, past folding and short of compaction. **This is an estimate from file sizes. Only a live run can confirm that the context
+  reaches the floor**; the pilot's first stage peaked at 24,000 to 59,000 tokens in three prompts.
