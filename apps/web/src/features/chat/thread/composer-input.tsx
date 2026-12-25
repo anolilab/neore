@@ -1005,7 +1005,7 @@ const ComposerInput = ({
                 return true;
             }
 
-            // A line about a saved key after its label (`OPENAI_API_KEY=I saved …`) reads as a value too; the person decided about it.
+            // A line about a saved key after its label (`API_KEY=I saved …`) reads as a value too; the person decided about it.
             return (!canAttachSecret || wouldHold(draft)) && guardHoldsSend(draft, held);
         },
         [canAttachSecret, guardHoldsSend, reviewHoldsSend],

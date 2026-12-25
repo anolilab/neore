@@ -18,10 +18,14 @@
                 <div id="prompt-warning" class="warning" role="alert" hidden></div>
                 <p id="prompt-sandbox" hidden></p>
                 <pre id="prompt-detail" tabindex="0" aria-label="What will happen"></pre>
-                <!-- A key passphrase: typed here, handed to ssh, kept nowhere. -->
+                <!-- A key passphrase or the password for sudo: typed here, handed to ssh or sudo, written nowhere. -->
                 <div id="prompt-secret-box" hidden>
-                    <label for="prompt-secret">Passphrase</label>
+                    <label for="prompt-secret" id="prompt-secret-label">Passphrase</label>
                     <input id="prompt-secret" type="password" autocomplete="off" spellcheck="false" maxlength="1024" />
+                    <label class="check touch" id="prompt-keep-box" hidden>
+                        <input type="checkbox" id="prompt-keep" />
+                        Use it again in this chat without asking, until the agent stops (at most 8 hours)
+                    </label>
                 </div>
                 <details id="prompt-input-box">
                     <summary>Exact input</summary>
@@ -131,6 +135,19 @@
                     Let the Neore app import MCP servers from this computer's agent settings
                 </label>
                 <p id="mcp-import-error" class="error" hidden></p>
+
+                <h2 id="sudo-heading">Administrator password for coding agents</h2>
+                <p id="sudo-help" class="muted">
+                    Off by default. When on, <code>sudo</code> in a command of a coding agent on this computer asks for your password in this window, each time or once for the chat, as you
+                    choose there. The password goes to sudo on this computer and nowhere else: not to Neore's servers, the chat or the agent. A command you allow this way runs with full
+                    control of this computer. It counts for agents you start from now on. Turning this off, or pairing or unpairing, forgets every password at once.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="sudo-prompts" aria-describedby="sudo-help" disabled />
+                    Let coding agents on this computer ask for my password
+                </label>
+                <p id="sudo-unavailable" class="muted" hidden></p>
+                <p id="sudo-error" class="error" hidden></p>
 
                 <h2 id="browser-heading">Browser panel</h2>
                 <p id="browser-help" class="muted">

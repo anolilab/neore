@@ -180,6 +180,68 @@ fn the_closing_check_paragraph_is_in_the_prompt_only_when_the_starter_names_the_
     assert!(prompts[1].len() > prompts[0].len());
 }
 
+/// The names of the tools a request offers.
+fn tool_names(request: &Value) -> Vec<String> {
+    request["tools"]
+        .as_array()
+        .map(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `recall` (the tool that reads a folded or summarised result back from the record) is the starter's switch too: only with
+/// `NEORE_AGENT_ARMS=s3a`, and then it comes with the record it reads from.
+#[test]
+fn the_recall_tool_is_offered_only_when_the_starter_names_the_context_arm() {
+    for (arms, offered) in [(None, false), (Some("s3a"), true)] {
+        let mock = Mock::start(vec![a_text("done", "end_turn")]);
+        let mut env = vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ];
+
+        if let Some(arms) = arms {
+            env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
+        }
+
+        let mut run = Run::start(Start {
+            env,
+            policy: Some(json!({ "roots": [std::env::temp_dir()], "dataDir": null })),
+            ..Start::default()
+        });
+        let session = run.open(Path::new("/work"));
+
+        run.prompt(&session, "say hi");
+
+        let names = tool_names(&mock.posts()[0]);
+
+        assert_eq!(names.contains(&"recall".to_owned()), offered, "{names:?}");
+        // The default tool list is the five tools alone; the arm adds the one.
+        assert_eq!(names.len(), if offered { 6 } else { 5 }, "{names:?}");
+    }
+
+    // A policy that does not resolve leaves every tool refusing: the arm adds no tool then, and nothing to read a record with.
+    let mock = Mock::start(vec![a_text("done", "end_turn")]);
+    let mut run = Run::start(Start {
+        env: vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+            ("NEORE_AGENT_ARMS", "s3a".to_owned()),
+        ],
+        policy: Some(json!({ "roots": [std::env::temp_dir()] })),
+        ..Start::default()
+    });
+    let session = run.open(Path::new("/work"));
+
+    run.prompt(&session, "say hi");
+
+    assert!(!tool_names(&mock.posts()[0]).contains(&"recall".to_owned()));
+}
+
 /// The resident memory of a process in KiB, as `ps` reports it.
 #[cfg(unix)]
 fn resident_kib(pid: u32) -> Option<u64> {

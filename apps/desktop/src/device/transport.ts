@@ -58,8 +58,8 @@ export interface HostTransport {
     pair: (deviceId: string, secret: string, accountLabel: string) => Promise<boolean>;
     promptAnswer: (id: number, answer: string) => void;
     promptCurrent: () => Prompt | null;
-    /** The text typed for a passphrase prompt. Goes to ssh and nowhere else. */
-    promptSecret: (id: number, secret: string) => void;
+    /** The text typed for a passphrase or `sudo` prompt. Goes to ssh or sudo and nowhere else; `keep` lets the chat use a `sudo` password again. */
+    promptSecret: (id: number, secret: string, keep: boolean) => void;
     reapIdleServers: () => Promise<boolean>;
     settingsGet: () => SettingsView;
     settingsUpdate: (update: string) => SettingsView;
@@ -109,7 +109,7 @@ export const createLocalTransport = (dataDirectory: string, onEvent: (event: Cor
 
             return json === null ? null : (JSON.parse(json) as Prompt);
         },
-        promptSecret: (id, secret) => core.promptSecret(id, secret),
+        promptSecret: (id, secret, keep) => core.promptSecret(id, secret, keep),
         reapIdleServers: () => core.reapIdleServers(),
         settingsGet: () => JSON.parse(core.settingsGet()) as SettingsView,
         settingsUpdate: (update) => JSON.parse(core.settingsUpdate(update)) as SettingsView,

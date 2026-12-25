@@ -172,8 +172,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     pickFolder: () => Promise<string | null>;
     promptAnswer: (id: number, answer: "always" | "deny" | "once") => Promise<void>;
     promptCurrent: () => Promise<Prompt | null>;
-    /** The text typed for a passphrase prompt. */
-    promptSecret: (id: number, secret: string) => Promise<void>;
+    /** The text typed for a passphrase or `sudo` prompt, and whether the chat may use a `sudo` password again. */
+    promptSecret: (id: number, secret: string, keep: boolean) => Promise<void>;
     /** Deletes the saved record of one session of Neore's own agent on this computer (the app's session id; the id of the record is the main process's): resolves how many files went. */
     savedSessionForget: (sessionId: string) => Promise<number>;
     /** Deletes every saved session of Neore's own agent on this computer: how many went. */

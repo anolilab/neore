@@ -803,3 +803,98 @@ fn the_route_request_reaches_neores_own_agent_and_no_other() {
     assert!(!other.env.0.contains_key("NEORE_MODEL_ROUTE"));
     assert!(!other.gateway_route);
 }
+
+/// An agent that is not Neore's own, started in `work` (`None`: a version probe).
+#[cfg(unix)]
+fn plan_other(state: &DeviceState, work: Option<&Path>) -> SpawnPlan {
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"codex","label":"Codex","command":"/bin/sh","args":[]}"#,
+        ))
+        .unwrap();
+
+    if let Some(work) = work {
+        state
+            .acp_update(AcpUpdate::Grant {
+                agent_key: "codex".into(),
+                folder: work.to_string_lossy().into_owned(),
+            })
+            .unwrap();
+    }
+
+    state
+        .acp_spawn_plan("codex", work.and_then(Path::to_str))
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn switch_sudo(state: &DeviceState, on: bool) {
+    state
+        .settings_update(serde_json::from_value(json!({ "sudoPrompts": on })).unwrap())
+        .unwrap();
+}
+
+/// `sudo` can ask only where the person switched it on, for an agent in a folder that is not Neore's own.
+#[cfg(unix)]
+#[test]
+fn an_agent_gets_a_way_to_ask_for_the_sudo_password_only_with_the_switch_on() {
+    let (state, _dir, data, work) = with_agent("sudo", "neore-2");
+    let asks = |plan: &SpawnPlan| plan.env.0.contains_key("SUDO_ASKPASS");
+
+    assert!(!asks(&plan_other(&state, Some(&work))));
+
+    switch_sudo(&state, true);
+
+    let plan = plan_other(&state, Some(&work));
+    let programs = data.join("sudo/bin");
+
+    assert!(asks(&plan));
+    assert_eq!(
+        plan.env.0["SUDO_ASKPASS"],
+        programs.join("neore-sudo-hint").to_string_lossy()
+    );
+    assert!(plan.env.0["PATH"].starts_with(&*programs.to_string_lossy()));
+
+    // Each start is a session of its own.
+    let second = plan_other(&state, Some(&work));
+
+    assert_ne!(
+        plan.env.0["NEORE_SUDO_SESSION"],
+        second.env.0["NEORE_SUDO_SESSION"]
+    );
+
+    let probe = plan_other(&state, None);
+
+    assert!(!asks(&probe));
+    fs::remove_dir_all(&probe.cwd).unwrap();
+    assert!(!asks(
+        &state.acp_spawn_plan("neore-2", work.to_str()).unwrap()
+    ));
+
+    // Off again, and the socket of the running agents is gone with every password kept for them.
+    let socket = PathBuf::from(&plan.env.0["NEORE_SUDO_SOCKET"]);
+
+    assert!(socket.exists());
+    switch_sudo(&state, false);
+    assert!(!socket.exists());
+    assert!(!asks(&plan_other(&state, Some(&work))));
+}
+
+/// A person who set an askpass program of their own for their agents keeps it.
+#[cfg(unix)]
+#[test]
+fn an_askpass_program_the_person_set_is_left_alone() {
+    let (state, _dir, _data, work) = with_agent("sudo-own-askpass", "neore-2");
+
+    switch_sudo(&state, true);
+    state
+        .acp_update(update(
+            r#"{"op":"setEnv","name":"SUDO_ASKPASS","value":"/opt/mine"}"#,
+        ))
+        .unwrap();
+
+    let plan = plan_other(&state, Some(&work));
+
+    assert_eq!(plan.env.0["SUDO_ASKPASS"], "/opt/mine");
+    assert!(!plan.env.0.contains_key("NEORE_SUDO_SOCKET"));
+}
