@@ -7077,6 +7077,7 @@ msgstr "カナダ"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -13792,6 +13793,10 @@ msgstr "{title} を編集"
 msgid "Edit and run"
 msgstr "編集して実行"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "JSON として編集"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "ケースを編集"
@@ -13946,6 +13951,10 @@ msgstr "タスクを編集"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "{0} の OAuth クライアントを編集"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "ポリシーを JSON として編集"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -22025,6 +22034,10 @@ msgstr "モデルを読み込み、次のベース URL を使用してくださ�
 msgid "Load earlier messages"
 msgstr "以前のメッセージを読み込む"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "ファイルから読み込む"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -22070,6 +22083,10 @@ msgstr "現在のポリシーを読み込む"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "前のメッセージを読み込んでから、もう一度お試しください：この返信の元のメッセージが読み込まれていません。"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "ポリシーをファイルから読み込むか、テキストとしてコピーします。"
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -25796,6 +25813,10 @@ msgstr "組織との共有を終了"
 msgid "No longer shared with your organization"
 msgstr "組織との共有を終了しました"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "使用されなくなったため、ポリシーから除外されます: {ignored}。"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
@@ -29402,6 +29423,11 @@ msgstr "Poimandres（既定）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "ポーランド"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "ポリシードキュメント"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -38171,6 +38197,10 @@ msgstr "Telegram、WhatsApp、Slack、Discord — エージェントにメッセ
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram、WhatsApp、Slack、Discord"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "それまでは、すべてのメンバーのテレメトリがオフになります。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "望遠"
@@ -39160,8 +39190,8 @@ msgid "The command could not be stopped. Try again."
 msgstr "コマンドを停止できませんでした。もう一度お試しください。"
 
 #: src/features/auth/components/device-approval.tsx
-msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
-msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリへの読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
+msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge, memories and usage through the API. It gets its own API key, which you can revoke in Settings."
+msgstr "以下のコンピューターのコマンドラインは {email} としてサインインされ、API を通じてチャット、スキル、タスク、ナレッジ、メモリ、使用状況への読み取り専用アクセスが可能になります。専用の API キーが発行され、設定から取り消せます。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line was not signed in. You can close this tab."
@@ -39316,6 +39346,10 @@ msgstr "ターン終了時点の差分です。これらのファイルへの後
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "差分が大きすぎて保持できません。ファイルとその行数を表示しています。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "ドキュメントは有効です。"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
 msgstr "回答の取得元となるべきドキュメント。ヒット率、MRR、適合率、再現率の計算に使われます。"
@@ -39378,6 +39412,10 @@ msgstr "提案の後にファイルが変更されたため、適用できませ
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "提案の後にファイルが変更されました。新しい提案を依頼してください。"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "ファイルを読み取れませんでした。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -39398,6 +39436,10 @@ msgstr "ファイルが 512 KB を超えています。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "ファイルは添付されたままで、メッセージと一緒に送信されます。"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "ファイルがポリシーとしては大きすぎます。"
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -40387,6 +40429,10 @@ msgstr "ハンズフリーモードが返信を読み上げる音声です。独
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
 msgstr "回答全体が完全に一致"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "ポリシー全体を1つのドキュメントとして表示します。ファイルに保管したり、別の組織にコピーしたりできます。ポリシーを保存するまで何も変わりません。"
 
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
@@ -42923,6 +42969,10 @@ msgstr "Neore アプリのコンピューターウィンドウの「フォルダ
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "そのコンピューターの Neore デスクトップアプリの「フォルダー機能」で、このフォルダーのワークツリーをオンにしてください。それまでは、ワークツリーを求めるプロジェクトの新しいスレッドはそこで開始できません。"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "メンバーのテレメトリをオフにする"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
 msgstr "このチャットではオフ"
@@ -43937,6 +43987,10 @@ msgstr "これらのキーボードショートカットを使うと、データ
 #: src/features/devices/components/devices-settings.tsx
 msgid "Use this computer for agent tools"
 msgstr "このコンピューターをエージェントのツールに使う"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "このドキュメントを使う"
 
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
@@ -45365,6 +45419,10 @@ msgstr "ファイルが一致したとき"
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "必要なとき"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "オンにすると、メンバー自身の選択にかかわらず、ここでの操作に関する利用分析、録画、クラッシュレポートは送信されません。オフの場合は、各メンバーの選択に従います。"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."

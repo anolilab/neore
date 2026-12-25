@@ -58,6 +58,7 @@ import type { McpToolLabels } from "./mcp-tool-labels";
 import { labelMcpToolCalls } from "./mcp-tool-labels";
 import { closeMCPClients } from "./mcp-tools";
 import { mcpToolDrift, mcpToolDriftReason, mcpToolOriginDrift } from "./mcp-tool-fingerprint";
+import { measuredSoFar, reportContinuationEnd } from "./measured-run";
 import { scheduleRepliesUsage } from "./pause-usage";
 import {
     asRefusedWrite,
@@ -87,6 +88,7 @@ import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
 import { buildKnowledgeCitations, type KnowledgeSource } from "../../knowledge/citations";
 import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
+import type { RunEnding } from "../../usage/run-analytics-logic";
 import { chainMayAskQuestions, type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
 import { MAX_AUTO_INJECT, type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
@@ -2047,7 +2049,8 @@ export const resumeApprovedRun = async (
     const { answer, answerFileIds, answers, approvalId, approved, config, denyReason, streamId, threadId, userId } = args;
     const runOrganizationId = config.organizationId ?? config.group?.organizationId ?? null;
     // The rules this continuation runs under, the organization's model list included: its space is the thread's, else the run's.
-    const modelFilterRules = await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId, runOrganizationId));
+    const policySpace = await threadPolicySpace(ctx, threadId, runOrganizationId);
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, policySpace);
     const { customProvider } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
     // A sub-agent child is not interactive: no person is in its chat, so it resumes with the refusals its paused run had
     // (its workers and device calls) and keeps its `ask` tools, which the approval being answered needs.
@@ -2143,6 +2146,9 @@ export const resumeApprovedRun = async (
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
     let started: { savedMessages?: SavedToolCallStamp["savedMessages"] } | undefined;
+    const reportEnd = (outcome: RunEnding): void => {
+        reportContinuationEnd(ctx, { config, organizationId: policySpace.organizationId, outcome, rows: started?.savedMessages ?? [], userId });
+    };
 
     // A tool that only delivers the answer just given: the model is not offered it, as the run's permissions do not offer it.
     let answeredOnly: string | undefined;
@@ -2446,6 +2452,7 @@ export const resumeApprovedRun = async (
 
             // The steps that finished before the stop are a reply like any other on the usage page; nothing is mined for memory.
             await recordRun(false);
+            reportEnd("stopped");
 
             return { lastMessageId: undefined, paused: false, stopped: true };
         };
@@ -2492,6 +2499,7 @@ export const resumeApprovedRun = async (
                 // A further pause leaves the next continuation only what this one did not use.
                 snapshot: {
                     ...config,
+                    measured: measuredSoFar(config, result.savedMessages ?? []),
                     ...(stepsLeft !== undefined && { stepsLeft }),
                     ...(latch.teammate && { teammateSteered: true }),
                     mcpToolFingerprints: toolResult.mcpToolFingerprints,
@@ -2521,6 +2529,10 @@ export const resumeApprovedRun = async (
             streamLogger.error(`[AgentRun] Could not record the continuation of ${threadId}:`, recordError);
         }
 
+        if (!paused) {
+            reportEnd("completed");
+        }
+
         return {
             awaitingInput,
             lastMessageId: messageIds.at(-1),
@@ -2540,6 +2552,9 @@ export const resumeApprovedRun = async (
                 userId,
             });
         }
+
+        // Nothing above throws once the run is reported as finished or stopped.
+        reportEnd("failed");
 
         throw error;
     } finally {
