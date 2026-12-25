@@ -111,8 +111,9 @@ export const AllSections: Story = {
         const active = await root.findByRole("button", { name: /^Active, \d+$/ }, PAGE_WAIT);
 
         await expect(active).toHaveAttribute("aria-pressed", "true");
-        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit.
-        await expect(within(active).getByText("Active")).toBeVisible();
+        // The pressed cell says its name, as a phone has no hover to ask for it; the others show theirs only where they fit. Polled: a
+        // phone's sheet is still opening when the bar is found.
+        await waitFor(async () => await expect(within(active).getByText("Active")).toBeVisible(), PAGE_WAIT);
         // Only the live list knows what was read, so this section can come after the rows.
         await expect(await root.findByRole("button", { name: /^To review\s*,\s*3$/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(await root.findByRole("link", { name: "Draft the launch email sequence" }, PAGE_WAIT)).toBeInTheDocument();
