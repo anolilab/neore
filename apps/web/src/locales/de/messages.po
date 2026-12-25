@@ -22625,10 +22625,6 @@ msgid "Local"
 msgstr "Lokal"
 
 #: src/features/chat/core/context/chat-context.tsx
-#~ msgid "Local models are text only. Remove the attachments to send."
-#~ msgstr "Lokale Modelle verarbeiten nur Text. Entferne die Anhänge, um zu senden."
-
-#: src/features/chat/core/context/chat-context.tsx
 #: src/features/local-models/components/local-composer-notice.tsx
 msgid "Local models take text and images only. Remove the other files to send."
 msgstr "Lokale Modelle verarbeiten nur Text und Bilder. Entferne die anderen Dateien, um zu senden."
@@ -27619,10 +27615,6 @@ msgstr "Connectors öffnen"
 msgid "Open current URL"
 msgstr "Aktuelle URL öffnen"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Develop"
-msgstr "Develop öffnen"
-
 #: src/features/chat/thread/host-changes.tsx
 msgid "Open diff"
 msgstr "Diff öffnen"
@@ -27630,10 +27622,6 @@ msgstr "Diff öffnen"
 #: src/features/chat/pins/document-pin-body.tsx
 msgid "Open document"
 msgstr "Dokument öffnen"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Evals"
-msgstr "Evals öffnen"
 
 #: src/features/chat/host/host-folder-chip.tsx
 msgid "Open folder {folderLabel}"
@@ -27649,10 +27637,6 @@ msgstr "Open-Graph-Bild"
 
 #: src/features/notifications/components/notification-bell.tsx
 msgid "Open home"
-msgstr "Startseite öffnen"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Home"
 msgstr "Startseite öffnen"
 
 #: src/features/slides/components/presentation-slide-card.tsx
@@ -27690,10 +27674,6 @@ msgstr "Menü öffnen"
 msgid "Open message"
 msgstr "Nachricht öffnen"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open messages"
-msgstr "Nachrichten öffnen"
-
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open model picker"
 msgstr "Modellauswahl öffnen"
@@ -27720,10 +27700,6 @@ msgstr "Auf {0} öffnen"
 msgid "Open on {hostLabel}"
 msgstr "Auf {hostLabel} öffnen"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Pages"
-msgstr "Seiten öffnen"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
 msgstr "PDF öffnen"
@@ -27735,10 +27711,6 @@ msgstr "PDF zum Drucken in neuem Tab öffnen"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Open preview in new tab"
 msgstr "Vorschau in neuem Tab öffnen"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Prompts"
-msgstr "Prompts öffnen"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
@@ -27762,10 +27734,6 @@ msgstr "Einstellungen öffnen"
 msgid "Open Settings"
 msgstr "Einstellungen öffnen"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Skills"
-msgstr "Skills öffnen"
-
 #: src/features/slides/components/presentation-slide-card.tsx
 msgid "Open slide {slideNumber} in full screen"
 msgstr "Folie {slideNumber} im Vollbild öffnen"
@@ -27785,10 +27753,6 @@ msgstr "Open-Source-Grundlage mit breiter Community-Unterstützung"
 #: src/features/code/components/code-workspace.tsx
 msgid "Open tabs"
 msgstr "Offene Tabs"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Tasks"
-msgstr "Aufgaben öffnen"
 
 #: src/features/code/components/host-details.tsx
 msgid "Open terminal"
@@ -27901,10 +27865,6 @@ msgstr "Öffne bis zu drei Chats nebeneinander. Gilt nur für diesen Browser."
 msgid "Open user menu"
 msgstr "Benutzermenü öffnen"
 
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Vault"
-msgstr "Vault öffnen"
-
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights available for private deployment"
 msgstr "Offene Gewichte für privates Deployment verfügbar"
@@ -27916,10 +27876,6 @@ msgstr "Offene Gewichte für flexibles Deployment"
 #: src/features/marketing/data/models-data.ts
 msgid "Open weights for flexible deployment options"
 msgstr "Offene Gewichte für flexible Deployment-Optionen"
-
-#: src/features/layout/components/sidebar-shortcut.tsx
-msgid "Open Workflows"
-msgstr "Workflows öffnen"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source access to state-of-the-art Alibaba AI"
@@ -28000,10 +27956,6 @@ msgstr "OpenAI-Zuverlässigkeit in der kleinsten Modellgröße"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
 msgstr "OpenAI- und Anthropic-kompatible Endpunkte werden von unseren Servern aufgerufen und müssen daher öffentliche HTTPS-URLs sein. Für Ollama oder LM Studio auf diesem Computer wähle „Auf diesem Computer“: Dein Browser spricht dann direkt damit – ohne Tools, ohne Kosten und nur in diesem Browser."
-
-#: src/features/settings/components/chat/custom-providers-settings.tsx
-#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-#~ msgstr "OpenAI- und Anthropic-kompatible Endpunkte werden von unseren Servern aufgerufen, daher müssen es öffentliche HTTPS-URLs sein. Für Ollama oder LM Studio auf diesem Computer wähle \"Auf diesem Computer\": Dein Browser spricht dann direkt damit – nur Text, wird nicht abgerechnet und nur in diesem Browser."
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -38749,10 +38701,6 @@ msgstr "Modell zur Textgenerierung"
 msgid "Text generation with streaming support"
 msgstr "Textgenerierung mit Streaming-Unterstützung"
 
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "Text only: no web search, tools, or file and image input."
-#~ msgstr "Nur Text: keine Websuche, keine Tools, keine Datei- oder Bildeingabe."
-
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
 msgstr "Textverarbeitung"
@@ -39847,10 +39795,6 @@ msgstr "Die Dateien wurden vor diesem Durchgang nicht aufgezeichnet."
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "The filters and the signature come from the event. Only the provider's own deliveries for it run."
 msgstr "Die Filter und die Signatur stammen vom Ereignis. Es laufen nur die eigenen Zustellungen des Anbieters dafür."
-
-#: src/features/local-models/components/local-setup-guide.tsx
-#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
-#~ msgstr "Der fertige Text jedes Beitrags wird wie bei jedem anderen Chat in deinem Chatverlauf gespeichert."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
