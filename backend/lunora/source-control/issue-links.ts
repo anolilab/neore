@@ -58,16 +58,24 @@ export const addIssueLinks = async (
     {
         createdBy,
         issues,
+        startedWork,
         threadId,
         userId,
-    }: { createdBy: Doc<"threadIssueLinks">["createdBy"]; issues: ReadonlyArray<IssueLink>; threadId: Id<"threads">; userId: string },
+    }: {
+        createdBy: Doc<"threadIssueLinks">["createdBy"];
+        issues: ReadonlyArray<IssueLink>;
+        /** The chat was opened to work on the issue. */
+        startedWork?: true;
+        threadId: Id<"threads">;
+        userId: string;
+    },
 ): Promise<{ added: IssueLink[]; existing: ReadonlySet<string> }> => {
     const links = await issueLinksOfThread(ctx, userId, threadId);
     const existing = new Set(links.map((link) => link.url));
     const added = issues.filter((issue) => !existing.has(issue.url)).slice(0, MAX_ISSUE_LINKS_PER_THREAD - existing.size);
 
     for (const issue of added) {
-        await ctx.db.insert("threadIssueLinks", { ...issue, createdAt: ctx.now, createdBy, threadId, userId });
+        await ctx.db.insert("threadIssueLinks", { ...issue, createdAt: ctx.now, createdBy, ...(startedWork && { startedWork }), threadId, userId });
     }
 
     return { added, existing };

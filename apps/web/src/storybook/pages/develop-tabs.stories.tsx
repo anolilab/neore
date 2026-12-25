@@ -11,11 +11,17 @@ import {
     CHECKS_EMPTY,
     COMMITS,
     developReviewFixtures,
+    DISCUSSIONS_TO_SETTLE,
+    DISCUSSIONS_WITH_BOTS,
     DRAFT,
+    FORKED_PULL,
     GUIDE,
     HEAD_SHA,
+    MARKS_KEPT_IN_NEORE,
+    mediaHandler,
     MERGE_BLOCKED,
     MERGE_STACKED,
+    RICH_PULL,
     SEVERAL_HOSTS,
 } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
@@ -106,6 +112,16 @@ export const FilesList: Story = {
     },
 };
 
+/** A host without viewed marks of its own: the count says where they are. */
+export const FilesViewedKeptInNeore: Story = {
+    args: { levels: LEVELS, url: at("files") },
+    parameters: { msw: { handlers: handlers({}, lunora(api.source_control.functions.getDevelopHost, MARKS_KEPT_IN_NEORE as never)) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Viewed 1 of 5 files, kept in Neore", undefined, PAGE_WAIT)).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
 export const FilesDiffOpen: Story = {
     args: { levels: LEVELS, url: at("files") },
     play: async ({ canvas }) => {
@@ -182,11 +198,40 @@ export const Conversation: Story = {
     },
 };
 
+/** The host's Markdown: references are links, an upload loads through the backend, and a picture from elsewhere stays text. */
+export const RichText: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: { ...handlers({ discussions: DISCUSSIONS_WITH_BOTS, pull: RICH_PULL, systemNotes: 4 }), media: mediaHandler() } } },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole<HTMLImageElement>("img", { name: "Before" }).naturalWidth).toBe(480), PAGE_WAIT);
+        await expect(await canvas.findByText("#480", undefined, PAGE_WAIT)).toHaveAttribute("data-streamdown", "link");
+        await expect(canvas.getByText(/!\[a badge\]/)).toBeVisible();
+        await userEvent.click(await canvas.findByRole("switch", { name: "Hide comments by bots" }, PAGE_WAIT));
+        await expect(canvas.getByText("2 hidden")).toBeVisible();
+        await expect(canvas.queryByText("The preview is ready.")).toBeNull();
+        await showTabs(canvas);
+    },
+};
+
+/** A comment on the pull request as a whole that nobody has resolved is counted, and settled here. */
+export const ConversationUnresolved: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ discussions: DISCUSSIONS_TO_SETTLE }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("1 comment is unresolved", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Resolve" })).toBeVisible();
+        await showTabs(canvas);
+    },
+};
+
 export const ChecksEmpty: Story = {
     args: { levels: LEVELS, url: at("checks") },
     parameters: { msw: { handlers: handlers({ checks: CHECKS_EMPTY }) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
+        // The readiness card above the tabs says the same.
+        const panel = await canvas.findByRole("tabpanel", undefined, PAGE_WAIT);
+
+        await expect(await within(panel).findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
         await showTabs(canvas);
     },
 };
@@ -261,6 +306,48 @@ export const MergeReady: Story = {
     },
 };
 
+/** Every row holds the merge: a failing check, a reviewer who asks for changes, and a conflict with the base branch. */
+export const ReadinessBlocked: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                merge: { ...MERGE_BLOCKED, autoMergeEnabled: false, state: "conflicting" },
+                standing: { approvals: 0, changesRequested: 1, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 },
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+
+        await expect(await within(card).findByText("Not ready", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText(/1 reviewer asks for changes\. 1 approval on an earlier commit\./u, undefined, PAGE_WAIT)).toBeVisible();
+        await userEvent.click(within(card).getByRole("button", { name: "Open checks" }));
+        await expect(await canvas.findByText("unit tests (ubuntu)", undefined, PAGE_WAIT)).toBeVisible();
+        card.scrollIntoView({ block: "start" });
+    },
+};
+
+/** Reads the host refused are shown as unread, never as ready. */
+export const ReadinessUnread: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                { checks: { ...CHECKS_EMPTY, rollup: { ...CHECKS_EMPTY.rollup, state: "passing" }, total: 0 } },
+                lunora(api.source_control.review_functions.getReviewStanding, { status: "rate_limited" } as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+
+        await expect(await within(card).findByText("Could not read the reviews.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText("Not everything could be read", undefined, PAGE_WAIT)).toBeVisible();
+        card.scrollIntoView({ block: "start" });
+    },
+};
+
 export const MergeConfirm: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
@@ -270,6 +357,34 @@ export const MergeConfirm: Story = {
 
         // The dialog fades (on a phone, slides) in: wait for the end of it rather than judging its first frame.
         await waitFor(() => expect(note).toBeVisible(), PAGE_WAIT);
+        await expect(screen.getByRole("checkbox", { name: "Delete the branch ada/thread-title-cache after the merge" })).not.toBeChecked();
+        await expect(screen.getByRole("textbox", { name: "Commit title" })).toBeVisible();
+    },
+};
+
+/** A pull request from a fork: who may push to its branch is shown and switched here. */
+export const ForkMaintainerEdits: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: FORKED_PULL }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("switch", { name: "Let maintainers push to this branch" }, PAGE_WAIT)).toBeChecked();
+        await expect(canvas.getByText("Reviewers: ada, grace")).toBeVisible();
+    },
+};
+
+/** Labels and reviewers change in one dialog and one save. */
+export const LabelsAndReviewers: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Labels and reviewers" }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Labels and reviewers" }, PAGE_WAIT));
+        const save = await dialog.findByRole("button", { name: "Save" });
+
+        await expect(save).toHaveAttribute("aria-disabled", "true");
+        await userEvent.type(dialog.getByRole("combobox", { name: "Labels" }), "bug");
+        await userEvent.click(await screen.findByRole("option", { name: "bug" }, PAGE_WAIT));
+        await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled", "true"));
     },
 };
 

@@ -3,10 +3,13 @@
  * reads of one pull request, and puts the rest together: files and commits (`azure-files.ts`), the conversation
  * (`azure-review.ts`), sending a review (`azure-submit.ts`), merging and editing (`azure-merge.ts`), checks (`azure-checks.ts`) and work items (`azure-work-items.ts`).
  */
+import z from "zod/v4";
+
 import type { HostCapabilityReport } from "../capabilities";
 import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
+import { serverAddressOf } from "../repo-address";
 import type { InboxPage, InboxSection, PullRequestDetail, PullRequestRef, PullRequestSummary, RepoPoll } from "../types";
 import { createCheckCalls } from "./azure-checks";
 import type { AzureServer, Me, Pull } from "./azure-context";
@@ -14,10 +17,11 @@ import { AZURE_HEADERS, azureAuthorization, branchOf, createAzureContext, loginO
 import { AZURE_COMMIT_LIMIT, AZURE_FILE_LIMIT, createFileReads } from "./azure-files";
 import { createMergeCalls, DESCRIPTION_MAX_CHARS, isMerged, mergeStateNow } from "./azure-merge";
 import { createPolicyReads } from "./azure-policies";
-import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
+import { azureFileReader } from "./azure-repo-files";
+import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL, reviewersOf } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
 import { createWorkItemReader } from "./azure-work-items";
-import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
+import { BODY_MAX_CHARS, clampPage, ID, requireDefaultBranch, toMs } from "./shared";
 
 const INBOX_PAGE_SIZE = 30;
 const MAX_INBOX_PAGE = 100;
@@ -63,11 +67,14 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
                 "The work items of the repository's project: Azure DevOps keeps them for a project, not for a repository. Their rich text is shown as plain text.",
             ),
         },
+        labels: { edit: divergent("One call for each label. A label that does not exist yet is made.") },
         merge: {
             auto: divergent(
                 "Azure DevOps merges whatever is on the branch once its policies are met: commits pushed after you turned it on are merged too. With nothing left to wait for, it merges at once.",
             ),
+            deleteSourceBranch: NATIVE,
             now: divergent("Merge, squash and rebase. The semi-linear merge of Azure DevOps is not offered."),
+            squashMessage: NATIVE,
             stack: NOT_OFFERED,
         },
         pullRequest: {
@@ -80,23 +87,30 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             edit: divergent("A description is at most 4000 characters."),
             files: NATIVE,
             guide: NATIVE,
+            // Who may push to a fork is a permission of the fork there, not of the pull request.
+            maintainerEdits: NOT_OFFERED,
+            media: NATIVE,
             revert: NATIVE,
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: synthetic(
                 "Azure DevOps has no batched review: the comments are posted one after another, then the vote. What could not be posted stays in the draft.",
             ),
             editComments: NATIVE,
             lineComments: divergent("Azure DevOps moves a thread along with its lines, and does not say when they have changed since."),
+            read: NATIVE,
             replies: divergent("A reply is posted at once, not with the rest of the review."),
+            resolveDiscussions: NATIVE,
             resolveThreads: NATIVE,
             verdictApprove: NATIVE,
             verdictComment: NATIVE,
             verdictRequestChanges: divergent("Cast as the vote to wait for the author, not as a rejection."),
             // Its own page remembers what was viewed, through nothing the published API offers.
-            viewedMarks: NOT_OFFERED,
+            viewedMarks: synthetic("Kept in Neore: Azure DevOps has no viewed marks another app can set."),
         },
         reviewers: {
+            remove: NATIVE,
             request: divergent("Finds members of the project's teams by the email address they sign in with, up to 100 teams and 2000 members of each."),
         },
     },
@@ -205,12 +219,14 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             headBranch: branchOf(pull.sourceRefName),
             headInBaseRepository: pull.forkSource == null,
             headSha: pull.head,
+            labels: (pull.labels ?? []).map((label) => label.name),
             // Counting them takes both versions of every file.
             lineCountsUnknown: true,
             ...(state === "merged" && closedAt > 0 && { mergedAt: closedAt }),
             mergeState: mergeStateNow(pull),
             number: pull.pullRequestId,
             repository: ref.repository,
+            reviewers: reviewersOf(pull),
             state,
             title: pull.title,
             // The newest time the host gives: the last push it tried to merge, or the end.
@@ -243,8 +259,15 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         ...createReviewCalls(context),
         apiOrigin: context.origin,
         authorization: azureAuthorization,
+        checkoutOf: (ref) => {
+            const { repository } = context.namesOf(ref.repository);
+
+            // It keeps a ref for the merge of the two branches, and none for the head.
+            return { cli: { name: "az", repository: encodeURIComponent(repository), server: serverAddressOf(server) }, headRef: null };
+        },
         compareWithBase: async (request, ref, baseBranch, headSha) => await files.compare(request, ref.repository, baseBranch, headSha),
         descriptionMaxChars: DESCRIPTION_MAX_CHARS,
+        files: azureFileReader(context, files.readBlob),
         getBranchSha: async (request, repo, branch) => {
             const refName = refOf(branch);
 
@@ -260,6 +283,11 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
 
             return tip;
         },
+        getDefaultBranch: async (request, repo) => {
+            const { defaultBranch } = await context.read(request, context.repoPath(repo), z.object({ defaultBranch: z.string().nullish() }));
+
+            return branchOf(requireDefaultBranch(defaultBranch));
+        },
         getPullRequest,
         git: { cloneUrl: context.cloneUrl, followRedirects: false, user: "" },
         headers: AZURE_HEADERS,
@@ -269,9 +297,6 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         listCommits,
         listFiles,
         listInbox,
-        listViewed: async () => {
-            return { endCursor: null, hasMore: false, items: [] };
-        },
         normalizeRepository: context.normalizeRepository,
         pollReviewRequests,
         pullRequestUrl: context.pullRequestUrl,
@@ -280,15 +305,47 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
 
             return { baseBranch: branchOf(pull.targetRefName), baseSha: pull.lastMergeTargetCommit?.commitId ?? "", headSha: pull.head };
         },
+        readFileVersions: files.readFileVersions,
         readLogin: async (request) => {
             const { login } = await context.readMe(request);
 
             return login;
         },
-        setViewed: async () => {
-            throw new HostApiError("The host keeps no viewed marks", 422, false, { detail: "Azure DevOps keeps no viewed marks another app can set." });
+        remotesOf: (repo) => {
+            const { project, repository: name } = context.namesOf(repo);
+            const [projectPath, repoPath] = [encodeURIComponent(project), encodeURIComponent(name)];
+            const address = serverAddressOf(server);
+            const organization = server.basePath.slice(1);
+            // A project's first repository has its name, and then the address may leave the project out.
+            const paths = [`${projectPath}/_git/${repoPath}`, ...(project.toLowerCase() === name.toLowerCase() ? [`_git/${repoPath}`] : [])];
+
+            return {
+                // An organization's address before it moved to `dev.azure.com` still works.
+                https: paths.flatMap((path) => [`${address}/${path}`, `${organization}.visualstudio.com/${path}`]),
+                ssh: [{ host: "ssh.dev.azure.com", path: `v3/${organization}/${projectPath}/${repoPath}` }],
+            };
         },
         submitReview: createSubmitCalls(context).submitReview,
+        textRules: (repo) => {
+            const { project, repository: name } = context.namesOf(repo);
+            const projectPage = `${context.webRoot}/${encodeURIComponent(project)}`;
+            const page = `${projectPage}/_git/${encodeURIComponent(name)}`;
+
+            return {
+                lineBreaks: true,
+                references: {
+                    commit: `${page}/commit/${ID}`,
+                    numbers: [
+                        { prefix: "#", url: `${projectPage}/_workitems/edit/${ID}` },
+                        { prefix: "!", url: `${page}/pullrequest/${ID}` },
+                    ],
+                    // An account has no page, and its text names one by an id nobody reads.
+                    person: null,
+                },
+                // Its text may name the project and the repository by their ids: whose the upload is, the read decides.
+                uploads: { prefixes: [`${context.webRoot}/`], root: null },
+            };
+        },
         view: {
             capabilities: AZURE_CAPABILITIES,
             // Signed in to with an access token, not through a connector.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { COMMENT_CHANGED_REASON } from "../types";
-import { ADA, BASE, CONNECTION, driver, GRACE, HEAD, listed, organization, ORIGIN, PROJECT_ID, pull, PULL, REF } from "./azure.fixtures";
+import { ADA, BASE, CONNECTION, driver, GRACE, HEAD, listed, organization, ORIGIN, PROJECT_ID, pull, PULL, REF, REPO_ID } from "./azure.fixtures";
 
 const ME = "/acme/_apis/connectionData";
 const THREADS = `${PULL}/threads`;
@@ -107,10 +107,15 @@ describe("the review threads", () => {
 
     it("hands a long conversation on in pages", async () => {
         const many = Array.from({ length: 101 }, (_, index) => thread({ id: index + 1, threadContext: null }));
-        const { request } = organization({ [ME]: CONNECTION, [THREADS]: listed(...many) });
+        const { request } = organization({
+            [ME]: CONNECTION,
+            [THREADS]: listed(thread({ id: 200, status: "unknown", threadContext: null }), ...many.slice(1)),
+        });
         const first = await driver.listDiscussions?.(request, REF, null);
 
         expect(first).toMatchObject({ endCursor: "100", hasMore: true, total: 101 });
+        // A thread nobody gave a status is a remark, not something to settle.
+        expect(first?.items.slice(0, 2)).toMatchObject([{ isResolvable: false }, { isResolvable: true }]);
         await expect(driver.listDiscussions?.(request, REF, "100")).resolves.toMatchObject({
             endCursor: null,
             hasMore: false,
@@ -136,6 +141,29 @@ describe("the reviews", () => {
         await expect(driver.reviewSubmittedAt(request, REF, id)).resolves.toBe(Date.UTC(2026, 11, 2, 10));
         // A vote since changed is a review that is gone.
         await expect(driver.reviewSubmittedAt(request, REF, `${GRACE.id}:10:0`)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("names the push each approval was given on, when asked for the commits", async () => {
+        const routes = {
+            [ITERATIONS]: listed(
+                { createdDate: "2026-12-01T00:00:00Z", id: 1, sourceRefCommit: { commitId: BASE } },
+                { createdDate: "2026-12-02T00:00:00Z", id: 2, sourceRefCommit: { commitId: HEAD } },
+            ),
+            [PULL]: pull({ reviewers: [{ ...GRACE, vote: 10 }] }),
+        };
+        const commitAt = async (at: string) => {
+            const { items } = await driver.listReviews(organization({ ...routes, [THREADS]: listed(voted("10", at)) }).request, REF, { commits: true });
+
+            return items[0]?.commitSha;
+        };
+
+        await expect(commitAt("2026-12-01T10:00:00Z")).resolves.toBe(BASE);
+        await expect(commitAt("2026-12-02T10:00:00Z")).resolves.toBe(HEAD);
+        await expect(commitAt("2026-11-30T10:00:00Z")).resolves.toBeUndefined();
+
+        const plain = organization({ [PULL]: routes[PULL], [THREADS]: listed(voted("10", "2026-12-01T10:00:00Z")) });
+
+        await expect(driver.listReviews(plain.request, REF)).resolves.toMatchObject({ total: 1 });
     });
 });
 
@@ -226,6 +254,25 @@ describe("asking for reviewers", () => {
         expect(endless.writes()).toEqual([]);
     });
 
+    it("change with the labels in one go: a call for each label, the people by their ids", async () => {
+        const { request, writes } = organization({
+            ...routes,
+            [`DELETE ${PULL}/labels/needs%20work`]: {},
+            [`DELETE ${PULL}/reviewers/${GRACE.id}`]: {},
+            [`POST ${PULL}/labels`]: { name: "ui" },
+            [PULL]: [pull({ reviewers: [{ ...GRACE, vote: 0 }] }), pull(), pull({ labels: [{ name: "ui" }], reviewers: [{ ...member, vote: 0 }] })],
+        });
+        const change = { addLabels: ["ui"], addReviewers: ["linus@acme.test"], removeLabels: ["needs work"], removeReviewers: [GRACE.uniqueName] };
+
+        await expect(driver.changeLabelsAndReviewers?.(request, REF, change)).resolves.toEqual({ labels: ["ui"], reviewers: [member.uniqueName] });
+        expect(writes().map((entry) => `${entry.method} ${entry.path.replace(PULL, "")}`)).toEqual([
+            "POST /labels",
+            "DELETE /labels/needs%20work",
+            "POST /reviewers",
+            `DELETE /reviewers/${GRACE.id}`,
+        ]);
+    });
+
     it("asks nobody when one name is unknown", async () => {
         const { request, writes } = organization(routes);
 
@@ -245,4 +292,83 @@ describe("asking for reviewers", () => {
     ])("tells whether %s is an account name", (login, expected) => {
         expect(driver.isReviewerLogin(login)).toBe(expected);
     });
+});
+
+describe("an attachment", () => {
+    const at = (project: string, repo: string, number: number, file = "be%20fore.png") =>
+        `${ORIGIN}/acme/${project}/_apis/git/repositories/${repo}/pullRequests/${String(number)}/attachments/${file}`;
+    const read = async (url: string) => {
+        const { request, sent } = organization({ [`${PULL}/attachments/be%20fore.png`]: () => new Response("png"), [PULL]: pull() });
+        const outcome = await driver
+            .readUpload?.(request, REF, { commentId: null, url }, { timeoutMs: 1000 })
+            .then(() => "read")
+            .catch((error: { status: number }) => error.status);
+
+        return { asked: sent.filter((entry) => entry.path.includes("/attachments/")).length, outcome };
+    };
+
+    it.each([
+        ["by their names", at("My%20Project", "app", 7)],
+        ["by their ids", at(PROJECT_ID, REPO_ID, 7)],
+    ])("of this pull request is read, with the project and repository named %s", async (_name, url) => {
+        await expect(read(url)).resolves.toEqual({ asked: 1, outcome: "read" });
+    });
+
+    it.each([
+        ["another pull request", at("My%20Project", "app", 8)],
+        ["another repository", at("My%20Project", "other", 7)],
+        ["another project", at("Other", "app", 7)],
+        ["another organization", at("My%20Project", "app", 7).replace("/acme/", "/evil/")],
+        ["another host", at("My%20Project", "app", 7).replace(ORIGIN, "https://evil.test")],
+    ])("of %s is refused, and never read", async (_name, url) => {
+        await expect(read(url)).resolves.toEqual({ asked: 0, outcome: 404 });
+    });
+});
+
+it("tells an account of a service from a person's", async () => {
+    const service = { ...GRACE, descriptor: "svc.NjA3Zg" };
+    const person = { ...ADA, descriptor: "aad.NjA3Zg" };
+    const { request } = organization({
+        [ME]: CONNECTION,
+        [THREADS]: listed(thread({ comments: [said(1, service, "a"), said(2, person, "b")], threadContext: null })),
+    });
+    const page = await driver.listDiscussions?.(request, REF, null);
+
+    expect(page?.items[0]?.comments.map(({ isBot }) => isBot)).toEqual([true, undefined]);
+});
+
+describe("the newest comment by someone else", () => {
+    const newest = async (...threads: unknown[]) => {
+        const { request } = organization({ [ME]: CONNECTION, [THREADS]: listed(...threads) });
+
+        return await driver.newestNoteAt(request, REF, Date.UTC(2026, 11, 2, 12));
+    };
+
+    it("is the one whose words changed last, whatever else happened to its thread", async () => {
+        const edited = said(1, GRACE, "why, though?", { lastContentUpdatedDate: "2026-12-03T10:00:00Z", lastUpdatedDate: "2026-12-05T10:00:00Z" });
+
+        await expect(newest(thread({ comments: [edited] }), thread({ lastUpdatedDate: "2026-12-06T10:00:00Z" }))).resolves.toBe(Date.UTC(2026, 11, 3, 10));
+    });
+
+    it.each([
+        ["the user's own", said(1, ADA, "mine", { publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one the host wrote", said(1, GRACE, "voted 10", { commentType: "system", publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one that was deleted", said(1, GRACE, "", { isDeleted: true, publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one from before", said(1, GRACE, "why?")],
+    ])("is not %s", async (_name, comment) => {
+        await expect(newest(thread({ comments: [comment] }))).resolves.toBeNull();
+    });
+});
+
+it("says how git reaches a pull request, which has no ref for its head", () => {
+    expect(driver.checkoutOf({ number: 7, repository: "dev.azure.com/acme/shop/web" })).toEqual({
+        cli: { name: "az", repository: "web", server: "dev.azure.com/acme" },
+        headRef: null,
+    });
+    expect(driver.remotesOf("dev.azure.com/acme/shop/web")).toEqual({
+        https: ["dev.azure.com/acme/shop/_git/web", "acme.visualstudio.com/shop/_git/web"],
+        ssh: [{ host: "ssh.dev.azure.com", path: "v3/acme/shop/web" }],
+    });
+    // The project's first repository has its name, and may be named without the project.
+    expect(driver.remotesOf("dev.azure.com/acme/My%20Shop/My%20Shop").https).toContain("dev.azure.com/acme/_git/My%20Shop");
 });

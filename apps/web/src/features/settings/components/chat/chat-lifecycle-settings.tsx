@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
 const LINE_BREAK_RE = /\r?\n/;
 
@@ -25,6 +26,7 @@ const AUTO_ARCHIVE_DAYS = [0, 30, 90, 180, 365] as const;
  */
 const ChatLifecycleControls: FC = () => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const { data: userSettings } = useUserSettings();
     const updateUserSettings = useUpdateUserSettings();
     // Each toggle's write is queued and sends the cached value when its turn comes, so a quick second toggle can save the
@@ -110,7 +112,7 @@ const ChatLifecycleControls: FC = () => {
                         {t`Auto-archive merged chats`}
                     </Label>
                     <p className="text-muted-foreground text-sm" id="auto-archive-merged-chats-description">
-                        {t`Archive a chat when its linked pull request is merged. Archived chats stay searchable.`}
+                        {t`Archive a chat when its linked ${requestNoun} is merged. Archived chats stay searchable.`}
                     </p>
                 </div>
                 <Switch
@@ -145,10 +147,10 @@ const ChatLifecycleControls: FC = () => {
             <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                     <Label className="text-base font-medium" htmlFor="keep-open-pull-request-chats">
-                        {t`Keep chats with an open pull request`}
+                        {t`Keep chats with an open ${requestNoun}`}
                     </Label>
                     <p className="text-muted-foreground text-sm" id="keep-open-pull-request-chats-description">
-                        {t`Auto-archive skips a chat while it is linked to a pull request that is still open.`}
+                        {t`Auto-archive skips a chat while it is linked to a ${requestNoun} that is still open.`}
                     </p>
                 </div>
                 <Switch
@@ -158,7 +160,7 @@ const ChatLifecycleControls: FC = () => {
                     onCheckedChange={(checked) => {
                         save(
                             { keepOpenPullRequestChats: checked },
-                            checked ? t`Chats with an open pull request are kept` : t`Chats with an open pull request can be archived`,
+                            checked ? t`Chats with an open ${requestNoun} are kept` : t`Chats with an open ${requestNoun} can be archived`,
                         );
                     }}
                 />

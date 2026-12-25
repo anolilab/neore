@@ -14,18 +14,19 @@ import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
-import { discard, readJson } from "../response";
+import { discard, parse, readJson } from "../response";
 import type { FileStatus, PullRequestDetail, PullRequestFile, PullRequestRef } from "../types";
 import { GITLAB_MAX_REVIEWERS_PER_CALL, gitlabChanges } from "./gitlab-changes";
 import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
+import { gitlabFileReader } from "./gitlab-files";
 import type { GitlabServer } from "./gitlab-host";
-import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, refused, totalOf } from "./gitlab-host";
+import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, projectPathOf, readable, readList, totalOf } from "./gitlab-host";
 import { gitlabInbox } from "./gitlab-inbox";
 import { gitlabIssueReader } from "./gitlab-issues";
 import { gitlabMerge, mergeStateOf } from "./gitlab-merge";
 import { gitlabReviews } from "./gitlab-review";
-import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
+import { BODY_MAX_CHARS, clampPage, fitPatches, ID, requireDefaultBranch, toMs } from "./shared";
 
 /** Files a merge request's diff holds, by GitLab's default. */
 const GITLAB_FILE_LIMIT = 1000;
@@ -78,13 +79,16 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 supported: true,
             },
         },
+        labels: { edit: NATIVE },
         merge: {
             auto: { degradation: "divergent", note: "Offered only while GitLab has something to wait for.", supported: true },
+            deleteSourceBranch: NATIVE,
             now: {
                 degradation: "divergent",
                 note: "The project decides between a merge commit and a fast-forward; only squashing can be chosen.",
                 supported: true,
             },
+            squashMessage: NATIVE,
             stack: NOT_OFFERED,
         },
         pullRequest: {
@@ -97,12 +101,15 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             edit: NATIVE,
             files: NATIVE,
             guide: NATIVE,
+            maintainerEdits: NATIVE,
+            media: { degradation: "divergent", note: "Needs GitLab 17.4 or later.", supported: true },
             revert: {
                 degradation: "divergent",
                 note: "Makes a branch in the project first. Several commits merged by fast-forward cannot be reverted in one step.",
                 supported: true,
             },
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: {
                 degradation: "divergent",
@@ -111,7 +118,9 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             },
             editComments: NATIVE,
             lineComments: NATIVE,
+            read: NATIVE,
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
+            resolveDiscussions: NATIVE,
             resolveThreads: NATIVE,
             verdictApprove: NATIVE,
             verdictComment: NATIVE,
@@ -120,9 +129,10 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
                 note: "Needs GitLab 19.2 or later, and a reviewer who may approve the merge request.",
                 supported: true,
             },
-            viewedMarks: NOT_OFFERED,
+            viewedMarks: { degradation: "synthetic", note: "Kept in Neore: GitLab has no viewed marks another app can set.", supported: true },
         },
         reviewers: {
+            remove: NATIVE,
             request: { degradation: "divergent", note: "Projects on GitLab's free tier allow one reviewer.", supported: true },
         },
     },
@@ -148,6 +158,21 @@ const STATS_QUERY = `query ($id: MergeRequestID!) {
   mergeRequest(id: $id) { commitCount diffStatsSummary { additions deletions fileCount } }
 }`;
 const FILE_STATS_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { diffStats { path additions deletions } } }`;
+
+const FILE_VERSIONS_QUERY = `query ($project: ID!, $paths: [String!]!, $base: String!, $head: String!) {
+  project(fullPath: $project) {
+    repository {
+      base: blobs(ref: $base, paths: $paths, first: ${String(GITLAB_PAGE_SIZE)}) { nodes { oid path } }
+      head: blobs(ref: $head, paths: $paths, first: ${String(GITLAB_PAGE_SIZE)}) { nodes { oid path } }
+    }
+  }
+}`;
+
+const blobsSchema = z.object({ nodes: z.array(z.object({ oid: z.string(), path: z.string() })) }).nullable();
+const fileVersionsSchema = z.object({ project: z.object({ repository: z.object({ base: blobsSchema, head: blobsSchema }).nullable() }).nullable() });
+
+/** An upload's address: under the project's page, by its path or by its number. */
+const UPLOAD = /^(?<path>(?:\/[\w.-]+)*?(?:\/-\/project\/(?<project>\d{1,12}))?)\/uploads\/(?<secret>[\da-f]{32})\/(?<file>(?!.*%2f)[^/]{1,255})$/iu;
 
 const stateOf = (state: string): PullRequestDetail["state"] => (state === "merged" || state === "closed" ? state : "open");
 
@@ -243,10 +268,15 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             headBranch: mergeRequest.source_branch,
             headInBaseRepository: mergeRequest.source_project_id === mergeRequest.target_project_id,
             headSha: headOf(mergeRequest),
+            labels: mergeRequest.labels ?? [],
+            ...(mergeRequest.state === "opened" &&
+                mergeRequest.source_project_id !== null &&
+                mergeRequest.source_project_id !== mergeRequest.target_project_id && { maintainerEdits: mergeRequest.allow_collaboration === true }),
             ...(mergedAt > 0 && { mergedAt }),
             mergeState: mergeStateOf(mergeRequest.detailed_merge_status),
             number: mergeRequest.iid,
             repository: ref.repository,
+            reviewers: (mergeRequest.reviewers ?? []).map(({ username }) => username),
             state: stateOf(mergeRequest.state),
             title: mergeRequest.title,
             updatedAt: toMs(mergeRequest.updated_at),
@@ -262,6 +292,12 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
         ...gitlabInbox(host),
         ...gitlabMerge(host),
         ...reviews,
+        checkoutOf: (ref) => {
+            return {
+                cli: { name: "glab", repository: host.projectOf(ref.repository), server: host.server },
+                headRef: `refs/merge-requests/${String(ref.number)}/head`,
+            };
+        },
         compareWithBase: async (request, ref, baseBranch, headSha) => {
             const path = host.mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
@@ -276,12 +312,18 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { aheadBy: commitTotalOf(commits, rows.length), behindBy: mergeRequest.diverged_commits_count };
         },
+        files: gitlabFileReader(host),
         getBranchSha: async (request, repo, branch) => {
             const found = z
                 .object({ commit: z.object({ id: z.string() }) })
                 .safeParse(await readJson(await request(`${host.projectPath(repo)}/repository/branches/${encodeURIComponent(branch)}`)));
 
             return found.success ? found.data.commit.id : undefined;
+        },
+        getDefaultBranch: async (request, repo) => {
+            const project = await readJson(await request(host.projectPath(repo)));
+
+            return requireDefaultBranch(parse(z.object({ default_branch: z.string().nullish() }), project).default_branch);
         },
         getPullRequest,
         // Any user name does for a personal access token; this one also takes an OAuth token.
@@ -331,10 +373,6 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { files: fitPatches(files), hasMore: hasNextPage(response) && current < MAX_FILE_PAGE, page: current };
         },
-        // GitLab keeps no such marks for its API: its own page has them in the browser alone.
-        listViewed: async () => {
-            return { endCursor: null, hasMore: false, items: [] };
-        },
         normalizeRepository: (input) => {
             const project = pathOnServer(input.trim(), host.server);
 
@@ -346,9 +384,75 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             return { baseBranch: mergeRequest.target_branch, baseSha: mergeRequest.diff_refs?.start_sha ?? "", headSha: headOf(mergeRequest) };
         },
+        // GitLab keeps no viewed marks for its API: its own page has them in the browser alone.
+        readFileVersions: async (request, ref, at, paths) => {
+            const mergeRequest = await host.readMergeRequest(request, ref);
+            const versions = new Map<string, string>();
+
+            for (let from = 0; from < paths.length; from += GITLAB_PAGE_SIZE) {
+                const { project } = await host.askGraphql(
+                    request,
+                    FILE_VERSIONS_QUERY,
+                    { base: at.baseSha, head: at.headSha, paths: paths.slice(from, from + GITLAB_PAGE_SIZE), project: projectPathOf(mergeRequest) },
+                    fileVersionsSchema,
+                );
+
+                const before = project?.repository?.base?.nodes ?? [];
+                const after = project?.repository?.head?.nodes ?? [];
+
+                for (const { oid, path } of before) {
+                    versions.set(path, `removed:${oid}`);
+                }
+
+                for (const { oid, path } of after) {
+                    versions.set(path, oid);
+                }
+            }
+
+            return versions;
+        },
         readLogin: host.readLogin,
-        setViewed: async () => {
-            throw refused("GitLab does not keep which files you have viewed.");
+        readUpload: async (request, ref, { url }, options) => {
+            const { origin, pathname } = new URL(url);
+            const { file, path = "", project, secret } = (origin === host.origin && UPLOAD.exec(pathname)?.groups) || {};
+            const page = `${origin}${path}`;
+            let isHere = page.toLowerCase() === host.projectUrl(ref.repository).toLowerCase();
+
+            // The address GitLab's own page has for it, by the project's number.
+            if (project !== undefined && page === `${host.webRoot}/-/project/${project}`) {
+                const mergeRequest = await host.readMergeRequest(request, ref);
+
+                isHere = String(mergeRequest.target_project_id) === project;
+            }
+
+            if (secret === undefined || file === undefined || !isHere) {
+                throw new HostApiError("Not an upload of this project", 404);
+            }
+
+            // Kept in the server's file storage, it is answered with a signed address there.
+            return await request(`${host.projectPath(ref.repository)}/uploads/${secret}/${file}`, { ...options, redirect: "return" });
+        },
+        remotesOf: (repo) => {
+            const project = host.projectOf(repo);
+
+            // Over ssh the path leaves out the folder a server is mounted under.
+            return { https: [`${host.server}/${project}`], ssh: [{ host: new URL(host.origin).hostname, path: project }] };
+        },
+        textRules: (repo) => {
+            const page = host.projectUrl(repo);
+
+            return {
+                lineBreaks: false,
+                references: {
+                    commit: `${page}/-/commit/${ID}`,
+                    numbers: [
+                        { prefix: "#", url: `${page}/-/issues/${ID}` },
+                        { prefix: "!", url: `${page}/-/merge_requests/${ID}` },
+                    ],
+                    person: `${host.webRoot}/${ID}`,
+                },
+                uploads: { prefixes: [`${page}/uploads/`, `${host.webRoot}/-/project/`], root: page },
+            };
         },
         view: {
             capabilities: GITLAB_CAPABILITIES,

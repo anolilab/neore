@@ -35,6 +35,7 @@ import {
     ChevronDown,
     ChevronRight,
     CircleStop,
+    ClipboardCopyIcon,
     DownloadIcon,
     ExternalLink,
     Folder,
@@ -60,6 +61,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import ThreadCollectionMenuItems from "@/features/chat/collections/thread-collection-menu-items";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
@@ -73,6 +75,7 @@ import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import ThreadTagChips from "@/features/chat/tags/thread-tag-chips";
 import { ThreadTagsMenuItems } from "@/features/chat/tags/thread-tags-menu";
 import { usePullRequestCount } from "@/features/develop/components/pull-request-counts";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import useCachedModelName from "@/hooks/use-cached-model-name";
@@ -165,6 +168,19 @@ const shortDateFormat = (locale: string): Intl.DateTimeFormat => {
     }
 
     return format;
+};
+
+/** Its own component, so that only a row with a badge reads the word for it. */
+const LinkedCount: FC<{ count: number }> = ({ count }) => {
+    const { t } = useLingui();
+    const { requestNouns } = useRequestWords();
+
+    return (
+        <span aria-label={t`Linked ${requestNouns}: ${count}`} className="inline-flex shrink-0 items-center gap-0.5">
+            <GitPullRequestArrow aria-hidden className="size-3" />
+            {count}
+        </span>
+    );
 };
 
 const ThreadNodeChildren: FC<{
@@ -278,6 +294,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isActive = useLocation({ select: (location) => location.pathname.match(CHAT_THREAD_PATH_RE)?.[1] === node.threadId });
     const isKeyboardSelected = useIsKeyboardSelected(node.threadId);
     const queryClient = useQueryClient();
+    const { copyMarkdown, isCopying: isCopyingMarkdown } = useCopyChatMarkdown();
     const { mutateAsync: convertToPermanent } = useMutation(crpc.chat.functions.convertTemporaryToPermanent.mutationOptions());
     const { isPending: isStopping, mutate: stopThreadStream } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
     const toastStopError = useStopErrorToast();
@@ -725,6 +742,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )}
+            {(!isLocked || isUnlocked) && (
+                <DropdownMenuItem
+                    aria-label={named(isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`)}
+                    disabled={isCopyingMarkdown}
+                    onClick={() => copyMarkdown(node.threadId)}
+                >
+                    {isCopyingMarkdown ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" />}
+                    {isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`}
+                </DropdownMenuItem>
+            )}
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download thread`)} disabled={isDownloading}>
                     {isDownloading ? <Loader2 aria-hidden="true" className="animate-spin" /> : <DownloadIcon aria-hidden="true" />}
@@ -1117,12 +1144,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}
-                    {linkedPullRequests > 0 && (
-                        <span aria-label={t`Linked pull requests: ${linkedPullRequests}`} className="inline-flex shrink-0 items-center gap-0.5">
-                            <GitPullRequestArrow aria-hidden className="size-3" />
-                            {linkedPullRequests}
-                        </span>
-                    )}
+                    {linkedPullRequests > 0 && <LinkedCount count={linkedPullRequests} />}
                     {hasDraft && <span className="shrink-0">{t`Draft`}</span>}
                     {isIdle && <span className="shrink-0">{t`Idle`}</span>}
                     {isSnoozedMember && (

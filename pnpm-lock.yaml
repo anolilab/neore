@@ -464,6 +464,9 @@ catalogs:
     commitizen:
       specifier: ^6.1.0
       version: 6.1.0
+    get-east-asian-width:
+      specifier: 1.7.0
+      version: 1.7.0
     jiti:
       specifier: 2.7.0
       version: 2.7.0
@@ -1651,12 +1654,21 @@ importers:
       '@visulima/packem-rollup':
         specifier: catalog:bundler
         version: 1.2.6(@opentelemetry/api@1.9.1)(@swc/core@1.16.32(@swc/helpers@0.5.24))(@visulima/redact@5.0.0)(@visulima/yaml@2.0.0)(esbuild@0.28.2)(express@5.3.0(supports-color@10.2.2))(hono@5.0.5)(json5@2.2.3)(jsonc-parser@3.3.1)(rolldown@1.5.1)(rollup@5.2.0)(smol-toml@1.9.1)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      '@xterm/headless':
+        specifier: 6.0.0
+        version: 6.0.0
       esbuild:
         specifier: catalog:build
         version: 0.28.2
       eslint:
         specifier: catalog:lint
         version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
+      get-east-asian-width:
+        specifier: catalog:cli
+        version: 1.7.0
+      node-pty:
+        specifier: 1.1.0
+        version: 1.1.0
       prettier:
         specifier: catalog:lint
         version: 3.10.3
@@ -2587,6 +2599,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../packages/ai
+      '@neore/preview-wire':
+        specifier: workspace:*
+        version: link:../packages/preview-wire
       '@neore/service-sdk':
         specifier: workspace:*
         version: link:../packages/service-sdk

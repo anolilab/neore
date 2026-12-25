@@ -1,7 +1,7 @@
 /**
  * Rule files imported from one of the project's repositories: what its root and rules folder hold at one commit
  * (`listRepoRuleFiles`), then the text of the files the person picked, at that commit (`readRepoRuleFiles`). Actions, because they
- * call the host; with the person's own connector token, so the host decides what they may read. Only whoever may save
+ * call the repository's host; with the person's own token there, so the host decides what they may read. Only whoever may save
  * the project's rule files may import, for a repository the project lists (`repoForRuleFileImport`). Nothing is
  * stored: the editor turns the text into unsaved drafts with the upload import's rules. Only counts are logged.
  */
@@ -9,11 +9,11 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { parseRepoUrl } from "../coding-agents/commands";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "../source-control/develop-driver";
-import { splitGithubRepo } from "../source-control/drivers/github-address";
+import { isHostCapabilityAvailable } from "../source-control/capabilities";
+import { openHost } from "../source-control/open-host";
+import type { OpenHost } from "../source-control/open-host";
 import { readFromHost } from "../source-control/read-host";
 import {
     COMMIT_SHA,
@@ -24,7 +24,7 @@ import {
     readRepoRuleFiles as readFiles,
     repoReadLedger,
 } from "../source-control/repo-rule-files";
-import type { RepoAddress } from "../source-control/repo-rule-files";
+import type { RuleFileSource } from "../source-control/repo-rule-files";
 import { vFailed } from "../source-control/validators";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
@@ -32,7 +32,7 @@ import { MAX_RULE_FILES } from "./rule-file-limits";
 
 const vRepoArgs = { projectId: v.id("projects"), repoId: v.id("projectRepositories") };
 
-/** A repository the host this app reads does not hold: nothing to read it with. */
+/** A repository on a host no driver reads files from. */
 const vUnsupported = v.object({ status: v.literal("unsupported_host") });
 
 /**
@@ -41,22 +41,33 @@ const vUnsupported = v.object({ status: v.literal("unsupported_host") });
  */
 const vBudgetSpent = v.object({ status: v.literal("budget_spent") });
 
-/** The repository's address on the host, or `null` for one elsewhere; a project or repository the caller may not import from is NOT_FOUND. */
-const addressFor = async (
-    ctx: Pick<ActionCtx, "runQuery">,
+/**
+ * The repository's host and what to read there, or `null` on a host whose files cannot be read; a project or repository the caller may
+ * not import from is NOT_FOUND.
+ */
+const sourceFor = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
     { projectId, repoId }: { projectId: Id<"projects">; repoId: Id<"projectRepositories"> },
-): Promise<RepoAddress | null> => {
+): Promise<(OpenHost & { source: RuleFileSource }) | null> => {
     const repo = await ctx.runQuery(internal.projects.functions.repoForRuleFileImport, { projectId, repoId, userId });
 
     if (!repo) {
         throw new LunoraError("NOT_FOUND", "Repository not found");
     }
 
-    const { host, repository: address = "" } = parseRepoUrl(repo.url);
-    const parts = host === "github.com" ? splitGithubRepo(address) : undefined;
+    const { repository } = parseRepoUrl(repo.url);
 
-    return parts ? { ...parts, ...(repo.defaultBranch && { ref: repo.defaultBranch }) } : null;
+    if (repository === undefined) {
+        return null;
+    }
+
+    const host = await openHost(ctx, userId, repository);
+    const { files: reader, view } = host.driver;
+
+    return reader && isHostCapabilityAvailable(view.capabilities, "repository.readFiles")
+        ? { ...host, source: { reader, repository, ...(repo.defaultBranch && { branch: repo.defaultBranch }) } }
+        : null;
 };
 
 /**
@@ -94,19 +105,19 @@ export const listRepoRuleFiles = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const address = await addressFor(ctx, ctx.user.userId, args);
+        const opened = await sourceFor(ctx, ctx.user.userId, args);
 
-        if (!address) {
+        if (!opened) {
             return { status: "unsupported_host" as const };
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const token = await opened.readToken();
         // One budget for both tries: a 401's repeat spends what the first left.
         const budgeted = fetchBudget();
         // Links past the budget are listed `budget`; a walk the budget cuts short (redirect hops spent it) lists nothing
         // it can stand by, so it is `budget_spent`, never a thrown error. Trying again meets the same redirects, but a
         // 401's repeat (a refreshed token) can pass on the next try, so the client's note says to try again first.
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => listFiles(budgeted(request), address)).catch((error: unknown) => {
+        const outcome = await readFromHost(opened.driver, token, async (request) => listFiles(budgeted(request), opened.source)).catch((error: unknown) => {
             if (error instanceof FetchBudgetSpent) {
                 return { status: "budget_spent" as const };
             }
@@ -166,20 +177,20 @@ export const readRepoRuleFiles = authAction
             throw new LunoraError("BAD_REQUEST", "A commit SHA is required");
         }
 
-        const address = await addressFor(ctx, ctx.user.userId, args);
+        const opened = await sourceFor(ctx, ctx.user.userId, args);
 
-        if (!address) {
+        if (!opened) {
             return { status: "unsupported_host" as const };
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const token = await opened.readToken();
         // Each path once.
         const picks = [...new Map(args.files.map((file) => [file.path, file])).values()];
         // One budget for both tries, requests and bytes: a 401's repeat spends what the first left, and reuses its blobs.
         const budgeted = fetchBudget();
         const ledger = repoReadLedger();
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            return { files: await readFiles(budgeted(request), address, args.commit, picks, ledger) };
+        const outcome = await readFromHost(opened.driver, token, async (request) => {
+            return { files: await readFiles(budgeted(request), opened.source, args.commit, picks, ledger) };
         });
 
         ctx.log.event("projects.rule_files.repo_read", {

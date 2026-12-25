@@ -31,6 +31,16 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+const linked = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("../source-control/pr-link-retry", () => {
+    return {
+        recordOpenedPullRequestWithRetry: async (_ctx: unknown, link: unknown) => {
+            linked.push(link);
+        },
+    };
+});
+
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/internal", async (importOriginal) => {
@@ -52,8 +62,11 @@ const { ACP_CLAIM_WINDOW_MS } = await import("../devices/lib/constants");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
 const commit = await import("./commit");
+const { encryptKey } = await import("../lib/encryption");
 
 registerModule(registry, "acp_calls", calls);
+registerModule(registry, "acp_commit", commit);
+registerModule(registry, "source_control_host_connections_internal", await import("../source-control/host-connections-internal"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_streams", await import("../agent/streams"));
@@ -155,6 +168,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.unstubAllGlobals();
+    linked.length = 0;
     harness.close();
 });
 
@@ -477,12 +492,47 @@ describe("getHostCommit", () => {
         });
     });
 
-    it("says a pull request cannot be opened from here for a host other than GitHub, and still gives the branch", async () => {
+    it("names the server to connect before a pull request can be opened there, until its owner has connected it", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+        const connect = async (userId: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("sourceControlConnections", {
+                        basePath: "",
+                        createdAt: 1,
+                        encryptedToken: "x",
+                        expiresAt: null,
+                        kind: "gitlab",
+                        login: "ada",
+                        origin: "https://gitlab.com",
+                        updatedAt: 1,
+                        userId,
+                    }),
+            );
+
+        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\thttps://gitlab.com/group/app.git`, status: "completed" });
+        await connect("somebody-else");
+        await expect(status(threadId, callId)).resolves.toMatchObject({ branch: "feature", canOpenPullRequest: false, connectHost: "gitlab.com" });
+
+        await connect(ownerId);
+
+        const ready = await status(threadId, callId);
+
+        expect(ready).toMatchObject({ canOpenPullRequest: true, state: "done" });
+        expect(ready).not.toHaveProperty("connectHost");
+    });
+
+    it("says a pull request cannot be opened from here for a host nobody can connect, and still gives the branch", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
 
-        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\thttps://gitlab.com/group/app.git`, status: "completed" });
-        await expect(status(threadId, callId)).resolves.toMatchObject({ branch: "feature", canOpenPullRequest: false, state: "done" });
+        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\thttps://codeberg.org/group/app.git`, status: "completed" });
+
+        const made = await status(threadId, callId);
+
+        expect(made).toMatchObject({ branch: "feature", canOpenPullRequest: false, state: "done" });
+        expect(made).not.toHaveProperty("connectHost");
     });
 
     it.each([
@@ -622,7 +672,7 @@ describe("readCommitForPullRequest", () => {
     const read = async (threadId: string, callId: string, userId = ownerId) =>
         await run(async (ctx) => await ctx.runQuery(commit.readCommitForPullRequest, { callId, threadId, userId }));
 
-    it("gives the branch and address of the caller's own completed GitHub commit, and nothing for anything else", async () => {
+    it("gives the branch and address of the caller's own completed commit, and nothing for anything else", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
 
@@ -651,11 +701,81 @@ describe("readCommitForPullRequest", () => {
         await expect(read(gone.threadId, goneCall)).resolves.toBeNull();
     });
 
-    it("gives nothing for a commit on another host", async () => {
+    it("gives nothing for a commit on a host nobody can connect", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
 
-        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\thttps://gitlab.com/group/app.git`, status: "completed" });
+        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\thttps://codeberg.org/group/app.git`, status: "completed" });
         await expect(read(threadId, callId)).resolves.toBeNull();
+    });
+});
+
+describe("openCommitPullRequest", () => {
+    const pushedTo = async (repo: string) => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await answer(device, callId, { output: `feature\t${"b".repeat(40)}\t${repo}`, status: "completed" });
+
+        return {
+            open: async () => await as(ownerId).action(commit.openCommitPullRequest as never, { body: "Why.", callId, threadId, title: "Fix it" } as never),
+            threadId,
+        };
+    };
+
+    it("opens a merge request on the server the branch was pushed to, with the person's own token for it, and links it to the chat", async () => {
+        const encryptedToken = await encryptKey("own-token", "source-control-tokens");
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("sourceControlConnections", {
+                    basePath: "",
+                    createdAt: 1,
+                    encryptedToken,
+                    expiresAt: null,
+                    kind: "gitlab",
+                    login: "ada",
+                    origin: "https://gitlab.com",
+                    updatedAt: 1,
+                    userId: ownerId,
+                }),
+        );
+
+        const asked: { authorization: string | null; method: string; url: string }[] = [];
+
+        vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+            const url = new URL(input instanceof Request ? input.url : input);
+            const method = init?.method ?? "GET";
+
+            asked.push({ authorization: new Headers(init?.headers).get("authorization"), method, url: `${url.origin}${url.pathname}` });
+
+            if (url.pathname.endsWith("/merge_requests")) {
+                return Response.json(method === "POST" ? { iid: 4, web_url: "https://gitlab.com/group/app/-/merge_requests/4" } : []);
+            }
+
+            return Response.json({ default_branch: "trunk" });
+        });
+
+        const { open, threadId } = await pushedTo("https://gitlab.com/group/app.git");
+
+        await expect(open()).resolves.toEqual({ url: "https://gitlab.com/group/app/-/merge_requests/4" });
+        expect(asked.at(-1)).toMatchObject({ method: "POST", url: "https://gitlab.com/api/v4/projects/group%2Fapp/merge_requests" });
+        expect(asked.every(({ authorization, url }) => authorization === "Bearer own-token" && url.startsWith("https://gitlab.com/"))).toBe(true);
+        expect(linked).toEqual([{ prUrl: "https://gitlab.com/group/app/-/merge_requests/4", threadId, userId: ownerId }]);
+    });
+
+    it("names the server to connect, and asks no host anything", async () => {
+        const fetched = vi.fn();
+
+        vi.stubGlobal("fetch", fetched);
+
+        const { open } = await pushedTo("https://gitlab.com/group/app.git");
+
+        await expect(open()).resolves.toEqual({
+            error: "Connect gitlab.com in Settings to open the pull request. The branch is pushed.",
+            host: "gitlab.com",
+            problem: "not_connected",
+        });
+        expect(fetched).not.toHaveBeenCalled();
     });
 });

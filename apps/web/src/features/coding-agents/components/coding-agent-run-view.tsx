@@ -23,6 +23,7 @@ import { ChevronRight, CircleStop, ExternalLink, GitPullRequest, Loader2, Square
 import type { FC } from "react";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { repoLabel } from "@/features/projects/lib/repositories";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
@@ -125,6 +126,7 @@ interface CodingAgentRunViewProps {
 
 const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const headingId = useId();
     const isLive = run.status === "queued" || run.status === "running";
@@ -161,12 +163,12 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
         createPr.mutate(
             { runId: run._id },
             {
-                onError: (error) => showError(error instanceof Error ? error : t`Could not open the pull request.`),
+                onError: (error) => showError(error instanceof Error ? error : t`Could not open the ${requestNoun}.`),
                 onSuccess: (result) => {
                     if ("error" in result) {
                         showError(result.error);
                     } else {
-                        showSuccess(t`Opening a pull request — progress is in the log`);
+                        showSuccess(t`Opening a ${requestNoun} — progress is in the log`);
                     }
                 },
             },
@@ -243,7 +245,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                 {run.prPending && (
                     <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" role="status">
                         <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-                        {t`Opening pull request…`}
+                        {t`Opening ${requestNoun}…`}
                     </span>
                 )}
                 {run.canOpenPr && (
@@ -269,7 +271,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                 {run.prUrl?.startsWith("https://") && (
                     <a className={buttonVariants({ size: "sm", variant: "outline" })} href={run.prUrl} rel="noopener noreferrer" target="_blank">
                         <ExternalLink aria-hidden="true" />
-                        {t`View pull request`}
+                        {t`View ${requestNoun}`}
                         <span className="sr-only">{t`(opens in a new tab)`}</span>
                     </a>
                 )}

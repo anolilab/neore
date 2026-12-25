@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
+import type { IssueLink } from "./issue-reference";
+import { isIssueOf, issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
 
 describe("an issue link", () => {
     it.each([
@@ -63,6 +64,31 @@ describe("an issue link", () => {
         const masked = "\u{27E6}N0123abcd\u{27E7}";
 
         expect(issueLinksInText(`https://${masked}.atlassian.net/browse/ENG-1 https://github.com/octo/hello/issues/1${masked}`, 5)).toStrictEqual([]);
+    });
+});
+
+describe("the repository an issue page belongs to", () => {
+    const isOf = (link: string, repo: string): boolean => isIssueOf(parseIssueLink(link) as IssueLink, { number: 7, repository: repo });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/7", "Octo/Hello"],
+        ["https://gitlab.com/group/sub/project/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com:8443/gitlab/group/project/-/work_items/7", "git.example.com:8443/gitlab/group/project"],
+        // Work items belong to the project, whichever of its repositories is open.
+        ["https://dev.azure.com/acme/My%20Project/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is told for %s", (link, repo) => {
+        expect(isOf(link, repo)).toBe(true);
+    });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/8", "octo/hello"],
+        ["https://github.com/octo/other/issues/7", "octo/hello"],
+        ["https://gitlab.com/octo/hello/-/issues/7", "octo/hello"],
+        ["https://gitlab.com/group/sub/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com/group/project/-/issues/7", "gitlab.com/group/project"],
+        ["https://dev.azure.com/acme/Other/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is not %s for another issue's repository", (link, repo) => {
+        expect(isOf(link, repo)).toBe(false);
     });
 });
 

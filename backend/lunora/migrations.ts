@@ -819,6 +819,18 @@ export const addWaitLeftToQuestionChunks = defineMigration({
 });
 
 /**
+ * A pull request watch gained two wake reasons (a comment written or edited, a rebase needed) and the optional keys that remember
+ * them (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addPullRequestWatchNotes = defineMigration({
+    id: "add-pull-request-watch-notes",
+    table: "pullRequestThreads",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * The stored config gained an optional `measured` (`chat/lib/tool-run-config.ts`): what a paused run tells product analytics once it
  * ends. A row without it is named by what started it (`chat/lib/measured-run.ts`). A no-op, so `lunora prepare` records the added
  * optional key in the baseline.

@@ -14,6 +14,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
 
 const LINKED_PULL_REQUESTS = /Linked pull requests/u;
+const COPY_AS_MARKDOWN = /^Copy as Markdown/u;
 const PROJECT_NAME = /Q1 Launch/u;
 const PROJECT_OR_MODEL = /Q1 Launch|deep-model-2/u;
 
@@ -161,11 +162,15 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+const unlock = vi.hoisted(() => {
+    return { proof: undefined as string | undefined };
+});
+
 vi.mock("@neore/client-runtime", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("@neore/client-runtime")>()),
         forgetUnlockProof: () => {},
-        useUnlockProof: () => undefined,
+        useUnlockProof: () => unlock.proof,
     };
 });
 
@@ -596,6 +601,20 @@ describe("ThreadNode", () => {
 
             expect(screen.getByRole("menuitem", { name: "Chat lock: locked: Locked chat" })).toBeTruthy();
         });
+    });
+
+    it("offers Copy as Markdown on a locked chat once it is unlocked", () => {
+        const node = { ...baseProps.node, lockedAt: 1 };
+
+        renderWithMenu(<ThreadNode {...baseProps} node={node} />);
+        expect(screen.queryByRole("menuitem", { name: COPY_AS_MARKDOWN })).toBeNull();
+
+        cleanup();
+        unlock.proof = "proof";
+        renderWithMenu(<ThreadNode {...baseProps} node={node} />);
+        unlock.proof = undefined;
+
+        expect(screen.getByRole("menuitem", { name: COPY_AS_MARKDOWN })).toBeTruthy();
     });
 
     it("words the time since the last activity in short form, in the title's line", () => {

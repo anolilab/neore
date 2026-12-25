@@ -29,6 +29,8 @@ pnpm lint:types           # TypeScript check (NOT pnpm typecheck); inside apps/w
 - Actions: `useAction` from `@/lib/lunora/crpc`, not cRPC query options.
 - Conditional queries: `skipToken` from `@tanstack/react-query`, never `"skip"`.
 - Domain code in `src/features/<domain>/`; strict TypeScript with explicit types on all callback params.
+- **Pull or merge request**: a sentence that names one takes its word from `useRequestWords` (`features/develop/lib/use-request-noun.ts`), never
+  writes it out: the host has its own, and the person can choose. Only text that quotes a host's own menu keeps the host's.
 - **Native shell**: call `notifyNative` (`src/lib/native/bridge.ts`, a no-op outside the desktop shell) from any
   long-running flow; shell details in `apps/desktop/AGENTS.md`.
 - **Service worker** (`scripts/generate-sw.mjs` + `public/*-sw.js`): navigations are never cached. The one HTML it

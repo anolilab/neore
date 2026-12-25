@@ -152,7 +152,10 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         { keywords: [], label: msg`Daily Cost Trend` },
         { keywords: [], label: msg`Budget Alerts` },
     ],
-    connectors: [{ keywords: [msg`access token`, msg`merge request`, msg`pull request`, msg`self-hosted`], label: msg`Git servers` }],
+    connectors: [
+        { keywords: [msg`access token`, msg`merge request`, msg`pull request`, msg`self-hosted`], label: msg`Git servers` },
+        { keywords: [msg`merge request`, msg`pull request`], label: msg`What to call a change under review` },
+    ],
     "connectors-messenger": [{ keywords: [], label: msg`Messenger Integration` }],
     privacy: [
         { keywords: [msg`download`, msg`gdpr`, msg`backup`, msg`my data`], label: msg`Data Export` },

@@ -1,3 +1,4 @@
+import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
@@ -122,6 +123,9 @@ export const useInbox = (section: InboxSection | undefined, host: string | null 
         staleTime: MINUTE_MS,
     });
 };
+
+/** What the read of a pull request answers. */
+export type PullRequestRead = ReturnOf<typeof api.source_control.functions.getPullRequest>;
 
 export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const client = useLunora();
@@ -1146,21 +1150,26 @@ export const usePullRequestChecks = (address: PullRequestAddress | undefined, he
 
 /**
  * How far a pull request's head commit is behind its base branch, from the host comparing the two. Keyed by the base branch
- * and the head commit, so a push or a retarget reads again instead of answering from another revision's cache.
+ * and the head commit (and the base commit, where the caller has it), so a push, a retarget or a base that moved on reads again
+ * instead of answering from another revision's cache.
  */
-export const useBranchComparison = (address: PullRequestAddress | undefined, revision: { baseBranch: string; headSha: string } | undefined) => {
+export const useBranchComparison = (
+    address: PullRequestAddress | undefined,
+    revision: { baseBranch: string; baseSha?: string; headSha: string } | undefined,
+) => {
     const client = useLunora();
     const userId = useDevelopUser();
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getBranchComparison, {
         ...(address as PullRequestAddress),
-        ...(revision as { baseBranch: string; headSha: string }),
+        baseBranch: revision?.baseBranch as string,
+        headSha: revision?.headSha as string,
     });
 
     return useQuery({
         ...READ,
         ...options,
         enabled: address !== undefined && revision !== undefined && userId !== undefined,
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "compare", address, revision?.baseBranch, revision?.headSha],
+        queryKey: [DEVELOP_QUERY_ROOT, userId, "compare", address, revision?.baseBranch, revision?.headSha, revision?.baseSha],
         staleTime: MINUTE_MS,
     });
 };

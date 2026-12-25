@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { HostRequest } from "./origin-fetch";
+import { githubDriver } from "./drivers/github";
 import type { HostServer } from "./host-drivers";
-import { driverForAddress, filedRepoOf, hostOriginOf, serverOf } from "./host-drivers";
+import { driverForAddress, driverOf, filedRepoOf, hostOriginOf, serverOf } from "./host-drivers";
 
 const ROOT: HostServer = { basePath: "", kind: "gitlab", origin: "https://example.com" };
 const MOUNTED: HostServer = { basePath: "/gitlab", kind: "gitlab", origin: "https://example.com" };
@@ -42,5 +44,28 @@ describe("the server a repository is on", () => {
     it("files rows under the host, never one host's under another's", () => {
         expect(hostOriginOf("octo/hello")).toBe("https://github.com");
         expect(hostOriginOf("example.com:8443/gitlab/group/project")).toBe("https://example.com:8443");
+    });
+});
+
+describe("the branch a pull request is opened against", () => {
+    const answering =
+        (paths: string[], body: unknown): HostRequest =>
+        async (path) => {
+            paths.push(path);
+
+            return Response.json(body);
+        };
+
+    it.each([
+        ["GitHub", githubDriver, "octo/hello", { default_branch: "trunk" }, "/repos/octo/hello"],
+        ["GitLab", driverOf(MOUNTED), "example.com/gitlab/group/project", { default_branch: "trunk" }, "/gitlab/api/v4/projects/group%2Fproject"],
+        ["Azure DevOps", driverOf(ACME), "dev.azure.com/acme/shop/web", { defaultBranch: "refs/heads/trunk" }, "/acme/shop/_apis/git/repositories/web"],
+    ])("is the one %s names", async (_host, driver, repo, body, path) => {
+        const paths: string[] = [];
+
+        await expect(driver.getDefaultBranch(answering(paths, body), repo)).resolves.toBe("trunk");
+        expect(paths).toEqual([path]);
+        // A repository without a commit has none.
+        await expect(driver.getDefaultBranch(answering([], {}), repo)).rejects.toMatchObject({ status: 422 });
     });
 });
