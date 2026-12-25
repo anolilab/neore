@@ -14,8 +14,8 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeHostFilesReply } from "@/lib/native/bridge";
 import { requestHostFiles, supportsHostFiles } from "@/lib/native/device-bridge";
 
-import type { FilesBlock, FileView, ListAnswer, SearchAnswer, TicketRefusal } from "./files-model";
-import { blockOfError, blockOfTicketReason, readList, readSearch, readView } from "./files-model";
+import type { FilesBlock, FileView, ListAnswer, SaveAnswer, SearchAnswer, TicketRefusal } from "./files-model";
+import { blockOfError, blockOfTicketReason, readList, readSave, readSearch, readView } from "./files-model";
 
 /** A ticket is refreshed a minute before it lapses (it lives five), so a read never starts with one about to expire. */
 export const TICKET_REFRESH_MARGIN_MS = 60_000;
@@ -93,7 +93,7 @@ const ticketFor = async (threadId: string, issue: IssueTicket): Promise<Held> =>
 interface FilesQuestion {
     after?: string;
     limit?: number;
-    op: "list" | "read" | "search";
+    op: "list" | "read" | "save" | "search";
     query?: string;
     rel?: string;
 }
@@ -141,6 +141,8 @@ export const attempt = async <T>(run: () => Promise<T>): Promise<Attempt<T>> => 
 export interface FilesClient {
     list: (rel: string, after?: string) => Promise<ListAnswer>;
     read: (rel: string) => Promise<FileView>;
+    /** Every byte of a file, for a copy the person saves; the view's own read stops at a cap and leaves a binary file's bytes out. */
+    save: (rel: string) => Promise<SaveAnswer>;
     search: (query: string) => Promise<SearchAnswer>;
 }
 
@@ -155,6 +157,11 @@ export const createFilesClient = (threadId: string, issue: IssueTicket): FilesCl
             const reply = await ask(threadId, issue, { op: "read", rel });
 
             return readView(reply.meta, reply.bytes);
+        },
+        save: async (rel) => {
+            const reply = await ask(threadId, issue, { op: "save", rel });
+
+            return readSave(reply.meta, reply.bytes);
         },
         search: async (query) => {
             const reply = await ask(threadId, issue, { op: "search", query });

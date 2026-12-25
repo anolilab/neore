@@ -274,11 +274,11 @@ for a schema table that is neither policed nor listed:
 | `auth_functions.getPaidModelAccess` | query | authQuery | user, member, organization | caller-scoped (ctx.user); a boolean about the caller's own plan | ok — new |
 | `auth_functions.getUserSettings` | query | query | — | identity (self-resolved); own row | ok |
 | `auth_functions.hasPassword` | query | query | account | session; self | ok |
-| `auth_functions.initializeUserSettings` | mutation | authMutation | userSettings | caller-scoped (ctx.user) | ok |
+| `auth_functions.initializeUserSettings` | mutation | authMutation | userSettings, tasks, triggers | caller-scoped (ctx.user); a first time zone also moves the caller's own tasks and triggers that follow it | ok |
 | `auth_functions.keepPersonalization` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); FORBIDDEN while impersonating; CONFLICT unless `seen` matches every stored personalization field | ok — new; drops only `personalizationByImpersonator` from the caller's own row ("Keep as mine"); an own edit never clears it |
 | `auth_functions.updateAIUserPreferences` | mutation | authMutation | mcpOAuthClients (delete) | identity (self-resolved); own row; BYOK RL; a saved server list also deletes the caller's own `mcpOAuthClients` rows of servers no longer in it (`pruneMcpOAuthClients`, by `ctx.user.userId`, after the last refusal) | ok |
 | `auth_functions.setSubAgentRole` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one role per call; a model the sub-agent rule refuses is refused | ok — new |
-| `auth_functions.updateUserSettings` | mutation | authMutation | — | identity (self-resolved); input excludes userId; turning learned procedures on (`learnedSkillsEnabled`) is refused from an impersonated or grant session (`callerRestrictsFull`) | ok |
+| `auth_functions.updateUserSettings` | mutation | authMutation | — | identity (self-resolved); input excludes userId; a new time zone also moves the caller's own tasks and triggers that follow it; turning learned procedures on (`learnedSkillsEnabled`) is refused from an impersonated or grant session (`callerRestrictsFull`) | ok |
 | `auth_setup_steps.setSetupStepSkipped` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one step id, applied to the stored list | ok — new |
 | `auth_invitations.createInvitation` | action | adminAction | — | admin role | ok |
 | `auth_invitations.listInvitations` | action | adminAction | — | admin role | ok |
@@ -929,7 +929,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_delivery.setTaskDelivery` | mutation | authMutation + RL | tasks | row.userId == caller; a recurring task no coding agent works; a named connection must be the caller's own, active, paired to a one-to-one chat, on Telegram or Slack; it is re-read before every send | ok — new; what leaves is generic text and a link (`notifications/messenger-delivery.ts`) |
 | `tasks_functions.cancelTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.createGoal` | mutation | authMutation + RL | goals | caller-scoped (ctx.user) | ok |
-| `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks | caller-scoped (ctx.user) | ok |
+| `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks, userSettings | caller-scoped (ctx.user); `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
 | `tasks_functions.deleteGoal` | mutation | authMutation + RL | goals | owner helper | ok |
 | `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
@@ -938,7 +938,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.reviewTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.runTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.updateGoal` | mutation | authMutation + RL | goals | owner helper | ok |
-| `tasks_functions.updateTask` | mutation | authMutation + RL | goals, skills, tasks | owner helper | ok |
+| `tasks_functions.updateTask` | mutation | authMutation + RL | goals, skills, tasks, userSettings | owner helper; `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
 | `tasks_suggestions.acceptTaskSuggestion` | mutation | authMutation + RL | taskSuggestions, goals, skills, tasks | row.userId == caller (else NOT_FOUND); refused while the switch or memory is off or the row is not pending; creates the task through `insertTask` | ok — new |
 | `tasks_suggestions.dismissTaskSuggestion` | mutation | authMutation + RL | taskSuggestions | row.userId == caller (else NOT_FOUND); pending rows only | ok — new |
 | `tasks_suggestions.listTaskSuggestions` | query | authQuery | taskSuggestions | caller-scoped (ctx.user); pending rows only, at most 20; empty while the switch or memory is off | ok — new |

@@ -262,8 +262,9 @@ const canHideOnClose = (): boolean => process.platform === "darwin" || state.tra
 const openInBrowser = async (url: string): Promise<void> => {
     try {
         await shell.openExternal(url);
-    } catch (error) {
-        log(`could not open the browser: ${String(error)}`);
+    } catch {
+        // The system's own words can hold the address, which can hold a sign-in.
+        log("could not open the browser");
     }
 };
 
@@ -363,7 +364,8 @@ const siteCapabilities = (isMain: boolean): string[] => {
     if (isMain && state.deviceReady && existsSync(path.join(__dirname, "device-window", "device.html"))) {
         // `mcp-import` and `host-files`: the page's own questions to this computer ride the same registration (`device/mcp-import.ts`,
         // `host-files/index.ts`); each is checked again against the sender in the main process.
-        capabilities.push("device", "mcp-import", "host-files", "inference-servers");
+        // `host-files-save`: the core answers `save` with a whole file; a page of a newer build asks for nothing an older app lacks.
+        capabilities.push("device", "mcp-import", "host-files", "host-files-save", "inference-servers");
     }
 
     // Any site window may ask (owner decision 3), so this is not main-window only; it needs the core, whose consents the shell reads.
@@ -1600,7 +1602,7 @@ const registerIpc = (): void => {
     });
 
     // The terminal has no site-facing channel at all: it is opened from the device window or the tray menu.
-    state.terminals = registerTerminalIpc();
+    state.terminals = registerTerminalIpc({ openPage: openWebLink });
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
     state.deviceReady = registerDeviceIpc({

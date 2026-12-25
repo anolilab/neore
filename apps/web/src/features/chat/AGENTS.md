@@ -71,7 +71,7 @@ Tabs: `"summary"` | `"prompts"` | `"variables"` | `"pins"` | `"files"` (and any 
 computer through `requestHostFiles` after a ticket from `acp.files.issueTicket`; the backend sees no path or byte except lines the person
 quotes into a message ([rules](../../../../../docs/agents/files-viewer-quote.md)). Otherwise a path, name, search and a file's bytes live in
 component state only: never a query or mutation, `history`, storage, a URL or analytics (`files-tab.render.test.tsx` checks it). The open
-file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a `blob:` URL revoked on cleanup. Both are `lazy()`: keep them out of the entry chunk.
+file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a `blob:` URL revoked on cleanup. "Save a copy" (`file-save-button.tsx`) reads the whole file again (`op: "save"`) into one download. Both are `lazy()`: keep them out of the entry chunk.
 
 ## ANTI-PATTERNS
 

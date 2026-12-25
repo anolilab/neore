@@ -94,6 +94,8 @@ export type UserPreferences = {
     hidePersonalInfo: boolean;
     lastChatId?: string;
     onboardingCompleted: boolean;
+    /** Opt-in, this browser only: a chat opens at the last message the person sent, not at its end (`thread-viewport.tsx`). Absent in settings saved before it existed, which counts as off. */
+    openAtLastMessage?: boolean;
     /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
     resizeOffUsers?: Record<string, true>;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";

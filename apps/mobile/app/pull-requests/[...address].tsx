@@ -30,7 +30,7 @@ type View = "commits" | "files" | "overview" | "review";
 const PullRequest = ({ address }: { address: PullRequestRef }) => {
     const text = pullRequestText();
     const [pressed, setPressed] = useState(0);
-    const { host, isUnread, label } = useHostInfo(pressed);
+    const { host, isUnread, label } = useHostInfo(pressed, address.repository);
     const pull = usePullRequest(address);
     const threads = useThreads(address);
     const refresh = (): void => {

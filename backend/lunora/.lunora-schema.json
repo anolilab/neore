@@ -35894,6 +35894,34 @@
           "optional": true,
           "unique": false
         },
+        "timezone": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "timezoneMode": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"fixed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"follow\""
+            }
+          ]
+        },
         "title": {
           "kind": "string",
           "nullable": false,
@@ -41380,6 +41408,28 @@
           "optional": true,
           "unique": false
         },
+        "timezoneMode": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"fixed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"follow\""
+            }
+          ]
+        },
         "triggerCount": {
           "kind": "number",
           "nullable": false,
@@ -41536,6 +41586,14 @@
             "userId",
             "sourceThreadId",
             "sourceToolCallId"
+          ],
+          "unique": false
+        },
+        "by_userId_timezoneMode_timezone": {
+          "fields": [
+            "userId",
+            "timezoneMode",
+            "timezone"
           ],
           "unique": false
         },

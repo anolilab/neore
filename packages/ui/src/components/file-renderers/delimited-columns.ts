@@ -1,19 +1,7 @@
 import Papa from "papaparse";
 
-/**
- * Keeps a delimited table to its first `maxColumns` columns, so a file with
- * hundreds of thousands of them cannot freeze the page (each column costs a
- * header cell and one cell per row). A table already within the cap is
- * returned untouched. Every row is measured, not only the first: a later row
- * can be wider than the header.
- */
-export interface CappedColumns {
-    content: string;
-    /** The delimiter the content is in: the file name's, or the one detected, so the renderer is given the same. */
-    delimiter: string;
-    /** Columns cut off, for the "+N more" note. */
-    hiddenColumns: number;
-}
+/** Rows read of a delimited file at all, however small they are. */
+export const MAX_DELIMITED_ROWS = 20_000;
 
 /**
  * The delimiter a file name fixes, or `undefined` to detect it from the content.
@@ -54,6 +42,79 @@ const recordEnd = (content: string, start: number, delimiter: string): number =>
     return index;
 };
 
+const isBreak = (char: string | undefined): boolean => char === "\n" || char === "\r";
+
+const afterSpaces = (content: string, start: number, delimiter: string): number => {
+    let index = start;
+
+    while (content[index] === " " || (content[index] === "\t" && delimiter !== "\t")) {
+        index += 1;
+    }
+
+    return index;
+};
+
+/** Whether the quote just before `end` closes its field: only spaces are left of it. */
+const closesField = (content: string, end: number, delimiter: string): boolean => {
+    const next = afterSpaces(content, end, delimiter);
+
+    return content[end - 1] === '"' && (next >= content.length || content[next] === delimiter || isBreak(content[next]));
+};
+
+const SPACED_QUOTE = /[\t ]"/u;
+
+/**
+ * `content` with its quoted fields right behind their delimiter. Papa reads a field as quoted only then: `Anna, "Berlin, Mitte"` is three
+ * fields to it, and two to whoever wrote it. Only spaces before a quote that wraps a whole field go: a quote inside a text (`5" wide`), or
+ * one that is never closed, keeps its place, so it cannot take the rows behind it into its field.
+ */
+export const joinSpacedQuotes = (content: string, delimiter: string): string => {
+    if (!SPACED_QUOTE.test(content)) {
+        return content;
+    }
+
+    const kept: string[] = [];
+    let keptTo = 0;
+    // Always where a field starts.
+    let index = 0;
+
+    while (index < content.length) {
+        const quote = afterSpaces(content, index, delimiter);
+        let end = index;
+
+        if (content[quote] === '"') {
+            const closed = quotedFieldEnd(content, quote);
+
+            if (closesField(content, closed, delimiter)) {
+                end = closed;
+
+                if (quote > index) {
+                    kept.push(content.slice(keptTo, index));
+                    keptTo = quote;
+                }
+            } else if (quote === index) {
+                // Quoted to Papa already, with a loose quote in it: the field goes on to the quote that closes it.
+                end = closed;
+
+                while (end < content.length && !closesField(content, end, delimiter)) {
+                    end = quotedFieldEnd(content, end - 1);
+                }
+            }
+        }
+
+        while (end < content.length && content[end] !== delimiter && !isBreak(content[end])) {
+            end += 1;
+        }
+
+        index = end + 1;
+    }
+
+    return kept.length === 0 ? content : [...kept, content.slice(keptTo)].join("");
+};
+
+/** The delimiter Papa reads `content` with, when none is given. */
+const delimiterOf = (content: string): string => Papa.parse(content, { preview: 10 }).meta.delimiter;
+
 /**
  * Whether `content` has more than `maxRows` records, counted without parsing it. A file of short rows can hold
  * hundreds of thousands of them within the byte limit, and parsing them all is what freezes a page.
@@ -62,9 +123,9 @@ const recordEnd = (content: string, start: number, delimiter: string): number =>
  * not count. A line with no text is skipped, as `CsvRenderer` skips it. A break that ends the file does not start
  * another record, so a file of exactly `maxRows` records is within the limit.
  */
-export const exceedsRowLimit = (content: string, maxRows: number, delimiter?: string): boolean => {
-    // Papa sniffs the delimiter from the first rows when none is given, as `CsvRenderer` does.
-    const separator = delimiter ?? Papa.parse(content, { preview: 10 }).meta.delimiter;
+export const exceedsRowLimit = (text: string, maxRows: number, delimiter?: string): boolean => {
+    const separator = delimiter ?? delimiterOf(text);
+    const content = joinSpacedQuotes(text, separator);
     let records = 0;
     let index = 0;
 
@@ -86,24 +147,56 @@ export const exceedsRowLimit = (content: string, maxRows: number, delimiter?: st
     return false;
 };
 
-export const capDelimitedColumns = (content: string, maxColumns: number, delimiter?: string): CappedColumns => {
-    // Blank lines are skipped, as `CsvRenderer` skips them: its header is the first row with content.
-    const parsed = Papa.parse<string[]>(content, { delimiter, skipEmptyLines: true });
-    const width = parsed.data.reduce((widest, row) => Math.max(widest, row.length), 0);
+/** What is read of a delimited file: at most so many columns and rows of so many characters. */
+export interface DelimitedLimits {
+    maxChars: number;
+    maxColumns: number;
+    maxRows: number;
+}
 
-    const effective = delimiter ?? parsed.meta.delimiter;
+export interface DelimitedSheet {
+    /** Columns left out, the header's and those of any row read. */
+    cutColumns: number;
+    /** Whether there are rows after the ones here. */
+    cutRows: boolean;
+    headers: string[];
+    /** Every field exactly as the file has it, but for the spaces around a quoted one. A row can be longer or shorter than the header. */
+    rows: string[][];
+}
 
-    if (width <= maxColumns) {
-        return { content, delimiter: effective, hiddenColumns: 0 };
+/** Reads a delimited text once, and no more of it than is shown. The first row with content is the header; blank lines are skipped. */
+export const parseDelimited = (text: string, { maxChars, maxColumns, maxRows }: DelimitedLimits, delimiter?: string): DelimitedSheet => {
+    const isCutShort = text.length > maxChars;
+    const content = isCutShort ? text.slice(0, maxChars) : text;
+    const separator = delimiter ?? delimiterOf(content);
+    const records: string[][] = [];
+
+    Papa.parse<string[]>(joinSpacedQuotes(content, separator), {
+        delimiter: separator,
+        skipEmptyLines: true,
+        step: ({ data }, parser) => {
+            records.push(data);
+
+            // The header, the rows, and one more that says there are more.
+            if (records.length > maxRows + 1) {
+                parser.abort();
+            }
+        },
+    });
+
+    if (isCutShort && records.length <= maxRows + 1) {
+        // The cut went through this one.
+        records.pop();
     }
 
-    // The same delimiter is written back, so a TSV stays a TSV.
+    const width = records.reduce((widest, record) => Math.max(widest, record.length), 0);
+    const kept = width > maxColumns ? records.map((record) => record.slice(0, maxColumns)) : records;
+    const [headers = [], ...rows] = kept;
+
     return {
-        content: Papa.unparse(
-            parsed.data.map((row) => row.slice(0, maxColumns)),
-            { delimiter: effective },
-        ),
-        delimiter: effective,
-        hiddenColumns: width - maxColumns,
+        cutColumns: Math.max(0, width - maxColumns),
+        cutRows: isCutShort || rows.length > maxRows,
+        headers,
+        rows: rows.slice(0, maxRows),
     };
 };

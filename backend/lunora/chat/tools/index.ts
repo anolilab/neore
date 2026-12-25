@@ -11,6 +11,7 @@ import canvasAITool from "./canvas-ai";
 import codeExecutionTool from "./code-execution";
 import codeSearchTool from "./code-search";
 import companySearchTool from "./company-search";
+import { updateProjectTool } from "../../projects/agent-update";
 import { createAgentTool } from "../../skills/agent-creation";
 import createDesignTool from "./create-design";
 import createDocumentTool from "./create-document";
@@ -82,6 +83,7 @@ import wolframAlphaTool from "./wolfram-alpha";
 import xSearchTool from "./x-search";
 import youtubeSearchTool from "./youtube-search";
 
+export { updateProjectTool } from "../../projects/agent-update";
 export { createAgentTool } from "../../skills/agent-creation";
 export type { AcademicResult } from "./academic-search";
 // Re-export all tools
@@ -329,6 +331,9 @@ export enum ToolName {
     UpdateDesign = "updateDesign",
     UpdateDocument = "updateDocument",
 
+    // Changing the chat's project
+    UpdateProject = "updateProject",
+
     UpdateSlide = "updateSlide",
     VideoGeneration = "videoGeneration",
 
@@ -450,6 +455,7 @@ export const getAllTools = () => {
         [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
         [ToolName.UpdateDesign]: updateDesignTool,
         [ToolName.UpdateDocument]: updateDocumentTool,
+        [ToolName.UpdateProject]: updateProjectTool,
         [ToolName.UpdateSlide]: updateSlideTool,
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,

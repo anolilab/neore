@@ -13,10 +13,11 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * Built-ins a run nobody is at never has, though a person may still allow them for an hour or a day: `remember` saves and
  * `forget` deletes only on a request the user typed in the message they just sent, which a run nobody is at has none of.
  * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
- * `createAgent` stores instructions for later runs, only on the card its owner approves. `linkIssue` puts a link the owner will
- * click into their chat, and with nobody there its address could come from any page the run read. `sendSecret` hands a secret to
- * the person at the chat for a day, so a run nobody is at has nobody to hand it to. `keepChatAfterMerge` changes what the owner's
- * archive setting does to their chat, in a turn they started.
+ * `createAgent` stores instructions for later runs, only on the card its owner approves, and `updateProject` changes the
+ * instructions every chat of a project reads. `linkIssue` puts a link the owner will click into their chat, and with nobody there
+ * its address could come from any page the run read. `sendSecret` hands a secret to the person at the chat for a day, so a run
+ * nobody is at has nobody to hand it to. `keepChatAfterMerge` changes what the owner's archive setting does to their chat, in a
+ * turn they started.
  * `waitForPerson` says that a command on the person's computer needs them: a run nobody is at has no such command.
  */
 export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
@@ -27,6 +28,7 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
     "remember",
     "scheduleFollowUp",
     "sendSecret",
+    "updateProject",
     "waitForPerson",
 ]);
 
@@ -44,6 +46,7 @@ export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = [
     "scheduleFollowUp",
     "searchMemory",
     "searchPastChats",
+    "updateProject",
 ] as const;
 
 /**

@@ -74,7 +74,7 @@ neore threads show <thread-id>
 neore threads rm <thread-id> --yes
 neore skills ls
 neore skills run summarize "https://example.com/post"
-neore tasks create --title "Weekly digest" --instructions "…" --cron "0 8 * * 1"
+neore tasks create --title "Weekly digest" --instructions "…" --cron "0 8 * * 1" --timezone Europe/Berlin   # UTC without --timezone; "follow" uses your own zone
 neore tasks run <task-id> && neore tasks status <task-id>
 neore kb upload ./handbook.pdf
 neore kb search "vacation policy"

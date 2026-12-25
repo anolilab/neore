@@ -328,6 +328,8 @@ const makeCore = () => {
         hostForgetAllSessions: vi.fn(async (_deviceId: string) => 0),
         hostForgetKey: vi.fn(),
         hostForgetSessions: vi.fn(async (_deviceId: string, _ids: string[]) => 0),
+        hostForward: vi.fn(async (_deviceId: string, port: number) => port),
+        hostForwardClose: vi.fn(async (_deviceId: string) => {}),
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),
@@ -2989,6 +2991,10 @@ describe("the page's question about the files of an open thread", () => {
         expect(reply.meta.kind).toBe("text");
         expect([...reply.bytes]).toStrictEqual([104, 105]);
         expect(core.folderFiles).toHaveBeenCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "read", rel: "src/a.ts" }));
+
+        // A whole file for a copy goes the same way.
+        await invoke(DEVICE_CHANNEL.hostFiles, siteEvent(), request({ op: "save" }));
+        expect(core.folderFiles).toHaveBeenLastCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "save", rel: "src/a.ts" }));
 
         // And the device window can see when the page last looked.
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());

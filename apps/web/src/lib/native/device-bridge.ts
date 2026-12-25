@@ -212,6 +212,9 @@ export const readNativeInferenceServers = async (): Promise<NativeInferenceServe
 /** Whether the shell can show the files of an open thread's folder on this computer. Known synchronously, so a control can show or hide. */
 export const supportsHostFiles = (): boolean => hasNativeCapability("host-files") && typeof getNative()?.hostLocal?.hostFiles === "function";
 
+/** Whether this build of the app can hand over a whole file for a copy. An older one only shows files. */
+export const supportsHostFileSave = (): boolean => hasNativeCapability("host-files-save") && supportsHostFiles();
+
 /**
  * Asks this computer for the files of an open thread: a listing, a file or a name search, by a ticket and a path relative to the thread's
  * folder. The computer asks the person the first time in each run of the app and refuses when the folder's switch in its window is off,

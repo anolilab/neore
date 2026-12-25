@@ -45,7 +45,9 @@ import type { WebhookPreset } from "./presets";
 import { compileWebhookPreset } from "./presets";
 import { webhookTemplateProblem } from "./webhook-template";
 import { canBeQuiet } from "./quiet";
-import { resolveTimeZone } from "../memory/reflection-logic";
+import type { TimeZoneMode } from "../lib/schedule-zone";
+import { inPersonZone, resolveScheduleZone, vTimeZoneMode } from "../lib/schedule-zone";
+import { resolveTimeZone } from "../lib/zoned-time";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
@@ -237,13 +239,10 @@ export const assertCronExpression = (cronExpression: string): void => {
     }
 };
 
-/**
- * A zone the scheduler would read as UTC (`resolveTimeZone`) is a typo here, not UTC:
- * the row would show the typed name beside a cron that runs in UTC.
- */
-export const assertTimeZone = (timeZone: string): void => {
-    if (resolveTimeZone(timeZone) !== timeZone) {
-        throw new LunoraError("BAD_REQUEST", "Unknown time zone");
+/** Only a schedule is read in a zone, so nothing else can follow one. */
+const assertModeFits = (mode: TimeZoneMode | undefined, type: Doc<"triggers">["type"]): void => {
+    if (mode === "follow" && type !== "schedule") {
+        throw new LunoraError("INVALID_ARGUMENT", "Only a scheduled trigger can follow your time zone.");
     }
 };
 
@@ -413,6 +412,7 @@ const vGetTriggersOutput = v.array(
         sourceThreadId: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
         timezone: v.union(v.string(), v.null()),
+        timezoneMode: v.union(vTimeZoneMode, v.null()),
         triggerCount: v.number(),
         type: v.string(),
         updatedAt: v.number(),
@@ -463,6 +463,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             sourceThreadId: t.sourceThreadId ?? null,
             systemPrompt: t.systemPrompt ?? null,
             timezone: t.timezone ?? null,
+            timezoneMode: t.timezoneMode ?? null,
             triggerCount: t.triggerCount ?? 0,
             type: t.type,
             updatedAt: t.updatedAt,
@@ -538,6 +539,8 @@ export const triggerCreateFields = {
     searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
     systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
     timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+    // Scheduled triggers only. `follow` reads the cron in the caller's own time zone and moves with it; it takes no `timezone`.
+    timezoneMode: v.optional(vTimeZoneMode),
     type: v.from(triggerTypeSchema),
     // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
     webhookPreset: v.optional(vWebhookPreset),
@@ -567,6 +570,7 @@ export interface TriggerDefinitionInput {
     searchMode?: string;
     systemPrompt?: string;
     timezone?: string;
+    timezoneMode?: TimeZoneMode;
     type: Doc<"triggers">["type"];
     webhookPreset?: WebhookPreset;
     webhookSignatureScheme?: WebhookSignatureScheme;
@@ -622,9 +626,9 @@ export const insertTrigger = async (
 
     await assertCustomModelRunnable(context, args.model, userId);
 
-    const timezone = args.timezone?.trim() || undefined;
+    assertModeFits(args.timezoneMode, triggerType);
 
-    if (timezone !== undefined) assertTimeZone(timezone);
+    const { timezone, timezoneMode } = await resolveScheduleZone(context, userId, args);
 
     if (args.cronExpression !== undefined || triggerType === "schedule") {
         assertCronExpression(args.cronExpression ?? "");
@@ -687,6 +691,7 @@ export const insertTrigger = async (
         searchMode: args.searchMode,
         systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
         timezone,
+        timezoneMode,
         triggerCount: 0,
         type: triggerType,
         updatedAt: now,
@@ -856,6 +861,7 @@ export const updateTrigger = authMutation
         searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
         systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
         timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+        timezoneMode: v.optional(vTimeZoneMode),
         triggerId: v.id("triggers"),
     })
     .mutation(async ({ args, ctx: context }) => {
@@ -902,15 +908,14 @@ export const updateTrigger = authMutation
         // Zones are compared as the scheduler reads them (`resolveTimeZone`).
         // An absent or empty zone is no change.
         const isSchedule = trigger.type === "schedule";
-        const storedZone = trigger.timezone;
-        const requestedZone = args.timezone?.trim() || undefined;
 
-        if (requestedZone !== undefined) assertTimeZone(requestedZone);
+        assertModeFits(args.timezoneMode, trigger.type);
 
-        const zoneChanged = requestedZone !== undefined && resolveTimeZone(requestedZone) !== resolveTimeZone(storedZone);
-        const nextZone = zoneChanged ? requestedZone : storedZone;
-        const nextCron = args.cronExpression ?? trigger.cronExpression;
         const cronChanged = args.cronExpression !== undefined && args.cronExpression !== trigger.cronExpression;
+        const zone = await resolveScheduleZone(context, userId, args, trigger, cronChanged);
+        const zoneChanged = resolveTimeZone(zone.timezone) !== resolveTimeZone(trigger.timezone);
+        const nextZone = zone.timezone;
+        const nextCron = args.cronExpression ?? trigger.cronExpression;
         let nextTriggerAt: number | undefined;
 
         if (isSchedule) {
@@ -952,7 +957,7 @@ export const updateTrigger = authMutation
         }
 
         if (zoneChanged) {
-            patch.timezone = requestedZone;
+            patch.timezone = zone.timezone;
         }
 
         if (args.inputTemplate !== undefined) {
@@ -1045,6 +1050,7 @@ export const updateTrigger = authMutation
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
             ...withoutUndefined(patch),
+            ...(zone.timezoneMode !== trigger.timezoneMode && { timezoneMode: zone.timezoneMode }),
             // `null` removes the description.
             ...(args.description === null && { description: undefined }),
             // An empty template removes the stored one; `undefined` leaves it as it is.
@@ -1100,11 +1106,13 @@ export const setTriggerEnabled = authMutation
     })
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
-        const trigger = await context.db.get("triggers", args.triggerId as Id<"triggers">);
+        const stored = await context.db.get("triggers", args.triggerId as Id<"triggers">);
 
-        if (!trigger || trigger.userId !== userId) {
+        if (!stored || stored.userId !== userId) {
             throw new LunoraError("NOT_FOUND", "Trigger not found");
         }
+
+        const trigger = args.enabled && stored.enabled !== true ? await inPersonZone(context, stored) : stored;
 
         // Enabling re-checks the schedule: one stored before the hourly rule, or one
         // that never fires, must not be armed (see the policy in `checkDueTriggers`).
@@ -1135,6 +1143,7 @@ export const setTriggerEnabled = authMutation
             // Turning a disabled trigger back on is the owner saying the cause is fixed: the streak starts over. Enabling one that is already on changes nothing.
             ...(args.enabled && trigger.enabled !== true && { enabledAt: context.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
+            ...(trigger.timezone !== undefined && trigger.timezone !== stored.timezone && { timezone: trigger.timezone }),
             ...eventArm,
             ...(!args.enabled && trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
@@ -2061,7 +2070,8 @@ export const setTriggerEnabledInternal = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args: { enabled, triggerId }, ctx }) => {
-        const trigger = await ctx.db.get("triggers", triggerId);
+        const stored = await ctx.db.get("triggers", triggerId);
+        const trigger = stored && enabled && stored.enabled !== true ? await inPersonZone(ctx, stored) : stored;
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
         const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now, true) : undefined;
 
@@ -2074,6 +2084,7 @@ export const setTriggerEnabledInternal = internalMutation
             updatedAt: ctx.now,
             ...(enabled && trigger && trigger.enabled !== true && { enabledAt: ctx.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
+            ...(trigger?.timezone !== undefined && trigger.timezone !== stored?.timezone && { timezone: trigger.timezone }),
             ...eventArm,
             ...(!enabled && trigger?.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });

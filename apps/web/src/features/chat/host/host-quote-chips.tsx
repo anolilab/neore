@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { X } from "lucide-react";
 import type { FC } from "react";
+import { useId, useState } from "react";
 
 import { isDocumentOpen, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { quoteExcerpt } from "@/features/chat/core/utils/quote-selection";
@@ -20,12 +21,51 @@ const CHIP_BUTTON = "inline-flex shrink-0 items-center underline-offset-2 hover:
 /** Where a file quote came from, as a name and line numbers: `src/a.ts:12-18`. */
 const placeOf = ({ endLine, path, startLine }: FileQuoteSource): string => `${path}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
 
+/** The name of a prompt the app wrote, which opens it: the prompt is then on screen, and what a screen reader reads, exactly as it is sent. */
+const PromptName: FC<{ label: string; onEdit: () => void; text: string }> = ({ label, onEdit, text }) => {
+    const { t } = useLingui();
+    const [isShown, setIsShown] = useState(false);
+    const textId = useId();
+
+    return (
+        <>
+            <button
+                aria-controls={textId}
+                aria-expanded={isShown}
+                className="text-foreground min-w-0 flex-1 truncate text-start font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11"
+                onClick={() => setIsShown(!isShown)}
+                title={label}
+                type="button"
+            >
+                {label}
+            </button>
+            <button aria-label={t`Edit as text: ${label}`} className={`text-primary underline ${CHIP_BUTTON}`} onClick={onEdit} type="button">
+                {t`Edit as text`}
+            </button>
+            {/* Last on the line that wraps, under the name and the buttons. */}
+            <pre
+                className="text-foreground order-last max-h-60 basis-full overflow-auto py-1 font-mono break-words whitespace-pre-wrap"
+                hidden={!isShown}
+                id={textId}
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll box without a focusable child is out of the keyboard's reach
+                tabIndex={0}
+            >
+                {isShown && text}
+            </pre>
+        </>
+    );
+};
+
 /**
  * The quotes in the coding-agent composer's draft, one chip each: an excerpt for the eye, the whole quote for a screen reader, a link
  * back to the message (or the file) it came from and a button that takes the quote out. Only the typed text is in the box, so the
- * chips are how a quote is seen and removed.
+ * chips are how a quote is seen and removed. A prompt the app wrote shows its name, and can be put into the box as text to read or change.
  */
-const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray<HostQuote> }> = ({ onRemove, quotes }) => {
+const HostQuoteChips: FC<{ onEditPrompt: (quote: HostQuote) => void; onRemove: (id: string) => void; quotes: ReadonlyArray<HostQuote> }> = ({
+    onEditPrompt,
+    onRemove,
+    quotes,
+}) => {
     const { t } = useLingui();
 
     if (quotes.length === 0) {
@@ -46,30 +86,37 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
     };
 
     return (
-        <ul aria-label={t`Quotes in your message`} className="flex max-h-40 flex-col gap-1 overflow-auto">
+        <ul
+            aria-label={quotes.some((quote) => quote.prompt !== undefined) ? t`Added to your message` : t`Quotes in your message`}
+            className="flex max-h-40 flex-col gap-1 overflow-auto"
+        >
             {quotes.map((quote) => {
-                const { file } = quote;
+                const { file, prompt: label } = quote;
 
                 return (
                     // Lines of a file, or a selection from a prompt that quoted them, are the person's own files: analytics capture leaves them
                     // out, as it does the viewer.
                     <li
                         className={cn(
-                            "bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-2 py-1 text-xs",
+                            "bg-muted text-muted-foreground flex flex-wrap items-center gap-x-2 rounded-md border px-2 py-1 text-xs",
                             (file !== undefined || quote.fileText === true) && "ph-no-capture",
                         )}
                         key={quote.id}
                     >
-                        <span className="sr-only">{file === undefined ? quote.text : `${placeOf(file)}\n${quote.text}`}</span>
+                        {label === undefined && <span className="sr-only">{file === undefined ? quote.text : `${placeOf(file)}\n${quote.text}`}</span>}
                         {/* The excerpt is for the eye; a screen reader reads the whole quote instead. */}
                         {file !== undefined && (
                             <span aria-hidden="true" className="max-w-[45%] shrink-0 truncate font-mono">
                                 {placeOf(file)}
                             </span>
                         )}
-                        <span aria-hidden="true" className="min-w-0 flex-1 truncate">
-                            {quoteExcerpt(quote.text)}
-                        </span>
+                        {label === undefined ? (
+                            <span aria-hidden="true" className="min-w-0 flex-1 truncate">
+                                {quoteExcerpt(quote.text)}
+                            </span>
+                        ) : (
+                            <PromptName label={label} onEdit={() => onEditPrompt(quote)} text={quote.text} />
+                        )}
                         {file === undefined && quote.messageId !== "" && (
                             <button className={`text-primary underline ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">
                                 {t`Go to reply`}
@@ -81,7 +128,7 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
                             </button>
                         )}
                         <button
-                            aria-label={t`Remove quote`}
+                            aria-label={label === undefined ? t`Remove quote` : t`Remove ${label}`}
                             className={`hover:text-foreground justify-center rounded p-1 ${CHIP_BUTTON}`}
                             onClick={() => onRemove(quote.id)}
                             type="button"
