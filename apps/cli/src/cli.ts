@@ -27,6 +27,11 @@ import {
     threadsShow,
     threadStart,
     whoami,
+    workflowsCancel,
+    workflowsList,
+    workflowsRun,
+    workflowsShow,
+    workflowsStatus,
 } from "./commands";
 import usage from "./usage";
 
@@ -95,6 +100,17 @@ Tasks
   tasks run <task-id>
   tasks status <task-id>
 
+Workflows
+  workflows ls
+  workflows show <workflow-id>
+  workflows run <workflow-id> [name=value ...] [-i JSON] [--wait]
+                                      Inputs as name=value, or all of them as a JSON object.
+                                      --wait: block (up to 10 minutes) and print the result.
+                                      Exit 0 completed, 1 failed or stopped, 2 usage or other
+                                      error, or not finished yet; 3-6 as below.
+  workflows status <run-id>
+  workflows cancel <run-id>
+
 Knowledge base
   kb upload <file> [--type MIME]
   kb ls
@@ -125,7 +141,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 auth/scope, 4 not found, 5 rate/daily limi
 type Handler = (context: Context, command: ParsedCommand) => Promise<boolean | number | void>;
 
 /** Commands whose generic errors exit 2 instead of 1, so 1 can mean only "the run failed". */
-const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread start"]);
+const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread start", "workflows run"]);
 
 const HANDLERS: Record<string, Handler> = {
     chat,
@@ -152,6 +168,11 @@ const HANDLERS: Record<string, Handler> = {
     "thread start": threadStart,
     usage,
     whoami,
+    "workflows cancel": workflowsCancel,
+    "workflows ls": workflowsList,
+    "workflows run": workflowsRun,
+    "workflows show": workflowsShow,
+    "workflows status": workflowsStatus,
 };
 
 /** Run one invocation; returns the process exit code. Never throws. */
