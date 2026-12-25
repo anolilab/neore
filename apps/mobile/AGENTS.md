@@ -82,6 +82,7 @@
 - **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
   fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`). Hold, or
   tap for hands-free, up to `MAX_DICTATION_SECONDS`. A cloud recording that did not get through is KEPT (`failed`) until it is sent again or discarded.
+  It goes on when the app is left (native build; `RECORDS_ON` in EVERY `setAudioModeAsync`), and no timer or send may be relied on out there.
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
   gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending

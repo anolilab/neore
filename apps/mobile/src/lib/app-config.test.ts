@@ -47,6 +47,13 @@ describe("app.json microphone text", () => {
         expect(microphoneWords).toHaveLength(3);
         expect(new Set(microphoneWords).size).toBe(1);
     });
+
+    it("says that a recording goes on without the app, which the build allows for recordings and not for playback", () => {
+        const [, audio] = appConfig.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === "expo-audio") as [string, { enableBackgroundPlayback?: boolean; enableBackgroundRecording?: boolean }];
+
+        expect(audio).toMatchObject({ enableBackgroundPlayback: false, enableBackgroundRecording: true });
+        expect(microphoneWords[0]).toContain("goes on when you leave the app");
+    });
 });
 
 describe("app.json share settings", () => {
