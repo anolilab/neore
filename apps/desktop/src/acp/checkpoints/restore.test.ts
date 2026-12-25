@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { World } from "../testing/checkpoint-world";
-import { trackedWorlds } from "../testing/checkpoint-world";
+import { git, trackedWorlds } from "../testing/checkpoint-world";
 import { CheckpointStore, removeFolderStores, removeUnapprovedStores } from "./store";
 import type { PlanRow } from "./types";
 
@@ -687,6 +687,53 @@ describe("a row that was skipped, beside one that writes the same name in anothe
 
         await made.checkpoints.undo(made.root, journal?.id ?? "");
         expect(made.readAll()).toEqual({ "readme.md": "text\n" });
+    });
+});
+
+describe("a row whose place is taken by a file no row deletes", () => {
+    /** Applies the picked rows in an app that would stop at the first change, then undoes the restore. */
+    const applyAndUndo = async (made: World, id: string, pick: (row: PlanRow) => boolean): Promise<void> => {
+        const { set } = made;
+        const plan = await planOf(made, id);
+        const selected = plan.rows.flatMap((row, index) => (pick(row) ? [index] : []));
+
+        // Every row is skipped from the start, so there is no change to stop in: the restore ends, and says it was partial.
+        set.failWriteAfter = 0;
+
+        const outcome = await made.checkpoints.apply(made.root, id, plan.token, selected);
+
+        set.failWriteAfter = undefined;
+        expect(outcome).toMatchObject({ result: { restored: 0, skipped: selected.length }, status: "done" });
+
+        if (outcome.status === "done") {
+            await made.checkpoints.undo(made.root, outcome.result.restoreId);
+        }
+    };
+
+    it.runIf(foldsCase)("keeps a file renamed only in case when just the write was ticked", async () => {
+        const made = world();
+
+        made.write("README.md", "text\n");
+
+        const id = await turn(made, "t1", () => renamed("README.md", "readme.md")(made));
+
+        await applyAndUndo(made, id, (row) => row.op !== "delete");
+        expect(made.readAll()).toEqual({ "readme.md": "text\n" });
+    });
+
+    it.runIf(foldsCase)("keeps the files of a folder renamed only in case that the capture skips", async () => {
+        const made = world();
+
+        made.write("src/a.ts", "a\n");
+
+        const id = await turn(made, "t1", () => {
+            renamed("src", "Src")(made);
+            // A nested repository is not recorded, so the plan has no row that deletes what is in it.
+            git(path.join(made.folder, "Src"), "init", "-q");
+        });
+
+        await applyAndUndo(made, id, (row) => row.path === "src/a.ts");
+        expect(made.readAll()["Src/a.ts"]).toBe("a\n");
     });
 });
 
