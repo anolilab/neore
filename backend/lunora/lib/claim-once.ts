@@ -75,6 +75,19 @@
  * | `schedule-ideas`   | `<userId>:<UTC day>`     | 2 days (`SCHEDULE_IDEAS_CLAIM_TTL_MS`); tagged with the user | `tasks/schedule-ideas.ts` (`prepareScheduleIdeas`: one idea-generating model call per user per day; the day stays taken when the call fails) |
  * | `schedule-ideas-queued` | `<userId>:<UTC day>` | 2 days (`SCHEDULE_IDEAS_CLAIM_TTL_MS`); tagged with the user; its `result` becomes `skipped` when the job is skipped (the sweep replaces it once the job claim is gone); given back when the send fails | `tasks/schedule-ideas.ts` (`dispatchScheduleIdeas`: the day's job is on the queue, so later sweep passes send no copy) |
  * | `gdpr-deletion-confirmed-email` | `<requestId>`  | 14 days; kept when the send throws | `gdpr/posthog-retry.ts`, `gdpr/workflows/deletion-workflow.ts` (one scope: whichever path sends first wins) |
+ * | `context-clear` | `<userId>:<threadId>:<clientId>` | 10 min (`CLEAR_CLAIM_TTL_MS`); tagged with the user | `chat/lib/clear-context-row.ts` (one divider per clear, however often the request is sent) |
+ * | `start-claim-routes-backfill` | the shard's id | 365 days (`BACKFILL_MARKER_TTL_MS`) | `chat/start-claim.ts` (`backfillStartClaimRoutesPage`: its `result` is the last claim key the walk read, or `done`) |
+ * | `memory-forget` | `<promptMessageId>` | 24 h (`FORGET_MARK_TTL_MS`); tagged with the user | `memory/functions.ts` (`markForgetPrompt`: the reply's extraction learns nothing from a prompt that asked to forget) |
+ * | `memory-remember-dispatch` | `<threadId>:<promptMessageId>:<request>` | 3 min (`REMEMBER_DISPATCH_TTL_MS`), released once the model has answered | `memory/remember-dispatch.ts` (`takeRememberDispatch`: a model call being sent; locking the chat waits while one is held) |
+ * | `memory-vector-scope` | `<userId>` (the shard's user) | 10 years (`SCOPE_CLAIM_TTL_MS`): the row holds the walk's place; tagged with the user | `memory/vector-scope.ts` (its `result` is the place with the step chain's lease, or `done:<ms>`) |
+ * | `memory-vector-bucket-ready` | `<userId>` (the shard's user) | 10 years (`SCOPE_CLAIM_TTL_MS`); tagged with the user | `memory/vector-scope.ts` (`markBucketIndexReady`: its `result` is `ready:<ms>` once the index served a filter on the probe bucket) |
+ * | `messenger-clearing-job` | `<connectionId>` | 1 hour (`CLEARING_JOB_LIVE_MS`), released with the last batch; tagged with the user | `messenger/delivery-clearing.ts` (one chain of clearing jobs per connection) |
+ * | `messenger-stop` | `<threadId>:<run claimedAt>` or `<threadId>:before:<messageId>` | {@link MESSENGER_RUN_TTL_MS}; tagged with the user | `messenger/functions.ts` (`/stop`: names the one reply it stops, so it never reaches a later one) |
+ * | `messenger-paused` | `<threadId>:<pause start>` | {@link AI_DISCLOSURE_CLAIM_TTL_MS}; tagged with the user | `messenger/functions.ts` (`claimPausedNotice`: a chat is told once per pause) |
+ * | `messenger-delivery` | `<run kind>:<run key>` | 7 days (`DELIVERY_CLAIM_TTL_MS`), given back when scheduling the send fails; tagged with the user | `notifications/messenger-delivery.ts` (`queueMessengerDelivery`: one delivery per run) |
+ * | `agent-create-skill` | `<userId>:<threadId>:<toolCallId>` | 24 h (`CLAIM_TTL_MS`); tagged with the user | `skills/agent-creation.ts` (taken in the transaction that inserts the skill, so a redelivered approval creates one) |
+ * | `learned-capture` | `<threadId>:<promptMessageId>` | 7 days (`CAPTURE_CLAIM_TTL_MS`); tagged with the user | `skills/learned-capture.ts` (`claimLearnedCapture`: one draft per prompt) |
+ * | `event-fire` | `<triggerId>:<event key>` | 4 min (`EVENT_FIRE_CLAIM_TTL_MS`); tagged with the user | `triggers/events.ts` (one run per event, however often a check sees it) |
  *
  * A key must be remembered at least as long as a replay of it could still pass
  * the caller's own freshness check, or a replay could arrive after its claim

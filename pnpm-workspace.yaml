@@ -264,6 +264,7 @@ catalogs:
     eslint-plugin-no-secrets: 2.3.3
     eslint-plugin-regexp: 3.3.3
     eslint-plugin-sonarjs: 4.2.2
+    oxc-parser: 0.157.0
     oxfmt: 0.84.0
     oxlint: 1.99.0
     oxlint-tsgolint: 7.1.2000
@@ -277,6 +278,7 @@ catalogs:
     "@lunora/client": 1.0.0-alpha.348
     "@lunora/cli": 1.0.0-alpha.568
     "@lunora/d1": 1.0.0-alpha.253
+    "@lunora/errors": 1.0.0-alpha.120
     "@lunora/mail": 1.0.0-alpha.148
     "@lunora/notify": 1.0.0-alpha.128
     "@lunora/payment": 1.0.0-alpha.292
