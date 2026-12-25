@@ -2,15 +2,11 @@
  * An abort is written to the stream row from a listener. When that write fails, the run learns of it through the
  * stream's failure hook, as it does for a failed delta write, instead of an unhandled rejection.
  */
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { DeltaStreamer } from "./streaming";
-
-const sleep = async (ms: number) => {
-    await new Promise<void>((resolve) => {
-        setTimeout(resolve, ms);
-    });
-};
 
 const streamerWhoseAbortWriteFails = (onAsyncAbort: (reason: string) => Promise<void>) => {
     const controller = new AbortController();
@@ -35,10 +31,9 @@ describe("DeltaStreamer abort listener", () => {
         const { controller, runMutation } = streamerWhoseAbortWriteFails(onAsyncAbort);
 
         controller.abort("stopped");
-        await sleep(10);
+        await vi.waitFor(() => expect(onAsyncAbort).toHaveBeenCalledWith("shard busy"));
 
         expect(runMutation).toHaveBeenCalledTimes(1);
-        expect(onAsyncAbort).toHaveBeenCalledWith("shard busy");
     });
 
     it("does not raise an unhandled rejection when the failure hook fails too", async () => {
@@ -48,8 +43,8 @@ describe("DeltaStreamer abort listener", () => {
         const { controller } = streamerWhoseAbortWriteFails(onAsyncAbort);
 
         controller.abort("stopped");
-        await sleep(10);
-
-        expect(onAsyncAbort).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(onAsyncAbort).toHaveBeenCalledTimes(1));
+        // The runner reports an unhandled rejection once the turn it happened in is over.
+        await setImmediate();
     });
 });

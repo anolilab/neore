@@ -239,11 +239,21 @@ own switch for this.
 
 A coding agent on your computer has no terminal to type a password in, so a command with `sudo` fails. On macOS and Linux you can turn on **Let coding agents on this computer ask for my password** in the desktop app's device window. A command with `sudo` then asks you in that window and shows the whole command that will run. The switch counts for agents you start after you turn it on: a chat that is already running keeps failing until you start its agent again.
 
-- Your password goes to `sudo` on your computer and nowhere else: not to Neore's servers, the chat or the agent.
+- Your password stays on your computer: Neore's servers, the chat and the agent never get it. The app keeps it in memory only, unless you save it for Touch ID (below).
 - The app runs the command itself once your password is accepted. The agent gets only what the command prints.
 - You are asked each time. Tick **Use it again in this chat without asking** to let the same agent use it until it stops, for 8 hours at most.
 - A command you allow this way has full control of your computer, and with the box ticked so has every later one in that chat. Every use is written to the device's activity log on your computer: the agent, the folder and the program, never its arguments.
 - It is off by default, and off again when you pair or unpair. It is not available for Neore's own agent, for agents on a server you reach over SSH, or on Windows.
+
+#### Use Touch ID instead of typing
+
+On a Mac with Touch ID you can save the password and give it with your finger. This needs a signed build of the desktop app; in one that is not signed the switch stays off and says why. Turn on **Let me use Touch ID instead of typing the password** in the same place; it is off by default. The next time you type the password for a command, tick **Save it on this Mac for Touch ID**. It is saved once `sudo` accepts it. From then on the window has a **Use Touch ID** button beside the command. You can always type instead.
+
+- You see the whole command first. The sensor is asked only after you click the button, for that one command.
+- The password is saved in this Mac's keychain, encrypted with a key that only this Mac's Secure Enclave has and only a finger releases. It is not synced, and a copy of it is worth nothing on another Mac.
+- Anyone whose fingerprint is set up for your user on this Mac can use it.
+- **Forget the saved password** deletes it. It is also deleted when you turn off either switch, when you pair or unpair, when a fingerprint is added or removed, and when `sudo` fails with it.
+- Saving, deleting and every use are written to the activity log on your computer, never the password.
 
 ## Approving actions
 
