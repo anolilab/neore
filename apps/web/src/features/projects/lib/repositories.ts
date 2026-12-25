@@ -38,6 +38,13 @@ export const repoLabel = (url: string): string => {
     }
 };
 
+/** What a person calls the host of a repository: `GitHub`, or the server's own name. */
+export const repoHostName = (url: string): string => {
+    const host = URL.canParse(url) ? new URL(url).host : url;
+
+    return host === "github.com" ? "GitHub" : host;
+};
+
 /** Labels for a list, each `repoLabel` unless two entries share one: those show their full URL. */
 export const repoLabels = (urls: ReadonlyArray<string>): string[] => {
     const labels = urls.map((url) => repoLabel(url));
@@ -63,6 +70,11 @@ export const storedRepoUrl = (raw: string): string | undefined => {
         return undefined;
     }
 
+    // Azure DevOps offers its clone address with the organization as a user name, which the backend drops.
+    if (url.host === "dev.azure.com" && url.username.toLowerCase() === url.pathname.slice(1).split("/", 1)[0]?.toLowerCase()) {
+        url.username = "";
+    }
+
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
         return undefined;
     }
@@ -70,6 +82,8 @@ export const storedRepoUrl = (raw: string): string | undefined => {
     const host = url.hostname.toLowerCase();
 
     if (host !== "github.com" && host !== "www.github.com") {
+        url.pathname = trimSlashes(url.pathname);
+
         return url.href;
     }
 

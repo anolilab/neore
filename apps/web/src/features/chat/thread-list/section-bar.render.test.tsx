@@ -68,7 +68,7 @@ describe("SectionBar", () => {
     it("names each section with its count, as a group, with Active pressed by default", () => {
         render(<SectionBar />);
 
-        expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
+        expect(screen.getByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeTruthy();
 
         for (const name of ["Active, 9", "Snoozed, 3", "Archived, 48"]) {
             expect(screen.getByRole("button", { name })).toBeTruthy();
@@ -150,13 +150,13 @@ describe("SectionBar", () => {
             useThreadListUIStore.getState().setSearchQuery("budget");
         });
 
-        expect(screen.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeNull();
+        expect(screen.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeNull();
 
         act(() => {
             useThreadListUIStore.getState().setSearchQuery("");
         });
 
-        expect(screen.getByRole("group", { name: "Thread sections (shift-click to show several)" })).toBeTruthy();
+        expect(screen.getByRole("group", { name: "Chat sections (shift-click to show several)" })).toBeTruthy();
     });
 
     describe("Shared", () => {

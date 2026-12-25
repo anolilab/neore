@@ -15,12 +15,18 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
 import { SendIcon } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view";
-import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import HostQuoteChips from "@/features/chat/host/host-quote-chips";
+import type { HostQuote } from "@/features/chat/host/host-quotes";
+import { composeHostPrompt } from "@/features/chat/host/host-quotes";
+import { peekWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { beginDirectSend, refuseDirectSend, returnDirectSend, settleDirectSend, useReturnedSends, withReturned } from "@/features/chat/split/direct-sends";
+import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -39,35 +45,55 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
     // The text is kept per worker: its composer unmounts when focus moves to another pane, and comes back with the text.
     const [text, setText] = useState(() => peekWorkerDraft(workerId) ?? "");
     const draft = useRef(text);
-    const clientId = useRef<string | undefined>(undefined);
+    // The named prompts beside the box: they go into the message ahead of the typed text, as in the coding-agent composer. The ref
+    // is the truth, so one added while a send is finishing is not lost to a render.
+    const [prompts, setPrompts] = useState<HostQuote[]>([]);
+    const promptsRef = useRef<HostQuote[]>([]);
+    const changePrompts = (next: HostQuote[]) => {
+        promptsRef.current = next;
+        setPrompts(next);
+    };
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // The fix prompts added while a send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
+    // What a send that is running carries: the box is not kept with it when the thread is left, or it would be sent twice.
+    const sending = useRef<{ prompts: ReadonlyArray<HostQuote>; typed: string } | undefined>(undefined);
     const send = useMutation(crpc.sub_agents.functions.dispatchToWorker.mutationOptions());
 
-    useEffect(
-        () => () => {
-            saveWorkerDraft(workerId, draft.current);
-        },
-        [workerId],
-    );
+    // The chips are kept as the text they stand for, as the cloud composer keeps its own.
+    useKeptBoxDraft(workerId, () => {
+        const left = promptsRef.current.filter((prompt) => sending.current?.prompts.includes(prompt) !== true);
+        const typed = draft.current.trim() === sending.current?.typed ? "" : draft.current;
+
+        return left.length === 0 ? typed : composeHostPrompt(left, typed);
+    });
 
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent. A
     // worker's thread id is its worker id.
-    useComposerPrefill(workerId, (prefill) => {
+    useComposerPrefill(workerId, (prefill, label) => {
         // Cleaned of hidden characters: the prompt quotes host text (review bodies) that the worker would otherwise read.
         const { text: clean } = stripHiddenText(prefill);
 
-        if (!draft.current.includes(clean)) {
+        if (label !== undefined) {
+            if (promptsRef.current.every((prompt) => prompt.text !== clean)) {
+                changePrompts([...promptsRef.current, { id: crypto.randomUUID(), messageId: "", prompt: label, text: clean }]);
+            }
+        } else if (!draft.current.includes(clean)) {
             const next = draft.current.trim() === "" ? clean : `${draft.current.trimEnd()}\n${clean}`;
 
             prefillsDuringSend.current?.push(clean);
-            clientId.current = undefined;
             draft.current = next;
             setText(next);
         }
 
         textareaRef.current?.focus();
+    });
+
+    // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
+    const isGone = useReturnedSends(workerId, ({ error, text: returned }) => {
+        draft.current = withReturned(draft.current, returned);
+        setText(draft.current);
+        showError(error instanceof Error ? error : t`Could not send the message.`);
     });
 
     let notice: string | undefined;
@@ -78,42 +104,63 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
         notice = followUp === "queue" ? t`The worker is busy. Your message runs after the earlier ones.` : t`The worker is working on an earlier message.`;
     }
 
-    const message = text.trim();
+    const typedNow = text.trim();
+    const message = composeHostPrompt(prompts, typedNow);
     const canSend = message.length > 0 && !archived && (!busy || followUp === "queue") && !send.isPending;
 
-    const submit = () => {
+    const submit = async () => {
         if (!canSend) {
             return;
         }
 
-        clientId.current ??= crypto.randomUUID();
+        // The id is the text's (`direct-sends.ts`): the same message sent again, from here or a later box, is one run. A changed one is new.
+        const { id } = beginDirectSend(workerId, message);
+
         prefillsDuringSend.current = [];
+        sending.current = { prompts, typed: typedNow };
 
-        send.mutate(
-            { clientId: clientId.current, message, workerId: workerId as Id<"threads"> },
-            {
-                onError: (error: unknown) => {
-                    prefillsDuringSend.current = null;
-                    showError(error instanceof Error ? error : t`Could not send the message.`);
-                },
-                onSuccess: () => {
-                    // What joined the draft while the send ran (a fix prompt from the header) stays; the sent text goes.
-                    // A draft edited during the send is the sent message, so it goes rather than wait to go out twice; the
-                    // fix prompts that arrived meanwhile were not sent, so they stay, unless the person deleted them.
-                    const typed = draft.current.trimStart();
-                    const prefills = prefillsDuringSend.current ?? [];
-                    const rest = typed.startsWith(message)
-                        ? typed.slice(message.length).trimStart()
-                        : prefills.filter((prefill) => typed.includes(prefill)).join("\n");
+        // The promise, not `mutate`'s callbacks: those are dropped when the composer is gone before the answer.
+        const failure = await send
+            .mutateAsync({ clientId: id, message, workerId: workerId as Id<"threads"> })
+            .then(() => undefined)
+            .catch((error: unknown) => {
+                return { error };
+            });
+        const prefills = prefillsDuringSend.current;
 
-                    prefillsDuringSend.current = null;
+        prefillsDuringSend.current = null;
+        sending.current = undefined;
 
-                    clientId.current = undefined;
-                    draft.current = rest;
-                    setText(rest);
-                },
-            },
-        );
+        if (failure !== undefined) {
+            refuseDirectSend(workerId, id, true);
+
+            if (!isGone.current || !returnDirectSend(workerId, { error: failure.error, text: message })) {
+                showError(failure.error instanceof Error ? failure.error : t`Could not send the message.`);
+            }
+
+            return;
+        }
+
+        settleDirectSend(workerId, id);
+
+        // What joined the draft while the send ran (a fix prompt from the header, words typed after the message) stays; the sent text
+        // goes. A draft edited inside the sent text keeps its edit, as the coding-agent box does: the person's words are never deleted
+        // by the success of a send they did not make; only the fix prompts that arrived meanwhile are told apart from it.
+        const typed = draft.current.trimStart();
+        let rest = draft.current;
+
+        if (typed.startsWith(typedNow)) {
+            rest = typed.slice(typedNow.length).trimStart();
+        } else if (prefills.length > 0) {
+            rest = prefills.filter((prefill) => typed.includes(prefill)).join("\n");
+        }
+
+        if (rest !== draft.current) {
+            draft.current = rest;
+            setText(rest);
+        }
+
+        changePrompts(promptsRef.current.filter((prompt) => !prompts.includes(prompt)));
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -124,12 +171,12 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             return;
         }
 
-        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+        if (event.key !== "Enter" || event.shiftKey || isImeKey(event.nativeEvent)) {
             return;
         }
 
         event.preventDefault();
-        submit();
+        void submit();
     };
 
     return (
@@ -139,7 +186,7 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    submit();
+                    void submit();
                 }}
             >
                 {notice && (
@@ -153,6 +200,19 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                         {notice}
                     </p>
                 )}
+                <HostQuoteChips
+                    onEditPrompt={(prompt) => {
+                        changePrompts(promptsRef.current.filter((other) => other !== prompt));
+                        draft.current = composeHostPrompt([prompt], draft.current);
+                        setText(draft.current);
+                        textareaRef.current?.focus();
+                    }}
+                    onRemove={(promptId) => {
+                        changePrompts(promptsRef.current.filter((prompt) => prompt.id !== promptId));
+                        textareaRef.current?.focus();
+                    }}
+                    quotes={prompts}
+                />
                 <div className="flex items-end gap-2">
                     <Textarea
                         aria-label={t`Message the worker`}
@@ -161,8 +221,6 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                         data-focus-area="composer"
                         disabled={archived}
                         onChange={(event) => {
-                            // A changed draft is a new message: it must not reuse the last one's id.
-                            clientId.current = undefined;
                             draft.current = event.target.value;
                             setText(event.target.value);
                         }}

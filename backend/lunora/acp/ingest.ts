@@ -49,11 +49,14 @@ import { isHostRunThread } from "./lib/host-thread";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
+import { reviveTimedOutStream } from "./lib/revive";
 import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
+import { endPreview } from "./lib/preview";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
+import { markHandoffFetched } from "./lib/handoff-work";
 import { settleFailedMove } from "./lib/move-end";
 import { isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
@@ -151,6 +154,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         if ((!thread || thread.deleted) && existing.status !== "ended") {
             await ctx.db.patch("acpSessions", existing._id, { status: "ended", updatedAt: now });
             await revokeTokensOfSession(ctx, existing, now);
+            await endPreview(ctx, existing);
 
             return { ended: true, next: 0, outcome: "applied", threadId: existing.threadId as string };
         }
@@ -191,6 +195,10 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
             (await ctx.db.persistentStreams.findFirst({
                 where: { producer: "host", status: { in: ["pending", "streaming"] }, threadId: existing.threadId },
             })) !== null;
+
+        if (existing.status !== "ended" && "worktreeState" in worktreeFields && worktreeFields.worktreeState === "active") {
+            await markHandoffFetched(ctx, existing, now);
+        }
 
         if (existing.status !== "ended" && (opened || newerReport || learnedNativeId !== undefined)) {
             await ctx.db.patch("acpSessions", existing._id, {
@@ -601,13 +609,23 @@ const applyTurnPost = async (
     // A stream that is over takes nothing more (the reaper timed it out, Stop ended it, a revoke cut it). The
     // host reads `ended` and stops posting.
     if (!isLiveStream(stream)) {
+        const restarted = events.some((event) => event.kind === "turn_end" && event.reason === "interrupted");
+
         // A restart that comes after the reaper: the turn was cut off, not merely silent. The reply stays as it
         // was saved; only the reason moves on, so Continue (acp-agent-host.md §4.5) is offered all the same.
-        if (stream.hostEndReason === "timeout" && events.some((event) => event.kind === "turn_end" && event.reason === "interrupted")) {
+        if (stream.hostEndReason === "timeout" && restarted) {
             await markHostStreamInterrupted(ctx, stream._id);
         }
 
-        return { ended: true, next, outcome: "applied" };
+        // A computer that slept past the window posts the same turn again, from where the backend stopped (`lib/revive.ts`): the agent
+        // never stopped, so the reply goes on. A post that starts beyond what is stored (a restart's probe) is not that.
+        const revived = restarted || firstSeq > next ? undefined : await reviveTimedOutStream(ctx, { now, stream, thread });
+
+        if (revived === undefined) {
+            return { ended: true, next, outcome: "applied" };
+        }
+
+        stream = revived;
     }
 
     if (firstSeq > next) {

@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -19,6 +20,7 @@ import { iteratePromptRequest, optimizeSystemPromptRequest } from "@/features/ch
 import { resolvePromptSeed } from "@/features/chat/prompt-improvement/lib/prompt-seed";
 import getSessionToken from "@/lib/auth/server-functions";
 import { ErrorUtilities } from "@/lib/errors";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 interface SystemPromptOptimizerDialogProps {
@@ -217,7 +219,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                 {seedState === "stale-edits" && (
                     <div className="surface-well flex items-center gap-2 rounded-lg px-3 py-2 text-sm" role="status">
                         <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        <span className="flex-1">{t`This thread's system prompt changed while you were editing.`}</span>
+                        <span className="flex-1">{t`This chat's system prompt changed while you were editing.`}</span>
                         <Button disabled={isOptimizing} onClick={loadNewPrompt} size="sm" type="button" variant="outline">
                             {t`Load new prompt`}
                         </Button>
@@ -380,7 +382,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                                 onChange={(e) => setPresetName(e.target.value)}
                                 onKeyDown={(e) => {
                                     // Enter also confirms an IME candidate; ignore it mid-composition.
-                                    if (e.nativeEvent.isComposing) {
+                                    if (isImeKey(e.nativeEvent)) {
                                         return;
                                     }
 
@@ -433,7 +435,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                         {t`Apply`}
                     </Button>
                 )}
-                <Button disabled={isOptimizing || !prompt.trim()} onClick={handleOptimize}>
+                <DialogAction disabled={isOptimizing || !prompt.trim()} onClick={handleOptimize} shortcut="mod-enter">
                     {isOptimizing ? (
                         <>
                             <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
@@ -445,7 +447,7 @@ const SystemPromptOptimizerDialogBody: FC<SystemPromptOptimizerDialogBodyProps> 
                             {optimizedHistory.length > 0 ? t`Re-optimize` : t`Optimize`}
                         </>
                     )}
-                </Button>
+                </DialogAction>
             </DialogFooter>
         </>
     );

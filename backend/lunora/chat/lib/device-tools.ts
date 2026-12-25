@@ -27,8 +27,11 @@ import {
 } from "../../devices/lib/constants";
 import type { DeviceManifestTool } from "../../devices/lib/manifest";
 import { capUtf8 } from "../../devices/lib/signing";
-import { computeTaint, mergeTaint } from "../../devices/lib/taint";
+import { parseSimulatorOutput } from "../../devices/lib/simulator-output";
+import { computeTaint, computeUnattendedTaint, mergeTaint } from "../../devices/lib/taint";
 import { toolsLogger } from "../../lib/logger";
+import { type ScreenshotFields, screenshotModelOutput } from "../tools/screenshot-output";
+import toonEncodeOutput from "../tools/toon-encode";
 import { sleep } from "../tools/utilities";
 
 /** Where a device runtime tool goes. The runtime name alone cannot say. */
@@ -74,7 +77,7 @@ export const deviceRuntimeToolName = (deviceId: string, toolName: string, taken:
  */
 export type DeviceToolOutput =
     | { error: string; ok: false; output?: string; status?: "denied" | "expired" | "failed" }
-    | { backgrounded?: boolean; exitCode?: number; ok: true; output: string; truncated?: boolean };
+    | { backgrounded?: boolean; exitCode?: number; ok: true; output: string; screenshot?: string; screenshotFormat?: string; truncated?: boolean };
 
 interface CallState {
     createdAt: number;
@@ -127,6 +130,21 @@ export const toDeviceToolOutput = (state: CallState | null): DeviceToolOutput =>
     }
 };
 
+/** What the model is told of a machine nobody sits at: it is refused there after outside content, so it asks for everything it needs at once. */
+const unattendedNote = (name: string): string =>
+    `Runs on the user's own machine "${name}" without asking anyone, under rules its owner set there. It is refused once this chat has read outside content, the result of a device tool included, so ask for everything you need from the machine in one step.`;
+
+/** A simulator's answer, with the picture of its screen in the fields the browser tool has its own in: it is stored, shown and given to the model the same way. */
+const withScreenshot = (output: DeviceToolOutput): DeviceToolOutput => {
+    if (!output.ok) {
+        return output;
+    }
+
+    const { text, ...screenshot } = parseSimulatorOutput(output.output);
+
+    return { ...output, ...screenshot, output: text };
+};
+
 type DeviceCtx = Pick<ActionCtx, "runMutation" | "runQuery">;
 
 /**
@@ -171,11 +189,13 @@ export const awaitDeviceCall = async (
 
 /**
  * The device tools an interactive run in `threadId` gets — none when the
- * thread is not eligible or no device is online.
+ * thread is not eligible or no device is online. A machine nobody sits at is
+ * offered only when `impersonated` is known to be `false`.
  */
-export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: string; userId: string }): Promise<DeviceToolsResult> => {
-    const { threadId, userId } = options;
-    const context = await ctx.runQuery(internal.devices.internal.getDeviceToolContext, { now: Date.now(), threadId: threadId as Id<"threads">, userId });
+export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?: boolean; threadId: string; userId: string }): Promise<DeviceToolsResult> => {
+    const { impersonated, threadId, userId } = options;
+    const run = { threadId: threadId as Id<"threads">, userId, ...(impersonated !== undefined && { impersonated }) };
+    const context = await ctx.runQuery(internal.devices.internal.getDeviceToolContext, { ...run, now: Date.now() });
     const tools: ToolSet = {};
     const descriptors = new Map<string, DeviceToolDescriptor>();
 
@@ -188,11 +208,12 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: stri
 
     for (const device of context.devices) {
         for (const manifestTool of device.tools as DeviceManifestTool[]) {
+            const isSimulator = manifestTool.kind === "simulator";
             const runtimeName = deviceRuntimeToolName(device.deviceId, manifestTool.name, descriptors);
 
             descriptors.set(runtimeName, { deviceId: device.deviceId, deviceName: device.name, toolName: manifestTool.name });
             tools[runtimeName] = tool({
-                description: `Runs on the user's own computer "${device.name}" and asks them to approve it there first. ${manifestTool.description}`,
+                description: `${device.unattended ? unattendedNote(device.name) : `Runs on the user's own computer "${device.name}" and asks them to approve it there first.`} ${manifestTool.description}`,
                 execute: async (input: unknown, { abortSignal, messages, toolCallId }): Promise<DeviceToolOutput> => {
                     calls += 1;
 
@@ -201,13 +222,12 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: stri
                     }
 
                     const created = await ctx.runMutation(internal.devices.internal.createDeviceCall, {
+                        ...run,
                         deviceId: device.deviceId as Id<"devices">,
                         input: JSON.stringify(input ?? {}),
-                        taintedBy: mergeTaint(context.taintedBy, computeTaint(messages)),
-                        threadId: threadId as Id<"threads">,
+                        taintedBy: mergeTaint(context.taintedBy, device.unattended ? computeUnattendedTaint(messages) : computeTaint(messages)),
                         toolCallId,
                         toolName: manifestTool.name,
-                        userId,
                     });
 
                     if ("error" in created) {
@@ -216,9 +236,28 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { threadId: stri
 
                     toolsLogger.debug(`[DEVICE] Call ${created.callId} → ${device.name}:${manifestTool.name}`);
 
-                    return toDeviceToolOutput(await awaitDeviceCall(ctx, created.callId as Id<"deviceCalls">, { abortSignal }));
+                    const callId = created.callId as Id<"deviceCalls">;
+                    const output = toDeviceToolOutput(await awaitDeviceCall(ctx, callId, { abortSignal }));
+
+                    if (!isSimulator) {
+                        return output;
+                    }
+
+                    const shown = withScreenshot(output);
+
+                    if (shown.ok && shown.screenshot !== undefined) {
+                        // The run has its answer whether or not this works: the call loses its picture by itself a little later.
+                        await ctx.runMutation(internal.devices.internal.dropDeviceCallPicture, { callId }).catch((error: unknown) => {
+                            toolsLogger.warn("[DEVICE] A picture stayed in its call", { callId, error: String(error) });
+                        });
+                    }
+
+                    return shown;
                 },
                 inputSchema: jsonSchema(manifestTool.inputSchema as Parameters<typeof jsonSchema>[0]),
+                ...(isSimulator && {
+                    toModelOutput: ({ output }: { output: unknown }) => screenshotModelOutput(output as ScreenshotFields) ?? toonEncodeOutput(output),
+                }),
             }) as ToolSet[string];
         }
     }

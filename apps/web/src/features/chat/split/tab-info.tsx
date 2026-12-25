@@ -12,6 +12,8 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useRetryShardLookup, useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
+import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
+import { waitOf } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -28,16 +30,18 @@ export type TabInfo = {
     title: string;
 };
 
-type ThreadFields = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
+type ThreadFields = { awaitingInput?: "approval" | "question"; inputNeededUntil?: number; lockedAt?: number; status?: string; title?: string };
 
 /** The sidebar's reading of a chat's state: running, waiting on the person, or failed. */
-export const tabStatusOf = (thread: ThreadFields | undefined): ThreadStatus | undefined => {
-    if (thread?.status === "running") {
-        return "running";
+export const tabStatusOf = (thread: ThreadFields | undefined, now: number): ThreadStatus | undefined => {
+    const wait = thread && waitOf({ ...thread, status: thread.status ?? "" }, now);
+
+    if (wait !== undefined) {
+        return wait;
     }
 
-    if (thread?.awaitingInput !== undefined) {
-        return thread.awaitingInput;
+    if (thread?.status === "running") {
+        return "running";
     }
 
     return thread?.status === "error" ? "error" : undefined;
@@ -65,6 +69,7 @@ export const useTabInfo = (): Record<string, TabInfo> => {
 
         return rows.get(id)?.title ?? read[i]?.title ?? shown[i] ?? t`Chat`;
     });
+    const now = useMinuteClock();
     const info: Record<string, TabInfo> = {};
 
     for (const [i, id] of ids.entries()) {
@@ -72,7 +77,7 @@ export const useTabInfo = (): Record<string, TabInfo> => {
 
         info[id] = {
             isListed: rows.has(id),
-            status: tabStatusOf(threads[i]),
+            status: tabStatusOf(threads[i], now),
             suffix: titles.some((other, j) => j !== i && other === title) ? `#${id.slice(-4)}` : undefined,
             title,
         };
@@ -89,7 +94,7 @@ export const busyTabsOf = (info: Record<string, TabInfo>, hasDraft: (threadId: s
     const busy: Record<string, string> = {};
 
     for (const [id, tab] of Object.entries(info)) {
-        const isWorking = tab.status !== undefined && ["approval", "question", "running"].includes(tab.status);
+        const isWorking = tab.status !== undefined && ["action", "approval", "question", "running"].includes(tab.status);
 
         if (tab.isListed !== true || isWorking || hasDraft(id)) {
             busy[id] = tab.title;
@@ -196,20 +201,29 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
             threadId,
             isError
                 ? { lockedAt: data.lockedAt, title: data.title }
-                : { awaitingInput: data.awaitingInput, lockedAt: data.lockedAt, status: data.status, title: data.title },
+                : {
+                      awaitingInput: data.awaitingInput,
+                      inputNeededUntil: data.inputNeededUntil,
+                      lockedAt: data.lockedAt,
+                      status: data.status,
+                      title: data.title,
+                  },
         );
     }, [data, isError, isShardLookupFailed, setTabThread, threadId]);
 
     return null;
 };
 
+const NONE_PAUSED: ReadonlyArray<string> = [];
+
 /**
  * One reader per open chat that the sidebar's data does not cover and nothing else observes live: a pane's active chat and the chat in
- * the address already hold a live read of the chat, and a one-shot read on the same key would switch that subscription off.
+ * the address already hold a live read of the chat, and a one-shot read on the same key would switch that subscription off. A pane out of
+ * view (`pausedIds`) has not mounted its chat, so it is read like a background tab.
  * Nothing reads before the session is in and the list has answered: until then every chat looks unlisted, and a read refused for want
  * of a session must not close anyone's tab.
  */
-export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId }) => {
+export const TabThreadReaders: FC<{ pausedIds?: ReadonlyArray<string>; routeThreadId?: string }> = ({ pausedIds = NONE_PAUSED, routeThreadId }) => {
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
     const shown = useSplitLayoutStore(useShallow((state) => activeThreadIds(state.layout)));
     const { isAuthenticated, isLoading } = useLunoraAuth();
@@ -219,7 +233,11 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
         return null;
     }
 
-    const skipped = new Set([...[...lunora, ...temporary].map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
+    const skipped = new Set([
+        ...[...lunora, ...temporary].map((row) => String(row._id)),
+        ...shown.filter((id) => !pausedIds.includes(id)),
+        ...(routeThreadId === undefined ? [] : [routeThreadId]),
+    ]);
 
     return ids.filter((id) => !skipped.has(id)).map((id) => <TabThreadReader key={id} threadId={id} />);
 };
@@ -233,7 +251,7 @@ export const ActiveTabSync: FC = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
-    const awaitingInput = (thread as { awaitingInput?: "approval" | "question" } | null | undefined)?.awaitingInput;
+    const { awaitingInput, inputNeededUntil } = (thread ?? {}) as Pick<ThreadFields, "awaitingInput" | "inputNeededUntil">;
     const lockedAt = thread?.lockedAt ?? undefined;
     const status = thread?.status;
     const title = thread?.title;
@@ -241,16 +259,18 @@ export const ActiveTabSync: FC = () => {
 
     useEffect(() => {
         if (threadId && isLoaded) {
-            setTabThread(threadId, { awaitingInput, lockedAt, status, title });
+            setTabThread(threadId, { awaitingInput, inputNeededUntil, lockedAt, status, title });
         }
-    }, [awaitingInput, isLoaded, lockedAt, setTabThread, status, threadId, title]);
+    }, [awaitingInput, inputNeededUntil, isLoaded, lockedAt, setTabThread, status, threadId, title]);
 
     // The tab's background read keeps what it read last. When the tab goes back to the background its reader remounts and files that at
     // once: it starts from the newest data, so what this pane saw is carried over into it.
     const carryOver = useEffectEvent(() => {
         const key = [...crpc.chat.functions.getThread.queryOptions({ threadId: threadId as Id<"threads"> }, { live: false }).queryKey, TAB_READER_KEY];
 
-        queryClient.setQueryData(key, (old: Record<string, unknown> | null | undefined) => (old ? { ...old, awaitingInput, lockedAt, status, title } : old));
+        queryClient.setQueryData(key, (old: Record<string, unknown> | null | undefined) =>
+            old ? { ...old, awaitingInput, inputNeededUntil, lockedAt, status, title } : old,
+        );
     });
 
     useEffect(() => {
@@ -258,7 +278,7 @@ export const ActiveTabSync: FC = () => {
             carryOver();
         }
         // `carryOver` is an effect event: it always reads the latest values and is not a dependency.
-    }, [awaitingInput, isLoaded, lockedAt, status, threadId, title]);
+    }, [awaitingInput, inputNeededUntil, isLoaded, lockedAt, status, threadId, title]);
 
     return null;
 };

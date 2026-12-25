@@ -1,16 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { DictationEngine, DictationPath } from "./dictation";
-import { createDictationRouter, createDictationSetting, SETTING_UNREADABLE_MESSAGE } from "./dictation";
+import { createDictationRouter, createDictationSetting, SETTING_UNREADABLE_MESSAGE, TAP_MS } from "./dictation";
 import type { OnDeviceRecognizer } from "./on-device";
 import { createOnDeviceSession, createRecognizerLock, ON_DEVICE_UNAVAILABLE_MESSAGE, pickSpeechLocale } from "./on-device";
-import { MIC_BUSY_MESSAGE, TOO_SHORT_MESSAGE } from "./voice-input";
+import { MIC_BUSY_MESSAGE } from "./voice-input";
 
 const NOTHING_SENT = /Nothing was sent/u;
 const NOTHING_HEARD = /No speech was heard/u;
 
-const fakeEngine = (): DictationEngine => {
-    return { finish: vi.fn(async () => {}), start: vi.fn(async () => {}) };
+/** An engine that records from its start until it is ended; `canRecord` false: it refuses each press. */
+const fakeEngine = (canRecord = true): DictationEngine => {
+    let isRecording = false;
+
+    return {
+        discard: vi.fn(async () => {
+            isRecording = false;
+        }),
+        finish: vi.fn(async () => {
+            isRecording = false;
+        }),
+        isRecording: () => isRecording,
+        start: vi.fn(async () => {
+            isRecording = canRecord;
+        }),
+    };
 };
 
 const fakeRecognizer = (hasOnDevice: boolean): OnDeviceRecognizer => {
@@ -33,18 +47,24 @@ const fakeRecognizer = (hasOnDevice: boolean): OnDeviceRecognizer => {
 
 /** A router over `engines`, with the setting read by `readOnDevice`; `errors` collects what the composer shows. */
 const routed = (readOnDevice: () => Promise<boolean>, engines: Record<DictationPath, DictationEngine>, quiet: () => Promise<void> = async () => {}) => {
+    const clock = { ms: 0 };
     const errors: (string | undefined)[] = [];
+    const handsFree: boolean[] = [];
     const router = createDictationRouter({
         engine: (path) => engines[path],
+        now: () => clock.ms,
         onError: (message) => {
             errors.push(message);
+        },
+        onHandsFree: (isHandsFree) => {
+            handsFree.push(isHandsFree);
         },
         onPath: () => {},
         quiet,
         readOnDevice,
     });
 
-    return { errors, router };
+    return { clock, errors, handsFree, router };
 };
 
 describe(createDictationRouter, () => {
@@ -64,14 +84,14 @@ describe(createDictationRouter, () => {
         expect(engines[other].finish).not.toHaveBeenCalled();
     });
 
-    it("opens the microphone only once the phone is quiet, and not at all for a button released meanwhile", async () => {
+    it("opens the microphone only once the phone is quiet, and records on without the finger for a button released meanwhile", async () => {
         const engines = { cloud: fakeEngine(), "on-device": fakeEngine() };
         const silence = { fall: () => {} };
         const quiet = async () =>
             await new Promise<void>((resolve) => {
                 silence.fall = resolve;
             });
-        const { errors, router } = routed(async () => false, engines, quiet);
+        const { handsFree, router } = routed(async () => false, engines, quiet);
         const held = router.start();
 
         await Promise.resolve();
@@ -87,29 +107,34 @@ describe(createDictationRouter, () => {
 
         const tapped = router.start();
 
-        await router.finish();
+        await router.release();
         silence.fall();
         await tapped;
 
-        expect(engines.cloud.start).toHaveBeenCalledOnce();
-        expect(errors.at(-1)).toBe(TOO_SHORT_MESSAGE);
+        expect(engines.cloud.start).toHaveBeenCalledTimes(2);
+        expect(handsFree.at(-1)).toBe(true);
     });
 
-    it("records for a second press that comes while the first is still getting ready", async () => {
+    it("records for the finger of a second press that comes while the first is still getting ready", async () => {
         const engines = { cloud: fakeEngine(), "on-device": fakeEngine() };
         const silence = { fall: () => {} };
-        const { router } = routed(async () => false, engines, async () =>
+        const { clock, router } = routed(async () => false, engines, async () =>
             await new Promise<void>((resolve) => {
                 silence.fall = resolve;
             }));
         const first = router.start();
 
-        await router.finish();
+        await router.release();
         await router.start();
         silence.fall();
         await first;
 
         expect(engines.cloud.start).toHaveBeenCalledOnce();
+
+        clock.ms = TAP_MS;
+        await router.release();
+
+        expect(engines.cloud.finish).toHaveBeenCalledOnce();
     });
 
     it("takes the next press after one that failed to get ready", async () => {
@@ -232,6 +257,140 @@ describe(createDictationRouter, () => {
         expect(errors.at(-1)).toMatch(NOTHING_SENT);
         expect(onText).not.toHaveBeenCalled();
         expect(cloud.start).not.toHaveBeenCalled();
+    });
+});
+
+describe("a press on the microphone", () => {
+    const pressed = async (canRecord = true) => {
+        const cloud = fakeEngine(canRecord);
+        const parts = routed(async () => false, { cloud, "on-device": fakeEngine() });
+
+        await parts.router.start();
+
+        return { cloud, ...parts };
+    };
+
+    it("held, ends when it is released", async () => {
+        const { clock, cloud, handsFree, router } = await pressed();
+
+        clock.ms = TAP_MS;
+        await router.release();
+
+        expect(cloud.finish).toHaveBeenCalledOnce();
+        expect(handsFree.at(-1)).toBe(false);
+    });
+
+    it("tapped, records on without the finger until the next press, whose own release starts nothing", async () => {
+        const { clock, cloud, handsFree, router } = await pressed();
+
+        clock.ms = TAP_MS - 1;
+        await router.release();
+
+        expect(cloud.finish).not.toHaveBeenCalled();
+        expect(handsFree.at(-1)).toBe(true);
+
+        clock.ms = 300_000;
+        await router.start();
+        await router.release();
+
+        expect(cloud.finish).toHaveBeenCalledOnce();
+        expect(cloud.start).toHaveBeenCalledOnce();
+
+        await router.start();
+
+        expect(cloud.start).toHaveBeenCalledTimes(2);
+        expect(handsFree.at(-1)).toBe(false);
+    });
+
+    it("released before the microphone was ready (a permission prompt), records on without the finger", async () => {
+        const cloud = fakeEngine();
+        const { clock, handsFree, router } = routed(async () => false, { cloud, "on-device": fakeEngine() });
+        const starting = router.start();
+
+        clock.ms = 10_000;
+        await router.release();
+        await starting;
+
+        expect(cloud.isRecording()).toBe(true);
+        expect(cloud.finish).not.toHaveBeenCalled();
+        expect(handsFree.at(-1)).toBe(true);
+    });
+
+    it("goes to the microphone again after a recording that ended by itself or never began", async () => {
+        const { cloud, router } = await pressed(false);
+
+        await router.release();
+        await router.start();
+
+        expect(cloud.start).toHaveBeenCalledTimes(2);
+        expect(cloud.finish).not.toHaveBeenCalled();
+    });
+
+    it("drops what was recorded on Discard", async () => {
+        const { cloud, router } = await pressed();
+
+        await router.release();
+        await router.discard();
+
+        expect(cloud.discard).toHaveBeenCalledOnce();
+        expect(cloud.finish).not.toHaveBeenCalled();
+        expect(cloud.isRecording()).toBe(false);
+    });
+});
+
+describe("what the phone's recognizer heard", () => {
+    const listening = async () => {
+        const recognizer = fakeRecognizer(true);
+        const errors: (string | undefined)[] = [];
+        const lock = createRecognizerLock();
+        const onText = vi.fn();
+        let clock = 0;
+        const session = createOnDeviceSession({
+            lang: "en-US",
+            lock,
+            now: () => clock,
+            onError: (message) => {
+                errors.push(message);
+            },
+            onPhase: () => {},
+            onText,
+            platform: { OS: "ios", Version: "18.0" },
+            recognizer,
+        });
+
+        await session.start();
+        session.handle({ type: "start" });
+        clock = 180_000;
+        session.handle({ isFinal: true, transcript: "first part", type: "result" });
+        session.handle({ isFinal: false, transcript: "second", type: "result" });
+
+        return { errors, lock, onText, recognizer, session };
+    };
+
+    it("is kept when the system cuts a long recording off, with the reason beside it", async () => {
+        const { errors, onText, session } = await listening();
+
+        session.handle({ code: "interrupted", type: "error" });
+        session.handle({ type: "end" });
+
+        expect(onText).toHaveBeenCalledExactlyOnceWith("first part second");
+        expect(errors.at(-1)).toBeDefined();
+    });
+
+    it("goes with Discard, and the recognizer is free once its end arrives", async () => {
+        const { errors, lock, onText, recognizer, session } = await listening();
+
+        expect(session.progress()).toMatchObject({ seconds: 180 });
+
+        await session.discard();
+        session.handle({ type: "end" });
+        lock.ended();
+
+        expect(recognizer.abort).toHaveBeenCalledOnce();
+        expect(onText).not.toHaveBeenCalled();
+        expect(errors).toStrictEqual([undefined]);
+        expect(session.isRecording()).toBe(false);
+        expect(lock.isTaken()).toBe(false);
     });
 });
 

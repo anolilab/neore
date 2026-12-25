@@ -1,0 +1,61 @@
+import { useLingui } from "@lingui/react/macro";
+
+import type { ComposerSendRowId } from "../lib/shortcut-sheet";
+
+/**
+ * When each shortcut runs, by its row id (`SHORTCUT_ENTRIES`, `composerSendRows`). It says what the listeners check: the
+ * manager's `enableOnFormTags` and target tests (`keyboard-shortcuts-manager.tsx`), and the listener that owns the action.
+ */
+const useShortcutWhen = (): Record<string, string> => {
+    const { t } = useLingui();
+    const notTyping = t`Not typing in a field`;
+    const singleChat = t`A chat is open, not a comparison`;
+    const textChat = t`A text chat is open, not a comparison`;
+    const composerShown = t`The message box is on the page`;
+    const ownChat = t`Your own chat is open, not typing in a field`;
+    const splitView = t`Split view is on, not typing in a field`;
+    const inComposer = t`Typing in the message box`;
+    const threadList = t`The chat list is on the page, not typing in a field`;
+    const effort = t`The message box is on the page and the model has reasoning effort`;
+    const send: Record<ComposerSendRowId, string> = { composerNewline: inComposer, sendAnywhere: inComposer, sendMessage: inComposer };
+
+    return {
+        ...send,
+        archiveThread: ownChat,
+        askAside: textChat,
+        audioRecord: t`The message box is on the page, not typing in a field`,
+        closeTab: splitView,
+        commandPalette: t`Always`,
+        copyLastCodeBlock: singleChat,
+        decreaseEffort: effort,
+        deleteThread: ownChat,
+        escape: notTyping,
+        findInThread: t`A chat, a side question or the chat list is on the page`,
+        firstItem: notTyping,
+        focusSearch: threadList,
+        goToTab: splitView,
+        help: notTyping,
+        helpKey: notTyping,
+        increaseEffort: effort,
+        jumpToLastMessage: textChat,
+        lastItem: notTyping,
+        listCancel: t`Selecting or moving through the chat list`,
+        listNavigate: threadList,
+        listOpen: t`After moving through the chat list with the arrow keys`,
+        listSelectAll: t`The chat list is in selection mode, not typing in a field`,
+        newChat: notTyping,
+        newTemporaryChat: notTyping,
+        nextItem: notTyping,
+        nextTab: splitView,
+        openModelPicker: composerShown,
+        prevItem: notTyping,
+        previousTab: splitView,
+        promptSearch: inComposer,
+        recentChat: t`Always, also while typing, unless a dialog is open`,
+        sendAndNextThread: t`Typing in the message box of a chat, while the send setting leaves the key free`,
+        sidebarLeft: notTyping,
+        sidebarRight: notTyping,
+    };
+};
+
+export default useShortcutWhen;

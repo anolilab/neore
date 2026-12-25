@@ -4,7 +4,7 @@ import { msg } from "@lingui/core/macro";
 /** `error.data.code` of a start the backend refused because the computer cannot make the thread's worktree (`WORKTREE_UNAVAILABLE_CODE`). */
 export const WORKTREE_UNAVAILABLE_CODE = "WORKTREE_UNAVAILABLE";
 
-const WORKTREE_UNAVAILABLE = msg`That computer cannot run this thread in its own worktree. Update the Neore app on it, or start the thread from a computer that can.`;
+const WORKTREE_UNAVAILABLE = msg`That computer cannot run this chat in its own worktree. Update the Neore app on it, or start the chat from a computer that can.`;
 const START_FAILED = msg`The agent could not be started on that computer.`;
 
 /**

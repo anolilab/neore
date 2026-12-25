@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
-import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, HANDOFF_OPEN_WAIT_MS, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -105,6 +105,28 @@ describe("a message for a session that is not open", () => {
         subject.setStatus("s1", "idle");
         subject.early.opened("s1");
         expect(subject.sent).toEqual([message()]);
+    });
+
+    it("waits for a start that fetches the work of another computer as long as that may take, before and after it was heard of", () => {
+        const subject = rig();
+
+        subject.early.submit(message("u1"), call("c1"));
+        subject.early.expect("s1", HANDOFF_OPEN_WAIT_MS);
+        subject.early.submit(message("u2"), call("c2"));
+        vi.advanceTimersByTime(HANDOFF_OPEN_WAIT_MS - 1000);
+        expect(subject.ended).toEqual([]);
+
+        subject.early.opened("s1");
+        expect(subject.sent).toEqual([message("u1"), message("u2")]);
+    });
+
+    it("does not wait longer than that", () => {
+        const subject = rig();
+
+        subject.early.expect("s1", HANDOFF_OPEN_WAIT_MS);
+        subject.early.submit(message(), call("c1"));
+        vi.advanceTimersByTime(HANDOFF_OPEN_WAIT_MS + 1);
+        expect(subject.ended).toEqual([{ error: NEVER_OPENED, reason: "failed", turnId: "u1" }]);
     });
 
     it("goes in the order it arrived", () => {

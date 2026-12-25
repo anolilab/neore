@@ -156,6 +156,18 @@ const fieldsWake = (fields: Pick<ThreadPatch, "awaitingInput" | "status">, faile
     fields.awaitingInput !== undefined || fields.status === "error" || failed;
 
 /**
+ * What a write says about how the thread's last run went: `true` it failed, `false` a run started or ended without failing,
+ * `undefined` nothing. A chat archived by the same write is closed, not rested.
+ */
+const lastRunFailed = (fields: Pick<ThreadPatch, "lastReplyAt" | "status">, failed: boolean): boolean | undefined => {
+    if (failed || fields.status === "error") {
+        return true;
+    }
+
+    return fields.lastReplyAt !== undefined || (fields.status !== undefined && fields.status !== "archived") ? false : undefined;
+};
+
+/**
  * Moves the thread's run counter up by one and returns it: each run and each edit that starts generating takes the next. A stop by
  * run id compares the run's own number with the thread's, so a newer run or edit, even one purged since, marks it replaced.
  */
@@ -176,6 +188,7 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
  * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
+ * The same write records whether the last run failed (`lastRunFailedAt`), since the status itself goes back to `active`.
  * `keepArchived` is for a run's status writes, its end and its pause alike: a chat archived meanwhile keeps its status, and the rest
  * of the write applies.
  */
@@ -189,16 +202,20 @@ export const patchThread = async (
     const wakes = fieldsWake(fields, failed);
     const before = keepArchived && fields.status !== undefined ? await db.get("threads", threadId) : null;
     const written = before?.status === "archived" ? { ...fields, status: undefined } : fields;
+    const runFailed = lastRunFailed(fields, failed);
 
-    if (endsPause || wakes) {
+    if (endsPause || wakes || runFailed !== undefined) {
         const row = await db.get("threads", threadId);
         const clearsAwaiting = endsPause && patchesWithoutAwaitingInput(row, fields);
         const clearsSnooze = wakes && row?.snoozedUntil !== undefined;
+        const clearsFailure = runFailed === false && row?.lastRunFailedAt !== undefined;
 
-        if (row && (clearsAwaiting || wakes)) {
+        if (row && (clearsAwaiting || clearsFailure || wakes)) {
             await patchRow(db, "threads", row, {
                 ...withoutUndefined(written),
                 ...(clearsAwaiting && { awaitingInput: undefined }),
+                ...(clearsFailure && { lastRunFailedAt: undefined }),
+                ...(runFailed === true && { lastRunFailedAt: Date.now() }),
                 ...(clearsSnooze && { snoozedUntil: undefined }),
                 ...(wakes && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1) }),
             });
@@ -238,6 +255,23 @@ export const clearAwaitingInput = async (db: Database, threadId: Id<"threads">, 
     if (row?.awaitingInput !== undefined && (kind === undefined || row.awaitingInput === kind)) {
         await patchRow(db, "threads", row, { awaitingInput: undefined });
     }
+};
+
+/**
+ * Marks that a background command of the thread waits for its owner, at the latest until `until`, or `undefined` once none does.
+ * Marking wakes a snoozed thread, as an approval or a question does (`patchThread`): the owner has to find it to act on it.
+ */
+export const setInputNeeded = async (db: Database, threadId: Id<"threads">, until: number | undefined): Promise<void> => {
+    const row = await db.get("threads", threadId);
+
+    if (!row || row.inputNeededUntil === until) {
+        return;
+    }
+
+    await patchRow(db, "threads", row, {
+        inputNeededUntil: until,
+        ...(until !== undefined && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1), snoozedUntil: undefined }),
+    });
 };
 
 /**
@@ -291,6 +325,14 @@ export const setThreadCollection = async (db: Database, thread: Doc<"threads">, 
  */
 export const setThreadOffServers = async (db: Database, thread: Doc<"threads">, entries: ReadonlyArray<string>): Promise<void> => {
     await patchRow(db, "threads", thread, { disabledConnectors: entries.length > 0 ? [...entries] : undefined });
+};
+
+/**
+ * Sets whether a merged pull request may archive this chat, and who decided (`source-control/merge-keep.ts`), or removes the mark.
+ * Leaves `updatedAt` alone, as a pin does: it is a setting, not activity. The caller has checked the thread is its owner's.
+ */
+export const setThreadKeepAfterMerge = async (db: Database, thread: Doc<"threads">, mark: Doc<"threads">["keepAfterMerge"]): Promise<void> => {
+    await patchRow(db, "threads", thread, { keepAfterMerge: mark });
 };
 
 /**

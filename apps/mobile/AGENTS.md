@@ -11,6 +11,10 @@
   once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
   "Archive all" asks first. The members ride the FIRST read of the list only, and that read clears `collection_id` of every saved chat it does not list.
   The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
+- **Settled** (`src/chat/settled.ts`) — a read-only group at the end of the list, folded by default, by the web's own rule
+  (`isSettledThread` in client-runtime). It needs the person's setting and `getResumableThreadIds`, read beside the first page; a
+  failed or partial read settles nothing. A row carries what the rule reads in `settle`, set on live rows only and never saved, so
+  the saved copy never settles a chat.
 - **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
   `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
   whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
@@ -41,9 +45,9 @@
   text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
   names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source
   on Android. Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
-- **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — they stay on the phone until Send, which uploads them
-  one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
-  rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A shared file's copy is deleted once it is no longer needed.
+- **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — from a share, or the "+" of a cloud chat (camera, photos, files); on the
+  phone until Send, which uploads them one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
+  rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A file's copy is deleted once it is no longer needed.
 - **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **A coding agent's form questions** (`src/chat/host-questions/`, [reference](../../docs/agents/mobile.md#form-questions)) — followed only while the reply is a
   computer's turn. Drafts live in `useHostQuestions` at the screen, never in a card. The rules are the backend's (`@neore/backend/acp/question-draft`), shared
@@ -65,14 +69,19 @@
   a project it is limited to (`startTargets` in client-runtime, shared with the web). The list is read every 15 s, since "online" is the age of a heartbeat.
   One start at a time, kept outside the screen (`agent-starts.ts`); one whose answer was lost is asked for again under the same `clientId`, which finds the
   first agent's chat, and keeps that id through a refusal of a later try.
-- **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, in a build with `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true`; the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
+- **Signing a coding agent in** (`src/computers/sign-in/`, [reference](../../docs/agents/mobile.md#signing-a-coding-agent-in)) — the web's rows, own desktops only, shown when the build says `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says the flag `agent-sign-in-relay` is on for the account (`useSignInRelay`; any failed read is off); the link and the agent's words are read, never saved, shown whole, opened in the system browser; writes are `onlineOnly: true`.
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
-  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no
-  command. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
+  and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, is an `execute` call that names no
+  command, or asks to leave plan mode with no plan (`planMissing`). A plan is shown whole as plain text (`planPieces`), and only a card that shows it sends
+  `planShown`, without which the server refuses the allow. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
+- **Travel** (`src/time-zone/`) — the chat list offers to switch the account to the phone's time zone, by the rules shared
+  with the web app (`travelAction` in client-runtime). It never switches unasked unless `userSettings.autoUpdateTimezone` is on
+  and THIS phone moved. What was asked is kept in the secure store for one account and goes with a sign-out.
 - **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
-  fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`).
+  fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`). Hold, or
+  tap for hands-free, up to `MAX_DICTATION_SECONDS`. A cloud recording that did not get through is KEPT (`failed`) until it is sent again or discarded.
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
   gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending
@@ -96,5 +105,8 @@
   that box alone (gone with the text, the chat or the account), a token stands in its place, and a send with one undecided opens the review first. Every send goes
   through `useComposerSecrets().send`; what arrives behind the review waits. A decision counts until the box is empty: dropped earlier, the review loops. Detector:
   `@neore/ai/utils`; places: `@neore/backend/secret-destination`, both the web's too. A value goes only to `saveComposerSecret`, never into a log or the offline copy.
+- **App lock** (`src/app-lock/`, [reference](../../docs/agents/mobile.md#app-lock)) — optional, off by default, this phone only. `AppLockGate` builds nothing of the app before the first unlock of a
+  launch, then covers it. An unreadable setting is a lock. Work that takes the person to another app and back (a picker, a permission prompt) goes through
+  `appLock.handOff`; an answer from an alert's button waits for `appLock.untilOpen()`. A closed prompt never opens again by itself.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

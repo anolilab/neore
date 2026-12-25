@@ -6,9 +6,24 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { Checkout } from "./catch-up-prompt";
 import { catchUpPrompt } from "./catch-up-prompt";
 
-const PULL = { baseBranch: "main", headBranch: "feat/x", host: "git.example", repository: "octo/hello", run: "a1b2c3d4" };
+/** How git reaches pull request 42 of `octo/hello`, on a host that keeps its head under `refs/pull/`. */
+const CHECKOUT: Checkout = {
+    cli: { name: "gh", repository: "octo/hello", server: "git.example" },
+    headRef: "refs/pull/42/head",
+    remotes: { https: ["git.example/octo/hello"], ssh: [{ host: "git.example", path: "octo/hello" }] },
+};
+
+const PULL = {
+    baseBranch: "main",
+    checkout: CHECKOUT,
+    headBranch: "feat/x",
+    noun: "pull request",
+    repository: "octo/hello",
+    run: "a1b2c3d4",
+};
 
 const REF_PREFIX = "refs/worktree/neore/pull-42-a1b2c3d4";
 
@@ -228,7 +243,8 @@ describe("catchUpPrompt's fetch and switch, run against a scratch origin", () =>
 
             rmSync(join(work, ".git", "hooks", "pre-rebase"));
             git(work, "commit", "--quiet", "--allow-empty", "-m", "local");
-            git(work, "-c", "sequence.editor=sed -i 1s/^pick/edit/", "rebase", "--quiet", "-i", "HEAD~1");
+            // With a suffix: GNU and BSD `sed` read `-i` on its own in different ways.
+            git(work, "-c", "sequence.editor=sed -i.bak 1s/^pick/edit/", "rebase", "--quiet", "-i", "HEAD~1");
 
             expect(sh(work, started).status).toBe(0);
         });
@@ -511,6 +527,43 @@ describe("catchUpPrompt's fetch and switch, run against a scratch origin", () =>
 
             expect(sh(work, `${handOff("pr-42-a1b2c3d4", lease)} 2>/dev/null`).status).not.toBe(0);
             expect(git(origin, "rev-parse", "refs/heads/feat/x")).toBe(moved);
+        });
+    });
+
+    describe("step 8's checks through the programs of other hosts", () => {
+        const promptWith = (cli: Checkout["cli"]): string => catchUpPrompt({ ...PULL, checkout: { ...CHECKOUT, cli }, headInBaseRepository: true, number: 42 });
+
+        /** Runs `command` with a stand-in for `program` alone on the path, which prints `answer`; without an answer there is no program. */
+        const answered = (name: string, program: string, command: string, answer?: string): string => {
+            const bin = join(root, name);
+
+            mkdirSync(bin);
+
+            if (answer !== undefined) {
+                writeFileSync(join(bin, program), `#!/bin/sh\necho '${answer}'\n`);
+                chmodSync(join(bin, program), 0o755);
+            }
+
+            return spawnSync("/bin/sh", ["-c", command], { cwd: root, encoding: "utf8", env: { ...GIT_ENV, PATH: bin } }).stdout;
+        };
+
+        const az = commandOf(promptWith({ name: "az", repository: "web", server: "git.example/acme" }), '[ "$(az ');
+        const glab = commandOf(promptWith({ name: "glab", repository: "group/project", server: "git.example" }), "glab mr view ");
+
+        it.each([
+            ["the same request", "active refs/heads/main refs/heads/feat/x", "same\n"],
+            ["one that is finished", "completed refs/heads/main refs/heads/feat/x", "changed\n"],
+            ["one with another base", "active refs/heads/next refs/heads/feat/x", "changed\n"],
+            ["no program", undefined, "changed\n"],
+        ])("az: %s", (name: string, answer: string | undefined, printed: string) => {
+            expect(answered(`az ${name}`, "az", az, answer)).toBe(printed);
+        });
+
+        it.each([
+            ["what the filter says", "same", "same\n"],
+            ["no program", undefined, "changed\n"],
+        ])("glab: %s", (name: string, answer: string | undefined, printed: string) => {
+            expect(answered(`glab ${name}`, "glab", glab, answer)).toBe(printed);
         });
     });
 

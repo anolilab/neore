@@ -22,22 +22,15 @@ import { DEFAULT_SPEECH_VOICE, SPEECH_VOICES, speechVoiceLabel } from "@/feature
 import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationSettings from "@/features/notifications/components/notification-settings";
 import ImageResizeSetting from "@/features/settings/components/account/image-resize-setting";
+import OpenAtLastMessageSetting from "@/features/settings/components/account/open-at-last-message-setting";
 import TabAcceptSuggestionSetting from "@/features/settings/components/account/tab-accept-suggestion-setting";
 import TeammateSteerWindowRow from "@/features/settings/components/account/teammate-steer-window-row";
 import ChatActionConfirmControls from "@/features/settings/components/chat/chat-action-confirm-settings";
 import ChatLifecycleControls from "@/features/settings/components/chat/chat-lifecycle-settings";
+import { browserTimeZone } from "@/features/time-zone/lib/zones";
 
 // BCP 47 defaults for each supported UI locale. Hoisted to avoid recreation on every render.
 const LOCALE_DEFAULTS: Record<string, string> = { de: "de-DE", en: "en-US" };
-
-/** Browser timezone, or a fixed fallback where `Intl` is unavailable (SSR). */
-const getBrowserTimezone = (): string => {
-    if (typeof Intl !== "undefined" && Intl.DateTimeFormat) {
-        return new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    }
-
-    return "America/New_York";
-};
 
 /** Off, then the presets; the server accepts any whole number from 50 to 95. */
 const AUTO_COMPACT_PERCENTS = [0, 60, 70, 80, 90] as const;
@@ -46,8 +39,10 @@ const AccountSettings: FC = () => {
     const { i18n, t } = useLingui();
     const {
         hidePersonalInfo,
+        scrollingPanes,
         sendBehavior,
         setHidePersonalInfo,
+        setScrollingPanes,
         setSendBehavior,
         setShowTimestamps,
         setSoundEffects,
@@ -134,8 +129,11 @@ const AccountSettings: FC = () => {
         [t],
     );
 
-    // Get browser timezone as default
-    const browserTimezone = getBrowserTimezone();
+    const shownTimezone = currentTimezone || browserTimeZone();
+    // A zone outside the common ones (a trip's, or the browser's own) is listed by its name, so the select always shows the one in force.
+    const timezones = commonTimezones.some((entry) => entry.value === shownTimezone)
+        ? commonTimezones
+        : [{ label: shownTimezone, value: shownTimezone }, ...commonTimezones];
 
     const handleUpdateSetting = useCallback(
         (key: string, value: unknown, successMessage: string, failFast = false) => {
@@ -251,6 +249,7 @@ const AccountSettings: FC = () => {
                         title={t`Send Message Behavior`}
                     />
                     <TabAcceptSuggestionSetting />
+                    <OpenAtLastMessageSetting />
                     <ImageResizeSetting />
                 </CardContent>
             </SettingsCard>
@@ -279,7 +278,7 @@ const AccountSettings: FC = () => {
                                 </SelectContent>
                             </Select>
                         }
-                        description={t`Default language for AI responses in new threads (BCP 47 code).`}
+                        description={t`Default language for AI responses in new chats (BCP 47 code).`}
                         htmlFor="language"
                         title={t`Default AI Response Language`}
                     />
@@ -305,7 +304,7 @@ const AccountSettings: FC = () => {
                                 </SelectContent>
                             </Select>
                         }
-                        description={t`Default dictation language for new threads (BCP 47 code).`}
+                        description={t`Default dictation language for new chats (BCP 47 code).`}
                         htmlFor="dictation-language"
                         title={t`Default Dictation Language`}
                     />
@@ -336,17 +335,17 @@ const AccountSettings: FC = () => {
                     <SettingsRow
                         control={
                             <Select
-                                items={commonTimezones}
+                                items={timezones}
                                 onValueChange={(value) => {
                                     handleUpdateSetting("timezone", value, t`Timezone updated`);
                                 }}
-                                value={currentTimezone || browserTimezone}
+                                value={shownTimezone}
                             >
                                 <SelectTrigger id="timezone">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {commonTimezones.map((tz) => (
+                                    {timezones.map((tz) => (
                                         <SelectItem key={tz.value} value={tz.value}>
                                             {tz.label}
                                         </SelectItem>
@@ -354,9 +353,29 @@ const AccountSettings: FC = () => {
                                 </SelectContent>
                             </Select>
                         }
-                        description={t`Your timezone (IANA timezone identifier).`}
+                        description={t`Used for the dates and times the assistant works with, and for schedules that follow your time zone.`}
                         htmlFor="timezone"
                         title={t`Timezone`}
+                    />
+                    <SettingsRow
+                        control={
+                            <Switch
+                                aria-describedby="auto-timezone-description"
+                                checked={userSettings?.autoUpdateTimezone === true}
+                                id="auto-timezone"
+                                onCheckedChange={(checked) => {
+                                    handleUpdateSetting(
+                                        "autoUpdateTimezone",
+                                        checked,
+                                        checked ? t`Your time zone now updates automatically` : t`Your time zone no longer updates automatically`,
+                                    );
+                                }}
+                            />
+                        }
+                        description={t`When a device you use moves to another time zone, your account follows it and tells you. Off, you are asked first.`}
+                        descriptionId="auto-timezone-description"
+                        htmlFor="auto-timezone"
+                        title={t`Update my time zone automatically`}
                     />
                 </CardContent>
             </SettingsCard>
@@ -767,6 +786,33 @@ const AccountSettings: FC = () => {
                         descriptionId="split-view-description"
                         htmlFor="split-view"
                         title={t`Split View`}
+                    />
+                </CardContent>
+            </SettingsCard>
+
+            <SettingsCard description={t`Features still being tried out. They may change or go away.`} title={t`Labs`}>
+                <CardContent className="space-y-4">
+                    <SettingsRow
+                        control={
+                            <Switch
+                                aria-describedby="scrolling-panes-description"
+                                checked={scrollingPanes}
+                                disabled={!splitViewEnabled}
+                                id="scrolling-panes"
+                                onCheckedChange={(checked) => {
+                                    setScrollingPanes(checked);
+                                    toast.success(checked ? t`Scrolling panes enabled` : t`Scrolling panes disabled`);
+                                }}
+                            />
+                        }
+                        description={
+                            splitViewEnabled
+                                ? t`In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only.`
+                                : t`Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways.`
+                        }
+                        descriptionId="scrolling-panes-description"
+                        htmlFor="scrolling-panes"
+                        title={t`Scrolling Panes`}
                     />
                 </CardContent>
             </SettingsCard>

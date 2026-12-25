@@ -8,7 +8,7 @@ const PromptHeader = () => {
     return (
         <div className="space-y-1">
             <h1 className="text-xl font-semibold tracking-tight">{t`Prompts`}</h1>
-            <p className="text-muted-foreground max-w-3xl text-sm text-pretty">{t`Manage your system prompts for threads. Use them via slash commands or set as default for new threads.`}</p>
+            <p className="text-muted-foreground max-w-3xl text-sm text-pretty">{t`Manage your system prompts for chats. Use them via slash commands or set as default for new chats.`}</p>
         </div>
     );
 };

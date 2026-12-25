@@ -7,15 +7,18 @@
  * look-alike line inside its own text sits further down and is never parsed.
  */
 
+import { TAINT_VERSION } from "../../devices/lib/taint-version";
+
 export const SUMMARY_HEADER = "[Context from earlier in this conversation]";
 
 /** Stands in for the summary when the summary alone would not fit. */
 export const DROPPED_SUMMARY_NOTE = "[Earlier conversation was removed to fit the context window]";
 
-const TAINT_LINE = /^\[Compressed content taint: ([a-z]+(?:, [a-z]+)*)\]$/;
+const TAINT_LINE = /^\[Compressed content taint(?: v(\d+))?: ([a-z]+(?:, [a-z]+)*)\]$/;
 
 /** The line that records the sources of what was folded away; `none` when all of it was our own output. */
-export const formatTaintLine = (sources: ReadonlyArray<string>): string => `[Compressed content taint: ${sources.length > 0 ? sources.join(", ") : "none"}]`;
+export const formatTaintLine = (sources: ReadonlyArray<string>): string =>
+    `[Compressed content taint v${String(TAINT_VERSION)}: ${sources.length > 0 ? sources.join(", ") : "none"}]`;
 
 interface MessageLike {
     content?: unknown;
@@ -43,7 +46,11 @@ export const readCompressedHistory = (message: MessageLike): { taint: string[] |
         return { taint: undefined };
     }
 
-    return { taint: match[1] === "none" ? [] : match[1]!.split(", ") };
+    const [, version, sources = ""] = match;
+    const recorded = sources === "none" ? [] : sources.split(", ");
+
+    // A line of an earlier version says nothing about a page the owner's message quoted: assume one was folded away with the rest.
+    return { taint: Number(version) === TAINT_VERSION || recorded.includes("web") ? recorded : ["web", ...recorded] };
 };
 
 /**

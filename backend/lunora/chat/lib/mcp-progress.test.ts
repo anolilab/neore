@@ -16,7 +16,8 @@ import {
     sanitizeProgressMessage,
 } from "./mcp-progress";
 import type { McpProgress, ToolProgressChunk } from "./mcp-progress";
-import { attachProgressTokens } from "./mcp-progress-transport";
+import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
+import type { McpTaskMeta } from "./mcp-task-meta";
 
 /** A clock and timer queue the test advances by hand. */
 const fakeClock = () => {
@@ -469,7 +470,11 @@ const fakeServer = (script: (token: unknown, notify: (params: Record<string, unk
 };
 
 describe(attachProgressTokens, () => {
-    const call = async (script: Parameters<typeof fakeServer>[0], progressCall?: { onProgress: (progress: McpProgress) => void; token: string }) => {
+    const call = async (
+        script: Parameters<typeof fakeServer>[0],
+        progressCall?: { onProgress: (progress: McpProgress) => void; token: string },
+        task?: McpTaskMeta,
+    ) => {
         const server = fakeServer(script);
         const errors: unknown[] = [];
         const client = await createMCPClient({
@@ -480,6 +485,7 @@ describe(attachProgressTokens, () => {
         });
 
         attachProgressTokens(client);
+        attachTaskMeta(client, task);
 
         const tools = await client.tools();
         const run = async () => await (tools["index"] as any).execute({}, { messages: [], toolCallId: "call_1" });
@@ -509,6 +515,16 @@ describe(attachProgressTokens, () => {
         // The notifications are consumed here, not reported by the client as unsupported messages.
         expect(errors).toStrictEqual([]);
         expect(result).toBeDefined();
+    });
+
+    it("names the task and the run a call comes from, beside the progress token and on tool calls only", async () => {
+        const task = { runId: "run-1", taskId: "task-1" };
+        const { requests } = await call(() => {}, { onProgress: () => {}, token: "call_1" }, task);
+
+        expect(requests.find((request) => request.method === "tools/call")?.params?._meta).toStrictEqual({ "chat.neore/task": task, progressToken: "call_1" });
+        expect(requests.filter((request) => request.method !== "tools/call").every((request) => request.params?._meta?.["chat.neore/task"] === undefined)).toBe(
+            true,
+        );
     });
 
     it("sends no token outside a tool call that reports progress", async () => {

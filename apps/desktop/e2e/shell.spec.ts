@@ -165,6 +165,33 @@ test("loads the site and exposes the bridge only there", async () => {
     }
 });
 
+/** Chromium ends the whole app at the sixth crash of its graphics process, and the agents and terminals with it (`src/gpu-crashes.ts`). */
+test("keeps running when the graphics process crashes again and again", async () => {
+    const app = await launch();
+
+    try {
+        await siteWindow(app);
+
+        const killed = new Set<number>();
+        /** Kills the graphics process once it is a new one; answers how many were killed. */
+        const killNext = async (): Promise<number> => {
+            const pid = await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().find((metric) => metric.type === "GPU")?.pid);
+
+            if (pid !== undefined && !killed.has(pid)) {
+                killed.add(pid);
+                process.kill(pid, "SIGKILL");
+            }
+
+            return killed.size;
+        };
+
+        await expect.poll(killNext, { intervals: [500], timeout: 45_000 }).toBe(9);
+        await expect.poll(() => siteWindowCount(app)).toBe(1);
+    } finally {
+        await app.close();
+    }
+});
+
 test("sends a popup to another origin to the system browser, not a new window", async () => {
     const app = await launch();
 

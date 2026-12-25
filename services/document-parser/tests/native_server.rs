@@ -429,6 +429,73 @@ fn the_slices_of_a_long_pdf_have_continuous_page_numbers_and_the_text_of_the_who
 }
 
 #[test]
+fn a_resumed_job_skips_the_pages_before_from_page_and_keeps_the_documents_numbers() {
+    if !need_qpdf() {
+        return;
+    }
+
+    let scratch = Scratch::new("resume");
+    let six = pdf_of(
+        &scratch,
+        &["two-pages.pdf", "two-pages.pdf", "two-pages.pdf"],
+    );
+    let server = Server::start(&[("DOC_PARSER_SLICE_PAGES", "2")]);
+
+    // On a slice boundary: the first slice is not read again.
+    assert_eq!(server.put("resume", 0, &six).status, 200);
+
+    let events = server.extract("resume", "format=markdown&mime=application/pdf&fromPage=3");
+
+    assert_eq!(kinds(&events), ["meta", "slice", "slice", "done"]);
+    assert_eq!(events[0]["pages"], 6);
+    assert_eq!(events[0]["slices"], 2);
+
+    let ranges: Vec<(u64, u64)> = slices(&events)
+        .iter()
+        .map(|slice| {
+            (
+                slice["from"].as_u64().unwrap(),
+                slice["to"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+
+    assert_eq!(ranges, [(3, 4), (5, 6)]);
+    assert_eq!(
+        pages(&events).iter().map(|page| page.0).collect::<Vec<_>>(),
+        [3, 4, 5, 6]
+    );
+    assert_eq!(events.last().unwrap()["readPages"], 4);
+
+    // Inside a slice: it is read from there.
+    let events = server.run(
+        "middle",
+        &six,
+        "format=markdown&mime=application/pdf&fromPage=4",
+    );
+
+    assert_eq!(kinds(&events), ["meta", "slice", "slice", "done"]);
+    assert_eq!(slices(&events)[0]["from"], 4);
+    assert_eq!(
+        pages(&events).iter().map(|page| page.0).collect::<Vec<_>>(),
+        [4, 5, 6]
+    );
+}
+
+#[test]
+fn from_page_zero_is_refused() {
+    let server = Server::start(&[]);
+
+    assert_eq!(server.put("zero", 0, b"a").status, 200);
+    assert_eq!(
+        server
+            .send("POST", "/jobs/zero/extract?parts=1&fromPage=0", b"")
+            .status,
+        400
+    );
+}
+
+#[test]
 fn a_plain_read_of_a_sliced_pdf_sends_each_slices_text_as_content() {
     if !need_qpdf() {
         return;
@@ -459,7 +526,9 @@ fn table_pdf(pages: usize) -> Vec<u8> {
             [format!("pear{page}"), "5".to_owned(), "2.25".to_owned()],
             [format!("plum{page}"), "7".to_owned(), "0.99".to_owned()],
         ];
-        let mut ops = vec![format!("BT /F1 14 Tf 72 740 Td (Table page {page}) Tj ET")];
+        // A letter, not a number: a title that changes only in its digits reads as a running header.
+        let title = char::from(b'A' + u8::try_from(page).unwrap());
+        let mut ops = vec![format!("BT /F1 14 Tf 72 740 Td (Table page {title}) Tj ET")];
 
         for line in 0..=rows.len() {
             let y = y0 - line * row + row - 6;

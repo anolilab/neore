@@ -13,6 +13,7 @@ import { useRef } from "react";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import useCopyChatLink from "../copy-chat/use-copy-chat-link";
 import { useThreadFollow } from "../follows/use-thread-follow";
 import { useOpenChatClick } from "../split/use-open-chat";
 import useRegenerateTitle from "./use-regenerate-title";
@@ -61,6 +62,7 @@ const ThreadOptionsMenu = ({
         networkMode: "always",
         retry: 0,
     });
+    const copyChatLink = useCopyChatLink();
     const follow = useThreadFollow(threadId, { enabled: open && !isLocked });
 
     const sideChatRefusal = (reason: string): string => {
@@ -136,7 +138,7 @@ const ThreadOptionsMenu = ({
                                 render={
                                     <Button
                                         aria-busy={isPending}
-                                        aria-label={t`Thread options: ${label}`}
+                                        aria-label={t`Chat options: ${label}`}
                                         className="hover:text-primary h-6 w-6 shrink-0 p-0"
                                         disabled={isPending}
                                         size="icon-sm"
@@ -148,11 +150,12 @@ const ThreadOptionsMenu = ({
                             />
                         }
                     />
-                    <TooltipContent>{t`Thread options`}</TooltipContent>
+                    <TooltipContent>{t`Chat options`}</TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent>
                     {!isLocked && <DropdownMenuItem onClick={onRename}>{t`Rename`}</DropdownMenuItem>}
                     {onOpenInSplitView && <DropdownMenuItem onClick={onOpenInSplitView}>{t`Open in split view`}</DropdownMenuItem>}
+                    <DropdownMenuItem onClick={() => copyChatLink(threadId)}>{t`Copy chat link`}</DropdownMenuItem>
                     {(!isHostRun || isTitledLocally) && !isLocked && <DropdownMenuItem onClick={regenerate}>{t`Regenerate title`}</DropdownMenuItem>}
                     {!isHostRun && !isLocked && (
                         <DropdownMenuItem
@@ -175,17 +178,17 @@ const ThreadOptionsMenu = ({
                         lookup fails: a cached state may predate the last change. */}
                     {showFollowChoices && follow.state !== "on" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("on")}>
-                            {t`Follow thread`}
+                            {t`Follow chat`}
                         </DropdownMenuItem>
                     )}
                     {showFollowChoices && follow.state !== "off" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("off")}>
-                            {t`Unfollow thread`}
+                            {t`Unfollow chat`}
                         </DropdownMenuItem>
                     )}
                     {showFollowChoices && follow.state !== "muted" && (
                         <DropdownMenuItem disabled={follow.isPending} onClick={() => follow.setState("muted")}>
-                            {t`Mute thread`}
+                            {t`Mute chat`}
                         </DropdownMenuItem>
                     )}
                     {children !== undefined && children !== null && (

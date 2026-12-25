@@ -296,6 +296,7 @@ describe("getMergeStatus", () => {
         expect(await githubDriver.getMergeStatus(request, REF)).toEqual({
             autoMergeAllowed: true,
             autoMergeEnabled: false,
+            branchDeletion: "none",
             methods: ["squash", "rebase"],
             stack: null,
             state: "blocked",
@@ -323,6 +324,68 @@ describe("getMergeStatus", () => {
         const { request } = host({ [`${REPO}/pulls/7`]: { auto_merge: { enabled_by: { login: "me" } }, mergeable_state: "clean" }, [REPO]: {} });
 
         expect(await githubDriver.getMergeStatus(request, REF)).toMatchObject({ autoMergeAllowed: false, autoMergeEnabled: true, methods: [] });
+    });
+});
+
+describe("the branch a merge came from", () => {
+    const OWN = { base: { repo: { id: 1 } }, head: { ref: "fix/thing", repo: { id: 1 }, sha: SHA } };
+    const BRANCH = `${REPO}/branches/fix/thing`;
+    const TIP = `${REPO}/git/ref/heads/fix/thing`;
+    const DELETION = `${REPO}/git/refs/heads/fix/thing`;
+    const routes = (over: Record<string, Answer> = {}) => {
+        return {
+            [`${REPO}/pulls/7/merge`]: { merged: true, sha: "b".repeat(40) },
+            [`${REPO}/pulls/7`]: OWN,
+            [`${REPO}/pulls`]: [],
+            [BRANCH]: { protected: false },
+            [DELETION]: {},
+            [REPO]: { allow_merge_commit: true, default_branch: "main" },
+            [TIP]: { object: { sha: SHA } },
+            ...over,
+        };
+    };
+    const writesOf = (sent: Sent[]) => sent.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`);
+
+    it.each([
+        ["may go", {}, "offered"],
+        ["stays when it is protected", { [BRANCH]: { protected: true } }, "none"],
+        ["stays when it is the default one", { [REPO]: { default_branch: "fix/thing" } }, "none"],
+        ["stays when it is a fork's", { [`${REPO}/pulls/7`]: { ...OWN, head: { ...OWN.head, repo: { id: 2 } } } }, "none"],
+        // Deleting the base of an open pull request closes it.
+        ["stays when another open pull request is to merge into it", { [`${REPO}/pulls`]: [{ number: 8 }] }, "none"],
+        ["goes by itself where the repository is set to that", { [REPO]: { default_branch: "main", delete_branch_on_merge: true } }, "always"],
+    ])("%s", async (_case, over, branchDeletion) => {
+        await expect(githubDriver.getMergeStatus(host(routes(over)).request, REF)).resolves.toMatchObject({ branchDeletion });
+    });
+
+    it("is deleted once the merge is done", async () => {
+        const { request, sent } = host(routes());
+        const merge = { commit: { body: "Why", title: "What" }, deleteSourceBranch: true, headSha: SHA, method: "squash" as const };
+
+        await expect(githubDriver.mergePullRequest(request, REF, merge)).resolves.toEqual({ sha: "b".repeat(40), sourceBranch: "deleted" });
+        expect(writesOf(sent)).toEqual([`PUT ${REPO}/pulls/7/merge`, `DELETE ${DELETION}`]);
+        expect(sent.find((call) => call.method === "PUT")?.json).toEqual({ commit_message: "Why", commit_title: "What", merge_method: "squash", sha: SHA });
+    });
+
+    it.each([
+        ["someone pushed to it meanwhile", { [TIP]: { object: { sha: "c".repeat(40) } } }],
+        ["the host refuses", { [DELETION]: new HostApiError("no", 403) }],
+    ])("stays when %s, and the merge is still a merge", async (_case, over) => {
+        const { request } = host(routes(over));
+
+        await expect(githubDriver.mergePullRequest(request, REF, { deleteSourceBranch: true, headSha: SHA, method: "merge" })).resolves.toEqual({
+            sha: "b".repeat(40),
+            sourceBranch: "kept",
+        });
+    });
+
+    it("is not deleted where that is not offered, whoever asks, and then nothing is merged", async () => {
+        const { request, sent } = host(routes({ [BRANCH]: { protected: true } }));
+
+        await expect(githubDriver.mergePullRequest(request, REF, { deleteSourceBranch: true, headSha: SHA, method: "merge" })).rejects.toMatchObject({
+            status: 422,
+        });
+        expect(writesOf(sent)).toEqual([]);
     });
 });
 
@@ -946,13 +1009,13 @@ describe("the review count", () => {
     it("leaves a draft out of the total as well as the list", async () => {
         const request: HostRequest = async () =>
             Response.json([
-                { body: "seen", id: 1, state: "APPROVED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "a" } },
+                { body: "seen", commit_id: "c1", id: 1, state: "APPROVED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "a" } },
                 { body: "mine, not sent", id: 2, state: "PENDING", submitted_at: null, user: { login: "me" } },
             ]);
 
         const reviews = await githubDriver.listReviews(request, REF);
 
-        expect(reviews).toMatchObject({ items: [{ body: "seen" }], total: 1 });
+        expect(reviews).toMatchObject({ items: [{ body: "seen", commitSha: "c1" }], total: 1 });
     });
 
     it("puts the later of two reviews sent in the same second first, and keeps the reviewer's standing", async () => {

@@ -270,6 +270,9 @@ export const RATE_LIMIT_CONFIGS = {
     // ten devices, plus a burst on each window focus); a manifest goes out per device on each change.
     "devices/call:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/call:premium": Ratelimit.fixedWindow(60, MINUTE),
+    // The phone asks whether the agent sign-in rollout is on for the account when a screen using it opens and again when the connection returns: one outbound flag read each.
+    "devices/flag:free": Ratelimit.fixedWindow(30, MINUTE),
+    "devices/flag:premium": Ratelimit.fixedWindow(30, MINUTE),
     "devices/heartbeat:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/heartbeat:premium": Ratelimit.fixedWindow(60, MINUTE),
     "devices/manage:free": Ratelimit.fixedWindow(30, MINUTE),
@@ -335,8 +338,20 @@ export const RATE_LIMIT_CONFIGS = {
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),
     "hosts/ingest:premium": Ratelimit.fixedWindow(3000, MINUTE),
+    // A paired computer's posts about its shared dev servers (`acp/preview.ts`), per verified device: two shares that each ask four times a minute
+    // whether they may go on, and a few that begin.
+    "hosts/preview": Ratelimit.fixedWindow(30, MINUTE),
+    // Its end: apart, so opening the card often never keeps anybody from stopping it.
+    "hosts/preview-stop:free": Ratelimit.fixedWindow(30, MINUTE),
+    "hosts/preview-stop:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // A ticket to look at a shared dev server: once per time the card is opened.
+    "hosts/preview-view:free": Ratelimit.fixedWindow(20, MINUTE),
+    "hosts/preview-view:premium": Ratelimit.fixedWindow(20, MINUTE),
     "hosts/send:free": Ratelimit.fixedWindow(30, MINUTE),
     "hosts/send:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // What a machine paired by code sends (`devices/service-http.ts`), per verified device: a poll every two seconds while it is in use, and
+    // for each of its at most three open calls a progress report and a result. Provisional, not measured.
+    "hosts/service": Ratelimit.fixedWindow(180, MINUTE),
     "hosts/start:free": Ratelimit.fixedWindow(10, MINUTE),
     "hosts/start:premium": Ratelimit.fixedWindow(10, MINUTE),
     // A paired computer's uploads (`acp/upload-http.ts`), apart from the person's own, so an agent cannot spend their budget.
@@ -608,6 +623,8 @@ export const RATE_LIMIT_CONFIGS = {
     // Asking for a guide: a paid model call over the diff, on top of the daily text quota it is charged to.
     "sourceControl/guide:free": Ratelimit.fixedWindow(10, HOUR),
     "sourceControl/guide:premium": Ratelimit.fixedWindow(40, HOUR),
+    // An image or video in a description or comment: a player reads a video in many small parts.
+    "sourceControl/media": Ratelimit.fixedWindow(300, MINUTE),
     "sourceControl/read:free": Ratelimit.fixedWindow(240, MINUTE),
     "sourceControl/read:premium": Ratelimit.fixedWindow(600, MINUTE),
     // "Refresh on open": up to twenty conditional reads of the host (a 304 is free, but the call is not).
@@ -719,6 +736,9 @@ export const RATE_LIMIT_CONFIGS = {
     "vault/upload:free": Ratelimit.fixedWindow(10, MINUTE),
     "vault/upload:premium": Ratelimit.fixedWindow(30, MINUTE),
     vercel: Ratelimit.tokenBucket(3, 10 * SECOND, 3),
+    // Asked as a recording starts (`getVoiceAllowance`): it charges nothing.
+    "voice/allowance:free": Ratelimit.tokenBucket(30, MINUTE, 40),
+    "voice/allowance:premium": Ratelimit.tokenBucket(60, MINUTE, 80),
     // Voice-mode speech (`voice/speech.ts`): the characters synthesised per
     // day, charged with `count` = the text's length — the enforced allowance
     // under the per-character credit cost.

@@ -24,6 +24,7 @@ const PROVIDER_TOKENS = [
     /\bxox[abeposr]-[\dA-Za-z-]{10,}/gu, // Slack
     /\b(?:AKIA|ASIA)[\dA-Z]{16}\b/gu, // AWS access key id
     /\bAIza[\w-]{35}/gu, // Google API key
+    /(?<![\w.])AQ\.[\w-]{30,128}/gu, // Google API key, the format AI Studio issues now
     /\bhf_[\dA-Za-z]{30,}/gu, // Hugging Face
     /\bnpm_[\dA-Za-z]{36}/gu,
     /(?<![\w-])eyJ[\w-]{8,4096}\.[\w-]{8,4096}\.[\w-]{8,}/gu, // JWT; one start per run, so `eyJ-eyJ-…` stays linear
@@ -869,3 +870,12 @@ export const redactMultilineSecrets = (lines: ReadonlyArray<string>): string[] =
 
 /** True when `text` holds a value `redactSecrets` would remove. */
 export const containsSecret = (text: string): boolean => redactSecrets(text) !== text;
+
+/** The known shapes without the `g` flag, whose patterns would begin the next text where they stopped in this one. */
+const KNOWN_SECRETS = [PRIVATE_KEY_BLOCK, ...PROVIDER_TOKENS].map((pattern) => new RegExp(pattern.source, "u"));
+
+/**
+ * Whether the text holds a secret of a known shape: a provider's token or a private key block. For text that is random by nature (a signature, an encoded
+ * blob), which {@link containsSecret} always takes for one.
+ */
+export const containsKnownSecret = (text: string): boolean => KNOWN_SECRETS.some((pattern) => pattern.test(text));

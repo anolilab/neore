@@ -21,6 +21,7 @@ import type { ArgsOf } from "@lunora/react";
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import type { AgentInput } from "@neore/backend/agent-creation-input";
 import type { api } from "@neore/backend/api";
+import type { ChatMove } from "@neore/backend/chat/arrange-chats-input";
 import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
@@ -36,13 +37,17 @@ import { useEffect, useState } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { RequestCard } from "@/features/chat/requests/request-card";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import ArrangeChatsDetails, { readChatMoves } from "./arrange-chats-details";
 import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
+import ProjectUpdateDetails, { readProjectUpdateInput } from "./project-update-details";
 import StackMergeDetails, { readStackMergeInput } from "./stack-merge-details";
 import type { ToolApprovalDecision, ToolApprovalViewProps } from "./tool-approval-view";
 import { ToolApprovalView } from "./tool-approval-view";
@@ -112,6 +117,11 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
             isOwner={isOwner}
             onceOnly={onceOnly}
             onRespond={respond}
+            renderCard={(content, headingId) => (
+                <RequestCard isAnswered={submitted !== null} isOpen={isOwner} labelledBy={headingId}>
+                    {content}
+                </RequestCard>
+            )}
             server={server}
             submitted={submitted}
             tool={tool}
@@ -138,6 +148,46 @@ const forgetEntries = (input: unknown): { key: string; text: string }[] => {
 
         return { key: sharesId ? `${entry.id}:${String(index)}` : entry.id, text: entry.text };
     });
+};
+
+interface ArrangeChatsApprovalProps {
+    approvalId: string | undefined;
+    input: unknown;
+    isOwner: boolean;
+    moves: ChatMove[];
+    threadId: string | undefined;
+    tool: string;
+}
+
+/** The card of an `arrangeChats` call. Approve waits for the chats' titles: without them the person would approve a list of ids. */
+const ArrangeChatsApproval: FC<ArrangeChatsApprovalProps> = ({ approvalId, input, isOwner, moves, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const named = {
+        chatIds: [...new Set(moves.flatMap((move) => move.chatIds))],
+        collectionIds: [...new Set(moves.flatMap(({ collectionId }) => collectionId ?? []))],
+    };
+    const { data, isError, refetch } = useQuery(
+        crpc.chat.sidebar_agent.describeArrangement.queryOptions(isOwner && threadId ? { ...named, threadId: threadId as Id<"threads"> } : skipToken),
+    );
+    const retry = (): void => {
+        refetch().catch(() => undefined);
+    };
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={data === undefined}
+            canAllowForAPeriod={false}
+            details={<ArrangeChatsDetails isOwner={isOwner} moves={moves} names={data} onRetry={isError ? retry : undefined} />}
+            heading={t`Arrange your chats?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
 };
 
 /** The longest the card waits before it reads the time again. */
@@ -167,7 +217,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     // The card shows the first run the approval will set, which is read at NOW and moves on while the card waits: the first firing that is
     // far enough ahead (`nextFiring`), so a run that comes within the minimum interval is replaced by the one after it before it passes.
     const [now, setNow] = useState(() => Date.now());
-    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now, followUp.timezone) : null;
     const reminderAt = followUp.kind === "reminder" ? parseFollowUpInstant(followUp.when ?? "") : undefined;
     // The creating write refuses a reminder under its minimum lead (`followUpProblem`, the same constant), so one that has got that close
     // is not offered for approval.
@@ -202,7 +252,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
         const current = Date.now();
         const stale =
             followUp.kind === "task"
-                ? nextFiring(followUp.cron ?? "", current) !== nextRun
+                ? nextFiring(followUp.cron ?? "", current, followUp.timezone) !== nextRun
                 : reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS;
 
         if (stale) {
@@ -347,6 +397,7 @@ const DelegationApproval: FC<DelegationApprovalProps> = ({ approvalId, input, is
 
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const { thread, threadId } = useChatThread();
     const { data: sessionData } = useAuthSession();
 
@@ -405,7 +456,9 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                 canAllowForAPeriod={false}
                 details={<StackMergeDetails stack={stackMerge} />}
                 heading={
-                    stackMerge.pullRequests.length === 1 ? t`Merge this pull request?` : t`Merge these ${String(stackMerge.pullRequests.length)} pull requests?`
+                    stackMerge.pullRequests.length === 1
+                        ? t`Merge this ${requestNoun}?`
+                        : t`Merge these ${String(stackMerge.pullRequests.length)} ${requestNouns}?`
                 }
                 input={part.input}
                 isOwner={isOwner}
@@ -426,8 +479,33 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
         return <CreateAgentApproval agent={agent} approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
+    const moves = !mcp && tool === "arrangeChats" ? readChatMoves(part.input) : null;
+
+    if (moves !== null) {
+        return <ArrangeChatsApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} moves={moves} threadId={threadId} tool={tool} />;
+    }
+
     if (!mcp && tool === "delegateToSubAgent") {
         return <DelegationApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
+    }
+
+    // A change to the chat's project: the exact text that will be stored, approved or denied once.
+    const projectUpdate = !mcp && tool === "updateProject" ? readProjectUpdateInput(part.input) : null;
+
+    if (projectUpdate !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<ProjectUpdateDetails isOwner={isOwner} update={projectUpdate} />}
+                heading={t`Change the project of this chat?`}
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
     }
 
     const plain = (

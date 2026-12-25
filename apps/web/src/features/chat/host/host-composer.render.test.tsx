@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onComposerRestore, requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
-import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { clearDraftsForSessionSwitch, peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
@@ -308,6 +308,9 @@ const session = (fields: Record<string, unknown> = {}) => {
 };
 
 beforeEach(() => {
+    // A box that goes keeps its text (in memory, and stored for the signed-in account), and a send its id, for the next one of its chat,
+    // the last test's included.
+    clearDraftsForSessionSwitch("after", "user-1");
     harness.calls = [];
     harness.sendResults = [];
     harness.hold = [];
@@ -536,6 +539,171 @@ describe("the coding-agent composer", () => {
 
         await waitFor(() => expect(box.value).toBe("my notes\nFix checks on octo/hello#7"));
         expect(sendCalls()).toEqual([]);
+    });
+
+    it("shows a named fix prompt as a chip beside the box, and sends its text ahead of what is typed", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "start with lint" } });
+        act(() => {
+            prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks · octo/hello#7");
+        });
+
+        const chips = await screen.findByRole("list", { name: "Added to your message" });
+
+        expect(within(chips).getByText("2 failing checks · octo/hello#7")).toBeTruthy();
+        expect(within(chips).queryByText("Fix the failing checks.")).toBeNull();
+        expect(box.value).toBe("start with lint");
+
+        // Its name opens it, so what is sent can be read.
+        fireEvent.click(within(chips).getByRole("button", { expanded: false, name: "2 failing checks · octo/hello#7" }));
+        expect(within(chips).getByText("Fix the failing checks.")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect((sendCalls()[0]?.[1] as { text: string }).text).toBe("Fix the failing checks.\n\nstart with lint");
+        await waitFor(() => expect(screen.queryByRole("list", { name: "Added to your message" })).toBeNull());
+    });
+
+    it("keeps what is in the box, its chips as text, while another chat is open", async () => {
+        const { unmount: unmountFirst } = mount(session());
+
+        fireEvent.change(await screen.findByLabelText("Message to the coding agent"), { target: { value: "start with lint" } });
+        act(() => {
+            prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks");
+        });
+        await screen.findByRole("list", { name: "Added to your message" });
+        unmountFirst();
+
+        const { unmount: unmountSecond } = mount(session());
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.value).toBe("Fix the failing checks.\n\nstart with lint");
+
+        // Nothing of one account's draft waits for the next one.
+        act(() => clearDraftsForSessionSwitch("after", "user-a"));
+        unmountSecond();
+
+        expect(peekWorkerDraft("thread-1")).toBeUndefined();
+    });
+
+    describe("a message whose answer comes after the chat was left", () => {
+        const LABEL = "Message to the coding agent";
+        const box = async () => (await screen.findByLabelText(LABEL)) as HTMLTextAreaElement;
+        const boxValue = async () => {
+            const field = await box();
+
+            return field.value;
+        };
+        const requestIds = () => sendCalls().map(([, input]) => (input as { requestId: string }).requestId);
+
+        /** Sends "ship it" and leaves the chat before the answer, which is `error`. */
+        const sendAndLeave = async (error: string) => {
+            const { promise, release } = gate();
+
+            harness.gate = promise;
+            harness.sendResults = [{ error, ok: false }];
+
+            const { unmount } = mount(session());
+
+            fireEvent.change(await box(), { target: { value: "ship it" } });
+            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+            unmount();
+            // The sent message is not kept as a draft: it could go out twice.
+            expect(peekWorkerDraft("thread-1")).toBeUndefined();
+            harness.gate = undefined;
+
+            return release;
+        };
+
+        it("comes back into the box that is open again by then, with the reason, and stays when the chat is left once more", async () => {
+            const refuse = await sendAndLeave("rate_limited");
+            const { unmount } = mount(session());
+
+            expect(await boxValue()).toBe("");
+            fireEvent.change(await box(), { target: { value: "and the docs" } });
+            vi.mocked(toast.error).mockClear();
+            refuse();
+
+            await waitFor(async () => expect(await boxValue()).toBe("ship it\n\nand the docs"));
+            expect(toast.error).toHaveBeenCalledTimes(1);
+
+            unmount();
+            mount(session());
+
+            expect(await boxValue()).toBe("ship it\n\nand the docs");
+        });
+
+        it("waits for the next box when none is open, which then says why it is there", async () => {
+            const refuse = await sendAndLeave("rate_limited");
+
+            vi.mocked(toast.error).mockClear();
+            refuse();
+            await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+            mount(session());
+
+            await waitFor(async () => expect(await boxValue()).toBe("ship it"));
+            expect(toast.error).toHaveBeenCalledTimes(2);
+        });
+
+        it("goes out again under the same id when the computer may have it already, and under a new one once it is changed", async () => {
+            const loseAnswer = await sendAndLeave("unreachable");
+
+            loseAnswer();
+            mount(session());
+            await waitFor(async () => expect(await boxValue()).toBe("ship it"));
+
+            harness.sendResults = [
+                { error: "rate_limited", ok: false },
+                { error: "rate_limited", ok: false },
+            ];
+            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(2));
+            await waitFor(() => expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(false));
+            fireEvent.change(await box(), { target: { value: "ship it now" } });
+            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            await waitFor(() => expect(sendCalls()).toHaveLength(3));
+
+            const [first, again, changed] = requestIds();
+
+            expect(again).toBe(first);
+            expect(changed).not.toBe(first);
+        });
+
+        it("is not given to the next account", async () => {
+            const refuse = await sendAndLeave("rate_limited");
+
+            act(() => clearDraftsForSessionSwitch("after", "user-a"));
+            refuse();
+            mount(session());
+
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(await boxValue()).toBe("");
+        });
+    });
+
+    it("puts a named fix prompt into the box to read and change, and takes it out with its own button", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "start with lint" } });
+        act(() => {
+            prefillComposer("thread-1", "Fix the failing checks.", "2 failing checks");
+            prefillComposer("thread-1", "Resolve the conflicts.", "Merge conflicts");
+        });
+        fireEvent.click(await screen.findByRole("button", { name: "Remove Merge conflicts" }));
+        fireEvent.click(screen.getByRole("button", { name: "Edit as text: 2 failing checks" }));
+
+        await waitFor(() => expect(box.value).toBe("Fix the failing checks.\n\nstart with lint"));
+        expect(screen.queryByRole("list", { name: "Added to your message" })).toBeNull();
     });
 
     it.each([
@@ -2522,6 +2690,9 @@ describe("the coding-agent composer", () => {
     });
 });
 
+const PLAN_STEP = /Read the session code/u;
+const NO_PLAN = /plan did not come with this request/u;
+
 describe("a permission request from the agent", () => {
     const withRequest = () => {
         return {
@@ -2540,6 +2711,46 @@ describe("a permission request from the agent", () => {
         expect(screen.getByRole("button", { name: "Allow once" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
         expect(screen.queryByText(ALWAYS)).toBeNull();
+    });
+
+    it("shows the plan the agent proposes, and quotes it as a chip in the message", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [
+                { options: OPTIONS, plan: "# Fix the login\n\n1. Read the session code", requestId: "r1", tool: "Ready to code?" },
+            ],
+        });
+
+        const plan = await screen.findByRole("region", { name: "Proposed plan" });
+
+        expect(plan.textContent).toContain("Read the session code");
+
+        await userEvent.click(screen.getByRole("button", { name: "Quote plan" }));
+
+        expect(within(await screen.findByRole("list", { name: "Quotes in your message" })).getByText(PLAN_STEP, { selector: ".sr-only" })).toBeTruthy();
+        expect(await screen.findByText("Quoted in composer")).toBeTruthy();
+        // Quoting is not an answer: the request still waits.
+        expect(harness.calls.some(([name]) => name === "acp.remote.answerHostPermission")).toBe(false);
+
+        await userEvent.click(screen.getByRole("button", { name: "Allow once" }));
+
+        await waitFor(() =>
+            expect(harness.calls).toContainEqual([
+                "acp.remote.answerHostPermission",
+                { optionId: "r1-allow", planShown: true, requestId: "r1", threadId: "thread-1" },
+            ]),
+        );
+    });
+
+    it("says a plan did not come with its request and offers only a decline", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ options: [OPTIONS[1]], planMissing: true, requestId: "r1", tool: "Ready to code?" }],
+        });
+
+        expect(await screen.findByText(NO_PLAN)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
     });
 
     it("says a request was cut and offers only a decline", async () => {

@@ -15,6 +15,7 @@ import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
+import { eraseHandoffsOfThread } from "./lib/handoff-work";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
 import { deleteSessionRow, reopenableSession } from "./lib/sessions";
@@ -73,6 +74,8 @@ const vHostSessionDetail = v.object({
         v.object({
             // The branch the computer made when it did, so a move that gave up after `ready` can name the worktree it left.
             branch: v.optional(v.string().max(100)),
+            // The chat is going to another computer with its work instead (`acp/handoff.ts`): only ever while it is under way.
+            kind: v.optional(v.literal("handoff")),
             reason: v.optional(vMoveReason),
             state: v.union(v.literal("copying"), v.literal("failed"), v.literal("switching")),
         }),
@@ -134,6 +137,7 @@ export const deleteSessionsOfThread = internalMutation
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.
         if (threadId) {
             await eraseCheckpointsOfThread(ctx, threadId);
+            await eraseHandoffsOfThread(ctx, threadId);
         }
 
         return null;

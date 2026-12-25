@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { CHAT_TEXT_SIZE_ATTRIBUTE } from "../lib/chat-text-size";
+import { DARK_STYLE_ATTRIBUTE } from "../lib/display-preferences";
 import type { ExplicitAppearance } from "../lib/native-appearance";
 import { systemAccentTokens } from "../lib/system-accent-tokens";
 import AppearanceSync from "./appearance-sync";
@@ -106,6 +107,18 @@ vi.mock("../lib/system-accent-sync", () => {
 });
 
 const attribute = (): string | null => document.documentElement.getAttribute(CHAT_TEXT_SIZE_ATTRIBUTE);
+
+describe("AppearanceSync dark style", () => {
+    it("puts pure black on <html>, and takes it off again", () => {
+        render(<AppearanceSync />);
+
+        act(() => useUIStateStore.getState().setAppearance({ darkStyle: "black" }));
+        expect(document.documentElement.getAttribute(DARK_STYLE_ATTRIBUTE)).toBe("black");
+
+        act(() => useUIStateStore.getState().resetAppearance());
+        expect(document.documentElement.hasAttribute(DARK_STYLE_ATTRIBUTE)).toBe(false);
+    });
+});
 
 describe("AppearanceSync chat text size", () => {
     afterEach(() => {

@@ -232,6 +232,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
             <ConfirmDialog
                 confirmLabel={t`Disconnect`}
                 description={t`The AI will lose access to ${entry.name}, and the access token is revoked at the provider where possible.`}
+                destructive
                 loading={isDisconnecting}
                 onConfirm={() => {
                     handleDisconnect().catch(() => undefined);

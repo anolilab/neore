@@ -107,6 +107,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    injected.refuseTemporary = false;
     rmSync(directory, { force: true, recursive: true });
 });
 
@@ -719,14 +720,14 @@ describe("a send with account guidance", () => {
 
         await deliverHeld(commands, "c1", GUIDED);
         await deliverHeld(commands, "c2", GUIDED);
-        // The log cannot be written any more: the temporary file's place is taken by a folder.
-        mkdirSync(`${receiptFile}.tmp`);
+        // The log cannot be written any more: its temporary file is refused.
+        injected.refuseTemporary = true;
 
         await expect(commands.finished("c1", true)).rejects.toThrow();
         await expect(commands.finished("c2")).resolves.toBeUndefined();
 
         // The envelope is out of memory either way, so the next write that works takes it out of the log for good.
-        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        injected.refuseTemporary = false;
         await deliverHeld(commands, "c3", { ...SEND, turnId: "u3" });
         expect(open()).not.toContain("GUIDANCE-TEXT");
     });
@@ -737,7 +738,7 @@ describe("a send with account guidance", () => {
         await deliverHeld(commands, "c1", GUIDED);
         expect(commands.revocationsPending).toBe(false);
 
-        mkdirSync(`${receiptFile}.tmp`);
+        injected.refuseTemporary = true;
         await expect(commands.finished("c1", true)).rejects.toThrow();
         expect(commands.revocationsPending).toBe(true);
         // Another try while the log still cannot be written says so again, and the revocation stays pending.
@@ -745,7 +746,7 @@ describe("a send with account guidance", () => {
         expect(commands.revocationsPending).toBe(true);
         expect(open()).toContain("GUIDANCE-TEXT");
 
-        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        injected.refuseTemporary = false;
         await commands.settleRevocations();
         expect(commands.revocationsPending).toBe(false);
         expect(open()).not.toContain("GUIDANCE-TEXT");
@@ -949,13 +950,13 @@ describe("a send with account guidance", () => {
         });
 
         // The log cannot be written while the restart refuses the send: the replay goes on, and the envelope is still on disk.
-        mkdirSync(`${receiptFile}.tmp`);
+        injected.refuseTemporary = true;
         await restarted.recover();
         expect(open()).toContain("GUIDANCE-TEXT");
         expect(restarted.revocationsPending).toBe(true);
         await expect(restarted.settleRevocations()).rejects.toThrow();
 
-        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        injected.refuseTemporary = false;
         await restarted.settleRevocations();
         expect(restarted.revocationsPending).toBe(false);
         expect(open()).not.toContain("GUIDANCE-TEXT");
@@ -1355,8 +1356,8 @@ describe("a restore", () => {
         const command = { ...RESTORE, dryRun: false, planToken: "a".repeat(64) };
         const commands = make([], {
             apply: () => {
-                // The log cannot be written any more once the files are back: the temporary file's place is taken by a folder.
-                mkdirSync(`${receiptFile}.tmp`);
+                // The log cannot be written any more once the files are back: its temporary file is refused.
+                injected.refuseTemporary = true;
 
                 return { keep: true, list: APPLIED };
             },
@@ -1369,7 +1370,7 @@ describe("a restore", () => {
         expect(listOf(first)).toBeUndefined();
         expect(outcomeOf(again)).toBe(RESTORE_INTERRUPTED);
 
-        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        injected.refuseTemporary = false;
 
         const restarted = make([]);
 
@@ -1393,9 +1394,9 @@ describe("telling a coding-agent command from a device tool", () => {
     });
 });
 
-describe("a move", () => {
-    const MOVE: AcpCommand = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "move", mode: "plan", sessionId: "s1" };
-    const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: "acp_move" });
+describe.each(["move", "handoff"] as const)("a %s", (kind) => {
+    const MOVE = { agentKey: "claude", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind, mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" } as unknown as AcpCommand;
+    const move = (callId: string, command: AcpCommand = MOVE): string => JSON.stringify({ callId, command, refusal: null, tool: `acp_${kind}` });
     const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
     const PLAN = JSON.stringify({ phrase: "planned", rows: [{ change: "new", fate: "copied", path: "secret-name/plan.txt" }], token: "a".repeat(64) });
     const READY = JSON.stringify({ branch: "neore/0a1b2c3d", phrase: "ready", totals: {} });

@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
-import { create as createNodeExecution, update as updateNodeExecution } from "../agent/node-executions";
+import { finishStep } from "./engine";
 import { signOwnedUrlFieldsForDisplay, signUrlFields, storageRefsInUrlFields, UNAVAILABLE_STORAGE_URL } from "../lib/stored-url-fields";
 import { storageKeyOf, toStorageRef } from "../lib/storage-ref";
 import { schemaWithShardedTables } from "../lib/test-schema";
@@ -136,24 +136,29 @@ describe("persisted workflow rows", () => {
             await ctx.db.insert("chatFileAccess", { createdAt: 0, fileId, userId });
         });
 
-    it("a node execution's output is stored with the key, not the signed URL", async () => {
+    it("a step's result is stored with the key, not the signed URL", async () => {
         await seedOwnedChatFile("owner");
         const projectId = await seedWorkflow("owner");
-        const nodeExecutionId = await harness.run(async (ctx: any) => {
-            const executionId = await ctx.db.insert("workflowExecutions", { projectId, status: "running", userId: "owner" });
-            const created = await ctx.runMutation(createNodeExecution, { executionId, nodeId: "n1", nodeType: "image", status: "running" });
+        const step = await harness.run(async (ctx: any) => {
+            const executionId = await ctx.db.insert("workflowExecutions", {
+                projectId,
+                status: "running",
+                userId: "owner",
+                workflowSnapshot: { edges: [], nodes: [{ data: {}, id: "n1", position: { x: 0, y: 0 }, type: "image" }] },
+            });
+            const stepId = await ctx.db.insert("nodeExecutions", { claimId: "c1", executionId, nodeId: "n1", nodeType: "image", status: "running" });
 
-            await ctx.runMutation(updateNodeExecution, {
-                nodeExecutionId: created._id,
-                output: { assets: [{ imageUrl: SIGNED }], modelId: "fal:flux-dev" },
-                status: "completed",
+            await ctx.runMutation(finishStep, {
+                claimId: "c1",
+                executionId,
+                nodeId: "n1",
+                result: { output: { assets: [{ imageUrl: SIGNED }], modelId: "fal:flux-dev" }, success: true },
             });
 
-            return created._id;
+            return await ctx.db.get("nodeExecutions", stepId);
         });
-        const row = await harness.run(async (ctx: any) => await ctx.db.get("nodeExecutions", nodeExecutionId));
 
-        expect(row.output).toEqual({ assets: [{ imageUrl: toStorageRef(KEY) }], modelId: "fal:flux-dev" });
+        expect(step.output).toEqual({ assets: [{ imageUrl: toStorageRef(KEY) }], modelId: "fal:flux-dev" });
     });
 
     it("keeps workflow versions to the workflow's owner", async () => {

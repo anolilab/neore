@@ -8,6 +8,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
+import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -21,6 +22,8 @@ import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import CollectionDialogs from "@/features/chat/collections/collection-dialogs";
 import SelectionCollectionMenu from "@/features/chat/collections/selection-collection-menu";
 import { useCollectionActions } from "@/features/chat/collections/use-collection-actions";
+import { THREAD_TAG_TINT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
+import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { PullRequestCountsProvider } from "@/features/develop/components/pull-request-counts";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import {
@@ -52,6 +55,7 @@ import useThreadGroups from "./hooks/use-thread-groups";
 import useThreadHandlers from "./hooks/use-thread-handlers";
 import useThreadListKeyboard from "./hooks/use-thread-list-keyboard";
 import { recordCurrentSearch } from "./lib/recent-searches";
+import { CLOUD_RUNNER } from "./lib/runner-filter";
 import { ancestorsOf, countSections, EMPTY_SECTION_COUNTS, filterGroupsBySection, groupsToOpenOnPick, sameSectionCounts } from "./lib/section-filter";
 import { renameFocusTarget } from "./rename-focus-target";
 import RenameThreadDialog from "./rename-thread-dialog";
@@ -122,7 +126,7 @@ const SelectionToolbar: FC<{
                 <div className="bg-sidebar-accent text-brand-black dark:text-brand-white flex items-center justify-between gap-2 rounded-lg px-3 py-2">
                     <div className="flex items-center gap-2">
                         <span className="text-sm font-medium">
-                            <Plural one="# thread selected" other="# threads selected" value={selectedCount} />
+                            <Plural one="# chat selected" other="# chats selected" value={selectedCount} />
                         </span>
                         <Button className="h-6 px-2 text-xs" onClick={onSelectAll} size="sm" variant="ghost">
                             {isAllSelected ? t`Deselect all` : t`Select all`}
@@ -164,7 +168,7 @@ const SelectionToolbar: FC<{
                 </div>
                 {isDateRangeOpen && (
                     <div
-                        aria-label={t`Select threads active in a date range`}
+                        aria-label={t`Select chats active in a date range`}
                         className="bg-sidebar-accent text-brand-black dark:text-brand-white flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-xs"
                         id="select-by-date-range"
                         role="group"
@@ -205,11 +209,11 @@ const SelectionToolbar: FC<{
                     </div>
                 )}
                 <DeleteConfirmationDialog
-                    description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# thread", other: "# threads" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
+                    description={t`Are you sure you want to delete ${plural(selectedCount, { one: "# chat", other: "# chats" })}? This action cannot be undone and will permanently remove all messages in these conversations.`}
                     onConfirm={handleConfirmDelete}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Threads`}
+                    title={t`Delete Chats`}
                 />
             </>
         );
@@ -240,13 +244,16 @@ const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projec
 /** The sections that lead the list: what waits on the person, what they have not read, and what is running. */
 const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "toReview", "working"]);
 
+/** The colour a section is shaded in, when its collection asks for it. */
+const tintOf = (group: ThreadGroup): ThreadTagColor | undefined => (group.collection?.tinted ? group.collection.color : undefined);
+
 /**
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
 type VirtualItem =
     | { group: ThreadGroup; groupType: GroupType; type: "group" }
-    | { groupProjectId?: string; index: number; isInToReview: boolean; thread: BranchNode; type: "thread" };
+    | { groupProjectId?: string; groupTint?: ThreadTagColor; index: number; isInToReview: boolean; thread: BranchNode; type: "thread" };
 
 // Separate component for virtualized rendering to isolate useVirtualizer from React Compiler
 // This allows the main component to be optimized while keeping virtualization working
@@ -402,12 +409,12 @@ const VirtualizedThreadList: FC<{
                                                 item.group.projectId &&
                                                 !item.group.isEmptiedBySections && (
                                                     <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                        {t`Drop threads here to add them to this project`}
+                                                        {t`Drop chats here to add them to this project`}
                                                     </div>
                                                 )}
                                             {!item.group.isCollapsed && item.group.threads.length === 0 && item.group.collection && (
                                                 <div className="text-muted-foreground px-2 py-4 text-center text-xs">
-                                                    {t`Drop threads here to add them to this collection`}
+                                                    {t`Drop chats here to add them to this collection`}
                                                 </div>
                                             )}
                                         </>
@@ -415,7 +422,11 @@ const VirtualizedThreadList: FC<{
 
                                     // A collection's header takes drops; its members are rows of their own below it, which take them too.
                                     if (item.group.collection) {
-                                        return <CollectionDropTarget collectionId={item.group.collection.id}>{header}</CollectionDropTarget>;
+                                        return (
+                                            <CollectionDropTarget collectionId={item.group.collection.id} tint={tintOf(item.group)}>
+                                                {header}
+                                            </CollectionDropTarget>
+                                        );
                                     }
 
                                     return (
@@ -427,7 +438,7 @@ const VirtualizedThreadList: FC<{
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
                                     <GroupToReviewContext value={item.isInToReview}>
-                                        <div className="pb-0.5">
+                                        <div className={cn("pb-0.5", item.groupTint && THREAD_TAG_TINT_CLASSES[item.groupTint])}>
                                             <SortableThreadItem
                                                 expandedThreads={props.expandedThreads}
                                                 handleCreateBranch={props.handleCreateBranch}
@@ -527,6 +538,7 @@ const HierarchicalThreadList: FC<
 
     const {
         isPlaceholderData,
+        isRunnerPending,
         threadGroups: allThreadGroups,
         threadsData,
         pinnedThreads,
@@ -551,6 +563,7 @@ const HierarchicalThreadList: FC<
     const sectionsToOpen = useThreadListUIStore((state) => state.sectionsToOpen);
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
     const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
+    const runnerFilter = useThreadListUIStore((state) => state.selectedRunner);
     const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
 
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
@@ -820,7 +833,7 @@ const HierarchicalThreadList: FC<
             const matchingIds = selectThreadIdsByDate(visibleNodes, range);
 
             if (matchingIds.length === 0) {
-                showInfo(t`No threads were active in that date range.`);
+                showInfo(t`No chats were active in that date range.`);
 
                 return;
             }
@@ -1098,7 +1111,7 @@ const HierarchicalThreadList: FC<
                     updateThreadOrder: updateThreadOrderMutation,
                 });
             } catch {
-                showError(t`Failed to move thread`);
+                showError(t`Failed to move chat`);
             }
 
             setLoadingStates((previous) => {
@@ -1144,6 +1157,7 @@ const HierarchicalThreadList: FC<
                 group.threads.forEach((thread, index) => {
                     items.push({
                         groupProjectId: groupType === "project" ? group.projectId : undefined,
+                        groupTint: tintOf(group),
                         index,
                         isInToReview: groupType === "toReview",
                         thread,
@@ -1210,7 +1224,7 @@ const HierarchicalThreadList: FC<
                 <div className="flex h-full items-center justify-center">
                     <div className="text-muted-foreground flex items-center gap-2">
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span className="text-sm">{t`Loading threads...`}</span>
+                        <span className="text-sm">{t`Loading chats...`}</span>
                     </div>
                 </div>
                 {threadHandlers.confirmDialog}
@@ -1224,7 +1238,37 @@ const HierarchicalThreadList: FC<
         return (
             <>
                 <div className="text-muted-foreground px-3 py-8 text-center text-sm">
-                    <p>{t`No threads in this section`}</p>
+                    <p>{t`No chats in this section`}</p>
+                </div>
+                {threadHandlers.confirmDialog}
+            </>
+        );
+    }
+
+    // Nor is a computer with no chats, or an account that only works on computers.
+    if (threadGroups.length === 0 && !searchQuery.trim() && runnerFilter !== undefined) {
+        if (isRunnerPending) {
+            return (
+                <>
+                    <div className="text-muted-foreground flex items-center justify-center gap-2 px-3 py-8" role="status">
+                        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                        <span className="text-sm">{t`Loading chats...`}</span>
+                    </div>
+                    {threadHandlers.confirmDialog}
+                </>
+            );
+        }
+
+        // "Cloud" looks only through the chats the sidebar has loaded: an older one may still run there.
+        const emptyText = runnerFilter === CLOUD_RUNNER && threadsData?.isDone === false ? t`None of your latest chats run here` : t`No chats run here`;
+
+        return (
+            <>
+                <div className="text-muted-foreground flex flex-col items-center gap-2 px-3 py-8 text-center text-sm">
+                    <p>{emptyText}</p>
+                    <Button onClick={() => useThreadListUIStore.getState().setSelectedRunner(undefined)} size="sm" variant="outline">
+                        {t`Show all chats`}
+                    </Button>
                 </div>
                 {threadHandlers.confirmDialog}
             </>
@@ -1235,8 +1279,8 @@ const HierarchicalThreadList: FC<
         return (
             <>
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-                    <p className="text-muted-foreground">{t`No threads yet`}</p>
-                    <p className="text-muted-foreground text-xs">{t`Start a new conversation to create your first thread`}</p>
+                    <p className="text-muted-foreground">{t`No chats yet`}</p>
+                    <p className="text-muted-foreground text-xs">{t`Start a new conversation to create your first chat`}</p>
                     <p className="text-muted-foreground mt-2 text-xs">{t`Press ? for keyboard shortcuts`}</p>
                 </div>
                 {threadHandlers.confirmDialog}
@@ -1258,7 +1302,7 @@ const HierarchicalThreadList: FC<
     }
 
     if (threadGroups.length === 0 && searchQuery.trim()) {
-        const message = searchType === "threads" ? t`No threads found for` : t`No messages found for`;
+        const message = searchType === "threads" ? t`No chats found for` : t`No messages found for`;
 
         return (
             <>
@@ -1272,7 +1316,7 @@ const HierarchicalThreadList: FC<
                         <>
                             <p>{`${message} "${searchQuery}"`}</p>
                             <p className="mt-1 text-xs">
-                                {searchType === "threads" ? t`Try searching in thread titles or summaries` : t`Try searching in message content`}
+                                {searchType === "threads" ? t`Try searching in chat titles or summaries` : t`Try searching in message content`}
                             </p>
                         </>
                     )}
@@ -1332,7 +1376,7 @@ const HierarchicalThreadList: FC<
                 // Keyed by what names the section: a collection can be called "Today" or "Pinned".
                 if (group.collection) {
                     return (
-                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`}>
+                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`} tint={tintOf(group)}>
                             {section}
                         </CollectionDropTarget>
                     );
@@ -1469,7 +1513,7 @@ const HierarchicalThreadList: FC<
                                     </Suspense>
                                 )}
                                 <DeleteConfirmationDialog
-                                    description={t`This will permanently delete the project and all associated threads. This action cannot be undone.`}
+                                    description={t`This will permanently delete the project and all associated chats. This action cannot be undone.`}
                                     isDeleting={isDeletingProject}
                                     itemName={projectToDelete?.name}
                                     onConfirm={handleConfirmDeleteProject}

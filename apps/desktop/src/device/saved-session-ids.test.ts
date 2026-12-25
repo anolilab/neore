@@ -2,10 +2,15 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HERE } from "./saved-place";
 import { SavedSessionIds } from "./saved-session-ids";
+
+// The list is written, and so synced, on each record: the cap below needs two thousand of them, and what a sync does is `atomic-file.test.ts`'s to show.
+vi.mock("node:fs", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("node:fs")>()), fsyncSync: () => {} };
+});
 
 const A = `neore-${"a".repeat(32)}`;
 const B = `neore-${"b".repeat(32)}`;

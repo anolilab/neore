@@ -19,7 +19,7 @@ import type { HomeOverview } from "../home/overview";
 type ThreadOrganizations = Parameters<typeof policyOrganizationOf>[0];
 
 /** Notification types whose title is never a subject someone wrote: kept when a row cannot be placed. */
-const SUBJECTLESS_TYPES: ReadonlySet<string> = new Set(["connector_sign_in", "data_export", "device_paired", "usage_alert"]);
+const SUBJECTLESS_TYPES: ReadonlySet<string> = new Set(["archived_chats", "connector_sign_in", "data_export", "device_paired", "usage_alert"]);
 
 const CHAT_LINK = /^\/chat\/([^/?#]+)/;
 

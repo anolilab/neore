@@ -1,0 +1,6 @@
+{
+    "mustContain": ["# Field Report", "## Observations", "Counted from the east bank in April.", "Check the nest count with the warden.", "Comments:"],
+    "mustNotContain": ["SECRET-HIDDEN-RUN", "[cmt:0]", "[^cmt0]"],
+    "tables": 0,
+    "note": "The hidden run is dropped, and the comments come after the text under a Comments: line."
+}

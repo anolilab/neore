@@ -1,3 +1,5 @@
+import ownValue from "@/lib/own-value";
+
 /**
  * What the Files tab and its viewer know about a coding thread's folder, as plain values: the states it can be in, and closed readers for
  * the answers of the computer (`device-core/src/folder_view.rs`). Nothing here touches a store, a URL or storage; a name, a path or a byte
@@ -168,6 +170,19 @@ export const readView = (meta: unknown, bytes: Uint8Array | undefined): FileView
     }
 };
 
+export type SaveAnswer = { bytes: Uint8Array; refused?: undefined } | { bytes?: undefined; refused: ViewReason };
+
+/** A whole file for a copy, or why there is none. A reply that does not fit what it says saves nothing: never a part of the file. */
+export const readSave = (meta: unknown, bytes: Uint8Array | undefined): SaveAnswer => {
+    if (!isRecord(meta) || meta["kind"] !== "whole") {
+        return { refused: isRecord(meta) ? reasonOf(meta["reason"]) : "unreadable" };
+    }
+
+    const whole = bytes ?? new Uint8Array();
+
+    return whole.length === sizeOf(meta) ? { bytes: whole } : { refused: "unreadable" };
+};
+
 /** A folder's own name for an entry: `dir` plus `name`, with forward slashes, as the core takes a relative path. */
 export const joinRel = (directory: string, name: string): string => (directory === "" ? name : `${directory}/${name}`);
 
@@ -203,5 +218,5 @@ export const languageOf = (rel: string): string => {
     const name = baseName(rel);
     const dot = name.lastIndexOf(".");
 
-    return dot <= 0 ? "text" : (LANGUAGE_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? "text");
+    return dot <= 0 ? "text" : (ownValue(LANGUAGE_BY_EXTENSION, name.slice(dot + 1).toLowerCase()) ?? "text");
 };

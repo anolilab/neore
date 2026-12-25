@@ -16,6 +16,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSess
 
 import { anyShellBusy } from "./busy";
 import { TERMINAL_CHANNEL, TERMINAL_EVENT } from "./channels";
+import { createBrowserScript } from "./open-page";
+import { isOwnComputer, pagePort, parsePageAddress } from "./page-request";
 import type { HostEvent, HostRequest } from "./protocol";
 import type { HostHandle, TerminalSession } from "./session";
 import { startSession } from "./session";
@@ -34,8 +36,10 @@ const PARTITION = "neore-terminal";
 interface SshEntry {
     /** The arguments for a restart: only a connection that is still up, never a new one. */
     attach: () => Promise<string[]>;
+    closeForwards: () => Promise<void>;
     /** The arguments for the next start, as `args` returned them when the window opened. Used once. */
     first?: string[];
+    forward: (port: number) => Promise<number>;
     label: string;
 }
 
@@ -100,7 +104,11 @@ export interface SshTerminal {
     args: () => Promise<string[]>;
     /** The arguments for a new shell on the connection that is still up (`hostTerminalAttach`); rejects when it is not, and never connects. */
     attach: () => Promise<string[]>;
+    /** Ends what `forward` opened (`hostForwardClose`). */
+    closeForwards: () => Promise<void>;
     deviceId: string;
+    /** Makes a port of the server's own reachable from this computer alone, over the connection that is up, and answers the port here (`hostForward`). */
+    forward: (port: number) => Promise<number>;
     /** `user@address`, for the window's title and for saying which connection ended. */
     label: string;
 }
@@ -126,6 +134,8 @@ export interface TerminalController extends TerminalOpener {
 }
 
 export interface TerminalOptions {
+    /** Opens a web page the person asked for: in the browser panel when it is switched on, else in the system browser. */
+    openPage?: (url: URL) => void;
     /** Starts a host process. The default is an Electron utility process; tests pass a fake. */
     startHost?: () => HostHandle;
 }
@@ -189,6 +199,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     const availability = terminalAvailability();
     const sshAvailability = availability.available ? sshTerminalAvailability() : availability;
     const startHost = options.startHost ?? forkHost;
+    const browserScript = createBrowserScript();
     const entries = new Map<WebContents, Entry>();
     const byFolder = new Map<string, Entry>();
     /** Every host not yet gone, so one still starting its shell is ended at quit as well. */
@@ -304,6 +315,8 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
             endShell(entry);
             // A window closed before its login started has no login to run.
             entry.login?.end();
+            // eslint-disable-next-line unicorn/prefer-await -- best effort: the forwards end with the connection at the latest
+            entry.ssh?.closeForwards().catch(() => {});
             entries.delete(webContents);
 
             if (byFolder.get(key) === entry) {
@@ -418,7 +431,13 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         const opening = (async () => {
             const first = await terminal.args();
 
-            openWindow(key, homedir(), terminal.label, { attach: terminal.attach, first, label: terminal.label });
+            openWindow(key, homedir(), terminal.label, {
+                attach: terminal.attach,
+                closeForwards: terminal.closeForwards,
+                first,
+                forward: terminal.forward,
+                label: terminal.label,
+            });
         })();
 
         connecting.set(key, opening);
@@ -434,7 +453,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
     const localLaunch = (): Launch => {
         const shell = resolveShell();
 
-        return { args: shell.args, env: shellEnvironment(), file: shell.file, name: path.basename(shell.file) };
+        return { args: shell.args, env: shellEnvironment(process.env, browserScript.path()), file: shell.file, name: path.basename(shell.file) };
     };
 
     const sshLaunch = async (ssh: SshEntry): Promise<Launch> => {
@@ -604,6 +623,40 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         entry.clipboardGrant = entry.session;
     });
 
+    // A link the person clicked, or a program's request they allowed. In a shell on a server, "localhost" is the server: its port is brought here first.
+    handle(TERMINAL_CHANNEL.openPage, async (entry, address) => {
+        const url = parsePageAddress(address);
+
+        if (url === undefined) {
+            return "Only web pages can be opened from here.";
+        }
+
+        if (isOwnComputer(url)) {
+            if (entry.ssh !== undefined) {
+                try {
+                    url.port = String(await entry.ssh.forward(pagePort(url)));
+                } catch {
+                    return `Nothing answers on port ${String(pagePort(url))} of ${entry.ssh.label}, or it may not be brought here.`;
+                }
+
+                // Never as `localhost`: a server's page would get what the person's own projects there keep in the browser.
+                url.hostname = "127.0.0.1";
+            } else if (url.hostname === "0.0.0.0" || url.hostname === "[::]") {
+                // An address to listen on, not one to go to.
+                url.hostname = "localhost";
+            }
+        }
+
+        // The window can go while a server is asked, and then what was brought here goes too.
+        if (entry.closed) {
+            await entry.ssh?.closeForwards();
+        } else {
+            options.openPage?.(url);
+        }
+
+        return undefined;
+    });
+
     handle(TERMINAL_CHANNEL.paste, () => clipboard.readText());
 
     // Quitting ends every shell the app started, before the app is gone. Electron closes the windows between
@@ -657,7 +710,10 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         quitPids.clear();
         hangUpAll();
     });
-    app.on("will-quit", finishQuit);
+    app.on("will-quit", () => {
+        finishQuit();
+        browserScript.dispose();
+    });
 
     /** Whether quitting now would stop a command: see `busy.ts`. A shell on a server and a running login count while they are open. */
     const runningCommand = (): Promise<boolean> | undefined => {

@@ -13,8 +13,8 @@ import {
     MAX_MCP_RESOURCE_BODY_BYTES,
     MAX_MCP_TOOL_BODY_BYTES,
     MAX_OPTIMIZER_BODY_BYTES,
+    MAX_RECORDING_BODY_BYTES,
     MAX_SAVED_PROMPT_BODY_BYTES,
-    MAX_WORKFLOW_RUN_BODY_BYTES,
 } from "./chat/lib/body-limits";
 import { ENVIRONMENT, PUBLIC_ORIGIN, SITE_URL, TURNSTILE_SECRET_KEY, TURNSTILE_SITE_KEY } from "./env";
 import { assertEnv } from "./lib/env-validation";
@@ -23,6 +23,7 @@ import { handleSignedGet } from "./lib/signed-storage";
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS, UPLOAD_PATH } from "./lib/upload-paths";
 import { httpLogger } from "./lib/logger";
 import { onCallerShard, onRoutedShard, onThreadShard, withBodyLimit } from "./lib/http-shard";
+import type { ServiceFetch } from "./lib/services";
 import { PUBLIC_API_PREFIX } from "./public-api/identity";
 import { createPublicApiRouter, publicApiUploadGate } from "./public-api/router";
 
@@ -125,10 +126,6 @@ app.post(
 app.post(
     "/prompts/optimize",
     httpAction(withBodyLimit(MAX_SAVED_PROMPT_BODY_BYTES, onCallerShard(lazy(async () => await import("./prompts/http"), "default")))),
-);
-app.post(
-    "/workflow/stream",
-    httpAction(withBodyLimit(MAX_WORKFLOW_RUN_BODY_BYTES, onCallerShard(lazy(async () => await import("./workflow/http"), "default")))),
 );
 
 // MCP Apps proxy endpoints — fetch ui:// resources and call tools on behalf of the browser
@@ -257,6 +254,14 @@ app.post("/source-control/webhook/:watchId", async (c) => {
     return await routeWatchWebhook(c.var.lunora, c.req.raw, c.req.param("watchId"));
 });
 
+// An image or video uploaded with a pull request on a Git host (no session: the signed ticket names the account, the pull request and
+// its end). Read with the person's own token on their shard (`source-control/media.ts`).
+app.get("/source-control/media/:ticket", async (c) => {
+    const { serveMedia } = await import("./source-control/media");
+
+    return await serveMedia(c.var.lunora, c.req.raw, c.req.param("ticket"));
+});
+
 // The hand back of a page that closes while its person controls the agent's browser: a beacon, so no session. The
 // body is the claim's signed release token, which names the shard (`browser/release-http.ts`).
 app.post("/browser/release", httpAction(lazy(async () => await import("./browser/release-http"), "releaseControlHttpAction")));
@@ -268,12 +273,23 @@ app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http")
 // The same computer asks whether a chat has a fork still being copied, before it sends a prompt typed in its own window
 // (signed like an ingest post; the answer is one boolean). `acp/http.ts#hostForkHoldHttpAction`.
 app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
+
+// A paired computer asks for its account's key for the hashes that stand for a repository (signed like an ingest post). `acp/http.ts#hostRepoKeyHttpAction`.
+app.post("/hosts/repo-key", httpAction(lazy(async () => await import("./acp/http"), "hostRepoKeyHttpAction")));
 app.post("/hosts/worktree-state", httpAction(lazy(async () => await import("./acp/http"), "hostWorktreeStateHttpAction")));
+
+// A machine paired by code (`neore-host run`): it comes online, takes the calls signed for it and answers them. Signed under a domain of its
+// own; off (404) unless HEADLESS_HOST_SERVICE is set. `devices/service-http.ts`.
+app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/service-http"), "hostServiceHttpAction")));
 
 // The same computer asks for the gateway token of a session started from the web, and gives it back when the session ends (signed like
 // an ingest post; the token is in the answer once, never in a call, the page or a record). `acp/gateway-token-http.ts`.
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
 app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
+
+// The same computer shares a dev server with its owner's other devices, keeps the share going and ends it (signed under a domain of its own).
+// `acp/preview-http.ts`.
+app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));
 
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.
@@ -301,6 +317,21 @@ app.post(
     httpAction(onCallerShard(lazy(async () => await import("./notifications/push-content-http"), "pushContentHttpAction"))),
 );
 app.post("/extension/auth/revoke", httpAction(lazy(async () => await import("./auth/extension-grant-http"), "revokeExtensionSessionHttpAction")));
+
+// A recording from the phone's message box, turned into text and kept nowhere (`voice/transcription-http.ts`). An HTTP action has no
+// `ctx.services`, so the gateway's binding is handed over from the Worker's own env, as the bucket is for uploads.
+app.post("/voice/transcribe", async (c) => {
+    const gateway = c.env["SERVICE_LLM_GATEWAY"] as { fetch: ServiceFetch };
+
+    return await withBodyLimit(
+        MAX_RECORDING_BODY_BYTES,
+        onCallerShard(async (context, request) => {
+            const { transcribeRecording } = await import("./voice/transcription-http");
+
+            return await transcribeRecording(context, request, async (input, init) => await gateway.fetch(input, init));
+        }),
+    )(c.var.lunora, c.req.raw);
+});
 
 app.post("/chat/start", httpAction(onCallerShard(lazy(async () => await import("./chat/http"), "chatStartHttpAction"))));
 

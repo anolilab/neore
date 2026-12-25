@@ -135,7 +135,15 @@ describe("checksOf", () => {
             total: 3,
         };
 
-        expect(checksOf(summary)).toEqual({ failing: [], settled: false, status: "passing" });
+        // The one nobody waits for may still run: a pipeline has passed before one it started and does not wait for.
+        expect(checksOf(summary)).toEqual({ failing: [], settled: true, status: "passing" });
+    });
+
+    it("waits for every check to finish where none is required", () => {
+        const running = { checks: [check("build", "pending", false)], required: { complete: true, patterns: [] }, total: 1 };
+
+        expect(checksOf(running)).toMatchObject({ settled: false });
+        expect(checksOf({ ...running, checks: [check("build", "success", false)] })).toMatchObject({ settled: true, status: "passing" });
     });
 
     it("is not settled while a required check has not reported", () => {
@@ -751,6 +759,53 @@ describe("observeWatched", () => {
         };
 
         await expect(observeWatched(request, TARGET, stubs)).rejects.toBeInstanceOf(HostApiError);
+    });
+
+    it.each([
+        ["behind", true],
+        ["blocked", false],
+        ["unknown", undefined],
+    ])("reads from the state %s whether a rebase is needed", async (mergeState, rebaseNeeded) => {
+        const { driver, login } = dependencies([], 0) as { driver: object; login: () => Promise<string> };
+        const getPullRequest = vi.fn().mockResolvedValue({ ...detail("open"), mergeState });
+        const { observation: observed } = await observeWatched(request, TARGET, { driver: { ...driver, getPullRequest } as never, login });
+
+        expect(observed.rebaseNeeded).toBe(rebaseNeeded);
+    });
+
+    describe("the comments", () => {
+        const observe = async (newestNoteAt: Mock, noteAt?: number) => {
+            const { driver, login } = dependencies([], 0) as { driver: object; login: () => Promise<string> };
+
+            return await observeWatched(
+                request,
+                { ...TARGET, ...(noteAt !== undefined && { noteAt }) },
+                { driver: { ...driver, newestNoteAt } as never, login },
+            );
+        };
+
+        it("are not read at first: the watch starts from the moment of the read", async () => {
+            const newestNoteAt = vi.fn();
+            const before = Date.now();
+            const { observation: observed } = await observe(newestNoteAt);
+
+            expect(observed.noteAt).toBeGreaterThanOrEqual(before);
+            expect(newestNoteAt).not.toHaveBeenCalled();
+        });
+
+        it("are asked for since the last one seen", async () => {
+            const newestNoteAt = vi.fn().mockResolvedValue(2000);
+            const { observation: observed } = await observe(newestNoteAt, 1000);
+
+            expect(observed.noteAt).toBe(2000);
+            expect(newestNoteAt).toHaveBeenCalledExactlyOnceWith(request, { number: 7, repository: "octo/hello" }, 1000);
+        });
+
+        it("are left out when nothing is newer or the host refuses the read, and a 401 goes up", async () => {
+            await expect(observe(vi.fn().mockResolvedValue(null), 1000)).resolves.not.toHaveProperty("observation.noteAt");
+            await expect(observe(vi.fn().mockRejectedValue(new HostApiError("no", 403)), 1000)).resolves.not.toHaveProperty("observation.noteAt");
+            await expect(observe(vi.fn().mockRejectedValue(new HostApiError("no", 401)), 1000)).rejects.toBeInstanceOf(HostApiError);
+        });
     });
 
     it("removes the watcher's own reviews before the bound, so 100 self-reviews do not crowd out another reviewer", async () => {

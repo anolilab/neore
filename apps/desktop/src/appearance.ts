@@ -1,7 +1,9 @@
 /**
  * How a site window looks before the page paints it, and the system accent colour the page may follow.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+
+import { writeFileAtomicSync } from "./atomic-file";
 
 /**
  * `--background` of `packages/ui/src/global.css` (`--brand-frost`, `--brand-ink`). The window is filled with it
@@ -72,10 +74,7 @@ export const readAppearance = (file: string): Appearance | undefined => {
 
 /** Temp file, then rename: a crash mid-write leaves the old file, never a torn one. */
 export const writeAppearance = (file: string, appearance: Appearance): void => {
-    const temporary = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(temporary, `${JSON.stringify({ dark: appearance.dark })}\n`);
-    renameSync(temporary, file);
+    writeFileAtomicSync(file, `${JSON.stringify({ dark: appearance.dark })}\n`);
 };
 
 const ACCENT_PATTERN = /^#?([\da-f]{6})(?:[\da-f]{2})?$/iu;

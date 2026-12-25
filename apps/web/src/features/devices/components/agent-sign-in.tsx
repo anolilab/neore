@@ -1,17 +1,19 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { SignInUnavailableReason } from "@neore/client-runtime";
-import { signInAgentRow, signInAvailability } from "@neore/client-runtime";
+import { signInAgentRow, signInAvailability, signInRunningElsewhere } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { toast } from "sonner";
 
+import useMinuteClock from "@/features/chat/thread-list/hooks/use-minute-clock";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { copySignInText, signInEndText, signInRefusalText, uncheckedAgentText } from "../lib/agent-sign-in-text";
+import { copySignInText, signInEndText, signInHintText, signInRefusalText } from "../lib/agent-sign-in-text";
+import OpenDeviceSettings from "./open-device-settings";
 
 /** Off by default: the rows below start a sign-in on the person's computer, so they are switched on per account, beside the computer's own switch. */
 export const AGENT_SIGN_IN_FLAG = "agent-sign-in-relay";
@@ -73,21 +75,35 @@ export const useAgentSignInActions = (deviceId: string) => {
     };
 };
 
-/** The one line of why a sign-in cannot start from here (the Neore app on the computer is old, or its own switch is off). */
-export const SignInUnavailableNote: FC<{ device: { name: string }; reason: SignInUnavailableReason }> = ({ device, reason }) => {
+/**
+ * The one line of why a sign-in cannot start from here (the Neore app on the computer is old, its own switch is off, or the method is finished there),
+ * with a button to that computer's device window where it is the computer this page runs on and the step is in that window.
+ */
+export const SignInUnavailableNote: FC<{ device: { _id: string; name: string }; reason: SignInUnavailableReason }> = ({ device, reason }) => {
     const { t } = useLingui();
+    let note: string;
 
     if (reason === "no_methods") {
-        return <p className="text-muted-foreground text-xs">{t`Other ways to sign in are finished in the Neore app on ${device.name}.`}</p>;
+        note = t`Other ways to sign in are finished in the Neore app on ${device.name}.`;
+    } else if (reason === "update") {
+        note = t`Update the Neore app on ${device.name} to sign in to its coding agents from here.`;
+    } else {
+        note = t`To sign in to the coding agents on ${device.name} from here, turn on "Let my other devices sign in coding agents on this computer" in the Neore app on that computer.`;
     }
 
-    return reason === "update" ? (
-        <p className="text-muted-foreground text-xs">{t`Update the Neore app on ${device.name} to sign in to its coding agents from here.`}</p>
-    ) : (
-        <p className="text-muted-foreground text-xs">
-            {t`To sign in to the coding agents on ${device.name} from here, turn on "Let my other devices sign in coding agents on this computer" in the Neore app on that computer.`}
-        </p>
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <p className="text-muted-foreground text-xs">{note}</p>
+            {reason !== "update" && <OpenDeviceSettings deviceId={device._id} />}
+        </div>
     );
+};
+
+/** What the person is told while no link has come yet: the computer stops a sign-in that shows none by itself, so nobody has to watch it. */
+const NoLinkNote: FC = () => {
+    const { t } = useLingui();
+
+    return <p className="text-muted-foreground text-xs">{t`If no link comes within about 30 seconds, the sign-in stops by itself.`}</p>;
 };
 
 /**
@@ -105,7 +121,10 @@ const SignInLink: FC<{ busy: boolean; link: { host: string; href: string } | und
     return (
         <div className="space-y-2" role="status">
             {link === undefined ? (
-                <p className="text-sm">{t`Waiting for the agent's sign-in link…`}</p>
+                <>
+                    <p className="text-sm">{t`Waiting for the agent's sign-in link…`}</p>
+                    <NoLinkNote />
+                </>
             ) : (
                 <>
                     <p className="text-sm">{t`Open this page to finish signing in. It opens ${link.host}.`}</p>
@@ -143,7 +162,7 @@ export const AgentSignInAgent: FC<{
     actions: ReturnType<typeof useAgentSignInActions>;
     agent: AgentView;
     attempt: Attempt | undefined;
-    device: { name: string };
+    device: { _id: string; name: string };
 
     /**
      * The chat's own card: the chat has just found the agent signed out, so the name (the card says it) and the stored badge are left out, a sign-in is
@@ -151,10 +170,14 @@ export const AgentSignInAgent: FC<{
      */
     inChat?: boolean;
     online: boolean;
-}> = ({ actions, agent, attempt, device, inChat = false, online }) => {
+
+    /** Another agent's sign-in runs on this computer (`signInRunningElsewhere`): it runs one at a time, so a start here would be refused. */
+    otherRunning?: boolean;
+}> = ({ actions, agent, attempt, device, inChat = false, online, otherRunning = false }) => {
     const { i18n, t } = useLingui();
     const { busy } = actions;
-    const row = signInAgentRow(agent, attempt, { inChat });
+    const row = signInAgentRow(agent, attempt, { inChat, online, otherRunning });
+    const cancellable = attempt !== undefined && attempt.attemptId !== "";
 
     return (
         <>
@@ -163,23 +186,40 @@ export const AgentSignInAgent: FC<{
                 {!inChat && <StateBadge state={agent.state} />}
                 {agent.problem !== undefined && <span className="text-muted-foreground text-xs">{signInEndText(agent.problem, i18n)}</span>}
             </div>
-            {row.pending?.state === "starting" && <p className="text-sm" role="status">{t`Starting the sign-in…`}</p>}
+            {row.pending?.state === "starting" && (
+                <div className="space-y-2" role="status">
+                    <p className="text-sm">{t`Starting the sign-in…`}</p>
+                    <NoLinkNote />
+                    {cancellable && (
+                        <Button disabled={busy} onClick={() => actions.cancel(agent.agentKey)} size="sm" variant="ghost">
+                            {t`Cancel`}
+                        </Button>
+                    )}
+                </div>
+            )}
             {row.pending?.state === "waiting" && (
                 <SignInLink busy={busy} link={row.pending.link} message={row.pending.message} onCancel={() => actions.cancel(agent.agentKey)} />
             )}
             {row.ended !== undefined && (
-                <p className="text-sm" role="status">
-                    {signInEndText(row.ended.reason, i18n)}
-                </p>
+                <div className="flex flex-wrap items-center gap-2" role="status">
+                    <p className="text-sm">{signInEndText(row.ended.reason, i18n)}</p>
+                    {row.ended.reason === "no_link" && <OpenDeviceSettings deviceId={device._id} />}
+                </div>
             )}
-            {row.showCheck && inChat && agent.checkedAt === undefined && <p className="text-muted-foreground text-xs">{uncheckedAgentText(i18n)}</p>}
+            {row.showCheck && row.hint !== undefined && <p className="text-muted-foreground text-xs">{signInHintText(row.hint, device.name, i18n)}</p>}
             {row.showCheck && (
                 <div className="flex flex-wrap items-center gap-2">
                     <Button disabled={!online || busy} onClick={() => actions.check(agent.agentKey)} size="sm" variant="outline">
                         {t`Check`}
                     </Button>
                     {row.signInMethods.map((method) => (
-                        <Button disabled={!online || busy} key={method.id} onClick={() => actions.start(agent.agentKey, method.id)} size="sm" variant="outline">
+                        <Button
+                            disabled={!online || busy || otherRunning}
+                            key={method.id}
+                            onClick={() => actions.start(agent.agentKey, method.id)}
+                            size="sm"
+                            variant="outline"
+                        >
                             {t`Sign in with ${method.name}`}
                         </Button>
                     ))}
@@ -199,6 +239,7 @@ const AgentSignInRows: FC<{ device: DeviceRef; online: boolean }> = ({ device, o
     const { t } = useLingui();
     const { data } = useAgentAuth(device._id);
     const actions = useAgentSignInActions(device._id);
+    const now = useMinuteClock();
     const availability = signInAvailability(data);
 
     if (data === undefined || data === null || data.agents.length === 0 || availability === undefined) {
@@ -219,6 +260,7 @@ const AgentSignInRows: FC<{ device: DeviceRef; online: boolean }> = ({ device, o
                         attempt={data.attempts.find((candidate) => candidate.agentKey === agent.agentKey)}
                         device={device}
                         online={online}
+                        otherRunning={signInRunningElsewhere(data.attempts, agent.agentKey, now)}
                     />
                 </li>
             ))}

@@ -13,7 +13,15 @@ import { askUserShowedFiles, messageCarriesOutsideAgentText, messagesCarryAttach
 const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp", "web"]);
 
 /** Tool results that count as `knowledge` taint (`devices/lib/taint.ts`), and the ones among them that hold only the person's own memories. */
-const KNOWLEDGE_RESULTS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
+const KNOWLEDGE_RESULTS: ReadonlySet<string> = new Set([
+    "forget",
+    "knowledgeSearch",
+    "listChats",
+    "procedure_read",
+    "remember",
+    "searchMemory",
+    "searchPastChats",
+]);
 const OWN_MEMORY_RESULTS: ReadonlySet<string> = new Set(["forget", "remember", "searchMemory"]);
 
 type Messages = Parameters<typeof computeTaint>[0] & Parameters<typeof messagesCarryAttachedText>[0];

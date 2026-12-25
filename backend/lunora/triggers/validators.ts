@@ -87,6 +87,14 @@ export const vEventState = v.object({
 export type EventState = Infer<typeof vEventState>;
 
 /**
+ * The workflow a trigger starts instead of an agent (`triggers/workflow-target.ts`). `inputs` are the workflow's inputs as texts; one may
+ * name the delivery with `{{payload.<field>}}`.
+ */
+export const vTriggerWorkflow = v.object({ inputs: v.optional(v.record(v.string(), v.string())), projectId: v.id("projects") });
+
+export type TriggerWorkflow = Infer<typeof vTriggerWorkflow>;
+
+/**
  * What a scheduled routine looks at before its agent runs (`triggers/precheck.ts`): a page (optionally one element of it)
  * or a thread. One object per kind, so a mismatched set of fields cannot be stored.
  */

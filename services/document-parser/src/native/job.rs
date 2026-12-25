@@ -22,7 +22,7 @@ use tokio::{
 use super::{
     Config, ContentFormat, ErrorEvent, Registration,
     child::{ChildArgs, apply_rlimits},
-    page_refusal, plan_slices,
+    page_refusal, plan_slices, resume_slices,
 };
 
 /// How long a child may run past xberg's own `extraction_timeout_secs` before the server kills it.
@@ -36,6 +36,8 @@ pub struct Params {
     pub ocr: bool,
     /// The number of parts the file was sent in.
     pub parts: u32,
+    /// The first page to read, 1 for a whole read: a resumed job skips the pages before it.
+    pub from_page: u32,
 }
 
 /// The way out of a job's event stream: bytes to the client, and the cancel flag.
@@ -186,12 +188,22 @@ async fn drive(config: &Config, dir: &Path, params: &Params, ctl: &Ctl) -> Resul
     }
 
     let size = config.slice_size(params.ocr);
-    let slices = match pages {
-        Some(pages) if pages > size => plan_slices(pages, size).into_iter().map(Some).collect(),
-        Some(pages) => vec![Some((1, pages))],
+    // The refusals above judge the whole document; a resume only narrows what is read.
+    let planned = match pages {
+        Some(pages) if pages > size => plan_slices(pages, size),
+        Some(pages) => vec![(1, pages)],
+        None => Vec::new(),
+    };
+    let slices: Vec<Option<(u32, u32)>> = match pages {
+        Some(_) => resume_slices(planned, params.from_page)
+            .into_iter()
+            .map(Some)
+            .collect(),
         None => vec![None],
     };
-    let sliced = slices.len() > 1;
+    // A document of one slice is read in place, unless a resume starts inside it: then the rest is cut
+    // out, so the child numbers its pages from the cut's own range.
+    let sliced = pages.is_some_and(|pages| pages > size || params.from_page > 1);
     // Without a page count xberg's own cap is all that counts pages, so an OCR job gets the OCR cap.
     let max_pages = if pages.is_none() && params.ocr {
         config.max_pages.min(config.max_ocr_pages)
@@ -240,6 +252,7 @@ async fn drive(config: &Config, dir: &Path, params: &Params, ctl: &Ctl) -> Resul
             memory_limit: config.memory_limit,
             cpu_limit_secs: config.cpu_limit_secs,
             range,
+            whole: !sliced,
         };
         let result = run_child(config, &child).await;
 
@@ -265,7 +278,8 @@ async fn drive(config: &Config, dir: &Path, params: &Params, ctl: &Ctl) -> Resul
         }
     }
 
-    if !any_text {
+    // A resumed job's earlier slices were stored by the caller: only a whole read can find no text.
+    if !any_text && params.from_page <= 1 {
         // Every slice was empty: a scan, or a document with no text. One empty slice among text
         // is only a blank stretch and was sent as it was.
         ctl.send_error(

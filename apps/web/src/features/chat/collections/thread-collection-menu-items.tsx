@@ -1,13 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@neore/ui/components/responsive-dropdown-menu";
-import cn from "@neore/ui/utils/cn";
 import { FolderMinus, FolderPlus } from "lucide-react";
 import type { FC } from "react";
 
-import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { showError } from "@/lib/toast";
 
 import { useCollectionDialogStore } from "./collection-dialog-store";
+import CollectionIcon from "./collection-icon";
 import { useCollectionActions } from "./use-collection-actions";
 import { useThreadCollections } from "./use-thread-collections";
 
@@ -26,7 +25,7 @@ const ThreadCollectionMenuItems: FC<ThreadCollectionMenuItemsProps> = ({ collect
 
     const file = (target: string | null) => {
         actions.fileThreads([threadId], target).catch((error: unknown) => {
-            showError(error instanceof Error ? error : t`Failed to move thread`);
+            showError(error instanceof Error ? error : t`Failed to move chat`);
         });
     };
 
@@ -36,7 +35,7 @@ const ThreadCollectionMenuItems: FC<ThreadCollectionMenuItemsProps> = ({ collect
                 .filter((collection) => collection._id !== collectionId)
                 .map((collection) => (
                     <DropdownMenuItem key={collection._id} onClick={() => file(collection._id)}>
-                        <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[collection.color])} />
+                        <CollectionIcon color={collection.color} icon={collection.icon} />
                         <span className="truncate">{collection.name}</span>
                     </DropdownMenuItem>
                 ))}

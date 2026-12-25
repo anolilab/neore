@@ -78,10 +78,13 @@ quick-xml = "0.42"
 # Reads a text body that is not UTF-8 (`shape::decode_text`). The version and default features are
 # xberg's own, so the wasm gets no second copy.
 encoding_rs = "0.8.44"
+# Guesses the charset of a CSV or TSV that is not Unicode (`shape::decode_delimited`): xberg's own
+# guess reads Windows-1252 German as a CJK charset. Pinned exactly; `encoding_rs` is the copy above.
+chardetng = "=1.0.0"
 # The patched copy (see [patch.crates-io]); the namespace budget is shared across the parts of one request.
 roxmltree = "0.21"
-# The patched copy (see [patch.crates-io]): html5ever interns every long attribute and tag name in its
-# global table, which the patched copy keeps in a growable set under a seeded hasher (`seed_name_interning`).
+# The patched copy (see [patch.crates-io]): html5ever interns every long attribute and tag name in one
+# table for the whole process, which the patched copy keeps in a growable set under a seeded hasher (`seed_name_interning`).
 string_cache = { version = "0.11", default-features = false }
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
 # The native server only (feature `native`).

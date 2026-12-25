@@ -1,5 +1,5 @@
 /**
- * An agent's use of the panel. The core asks twice about each call (`device-core/src/engine/browser.rs`): first what it WOULD do, in words
+ * An agent's use of the panel. The core asks twice about each call (`device-core/src/engine/panel.rs`): first what it WOULD do, in words
  * for the person, then, once they agreed, to do that. A description is good once, for the page it was made from: when the page, or an
  * element it names, is no longer what the person was shown, nothing is done.
  *
@@ -8,6 +8,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 
+import { shown } from "../../shown.js";
 import { isPrivateTarget, isServicePort, parsePageUrl } from "../address.js";
 import type { PageDriver } from "./driver.js";
 import { isKey, needsElement } from "./driver.js";
@@ -39,6 +40,12 @@ export interface AgentMark {
     busy: boolean;
     /** The person has taken it over. */
     held: boolean;
+}
+
+/** What a recording is told (`recording/recorder.ts`). */
+export interface AgentRecorder {
+    /** The page as it is now, after a step in our words, which hold nothing that was typed. `false` when there is no picture of it. */
+    note: (moment: { agent: string; caption: string; profile: string; tab: AgentTab }) => Promise<boolean>;
 }
 
 export interface BrowserQuestion {
@@ -76,6 +83,8 @@ interface Plan {
     /** The document it was made for; absent for one that opens a page. */
     document?: number;
     elements: Map<number, ElementRef>;
+    /** There was no picture of the page in this call, and none is tried again: each try takes of the agent's time. */
+    isUnseen?: boolean;
     label: string;
     profile: string;
     steps: Step[];
@@ -113,24 +122,6 @@ const STOPPED = "The call was cancelled.";
 
 const PAST: Readonly<Record<string, string>> = { button: "the button", link: "the link", textbox: "the text field" };
 
-/** Characters that show nothing, or turn the direction of what follows. The last one is a symbol by its class, and blank all the same. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
-
-/** Everything that looks like the marks we put around these words. */
-const QUOTES = /[\p{Pi}\p{Pf}„‚❛❜❝❞〝〞〟＂]/gu;
-
-/**
- * Words of the agent or of the page, for the person who approves them. What nobody would see is shown as what it is, and a quotation mark
- * as a plain one: text in “…” ends where we end it, and cannot pass for another step or hide a part of itself.
- */
-const shown = (text: string): string =>
-    text
-        .replaceAll(QUOTES, '"')
-        .replaceAll(/\r?\n/gu, "⏎")
-        .replaceAll(UNSEEN, (mark) => `<U+${(mark.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`)
-        .replaceAll(/\p{Zs}{3,}/gu, (run) => ` <${String(run.length)} spaces> `)
-        .replaceAll(/\p{Zs}/gu, " ");
-
 /** An element by its kind and name, and by its site where that is not the page's. */
 const nameOf = ({ name, origin, role }: ElementRef, site: string): string =>
     `${PAST[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”${origin === site ? "" : `, in a frame of ${shown(origin)}`}`;
@@ -157,6 +148,35 @@ const effectOf = ({ detail, role }: ElementRef): string => {
 
 const isSame = (known: ElementRef, now: Awaited<ReturnType<PageDriver["look"]>>): boolean =>
     now?.name === known.name && now.role === known.role && now.detail === known.detail && now.origin === known.origin;
+
+/** A step for a recording. Unlike the words the person approves it leaves out what is typed or chosen: a recording is kept. */
+const captionOf = (index: number, { elements, steps }: Plan): string => {
+    const step = steps[index] as Step;
+    const element = elements.get(step.ref ?? 0);
+    const name = element === undefined ? "the page" : `${PAST[element.role] ?? `the ${element.role}`} “${shown(element.name).slice(0, 120)}”`;
+
+    switch (step.do) {
+        case "back": {
+            return "Goes back";
+        }
+        case "click": {
+            // Which one was chosen can be the month of a card.
+            return element?.role === "option" ? "Clicks an option" : `Clicks ${name}`;
+        }
+        case "press": {
+            return `Presses ${step.key ?? ""}`;
+        }
+        case "scroll": {
+            return `Scrolls ${step.direction ?? "down"}`;
+        }
+        case "select": {
+            return `Chooses in ${name}`;
+        }
+        default: {
+            return `Types into ${name}`;
+        }
+    }
+};
 
 const planOpen = (input: unknown): { plan: Pick<Plan, "elements" | "steps" | "url">; words: string } => {
     const url = parsePageUrl(String((input as { url?: unknown } | null)?.url ?? ""));
@@ -316,7 +336,7 @@ export class AgentBrowser {
 
     public constructor(
         private readonly panel: AgentPanel,
-        private readonly options: { now: () => number; onProfile: (profile: string, name: string) => void },
+        private readonly options: { now: () => number; onProfile: (profile: string, name: string) => void; recorder?: AgentRecorder },
     ) {}
 
     /** Answers one question of the core: what it says, or `error`. Never throws. */
@@ -494,6 +514,8 @@ export class AgentBrowser {
         // Once there is a page: a tab that never had one answers nothing.
         await driver.begin(() => this.guard(tab, id), tab.isAsking);
 
+        await this.note(plan, tab, id, plan.url === undefined ? "Looks at the page" : `Opens ${shown(plan.url.origin)}`);
+
         for (const index of plan.steps.keys()) {
             if (index > 0 && driver.document !== plan.document) {
                 notes.push(`The page changed after step ${String(index)}; the other steps were not done.`);
@@ -505,6 +527,8 @@ export class AgentBrowser {
             await carryOutStep(index, plan, tab);
             // eslint-disable-next-line no-await-in-loop -- as above
             await driver.afterStep();
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await this.note(plan, tab, id, captionOf(index, plan));
 
             if (tab.isAsking()) {
                 notes.push(`After step ${String(index + 1)}: ${ASKING}`);
@@ -529,6 +553,23 @@ export class AgentBrowser {
         this.sessions.set(plan.thread, { profile: plan.profile, seen: { document: driver.document, snapshot }, tab: tab.id });
 
         return [...notes, snapshot.text].join("\n\n");
+    }
+
+    /** Tells the recording. Nothing of a page the person has or is asked something by, and nothing that goes wrong here keeps the agent from its work. */
+    private async note(plan: Plan, tab: AgentTab, id: number, caption: string): Promise<void> {
+        if (this.options.recorder === undefined || plan.isUnseen === true) {
+            return;
+        }
+
+        try {
+            this.guard(tab, id);
+
+            const { label: agent, profile } = plan;
+
+            Object.assign(plan, { isUnseen: !(await this.options.recorder.note({ agent, caption, profile, tab })) });
+        } catch {
+            Object.assign(plan, { isUnseen: true });
+        }
     }
 
     /** Before every input: the person may have taken the tab, or stopped the call, since the last one. */

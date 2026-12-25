@@ -73,7 +73,7 @@ const addRequest = (userId: string, threadId: string, createdAt: number, fields:
         });
     });
 
-type Waiting = { chats: { count: number; preview?: string; since: number; threadId: string }[]; complete: boolean };
+type Waiting = { chats: { count: number; preview?: string; since: number; threadId: string }[]; commandWaits: number; complete: boolean };
 
 // The loader over the unguarded harness: row-level security hides other people's rows in a call made as someone, so only this shows
 // whether the handler's own scoping holds.
@@ -94,17 +94,56 @@ describe("getWaitingDetails", () => {
 
         const answer = await harness.withIdentity({ userId: OWNER } as never).query(getWaitingDetails as never, {} as never);
 
-        expect(answer).toEqual({ chats: [{ count: 1, preview: "Which region?", since: NOW - 1000, threadId: thread }], complete: true });
+        expect(answer).toEqual({ chats: [{ count: 1, preview: "Which region?", since: NOW - 1000, threadId: thread }], commandWaits: 0, complete: true });
         vi.restoreAllMocks();
     });
 
     it("counts a chat's waiting requests, dates it from the oldest, and shows a question when every request is one", async () => {
         const thread = await addThread(OWNER);
 
-        await addRequest(OWNER, thread, NOW - 3000, { preview: "Which region?" });
-        await addRequest(OWNER, thread, NOW - 5000, { preview: "Which size?" });
+        await addRequest(OWNER, thread, NOW - 3000, { pauseId: "pause-1", preview: "Which region?" });
+        await addRequest(OWNER, thread, NOW - 5000, { pauseId: "pause-1", preview: "Which size?" });
 
-        expect(await waitingFor(OWNER)).toEqual({ chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }], complete: true });
+        expect(await waitingFor(OWNER)).toEqual({
+            chats: [{ count: 2, preview: "Which size?", since: NOW - 5000, threadId: thread }],
+            commandWaits: 0,
+            complete: true,
+        });
+    });
+
+    it("counts and dates only the newest pause: a request left over from an earlier one can no longer be answered", async () => {
+        const thread = await addThread(OWNER);
+        const beforePauseIds = await addThread(OWNER);
+
+        // Of two requests one was answered; the run went on and stopped again to ask a question.
+        await addRequest(OWNER, thread, NOW - 9000, { pauseId: "pause-1", resolvedAt: NOW - 8000, status: "approved" });
+        await addRequest(OWNER, thread, NOW - 9000, { pauseId: "pause-1" });
+        await addRequest(OWNER, thread, NOW - 1000, { pauseId: "pause-2", preview: "Which region?" });
+        await addRequest(OWNER, beforePauseIds, NOW - 7000);
+        await addRequest(OWNER, beforePauseIds, NOW - 2000);
+        await addRequest(OWNER, beforePauseIds, NOW - 2000);
+
+        const { chats } = await waitingFor(OWNER);
+        const byThread = new Map(chats.map((chat) => [chat.threadId, chat]));
+
+        expect(byThread.get(thread)).toEqual({ count: 1, preview: "Which region?", since: NOW - 1000, threadId: thread });
+        expect(byThread.get(beforePauseIds)).toEqual({ count: 2, since: NOW - 2000, threadId: beforePauseIds });
+    });
+
+    it("counts the chats that wait only for a command on the caller's computer, locked ones too, and leaves out the ones that no longer do", async () => {
+        const asks = await addThread(OWNER, { inputNeededUntil: NOW + 1 });
+
+        await addRequest(OWNER, asks, NOW - 1000, { preview: "Which region?" });
+        await addThread(OWNER, { inputNeededUntil: NOW + 1, status: "running" });
+        await addThread(OWNER, { inputNeededUntil: NOW + 1, lockedAt: 1 });
+        await addThread(OWNER, { inputNeededUntil: NOW });
+        await addThread(OWNER, { deleted: true, inputNeededUntil: NOW + 1 });
+        await addThread(OTHER, { inputNeededUntil: NOW + 1 });
+
+        const { chats, commandWaits } = await waitingFor(OWNER);
+
+        expect(chats.map(({ threadId }) => threadId)).toEqual([asks]);
+        expect(commandWaits).toBe(2);
     });
 
     it("never returns another person's requests", async () => {
@@ -120,7 +159,7 @@ describe("getWaitingDetails", () => {
         const { chats } = await waitingFor(OWNER);
 
         expect(chats).toEqual([{ count: 1, preview: "Mine?", since: NOW - 1000, threadId: mine }]);
-        expect(await waitingFor("user-nobody")).toEqual({ chats: [], complete: true });
+        expect(await waitingFor("user-nobody")).toEqual({ chats: [], commandWaits: 0, complete: true });
     });
 
     it("gives a chat that waits for an approval no text, even beside a question", async () => {
@@ -128,8 +167,8 @@ describe("getWaitingDetails", () => {
         const mixed = await addThread(OWNER);
 
         await addRequest(OWNER, approval, NOW - 1000);
-        await addRequest(OWNER, mixed, NOW - 2000, { preview: "Which one?" });
-        await addRequest(OWNER, mixed, NOW - 1500);
+        await addRequest(OWNER, mixed, NOW - 2000, { pauseId: "pause-1", preview: "Which one?" });
+        await addRequest(OWNER, mixed, NOW - 1500, { pauseId: "pause-1" });
 
         const { chats } = await waitingFor(OWNER);
         const byThread = new Map(chats.map((chat) => [chat.threadId, chat]));
@@ -205,6 +244,8 @@ describe("getWaitingDetails", () => {
 
         expect(complete).toBe(false);
         expect(chats).toHaveLength(WAITING_DETAILS_READ_LIMIT);
+        // What is lost is the oldest request, not the pause a chat waits on now.
+        expect(chats.map((chat) => chat.threadId)).toEqual(threads.slice(1));
         expect(chats.every((chat) => chat.preview === undefined)).toBe(true);
     });
 });

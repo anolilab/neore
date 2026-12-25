@@ -17,6 +17,7 @@ import { formatQuote, quoteExcerpt } from "@/features/chat/core/utils/quote-sele
 import { scrollToMessage } from "@/features/chat/core/utils/scroll-to-message";
 
 import { plainTextToHtml } from "../plain-text";
+import { endOfText, repaintChipWith } from "./block-chip";
 
 /** A pasted quote past the composer's long-paste limits is not made a chip, whose excerpt would hide most of it. */
 const MAX_PASTED_QUOTE_CHARS = 500;
@@ -108,20 +109,11 @@ export interface QuoteChipLabels {
 export interface QuoteChipOptions {
     /**
      * The link's label. A getter, so each read is in the current
-     * locale: the composer's editor is not recreated on a locale switch, and `refreshQuoteChipLabels` repaints the chips
+     * locale: the composer's editor is not recreated on a locale switch, and `refreshChipLabels` repaints the chips
      * already drawn.
      */
     labels: () => QuoteChipLabels;
 }
-
-/** Repaints each drawn chip's link label, for chips drawn before a locale change. */
-const repaints = new WeakMap<HTMLElement, () => void>();
-
-export const refreshQuoteChipLabels = (root: HTMLElement): void => {
-    for (const chip of root.querySelectorAll<HTMLElement>(":scope [data-quote-chip]")) {
-        repaints.get(chip)?.();
-    }
-};
 
 const QuoteChip = Node.create<QuoteChipOptions>({
     addAttributes() {
@@ -180,7 +172,7 @@ const QuoteChip = Node.create<QuoteChipOptions>({
             dom.appendChild(fullText);
             dom.appendChild(excerpt);
             dom.appendChild(source);
-            repaints.set(dom, paint);
+            repaintChipWith(dom, paint);
 
             // Keys and clicks on the link are the button's own: without this, Enter on the focused link reaches the
             // editor's keymap and sends the draft instead of following the link.
@@ -282,24 +274,8 @@ export const insertQuoteChip = (editor: Editor, quote: { messageId: string; text
 
     // The chip takes the place of trailing empty lines, so a draft ending in a newline does not gain a blank line before it.
     const { doc } = editor.state;
-    let from = doc.content.size;
 
-    for (let index = doc.childCount - 1; index > 0; index -= 1) {
-        const child = doc.child(index);
-
-        // An empty line is a paragraph with nothing in it, or only a line break (as the composer writes one). The empty line
-        // right after a chip is that chip's comment line, and stays.
-        const isEmptyLine =
-            child.type.name === "paragraph" && child.textContent === "" && child.content.content.every((node) => node.type.name === "hardBreak");
-
-        if (!isEmptyLine || doc.child(index - 1).type.name === "quoteChip") {
-            break;
-        }
-
-        from -= child.nodeSize;
-    }
-
-    editor.commands.insertContentAt({ from, to: doc.content.size }, content);
+    editor.commands.insertContentAt({ from: endOfText(doc), to: doc.content.size }, content);
 };
 
 /**

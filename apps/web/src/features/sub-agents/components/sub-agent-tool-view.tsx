@@ -139,7 +139,7 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
                     to="/chat/$threadId"
                 >
                     <ExternalLink aria-hidden="true" className="size-3" />
-                    {t`Open the sub-agent's thread`}
+                    {t`Open the sub-agent's chat`}
                 </Link>
             )}
         </div>

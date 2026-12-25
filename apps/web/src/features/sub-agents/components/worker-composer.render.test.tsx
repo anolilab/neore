@@ -3,6 +3,7 @@
  * and it shows the worker's live cloud browser as the chat composer does.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
@@ -19,8 +20,12 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-const { sent } = vi.hoisted(() => {
-    return { sent: { onSuccess: undefined as (() => void) | undefined } };
+const { sent, showError } = vi.hoisted(() => {
+    return {
+        /** The last message sent, and its answer, given by the test. */
+        sent: { answer: () => {}, inputs: [] as { clientId: string; message: string }[], refuse: (_error: Error) => {} },
+        showError: vi.fn(),
+    };
 });
 
 vi.mock("@tanstack/react-query", () => {
@@ -28,8 +33,13 @@ vi.mock("@tanstack/react-query", () => {
         useMutation: () => {
             return {
                 isPending: false,
-                mutate: (_input: unknown, options: { onSuccess: () => void }) => {
-                    sent.onSuccess = options.onSuccess;
+                mutateAsync: async (input: { clientId: string; message: string }) => {
+                    sent.inputs.push(input);
+
+                    await new Promise<void>((resolve, reject) => {
+                        sent.answer = resolve;
+                        sent.refuse = reject;
+                    });
                 },
             };
         },
@@ -55,7 +65,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 vi.mock("@/lib/toast", () => {
-    return { showError: () => {} };
+    return { showError };
 });
 
 // The card itself is covered by `browser-live-view.render.test.tsx`: here, only which thread it is mounted for.
@@ -129,7 +139,7 @@ describe("the worker composer", () => {
         expect(document.activeElement).toBe(box);
     });
 
-    it("keeps a fix prompt that arrived while a send ran, cleaned of hidden characters, and drops only the sent text", () => {
+    it("keeps a fix prompt that arrived while a send ran, cleaned of hidden characters, and drops only the sent text", async () => {
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w3" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
@@ -142,29 +152,38 @@ describe("the worker composer", () => {
 
         expect(box.value).toBe("run the tests\nFix checks on octo/hello#7");
 
-        act(() => {
-            sent.onSuccess?.();
-        });
+        await act(async () => sent.answer());
 
         expect(box.value).toBe("Fix checks on octo/hello#7");
     });
 
-    it("empties a draft edited while its send ran, so the sent message does not stay to go out twice", () => {
+    it("keeps what the person wrote in place of the sent text while its send ran, and the words typed after it", async () => {
+        const user = userEvent.setup();
+
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w4" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+        const rewrite = async (text: string) => {
+            await user.clear(box);
+            await user.type(box, text);
+        };
 
-        fireEvent.change(box, { target: { value: "run the tests" } });
-        fireEvent.click(screen.getByRole("button", { name: "Send" }));
-        fireEvent.change(box, { target: { value: "run the test" } });
-        act(() => {
-            sent.onSuccess?.();
-        });
+        await rewrite("run the tests");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await rewrite("something else entirely");
+        await act(async () => sent.answer());
 
-        expect(box.value).toBe("");
+        expect(box.value).toBe("something else entirely");
+
+        await rewrite("second");
+        await user.click(screen.getByRole("button", { name: "Send" }));
+        await user.type(box, " and then");
+        await act(async () => sent.answer());
+
+        expect(box.value).toBe("and then");
     });
 
-    it("keeps a fix prompt that arrived after the draft was edited during its send, and drops the edit", () => {
+    it("keeps a fix prompt that arrived after the draft was edited during its send, and drops the edit", async () => {
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w5" />);
 
         const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
@@ -175,10 +194,82 @@ describe("the worker composer", () => {
         act(() => {
             prefillComposer("w5", "Fix checks on octo/hello#7");
         });
-        act(() => {
-            sent.onSuccess?.();
-        });
+        await act(async () => sent.answer());
 
         expect(box.value).toBe("Fix checks on octo/hello#7");
+    });
+
+    it("shows a named fix prompt as a chip, keeps one added during a send, and keeps its text when the composer goes", async () => {
+        const view = render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w6" />);
+        const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+
+        act(() => {
+            prefillComposer("w6", "Fix the failing checks.", "2 failing checks");
+        });
+        fireEvent.change(box, { target: { value: "start with lint" } });
+
+        expect(screen.getByText("2 failing checks")).toBeTruthy();
+        expect(box.value).toBe("start with lint");
+
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        expect(sent.inputs.at(-1)).toMatchObject({ message: "Fix the failing checks.\n\nstart with lint" });
+
+        await act(async () => {
+            prefillComposer("w6", "Resolve the conflicts.", "Merge conflicts");
+            sent.answer();
+        });
+
+        expect(screen.queryByText("2 failing checks")).toBeNull();
+        expect(screen.getByText("Merge conflicts")).toBeTruthy();
+        expect(box.value).toBe("");
+
+        view.unmount();
+        render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w6" />);
+
+        expect((screen.getByLabelText("Message the worker") as HTMLTextAreaElement).value).toBe("Resolve the conflicts.");
+    });
+
+    describe("a message whose answer comes after the composer is gone", () => {
+        const open = () => render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w7" />);
+        const box = () => screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+
+        /** Sends "run the tests" and leaves before the answer. */
+        const sendAndLeave = () => {
+            const view = open();
+
+            fireEvent.change(box(), { target: { value: "run the tests" } });
+            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+            view.unmount();
+        };
+
+        it("is not kept to go out twice, and is gone for good once it was sent", async () => {
+            sendAndLeave();
+
+            const view = open();
+
+            expect(box().value).toBe("");
+            await act(async () => sent.answer());
+            view.unmount();
+            open();
+
+            expect(box().value).toBe("");
+        });
+
+        it("comes back with the reason when it was refused, and is the same message when it is sent again", async () => {
+            showError.mockClear();
+            sendAndLeave();
+            open();
+            await act(async () => sent.refuse(new Error("The worker could not be reached.")));
+
+            expect(box().value).toBe("run the tests");
+            expect(showError).toHaveBeenCalledTimes(1);
+            expect(showError).toHaveBeenCalledWith(new Error("The worker could not be reached."));
+
+            fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+            const [first, again] = sent.inputs.slice(-2);
+
+            expect(again).toEqual(first);
+        });
     });
 });

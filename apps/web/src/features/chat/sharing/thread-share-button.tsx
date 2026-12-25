@@ -188,9 +188,9 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
             (async () => {
                 try {
                     await toggleVisibilityMutation({ isPublic, threadId: actualThreadId });
-                    toast.success(isPublic ? t`Thread made public` : t`Thread made private`);
+                    toast.success(isPublic ? t`Chat made public` : t`Chat made private`);
                 } catch {
-                    toast.error(t`Failed to update thread visibility`);
+                    toast.error(t`Failed to update chat visibility`);
                 }
             })();
         },
@@ -220,7 +220,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
         return (
             <Button className={cn(classes?.button, "cursor-not-allowed", "group")} disabled size="icon" variant="ghost">
                 <Share2 className={cn(classes?.icon, "h-4 w-4 animate-pulse", "transition-opacity duration-200", "group-hover:opacity-50")} />
-                <span className="sr-only">{t`Share Thread`}</span>
+                <span className="sr-only">{t`Share Chat`}</span>
             </Button>
         );
     }
@@ -269,12 +269,12 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 render={
                     <Button className={cn("text-muted-foreground hover:text-foreground", classes?.button)} size="icon" variant="ghost">
                         <Share2 className={cn(classes?.icon, "h-4 w-4")} />
-                        <span className="sr-only">{t`Share Thread`}</span>
+                        <span className="sr-only">{t`Share Chat`}</span>
                     </Button>
                 }
             />
             {/* A popover, not a menu: it holds tabs and a form, which a `role="menu"` may not contain. Full width in the phone drawer. */}
-            <PopoverContent align="end" aria-label={t`Share Thread`} className="w-full p-0 md:w-[420px]">
+            <PopoverContent align="end" aria-label={t`Share Chat`} className="w-full p-0 md:w-[420px]">
                 <Tabs className="w-full" onValueChange={handleTabChange} value={shownTab}>
                     <TabsList className={cn("grid w-full", showGuests ? "grid-cols-4" : "grid-cols-3")}>
                         <TabsTrigger value="access">{t`Access`}</TabsTrigger>
@@ -285,7 +285,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                     <TabsContent className="flex flex-col gap-3 px-4 py-2" value="access">
                         {actualThreadId && <OrganizationShare isOwner={threadAccess.isOwner} key={actualThreadId} threadId={actualThreadId} />}
                         {threadAccess.users.length === 0 ? (
-                            <p className="text-muted-foreground text-sm">{t`No additional users have access to this thread.`}</p>
+                            <p className="text-muted-foreground text-sm">{t`No additional users have access to this chat.`}</p>
                         ) : (
                             threadAccess.users.map((user) => (
                                 <div className="flex items-center justify-between rounded-lg border p-3" key={user.userId}>
@@ -403,7 +403,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="font-medium">{t`Public Access`}</p>
-                                <p className="text-muted-foreground text-sm">{t`Anyone with the link can view this thread`}</p>
+                                <p className="text-muted-foreground text-sm">{t`Anyone with the link can view this chat`}</p>
                             </div>
                             <Switch
                                 aria-label={t`Public Access`}
@@ -441,7 +441,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 </Tabs>
             </PopoverContent>
             <DeleteConfirmationDialog
-                description={t`Are you sure you want to remove ${userToRemoveName} from this thread?`}
+                description={t`Are you sure you want to remove ${userToRemoveName} from this chat?`}
                 itemName={userToRemove?.name}
                 onConfirm={async () => {
                     if (!(userToRemove && actualThreadId)) {

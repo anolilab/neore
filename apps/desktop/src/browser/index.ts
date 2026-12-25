@@ -38,6 +38,11 @@ import { isProfileId } from "./profile.js";
 import type { ProfileView } from "./profiles.js";
 import { clearProfile, listProfiles } from "./profiles.js";
 import { readAnswer } from "./questions.js";
+import { develop } from "./recording/develop.js";
+import { createPlayer } from "./recording/player.js";
+import { Recorder } from "./recording/recorder.js";
+import type { RecordingInfo } from "./recording/store.js";
+import { isRecordingId, RecordingStore } from "./recording/store.js";
 import { profileSession } from "./session.js";
 import { createSettingsStore, MAX_AGENTS } from "./settings.js";
 import { siteAccess } from "./site-access.js";
@@ -48,6 +53,7 @@ const PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
 /** In memory (no `persist:` prefix), and its own: the controls load nothing but their own files. */
 const CONTROLS_PARTITION = "browser-controls";
 const SWEEP_MS = 60_000;
+const PRUNE_MS = 24 * 60 * 60_000;
 const MAX_FIND = 500;
 
 export interface Browser {
@@ -57,7 +63,11 @@ export interface Browser {
     clearProfile: (profile: unknown) => Promise<boolean>;
     /** Whether the person has switched the panel on. */
     enabled: () => boolean;
-    /** Ends what agents did here for an account that no longer has this computer. Their profiles stay, for when it comes back. */
+
+    /**
+     * Ends what agents did here for an account that no longer has this computer. Their profiles stay, for when it comes back; the recordings of what they did
+     * are deleted, and recording is off again.
+     */
     forgetAgents: () => void;
     /** Copies the person's login for one site from another browser here, after they confirm; undefined when they do not. */
     importCookies: (request: unknown) => Promise<ImportResult | undefined>;
@@ -66,6 +76,16 @@ export interface Browser {
     /** Opens a web page in a new tab of the person's profile. `false` when the panel is off, so the caller uses the system browser. */
     open: (url: URL) => boolean;
     profiles: () => ProfileView[];
+    /** What agents did in the panel, for the person to look at. On this computer only. */
+    recordings: {
+        enabled: () => boolean;
+        list: () => Promise<RecordingInfo[]>;
+        open: (id: unknown) => Promise<void>;
+        remove: (id: unknown) => Promise<void>;
+        setEnabled: (enabled: boolean) => void;
+        /** Told when a recording was kept or deleted. One listener: the device window's module. */
+        watch: (listener: () => void) => void;
+    };
     setEnabled: (enabled: boolean) => void;
     toggle: () => void;
 }
@@ -270,7 +290,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 contents.send(BROWSER_EVENT.changed);
             }
         },
-        onTabClosed: (id) => agents.forget(id),
+        onTabClosed: (id) => {
+            agents.forget(id);
+            recorder.end(id);
+        },
         openPage: (profile) => openPage(profile, downloads),
         revokeAccess: (profile, origin) => siteAccess.revokeMedia(profile, origin),
         saveWidth: (width) => settings.update({ width }),
@@ -296,6 +319,37 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         session: (profile) => profileSession(profile, downloads),
         sources: () => cookieSources({ home: homedir(), platform: process.platform }),
     });
+
+    const listeners = { recordings: (): void => {} };
+    const recordings = new RecordingStore(path.join(app.getPath("userData"), "browser-recordings"), Date.now);
+    const player = createPlayer(recordings);
+    const recorder = new Recorder({
+        develop,
+        isOn: () => settings.get().enabled && settings.get().record,
+        keep: async (recording, pictures) => await recordings.add(recording, pictures),
+        log: options.log,
+        now: Date.now,
+        onKept: () => listeners.recordings(),
+    });
+
+    const clearRecordings = async (profile?: string): Promise<void> => {
+        recorder.drop(profile);
+        await recordings.clear(profile);
+        await player.closeGone();
+        listeners.recordings();
+    };
+
+    const pruneRecordings = async (): Promise<void> => {
+        try {
+            await recordings.prune();
+        } catch {
+            options.log("[browser] old recordings could not be deleted");
+        }
+    };
+
+    pruneRecordings();
+    // An app can run for months.
+    setInterval(pruneRecordings, PRUNE_MS).unref();
 
     const drivers = new WeakMap<PageView, PageDriver>();
     const agentTab = (id: string, page: PageView): AgentTab => {
@@ -334,6 +388,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                     settings.update({ agents: Object.fromEntries([...Object.entries(others), [profile, name]].slice(-MAX_AGENTS)) });
                 }
             },
+            recorder,
         },
     );
 
@@ -484,13 +539,19 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             const label = profileLabel(profile);
             const agreed = await options.confirm({
                 accept: "Sign out and clear",
-                detail: "Its open tabs close, and every site there forgets it. This cannot be undone.",
+                detail: "Its open tabs close, every site there forgets it, and the recordings made in it are deleted. This cannot be undone.",
                 message: `Clear the browser profile “${label}”?`,
             });
 
             if (agreed) {
                 panel.closeProfile(profile);
-                await clearProfile(profile, profileSession(profile, downloads));
+
+                try {
+                    await clearRecordings(profile);
+                } finally {
+                    // Signed out in any case.
+                    await clearProfile(profile, profileSession(profile, downloads));
+                }
             }
 
             return agreed;
@@ -498,6 +559,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         enabled: () => settings.get().enabled,
         forgetAgents: () => {
             agents.reset();
+            settings.update({ record: false });
+            // Before the tabs close, which would keep what was being recorded.
+            // eslint-disable-next-line unicorn/prefer-await -- the pairing does not wait for a disk
+            clearRecordings().catch(() => options.log("[browser] the recordings could not be deleted"));
             panel.closeAgentTabs();
         },
         importCookies: async (request) => {
@@ -516,6 +581,35 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         // An address the panel would refuse is the caller's to open elsewhere.
         open: (url) => parsePageUrl(url.href) !== undefined && ready() && panel.newTab(url) !== undefined,
         profiles,
+        recordings: {
+            enabled: () => settings.get().record,
+            list: async () => await recordings.list(),
+            open: async (id) => {
+                if (isRecordingId(id)) {
+                    await player.open(id);
+                }
+            },
+            remove: async (id) => {
+                if (!isRecordingId(id)) {
+                    return;
+                }
+
+                await recordings.remove(id);
+                await player.closeGone();
+                listeners.recordings();
+            },
+            setEnabled: (enabled) => {
+                settings.update({ record: enabled });
+                options.log(`[browser] recording was switched ${enabled ? "on" : "off"}`);
+
+                if (!enabled) {
+                    recorder.endAll();
+                }
+            },
+            watch: (listener) => {
+                listeners.recordings = listener;
+            },
+        },
         setEnabled: (enabled) => {
             settings.update({ enabled });
 

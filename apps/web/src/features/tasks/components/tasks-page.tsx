@@ -395,6 +395,7 @@ const TasksPage = () => {
                         ? t`The goal is removed; its tasks stay, without a goal.`
                         : t`The task and its run history are removed. Tasks that depend on it stop waiting for it.`
                 }
+                destructive
                 loading={deleteTask.isPending || deleteGoal.isPending}
                 onConfirm={() => confirmDelete()}
                 onOpenChange={(open) => !open && setPendingDelete(null)}

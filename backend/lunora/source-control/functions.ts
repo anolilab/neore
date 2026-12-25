@@ -14,15 +14,18 @@
 import { readCommitsPage, readFilesPage } from "./files-read";
 import { v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { hasGithubGrant } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { rollupOf } from "./checks-logic";
 import { leftOutPast } from "./coverage";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { driverOf } from "./host-drivers";
 import { openHost } from "./open-host";
 import { readFromHost } from "./read-host";
-import { vFailed, vReadFailed } from "./validators";
+import { serverAddressOf } from "./repo-address";
+import { vCheckout, vFailed, vReadFailed, vRequestNoun, vTextRules } from "./validators";
 
 const vCapability = v.union(
     v.object({ degradation: v.literal("none"), supported: v.literal(true) }),
@@ -62,6 +65,9 @@ const vDetail = v.object({
     headBranch: v.string(),
     headInBaseRepository: v.boolean(),
     headSha: v.string(),
+    labels: v.optional(v.array(v.string())),
+    lineCountsUnknown: v.optional(v.literal(true)),
+    maintainerEdits: v.optional(v.boolean()),
     mergeState: v.optional(
         v.union(
             v.literal("behind"),
@@ -75,6 +81,7 @@ const vDetail = v.object({
     ),
     number: v.number(),
     repository: v.string(),
+    reviewers: v.optional(v.array(v.string())),
     state: v.union(v.literal("closed"), v.literal("merged"), v.literal("open")),
     title: v.string(),
     updatedAt: v.number(),
@@ -123,40 +130,69 @@ const vRef = {
     repository: v.string().max(MAX_LENGTH.short),
 };
 
-/** Which host Develop reads, what it can do, and whether the user has connected it. No call to the host. */
+const vHost = v.object({
+    capabilities: v.object({ groups: v.record(v.string(), v.record(v.string(), vCapability)), reportedAt: v.number(), version: v.literal(1) }),
+    connectorSlug: v.string(),
+    label: v.string(),
+    limits: v.object({ commits: v.number(), files: v.number(), reviewers: v.number() }),
+    requestNoun: vRequestNoun,
+});
+
+/**
+ * The hosts Develop can read for the caller and what each can do. No call to a host. `host` and `connected` are the connector's, for a
+ * client that knows only that one; `hosts` holds it too, first, then the servers the person connected with an access token.
+ */
 export const getDevelopHost = authAction
     .use(rateLimit("sourceControl/read"))
     .input({})
     .output(
         v.object({
             connected: v.boolean(),
-            host: v.object({
-                capabilities: v.object({ groups: v.record(v.string(), v.record(v.string(), vCapability)), reportedAt: v.number(), version: v.literal(1) }),
-                connectorSlug: v.string(),
-                label: v.string(),
-                limits: v.object({ commits: v.number(), files: v.number(), reviewers: v.number() }),
-                requestNoun: v.union(v.literal("merge request"), v.literal("pull request")),
-            }),
+            host: vHost,
+            hosts: v.array(
+                v.object({
+                    /** The server's own address, which its repositories' names start with; `null` for the connector's host. */
+                    address: v.union(v.string(), v.null()),
+                    connected: v.boolean(),
+                    host: vHost,
+                }),
+            ),
         }),
     )
     .action(async ({ ctx }) => {
-        const connected = await hasGithubGrant(ctx, ctx.user.userId);
+        const [connected, servers] = await Promise.all([
+            hasGithubGrant(ctx, ctx.user.userId),
+            ctx.runQuery(internal.source_control.host_connections_internal.listServers, { userId: ctx.user.userId }),
+        ]);
 
-        ctx.log.event("source_control.get_host", { connected });
+        ctx.log.event("source_control.get_host", { connected, servers: servers.length });
 
-        return { connected, host: DEVELOP_DRIVER.view };
+        const host = DEVELOP_DRIVER.view;
+
+        return {
+            connected,
+            host,
+            hosts: [
+                { address: null, connected, host },
+                ...servers.map((server) => {
+                    return { address: serverAddressOf(server), connected: true, host: driverOf(server).view };
+                }),
+            ],
+        };
     });
 
 /** One section of the inbox: needs my review, mine, ready to merge, drafts. */
 export const getInbox = authAction
     .use(rateLimit("sourceControl/read"))
     .input({
+        /** The server to list from, by its address; left out, the connector's host. */
+        host: v.optional(v.string().max(MAX_LENGTH.short)),
         page: v.optional(v.number()),
         section: v.union(v.literal("needsMyReview"), v.literal("mine"), v.literal("readyToMerge"), v.literal("drafts")),
     })
     .output(v.union(v.object({ hasMore: v.boolean(), items: v.array(vSummary), page: v.number(), status: v.literal("ok"), total: v.number() }), vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.host);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, (request) => driver.listInbox(request, args.section, args.page ?? 1));
 
@@ -172,30 +208,46 @@ export const getPullRequest = authAction
     .output(
         v.union(
             v.object({
+                checkout: v.optional(vCheckout),
                 detail: vDetail,
                 leftOut: v.object({ commits: v.number(), files: v.number() }),
                 // The account the read was made under, so a page can tell it is not another account's; an older client ignores it.
                 readAs: v.optional(v.string()),
+                requestNoun: v.optional(vRequestNoun),
                 status: v.literal("ok"),
+                // How the description and the comments read on the host.
+                text: v.optional(vTextRules),
             }),
             vFailed,
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const detail = await driver.getPullRequest(request, args);
             const { limits } = driver.view;
 
             return {
+                checkout: { ...driver.checkoutOf(args), remotes: driver.remotesOf(args.repository) },
                 detail,
                 leftOut: { commits: leftOutPast(detail.commitCount, limits.commits), files: leftOutPast(detail.changedFiles, limits.files) },
                 readAs: ctx.user.userId,
+                requestNoun: driver.view.requestNoun,
+                text: driver.textRules(args.repository),
             };
         });
 
         ctx.log.event("source_control.get_pull_request", { status: outcome.status });
+
+        // Nothing tells Neore when a pull request ends, so the marks it keeps for one start to run out here.
+        if (driver.readFileVersions !== undefined && outcome.status === "ok" && outcome.detail.state !== "open") {
+            await ctx.runMutation(internal.source_control.viewed_marks_internal.endViewedMarks, {
+                number: args.number,
+                repository: args.repository,
+                userId: ctx.user.userId,
+            });
+        }
 
         return outcome;
     });
@@ -209,7 +261,7 @@ export const getBranchComparison = authAction
     .input({ ...vRef, baseBranch: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) })
     .output(v.union(v.object({ aheadBy: v.number(), baseBranch: v.string(), behindBy: v.number(), headSha: v.string(), status: v.literal("ok") }), vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const comparison = await driver.compareWithBase(request, args, args.baseBranch, args.headSha);
@@ -248,7 +300,7 @@ export const getPullRequestCommits = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => await readCommitsPage(driver, request, args, args.page ?? 1));
 
@@ -284,7 +336,7 @@ export const getPullRequestFiles = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => await readFilesPage(driver, request, args, args.page ?? 1));
 
@@ -298,7 +350,7 @@ export const getPullRequestChecks = authAction
     .input({ ...vRef, headSha: v.string().max(MAX_LENGTH.short) })
     .output(v.union(v.object({ checks: v.array(vCheck), rollup: vRollup, status: v.literal("ok"), total: v.number() }), vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const summary = await driver.listChecks(request, args, args.headSha);

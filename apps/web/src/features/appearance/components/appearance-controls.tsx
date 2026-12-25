@@ -21,12 +21,13 @@ import type { ChatTextSize } from "../lib/chat-text-size";
 import { CHAT_TEXT_SIZES, isChatTextSize } from "../lib/chat-text-size";
 import type { CodeHighlightThemeId, MermaidThemeId } from "../lib/code-themes";
 import { CODE_HIGHLIGHT_THEME_IDS, isCodeHighlightThemeId, isMermaidThemeId, MERMAID_THEME_IDS } from "../lib/code-themes";
-import type { ContrastId, DensityId, MainFontId } from "../lib/display-preferences";
-import { DEFAULT_CONTRAST, isContrastId, isDensityId, isMainFontId } from "../lib/display-preferences";
+import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "../lib/display-preferences";
+import { DEFAULT_CONTRAST, DEFAULT_DARK_STYLE, isContrastId, isDarkStyleId, isDensityId, isMainFontId } from "../lib/display-preferences";
 import { effectiveAccent, effectiveMainFont, isAccentChoice, isExplicit, SYSTEM_ACCENT } from "../lib/native-appearance";
 
 const ACCENT_LABEL_ID = "accent-color-label";
 const CONTRAST_LABEL_ID = "ui-contrast-label";
+const DARK_STYLE_LABEL_ID = "ui-dark-style-label";
 const DENSITY_LABEL_ID = "ui-density-label";
 const FONT_LABEL_ID = "ui-font-label";
 
@@ -84,6 +85,7 @@ const AppearanceControls: FC = () => {
         codeHighlightTheme,
         codeLineNumbers,
         contrast,
+        darkStyle,
         density,
         explicit,
         mainFont: storedMainFont,
@@ -93,6 +95,7 @@ const AppearanceControls: FC = () => {
         setCodeHighlightTheme,
         setCodeLineNumbers,
         setContrast,
+        setDarkStyle,
         setDensity,
         setMainFont,
         setMermaidTheme,
@@ -118,6 +121,14 @@ const AppearanceControls: FC = () => {
             { id: "system", label: t`Follow my system (default)` },
             { id: "standard", label: t`Standard` },
             { id: "high", label: t`High contrast` },
+        ],
+        [t],
+    );
+
+    const darkStyleOptions = useMemo<{ id: DarkStyleId; label: string }[]>(
+        () => [
+            { id: "standard", label: t`Dark grey (default)` },
+            { id: "black", label: t`Pure black` },
         ],
         [t],
     );
@@ -243,6 +254,27 @@ const AppearanceControls: FC = () => {
                 </RadioGroup>
             </div>
             <div className="space-y-2">
+                <Label className="text-base font-medium" id={DARK_STYLE_LABEL_ID}>
+                    {t`Dark mode background`}
+                </Label>
+                <p className="text-muted-foreground text-sm">
+                    {t`Pure black turns pixels off on OLED screens. It applies in dark mode and is saved for this device only.`}
+                </p>
+                <ChoiceRadioGroup
+                    labelId={DARK_STYLE_LABEL_ID}
+                    onChange={(value) => {
+                        if (!isDarkStyleId(value)) {
+                            return;
+                        }
+
+                        setDarkStyle(value);
+                        toast.success(t`Dark mode background updated`);
+                    }}
+                    options={darkStyleOptions}
+                    value={darkStyle ?? DEFAULT_DARK_STYLE}
+                />
+            </div>
+            <div className="space-y-2">
                 <Label className="text-base font-medium" id={CONTRAST_LABEL_ID}>
                     {t`Contrast`}
                 </Label>
@@ -267,7 +299,7 @@ const AppearanceControls: FC = () => {
                 <Label className="text-base font-medium" id={DENSITY_LABEL_ID}>
                     {t`Density`}
                 </Label>
-                <p className="text-muted-foreground text-sm">{t`Spacing between messages, in chat bubbles and in the thread list.`}</p>
+                <p className="text-muted-foreground text-sm">{t`Spacing between messages, in chat bubbles and in the chat list.`}</p>
                 <ChoiceRadioGroup
                     labelId={DENSITY_LABEL_ID}
                     onChange={(value) => {

@@ -152,7 +152,7 @@ When a prompt has variables:
 
 2. **User Defaults**: Variables you've set defaults for are pre-filled
 
-3. **Thread Variables**: Variables set for the current thread override defaults
+3. **Chat Variables**: Variables set for the current chat override defaults
 
 4. **Required Variables**: Must be filled before using the prompt
 
@@ -241,7 +241,7 @@ than a task:
 | **Output-format heavy** | Like General, but also specifies output format, validation rules, and examples |
 
 The system-prompt optimizer is available from personalization settings, from the
-thread sidebar next to a thread's custom system prompt, and from each row of the
+chat sidebar next to a chat's custom system prompt, and from each row of the
 system prompt preset library.
 
 #### Refine with feedback
@@ -265,7 +265,7 @@ rewritten, not obeyed.
 
 ### System Prompt Presets
 
-A system prompt sets the AI's role and behaviour for a whole thread. Presets let
+A system prompt sets the AI's role and behaviour for a whole chat. Presets let
 you save the ones you use repeatedly instead of retyping them.
 
 **Managing presets:** **Settings → Chat → System Prompts**
@@ -275,12 +275,12 @@ you save the ones you use repeatedly instead of retyping them.
 - **Optimize** — run the system-prompt optimizer on any preset from its row
 - **Edit / Delete** — presets are yours alone; they are not shared
 
-**Using a preset in a thread:**
+**Using a preset in a chat:**
 
-1. Open the thread sidebar
+1. Open the chat sidebar
 2. Find the **Custom system prompt** field
 3. Click **Load preset**
-4. Presets scoped to the thread's current model appear at the top
+4. Presets scoped to the chat's current model appear at the top
 
 **Saving from the optimizer:** when you optimize a system prompt, the result
 panel offers **Save as preset**, so a good result can go straight into the
@@ -308,20 +308,20 @@ Track changes to your prompts:
 3. Click "Restore"
 4. Prompt reverts to that version
 
-### Thread Variables
+### Chat Variables
 
-Set variable values specific to a thread:
+Set variable values specific to a chat:
 
-**Thread Variables:**
-- Override user defaults for specific threads
+**Chat Variables:**
+- Override user defaults for specific chats
 - Useful for context-specific values
-- Set once, used for all prompts in thread
-- Accessible in thread settings
+- Set once, used for all prompts in chat
+- Accessible in chat settings
 
 **Example:**
-- Set `{{customer.name}}` = "Acme Corp" for a thread
-- All prompts in that thread use "Acme Corp"
-- Other threads use default or different value
+- Set `{{customer.name}}` = "Acme Corp" for a chat
+- All prompts in that chat use "Acme Corp"
+- Other chats use default or different value
 
 ### User Variable Defaults
 
@@ -329,14 +329,14 @@ Set default values for variables globally:
 
 **Global Defaults:**
 - Apply to all prompts
-- Overridden by thread variables
+- Overridden by chat variables
 - Useful for common values
 - Set once, use everywhere
 
 **Example:**
 - Set `{{BRAND}}` default = "Neore Chat"
 - All prompts use "Neore Chat" unless overridden
-- Can override per-thread if needed
+- Can override per-chat if needed
 
 ## Variable System
 

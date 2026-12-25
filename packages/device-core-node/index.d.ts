@@ -19,9 +19,10 @@ export declare class DeviceCore {
   pair(deviceId: string, secret: string, accountLabel: string): Promise<boolean>
   /**
    * The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
-   * is signed with that server's own secret.
+   * is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they
+   * are left out.
    */
-  manifest(deviceId?: string | undefined | null): Promise<string>
+  manifest(deviceId?: string | undefined | null, takesSimulators?: boolean | undefined | null): Promise<string>
   /**
    * Signs one turn post for the backend's ingest route (hex HMAC under the `turn` domain). Refuses a payload
    * that is not a turn post for this paired computer, so it cannot sign anything else.
@@ -39,6 +40,11 @@ export declare class DeviceCore {
    * payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.
    */
   signWorktreeState(payload: string): string
+  /**
+   * Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
+   * this paired computer, or that holds anything but the ids of the session and the share and a port.
+   */
+  signPreview(payload: string): string
   /**
    * Reads a file that an agent's reply refers to, if it is inside the folder the agent was approved for and an
    * allowed type. The pair must be an approved one; the path is checked and opened in Rust, never in the page.
@@ -73,6 +79,10 @@ export declare class DeviceCore {
   hostTerminal(deviceId: string): Promise<string>
   /** The same arguments for a new shell on a connection that is still up. Never connects; rejects when it is not. */
   hostTerminalAttach(deviceId: string): Promise<string>
+  /** Makes a port the server serves to itself reachable from this computer alone; resolves the port here. */
+  hostForward(deviceId: string, port: number): Promise<number>
+  /** Ends every forward to a server. */
+  hostForwardClose(deviceId: string): Promise<undefined>
   /**
    * Installs the pinned `neore-host` on a paired server and removes its other versions; refused while a session
    * is open to it. Resolves `{ alreadyCurrent, version }` (JSON).
@@ -121,10 +131,10 @@ export declare class DeviceCore {
   /** The prompt the approval window should show (JSON), or `null`. */
   promptCurrent(): string | null
   /**
-   * The browser panel's answer to a `browser` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
+   * A panel's answer to a `browser` or `simulator` event, by its `id`: JSON `{ "ok": … }` or `{ "error": "…" }`. One that comes too late
    * is dropped.
    */
-  browserAnswer(id: number, answer: string): void
+  panelAnswer(id: number, answer: string): void
   /** Answers one prompt: `deny`, `once` or `always`. */
   promptAnswer(id: number, answer: string): void
   /**
@@ -196,6 +206,11 @@ export declare class DeviceCore {
   acpView(): string
   /** Applies an `AcpUpdate` (JSON): save or remove an agent, set or remove a variable. Validation is in Rust. */
   acpUpdate(update: string): string
+  /**
+   * The keyed hash of each approved folder's repository by folder id (a JSON object), for the offers of the next manifest. Replaces what was set
+   * before, and says whether that was something else; refuses all of it when a value is not 32 hex digits, so an address can never be sent in its place.
+   */
+  acpSetRepoKeys(keys: string): boolean
   /**
    * Records a git worktree the main process just made (`WorktreeRegistration`, JSON; the entry back as JSON). The core
    * makes the path itself and checks the disk. Not reachable through `settings_update` or `acp_update`.
@@ -361,7 +376,7 @@ export declare class DeviceCore {
    */
   folderFilesCheck(payload: string, signature: string): string
   /**
-   * One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+   * One list, read, save or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
    * judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
    */
   folderFiles(payload: string, signature: string, request: string): Promise<HostFilesAnswer>
@@ -431,6 +446,10 @@ export declare class DeviceCore {
   reapIdleServers(): Promise<boolean>
   /** Shell commands left running in the background. */
   runningShellJobs(): number
+  /** The shell commands started as servers that still run: `[{ id, threadId }]`, JSON. */
+  shellServers(): string
+  /** These servers' chats are still there, so they may go on without a read. Never past their longest life. */
+  keepShellServers(ids: Array<string>): void
   /**
    * Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits
    * for their processes to end.

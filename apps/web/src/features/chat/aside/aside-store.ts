@@ -4,14 +4,14 @@ import { create } from "zustand";
  * The side questions asked in this browser session, per thread. Nothing here
  * is sent to or stored on the server beyond the one model call that answers
  * it: a question and its answer live in this store (and so in the panel) until
- * the page is closed, or "Add to thread" posts the answer as a message.
+ * the page is closed, or "Add to chat" posts the answer as a message.
  */
 export type AsideStatus = "added" | "answered" | "failed" | "pending";
 
 export interface AsideEntry {
-    /** Why "Add to thread" was refused, when it was; the answer stays so it can be tried again. */
+    /** Why "Add to chat" was refused, when it was; the answer stays so it can be tried again. */
     addErrorCode?: string;
-    /** "Add to thread" is on its way: the button waits, so one click posts once. */
+    /** "Add to chat" is on its way: the button waits, so one click posts once. */
     adding?: boolean;
     answer?: string;
     /** Why `failed`: the server's code, for wording the panel can act on. */
@@ -19,7 +19,7 @@ export interface AsideEntry {
     id: string;
     question: string;
     status: AsideStatus;
-    /** What the server signed the answer with: "Add to thread" posts nothing without it. */
+    /** What the server signed the answer with: "Add to chat" posts nothing without it. */
     token?: string;
     /** False when the model saw the question alone (a coding agent's thread). */
     withThread?: boolean;

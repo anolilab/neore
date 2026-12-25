@@ -35,7 +35,7 @@ export const MOVE_PLAN_KEEP_MS = 10 * 60_000;
 /** `error.data.code` of the refusal a send-like action throws while a move is under way. */
 const MOVING_CODE = "MOVING";
 
-const MOVING_MESSAGE = "This chat is moving to its own worktree. Try again when it has finished.";
+const MOVING_MESSAGE = "This chat is moving. Try again when it has finished.";
 
 /** The marker while it still blocks: `copying` or `ready` and not past its bound. A `failed` marker, an expired one and none are `undefined`. */
 export const activeMove = (session: Session | null | undefined, now: number): MoveMarker | undefined => {

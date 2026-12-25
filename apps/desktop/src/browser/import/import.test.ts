@@ -17,6 +17,7 @@ const place = { root: "" };
 
 /** Encrypts as Chromium does, so the reader is tested against its format and not against itself. */
 const encrypt = (value: string, host: string, password: string, iterations: number, scheme: "v10" | "v11"): Buffer => {
+    // oxlint-disable-next-line sonarjs/encryption-secure-mode -- the mode Chromium stores cookies in
     const cipher = createCipheriv("aes-128-cbc", pbkdf2Sync(password, "saltysalt", iterations, 16, "sha1"), Buffer.alloc(16, " "));
 
     return Buffer.concat([Buffer.from(scheme), cipher.update(Buffer.concat([createHash("sha256").update(host).digest(), Buffer.from(value)])), cipher.final()]);

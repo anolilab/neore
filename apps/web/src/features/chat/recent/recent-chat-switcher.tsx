@@ -235,7 +235,7 @@ const RecentChatSwitcher: FC = () => {
             return t`Chat`;
         }
 
-        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled Thread`;
+        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled chat`;
     };
     const chosen = switcher?.chats[switcher.index];
     const position = (switcher?.index ?? 0) + 1;

@@ -19,6 +19,8 @@ export const DEVICE_CHANNEL = {
     hostFiles: "neore:device:host-files",
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
+    /** The backend said that these servers' chats are still there. */
+    keepShellServers: "neore:device:keep-shell-servers",
     listAddProjectMachines: "neore:device:list-add-project-machines",
     loadReport: "neore:device:load-report",
     manifest: "neore:device:manifest",
@@ -28,6 +30,8 @@ export const DEVICE_CHANNEL = {
     pair: "neore:device:pair",
     progress: "neore:device:progress",
     shareMachineFolder: "neore:device:share-machine-folder",
+    /** The shell commands started as servers that still run, for the page to ask the backend about. */
+    shellServers: "neore:device:shell-servers",
     status: "neore:device:status",
     /** The page saw this computer removed on the web: background commands stop. */
     stopShellJobs: "neore:device:stop-shell-jobs",
@@ -51,6 +55,9 @@ export const LOCAL_CHANNEL = {
     acpPortStop: "neore:device-local:acp-port-stop",
     acpPreviewClose: "neore:device-local:acp-preview-close",
     acpPreviewOpen: "neore:device-local:acp-preview-open",
+    acpPreviewShare: "neore:device-local:acp-preview-share",
+    acpPreviewShareOffered: "neore:device-local:acp-preview-share-offered",
+    acpPreviewUnshare: "neore:device-local:acp-preview-unshare",
     acpProbe: "neore:device-local:acp-probe",
     acpProcesses: "neore:device-local:acp-processes",
     acpProcessStop: "neore:device-local:acp-process-stop",
@@ -84,6 +91,10 @@ export const LOCAL_CHANNEL = {
     browserImport: "neore:device-local:browser-import",
     browserImportSources: "neore:device-local:browser-import-sources",
     browserProfiles: "neore:device-local:browser-profiles",
+    browserRecordings: "neore:device-local:browser-recordings",
+    browserRecordingsDelete: "neore:device-local:browser-recordings-delete",
+    browserRecordingsOpen: "neore:device-local:browser-recordings-open",
+    browserRecordingsSet: "neore:device-local:browser-recordings-set",
     browserSet: "neore:device-local:browser-set",
     checkpointsDelete: "neore:device-local:checkpoints-delete",
     checkpointsInterrupted: "neore:device-local:checkpoints-interrupted",
@@ -114,6 +125,8 @@ export const LOCAL_CHANNEL = {
     openTerminal: "neore:device-local:open-terminal",
     overlayPeers: "neore:device-local:overlay-peers",
     pickFolder: "neore:device-local:pick-folder",
+    previewDirectGet: "neore:device-local:preview-direct-get",
+    previewDirectSet: "neore:device-local:preview-direct-set",
     promptAnswer: "neore:device-local:prompt-answer",
     promptCurrent: "neore:device-local:prompt-current",
     promptSecret: "neore:device-local:prompt-secret",
@@ -121,6 +134,7 @@ export const LOCAL_CHANNEL = {
     savedSessionsForget: "neore:device-local:saved-sessions-forget",
     settingsGet: "neore:device-local:settings-get",
     settingsUpdate: "neore:device-local:settings-update",
+    simulatorsOpen: "neore:device-local:simulators-open",
     terminalAvailability: "neore:device-local:terminal-availability",
     terminalSshAvailability: "neore:device-local:terminal-ssh-availability",
 } as const;
@@ -129,6 +143,8 @@ export const LOCAL_CHANNEL = {
 export const LOCAL_EVENT = {
     /** A coding-agent session changed: read the sessions again. */
     acp: "neore:device-local:acp",
+    /** A recording of the browser panel was kept or deleted: read `browserRecordings`. */
+    browserRecordings: "neore:device-local:browser-recordings-changed",
     changed: "neore:device-local:changed",
     /** A review of servers found in other tools' config files is waiting: read `mcpImportCurrent`. */
     mcpImport: "neore:device-local:mcp-import",

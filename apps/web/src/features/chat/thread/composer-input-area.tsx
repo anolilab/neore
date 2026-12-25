@@ -61,7 +61,7 @@ interface ComposerInputAreaProps {
     /** Auto focus on mount */
     autoFocus?: boolean;
     /** Banned word error message */
-    bannedWordError?: string | null;
+    bannedWordError?: ReactNode;
     /** Banned word matches for highlighting */
     bannedWordMatches?: BannedWordMatch[];
     /** Content to render before the input row (e.g., attachment previews) */
@@ -499,7 +499,7 @@ const ComposerInputArea = ({
                         {/* Unmounted while a voice note is recorded: that ends a dictation, and its shortcut cannot open the microphone again. */}
                         {!recordingBar && (
                             <Suspense fallback={null}>
-                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} />
+                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} threadId={currentThreadId} />
                             </Suspense>
                         )}
                         {(canSend || isUploading) && (

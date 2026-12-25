@@ -123,10 +123,12 @@ export const collectTriggersForExport = internalQuery
                     sourceToolCallId: trigger.sourceToolCallId ?? null,
                     systemPrompt: trigger.systemPrompt,
                     timezone: trigger.timezone,
+                    timezoneMode: trigger.timezoneMode ?? null,
                     triggerCount: trigger.triggerCount ?? 0,
                     type: trigger.type,
                     updatedAt: trigger.updatedAt ?? null,
                     webhookSignatureScheme: trigger.webhookSignatureScheme ?? null,
+                    workflow: trigger.workflow ?? null,
                 };
             }),
         };
@@ -200,6 +202,7 @@ export const collectTriggerRunsForExport = internalQuery
                         startedAt: run.startedAt,
                         status: run.status,
                         threadId: run.threadId ?? null,
+                        workflowExecutionId: run.workflowExecutionId ?? null,
                     };
                 }),
             ],

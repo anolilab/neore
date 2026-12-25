@@ -12,6 +12,7 @@ const place = { root: "" };
 
 /** A download as Electron hands it over: nothing arrives while it is paused. */
 const createItem = (name: string, outcome: "completed" | "interrupted" = "completed") => {
+    // oxlint-disable-next-line unicorn/prefer-event-target -- stands in for `DownloadItem`, which is an EventEmitter
     const item = Object.assign(new EventEmitter(), {
         cancel: vi.fn(),
         getFilename: () => name,

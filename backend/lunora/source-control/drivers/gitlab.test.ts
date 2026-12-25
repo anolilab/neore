@@ -1,10 +1,10 @@
 /** The answers are the examples of GitLab's API documentation, cut to the fields read. The cases named as seen come from public gitlab.com projects. */
 import { describe, expect, it } from "vitest";
 
-import { hostCapabilityOf } from "../capabilities";
 import { createBoundRequester, HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import { createGitlabDriver } from "./gitlab";
+import { ID } from "./shared";
 import type { Answer, Call } from "./gitlab-test-support";
 import { fakeHost, graphql, HEAD, LAST, mergeRequest, MR, ORIGIN, page, PROJECT, REF, START } from "./gitlab-test-support";
 
@@ -462,6 +462,32 @@ it("lists the newest approval first", async () => {
     expect(items.map(({ authorLogin }) => authorLogin)).toEqual(["user3", "user2", "user1"]);
 });
 
+it("names the push each approval was given on, when asked for the commits", async () => {
+    const approval = (id: number, at: string) => {
+        return { approved_at: at, user: { id, username: `user${String(id)}` } };
+    };
+    const routes = {
+        [`${MR}/approvals`]: { approved_by: [approval(1, "2026-10-03T00:00:00Z"), approval(2, "2026-10-01T12:00:00Z"), approval(3, "2026-09-01T00:00:00Z")] },
+        [`${MR}/reviewers`]: [],
+        [`${MR}/versions`]: [
+            { created_at: "2026-10-01T00:00:00Z", head_commit_sha: "first" },
+            { created_at: "2026-10-02T00:00:00Z", head_commit_sha: "second" },
+        ],
+    };
+    const plain = fakeHost(routes);
+    const { items } = await driver.listReviews(fakeHost(routes).request, REF, { commits: true });
+
+    expect(items.map(({ authorLogin, commitSha }) => [authorLogin, commitSha])).toEqual([
+        ["user1", "second"],
+        ["user2", "first"],
+        ["user3", undefined],
+    ]);
+
+    await driver.listReviews(plain.request, REF);
+
+    expect(plain.calls.some(({ path }) => path.endsWith("/versions"))).toBe(false);
+});
+
 describe("the lists of the signed-in user", () => {
     const LIST = "/api/v4/merge_requests";
     const listed = (number: number, overrides: Record<string, unknown> = {}) => {
@@ -559,13 +585,34 @@ describe("the lists of the signed-in user", () => {
     });
 });
 
-it("says that GitLab keeps no viewed marks, instead of pretending to keep one", async () => {
-    const { calls, request } = fakeHost({});
+it("names what a file holds at the head, a deleted file by what it held, and nothing for what is no file", async () => {
+    const { calls, request } = fakeHost({
+        "/api/graphql": {
+            data: {
+                project: {
+                    repository: {
+                        base: {
+                            nodes: [
+                                { oid: "old-a", path: "a.ts" },
+                                { oid: "old-gone", path: "gone.ts" },
+                            ],
+                        },
+                        head: { nodes: [{ oid: "new-a", path: "a.ts" }] },
+                    },
+                },
+            },
+        },
+        [MR]: mergeRequest(),
+    });
+    const versions = await driver.readFileVersions?.(request, REF, { baseSha: START, headSha: HEAD }, ["a.ts", "gone.ts", "submodule"]);
 
-    expect(hostCapabilityOf(driver.view.capabilities, "review.viewedMarks")).toEqual({ reason: "not_offered", supported: false });
-    await expect(driver.listViewed(request, REF, null)).resolves.toMatchObject({ hasMore: false, items: [] });
-    await expect(driver.setViewed(request, REF, "a.ts", true)).rejects.toMatchObject({ status: 422 });
-    expect(calls).toEqual([]);
+    expect(versions).toEqual(
+        new Map([
+            ["a.ts", "new-a"],
+            ["gone.ts", "removed:old-gone"],
+        ]),
+    );
+    expect(calls.at(-1)?.json).toMatchObject({ variables: { base: START, head: HEAD, project: "group/sub/project" } });
 });
 
 it("lists commits from the oldest on, though the host starts with the newest", async () => {
@@ -615,4 +662,58 @@ it("sends the token to its own server only, also when that server redirects", as
 
     await expect(driver.readLogin(request)).rejects.toBeInstanceOf(HostApiError);
     expect(asked).toEqual([ORIGIN]);
+});
+
+describe("an upload", () => {
+    const FOLDER = "ab12".repeat(8);
+    const FILE = `${PROJECT}/uploads/${FOLDER}/be%20fore.png`;
+    const read = async (url: string) => {
+        const { calls, request } = fakeHost({ [FILE]: () => new Response("png"), [MR]: mergeRequest() });
+        const outcome = await driver
+            .readUpload?.(request, REF, { commentId: null, url }, { range: "bytes=0-9", timeoutMs: 1 })
+            .then(() => "read")
+            .catch((error: { status: number }) => error.status);
+
+        return { asked: calls.map(({ path }) => path), outcome };
+    };
+
+    it("is read from the project of the merge request, by either address GitLab gives it", async () => {
+        const project = `${ORIGIN}/group/sub/project`;
+
+        await expect(read(`${project}/uploads/${FOLDER}/be fore.png`)).resolves.toEqual({ asked: [FILE], outcome: "read" });
+        await expect(read(`${ORIGIN}/-/project/5/uploads/${FOLDER}/be%20fore.png`)).resolves.toEqual({ asked: [MR, FILE], outcome: "read" });
+    });
+
+    it.each([
+        ["another project", `/group/other/uploads/${FOLDER}/x.png`],
+        ["another project by its number", `/-/project/6/uploads/${FOLDER}/x.png`],
+        ["a path out of the uploads", `/group/sub/project/uploads/${FOLDER}/..%2f..%2fx.png`],
+        ["no upload", "/group/sub/project/-/raw/main/x.png"],
+    ])("of %s is refused, and never read", async (_name, path) => {
+        const { asked, outcome } = await read(`${ORIGIN}${path}`);
+
+        expect(outcome).toBe(404);
+        expect(asked.filter((asking) => asking.includes("/uploads/"))).toEqual([]);
+    });
+
+    it("of another server is refused", async () => {
+        await expect(read(`https://evil.test/group/sub/project/uploads/${FOLDER}/x.png`)).resolves.toEqual({ asked: [], outcome: 404 });
+    });
+});
+
+it("reads and links on a server under a folder", async () => {
+    const nested = createGitlabDriver({ basePath: "/gitlab", origin: ORIGIN });
+
+    expect(nested.textRules("gitlab.example.com/gitlab/group/app")).toMatchObject({
+        references: { commit: `${ORIGIN}/gitlab/group/app/-/commit/${ID}`, person: `${ORIGIN}/gitlab/${ID}` },
+        uploads: { root: `${ORIGIN}/gitlab/group/app` },
+    });
+    expect(nested.checkoutOf({ number: 4, repository: "gitlab.example.com/gitlab/group/app" })).toEqual({
+        cli: { name: "glab", repository: "group/app", server: "gitlab.example.com/gitlab" },
+        headRef: "refs/merge-requests/4/head",
+    });
+    expect(nested.remotesOf("gitlab.example.com/gitlab/group/app")).toEqual({
+        https: ["gitlab.example.com/gitlab/group/app"],
+        ssh: [{ host: "gitlab.example.com", path: "group/app" }],
+    });
 });

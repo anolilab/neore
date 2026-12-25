@@ -1,6 +1,6 @@
 ---
 title: Workflows
-description: Build multi-step AI pipelines visually — chain image, video, and text models on a node canvas
+description: Build multi-step AI pipelines visually, with agents, code, questions and typed results, and start them by hand, on a schedule, from a webhook or the API
 ---
 
 # Workflows
@@ -62,6 +62,7 @@ Start empty and add nodes yourself.
 
 | Node | Purpose |
 |---|---|
+| **Inputs** | The typed fields a run is started with; at most one per workflow |
 | **Text** | A prompt or any text value |
 | **Image** | An uploaded or generated image |
 | **Video** | A video input |
@@ -72,7 +73,8 @@ Start empty and add nodes yourself.
 
 | Node | Purpose |
 |---|---|
-| **AI** | Run a text model |
+| **Agent** | An agent that works on its own with reading tools |
+| **AI** | Run a text model once, without tools |
 | **Image to Video** | Animate a still image |
 | **Img2Img** | Transform an image with a prompt |
 | **Inpaint** | Edit a masked region of an image |
@@ -95,24 +97,120 @@ Start empty and add nodes yourself.
 
 | Node | Purpose |
 |---|---|
-| **Branch** | Take one path or another based on a condition |
+| **Branch** | Take one path or another based on a rule |
+| **Question** | Ask you, and wait for the answer |
+| **Wait** | Go on after a while, or at a date |
 | **Parallel Compare** | Run several variants and compare results side by side |
 | **Group** | Collapse a set of nodes into one block |
 | **Comment** | A note on the canvas; does not execute |
-| **Code** | A small code step between nodes |
+| **Code** | Your own JavaScript or Python between nodes, run in a sandbox |
 | **Output** | Marks a terminal result |
+
+### Typed inputs and results
+
+Give a workflow an **Inputs** node and name its fields: text, number, yes or no, a
+choice, or a list. A run then asks for them, and every later step can use them.
+
+An agent, a code and an output node can say which fields their result has. The run
+checks it: an agent whose answer does not fit is asked once more, and a result that
+does not fit fails the step. The typed results of the output nodes, each under the
+node's name, are what the API and the CLI give back.
+
+### Using earlier results
+
+In an agent's instructions and in a question, `{{…}}` stands for a value. Pick a
+step under the field to insert it, then name a field of its result if you need one:
+
+| Placeholder | Value |
+|---|---|
+| `{{input}}` | What is wired into this node |
+| `{{inputs.topic}}` | A field the run was started with |
+| `{{node-id}}` or `{{node-id.title}}` | The result of an earlier node, or a field of it |
+
+A placeholder that has no value fails the step rather than leaving a gap.
+
+### Agent steps
+
+An agent step works on its own, so it can only **read**: search the web, read pages,
+search papers, code or GitHub, and, when you tick them, your knowledge base and the
+reading tools of your connected apps. It never sends, buys or changes anything, and
+nothing written in an earlier result can give it more. Each agent step counts as one
+message and one unattended run of your daily limits. If it fails before it did
+anything, that is given back.
+
+### Questions
+
+A question node sends you a notification and waits. You answer on the run's page,
+from the choices you set, with a typed answer, or both. A branch can then use
+`choice` or `text`. Without an answer in time (7 days unless you set it, at most 30)
+the run fails, or goes on with `answered` set to false if you chose that.
+
+### Branch rules
+
+A branch compares one result with a value: pick the step (or the branch's own
+input), optionally a field in its result such as `items.0.title`, and how to
+compare it: **is**, **is not**, **is greater than**, **is less than**,
+**contains** or **has a value**. The first path is taken when the rule holds, the
+other one when it does not. A field that does not exist makes the rule false.
+
+Older workflows could hold a condition written as code. A simple comparison is
+converted for you; anything else no longer runs, and the node asks you to choose
+a rule.
+
+### Code steps
+
+A code step runs in a fresh, isolated sandbox that is removed when it finishes.
+
+- **JavaScript**: read `input`, `nodeOutputs` and `variables`, and `return` the result.
+- **Python**: read `input`, `node_outputs` and `variables`, and set `output` to the result.
+
+The result must be plain data (text, numbers, lists, objects) of at most 256 KB,
+and a step may run for 2 minutes. Code steps share the hourly allowance of the
+chat's code tool, need an account, and are refused when your organization does not
+let tools run without approval.
 
 ## Running a workflow
 
-Press `Ctrl+Enter`, or use the run button. Each run creates an **execution**
-record with:
+Press `Ctrl+Enter`, or use the run button. The run goes on without your browser:
+close the tab and come back later. It survives a restart, and no step runs twice.
 
-- A status: pending, running, completed, failed, or cancelled
-- Start and completion timestamps
-- Total token usage across the whole graph
-- A snapshot of the graph as it was when you ran it, so a later edit doesn't
-  rewrite history
-- Per-node status, so you can see exactly which step failed
+Open a run from **Run History** to see its page:
+
+- every step with its status, duration, tokens, the instructions an agent was sent and
+  its result, which you can copy
+- questions waiting for you
+- **Stop**: steps already working finish and keep their results, nothing new starts
+- once the run has ended, **Run again from here** starts a new run from that step with
+  the earlier results kept, and **Edit the result** goes on from your own version. The
+  finished run is never changed.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Open runs at a time, waiting ones included | 3; up to 20 more wait their turn |
+| Steps in a run | 100, of which 20 agent steps |
+| Agent steps working at once | 3 |
+| Questions and waits open at once | 20 |
+| How long a run may take, not counting the time it waits | 7 days |
+| A question or a wait | at most 30 days |
+| The result of one step | 200 KB |
+| The results of the output nodes together | 512 KB |
+
+**Shared limits** go further: give several agent, AI or code steps the same limit and
+only so many of them work at once, over all your runs. That helps when they call the
+same slow or metered service.
+
+## Starting a workflow without the canvas
+
+- **On a schedule, from a webhook or an event**: create a [trigger](/docs/triggers) and
+  choose the workflow under **Starts**. A trigger that watches your mail cannot start one. Fill its inputs there; for a webhook, an input
+  may hold `{{payload.field}}`, a field of the JSON body. You are told when such a run
+  has ended.
+- **From the API**: `POST /api/v1/workflows/{id}/runs` with the inputs, then
+  `GET /api/v1/workflow-runs/{runId}` for the typed result. The key needs the
+  `workflows` scopes. See the [API](/docs/api).
+- **From the command line**: `neore workflows run <id> topic="spring tides" --wait`.
 
 ## Collaboration
 
@@ -186,7 +284,7 @@ is focused.
 |---|---|
 | [Chat](/docs/chat) | One-off or exploratory work, where you describe what you want in prose |
 | **Workflows** | A repeatable multi-step pipeline you want to tune and re-run |
-| [Triggers](/docs/triggers) | Running an agent automatically on a schedule or a webhook |
+| [Triggers](/docs/triggers) | Starting an agent or a workflow automatically, on a schedule, a webhook or an event |
 
 Workflows and chat projects share the same underlying storage, so a workflow
 shows up alongside your [projects](/docs/projects).
@@ -210,8 +308,14 @@ Generate an image, then feed it to an Image-to-Video node.
 ## Troubleshooting
 
 **Issue:** A node shows no output after a run
-- **Solution:** Check the node's status in the execution record — a failed upstream node leaves downstream nodes unrun
+- **Solution:** Check the node's status in the execution record — the first failed node ends the run, and the nodes after it are cancelled
 - **Solution:** Confirm every required input handle is actually wired
+
+**Issue:** A run stays on "Pending"
+- **Solution:** Three of your runs are open already. It starts when one of them has ended: answer the questions they wait on so that they can finish, or stop one
+
+**Issue:** A code step says no sandbox is configured, or that your organization does not allow it
+- **Solution:** Code runs only where a sandbox is set up, and only when the organization lets tools run without approval. Ask your administrator
 
 **Issue:** Someone else's changes overwrote mine
 - **Solution:** Nodes lock while another person edits them. If you saw a lock indicator, wait for it to clear

@@ -17,6 +17,19 @@ files, HTML, XML, e-books and archives. Any `text/*` type it has no parser for
 (source code, for example) is read as plain text. There is no OCR: a scanned
 PDF has no text to extract.
 
+Footnotes are included: their text follows the body, and in Markdown each `[^1]`
+marker has its definition. Text that Word hides (hidden runs and hidden styles) is left
+out, because a person never sees it. Reviewer comments in a Word document follow the text
+under a `Comments:` line, one per line with the author's name; text Word hides in a comment is left out too.
+
+Speaker notes of a PowerPoint slide follow the slide's text under a `Notes:` line, cleaned like comments. In a PDF, a
+running header or footer that names the page (`Page 3 of 10`, `Seite 3`, `Report - Page 3`, a bare page number) is left
+out of the text, once it shows on at least three pages and half of them (more than half of a short document).
+Other lines that change from page to page, such as invoice numbers or `Chapter 4`, stay.
+
+A CSV or TSV in a Windows or DOS charset (Windows-1252, code page 850, UTF-16, Shift_JIS and
+others) is read in that charset, and the response names it in `metadata.charset`.
+
 Text inside SmartArt diagrams is included. In PowerPoint it is part of the slide
 that holds the diagram. In Word (`.docx`) it follows the document's text under a
 `Diagram text:` line, one diagram item per line. Only the first 256 diagrams of a Word
@@ -31,6 +44,13 @@ file.
 A file inside another file is not read: not a spreadsheet embedded in a
 presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
 gives its list of files and the text of its plain-text entries.
+
+## Large documents (not live yet)
+
+The Worker holds a document in 128 MB, so in practice it reads files of about 8 MB and 600 pages. Reading documents of up to 2 GB
+and 20,000 pages, with progress, cancel and partial results, is being added on Cloudflare Containers: one container per document, read
+in slices of pages, with Tesseract OCR for scans. The parts that exist so far are not connected to the app, so none of this changes what
+you can attach today. This page describes the Worker; it will describe the container once chat and knowledge use it.
 
 ## XML limits
 

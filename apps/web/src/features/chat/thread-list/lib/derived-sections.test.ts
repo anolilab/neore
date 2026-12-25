@@ -121,11 +121,35 @@ describe("partitionDerivedSections", () => {
         expect(partitionDerivedSections([answeredAgain], NOW, { ...reading, heldReplyAt: SINCE + 5 }).toReview).toEqual([]);
     });
 
+    it("keeps an idle chat with an unread reply under To review, and settles it once it was read or the reply is old", () => {
+        const day = 24 * 60 * 60 * 1000;
+        const now = 100 * day;
+        const lastReplyAt = now - 4 * day;
+        const unread = node("a", { lastReplyAt, scheduled: false });
+        const sections = (thread: BranchNode, since: number) => partitionDerivedSections([thread], now, { since }, 3);
+
+        expect(ids(sections(unread, now - 7 * day).toReview)).toEqual(["a"]);
+        expect(ids(sections({ ...unread, lastViewedAt: lastReplyAt + 1 }, now - 7 * day).settled)).toEqual(["a"]);
+        expect(ids(sections(unread, now - 2 * day).settled)).toEqual(["a"]);
+        // Off unless the person chose a number of days.
+        expect(partitionDerivedSections([{ ...unread, lastViewedAt: lastReplyAt + 1 }], now, { since: now - 7 * day }).settled).toEqual([]);
+    });
+
     it("treats an elapsed snooze as no snooze", () => {
         const result = partitionDerivedSections([node("a", { snoozedUntil: NOW }), node("b", { snoozedUntil: NOW - 1 })], NOW, REVIEW);
 
         expect(result.snoozed).toEqual([]);
         expect(ids(result.rest)).toEqual(["a", "b"]);
+    });
+});
+
+describe("a command that waits for the person", () => {
+    it("puts a running chat under Needs you until the command must have ended, and wakes the list then", () => {
+        const waiting = node("a", { inputNeededUntil: NOW + 5, status: "running" });
+
+        expect(ids(partitionDerivedSections([waiting], NOW, REVIEW).needsYou)).toEqual(["a"]);
+        expect(ids(partitionDerivedSections([waiting], NOW + 5, REVIEW).working)).toEqual(["a"]);
+        expect(nextSnoozeWake([waiting, { snoozedUntil: NOW + 50 }], NOW)).toBe(NOW + 5);
     });
 });
 

@@ -618,7 +618,7 @@ export const deleteThreadAccess = internalMutation
 // Thread Invite Functions
 export const getThreadInvite = internalQuery
     .input({
-        inviteToken: v.string(),
+        inviteToken: v.sensitive(v.string()),
     })
     .output(
         v.union(
@@ -639,7 +639,8 @@ export const getThreadInvite = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ where: { inviteToken: args.inviteToken } })));
+    // Primary: an invite its owner has revoked must not be redeemed from a replica that still shows it pending.
+    .query(async ({ args, ctx }) => storedRow(await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { inviteToken: args.inviteToken } })));
 
 export const getThreadInviteById = internalQuery
     .input({
@@ -745,7 +746,7 @@ export const createThreadInvite = internalMutation
         expiresAt: v.number(),
         invitedBy: v.string(),
         invitedEmail: v.string(),
-        inviteToken: v.string(),
+        inviteToken: v.sensitive(v.string()),
         /** The thread's owner, so the invitee's shard can route to the thread's. */
         ownerId: v.string(),
         permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),

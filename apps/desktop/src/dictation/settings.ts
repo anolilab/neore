@@ -1,5 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+
+import { writeFileAtomicSync } from "../atomic-file";
 
 /** What the recogniser may be told to listen for: the nine languages the speech benchmark covers (Appendix A), and detection. */
 export const LANGUAGES = ["auto", "en", "de", "es", "fr", "it", "pl", "pt", "ja", "zh"] as const;
@@ -91,11 +93,7 @@ export const createSettingsStore = (file: string, knownModels: ReadonlySet<strin
             const next = { ...current, ...update };
 
             mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-
-            const temporary = `${file}.${process.pid}.tmp`;
-
-            writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-            renameSync(temporary, file);
+            writeFileAtomicSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
             current = next;
 
             return current;

@@ -15,15 +15,18 @@ import { pathToFileURL } from "node:url";
 
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker, safeStorage, shell } from "electron";
+import { WebSocket } from "ws";
 
 import type { CheckpointRoot } from "../acp/checkpoints";
 import { Checkpoints, CHECKPOINTS_NOT_DELETED, coreWriter, removeFolderStores, removeUnapprovedStores, runRestore } from "../acp/checkpoints";
 import { cloneRepo, CloneRuns } from "../acp/clone";
-import type { AcpCommand, Answered, AppliedCall } from "../acp/commands";
+import type { AcpCommand, Answered, AppliedCall, StartHandoff } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
+import type { Fetched } from "../acp/handoff";
+import { HandoffRefused, receiveHandoff, RepoKeyOffers, RepoKeys, runHandoff } from "../acp/handoff";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
@@ -32,11 +35,14 @@ import { AgentInstaller } from "../acp/install";
 import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
+import type { MoveRun } from "../acp/move/environment";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
+import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
+import type { AgentQuotas } from "../acp/quota";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
@@ -45,6 +51,7 @@ import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
+import { postSigned } from "../acp/signed-post";
 import { withSudoSession } from "../acp/sudo-session";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
@@ -52,7 +59,7 @@ import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
-import { startFolderOf } from "../acp/worktree-start";
+import { fetchWork, startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
 import type { BrowserQuestion } from "../browser/agent/agent-browser";
@@ -66,7 +73,9 @@ import { InferenceServers } from "../inference/registry";
 import { handleInferenceRequest } from "../inference/requests";
 import { systemVault } from "../inference/vault";
 import type { LocalFolders } from "../open-folder";
-import { backendOrigin, gatewayOrigin, siteOrigin } from "../site";
+import type { SimulatorPanel } from "../simulator";
+import type { SimulatorQuestion } from "../simulator/agent-simulators";
+import { backendOrigin, gatewayOrigin, previewDomain, siteOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { loadAgentRuns, loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
@@ -122,6 +131,7 @@ import {
     readRequestIds,
     readSearchQuery,
     readSecretAnswer,
+    readServerIds,
     readServerPath,
     readSessionId,
     readSessionTitle,
@@ -142,6 +152,9 @@ const archiveName = (serverPath: string): string => {
 
 /** Stopping idle MCP servers runs once a minute. */
 const REAP_INTERVAL_MS = 60_000;
+/** How long the backend may take to answer a post about a shared preview: the person waits for the first one. */
+const PREVIEW_POST_MS = 12_000;
+
 /** How long the ends of turns that were withdrawn on an unpair get to reach the backend, and how often that is looked at. */
 const HOST_FLUSH_MS = 3000;
 const HOST_FLUSH_POLL_MS = 25;
@@ -159,8 +172,6 @@ const hostBundleDirectory = (): string | undefined => (app.isPackaged ? path.joi
 export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const state: {
         acp?: AcpManager;
-        /** The pairing the browser panel's agents belong to. */
-        browserEpoch?: number;
         checkpoints?: Checkpoints;
         commands?: HostCommands;
         core?: DeviceCore;
@@ -172,6 +183,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         importer?: AcpImporter;
         installer?: AgentInstaller;
         local?: BrowserWindowInstance;
+        /** The pairing the agents in the browser panel and the simulators belong to. */
+        panelEpoch?: number;
         registry?: AgentRegistry;
         remote?: RemoteAgents;
         saved?: SavedSessions;
@@ -182,6 +195,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     } = {};
     /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
     const gatewayUrl = gatewayOrigin();
+
+    options.power?.on("resume", () => state.host?.wake());
+    /** The relay's domain from this build (`NEORE_PREVIEW_DOMAIN`); `undefined` when it has none, and no preview is shared then. */
+    const previewRelay = previewDomain();
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
     const sites = new Set<WebContents>();
     /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
@@ -420,17 +437,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
 
         if (answer !== undefined) {
-            state.core?.browserAnswer(request.id, JSON.stringify(answer));
+            state.core?.panelAnswer(request.id, JSON.stringify(answer));
         }
     };
 
-    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel. */
+    /** The same for the simulators of this computer. */
+    const answerSimulator = async (request: SimulatorQuestion): Promise<void> => {
+        const answer = options.simulators === undefined ? { error: "This computer has no simulator window." } : await options.simulators.agent(request);
+
+        if (answer !== undefined) {
+            state.core?.panelAnswer(request.id, JSON.stringify(answer));
+        }
+    };
+
+    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel or the simulators. */
     const endAgentsOfOldPairing = (): void => {
         const epoch = state.core?.pairingEpoch();
 
-        if (epoch !== state.browserEpoch) {
-            state.browserEpoch = epoch;
+        if (epoch !== state.panelEpoch) {
+            state.panelEpoch = epoch;
             options.browser?.forgetAgents();
+            options.simulators?.forgetAgents();
         }
     };
 
@@ -489,6 +516,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 showPrompt(event.prompt);
                 break;
             }
+            case "simulator": {
+                answerSimulator(event.request);
+                break;
+            }
             default: {
                 break;
             }
@@ -528,6 +559,36 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.host;
     };
 
+    /** What sharing a preview needs of this computer (`acp/preview/share.ts`): the person's yes, the core's signature, and a way out to the relay. */
+    const shareThrough = (core: DeviceCore, domain: string): NonNullable<ConstructorParameters<typeof AcpManager>[0]["previewShare"]> => {
+        return {
+            confirm: async (port) =>
+                await askNative({
+                    accept: "Share",
+                    detail: `You, signed in to Neore on another device, can click, type and send forms in this page for up to 60 minutes. It can change data through the server on port ${String(port)}. What passes goes through Neore's relay, which does not store it.\n\nNobody else gets in. You can stop it here or on the other device at any time.`,
+                    message: `Share the server on port ${String(port)} with your other devices?`,
+                }),
+            connect: (url, ticket) =>
+                new WebSocket(url, { allowSynchronousEvents: false, followRedirects: false, handshakeTimeout: 15_000, headers: { Authorization: `Bearer ${ticket}` }, maxPayload: 256 * 1024, perMessageDeflate: false }),
+            domain,
+            isDirectOn: () => options.directPreviews?.get() === true,
+            post: async (claims) => {
+                const { deviceId } = JSON.parse(core.status()) as { deviceId: string | null };
+
+                if (deviceId === null) {
+                    throw new Error("not paired");
+                }
+
+                const payload = JSON.stringify({ ...claims, deviceId, issuedAt: Date.now(), kind: "preview", v: 1 });
+                const response = await postSigned({ sign: (text) => core.signPreview(text) }, new URL("hosts/preview", backendOrigin()), payload, PREVIEW_POST_MS);
+                // eslint-disable-next-line unicorn/prefer-await -- a refusal without a body is still a refusal
+                const body: unknown = await response.json().catch(() => null);
+
+                return { body, status: response.status };
+            },
+        };
+    };
+
     /**
      * This computer's gateway tokens (`gateway-token.ts`): the revokes a run left owed are sent as soon as the computer is paired. None for a build with no
      * gateway address. The requests are signed by the core like a turn post.
@@ -559,7 +620,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.transport = created;
         state.core = created.core;
-        state.browserEpoch = created.core.pairingEpoch();
+        state.panelEpoch = created.core.pairingEpoch();
     } catch (error) {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
@@ -583,6 +644,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 sshHosts: () => readSshConfig(),
                 username: () => userInfo().username,
             },
+            shared: () => {
+                const { consents } = JSON.parse(core.acpView()) as AcpView;
+
+                // A coding agent writes in its folder, and in the worktrees beside it.
+                return [
+                    ...(JSON.parse(core.settingsGet()) as SettingsView).roots,
+                    ...consents.flatMap(({ folderPath }) => [folderPath, `${folderPath}.neore-worktrees`]),
+                ];
+            },
+            simulatorTools: () => (JSON.parse(core.settingsGet()) as SettingsView).simulatorTools,
         });
     }
 
@@ -678,8 +749,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 sessionsChanged();
             },
+            onQuota: (source, pools) => options.quotas?.note(source, pools),
             onSavedSession: (nativeSessionId) => requireSavedSessions().record(HERE, nativeSessionId),
             openPreviewWindow,
+            ...previewRelay !== undefined && { previewShare: shareThrough(core, previewRelay) },
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
@@ -746,6 +819,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            onQuota: (source, pools) => options.quotas?.note(source, pools),
             onSavedSession: (deviceId, nativeSessionId) => requireSavedSessions().record(deviceId, nativeSessionId),
             questions: coreQuestionGate(core),
             remote: state.remote,
@@ -783,6 +857,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** Fetches the work of another computer for a start that names some (`acp/handoff/receive.ts`). */
+    const receiveWork = async (folderPath: string, handoff: StartHandoff): Promise<Fetched> =>
+        await receiveHandoff({ folderPath, handoff }, { key: async () => await requireRepoKeys().key(), scratch: handoffScratch() });
+
     /**
      * Opens the session the backend asked for; the command's receipt stays open until it has opened or failed, and the messages held for it follow.
      * A start that asks for a worktree runs in it and nowhere else: when none can be found or made the agent is not started.
@@ -803,10 +881,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             early: () => server?.early ?? requireEarly(),
             finished: async () => await state.commands?.finished(call.callId),
             // The repository's folder is held while a worktree is found or made: the container is shared, and the removal of the last worktree takes it away.
-            folderOf: async (start) =>
-                start.worktree === undefined
-                    ? await startFolderOf(start, requireCore(), { onServer: server !== undefined })
-                    : await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { onServer: server !== undefined })),
+            // Not while the work of another computer is fetched, which can take minutes.
+            folderOf: async (start) => {
+                if (server !== undefined || start.worktree === undefined) {
+                    return await startFolderOf(start, requireCore(), { onServer: server !== undefined });
+                }
+
+                const work = await fetchWork(start, requireCore(), receiveWork);
+
+                return await worktreeLocks.run(folderKey(start.folderId), async () => await startFolderOf(start, requireCore(), { ...(work !== undefined && { work }) }));
+            },
             // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
             guidanceMayBeHeld: contextAllowed(call.deviceId),
             log: (message, error) => console.error(message, (error as Error).message),
@@ -1026,6 +1110,38 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return command.dryRun ? { list } : { keep: true, list };
     };
 
+    /** What a move and a handoff both take from the app for one call. */
+    const carryEnvironment = (call: AppliedCall) => {
+        const acp = requireAcp();
+        // Loaded with the first name that is judged: a refusal before that keeps its own word where the addon is missing.
+        let secretTest: ((relativePath: string) => boolean) | undefined;
+
+        return {
+            isSecret: (relativePath: string): boolean => {
+                secretTest ??= loadSecretPath();
+
+                return secretTest(relativePath);
+            },
+            locks: worktreeLocks,
+            log: (message: string) => console.error(message),
+            // A commit, a restore (which holds the folder's lock), a clone or another move running in the folder; registered like a commit, inside the folder's lock.
+            run: (folderPath: string): MoveRun | undefined => {
+                if (cloneRuns.isRunningIn(folderPath) || cloneFolders.includes(folderPath)) {
+                    return undefined;
+                }
+
+                return { end: () => cloneRuns.end(call.callId), signal: beginRun(call.callId, folderPath) };
+            },
+            sessions: {
+                blocker: (sessionId: string) => acp.moveBlocker(sessionId),
+                hold: (sessionId: string) => acp.holdForMove(sessionId),
+                isOpen: (sessionId: string) => acp.isOpen(sessionId),
+                terminals: (sessionId: string) => acp.terminalCount(sessionId),
+                threadOf: (sessionId: string) => acp.threadOf(sessionId),
+            },
+        };
+    };
+
     /**
      * A signed `acp_move`: the uncommitted work of an open thread of an approved folder, planned or carried into a worktree of its own, answered with its
      * closed document (`acp/move/answer.ts`). The core named the folder from its own record of the session; the engine judges everything again.
@@ -1039,42 +1155,69 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Whatever fails before the engine runs (the core or the manager not there) is one fixed word too: the call's answer is signed, stored and sent.
         try {
             const core = requireCore();
-            const acp = requireAcp();
-            // Loaded with the first name that is judged: a refusal before that keeps its own word where the addon is missing.
-            let secretTest: ((relativePath: string) => boolean) | undefined;
 
             return await runMove(
                 command,
-                {
-                    approvedHooks: (agentKey, folderPath) => requireHookApprovals().get(agentKey, folderPath) !== undefined,
-                    core,
-                    isSecret: (relativePath) => {
-                        secretTest ??= loadSecretPath();
-
-                        return secretTest(relativePath);
-                    },
-                    locks: worktreeLocks,
-                    log: (message) => console.error(message),
-                    // A commit, a restore (which holds the folder's lock), a clone or another move running in the folder; registered like a commit, inside the folder's lock.
-                    run: (folderPath) => {
-                        if (cloneRuns.isRunningIn(folderPath) || cloneFolders.includes(folderPath)) {
-                            return undefined;
-                        }
-
-                        return { end: () => cloneRuns.end(call.callId), signal: beginRun(call.callId, folderPath) };
-                    },
-                    sessions: {
-                        blocker: (sessionId) => acp.moveBlocker(sessionId),
-                        hold: (sessionId) => acp.holdForMove(sessionId),
-                        isOpen: (sessionId) => acp.isOpen(sessionId),
-                        terminals: (sessionId) => acp.terminalCount(sessionId),
-                        threadOf: (sessionId) => acp.threadOf(sessionId),
-                    },
-                },
+                { ...carryEnvironment(call), approvedHooks: (agentKey, folderPath) => requireHookApprovals().get(agentKey, folderPath) !== undefined, core },
                 call.expiresAt,
             );
         } catch (error) {
             throw error instanceof MoveRefused ? error : new MoveRefused("failed");
+        }
+    };
+
+    /** Where a handoff keeps what it makes for one call. */
+    const handoffScratch = (): string => path.join(app.getPath("userData"), "handoff");
+
+    /** The account's key for what stands for a repository outside this computer, and the hashes the manifest's offers carry. */
+    let repoKeys: RepoKeys | undefined;
+    const requireRepoKeys = (): RepoKeys => {
+        const core = requireCore();
+
+        repoKeys ??= new RepoKeys({
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            endpoint: new URL("hosts/repo-key", backendOrigin()),
+            fetch: options.fetch,
+            sign: (payload) => core.signTurn(payload),
+        });
+
+        return repoKeys;
+    };
+
+    let repoKeyOffers: RepoKeyOffers | undefined;
+    const requireRepoKeyOffers = (): RepoKeyOffers => {
+        repoKeyOffers ??= new RepoKeyOffers({
+            consents: () => (JSON.parse(requireCore().acpView()) as AcpView).consents,
+            keys: requireRepoKeys(),
+            log: (message) => console.error(message),
+            onChange: () => {
+                for (const site of sites) {
+                    send(site, DEVICE_CHANNEL.changed);
+                }
+            },
+            set: (keys) => requireCore().acpSetRepoKeys(JSON.stringify(keys)),
+        });
+
+        return repoKeyOffers;
+    };
+
+    /**
+     * A signed `acp_handoff`: the uncommitted work of an open session, planned or pushed as one branch to the repository's own remote, or that branch taken
+     * away again, answered with its closed document (`acp/handoff/answer.ts`).
+     */
+    const handoffCall = async (command: Extract<AcpCommand, { kind: "handoff" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        if (forServer || pairingMoved(call)) {
+            throw new Error("session_gone");
+        }
+
+        try {
+            return await runHandoff(
+                command,
+                { ...carryEnvironment(call), key: async () => await requireRepoKeys().key(), pushes: path.join(app.getPath("userData"), "handoff-pushes"), scratch: handoffScratch() },
+                call.expiresAt,
+            );
+        } catch (error) {
+            throw error instanceof HandoffRefused ? error : new HandoffRefused("failed");
         }
     };
 
@@ -1201,6 +1344,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         cloneRuns.end(call.callId);
                     }
                 })();
+            }
+            case "handoff": {
+                return handoffCall(command, call, server !== undefined);
             }
             case "move": {
                 return moveCall(command, call, server !== undefined);
@@ -1458,9 +1604,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return requireTransport().loadReport(warnings);
     });
 
-    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
+    relay(DEVICE_CHANNEL.manifest, async (_event, deviceId, newerKinds) => {
         const target = readOptionalDeviceId(deviceId);
-        const signed = await requireTransport().manifest(target);
+
+        // A folder's remote can change at any time, and the offers name its repository by a keyed hash: read again beside every manifest, never before it.
+        if (target === undefined && state.core !== undefined) {
+            requireRepoKeyOffers().refresh();
+        }
+
+        // The page comes with the backend, so it knows what that one takes. One from before the simulators says nothing.
+        const signed = await requireTransport().manifest(target, Array.isArray(newerKinds) && newerKinds.includes("simulator"));
 
         // This computer's app version rides beside its own manifest, unsigned and display-only, so it does not drive the update notice.
         // A server's manifest is signed here for software running there, so it carries none.
@@ -1559,6 +1712,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await requireCore().stopShellJobs();
     });
 
+    relay(DEVICE_CHANNEL.shellServers, () => JSON.parse(requireCore().shellServers()) as unknown);
+
+    // It only puts off the end of a server the person allowed, and never past the longest it may live (`jobs.rs`).
+    relay(DEVICE_CHANNEL.keepShellServers, (_event, ids) => {
+        requireCore().keepShellServers(readServerIds(ids));
+    });
+
     relay(DEVICE_CHANNEL.openSettings, () => {
         openLocalWindow();
     });
@@ -1642,7 +1802,23 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return options.browser?.enabled() === true;
     });
+    local(LOCAL_CHANNEL.simulatorsOpen, () => options.simulators?.open());
     local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
+    options.browser?.recordings.watch(() => send(state.local?.webContents, LOCAL_EVENT.browserRecordings));
+    local(LOCAL_CHANNEL.browserRecordings, async () => {
+        const { browser } = options;
+
+        return { enabled: browser?.recordings.enabled() === true, recordings: await browser?.recordings.list() ?? [] };
+    });
+    local(LOCAL_CHANNEL.browserRecordingsSet, (enabled) => {
+        if (typeof enabled !== "boolean") {
+            throw new TypeError("the switch for recordings must be on or off");
+        }
+
+        options.browser?.recordings.setEnabled(enabled);
+    });
+    local(LOCAL_CHANNEL.browserRecordingsOpen, async (id) => await options.browser?.recordings.open(id));
+    local(LOCAL_CHANNEL.browserRecordingsDelete, async (id) => await options.browser?.recordings.remove(id));
     local(LOCAL_CHANNEL.browserProfiles, () => options.browser?.profiles() ?? []);
     local(LOCAL_CHANNEL.browserClearProfile, (profile) => options.browser?.clearProfile(profile));
     local(LOCAL_CHANNEL.browserImportSources, () => options.browser?.importSources() ?? []);
@@ -1856,6 +2032,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The marker for this computer's saved sessions goes down directly before the unpair, no await in between: an app that quits before it
                 // is paired still, and one that quits after it deletes at its next start.
                 if (unpair === true) {
+                    // What this computer shares was for the account's devices: ended while the core can still sign that it is.
+                    state.acp?.unshareAll();
                     requireSavedSessions().beginUnpair();
                 }
 
@@ -1919,6 +2097,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 releaseServers();
 
                 if (unpair === true) {
+                    options.quotas?.clear();
                     unpairing = false;
                 }
             }
@@ -2004,6 +2183,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // What an agent reported says nothing about a different program.
         if (key !== undefined && (op === "saveAgent" || op === "removeAgent")) {
             state.acp?.forgetReport(key);
+            options.quotas?.forget(key);
         }
 
         // A running agent was started under an approval this update may have taken away.
@@ -2149,10 +2329,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 
-    local(LOCAL_CHANNEL.acpSignOut, (agentKey) => requireSignIn().signOut(readAgentKey(agentKey)));
+    local(LOCAL_CHANNEL.acpSignOut, async (agentKey) => {
+        const key = readAgentKey(agentKey);
+
+        try {
+            return await requireSignIn().signOut(key);
+        } finally {
+            // Last, once the agent's sessions are closed: one of them could still report the old account's plan until then.
+            options.quotas?.forget(key);
+        }
+    });
 
     // The sign-in link is the agent's word: the window names an agent and a method, never a link, and main opens only the link it holds.
-    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => requireSignIn().start(readAgentKey(agentKey), readSignInMethodId(methodId)));
+    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => {
+        const key = readAgentKey(agentKey);
+
+        // The account it signs in to may be another one: what the last one used says nothing about it.
+        options.quotas?.forget(key);
+
+        return requireSignIn().start(key, readSignInMethodId(methodId));
+    });
 
     local(LOCAL_CHANNEL.acpSignInAttempts, () => requireSignIn().attemptsNow());
 
@@ -2216,6 +2412,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPreviewOpen, async (id, pid, startedAt, name, port) => await requireAcp().openPreview(readSessionId(id), readPreviewRequest(pid, startedAt, name, port)));
 
     local(LOCAL_CHANNEL.acpPreviewClose, (id) => requireAcp().closePreview(readSessionId(id)));
+
+    // Sharing an open preview: this window only, like opening it, and a question of the system's on top (`sharePreview`).
+    // `null` in a build without a relay, where there is nothing to switch.
+    local(LOCAL_CHANNEL.previewDirectGet, () => (previewDomain() === undefined ? null : options.directPreviews?.get() === true));
+    local(LOCAL_CHANNEL.previewDirectSet, (isOn) => {
+        if (typeof isOn !== "boolean") {
+            throw new TypeError("the switch for direct connections must be on or off");
+        }
+
+        options.directPreviews?.set(isOn);
+        // Not waited for: what is shared now changes at once, and the switch is saved either way.
+        state.acp?.directPreviewsChanged();
+    });
+    local(LOCAL_CHANNEL.acpPreviewShareOffered, () => requireAcp().canSharePreviews);
+    local(LOCAL_CHANNEL.acpPreviewShare, async (id) => await requireAcp().sharePreview(readSessionId(id)));
+    local(LOCAL_CHANNEL.acpPreviewUnshare, (id) => requireAcp().unsharePreview(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
 
@@ -2293,7 +2505,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await options.terminal.openSsh({
             args: () => requireTransport().hostTerminal(id),
             attach: () => requireTransport().hostTerminalAttach(id),
+            closeForwards: async () => await requireTransport().hostForwardClose(id),
             deviceId: id,
+            forward: async (port) => await requireTransport().hostForward(id, port),
             label: `${host.user}@${host.address}`,
         });
     });
@@ -2337,7 +2551,9 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "setEnabled">;
+    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "recordings" | "setEnabled">;
+    /** Whether this computer and the person's others connect directly for a shared preview. */
+    directPreviews?: DirectSetting;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
@@ -2350,6 +2566,12 @@ export interface DeviceIpcOptions {
     onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
+    /** Tells when the computer wakes from sleep (Electron's `powerMonitor`): the agents' posts go at once, not after their timers. Absent in tests that do not cover it. */
+    power?: { on: (event: "resume", listener: () => void) => unknown };
+    /** Keeps what the agents say is used of their plans (`acp/quota.ts`). Absent in tests that do not cover it. */
+    quotas?: AgentQuotas;
+    /** The simulator window, opened from the device window. Absent in tests that do not cover it. */
+    simulators?: Pick<SimulatorPanel, "agent" | "forgetAgents" | "open">;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }

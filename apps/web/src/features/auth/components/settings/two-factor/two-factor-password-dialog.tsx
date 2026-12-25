@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import PasswordInput from "@neore/ui/components/form/password-input";
 import cn from "@neore/ui/utils/cn";
@@ -181,14 +182,14 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
                                     selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting }) as unknown as typeof state}
                                 >
                                     {({ canSubmit, isSubmitting }) => (
-                                        <Button
+                                        <DialogAction
                                             className={cn(classNames?.button, classNames?.primaryButton)}
                                             disabled={!canSubmit || isSubmitting}
                                             type="submit"
                                         >
                                             {isSubmitting && <Loader2 className="animate-spin" />}
                                             {isTwoFactorEnabled ? t`Disable Two-Factor` : t`Enable Two-Factor`}
-                                        </Button>
+                                        </DialogAction>
                                     )}
                                 </form.Subscribe>
                             </DialogFooter>

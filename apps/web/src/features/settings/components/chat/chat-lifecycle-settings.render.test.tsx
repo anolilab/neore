@@ -68,6 +68,28 @@ const queuedPatch = (): unknown => {
     return build?.(undefined);
 };
 
+describe("ChatLifecycleControls: settle idle chats", () => {
+    it.each([
+        ["unset", undefined],
+        ["a value it does not offer", 5],
+    ])("shows Off for %s", (_name, value) => {
+        state.settings = { settleIdleChatsAfterDays: value };
+        render(<ChatLifecycleControls />);
+
+        expect(screen.getByRole("combobox", { name: "Settle idle chats" }).textContent).toContain("Off");
+    });
+
+    it("saves the chosen days", async () => {
+        const user = userEvent.setup();
+
+        render(<ChatLifecycleControls />);
+        await user.click(screen.getByRole("combobox", { name: "Settle idle chats" }));
+        await user.click(await screen.findByRole("option", { name: "7 days" }));
+
+        expect(state.mutate.mock.calls[0]?.[0]).toStrictEqual({ settleIdleChatsAfterDays: 7 });
+    });
+});
+
 describe("ChatLifecycleControls: auto-archive merged chats", () => {
     it("is off when the user never set it", () => {
         render(<ChatLifecycleControls />);

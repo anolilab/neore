@@ -2,6 +2,8 @@
  * The permission requests a host turn is waiting on, shared by the web and phone answers (`remote.ts`) and by the phone alert
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
+import type { SessionTaint } from "./session-taint";
+import { taintOfSession } from "./session-taint";
 import type { Infer } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -17,8 +19,8 @@ type Pending = Infer<typeof vPendingPermission>;
  * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
  * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
  */
-export const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "taintedBy"> | null): "restored" | "tainted" | undefined => {
-    if ((session?.taintedBy?.length ?? 0) > 0) {
+export const localOnlyReason = (session: (Pick<Doc<"acpSessions">, "restored"> & SessionTaint) | null): "restored" | "tainted" | undefined => {
+    if (session !== null && taintOfSession(session).length > 0) {
         return "tainted";
     }
 
@@ -64,19 +66,23 @@ export const waitingRequests = async (
         }
 
         const incomplete = event.complete === false;
+        // An older computer sends the kind alone, and an agent can ask with no plan in a place the computer reads.
+        const planMissing = event.toolKind === "switch_mode" && (event.plan === undefined || event.plan.trim() === "");
 
         found.set(event.requestId, {
-            // A request that was cut is declined or answered on the computer, never allowed from here.
+            // A request that was cut, or whose plan did not come with it, is declined or answered on the computer, never allowed from here.
             options: event.options.filter(
-                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && localOnly === undefined),
+                (option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !planMissing && localOnly === undefined),
             ),
             requestId: event.requestId,
             tool: event.tool,
             ...(incomplete && { incomplete: true }),
+            ...(planMissing && { planMissing: true }),
             ...(localOnly === "tainted" && { tainted: true }),
             ...(localOnly === "restored" && { restored: true }),
             ...(event.command !== undefined && { command: event.command }),
             ...(event.folder !== undefined && { folder: event.folder }),
+            ...(event.plan !== undefined && { plan: event.plan }),
             ...(event.target !== undefined && { target: event.target }),
             ...(event.toolKind !== undefined && { toolKind: event.toolKind }),
         });

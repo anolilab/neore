@@ -20,6 +20,7 @@ import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { callOnShard } from "../lib/cross-shard";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
 import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
+import { taskIdOfChainSource } from "../sub-agents/logic";
 import { reciprocalRankFusion } from "./hybrid";
 import { MAX_LENGTH } from "../lib/validators";
 
@@ -41,6 +42,8 @@ interface RankedChunk {
     fileName: string;
     /** The page the chunk starts on, for PDF and PPTX; absent for other formats and older chunks. */
     pageNumber?: number;
+    pageTo?: number;
+    sectionHeading?: string;
 }
 
 /**
@@ -159,10 +162,22 @@ const vHit = v.object({
     fileId: v.string(),
     fileName: v.string(),
     pageNumber: v.optional(v.number()),
+    pageTo: v.optional(v.number()),
     score: v.number(),
+    sectionHeading: v.optional(v.string()),
 });
 
-type Hit = { chunkId: string; chunkIndex: number; content: string; fileId: string; fileName: string; pageNumber?: number; score: number };
+type Hit = {
+    chunkId: string;
+    chunkIndex: number;
+    content: string;
+    fileId: string;
+    fileName: string;
+    pageNumber?: number;
+    pageTo?: number;
+    score: number;
+    sectionHeading?: string;
+};
 
 /**
  * Fuses the two legs by rank (deduplicated by chunk id) into the rows callers
@@ -180,7 +195,9 @@ export const fuseSearchLegs = (vectorHits: ReadonlyArray<RankedChunk>, keywordHi
                 fileId: item.fileId,
                 fileName: item.fileName,
                 ...(item.pageNumber !== undefined && { pageNumber: item.pageNumber }),
+                ...(item.pageTo !== undefined && { pageTo: item.pageTo }),
                 score,
+                ...(item.sectionHeading && { sectionHeading: item.sectionHeading }),
             };
         });
 
@@ -347,6 +364,8 @@ export const searchKnowledgeBase = async (
     ctx: ActionCtx,
     args: {
         admittedRun?: boolean;
+        /** The chain the run belongs to: a task's limits narrow what is searched (`tasks/scope.ts`). */
+        chainSource?: string;
         fileIds?: string[];
         organizationId?: string;
         organizationUnknown?: boolean;
@@ -405,6 +424,22 @@ export const searchKnowledgeBase = async (
         scoped = false;
     }
 
+    const taskId = taskIdOfChainSource(args.chainSource);
+    // Applied last, so it narrows whatever the run would search: the files it named, its chat's and project's, or everything.
+    const limits = taskId === undefined ? null : await ctx.runQuery(internal.tasks.scope.getTaskKnowledgeLimits, { taskId, userId: args.userId });
+
+    if (limits) {
+        const allowed = new Set(limits.fileIds);
+
+        knowledgeFileIds = knowledgeFileIds.filter((id) => allowed.has(id));
+        foreign = foreign.flatMap(({ collectionIds, ownerId }) => {
+            const kept = collectionIds.filter((id) => limits.collectionIds.includes(id));
+
+            return kept.length > 0 ? [{ collectionIds: kept, ownerId }] : [];
+        });
+        scoped = true;
+    }
+
     if (knowledgeFileIds.length === 0 && foreign.length === 0) {
         return [];
     }
@@ -448,6 +483,7 @@ export const search = internalAction
     .input({
         /** Set only by a run already admitted under the thread's lock (`streamRunThread`). Internal callers only. */
         admittedRun: v.optional(v.boolean()),
+        chainSource: v.optional(v.string().max(200)),
         fileIds: v.optional(v.array(v.string())),
         /** The organization the run started in: the chat's own comes first (`policyOrganizationOf`). Its model list decides whether the query is embedded and the hits reranked. */
         organizationId: v.optional(v.string()),

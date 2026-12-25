@@ -2,8 +2,9 @@ import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { clearAnswers } from "@/features/chat/thread-list/lib/pending-answers";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
@@ -64,14 +65,14 @@ const sidebar = async (canvasElement: HTMLElement) => {
 /** The section bar and its buttons, once the list has published its counts. */
 const sectionButton = async (canvasElement: HTMLElement, name: RegExp) => {
     const root = await sidebar(canvasElement);
-    const bar = await root.findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+    const bar = await root.findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
     return within(bar).findByRole("button", { name }, PAGE_WAIT);
 };
 
 /**
  * The left sidebar of the chat: two-line thread cards grouped by pin, project and date, the section bar that filters them,
- * and the dock with New Thread, the filter menu and Add project. The search field is in the window's top bar.
+ * and the dock with New chat, the filter menu and Add project. The search field is in the window's top bar.
  */
 const meta = {
     args: {
@@ -84,6 +85,9 @@ const meta = {
     // The section choice is saved in this browser; every story starts from the full list.
     beforeEach: () => {
         useThreadListUIStore.setState({ isSelectionMode: false, searchQuery: "", sectionFilter: ["active"] });
+
+        // An answer given in a story waits in the tab's memory: it ends with the story, so no later one shows it or its error.
+        return clearAnswers;
     },
     component: StoryPage,
     parameters: {
@@ -120,6 +124,34 @@ export const AllSections: Story = {
         // Archived and snoozed threads wait behind their own sections.
         await expect(root.queryByRole("link", { name: "Old onboarding survey" })).not.toBeInTheDocument();
         await expect(root.queryByRole("link", { name: "Follow up with the design agency" })).not.toBeInTheDocument();
+    },
+};
+
+const INPUT_NEEDED_THREAD = thread({
+    _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+    inputNeededUntil: ago(-20 * MINUTE),
+    status: "running",
+    title: "Publish the package",
+    updatedAt: ago(MINUTE),
+});
+
+/** A command the assistant left running waits for the person: the chat says so while its reply goes on. */
+export const InputNeeded: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] })),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("link", { name: "Publish the package" }, PAGE_WAIT)).toBeInTheDocument();
+        // Said to a screen reader too, so the text is there more than once: the last one is the row's second line.
+        const said = await root.findAllByText("Input needed for a command on your computer", undefined, PAGE_WAIT);
+
+        await expect(said.at(-1)).toBeVisible();
     },
 };
 
@@ -189,7 +221,7 @@ export const FilterMenu: Story = {
 
         await expect(await menu.findByRole("menuitem", { name: /Category/ }, PAGE_WAIT)).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /New group chat/ })).toBeInTheDocument();
-        await expect(menu.getByRole("menuitem", { name: /Select multiple threads/ })).toBeInTheDocument();
+        await expect(menu.getByRole("menuitem", { name: /Select multiple chats/ })).toBeInTheDocument();
         await expect(menu.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeInTheDocument();
     },
 };
@@ -211,14 +243,14 @@ export const Search: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
 
         await userEvent.type(field, "launch");
         await expect(field).toHaveValue("launch");
         await expect(await root.findByRole("link", { name: "Plan the Q1 product launch" }, PAGE_WAIT)).toBeInTheDocument();
         await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument(), PAGE_WAIT);
         // The section bar steps aside while a search runs: it looks through every thread.
-        await waitFor(() => expect(root.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).not.toBeInTheDocument());
+        await waitFor(() => expect(root.queryByRole("group", { name: "Chat sections (shift-click to show several)" })).not.toBeInTheDocument());
     },
 };
 
@@ -251,7 +283,7 @@ export const RecentSearches: Story = {
             await userEvent.click(toggles[0] as HTMLElement);
         }
 
-        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search chat titles and summaries" }, PAGE_WAIT);
 
         await userEvent.click(field);
 
@@ -270,10 +302,45 @@ export const RowActions: Story = {
         const link = await root.findByRole("link", { name: "Pricing page copy" }, PAGE_WAIT);
 
         await userEvent.hover(link);
-        await expect(await root.findByRole("button", { name: "Pin thread: Pricing page copy" }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Snooze thread: Pricing page copy" })).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Archive thread: Pricing page copy" })).toBeInTheDocument();
-        await expect(root.getByRole("button", { name: "Thread options: Pricing page copy" })).toBeInTheDocument();
+        await expect(await root.findByRole("button", { name: "Pin chat: Pricing page copy" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Snooze chat: Pricing page copy" })).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Archive chat: Pricing page copy" })).toBeInTheDocument();
+        await expect(root.getByRole("button", { name: "Chat options: Pricing page copy" })).toBeInTheDocument();
+    },
+};
+
+const HOST_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000031", runner: "host", title: "Refactor the billing worker" });
+/** On another computer: the filter leaves it out. */
+const SERVER_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000032", runner: "host", title: "Nightly build triage" });
+
+/** "Runs on" narrows the list to the chats of one paired computer. */
+export const FilterByComputer: Story = {
+    beforeEach: () => () => useThreadListUIStore.setState({ selectedRunner: undefined }),
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: [THREADS.main, HOST_THREAD, SERVER_THREAD] }),
+                    lunora(api.devices.functions.listDevices, [
+                        { _id: "device_nova", createdAt: ago(60 * DAY), name: "nova", platform: "linux", toolNames: [], updateRequired: false },
+                    ] as never),
+                    lunora(api.acp.computer_threads.listComputerThreads, { threads: [HOST_THREAD] } as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+        const menu = within(document.body);
+
+        await userEvent.click(await root.findByRole("button", { name: "Search filters" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitem", { name: "Runs on" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitemradio", { name: "nova" }, PAGE_WAIT));
+
+        await waitFor(() => expect(root.queryByRole("link", { hidden: true, name: "Nightly build triage" })).not.toBeInTheDocument(), PAGE_WAIT);
+        await expect(root.getByRole("link", { hidden: true, name: "Refactor the billing worker" })).toBeInTheDocument();
     },
 };
 
@@ -283,7 +350,7 @@ export const SnoozeMenu: Story = {
         const root = await sidebar(canvasElement);
 
         // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
-        const trigger = await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT);
+        const trigger = await root.findByRole("button", { name: "Snooze chat: Pricing page copy" }, PAGE_WAIT);
 
         trigger.focus();
         await userEvent.keyboard("{Enter}");
@@ -388,6 +455,7 @@ const WAITING_DETAILS = {
         { count: 1, since: ago(40 * MINUTE), threadId: WAITING_IDS.approval },
         { count: 1, preview: LONG_QUESTION, since: ago(2 * DAY), threadId: WAITING_IDS.long },
     ],
+    commandWaits: 0,
     complete: true,
 } as ReturnOf<typeof api.chat.composite.getWaitingDetails>;
 
@@ -419,6 +487,98 @@ export const WaitingChats: Story = {
         await expect(root.getAllByText("Waiting for your approval")).toHaveLength(2);
         await expect(root.getAllByText(LONG_QUESTION).length).toBeGreaterThan(0);
         await expect(root.getAllByText("Waiting for your answer").length).toBeGreaterThanOrEqual(3);
+    },
+};
+
+/** What the Review popover reads for the approval chat: two tool calls of one turn, the first with arguments long enough to scroll. */
+const REVIEW_REQUESTS = {
+    complete: true,
+    requests: [
+        {
+            answerable: true,
+            approvalId: "approval-notion",
+            input: JSON.stringify(
+                {
+                    content: Array.from({ length: 14 }, (_, index) => `Migration step ${String(index + 1)}: copy the invoices table and check its row counts`),
+                    database: "Billing",
+                    title: "Billing migration runbook",
+                },
+                null,
+                2,
+            ),
+            server: "Notion",
+            tool: "create_page",
+        },
+        { answerable: true, approvalId: "approval-files", input: JSON.stringify({ path: "notes/migration.md" }, null, 2), server: null, tool: "write_file" },
+    ],
+    status: "ok",
+} as ReturnOf<typeof api.chat.open_approvals.getOpenApprovals>;
+
+// A name that ends in a visually hidden part is read with a space before it in the browser.
+const REVIEW_DEPLOY = /^Review\s*,\s*Deploy the billing migration$/;
+const UNDO_DEPLOY = /^Undo\s*,\s*Deploy the billing migration$/;
+
+const reviewParameters = {
+    msw: {
+        handlers: {
+            lunora: lunoraHandlers(
+                ...userFixtures(),
+                ...shellFixtures(),
+                ...chatFixtures({ threads: WAITING_THREADS, waiting: WAITING_DETAILS }),
+                lunora(api.chat.open_approvals.getOpenApprovals, REVIEW_REQUESTS),
+            ),
+        },
+    },
+};
+
+/** The one row that waits for an approval offers Review; a row that waits for an answer to a question offers nothing of the kind. */
+export const ReviewApprovalRow: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT)).toBeEnabled();
+        await expect(root.getAllByRole("button", { name: /^Review/ })).toHaveLength(1);
+    },
+};
+
+/** Review opens the chat's open requests: each shows its tool, where it comes from and its arguments, with Approve and Deny for that one call. */
+export const ReviewApprovalOpen: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await userEvent.click(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Review the open requests of this chat" }, PAGE_WAIT));
+
+        await expect(await dialog.findByText('Allow "create_page" from Notion?', undefined, PAGE_WAIT)).toBeVisible();
+        await expect(dialog.getByText('Allow "write_file"?')).toBeVisible();
+        await expect(dialog.getByText("Your first answer continues the chat. After that, you may not be able to answer the other requests.")).toBeVisible();
+        await expect(await dialog.findByRole("button", { name: "Approve create_page once" })).toBeEnabled();
+        await expect(dialog.getByRole("button", { name: "Deny write_file" })).toBeEnabled();
+        await expect(dialog.queryByRole("button", { name: /Always allow|Allow for/ })).toBeNull();
+        await expect(dialog.getByRole("link", { name: "Open chat" })).toBeVisible();
+    },
+};
+
+/** After Approve the answer waits: the row says so with an Undo, and nothing has been sent. */
+export const ReviewApprovalWaiting: Story = {
+    parameters: reviewParameters,
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await userEvent.click(await root.findByRole("button", { name: REVIEW_DEPLOY }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Review the open requests of this chat" }, PAGE_WAIT));
+
+        await userEvent.click(await dialog.findByRole("button", { name: "Approve write_file once" }, PAGE_WAIT));
+
+        // The row says it twice: a status for a screen reader and the text beside Undo.
+        const saying = await root.findAllByText("Approving…");
+
+        await expect(saying.length).toBeGreaterThan(0);
+        await expect(await root.findByRole("button", { name: UNDO_DEPLOY })).toBeEnabled();
     },
 };
 
@@ -625,7 +785,7 @@ export const LongListByDate: Story = {
     },
 };
 
-/** Selection mode (from the filter menu's Select multiple threads, covered by the dock's tests): every card gets a checkbox. */
+/** Selection mode (from the filter menu's Select multiple chats, covered by the dock's tests): every card gets a checkbox. */
 export const SelectionMode: Story = {
     beforeEach: () => {
         useThreadListUIStore.setState({ isSelectionMode: true });
@@ -647,7 +807,7 @@ export const DockZeroCounts: Story = {
     },
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
-        const bar = await root.findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+        const bar = await root.findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
         await expect(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT)).not.toHaveTextContent("0");
     },
@@ -666,11 +826,11 @@ export const EmptySection: Story = {
         msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } },
     },
     play: async ({ canvasElement }) => {
-        const bar = await within(canvasElement).findByRole("group", { name: "Thread sections (shift-click to show several)" }, PAGE_WAIT);
+        const bar = await within(canvasElement).findByRole("group", { name: "Chat sections (shift-click to show several)" }, PAGE_WAIT);
 
         await userEvent.click(await within(bar).findByRole("button", { name: /^Archived, 0$/ }, PAGE_WAIT));
 
-        await expect(await within(canvasElement).findByText("No threads in this section", undefined, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await within(canvasElement).findByText("No chats in this section", undefined, PAGE_WAIT)).toBeInTheDocument();
     },
 };
 
@@ -681,8 +841,8 @@ export const DetailsPanel: Story = {
         const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
 
         await userEvent.click(toggles.at(-1) as HTMLElement);
-        await expect(await root.findByRole("tab", { name: "Thread" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
-        await expect(root.getByText("Thread summary")).toBeVisible();
+        await expect(await root.findByRole("tab", { name: "Chat" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "true");
+        await expect(root.getByText("Chat summary")).toBeVisible();
     },
 };
 
@@ -702,6 +862,7 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
                 kind: "opened",
                 number: 412,
                 repository: "acme/launch",
+                requestNoun: "pull request",
                 threadId: THREAD_IDS.main,
                 title: "Add the launch checklist and owners",
                 url: "https://github.com/acme/launch/pull/412",
@@ -806,11 +967,11 @@ export const ContextBox: Story = {
         // Nothing to read yet: the summary is one row with its action, and the settings follow under their own heading.
         await expect(root.queryByText('No summary available. Click "Generate" to create one.')).toBeNull();
         await expect(root.getByRole("button", { name: "Generate" })).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread settings" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat settings" })).toBeVisible();
     },
 };
 
-/** A thread with a summary: the full block, with its action to write it again, above the settings. */
+/** A chat with a summary: the full block, with its action to write it again, above the settings. */
 export const ContextBoxWithSummary: Story = {
     parameters: {
         msw: {
@@ -828,8 +989,8 @@ export const ContextBoxWithSummary: Story = {
 
         await openContext(canvasElement);
         await expect(await root.findByText(/A six-week launch plan/u, undefined, PAGE_WAIT)).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread summary" })).toBeVisible();
-        await expect(root.getByRole("heading", { name: "Thread settings" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat summary" })).toBeVisible();
+        await expect(root.getByRole("heading", { name: "Chat settings" })).toBeVisible();
     },
 };
 
@@ -856,7 +1017,7 @@ export const PullRequestsInHeaderWhilePanelClosed: Story = {
     },
 };
 
-/** A thread that runs on a paired computer: the computer, its folder and the coding agent, which is working. */
+/** A chat that runs on a paired computer: the computer, its folder and the coding agent, which is working. */
 export const ContextBoxOnComputer: Story = {
     parameters: {
         // Axe checks the box. The computer thread's composer gives its textarea role="combobox", which axe rejects; that is the
@@ -956,7 +1117,7 @@ export const SharedChats: Story = {
 const COLLECTION_IDS = { empty: "0193c1b2-7d1e-7a3c-9f00-0000000000c2", release: "0193c1b2-7d1e-7a3c-9f00-0000000000c1" } as const;
 
 const COLLECTIONS = [
-    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), name: "Release", updatedAt: ago(DAY) },
+    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), icon: "rocket", name: "Release", tinted: true, updatedAt: ago(DAY) },
     { _id: COLLECTION_IDS.empty, color: "violet", createdAt: ago(4 * DAY), name: "Later", updatedAt: ago(4 * DAY) },
 ] as ReturnOf<typeof api.chat.composite.getThreadListData>["threadCollections"];
 

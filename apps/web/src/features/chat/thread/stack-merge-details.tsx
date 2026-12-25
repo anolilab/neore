@@ -4,6 +4,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { FC } from "react";
 import { useId } from "react";
 
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
+
 /** The stack a merge call names, as the person approves it: exactly what the run is held to. */
 export interface StackMergeInput {
     baseBranch: string;
@@ -48,12 +50,13 @@ export const readStackMergeInput = (input: unknown): StackMergeInput | null => {
 /** Every pull request a stack merge lands, from the bottom up, each with the head commit it is held to, and the base it merges into. */
 const StackMergeDetails: FC<{ stack: StackMergeInput }> = ({ stack }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const listId = useId();
 
     return (
         <div className="mt-2 space-y-1 text-sm">
             <p id={listId}>
-                {t`This pull request is in a stack: merging it also merges every open one below it. All of these land in ${stack.baseBranch} (at ${stack.baseSha.slice(0, 7)}), from the bottom up:`}
+                {t`This ${requestNoun} is in a stack: merging it also merges every open one below it. All of these land in ${stack.baseBranch} (at ${stack.baseSha.slice(0, 7)}), from the bottom up:`}
             </p>
             <ol aria-labelledby={listId} className="list-decimal space-y-0.5 pl-5">
                 {stack.pullRequests.map((entry) => (

@@ -10,6 +10,7 @@ import RouteErrorBoundary from "@/components/error-boundaries/route-error-bounda
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import Assistant from "@/features/chat/assistant";
+import { useLinkProject } from "@/features/chat/core/hooks/use-link-project";
 import { useLinkSearchAsWritten, usePromptLinkDraft } from "@/features/chat/core/hooks/use-prompt-link-draft";
 import useSavedDefaultModel from "@/features/chat/core/hooks/use-saved-default-model";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -50,10 +51,19 @@ const ChatPage = () => {
     const rawSearch = new URLSearchParams(router.history.location.search);
     // Each value's type and both renderings: JSON alone reads `?prompt=null` (and `1e999`) the same as no prompt at all.
     const parsedLink = Route.useSearch({
-        select: ({ model, prompt }) => JSON.stringify([model, prompt].map((value: unknown) => [typeof value, String(value), JSON.stringify(value)])),
+        select: ({ model, prompt, repo }) =>
+            JSON.stringify([model, prompt, repo].map((value: unknown) => [typeof value, String(value), JSON.stringify(value)])),
     });
-    const { model: linkModel, prompt: linkPrompt } = useLinkSearchAsWritten(parsedLink, () =>
-        readPromptLinkSearch({ model: rawSearch.get("model") ?? undefined, prompt: rawSearch.get("prompt") ?? undefined }),
+    const {
+        model: linkModel,
+        prompt: linkPrompt,
+        repo: linkRepo,
+    } = useLinkSearchAsWritten(parsedLink, () =>
+        readPromptLinkSearch({
+            model: rawSearch.get("model") ?? undefined,
+            prompt: rawSearch.get("prompt") ?? undefined,
+            repo: rawSearch.get("repo") ?? undefined,
+        }),
     );
     // TanStack keys each history entry; a new navigation gets a new key.
     const navigationKey = location.state.__TSR_key;
@@ -99,12 +109,14 @@ const ChatPage = () => {
     const [initialMessage, setInitialMessage] = useState<string | undefined>(undefined);
 
     usePromptLinkDraft({
+        fileUnderRepo: useLinkProject(),
         // Waiting only until the handoff is read: once it is, the message is the composer's draft (or was cleared), and a link
         // opened later is judged against that, not against a handoff already used.
         otherDraftSource: landingMessageStored && hasInitialMessage === true && initialMessage === undefined,
         model: linkModel,
         prompt: linkPrompt,
         ready: savedPromptSettled,
+        repo: linkRepo,
     });
 
     // Read the initial message from sessionStorage (only once). This consumes the
@@ -171,17 +183,17 @@ const ChatPage = () => {
 
         switch (redirectReason) {
             case "invalid-thread-id": {
-                toast.error(t`Invalid thread ID`);
+                toast.error(t`Invalid chat ID`);
 
                 break;
             }
             case "thread-deleted": {
-                toast.error(t`This thread has been deleted`);
+                toast.error(t`This chat has been deleted`);
 
                 break;
             }
             case "thread-not-found": {
-                toast.error(t`Thread not found or you don't have access to it`);
+                toast.error(t`Chat not found or you don't have access to it`);
 
                 break;
             }
@@ -196,7 +208,17 @@ const ChatPage = () => {
     useEffect(() => {
         // Include initialMessage as allowed (though unused) to prevent warnings during navigation
         // TanStack Router may briefly carry over search params when navigating between routes
-        const supportedParams = new Set(["initialMessage", "model", "prompt", "promptId", "redirectReason", "settings", "settingsAnchor", "settingsTab"]);
+        const supportedParams = new Set([
+            "initialMessage",
+            "model",
+            "prompt",
+            "promptId",
+            "redirectReason",
+            "repo",
+            "settings",
+            "settingsAnchor",
+            "settingsTab",
+        ]);
         const searchParams = new URLSearchParams(location.search);
         const unsupportedParams: string[] = [];
 
@@ -223,7 +245,7 @@ const ChatPage = () => {
 export const Route = createFileRoute("/(chat)/chat/")({
     validateSearch: (search: Record<string, unknown>) => {
         // A prompt link (`core/utils/prompt-link.ts`): applied as a draft once, never sent (`core/hooks/use-prompt-link-draft.ts`).
-        // The page reads its text from the raw query; here the two keys are only passed on as the router parsed them, so clearing
+        // The page reads its text from the raw query; here its keys are only passed on as the router parsed them, so clearing
         // them is typed. A navigation that keeps the search writes them back from these values, so the page holds the raw text
         // while they stay the same (`useLinkSearchAsWritten`).
         return {
@@ -231,6 +253,7 @@ export const Route = createFileRoute("/(chat)/chat/")({
             prompt: search.prompt as unknown,
             promptId: search.promptId as string | undefined,
             redirectReason: search.redirectReason as string | undefined,
+            repo: search.repo as unknown,
             // `|| undefined`, not `false`: a default written into the search is put into the URL, and the
             // router then redirects a bare `/chat` to `/chat?initialMessage=false` before it renders.
             initialMessage: search.initialMessage === true || search.initialMessage === "true" || undefined,

@@ -30,6 +30,7 @@ import {
     ArrowDownIcon,
     ArrowUpIcon,
     CircleDot,
+    ClipboardCopy,
     CornerDownLeftIcon,
     CornerDownRightIcon,
     File,
@@ -39,6 +40,7 @@ import {
     GitPullRequest,
     Hourglass,
     Keyboard,
+    LinkIcon,
     MessageSquare,
     Pin,
     PinOff,
@@ -53,6 +55,8 @@ import { useHotkeys } from "react-hotkeys-hook";
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import useCopyChatLink from "@/features/chat/copy-chat/use-copy-chat-link";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
@@ -69,6 +73,7 @@ import { compareByStateRank, parseStateQuery } from "@/features/chat/thread-list
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { buildMatchSnippet } from "@/features/chat/thread-list/utilities";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import convertShortcutToHotkeysHook from "@/features/keyboard/lib/shortcut-converter";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
@@ -242,6 +247,7 @@ interface GlobalCommandPaletteContentProps {
 
 const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isMounted }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     const crpc = useCRPC();
     const navigate = useNavigate({ from: "/chat/$threadId" as "/chat/$threadId" | "/dashboard" });
     const { keyboardShortcuts } = useKeyboardShortcuts();
@@ -252,6 +258,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
     const currentThreadId = useCurrentThreadId();
     const threadMetadata = useThreadMetadata();
     const currentThreadModel = useCurrentModel();
+    const copyChatLink = useCopyChatLink();
+    const { copyMarkdown } = useCopyChatMarkdown();
     const { isAuthenticated, isLoading: isAuthLoading } = useLunoraAuth();
     const router = useRouter();
 
@@ -443,6 +451,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 const threadTitle = (thread as { title?: string })?.title;
                 const row = thread as {
                     awaitingInput?: "approval" | "question";
+                    inputNeededUntil?: number;
                     lastReplyAt?: number;
                     lastUserMessageAt?: number;
                     snoozedUntil?: number;
@@ -457,6 +466,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     state: threadStateOf(
                         {
                             awaitingInput: row.awaitingInput,
+                            inputNeededUntil: row.inputNeededUntil,
                             lastReplyAt: row.lastReplyAt,
                             lastUserMessageAt: row.lastUserMessageAt,
                             scheduled: resumableThreadIds === undefined ? undefined : resumableThreadIds.has(threadId),
@@ -467,7 +477,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         now,
                     ),
                     status: metadata?.status === "archived" || threadStatus === "archived" ? "archived" : "active",
-                    title: metadata?.title || threadTitle || t`Untitled Thread`,
+                    title: metadata?.title || threadTitle || t`Untitled chat`,
                 });
             }
         }
@@ -480,7 +490,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     // Stored metadata carries no run or reply state, so these rows have no state tag.
                     state: "other",
                     status: metadata.status === "archived" ? "archived" : "active",
-                    title: metadata.title || t`Untitled Thread`,
+                    title: metadata.title || t`Untitled chat`,
                 });
             }
         }
@@ -542,7 +552,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             const { threadDeleted } = await deleteBranch(threadId);
 
             if (!threadDeleted) {
-                showError(t`Failed to delete thread`);
+                showError(t`Failed to delete chat`);
 
                 return;
             }
@@ -550,7 +560,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             close();
         } catch (error) {
             console.error("Failed to delete thread:", error);
-            showError(t`Failed to delete thread`);
+            showError(t`Failed to delete chat`);
         }
     };
 
@@ -597,6 +607,24 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         close();
     };
 
+    const handleCopyChatLink = () => {
+        if (!currentThreadId || currentThreadId === "default") {
+            return;
+        }
+
+        void copyChatLink(currentThreadId);
+        close();
+    };
+
+    const handleCopyMarkdown = () => {
+        if (!currentThreadId || currentThreadId === "default") {
+            return;
+        }
+
+        void copyMarkdown(currentThreadId);
+        close();
+    };
+
     // With the setting on, the palette closes and the destructive dialog opens; the delete runs only on confirm.
     const askBeforeDelete = (run: () => void) => {
         close();
@@ -613,14 +641,14 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             deleteBranch(currentThreadId)
                 .then(({ threadDeleted }) => {
                     if (!threadDeleted) {
-                        showError(t`Failed to delete thread`);
+                        showError(t`Failed to delete chat`);
                     }
 
                     return undefined;
                 })
                 .catch((error: unknown) => {
                     console.error("Failed to delete thread:", error);
-                    showError(t`Failed to delete thread`);
+                    showError(t`Failed to delete chat`);
                 });
         };
 
@@ -678,7 +706,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 isCurrent: currentThreadId === hit.threadId,
                 isLinkedHit: true,
                 // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
-                label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled Thread`,
+                label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled chat`,
                 onClick: () => handleSwitchThread(hit.threadId),
                 status: hit.archived ? ("archived" as const) : ("active" as const),
                 threadId: hit.threadId,
@@ -690,7 +718,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         const issueRows = linkedRows.filter((hit) => hit.issue !== undefined);
 
         if (pullRequestRows.length > 0) {
-            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the pull request` });
+            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the ${requestNoun}` });
         }
 
         if (issueRows.length > 0) {
@@ -741,14 +769,14 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         const threadActions: Item[] = [
             {
                 icon: <MessageSquare className="size-4" />,
-                label: t`New thread`,
+                label: t`New chat`,
                 onClick: handleNavigateToChat,
                 shortcut: keyboardShortcuts.newChat || "ctrl+n",
                 value: "action-new-thread",
             },
             {
                 icon: <Hourglass className="size-4" />,
-                label: t`New temporary thread`,
+                label: t`New temporary chat`,
                 onClick: handleNewTemporaryThread,
                 shortcut: keyboardShortcuts.newTemporaryChat || "ctrl+shift+n",
                 value: "action-new-temporary-thread",
@@ -765,9 +793,21 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 },
                 {
                     icon: currentThread?.isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
-                    label: currentThread?.isPinned ? t`Unpin thread` : t`Pin thread`,
+                    label: currentThread?.isPinned ? t`Unpin chat` : t`Pin chat`,
                     onClick: handlePinUnpinThread,
                     value: "action-pin-unpin-thread",
+                },
+                {
+                    icon: <LinkIcon className="size-4" />,
+                    label: t`Copy chat link`,
+                    onClick: handleCopyChatLink,
+                    value: "action-copy-chat-link",
+                },
+                {
+                    icon: <ClipboardCopy className="size-4" />,
+                    label: t`Copy as Markdown`,
+                    onClick: handleCopyMarkdown,
+                    value: "action-copy-markdown",
                 },
             );
 
@@ -775,13 +815,13 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 threadActions.push(
                     {
                         icon: <Archive className="size-4" />,
-                        label: currentThread?.status === "archived" ? t`Unarchive thread` : t`Archive thread`,
+                        label: currentThread?.status === "archived" ? t`Unarchive chat` : t`Archive chat`,
                         onClick: handleArchiveCurrentThread,
                         value: "action-archive-thread",
                     },
                     {
                         icon: <Trash2 className="size-4" />,
-                        label: t`Delete thread`,
+                        label: t`Delete chat`,
                         onClick: handleDeleteCurrentThread,
                         value: "action-delete-thread",
                     },
@@ -790,7 +830,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         if (unscopedRows) {
-            groups.push({ items: threadActions, value: t`Thread Actions` });
+            groups.push({ items: threadActions, value: t`Chat Actions` });
         }
 
         // The thread rows the filters and the project let through; a row is listed only when its title matches the typed text.
@@ -838,7 +878,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             value: `thread-active-${thread.id}`,
                         };
                     }),
-                    value: t`Active Threads`,
+                    value: t`Active Chats`,
                 });
             }
 
@@ -855,7 +895,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             value: `thread-archived-${thread.id}`,
                         };
                     }),
-                    value: t`Archived Threads`,
+                    value: t`Archived Chats`,
                 });
             }
         }
@@ -866,7 +906,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             groups.push({
                 items: messageHits.map((hit) => {
                     return {
-                        detail: hit.threadTitle || t`Untitled Thread`,
+                        detail: hit.threadTitle || t`Untitled chat`,
                         icon: <CornerDownRightIcon aria-hidden="true" className="size-4" />,
                         isMessageHit: true,
                         // A prompt that quotes lines of a file: the snippet is a cut of those lines, so the row is kept out of capture.
@@ -893,14 +933,14 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     return {
                         icon: <Sparkles aria-hidden="true" className="size-4" />,
                         isMeaningHit: true,
-                        label: hit.title ?? t`Untitled Thread`,
+                        label: hit.title ?? t`Untitled chat`,
                         onClick: () => handleSwitchThread(hit.threadId),
                         status: hit.archived ? ("archived" as const) : ("active" as const),
                         threadId: hit.threadId,
                         value: `meaning-${hit.threadId}`,
                     };
                 }),
-                value: t`Related threads`,
+                value: t`Related chats`,
             });
         }
 
@@ -965,8 +1005,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         // `MEANING_SEARCH_REFUSED` (`agent/thread-search-plan.ts`): the account's model rules refuse the embedding model.
         listFailure =
             errorCode(meaningSearchError) === "MEANING_SEARCH_REFUSED"
-                ? t`Search by meaning isn't available under your account's model rules, so related threads are not listed.`
-                : t`Search by meaning failed, so related threads are not listed. Try again in a moment.`;
+                ? t`Search by meaning isn't available under your account's model rules, so related chats are not listed.`
+                : t`Search by meaning failed, so related chats are not listed. Try again in a moment.`;
     } else if (projectRowsVisible(scope) && projectFilter === undefined && isProjectListFailed) {
         listFailure = t`Your projects could not be loaded. Try again in a moment.`;
     }
@@ -975,7 +1015,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         <>
             {confirmDialog}
             <DeleteConfirmationDialog
-                description={t`Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation.`}
+                description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
                 onConfirm={() => {
                     const pending = pendingDelete;
 
@@ -1001,7 +1041,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                     });
                 }}
                 open={pendingDelete !== undefined}
-                title={t`Delete thread?`}
+                title={t`Delete chat?`}
             />
             <CommandDialog
                 onOpenChange={(newOpen) => {
@@ -1011,10 +1051,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
             >
                 <CommandDialogPopup aria-label={t`Command Palette`}>
                     <Command filter={filterItem} items={groupedItems} onValueChange={setSearchInput} value={searchInput}>
-                        <CommandInput placeholder={t`Search threads, navigate, or perform actions...`} />
+                        <CommandInput placeholder={t`Search chats, navigate, or perform actions...`} />
                         <div aria-label={t`Filter results`} className="flex flex-wrap items-center gap-1.5 px-3 pt-2" role="group">
                             <Toggle onPressedChange={(pressed) => setScope({ ...scope, threads: pressed })} pressed={scope.threads} size="sm" variant="outline">
-                                {t`Threads`}
+                                {t`Chats`}
                             </Toggle>
                             <Toggle
                                 onPressedChange={(pressed) => {
@@ -1049,7 +1089,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             {/* A state tag, the Archived filter and a chosen project filter the threads loaded here, one page of them: say so when there are more, so an empty or short list is not taken as complete. */}
                             {(stateFilter !== undefined || scope.archived || projectFilter !== undefined) && allThreadsData.hasMore && (
                                 <p className="text-muted-foreground px-3 pt-2 text-xs">
-                                    {t`Only the ${allThreadsData.lunora.length} threads loaded here are filtered; older ones are not included.`}
+                                    {t`Only the ${allThreadsData.lunora.length} chats loaded here are filtered; older ones are not included.`}
                                 </p>
                             )}
                             {projectMayMissLocked && (
@@ -1061,7 +1101,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                             {/* The archived hits are what is left of the closest matches overall, so archived threads ranked below many active ones can be missing. */}
                             {isMeaningSearchCurrent && scope.archived && !isMeaningSearchFailed && (
                                 <p className="text-muted-foreground px-3 pt-2 text-xs">
-                                    {t`Related archived threads are picked from the closest matches across all your threads, so some may not be listed.`}
+                                    {t`Related archived chats are picked from the closest matches across all your chats, so some may not be listed.`}
                                 </p>
                             )}
                             {/* A failed read is said, so an empty or short list is not taken for "nothing there". */}
@@ -1097,7 +1137,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                                         {item.threadId && !isImpersonating && (
                                                             <div className="ml-auto flex gap-1">
                                                                 <button
-                                                                    aria-label={item.status === "archived" ? t`Unarchive thread` : t`Archive thread`}
+                                                                    aria-label={item.status === "archived" ? t`Unarchive chat` : t`Archive chat`}
                                                                     className="hover:bg-muted rounded p-1"
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
@@ -1122,7 +1162,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                                                                 </button>
                                                                 {item.threadId !== "default" && (
                                                                     <button
-                                                                        aria-label={t`Delete thread`}
+                                                                        aria-label={t`Delete chat`}
                                                                         className="hover:bg-muted rounded p-1"
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();

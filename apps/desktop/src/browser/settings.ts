@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "./layout.js";
 import { isProfileId } from "./profile.js";
 
@@ -9,11 +10,13 @@ export interface BrowserSettings {
     agents: Record<string, string>;
     /** The browser panel is there at all. Opt-in: anything but `true` means off. */
     enabled: boolean;
+    /** What agents do in the panel is recorded. Opt-in: anything but `true` means off. */
+    record: boolean;
     /** The panel's width as the person last dragged it. */
     width: number;
 }
 
-export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, width: DEFAULT_PANEL_WIDTH };
+export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, record: false, width: DEFAULT_PANEL_WIDTH };
 
 const MAX_WIDTH = 10_000;
 
@@ -29,7 +32,7 @@ export const parseSettings = (raw: string): BrowserSettings => {
         return DEFAULT_SETTINGS;
     }
 
-    const { agents, enabled, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+    const { agents, enabled, record, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
 
     return {
         agents: Object.fromEntries(
@@ -38,6 +41,7 @@ export const parseSettings = (raw: string): BrowserSettings => {
                 .slice(0, MAX_AGENTS),
         ),
         enabled: enabled === true,
+        record: record === true,
         width: typeof width === "number" && width >= MIN_PANEL_WIDTH && width <= MAX_WIDTH ? Math.round(width) : DEFAULT_PANEL_WIDTH,
     };
 };
@@ -61,11 +65,9 @@ export const createSettingsStore = (file: string): SettingsStore => {
         get: () => current,
         update: (update) => {
             const next = { ...current, ...update };
-            const temporary = `${file}.${String(process.pid)}.tmp`;
 
             mkdirSync(path.dirname(file), { mode: 0o700, recursive: true });
-            writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-            renameSync(temporary, file);
+            writeFileAtomicSync(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
             current = next;
 
             return current;

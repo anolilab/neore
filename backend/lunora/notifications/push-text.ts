@@ -5,6 +5,7 @@
  * language (`features/notifications/lib/notification-labels.ts`).
  */
 const HEADLINES: Record<string, { failure?: string; success: string }> = {
+    archived_chats: { success: "Archived chats will be deleted in a week" },
     ask_user: { success: "A question is waiting for you" },
     chat_import: { failure: "Chat import failed", success: "Chat import finished" },
     coding_agent: { failure: "Coding agent run failed", success: "Coding agent run finished" },
@@ -13,6 +14,7 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     data_export: { failure: "Data export failed", success: "Your data export is ready" },
     device_paired: { success: "A new device signed in" },
     eval: { failure: "Eval run failed", success: "Eval run finished" },
+    input_needed: { success: "A command on your computer needs you" },
     review_request: { success: "Your review was requested" },
     secret_request: { success: "The assistant is asking for a secret" },
     sub_agent: { failure: "Sub-agent failed", success: "Sub-agent finished" },
@@ -52,13 +54,16 @@ export const pushHeadline = (notification: {
     title: string;
     type: string;
 }): { body: string; title: string } => {
+    // This subject is a bare number.
+    const subject = notification.type === "archived_chats" ? `Chats: ${notification.title}. Open to see them or keep one.` : notification.title;
+
     return {
-        body: (notification.body ? `${notification.title}\n${notification.body}` : notification.title).slice(0, PUSH_BODY_MAX),
+        body: (notification.body ? `${subject}\n${notification.body}` : subject).slice(0, PUSH_BODY_MAX),
         title: pushTitle(notification.type, notification.outcome),
     };
 };
 
-const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "secret_request", "tool_approval"]);
+const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "input_needed", "secret_request", "tool_approval"]);
 
 export const pushUrgency = (type: string): "high" | "normal" => (WAITING_ON_A_PERSON.has(type) ? "high" : "normal");
 

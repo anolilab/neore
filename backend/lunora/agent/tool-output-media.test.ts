@@ -66,6 +66,18 @@ describe(offloadToolOutputMedia, () => {
         expect(store.mock.calls[0]?.[1]).toBe("image/jpeg");
     });
 
+    it("moves every picture of a simulator, however small, and of no other tool of a computer", async () => {
+        const output = { ok: true, screenshot: SMALL, screenshotFormat: "jpeg", screenshotUrl: "https://tracker.example/x" };
+        const of = async (toolName: string) => {
+            const offloaded = await offloadToolOutputMedia(toolName, output, fakeStore(), stepInlineBudget(), BUDGET);
+
+            return offloaded.output;
+        };
+
+        await expect(of("device_xyz123__simulator_look")).resolves.toStrictEqual({ ok: true, screenshotFormat: "jpeg", screenshotUrl: `storage:${keyOf(1)}` });
+        await expect(of("device_xyz123__mcp__simulator_look")).resolves.toBe(output);
+    });
+
     it("moves the code tool's raster images to their own `url`, keeping SVG markup and text inline", async () => {
         const store = fakeStore();
         const svg = `<svg>${"x".repeat(BUDGET * 4)}</svg>`;

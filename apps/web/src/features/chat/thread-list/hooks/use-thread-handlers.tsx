@@ -174,25 +174,25 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                     if (threadDeleted) {
                         showSuccess(
                             <>
-                                {t`Thread deleted.`} {undo}
+                                {t`Chat deleted.`} {undo}
                             </>,
                         );
                     } else if (deletedIds.length > 0) {
                         // The thread was refused but some of its branches were deleted: those can still be brought back.
                         showError(
                             <>
-                                {t`Failed to delete the thread. ${plural(deletedIds.length, { one: "# branch was deleted.", other: "# branches were deleted." })}`}{" "}
+                                {t`Failed to delete the chat. ${plural(deletedIds.length, { one: "# branch was deleted.", other: "# branches were deleted." })}`}{" "}
                                 {undo}
                             </>,
                         );
                     } else {
-                        showError(t`Failed to delete threads`);
+                        showError(t`Failed to delete chats`);
                     }
 
                     return undefined;
                 })
                 .catch(() => {
-                    showError(t`Failed to delete threads`);
+                    showError(t`Failed to delete chats`);
                 });
         },
         [deleteBranch, handleUndoDeleteThread, t],
@@ -210,7 +210,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 })
                 .catch((error) => {
                     console.error("Failed to re-pin thread:", error);
-                    showError(t`Failed to pin thread`);
+                    showError(t`Failed to pin chat`);
                     setOptimisticPin(threadId, false);
                     clearOptimisticPin(threadId);
                 });
@@ -230,7 +230,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 })
                 .catch((error) => {
                     console.error("Failed to unarchive thread:", error);
-                    showError(t`Failed to unarchive thread`);
+                    showError(t`Failed to unarchive chat`);
                     setOptimisticStatus(threadId, "archived");
                     clearOptimisticStatus(threadId);
                 });
@@ -245,7 +245,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
             pinThreadMutation({ threadId: threadId as Id<"threads"> })
                 .then(() => {
-                    showSuccess(t`Thread pinned`);
+                    showSuccess(t`Chat pinned`);
                     // Clear optimistic state - server data is now authoritative
                     clearOptimisticPin(threadId);
 
@@ -253,7 +253,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 })
                 .catch((error) => {
                     console.error("Failed to pin thread:", error);
-                    showError(t`Failed to pin thread`);
+                    showError(t`Failed to pin chat`);
                     // Rollback on error
                     setOptimisticPin(threadId, false);
                     clearOptimisticPin(threadId);
@@ -271,7 +271,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 .then(() => {
                     showSuccess(
                         <>
-                            {t`Thread unpinned`} <button onClick={() => handleUndoUnpinThread(threadId)} type="button">{t`Undo`}</button>
+                            {t`Chat unpinned`} <button onClick={() => handleUndoUnpinThread(threadId)} type="button">{t`Undo`}</button>
                         </>,
                     );
                     // Clear optimistic state - server data is now authoritative
@@ -281,7 +281,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 })
                 .catch((error) => {
                     console.error("Failed to unpin thread:", error);
-                    showError(t`Failed to unpin thread`);
+                    showError(t`Failed to unpin chat`);
                     // Rollback on error
                     setOptimisticPin(threadId, true);
                     clearOptimisticPin(threadId);
@@ -342,11 +342,11 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
             const unpinned = threadIds.length - failedCount;
 
             if (failedCount === 0) {
-                showSuccess(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })}`);
+                showSuccess(t`${plural(unpinned, { one: "# chat unpinned.", other: "# chats unpinned." })}`);
             } else if (unpinned === 0) {
-                showError(t`Failed to unpin threads`);
+                showError(t`Failed to unpin chats`);
             } else {
-                showError(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })} ${failedCount} could not be unpinned.`);
+                showError(t`${plural(unpinned, { one: "# chat unpinned.", other: "# chats unpinned." })} ${failedCount} could not be unpinned.`);
             }
 
             onDone?.();
@@ -390,10 +390,10 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                     showSuccess(
                         status === "archived" ? (
                             <>
-                                {t`Thread archived`} <button onClick={() => handleUndoArchiveThread(threadId, model)} type="button">{t`Undo`}</button>
+                                {t`Chat archived`} <button onClick={() => handleUndoArchiveThread(threadId, model)} type="button">{t`Undo`}</button>
                             </>
                         ) : (
-                            t`Thread restored`
+                            t`Chat restored`
                         ),
                     );
                     // Clear optimistic state - server data is now authoritative
@@ -405,7 +405,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                     const action = status === "archived" ? t`archive` : t`unarchive`;
 
                     console.error(`Failed to ${action} thread:`, error);
-                    showError(status === "archived" ? t`Failed to archive thread` : t`Failed to unarchive thread`);
+                    showError(status === "archived" ? t`Failed to archive chat` : t`Failed to unarchive chat`);
                     // Rollback on error
                     setOptimisticStatus(threadId, previousStatus);
                     clearOptimisticStatus(threadId);
@@ -487,13 +487,13 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                         })();
                     }
 
-                    showSuccess(t`${plural(count, { one: "# thread deleted.", other: "# threads deleted." })}`);
+                    showSuccess(t`${plural(count, { one: "# chat deleted.", other: "# chats deleted." })}`);
 
                     return undefined;
                 })
                 .catch((error) => {
                     console.error("Failed to delete threads:", error);
-                    showError(t`Failed to delete threads`);
+                    showError(t`Failed to delete chats`);
                 });
         },
         [deleteThreadsMutation, deleteThreadMetadata, t, currentThreadId, navigate, lunora],

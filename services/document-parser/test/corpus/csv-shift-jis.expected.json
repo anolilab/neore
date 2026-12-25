@@ -1,0 +1,5 @@
+{
+    "mustContain": ["名前", "山田", "佐藤"],
+    "mustNotContain": ["�"],
+    "tables": 1
+}

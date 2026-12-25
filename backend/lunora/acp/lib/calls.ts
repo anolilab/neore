@@ -13,6 +13,7 @@
  *   when files were put back, marks the session so the agent's next prompt carries the one fixed notice (`restore-end.ts`).
  * - `acp_move` ended: a plan that answered schedules the clearing of its list of paths; an apply that answered `ready` schedules the switch-over of the chat,
  *   any other end frees the chat with a closed reason (`move-end.ts`).
+ * - `acp_handoff` ended: the same for a plan and for a capture, which goes to another computer; a delete says so on its row (`handoff-end.ts`).
  * - `acp_set_config` ended either way: the session row records how the agent answered (`optionResult`), which the
  *   options row beside the composer shows. A change that was not carried out leaves the options as they were.
  *
@@ -25,10 +26,12 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { isForwardHostState, updateHostStream } from "../../chat/streaming/persistent/host";
 import { onAuthCallEnded } from "../../devices/lib/auth-end";
+import { isRecord } from "../../lib/storage-sign";
 import { carriesContext, clearContextPush, isAcpAuthTool, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
-import { START_GRACE_MS } from "./constants";
+import { HANDOFF_START_GRACE_MS, START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
+import { onHandoffEnded } from "./handoff-end";
 import { onMoveEnded, settleFailedMove } from "./move-end";
 import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
@@ -224,8 +227,10 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         return;
     }
 
-    if (call.toolName === "acp_move") {
-        await onMoveEnded(ctx, call, input, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) }, now);
+    if (call.toolName === "acp_move" || call.toolName === "acp_handoff") {
+        const ended = call.toolName === "acp_move" ? onMoveEnded : onHandoffEnded;
+
+        await ended(ctx, call, input, { ...end, ...(end.error !== undefined && { error: end.error.replace(REFUSAL_PREFIX, "") }) }, now);
 
         return;
     }
@@ -270,7 +275,12 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
 
     if (call.toolName === "acp_start" && typeof input.sessionId === "string") {
         if (end.status === "completed") {
-            await ctx.scheduler.runAfter(START_GRACE_MS, internal.acp.calls.endUnopenedSession, { deviceId: call.deviceId, hostSessionId: input.sessionId });
+            const isHandoff = isRecord(input.worktree) && input.worktree.handoff !== undefined;
+
+            await ctx.scheduler.runAfter(isHandoff ? HANDOFF_START_GRACE_MS : START_GRACE_MS, internal.acp.calls.endUnopenedSession, {
+                deviceId: call.deviceId,
+                hostSessionId: input.sessionId,
+            });
 
             return;
         }

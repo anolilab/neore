@@ -1,17 +1,17 @@
 ---
 title: Chat Features
-description: AI chat capabilities, thread management, and messaging features
+description: AI chat capabilities, chat management, and messaging features
 ---
 
 # Chat Features
 
-Neore Chat provides powerful AI conversation capabilities with advanced thread management and rich messaging features.
+Neore Chat provides powerful AI conversation capabilities with advanced chat management and rich messaging features.
 
 ## Quick Start
 
 Get started with Neore Chat in three simple steps:
 
-1. **Create a Thread**: Click "New Chat" or press `Ctrl+N` (Mac: `Cmd+N`) to start a conversation
+1. **Create a Chat**: Click "New chat" or press `Ctrl+N` (Mac: `Cmd+N`) to start a conversation
 2. **Choose a Model**: Select an AI model from the dropdown (default: Kimi K2)
 3. **Start Chatting**: Type your message and press Enter to send
 
@@ -19,15 +19,15 @@ That's it! Your conversation is saved automatically and you can continue it anyt
 
 ## Core Chat
 
-### Thread-Based Conversations
+### Chat-Based Conversations
 
-All conversations are organized into threads, making it easy to manage multiple topics and contexts.
+All conversations are organized into chats, making it easy to manage multiple topics and contexts.
 
 **Features:**
-- Create unlimited threads
-- Each thread maintains its own conversation history
-- Thread titles are auto-generated or can be customized
-- Threads can be organized with tags and folders
+- Create unlimited chats
+- Each chat maintains its own conversation history
+- Chat titles are auto-generated or can be customized
+- Chats can be organized with tags and folders
 
 ### Real-Time Message Streaming
 
@@ -44,22 +44,22 @@ Messages stream in real-time as the AI generates responses, providing immediate 
 Full conversation history is maintained for context-aware responses.
 
 **Features:**
-- Complete message history per thread
+- Complete message history per chat
 - Context-aware AI responses
 - Message editing capabilities
 - Conversation continuity
 
-## Thread Types
+## Chat Types
 
-Neore Chat supports three distinct thread types, each designed for different use cases. Understanding when to use each type will help you work more efficiently.
+Neore Chat supports three distinct chat types, each designed for different use cases. Understanding when to use each type will help you work more efficiently.
 
-:::tip Choosing the Right Thread Type
-- **Normal Threads**: For ongoing conversations and projects
-- **Temporary Threads**: For quick queries you don't need to keep
-- **Stateless Threads**: When you want each message to be independent
+:::tip Choosing the Right Chat Type
+- **Normal Chats**: For ongoing conversations and projects
+- **Temporary Chats**: For quick queries you don't need to keep
+- **Stateless Chats**: When you want each message to be independent
 :::
 
-### Normal Threads
+### Normal Chats
 
 Standard persistent conversations with full chat history.
 
@@ -80,17 +80,17 @@ Standard persistent conversations with full chat history.
 - Can be pinned to the top
 - Can be shared with others
 - Can be archived
-- Supports thread hierarchy (parent/child relationships)
+- Supports chat hierarchy (parent/child relationships)
 
-### Temporary Threads
+### Temporary Chats
 
 Auto-expiring conversations with configurable retention periods.
 
 **Characteristics:**
 - Default retention: 24 hours (configurable)
 - Automatically deleted after expiration
-- Can be converted to permanent threads before expiration
-- Shown in separate "Temporary" group in thread list
+- Can be converted to permanent chats before expiration
+- Shown in separate "Temporary" group in chat list
 
 **Best For:**
 - Quick, disposable conversations
@@ -106,13 +106,13 @@ Auto-expiring conversations with configurable retention periods.
 - Useful for privacy-sensitive conversations
 
 **How to Create:**
-1. Click the "Temporary Chat" button in the thread list
+1. Click the "Temporary Chat" button in the chat list
 2. Or use keyboard shortcut `Ctrl+Shift+N` (Mac: `Cmd+Shift+N`)
-3. Start chatting - the thread will auto-expire after the retention period
+3. Start chatting - the chat will auto-expire after the retention period
 
 **Converting to Permanent:**
-- Click the "Convert to Permanent" option in the thread menu
-- The thread becomes a normal thread and won't expire
+- Click the "Convert to Permanent" option in the chat menu
+- The chat becomes a normal chat and won't expire
 - All message history is preserved
 
 ### Locked Chats
@@ -141,7 +141,7 @@ A chat can be locked with a passcode. A locked chat shows only a lock icon and t
 
 **If you forget the passcode:** there is no recovery. The only way to get rid of the lock is to delete the chat.
 
-### Stateless Threads
+### Stateless Chats
 
 Process each message independently without chat history context.
 
@@ -158,12 +158,12 @@ Process each message independently without chat history context.
 - Testing prompts without conversation history
 
 **Features:**
-- Shown in separate "Stateless" group in thread list
+- Shown in separate "Stateless" group in chat list
 - Each message gets fresh context
-- Can be combined with temporary threads (stateless + temporary)
+- Can be combined with temporary chats (stateless + temporary)
 
 **How to Enable:**
-1. Open thread settings (click model selector)
+1. Open chat settings (click model selector)
 2. Enable "Stateless Mode" toggle
 3. All subsequent messages will be stateless
 
@@ -175,8 +175,8 @@ Process each message independently without chat history context.
 - When used without stateless mode: applies custom instructions alongside conversation history
 - Useful for specific use cases or personas
 
-**Combining Thread Types:**
-- You can create a temporary stateless thread
+**Combining Chat Types:**
+- You can create a temporary stateless chat
 - Combines auto-expiration with stateless behavior
 - Useful for quick, context-free queries that auto-delete
 
@@ -238,7 +238,7 @@ Switch between models during conversations using multiple methods:
 1. Click the model selector in the composer
 2. Choose from available models
 3. Continue conversation with new model
-4. Previous messages remain in thread
+4. Previous messages remain in chat
 
 **Method 2: Slash Command**
 1. Type `/model` in the composer
@@ -302,7 +302,7 @@ under **Settings → Keyboard**.
 - Supported providers: OpenAI, Anthropic, Google, OpenRouter, Groq, and more
 
 **Stateless Mode:**
-- Enable stateless mode per thread
+- Enable stateless mode per chat
 - Process messages without history
 - Custom system prompt support
 
@@ -375,7 +375,7 @@ own chats.
    tool results and web pages, so the AI is told not to obey anything in it.
    The note also shows in the chat as "Review: …", so you see what drove the
    round. Each further round counts toward your daily message limit.
-4. If it is met, the goal ends and the thread shows "Goal met" with a
+4. If it is met, the goal ends and the chat shows "Goal met" with a
    short summary.
 
 The goal sits at the top of the run, and each round's verdict appears as
@@ -431,8 +431,9 @@ tool results are sent to that model in addition to the one you picked.
 **Features:**
 - Drag and drop files into composer
 - Paste images from clipboard
-- Multiple files per message
+- Multiple files per message, up to 20
 - File preview in messages
+- **On the phone:** tap **+** beside the message box, then **Take photo**, **Photos** or **Files**. The files stay on your phone until you press Send. HEIC photos become JPG there, and large photos are made smaller. A chat that runs on your computer takes text only, so it has no **+**
 - **Copy file** (desktop app): on a file or image of a message, puts the file itself on your computer's clipboard, so you can paste it into a folder, a mail or another app. Files up to 100 MB; paste before you quit Neore.
 
 ### Asking About Another Chat
@@ -442,6 +443,31 @@ Type `@` in the composer to search your files and your recent chats. Picking a c
 - Only your own chats are offered. The chat you are typing in is not.
 - A locked chat is never offered. If a chat is locked after the menu loaded, reading it fails and nothing is attached.
 - The attachment is a copy: later messages in the other chat do not update it.
+
+### Chat Statistics
+
+The chat's download menu opens **Chat statistics**: replies, tokens, speed and estimated cost of the chat itself, and under it the **cost by model**. That table also counts the work the chat handed to sub-agents, two levels down, and shows their share in its own column.
+
+- `≥` marks a total with steps the gateway has no price for.
+- A sub-agent whose chat is locked, deleted or ran on a paired computer is not counted, and the dialog says how many. A coding agent on your computer is paid for by its own account.
+
+### Requests from the Assistant
+
+When the assistant needs you, for a tool approval, a question, a secret or a connector's sign-in, the request waits in a tray above the message box, over your queued messages. It stays in view however far you scroll. The chat shows where it was asked, with a link to it. Once answered, a question and its answer show in the chat.
+
+With several requests, the oldest comes first. Answer that one from the keyboard while no field has the focus:
+
+| Key | What it does |
+|---|---|
+| `Enter` | The main button: Approve, Send answer, Save |
+| `Escape` | Deny an approval, or continue without the connector |
+| `1` to `9` | Pick the choice with that number |
+
+The keys show on the buttons. They do nothing while you type, and for half a second after a request appears. `Escape` never dismisses a question.
+
+A coding agent's permission requests and questions take the same keys.
+
+When a coding agent finishes planning and asks to start, its request shows the plan it proposes. **Quote plan** puts the whole plan in your message, or select part of it and choose **Quote in reply**, so you can say what to change. The task list a running agent works through can be quoted the same way.
 
 ### Audio Recording and Transcription
 
@@ -453,9 +479,11 @@ Type `@` in the composer to search your files and your recent chats. Picking a c
 
 **Usage:**
 1. Click the microphone icon in composer
-2. Record your message
-3. Review transcription
+2. Speak. The words appear in the message box as they are heard
+3. Click the red button to stop and keep the text, or the X beside it to cancel. Cancel releases the microphone and removes what was heard; text you typed stays
 4. Send or edit before sending
+
+A dimmed microphone cannot start. Point at it or focus it to read why, for example because the browser blocks the microphone.
 
 For a spoken back-and-forth, use hands-free voice mode — you talk and
 replies are read aloud. See [Voice](/docs/voice).
@@ -476,17 +504,21 @@ A message you send while a reply is running waits above the message box and goes
 Edit your messages after sending:
 
 1. Click the edit icon on your message
-2. Modify the text
+2. Modify the text. What is attached (files, images, a web page) stays with the message
 3. Save changes
 4. AI can respond to edited message
 
 You can also edit an AI reply: click the edit icon under it and change the text. The reply is updated in place. Tool calls, reasoning and images are kept, and no credits are used. The text is saved as one block, so any separate text paragraphs in the reply are merged into the last one.
+
+**In a chat with a coding agent** your message is sent to your computer again in place of the earlier one: the chat goes on from there, and what came after it leaves the chat. The agent still remembers those messages, and the files stay as they are; use **Restore files** to put them back. Click the edit icon on a review you sent from the diff to get its comments back above the message box, with their lines marked in the diff, so you can change, add or remove one and send the review again.
 
 ### Timestamps, Text Direction and Downloads
 
 - **Timestamps**: each message shows its date and time next to its actions when you hover or focus it. Turn this off with **Show Timestamps** in **Settings → Account**.
 - **Text direction**: every paragraph, heading, list and quote picks its direction from its own first letter, so a reply that mixes Hebrew or Arabic with English reads correctly. The composer does the same for what you type, as one direction for the whole message. Code blocks stay left to right.
 - **Download a message**: the arrow beside **Copy** has **Download as Markdown** next to **Copy as plain text**.
+- **Copy a chat link**: **Copy chat link** is in the options menu of a chat in the sidebar, the export button in the chat header and the command palette. It is the chat's own address: it opens for you and the people you shared the chat with, and gives nobody else access. To show a chat to anyone, use [Chat Sharing](#chat-sharing).
+- **Copy a chat as Markdown**: **Copy as Markdown** is in the same three places. A locked chat must be unlocked first.
 - **Download a chat**: the export button in the chat header offers Markdown, PDF, Word (`.docx`), plain text and JSON. The Word file holds the title, the date and each message with its sender in bold, and tool results as `Tool Output` entries; images are not included.
 
 ### Completion Sound
@@ -541,7 +573,7 @@ After each AI response, Neore Chat automatically generates relevant follow-up qu
 **When Suggestions Appear:**
 - Only after AI assistant messages (not after your messages)
 - Only when the AI has finished responding (not during streaming)
-- Only in threads with at least one user message
+- Only in chats with at least one user message
 - Automatically cached to reduce API costs
 
 **Best Practices:**
@@ -629,72 +661,84 @@ Insert variables directly in the composer using autocomplete:
 
 See [Prompts](/docs/prompts) for more information about variables.
 
-## Thread Management
+## Chat Management
 
-### Thread Organization
+### Chat Organization
 
 **Projects:**
-- Group related threads into a project
+- Group related chats into a project
 - Give a project its own default model, system context, and enabled tools
 - Pin projects for quick access
 - See [Projects](/docs/projects)
 
 **Tags:**
-- Add custom tags to threads
-- Filter threads by tags
+- Add custom tags to chats
+- Filter chats by tags
 - Organize by topic or project
-- Multiple tags per thread
+- Multiple tags per chat
+
+**Collections:**
+- File chats in a collection of your own from the chat menu or the selection bar. It gets a section in the sidebar
+- Give it a color and an icon: **Name and icon** and **Color** in the collection's menu. **Tint the whole section** in the color menu shades the section and its chats
 
 **Pinning:**
-- Pin important threads to top
-- Quick access to frequently used threads
-- Pin/unpin from the thread menu or the command palette (`Ctrl+K`)
+- Pin important chats to top
+- Quick access to frequently used chats
+- Pin/unpin from the chat menu or the command palette (`Ctrl+K`)
 
 **Hierarchy:**
-- Create parent/child thread relationships
+- Create parent/child chat relationships
 - Organize related conversations
 - Branch conversations
-- Create a branch from the thread menu or the command palette (`Ctrl+K`)
+- Create a branch from the chat menu or the command palette (`Ctrl+K`)
 
 **Snoozing:**
-- Snooze a thread to hide it from the active list for an hour, until tomorrow 09:00, until next week or until a time you pick
-- **Snooze until I wake it** has no end: the thread waits in the **Snoozed** section until you choose **Unsnooze**
-- A question, an approval or a failed run brings a snoozed thread back sooner
+- Snooze a chat to hide it from the active list for an hour, until tomorrow 09:00, until next week or until a time you pick
+- **Snooze until I wake it** has no end: the chat waits in the **Snoozed** section until you choose **Unsnooze**
+- A question, an approval or a failed run brings a snoozed chat back sooner
 - **Snooze all** on a collection does the same for every chat in it, and **Unsnooze all** brings them back
 
+**Letting the assistant tidy up:**
+- Ask in a chat: "archive everything about the old website", "put my invoice chats in a collection" or "snooze these until Monday". The assistant lists your chats by title and proposes the changes
+- A card names every chat before anything happens. It can pin, file in a collection, snooze and archive, and undo each of these. It never deletes a chat, and it leaves alone a chat that is running, waiting for you or shared by a guest link
+- Works only in a chat that is yours alone. Locked chats are never listed
+
 **Stopping a reply from the list:**
-- A thread whose reply is still streaming shows a stop button in its row
+- A chat whose reply is still streaming shows a stop button in its row
 
 **Selecting by date:**
-- In selection mode, choose **Select by date** to select threads last active within a date range (or before a date, by leaving "From" empty)
-- Pinned threads are not picked by date; select them by hand
+- In selection mode, choose **Select by date** to select chats last active within a date range (or before a date, by leaving "From" empty)
+- Pinned chats are not picked by date; select them by hand
 - Deleting still goes through the usual confirmation
+
+**Where a chat opens:**
+- A chat opens at its end. Turn on **Open chats at the last message sent** in **Settings → App** to open it with the last message sent to the assistant at the top instead (in a shared chat, whoever sent it), so you read the reply from its start
 
 **Prompt outline:**
 - Long conversations (three or more prompts) show a rail beside the messages with one tick per prompt
 - Hover or focus a tick to see its prompt; click it to jump there
 - Shown on wider screens only
 
-### Thread Sharing
+### Chat Sharing
 
 **Share via Email Invitation:**
-- Invite specific users by email to collaborate on a thread
+- Invite specific users by email to collaborate on a chat
 - Choose permission levels: Read-only, Write, or Admin
 - Set optional expiration dates on shared access
-- Shared users see the thread in their thread list
+- Shared users see the chat in their chat list
 
 **Public Sharing:**
 - Generate a public link for read-only access
-- Anyone with the link can view the thread
+- Anyone with the link can view the chat
 - Revoke public access at any time
 
-**Private Threads:**
-- Threads are private by default
+**Private Chats:**
+- Chats are private by default
 - Only you and explicitly invited users can access them
 
-### Thread Categories
+### Chat Categories
 
-Threads are automatically categorized by the AI to help with organization:
+Chats are automatically categorized by the AI to help with organization:
 
 | Category | Description |
 |---|---|
@@ -705,12 +749,12 @@ Threads are automatically categorized by the AI to help with organization:
 | Brainstorming | Ideation, creative thinking |
 | General | Everything else |
 
-Categories are assigned automatically and shown in the thread list for quick visual identification.
+Categories are assigned automatically and shown in the chat list for quick visual identification.
 
-### Thread Search and Filtering
+### Chat Search and Filtering
 
 **Search:**
-- Search across all threads
+- Search across all chats
 - Search within messages
 - Put words in double quotes to find them together and in that order: `"rollout date"` finds "the rollout date moved", not "the date of the rollout". This works in the sidebar, the command palette, the search of your sent prompts and when the assistant looks through your past chats
 - Chats your sub-agents ran in come after your own chats
@@ -719,29 +763,30 @@ Categories are assigned automatically and shown in the thread list for quick vis
 - Click the empty search box to run one of your last ten searches again. Use the arrow keys and `Enter` to pick one, `Delete` to remove one, or **Clear all**. They are kept on this device for your account and removed when you sign out or switch accounts
 
 **Filtering:**
-- Filter by thread type (normal, temporary, stateless)
+- Filter by chat type (normal, temporary, stateless)
 - Filter by tags
 - Filter by date
 - Filter by status (active, archived)
+- Filter by where a chat runs: **Search filters → Runs on** lists the cloud and each computer you paired. A chat that moved to another computer is listed there
 
 ### Prompt Outline
 
 In a chat with three or more prompts, a thin rail of ticks beside the messages lists your prompts in order. Hover or focus a tick for its text; click it to jump there. In a long chat the rail also lists prompts from pages that have not loaded yet (the prompts among the newest 520 messages, as far as the jump reaches), and a click loads the history up to that prompt. Only prompts on the branch you are viewing are listed.
 
-### Thread Welcome Suggestions
+### Chat Welcome Suggestions
 
-New threads show helpful suggestions:
+New chats show helpful suggestions:
 
 - Example prompts to get started
 - Common use cases
 - Tips for better results
 - Quick actions
 
-**Note:** Welcome suggestions appear when a thread is empty. Once you start chatting, you'll see [Follow-Up Suggestions](#follow-up-suggestions) after each AI response instead.
+**Note:** Welcome suggestions appear when a chat is empty. Once you start chatting, you'll see [Follow-Up Suggestions](#follow-up-suggestions) after each AI response instead.
 
 ### Empty State Handling
 
-When you have no threads:
+When you have no chats:
 
 - Helpful onboarding messages
 - Quick start guides
@@ -755,13 +800,13 @@ When you have no threads:
 **Use Case**: Draft documents, emails, or content with AI assistance.
 
 **Best Practices:**
-- Use Normal Threads for ongoing writing projects
+- Use Normal Chats for ongoing writing projects
 - Switch models to get different writing styles
 - Use message editing to refine drafts
 - Attach reference documents for context
 
 **Example Workflow:**
-1. Create a new thread titled "Blog Post Draft"
+1. Create a new chat titled "Blog Post Draft"
 2. Ask AI to outline the post structure
 3. Request specific sections
 4. Edit and refine responses
@@ -788,31 +833,31 @@ When you have no threads:
 **Use Case**: Research topics, analyze documents, or gather information.
 
 **Best Practices:**
-- Use Normal Threads to maintain research context
+- Use Normal Chats to maintain research context
 - Attach PDFs or documents for analysis
 - Create branches for different research angles
-- Use tags to organize research threads
+- Use tags to organize research chats
 
 **Example Workflow:**
-1. Create thread with research topic
+1. Create chat with research topic
 2. Upload relevant documents
 3. Ask questions about the documents
 4. Create branches for different aspects
-5. Tag threads by research area
+5. Tag chats by research area
 
 ### Quick Queries
 
 **Use Case**: One-off questions or quick information lookup.
 
 **Best Practices:**
-- Use Temporary Threads for disposable queries
-- Use Stateless Threads for independent questions
+- Use Temporary Chats for disposable queries
+- Use Stateless Chats for independent questions
 - Combine both for privacy-sensitive quick queries
 
 **Example Workflow:**
-1. Create temporary thread
+1. Create temporary chat
 2. Ask your question
-3. Get answer and let thread expire
+3. Get answer and let chat expire
 4. No need to clean up manually
 
 ### Creative Projects
@@ -820,13 +865,13 @@ When you have no threads:
 **Use Case**: Brainstorming, creative writing, or ideation.
 
 **Best Practices:**
-- Use Normal Threads to build on ideas
+- Use Normal Chats to build on ideas
 - Switch between creative models (GPT-4o, Claude)
-- Use thread hierarchy for related ideas
-- Tag threads by project or theme
+- Use chat hierarchy for related ideas
+- Tag chats by project or theme
 
 **Example Workflow:**
-1. Create main thread for project
+1. Create main chat for project
 2. Generate ideas and variations
 3. Create branches for different directions
 4. Use tags to organize by theme
@@ -843,17 +888,17 @@ When you have no threads:
 
 ### Organizing Your Work
 
-1. **Use Tags**: Tag threads by project, topic, or status
-2. **Pin Important Threads**: Keep frequently used threads at top
+1. **Use Tags**: Tag chats by project, topic, or status
+2. **Pin Important Chats**: Keep frequently used chats at top
 3. **Create Hierarchy**: Use branches for related conversations
-4. **Archive Old Threads**: Keep workspace clean
+4. **Archive Old Chats**: Keep workspace clean
 5. **Search Regularly**: Use search to find past conversations
 
 ### Performance Tips
 
 1. **Choose Right Model**: Use faster models (GPT-4o Mini) for simple tasks
 2. **Use Stateless Mode**: When context isn't needed, disable history
-3. **Temporary Threads**: Use for quick queries to save resources
+3. **Temporary Chats**: Use for quick queries to save resources
 4. **Favorite Models**: Mark frequently used models for quick access
 
 ## Troubleshooting
@@ -865,16 +910,16 @@ When you have no threads:
 - **Solution**: Use stateless mode if context isn't needed
 
 **Issue**: Responses lack context
-- **Solution**: Ensure you're using Normal Threads (not Stateless)
+- **Solution**: Ensure you're using Normal Chats (not Stateless)
 - **Solution**: Check that message history is being maintained
 
 **Issue**: Can't find old conversations
-- **Solution**: Use the command palette (`Ctrl+K`) or the thread search box (`Ctrl+F`) to find threads
-- **Solution**: Check archived threads
+- **Solution**: Use the command palette (`Ctrl+K`) or the chat search box (`Ctrl+F`) to find chats
+- **Solution**: Check archived chats
 - **Solution**: Filter by tags if you used them
 
-**Issue**: Thread expired unexpectedly
-- **Solution**: Check if it was a Temporary Thread
+**Issue**: Chat expired unexpectedly
+- **Solution**: Check if it was a Temporary Chat
 - **Solution**: Convert to permanent before expiration
 
 ## Quick Actions
@@ -884,9 +929,9 @@ When you have no threads:
 Access quick actions and navigation with the Command Palette:
 
 - Press `Ctrl+K` (Mac: `Cmd+K`) to open
-- Search threads, navigate pages, or perform actions
+- Search chats, navigate pages, or perform actions
 - Keyboard-only navigation
-- Quick thread switching
+- Quick chat switching
 
 See [Keyboard Shortcuts](/docs/keyboard-shortcuts) for detailed Command Palette documentation.
 
@@ -926,12 +971,12 @@ for artifact-specific features.
 - [Memory](/docs/memory) - AI remembers facts about you across conversations
 - [Prompts](/docs/prompts) - Use prompt templates in conversations
 - [MCP Servers](/docs/mcp) - Extend the AI with external tools and interactive UIs
-- [Keyboard Shortcuts](/docs/keyboard-shortcuts) - Navigate threads efficiently and use Command Palette
+- [Keyboard Shortcuts](/docs/keyboard-shortcuts) - Navigate chats efficiently and use Command Palette
 - [Settings](/docs/settings) - Configure chat preferences
 - [Vault](/docs/vault) - Manage file attachments
 - [Messenger Integration](/docs/messenger) - Chat from Telegram, Slack, or Discord
 - [Triggers](/docs/triggers) - Automate agent execution on schedules or webhooks
 - [Browser Automation](/docs/browser) - Automate web browsing tasks
-- [Projects](/docs/projects) - Group threads and share defaults across them
+- [Projects](/docs/projects) - Group chats and share defaults across them
 - [Workflows](/docs/workflows) - Chain image and video models on a visual canvas
 - [Design Canvas](/docs/design-canvas) - Editable visual designs as artifacts

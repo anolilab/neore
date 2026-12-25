@@ -127,7 +127,7 @@ export const Route = createFileRoute("/(public)/models/$modelSlug")({
                             acceptedAnswer: {
                                 "@type": "Answer",
                                 text: i18n._(
-                                    msg`${model.name} by ${model.provider} stands out for: ${modelSeo.strengths.join("; ")}. On Neore you can compare it side-by-side with ${totalModels - 1} other models in the same conversation thread.`,
+                                    msg`${model.name} by ${model.provider} stands out for: ${modelSeo.strengths.join("; ")}. On Neore you can compare it side-by-side with ${totalModels - 1} other models in the same chat.`,
                                 ),
                             },
                             name: i18n._(msg`How does ${model.name} compare to other ${copy.comparisonNoun} models?`),

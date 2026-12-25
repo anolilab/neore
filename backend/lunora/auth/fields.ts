@@ -43,6 +43,7 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ),
     autoReadReplies: v.optional(v.boolean()), // Speak every finished assistant reply aloud. OPT-IN: absent means off.
+    autoUpdateTimezone: v.optional(v.boolean()), // A device that moves to another time zone changes `timezone` and says so. OPT-IN: absent means the person is asked.
     // The person's own local model (`custom:<endpoint>/<model>`) that writes titles, commit and pull request text on their computer;
     // no cloud model writes them then. "" or absent = Neore's.
     backgroundModel: v.optional(
@@ -165,6 +166,8 @@ export const userSettingsFieldsWithoutUserId = {
     pushFailedEnabled: v.optional(v.boolean()),
     pushFinishedEnabled: v.optional(v.boolean()),
     pushInputEnabled: v.optional(v.boolean()),
+    // What the web app calls a change on a Git host (`apps/web/src/features/develop/lib/use-request-noun.ts`). Absent or `host` = the host's own word.
+    requestNoun: v.optional(v.union(v.literal("host"), v.literal("merge request"), v.literal("pull request"))),
     resumeAfterUsageLimit: v.optional(v.boolean()), // A reply paused by a provider's usage limit resumes when the limit resets. Absent means on (`chat/lib/usage-limit-settings.ts`).
     resumeInterruptedRuns: v.optional(v.boolean()), // A run whose worker died resumes from its last saved row (max 3 times). Absent means on.
     resumeLastChat: v.optional(v.boolean()), // Open /chat on the most recent thread instead of a blank one. OPT-IN: absent means off.
@@ -175,6 +178,10 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ), // Hostnames the web search tool never returns (subdomains too). Normalised server-side in `settingsUpsert`.
     sendBehavior: v.optional(v.union(v.literal("enter"), v.literal("shiftEnter"), v.literal("modEnter"), v.literal("button"))),
+    // Idle chats move to the Settled group of the chat list after this many days (`@neore/client-runtime`, `thread-settle.ts`). 0 or absent = off.
+    settleIdleChatsAfterDays: v.optional(
+        v.number().check((value) => [0, 3, 7, 14, 30].includes(value), { message: "Settling must be off, or 3, 7, 14 or 30 days" }),
+    ),
     snoozeUntilUsageLimitReset: v.optional(v.boolean()), // A chat whose reply is paused by a usage limit is snoozed until the reset. OPT-IN: absent means off.
     taskEmailEnabled: v.optional(v.boolean()), // Opt-in email when a task or trigger run finishes with a result. OPT-IN: absent means off.
     // Seconds a teammate's message into this person's running reply waits for their veto (`chat/lib/held-steer.ts`). Absent = 8,

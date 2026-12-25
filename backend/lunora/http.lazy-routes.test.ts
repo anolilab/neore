@@ -12,8 +12,8 @@ import {
     MAX_MCP_RESOURCE_BODY_BYTES,
     MAX_MCP_TOOL_BODY_BYTES,
     MAX_OPTIMIZER_BODY_BYTES,
+    MAX_RECORDING_BODY_BYTES,
     MAX_SAVED_PROMPT_BODY_BYTES,
-    MAX_WORKFLOW_RUN_BODY_BYTES,
 } from "./chat/lib/body-limits";
 
 const chatStartHttpAction = vi.fn(async () => new Response("chat started", { status: 202 }));
@@ -23,6 +23,12 @@ const editMessageHttpAction = vi.fn(async (_context: unknown, request: Request) 
 
 vi.mock("./chat/http", () => {
     return { chatStartHttpAction, editMessageHttpAction };
+});
+
+const transcribeRecording = vi.fn();
+
+vi.mock("./voice/transcription-http", () => {
+    return { transcribeRecording };
 });
 
 vi.mock("./lib/upload-route", () => {
@@ -82,9 +88,9 @@ describe("lazy HTTP routes", () => {
         ["/chat/optimize-system-prompt", MAX_OPTIMIZER_BODY_BYTES],
         ["/chat/iterate-prompt", MAX_OPTIMIZER_BODY_BYTES],
         ["/prompts/optimize", MAX_SAVED_PROMPT_BODY_BYTES],
-        ["/workflow/stream", MAX_WORKFLOW_RUN_BODY_BYTES],
         ["/mcp/resource", MAX_MCP_RESOURCE_BODY_BYTES],
         ["/mcp/tool", MAX_MCP_TOOL_BODY_BYTES],
+        ["/voice/transcribe", MAX_RECORDING_BODY_BYTES],
     ] as const;
 
     it.each(cappedRoutes)("answers 413 for a signed-in body past the cap on %s", async (path, cap) => {
@@ -110,6 +116,25 @@ describe("lazy HTTP routes", () => {
 
         expect(response.status).toBe(202);
         await expect(response.text()).resolves.toBe(body);
+    });
+
+    it("hands a recording's bytes and the gateway's binding to the voice module", async () => {
+        const fetch = vi.fn(async () => Response.json({ text: "hi" }));
+
+        transcribeRecording.mockImplementation(async (_context: unknown, request: Request, gateway: (url: string) => Promise<Response>) => {
+            await gateway("https://llm-gateway.internal/internal/transcription");
+
+            return new Response(await request.arrayBuffer());
+        });
+
+        const response = await httpApp.request(
+            "/voice/transcribe?durationMs=2000",
+            { body: new Uint8Array([1, 2, 3]), method: "POST" },
+            { __lunoraCtx: signedInCtx, SERVICE_LLM_GATEWAY: { fetch } },
+        );
+
+        expect(new Uint8Array(await response.arrayBuffer())).toStrictEqual(new Uint8Array([1, 2, 3]));
+        expect(fetch).toHaveBeenCalledOnce();
     });
 
     it("loads the upload module on the first TUS create and passes the FILES bucket", async () => {

@@ -1,4 +1,5 @@
 import type { AcpCommand } from "./commands";
+import { HANDOFF_OPEN_WAIT_MS } from "./early-sends";
 import { AgentSignedOutError } from "./signed-out";
 import { worktreeKey } from "./worktree-locks";
 import { WorktreeStartFailed } from "./worktree-start";
@@ -10,7 +11,11 @@ export interface RequestedStartDependencies {
     /** Tells the backend the agent is signed out here, as a code the chat words itself; the person's own words for it stay on this computer. */
     agentSignedOut: (sessionId: string) => void;
     /** Looked up when needed, inside the start: a platform that cannot run agents fails this start, as any other, and its receipt still leaves the log. */
-    early: () => { failed: (sessionId: string, reason: string) => void; opened: (sessionId: string) => void };
+    early: () => {
+        expect: (sessionId: string, waitMs: number) => void;
+        failed: (sessionId: string, reason: string) => void;
+        opened: (sessionId: string) => void;
+    };
     /** The command's receipt can leave the log: the agent opened, or failed to. */
     finished: () => Promise<void>;
 
@@ -41,6 +46,10 @@ export interface RequestedStartDependencies {
  */
 export const runRequestedStart = async (command: StartCommand, dependencies: RequestedStartDependencies): Promise<void> => {
     try {
+        if (command.worktree?.handoff !== undefined) {
+            dependencies.early().expect(command.sessionId, HANDOFF_OPEN_WAIT_MS);
+        }
+
         const open = async (): Promise<string> => {
             const folder = await dependencies.folderOf(command);
 

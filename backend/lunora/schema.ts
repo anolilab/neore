@@ -24,7 +24,10 @@ import {
     vHostEvent,
     vHostState,
     vLastRestore,
+    vHandoffReason,
+    vHandoffState,
     vMoveMarker,
+    vPreviewShare,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -35,6 +38,7 @@ import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/threa
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
 import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
@@ -69,6 +73,7 @@ import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
+import { vTimeZoneMode } from "./lib/schedule-zone";
 import { notificationInputFields } from "./notifications/validators";
 import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
@@ -82,7 +87,9 @@ import {
     vGuideStop,
     vPollStatus,
     vReviewVerdict,
+    vViewedMark,
 } from "./source-control/validators";
+import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
 import { vSkillConfig } from "./skills/validators";
 import {
     vDispatchSource,
@@ -96,6 +103,7 @@ import {
 import {
     vGoalStatus,
     vTaskRunDestination,
+    vTaskScope,
     vTaskRunNoticeReason,
     vTaskRunOrigin,
     vTaskRunStatus,
@@ -105,7 +113,16 @@ import {
     vUnavailableTools,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
+import {
+    vEventSource,
+    vEventState,
+    vPrecheck,
+    vPrecheckSeen,
+    vPrecheckState,
+    vPrecheckUnreadable,
+    vTriggerWorkflow,
+    vWebhookSignatureScheme,
+} from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -296,6 +313,49 @@ export const schema = defineSchema({
         .index("by_expiresAt", ["expiresAt"])
         .index("by_revokePendingSince", ["revokePendingSince"]),
 
+    // The branch that carries a chat's uncommitted work to another computer (`acp/handoff.ts`), one row per confirmed handoff. Ids, counts, a state and a
+    // fixed reason only: never a path, a file name, an address or a commit id. `repoKey` and `seal` are hashes under the account's own key
+    // (`lib/encryption.ts#accountRepoKey`), which stand for the repository and for the commit that was pushed. On the owner's shard.
+    acpHandoffWork: defineTable({
+        branch: v.string().max(100),
+        // The capture's call.
+        callId: v.string().max(128),
+        commitsAhead: v.optional(v.number()),
+        createdAt: v.number(),
+        // The latest delete's call, how it was refused, and the time past which one that never answered no longer counts as under way.
+        deleteCallId: v.optional(v.string().max(128)),
+        deleteReason: v.optional(vHandoffReason),
+        deletingUntil: v.optional(v.number()),
+        // When the other computer's agent opened in the worktree made from the work. Unset: that worktree was never made.
+        fetchedAt: v.optional(v.number()),
+        fileCount: v.optional(v.number()),
+        handoffId: v.string().max(8),
+        // Nobody heard how the push ended: the branch may be on the remote, and the computer that pushed keeps a note of its commit.
+        maybeOnRemote: v.optional(v.boolean()),
+        // The organization that caps the chat, as the click resolved it: the switch has no caller to ask.
+        organizationId: v.optional(v.string().max(128)),
+        reason: v.optional(vHandoffReason),
+        repoKey: v.string().max(32),
+        requestId: v.string().max(128),
+        // Set once the branch is on the remote.
+        seal: v.optional(v.string().max(32)),
+        sessionId: v.id("acpSessions"),
+        sourceDeviceId: v.id("devices"),
+        sourceFolderId: v.string().max(128),
+        state: vHandoffState,
+        targetAgentKey: v.string().max(128),
+        targetDeviceId: v.id("devices"),
+        targetFolderId: v.string().max(128),
+        threadId: v.id("threads"),
+        updatedAt: v.number(),
+        userId: v.string(),
+        // The worktree the chat gets on the other computer: a new one for each handoff.
+        worktreeId: v.string().max(8),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_userId", ["userId"]),
+
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
@@ -353,6 +413,9 @@ export const schema = defineSchema({
         // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
         // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
         move: v.optional(vMoveMarker),
+        // What the marker above is for, when it is not a move: the chat goes to another computer with its work (`acp/handoff.ts`). It holds the chat the same
+        // way, and how it goes is told by its own row (`acpHandoffWork`). Written and cleared with the marker.
+        moveKind: v.optional(v.literal("handoff")),
         // The divider a move wrote for the chat and the worktree it made, on the session the move opened: a session that never opens turns the divider
         // into the "could not move" note and the chat goes on in the project folder (`acp/lib/move-end.ts#settleFailedMove`). Unset on every other session.
         moveNoteId: v.optional(v.string()),
@@ -366,6 +429,11 @@ export const schema = defineSchema({
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The dev server the computer shares with its owner's other devices (`acp/lib/preview.ts`), only while it does: its port, the computer's and the
+        // relay's random names for the share, when it began and when the computer was last heard of. Never an address, a path or a title.
+        preview: v.optional(vPreviewShare),
+        // When the share ends at the latest. Apart from it for the index: only a session that shares carries it.
+        previewUntil: v.optional(v.number()),
         // Marks a session that never opened for a reopen that runs in the folder itself, not in this row's worktree: the reopened session asks for none, and
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
@@ -382,6 +450,8 @@ export const schema = defineSchema({
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),
+        // Which sources `taintedBy` could name when the session was opened (`TAINT_VERSION`). Absent on rows from before it was kept.
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
@@ -399,6 +469,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The sessions of one person that share a dev server now (`acp/preview.ts`).
+        .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.
@@ -595,6 +667,27 @@ export const schema = defineSchema({
         .index("configId", ["configId"])
         .index("key", ["key"])
         .index("referenceId", ["referenceId"]),
+
+    /**
+     * An archived chat on its way to deletion, or kept from it (`chat/archive-retention.ts`). At most one row a chat, on its owner's shard.
+     * `announced`: the notice that says it will go was written, in the same transaction as this row; it may be deleted a week after
+     * `noticeAt`, if every rule still says so. No row, no deletion. `kept`: the person said keep, and nothing deletes it until they take
+     * that back. The row holds no title, and goes with the chat.
+     */
+    archivedChatRetention: defineTable({
+        // When a sweep last handed the chat to a delete job: the ones tried longest ago go first, so one that keeps failing holds up no other.
+        deleteTriedAt: v.optional(v.number()),
+        noticeAt: v.optional(v.number()),
+        notificationId: v.optional(v.id("notifications")),
+        // Since when the chat was archived and untouched when it was announced: any other value now voids the notice.
+        quietSince: v.optional(v.number()),
+        state: v.union(v.literal("announced"), v.literal("kept")),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_threadId", ["threadId"])
+        .index("by_user_state_noticeAt", ["userId", "state", "noticeAt"]),
 
     auditLog: defineTable({
         action: v.string(),
@@ -1309,6 +1402,8 @@ export const schema = defineSchema({
         // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
         jobExpiresAt: v.optional(v.number()),
         jobId: v.optional(v.string()),
+        // When somebody asked to stop it, whether or not the computer has heard of it.
+        jobStopAskedAt: v.optional(v.number()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1407,6 +1502,9 @@ export const schema = defineSchema({
         // The approved folders whose files view the computer's own switch has on, from the signed manifest (`filesFolders`, ids only);
         // unset until a build that reports it has sent one. Read through `filesRefusalOf`, never on its own.
         filesFolders: v.optional(v.array(v.string().max(128))),
+        // What stands for the repository of each approved folder's `origin`, from the signed manifest: a hash under the account's own key
+        // (`lib/encryption.ts#accountRepoKey`), never an address. Unset until a build that reports it has sent one. Read through `folderFactsOf`.
+        folderRepoKeys: v.optional(v.array(v.object({ folderId: v.string().max(128), key: v.string().max(32) }))),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),
@@ -1428,6 +1526,8 @@ export const schema = defineSchema({
         transport: v.optional(vDeviceTransport),
         userId: v.string(),
         viaDeviceId: v.optional(v.id("devices")),
+        // The approved folders whose worktrees switch the computer's own window has on, from the signed manifest (ids only). Read through `folderFactsOf`.
+        worktreeFolders: v.optional(v.array(v.string().max(128))),
     })
         .shardBy("userId")
         .index("by_userId", ["userId"])
@@ -2163,6 +2263,8 @@ export const schema = defineSchema({
         embeddingId: v.optional(v.string()),
         fileId: v.id("knowledgeFiles"),
         metadata: v.optional(v.object({ pageNumber: v.optional(v.number()), sectionHeading: v.optional(v.string()), tableData: v.optional(v.boolean()) })),
+        // Last page of the chunk, beside `metadata.pageNumber` (the first): kept out of `metadata`, whose shape is a stored-row contract.
+        pageTo: v.optional(v.number()),
         tokenCount: v.optional(v.number()),
         userId: v.string(),
     })
@@ -2210,6 +2312,8 @@ export const schema = defineSchema({
         collectionId: v.optional(v.id("knowledgeCollections")),
         createdAt: v.number(),
         error: v.optional(v.string()),
+        // Digest of what the last ingest read (bytes, parser version, settings): the same digest with chunks in place skips the ingest.
+        ingestDigest: v.optional(v.string()),
         mimeType: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
@@ -2328,6 +2432,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         serverName: v.string(),
         serverUrl: v.string(),
@@ -2709,18 +2815,41 @@ export const schema = defineSchema({
         .index("by_platform_and_userId", ["platform", "platformUserId"])
         .index("by_status", ["status"]),
 
+    // One step of a workflow run (`workflow/engine.ts`). `claimId` names the one delivery that may finish a running step;
+    // `dueAt` is when the sweep looks at an open step again: a queued one to send once more, a running one as lost, a waiting
+    // one to go on.
     nodeExecutions: defineTable({
+        // The branch a branch step chose.
+        branchId: v.optional(v.string()),
+        // The daily limits an agent step's unit was taken from, and when each window ends: what a refund gives back.
+        charge: v.optional(v.object({ keys: v.array(v.string()), windowEnds: v.array(v.number()) })),
+        claimId: v.optional(v.string()),
         completedAt: v.optional(v.number()),
+        dueAt: v.optional(v.number()),
         error: v.optional(v.string()),
         executionId: v.id("workflowExecutions"),
+        // The step is `ready` but a limit is full; the next step that ends sends its job (`workflow/engine.ts`).
+        held: v.optional(v.boolean()),
         input: v.optional(v.any()),
         nodeId: v.string(),
         nodeType: v.string(),
         output: v.optional(v.any()),
+        // The person's shared limit this step counts against (`workflowPools`).
+        pool: v.optional(v.string()),
+        // An agent step's instructions as they were sent, with secrets redacted, and the chat it ran in.
+        prompt: v.optional(v.string()),
+        // What an ask step put to its owner, with its placeholders filled.
+        question: v.optional(v.object({ allowText: v.boolean(), choices: v.array(v.string()), text: v.string() })),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
+        status: vNodeStatus,
+        threadId: v.optional(v.string()),
         usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
-    }).index("by_execution_and_node", ["executionId", "nodeId"]),
+        userId: v.optional(v.string()),
+        // What the step sets for the ones after it besides its output (an advanced-controls step's parameters).
+        variables: v.optional(v.record(v.string(), v.string())),
+    })
+        .index("by_execution_and_node", ["executionId", "nodeId"])
+        .index("by_status_and_dueAt", ["status", "dueAt"]),
 
     // The notification inbox (`notifications/`): one row per event for its
     // user, written only through `notify()`. `title` is the SUBJECT (a task's
@@ -2799,6 +2928,8 @@ export const schema = defineSchema({
         // accepted it. Text, not a typed object, so the parser stays the one place that knows its shape.
         document: v.string(),
         organizationId: v.string(),
+        // When the document's `retention` last changed: a notice a member got before it was about another window (`chat/archive-retention.ts`).
+        retentionChangedAt: v.optional(v.number()),
         // Moves on every write, so a reader can tell a newer policy from the one it holds.
         revision: v.number(),
         schemaVersion: v.number(),
@@ -3087,6 +3218,10 @@ export const schema = defineSchema({
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),
+        // The reply the reaper saved for a turn it timed out, so a turn its computer picks up again after a sleep (`acp/lib/revive.ts`) takes it back before its own end writes the real one.
+        hostReplyId: v.optional(v.string()),
+        // When a timed-out turn was taken up again: its end is a new entry in the Events log, since the first one said it failed.
+        hostRevivedAt: v.optional(v.number()),
         hostState: v.optional(vHostState),
         hostTurnId: v.optional(v.string()),
         // How many times the run was resumed after its worker died (`interrupted.ts`); capped, the next one fails the run.
@@ -3740,7 +3875,9 @@ export const schema = defineSchema({
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
                 merged: v.optional(v.boolean()),
+                noteAt: v.optional(v.number()),
                 passedHeadSha: v.optional(v.string()),
+                rebaseHeadSha: v.optional(v.string()),
                 reviewId: v.optional(v.string()),
                 settledHeadSha: v.optional(v.string()),
                 startedAt: v.number(),
@@ -3765,7 +3902,9 @@ export const schema = defineSchema({
                     v.literal("checks"),
                     v.literal("conflict"),
                     v.literal("merged"),
+                    v.literal("note"),
                     v.literal("passed"),
+                    v.literal("rebase"),
                     v.literal("review"),
                     v.literal("settled"),
                 ),
@@ -3804,7 +3943,9 @@ export const schema = defineSchema({
                     checks: v.optional(v.string()),
                     conflict: v.optional(v.string()),
                     merged: v.optional(v.string()),
+                    note: v.optional(v.string()),
                     passed: v.optional(v.string()),
+                    rebase: v.optional(v.string()),
                     review: v.optional(v.string()),
                     settled: v.optional(v.string()),
                 }),
@@ -3821,7 +3962,9 @@ export const schema = defineSchema({
                         v.literal("checks"),
                         v.literal("conflict"),
                         v.literal("merged"),
+                        v.literal("note"),
                         v.literal("passed"),
+                        v.literal("rebase"),
                         v.literal("review"),
                         v.literal("settled"),
                     ),
@@ -3863,7 +4006,8 @@ export const schema = defineSchema({
         // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
-        .index("by_user_and_watchActive", ["userId", "watchActive"]),
+        .index("by_user_and_watchActive", ["userId", "watchActive"])
+        .triggers((t) => pullRequestEventTriggers(t)),
     // A phone's Expo push token (`notifications/native-push.ts`): one row per token, owned by the account signed in on
     // that phone. Global (D1) and keyed by `token`, so a second account signing in on the same phone moves the row in
     // one write instead of reaching into the first account's shard. Web Push subscriptions live in `@lunora/notify`'s
@@ -4511,6 +4655,8 @@ export const schema = defineSchema({
         // The task, trigger or eval run whose chain this run belongs to (`sub-agents/logic.ts:chainSourceKey`); unset for a
         // chain the owner's chat started. One waiting child per source (`chainWaitProblem`); an eval's chain never waits.
         chainSource: v.optional(v.string().max(200)),
+        // The round of that task (`taskRuns`) this run belongs to, for its tools and the servers they call.
+        chainTaskRunId: v.optional(v.string().max(200)),
         childThreadId: v.optional(v.string()),
         // Set on a run the user typed into a worker thread (`dispatchToWorker`); the dedupe key of that dispatch.
         clientId: v.optional(v.string()),
@@ -4616,6 +4762,8 @@ export const schema = defineSchema({
         finalAnswer: v.optional(v.string()),
         origin: vTaskRunOrigin,
         round: v.number(),
+        // The limits the task had when this round was claimed: what the run could use, whatever the task says since.
+        scope: v.optional(vTaskScope),
         startedAt: v.number(),
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
@@ -4641,7 +4789,7 @@ export const schema = defineSchema({
         createdAt: v.number(),
         // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
-        // Recurrence, in the trigger schedule format (5-field UTC cron).
+        // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
@@ -4674,6 +4822,8 @@ export const schema = defineSchema({
         reviewNote: v.optional(v.string()),
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
+        // What the task's runs may use, as limits on what they would get anyway (`tasks/scope.ts`). Unset limits nothing.
+        scope: v.optional(vTaskScope),
         skillId: v.optional(v.id("skills")),
         // The chat an agent-created task was proposed in (`createdBy: "agent"`).
         sourceThreadId: v.optional(v.string()),
@@ -4686,6 +4836,9 @@ export const schema = defineSchema({
         // The last stuck notice sent (2 or 7 idle days) and the episode it was sent in (`updatedAt` when that began).
         stuckNotice: v.optional(v.object({ days: v.number(), since: v.number() })),
         successCriteria: v.optional(v.string()),
+        // The IANA zone the cron is read in; unset is UTC. In the `follow` mode it is the person's own, kept in step (`tasks/follow-zone.ts`).
+        timezone: v.optional(v.string()),
+        timezoneMode: v.optional(vTimeZoneMode),
         title: v.string(),
         updatedAt: v.number(),
         userId: v.string(),
@@ -4710,7 +4863,7 @@ export const schema = defineSchema({
      */
     taskSuggestions: defineTable({
         createdAt: v.number(),
-        // The proposed schedule, in the task's format (5-field UTC cron).
+        // The proposed schedule, in the task's format (5-field cron), read in `timezone`.
         cronExpression: v.string(),
         // Set with `status` when the person accepts or dismisses.
         decidedAt: v.optional(v.number()),
@@ -4720,6 +4873,8 @@ export const schema = defineSchema({
         status: vTaskSuggestionStatus,
         // The task an accept created.
         taskId: v.optional(v.id("tasks")),
+        // The IANA zone the person had when it was proposed, which the schedule is meant in; unset is UTC.
+        timezone: v.optional(v.string()),
         title: v.string(),
         userId: v.string(),
     })
@@ -4876,8 +5031,12 @@ export const schema = defineSchema({
             v.literal("pink"),
         ),
         createdAt: v.number(),
+        // A lucide icon's name, drawn in the collection's colour in place of its dot. Unset shows the dot.
+        icon: v.optional(v.string()),
         name: v.string(),
         pinnedAt: v.optional(v.number()),
+        // The whole section takes a light shade of the colour, not only its mark.
+        tinted: v.optional(v.boolean()),
         updatedAt: v.number(),
         userId: v.string(),
     })
@@ -4892,6 +5051,11 @@ export const schema = defineSchema({
      * per thread (`SUMMARIES_KEPT_PER_THREAD`), erased with the thread.
      */
     threadContextSummaries: defineTable({
+        /**
+         * A compaction nobody asked for by itself: the idle-summary opt-in did (`tasks/warm-compaction.ts`), or it extends one made so.
+         * It is read and kept only while that opt-in holds, as an idle summary is.
+         */
+        bySetting: v.optional(v.literal(true)),
         /** Rows of the path covered, counted from its top; orders the rows of one thread. */
         coveredCount: v.number(),
         coveredUpToMessageId: v.id("messages"),
@@ -4909,6 +5073,8 @@ export const schema = defineSchema({
          * once, then lost to the window, still makes the call ask. Empty = clean.
          */
         taintedBy: v.array(vDeviceTaintSource),
+        /** Which sources `taintedBy` could name when it was written (`TAINT_VERSION`). Absent on rows from before it was kept. */
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         /** The thread's owner, whose shard this row lives on and whose account erases it. */
         userId: v.string(),
@@ -5046,10 +5212,12 @@ export const schema = defineSchema({
         hostOrigin: v.string(),
         // Lower-cased, what search looks up: `octo/hello#12`, `eng-12`.
         key: v.string(),
-        // The issue number on GitHub and GitLab, so `#12` finds it.
+        // The issue number on GitHub, GitLab and Azure DevOps, so `#12` finds it.
         number: v.optional(v.number()),
+        // Set on the link of a chat that was opened to work on the issue (`source-control/issue-work.ts`), not on one that only names it.
+        startedWork: v.optional(v.literal(true)),
         threadId: v.id("threads"),
-        tracker: v.union(v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
+        tracker: v.union(v.literal("azure"), v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
         // Built from the parsed parts of the pasted link, never the pasted text.
         url: v.string(),
         userId: v.string(),
@@ -5132,8 +5300,13 @@ export const schema = defineSchema({
      * reads a grant or a revision, and read by every write that makes one (a new grant, a new count) after its own write,
      * which then takes it back. So a write the purge's reads miss (an invite accept already past its invite read) finds
      * the mark. Holds no user; dropped a day after the purge finishes (`dropThreadPurgeMark`), when no such write is left.
+     *
+     * `claimedUntil`: a claim, not yet a mark (`claimThreadPurge`). The delete's first page writes it before anything else, since a job it
+     * schedules can only write the mark after the page committed; it refuses grants the same way until that time, and lapses if the page
+     * never commits.
      */
     threadPurgeMarks: defineTable({
+        claimedUntil: v.optional(v.number()),
         purgedAt: v.number(),
         threadId: v.id("threads"),
     })
@@ -5227,12 +5400,21 @@ export const schema = defineSchema({
         // Set once a switch on this thread stores a handoff (`chat/agent-switch.ts`): unset, a reply never
         // walks the path looking for one (`agent/agent-switch.ts#handoffAboveOf`).
         hasHandoff: v.optional(v.boolean()),
+        // A command the agent left running on a paired computer waits for the person, at the latest until then: when the last command
+        // of the chat will have ended (`devices/person-wait.ts`). Removed once it goes on or ends.
+        inputNeededUntil: v.optional(v.number()),
         isPublic: v.optional(v.boolean()),
         isTemporary: v.optional(v.boolean()),
+        // Whether a merged pull request leaves this chat open where `userSettings.autoArchiveMergedChats` would archive it, and who
+        // decided: the agent, or the owner, whose choice the agent never changes (`source-control/merge-keep.ts`). Owner-only state.
+        keepAfterMerge: v.optional(v.object({ by: v.union(v.literal("agent"), v.literal("owner")), keep: v.boolean() })),
         language: v.optional(v.string()),
         lastCompressionStartedAt: v.optional(v.number()),
         // When the last run finished successfully; written with the status write that ends it.
         lastReplyAt: v.optional(v.number()),
+        // When the last run failed; removed once a run starts, or ends without failing. A chat whose last run failed is not archived for
+        // a merge (`agent/auto-archive.ts`). Written only by `agent/table-writes.ts#patchThread`, with the write that records the end.
+        lastRunFailedAt: v.optional(v.number()),
         // When the user last saved a reply in the thread (not the prompt a routine run opens it with).
         // Written by `agent/messages.ts#addMessagesHandler`; the routines' quiet check reads it.
         lastUserMessageAt: v.optional(v.number()),
@@ -5273,6 +5455,10 @@ export const schema = defineSchema({
         pluginMarker: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         publicAccessToken: v.optional(v.string()),
+        // When a pull request linked to the chat was last linked, changed state or merged. Kept by the `pullRequestThreads` triggers
+        // (`source-control/pr-event-triggers.ts`), so every writer of a link counts. The settle rule reads it: an event brings an idle
+        // chat back to the list. Owner-only state (`OWNER_STATE_KEYS`).
+        pullRequestEventAt: v.optional(v.number()),
         reasoningEffort: v.optional(v.number()),
         // Where this thread's turns run (`acp/lib/host-thread.ts`): "host" = a coding agent on a paired
         // device. Unset = the cloud. Set at creation, never changed.
@@ -5355,6 +5541,8 @@ export const schema = defineSchema({
         .index("by_user_and_shareCard", ["userId", "shareCard"])
         // A collection's members, and the person's collected chats for the first-paint list (`chat/collections/`).
         .index("by_user_and_collection", ["userId", "collectionId"])
+        // The few chats whose background command waits for the person, for the count of waiting chats.
+        .index("by_user_and_inputNeededUntil", ["userId", "inputNeededUntil"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
@@ -5545,6 +5733,8 @@ export const schema = defineSchema({
         status: v.union(v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("filtered")),
         threadId: v.optional(v.string()),
         triggerId: v.id("triggers"),
+        // The workflow run this one started, whose own end is told by `workflow/engine.ts`.
+        workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
         .index("by_triggerId_startedAt", ["triggerId", "startedAt"])
         // Finds the executions of one firing of an event trigger, however many runs came after it (`isEventRunOutstanding`).
@@ -5630,6 +5820,8 @@ export const schema = defineSchema({
         sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
+        // `follow`: `timezone` is the person's own, kept in step (`triggers/follow-zone.ts`). Unset = fixed.
+        timezoneMode: v.optional(vTimeZoneMode),
         triggerCount: v.number(),
         type: v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event")),
         updatedAt: v.number(),
@@ -5641,6 +5833,8 @@ export const schema = defineSchema({
         // How a webhook delivery is signed; unset = "timestamped" (`triggers/http.ts`).
         // A trigger accepts only its own scheme's headers. Widening this union is additive.
         webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+        // The workflow the trigger starts instead of an agent (`triggers/workflow-target.ts`).
+        workflow: v.optional(vTriggerWorkflow),
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
@@ -5649,6 +5843,8 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        // The triggers a change of the person's time zone moves (`triggers/follow-zone.ts`).
+        .index("by_userId_timezoneMode_timezone", ["userId", "timezoneMode", "timezone"])
         .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
         // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
@@ -5920,6 +6116,8 @@ export const schema = defineSchema({
         refreshAttemptedAt: v.optional(v.number()),
         // Until when one caller holds the right to exchange this grant's refresh token, so a run and the background refresh never both spend it (`connectors/store.ts#claimRefreshLease`).
         refreshLeaseUntil: v.optional(v.number()),
+        // The refreshes in a row the provider refused, and when the first was: after a day of them the grant is over (`connectors/lib/refresh-timing.ts#isRefusedForGood`).
+        refreshRefusals: v.optional(v.object({ count: v.number(), since: v.number() })),
         scopes: v.array(v.string()),
         status: v.union(v.literal("connected"), v.literal("disconnected"), v.literal("expired"), v.literal("error")),
         tokenExpiresAt: v.optional(v.number()),
@@ -5953,6 +6151,8 @@ export const schema = defineSchema({
         autoCompactThreshold: v.optional(v.number()),
         // Opt-in: speak every finished reply aloud (`features/chat/voice-mode`). Absent = off.
         autoReadReplies: v.optional(v.boolean()),
+        // Opt-in: a device that moves to another time zone changes `timezone` and says so; absent, the person is asked (`time-zone/` in the web app).
+        autoUpdateTimezone: v.optional(v.boolean()),
         // `custom:<endpoint>/<model>`: the person's own local model writes titles, commit and pull request text, on their computer, and no cloud model does. Absent or "" = Neore's.
         backgroundModel: v.optional(v.string()),
         // The single backup model saved before `backupModels`, read only while that list is absent (`chat/lib/backup-model.ts#storedBackupModels`).
@@ -5985,6 +6185,11 @@ export const schema = defineSchema({
         dailyBriefOfferDismissedAt: v.optional(v.number()),
         // The permission mode a new chat starts with (`chat/lib/thread-permission-mode.ts`). Absent = auto.
         defaultPermissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Delete archived chats for good after this many days (`chat/archive-retention.ts`): 30, 90 or 365. Absent, 0 or any other value
+        // deletes nothing. Written only by `setArchivedRetention`, never by `updateUserSettings`.
+        deleteArchivedAfterDays: v.optional(v.number()),
+        // When the person last changed it (server time). A notice from before it announced another window and no longer counts.
+        deleteArchivedChangedAt: v.optional(v.number()),
         // Appearance: UI spacing preset (accepted values: `auth/fields.ts`).
         density: v.optional(v.string()),
         dictationLanguage: v.optional(v.string()),
@@ -6045,6 +6250,8 @@ export const schema = defineSchema({
         pushFailedEnabled: v.optional(v.boolean()),
         pushFinishedEnabled: v.optional(v.boolean()),
         pushInputEnabled: v.optional(v.boolean()),
+        // What the web app calls a change on a Git host (accepted values: `auth/fields.ts`). Absent or `host` = the host's own word.
+        requestNoun: v.optional(v.string()),
         // A reply paused by a provider's usage limit resumes by itself when the limit resets. Absent = on (`chat/lib/usage-limit-settings.ts`).
         resumeAfterUsageLimit: v.optional(v.boolean()),
         // A run whose worker died resumes from its last saved row, up to 3 times per reply (`chat/streaming/persistent/interrupted.ts`). Absent = on.
@@ -6056,6 +6263,9 @@ export const schema = defineSchema({
         // Hostnames the web search tool never returns (`chat/tools/search-domains.ts`). Absent = none.
         searchDomainBlocklist: v.optional(v.array(v.string())),
         sendBehavior: v.optional(v.string()),
+        // Idle chats move to the Settled group of the chat list after this many days (`@neore/client-runtime`, `thread-settle.ts`). Absent or 0 = off;
+        // 3, 7, 14 or 30 otherwise. Read by the clients only: settling is derived from the row, nothing is written.
+        settleIdleChatsAfterDays: v.optional(v.number()),
         // First-run setup steps the user skipped (`auth/setup-steps.ts`): "pair" | "ssh" | "agent". At most 8, capped by `auth/lib/setup-step-limits.ts`. Absent = none.
         setupStepsSkipped: v.optional(v.array(v.string())),
         // A chat whose reply is paused by a usage limit is snoozed until the reset time. Absent = off.
@@ -6140,6 +6350,21 @@ export const schema = defineSchema({
         .index("identifier", ["identifier"])
         .triggers((t) => auditTriggersFor(t, "verification", AUDIT_TABLES["verification"]!)),
 
+    // Develop mode: the files a person marked viewed on a pull request whose host keeps no such marks (`source-control/viewed-marks.ts`).
+    // One row per user and pull request. `expiresAt` moves out with every mark and in once the pull request is seen merged or closed.
+    viewedFileMarks: defineTable({
+        expiresAt: v.number(),
+        files: v.array(vViewedMark),
+        hostOrigin: v.string(),
+        number: v.number(),
+        repository: v.string(),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_user_and_pull", ["userId", "hostOrigin", "repository", "number"]),
+
     // Develop mode: a repository the user chose to keep fresh (`source-control/freshness.ts`). One row per
     // user and repository holds the list cache (the open, non-draft pull requests that ask the user for a review),
     // its ETag, and the poll schedule. `nextPollAt` > 0 is the lease or the next poll the shard tick reads (0 never
@@ -6167,20 +6392,45 @@ export const schema = defineSchema({
         .index("by_nextPollAt", ["nextPollAt"])
         .index("by_user_and_repository", ["userId", "hostOrigin", "repository"]),
 
+    // One run of a workflow (`workflow/engine.ts`), over the graph as it was when it started.
     workflowExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // The run is failed when it is still open at this time.
+        deadlineAt: v.optional(v.number()),
         error: v.optional(v.string()),
+        // Frames cut from this run's clips, by source step and kind: a frame two steps read is cut and billed once.
+        frames: v.optional(v.record(v.string(), v.string())),
+        // What the run was started with, as its input step types it.
+        inputs: v.optional(v.record(v.string(), v.any())),
+        // The organization whose credits and rules apply; its membership is checked again at every step.
+        organizationId: v.optional(v.string()),
+        origin: v.optional(vRunOrigin),
         projectId: v.id("projects"),
+        // The run this one repeats, and the step it starts again from.
+        repeatOf: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string() })),
+        // The output steps' results, by name.
+        result: v.optional(v.any()),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
+        status: vExecutionStatus,
         totalUsage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
+        // The trigger that started it, whose failure streak its end counts toward.
+        triggerId: v.optional(v.id("triggers")),
+        // The inputs came with a webhook or an event, or this run repeats one whose did: an agent is given them as data.
+        untrustedInputs: v.optional(v.boolean()),
         userId: v.string(),
+        variables: v.optional(v.record(v.string(), v.string())),
         workflowSnapshot: v.optional(v.any()),
     })
         .shardBy("userId")
         .index("by_user", ["userId"])
         .index("by_status", ["status"])
+        .index("by_user_and_status", ["userId", "status"])
+        .index("by_status_and_deadlineAt", ["status", "deadlineAt"])
+        .index("by_project", ["projectId"])
         .index("by_project_and_status", ["projectId", "status"]),
+
+    // A limit steps share by naming it: at most `limit` of them run at once, over all of the person's runs.
+    workflowPools: defineTable({ limit: v.number(), name: v.string(), userId: v.string() }).shardBy("userId").index("by_user_and_name", ["userId", "name"]),
 
     workflowPresence: defineTable({
         cursorPosition: v.optional(v.union(v.object({ x: v.number(), y: v.number() }), v.null())),

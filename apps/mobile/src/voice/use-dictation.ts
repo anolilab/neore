@@ -2,7 +2,10 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-spe
 import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
+import { appLock, useAppLock } from "../app-lock/phone-lock";
 import { voicePlayer } from "../chat/files/phone-voice-player";
+import { withFinally } from "../lib/guarded";
+import { settleQuietly } from "../offline/quietly";
 import type { DictationPath } from "./dictation";
 import { createDictationRouter } from "./dictation";
 import { readOnDeviceDictation } from "./dictation-setting";
@@ -48,7 +51,15 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
                 callbacks.current.onText(text);
             },
             platform: Platform,
-            recognizer: ExpoSpeechRecognitionModule,
+            recognizer: {
+                abort: () => ExpoSpeechRecognitionModule.abort(),
+                getMicrophonePermissionsAsync: async () => await ExpoSpeechRecognitionModule.getMicrophonePermissionsAsync(),
+                getSupportedLocales: async (options) => await ExpoSpeechRecognitionModule.getSupportedLocales(options),
+                requestMicrophonePermissionsAsync: async () => await appLock.handOff(async () => await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync()),
+                start: (options) => ExpoSpeechRecognitionModule.start(options),
+                stop: () => ExpoSpeechRecognitionModule.stop(),
+                supportsOnDeviceRecognition: () => ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+            },
         }),
     );
 
@@ -74,11 +85,24 @@ const useOnDeviceVoiceInput = ({ onText }: { onText: (text: string) => void }) =
         };
     }, [session]);
 
-    return { error, finish: session.finish, phase, start: session.start };
+    return {
+        discard: session.discard,
+        error,
+        finish: session.finish,
+        isRecording: session.isRecording,
+        phase,
+        progress: session.progress,
+        // Its words come as they are spoken: there is no recording left to send again.
+        retry: async () => {},
+        start: session.start,
+    };
 };
 
+/** The message box's voice input, for the button and the bar that show it. */
+export type Dictation = ReturnType<typeof useDictation>;
+
 /**
- * Hold to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
+ * Hold or tap to dictate into the draft, by the path "Transcribe on this device" names: the cloud by default, the phone's
  * own recognizer when it is on. A press on the on-device path that cannot be served shows why; it never goes to the cloud.
  */
 export const useDictation = ({ onText }: { onText: (text: string) => void }) => {
@@ -87,10 +111,11 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     const engines = useRef({ cloud, "on-device": onDevice });
     // Names this message box to the player of voice notes, which it silences.
     const [press] = useState(() => Symbol("dictation"));
-    // A new object for each press and release, so a release counts even when both land in one render.
-    const [button, setButton] = useState({ isPressed: false });
+    // The presses still on their way to a recording. A new object each time, so one that was refused counts even when it begins and ends in one render.
+    const [starts, setStarts] = useState({ running: 0 });
     const [path, setPath] = useState<DictationPath>("cloud");
     const [error, setError] = useState<string | undefined>(undefined);
+    const [isHandsFree, setIsHandsFree] = useState(false);
 
     engines.current = { cloud, "on-device": onDevice };
 
@@ -98,6 +123,7 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
         createDictationRouter({
             engine: (chosen) => engines.current[chosen],
             onError: setError,
+            onHandsFree: setIsHandsFree,
             onPath: setPath,
             quiet: async () => await voicePlayer.silence(press),
             readOnDevice: readOnDeviceDictation,
@@ -105,34 +131,46 @@ export const useDictation = ({ onText }: { onText: (text: string) => void }) => 
     );
     const active = engines.current[path];
     const { phase } = active;
+    const isLocked = useAppLock().status === "locked";
 
-    // Not at the release: the phone's own recognizer listens on for a moment after it.
+    // The microphone does not run on behind the app's lock, where nobody sees it: what was said until then is kept.
     useEffect(() => {
-        if (phase === "idle" && !button.isPressed) {
+        if (isLocked) {
+            settleQuietly(router.finish());
+        }
+    }, [isLocked, router]);
+
+    // Not at the release: a tap records on after it, and the phone's own recognizer listens on for a moment. A recording that waits to be
+    // sent again is over.
+    useEffect(() => {
+        if (starts.running === 0 && (phase === "idle" || phase === "failed")) {
             voicePlayer.allow(press);
         }
-    }, [button, phase, press]);
+    }, [phase, press, starts]);
 
-    // The screen can go while the button is held: its release never comes then.
+    // The screen can go while the microphone is on.
     useEffect(() => () => voicePlayer.allow(press), [press]);
 
-    const starting = useRef<Promise<void>>(Promise.resolve());
     const start = async (): Promise<void> => {
-        setButton({ isPressed: true });
-        starting.current = router.start();
-        await starting.current;
-    };
-    const finish = async (): Promise<void> => {
-        const started = starting.current;
-
-        try {
-            await router.finish();
-            // A tap can end before its start has: until then that still switches the phone's sound.
-            await started;
-        } finally {
-            setButton({ isPressed: false });
-        }
+        setStarts(({ running }) => {
+            return { running: running + 1 };
+        });
+        await withFinally(router.start, () => {
+            setStarts(({ running }) => {
+                return { running: running - 1 };
+            });
+        });
     };
 
-    return { error: error ?? active.error, finish, phase, start };
+    return {
+        discard: router.discard,
+        error: error ?? active.error,
+        finish: router.finish,
+        isHandsFree,
+        phase,
+        progress: active.progress,
+        release: router.release,
+        retry: active.retry,
+        start,
+    };
 };

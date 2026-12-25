@@ -16,10 +16,13 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
+import type { AttachControl } from "@/chat/attachments/attach-menu";
 import { AttachmentChips } from "@/chat/attachments/attachment-chips";
 import type { SentFile } from "@/chat/attachments/attachment-list";
+import { attachmentText } from "@/chat/attachments/attachment-text";
 import type { ComposedMessage } from "@/chat/attachments/send-with-attachments";
 import { clearSent, controlWhile, sendWithAttachments } from "@/chat/attachments/send-with-attachments";
+import { useAddFiles } from "@/chat/attachments/use-add-files";
 import { useAttachmentList } from "@/chat/attachments/use-attachment-list";
 import type { StartedChat } from "@/chat/chat-api";
 import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
@@ -53,6 +56,7 @@ import { HostBar } from "@/chat/host-run/host-bar";
 import { startHostTurn } from "@/chat/host-run/host-start";
 import { HostTurnView } from "@/chat/host-run/host-turn-view";
 import { hostRunText } from "@/chat/host-run/text";
+import type { HostSessionState } from "@/chat/host-run/use-host-session";
 import { useHostSession } from "@/chat/host-run/use-host-session";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
 import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
@@ -83,6 +87,7 @@ import {
     withoutUnsentRows,
 } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
+import { useDraftSource } from "@/chat/use-draft-source";
 import { useMarkViewed } from "@/chat/use-mark-viewed";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { useStopReply } from "@/chat/use-stop-reply";
@@ -284,7 +289,7 @@ const startSend = async ({
 }: {
     clientMessageId: string;
     draftFrom: DraftFrom | undefined;
-    /** Only ever a new chat's, which runs in the cloud: a chat on a computer takes text only. */
+    /** Only ever a cloud chat's: one on a computer takes text only. */
     fileIds: string[] | undefined;
     isHostSend: boolean;
     jwt: string;
@@ -294,6 +299,11 @@ const startSend = async ({
     const { gatewayUrl, lunoraUrl } = loadConfig();
 
     if (isHostSend && target !== undefined) {
+        // No files can be added there, but the chat's session may have been read only after some were.
+        if (fileIds !== undefined) {
+            throw new ChatError(attachmentText().cloudOnly, { isRefusal: true });
+        }
+
         return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
     }
 
@@ -309,6 +319,20 @@ const partsOf = (message: ComposedMessage | ReturnedPrompt) => {
     const isFixed = message.isFixed === true;
 
     return { composed: isFixed ? undefined : message, files: message.files, from: undefined, isFixed, prompt: message.text.trim() };
+};
+
+/** Adding files to the message: not in a chat on a computer, which takes text only, and not before the server said which one this is. */
+const attachControlOf = ({
+    isDisabled,
+    onPick,
+    session,
+    threadId,
+}: AttachControl & { session: HostSessionState["session"]; threadId: string | undefined }): AttachControl | undefined => {
+    if (session) {
+        return undefined;
+    }
+
+    return { isDisabled: isDisabled || (threadId !== undefined && session === undefined), onPick };
 };
 
 const Chat = () => {
@@ -371,7 +395,8 @@ const Chat = () => {
     const [loadingOwner] = useState(() => createLoadingOwner(setIsLoadingOlder));
     // The composer's text. Only `ChatComposer` subscribes, so typing never re-renders this screen or its message list.
     const { attachments, draft } = useSharedContent(share, routeThreadId === NEW_THREAD);
-    const { isUploading } = useAttachmentList(attachments);
+    const { isUploading, items: attached } = useAttachmentList(attachments);
+    const { add: addFiles, adding } = useAddFiles(attachments);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -785,6 +810,7 @@ const Chat = () => {
         }
     };
     const isChatRefused = useIsChatRefused(returnedPrompts, chatKey);
+    const savedDraft = useDraftSource({ cache, chatKey, isRefused, isUnsaved: unsavedParameter !== undefined || share !== undefined, threadId });
     const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
@@ -1375,8 +1401,8 @@ const Chat = () => {
 
     // The control and its hint say why sending waits, so it is not announced as available while a reply is held.
     const composerControl = controlWhile(isUploading, composer);
-    const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason);
-    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading;
+    const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason) ?? adding;
+    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading || adding !== undefined;
     const suggestion = useSuggestedPrompt({
         client: getClient,
         isRunning: sending || stopping.isRunning,
@@ -1384,7 +1410,7 @@ const Chat = () => {
         threadId: readableThreadId,
     });
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
-    const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
+    const sendComposed = () => sendWithAttachments({ adding, announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
     // A chat put away from its title is done with: back to the list, and the next launch does not reopen it.
     const leavePutAway = () => {
@@ -1516,13 +1542,16 @@ const Chat = () => {
                 />
                 <AttachmentChips attachments={attachments} />
                 <ChatComposer
+                    attach={attachControlOf({ isDisabled: composerControl.disabled || adding !== undefined, onPick: addFiles, session: host.session, threadId })}
                     client={getClient}
                     control={composerControl}
                     draft={draft}
+                    hasFiles={attached.length > 0}
                     isSendBlocked={isSendBlocked}
                     isShown={isFocused}
                     onSend={sendComposed}
                     safeBottom={safeBottom}
+                    savedDraft={savedDraft}
                     sendReason={sendReason}
                     stop={stopping.isRunning ? { control: cancelControl, isStopping: stopping.isStopping, onStop: () => settleQuietly(stopping.stop()) } : undefined}
                     suggestion={suggestion}

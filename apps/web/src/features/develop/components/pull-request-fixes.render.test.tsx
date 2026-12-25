@@ -3,14 +3,21 @@
  * prompt into the thread's composer.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestFixes from "./pull-request-fixes";
 
-const { prefill, refetch, status } = vi.hoisted(() => {
-    return { prefill: vi.fn(), refetch: vi.fn(), status: { current: {} as { data?: Record<string, unknown>; isError?: boolean; isFetching?: boolean } } };
+const { prefill, refetch, resolve, status } = vi.hoisted(() => {
+    return {
+        prefill: vi.fn(),
+        refetch: vi.fn(),
+        resolve: vi.fn(async () => {
+            return { status: "ok" };
+        }),
+        status: { current: {} as { data?: Record<string, unknown>; isError?: boolean; isFetching?: boolean } },
+    };
 });
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -18,6 +25,7 @@ vi.mock("@lingui/react/macro", () => {
     const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
 
     return {
+        Plural: ({ value }: { value: number }) => String(value),
         useLingui: () => {
             return { i18n: { _: (descriptor: { id?: string }) => descriptor.id ?? "" }, t: text };
         },
@@ -26,9 +34,10 @@ vi.mock("@lingui/react/macro", () => {
 
 vi.mock("@lingui/core/macro", () => {
     return {
-        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
-            return { id: String.raw({ raw: strings }, ...values) };
+        msg: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) => {
+            return { id: "message" in strings ? strings.message : String.raw({ raw: strings }, ...values) };
         },
+        plural: (_count: number, forms: { other: string }) => forms.other,
     };
 });
 
@@ -44,6 +53,14 @@ vi.mock("../lib/use-develop", () => {
     };
 });
 
+vi.mock("../lib/use-review", () => {
+    return {
+        useReviewActions: () => {
+            return { reply: { mutateAsync: vi.fn() }, resolve: { isPending: false, mutateAsync: resolve } };
+        },
+    };
+});
+
 const open = (overrides: Record<string, unknown>) => {
     status.current = {
         data: {
@@ -55,12 +72,16 @@ const open = (overrides: Record<string, unknown>) => {
             failingChecksMore: 0,
             headBranch: "feat/x",
             headSha: "a".repeat(40),
+            hostLabel: "Host",
             number: 7,
             repository: "octo/hello",
             state: "open",
             status: "ok",
             title: "Add x",
             unlistedChecks: 0,
+            unresolvedDiscussions: [],
+            unresolvedDiscussionsMore: 0,
+            unresolvedDiscussionsUnread: false,
             url: "https://github.com/octo/hello/pull/7",
             ...overrides,
         },
@@ -122,7 +143,39 @@ describe(PullRequestFixes, () => {
         fireEvent.click(screen.getByRole("button", { name: "Resolve conflicts" }));
 
         expect(prefill).toHaveBeenCalledTimes(1);
-        expect(prefill).toHaveBeenCalledWith("thread-1", expect.stringContaining("Resolve the merge conflicts between pull request octo/hello#7"));
+        expect(prefill).toHaveBeenCalledWith(
+            "thread-1",
+            expect.stringContaining("Resolve the merge conflicts between pull request octo/hello#7"),
+            "Merge conflicts · octo/hello#7",
+        );
+    });
+
+    it("lists an unresolved comment with the review, and resolves it without leaving the chat", async () => {
+        const comment = {
+            authorLogin: "ann",
+            body: "Cap the cache.",
+            bodyTruncated: false,
+            canReply: true,
+            canResolve: true,
+            commentId: "c1",
+            id: "d1",
+            replies: 0,
+        };
+
+        open({ unresolvedDiscussions: [comment] });
+        renderFixes();
+
+        fireEvent.click(screen.getByRole("button", { name: "Problems on octo/hello#7: 1" }));
+
+        expect(await screen.findByText("Unresolved comments by ann")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Reply" })).toBeDefined();
+
+        refetch.mockReset();
+        fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+
+        await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+
+        expect(resolve).toHaveBeenCalledWith({ resolved: true, threadId: "d1" });
     });
 
     it("keeps the actions unavailable while the read started by opening the list runs", async () => {

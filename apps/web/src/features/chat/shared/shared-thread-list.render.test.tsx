@@ -152,7 +152,7 @@ const listTree = () => (
         )}
         <button type="button">Outside</button>
         <button data-new-thread="" type="button">
-            New Thread
+            New chat
         </button>
         <SharedAnnouncer />
         {holder.hasList && <SharedThreadList />}
@@ -693,7 +693,7 @@ describe("SharedThreadList", () => {
             expect(focused()).toBe(screen.getByRole("button", { name: "Outside" }));
         });
 
-        it("hands focus to the New Thread button when no row and no switch remain", async () => {
+        it("hands focus to the New chat button when no row and no switch remain", async () => {
             const refetch = deferred<ReturnType<typeof done>>();
 
             backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);
@@ -708,7 +708,7 @@ describe("SharedThreadList", () => {
 
             expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
             // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
-            expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" }));
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "New chat" }));
         });
     });
     it("runs the next account's own access check for the same chat, never joining the first account's pending one", async () => {

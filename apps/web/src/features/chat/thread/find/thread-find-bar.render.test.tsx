@@ -42,7 +42,7 @@ describe("ThreadFindBar", () => {
         act(() => {
             globalThis.dispatchEvent(new CustomEvent(FIND_IN_THREAD_EVENT));
         });
-        const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Find in thread" });
+        const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Find in chat" });
 
         await user.type(input, "zeb");
         // A frame that selected the field here would have the next key replace what was typed.

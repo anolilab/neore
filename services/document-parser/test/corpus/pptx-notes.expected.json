@@ -1,0 +1,6 @@
+{
+    "mustContain": ["Launch plan", "Ship the beta in March.", "Risks", "Mention the pilot customers.", "Ask finance about contractors."],
+    "mustNotContain": [],
+    "pages": 2,
+    "tables": 0
+}

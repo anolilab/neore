@@ -63,13 +63,13 @@ const ProjectWorktreeOption: FC<{ projectId: string }> = ({ projectId }) => {
             <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
                     <Label className="text-sm font-medium" htmlFor={`${baseId}-switch`}>
-                        {t`A worktree for each thread`}
+                        {t`A worktree for each chat`}
                     </Label>
                     <p className="text-muted-foreground text-xs" id={`${baseId}-description`}>
-                        {t`Each new coding-agent thread in this project works in its own copy of the folder, on a branch of its own, so two threads in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it.`}
+                        {t`Each new coding-agent chat in this project works in its own copy of the folder, on a branch of its own, so two chats in one repository do not edit the same files. In an organization's project this is your own choice, and no one else sees it.`}
                     </p>
                     <p className="text-muted-foreground text-xs">
-                        {t`The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why.`}
+                        {t`The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new chat here does not start, and says why.`}
                     </p>
                 </div>
                 <Switch

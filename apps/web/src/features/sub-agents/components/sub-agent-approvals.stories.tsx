@@ -3,6 +3,7 @@ import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraError, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
@@ -65,6 +66,14 @@ const handlers = (...fixtures: LunoraFixture[]) =>
 const meta = {
     args: { composerThreadId: "thread-parent", parentThreadId: "thread-parent", runId: RUN_ID },
     component: SubAgentApprovals,
+    decorators: [
+        // The cards sit in the parent's transcript, whose chat they read. No tray is open for it here, so they stay where they are.
+        (Story) => (
+            <ChatThreadContext value={{ isNewThread: false, model: "gpt-4o", thread: null, threadId: "thread-parent" }}>
+                <Story />
+            </ChatThreadContext>
+        ),
+    ],
     parameters: { layout: "padded", msw: { handlers: { lunora: handlers() } } },
     title: "Chat/Sub-agents/Approval in the parent",
 } satisfies Meta<typeof SubAgentApprovals>;
@@ -74,7 +83,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const ALLOWED_FOR_A_PERIOD = /for 1 hour|for today/iu;
-const MORE_WAITING = "More requests are waiting in the sub-agent's thread.";
+const MORE_WAITING = "More requests are waiting in the sub-agent's chat.";
 
 /** The sub-agent waits: its request names it, the tool and the server, and offers allow once, deny and always allow, never an allow for a period. */
 export const Waiting: Story = {
@@ -148,8 +157,8 @@ export const LongInput: Story = {
     },
     play: async ({ canvas }) => {
         await canvas.findByRole("group", { name: 'The sub-agent wants to run "delete"' });
-        await userEvent.click(canvas.getByText("Show what it will send"));
 
+        // The arguments are open from the start for the person who answers.
         await expect(canvas.getByText(/1,200 more characters not shown; approving runs the whole call/u)).toBeVisible();
     },
 };

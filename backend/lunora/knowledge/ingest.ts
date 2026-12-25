@@ -25,9 +25,11 @@ import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-polic
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
+import { sha256Hex } from "../lib/crypto";
 import { readStoredObject } from "../lib/storage-read";
 import {
     type ChunkOptions,
+    CHUNK_TARGET_TOKENS,
     chunkText,
     EMBEDDING_INPUT_BUDGET,
     embeddingInput,
@@ -41,6 +43,26 @@ import { documentToText, fetchUrlDocument, hasMarkdownStructure, isPagedMimeType
 ("use node");
 
 const EMBEDDING_MODEL_NAME = "bge-m3";
+
+/**
+ * Bump when what the parser asks for or how the text is chunked changes. A file whose digest then differs is ingested
+ * afresh the next time it is ingested; nothing re-ingests the files already indexed.
+ */
+export const INGEST_PARSER_VERSION = 2;
+const EMBEDDING_DIMENSION = 1024;
+
+/** Chunks a document may yield; more fails the file instead of filling the index with one document. */
+export const MAX_CHUNKS_PER_DOCUMENT = 5000;
+/** Chunks written per mutation. */
+const SAVE_BATCH_SIZE = 100;
+
+/** What an ingest read: the source, how it is parsed, and how it is cut. The same digest with its chunks in place means nothing to redo. */
+export const ingestDigest = async (source: ArrayBuffer | string, chunking: ChunkOptions): Promise<string> =>
+    await sha256Hex(
+        `${String(INGEST_PARSER_VERSION)}\u{0}${JSON.stringify([chunking.headings ?? false, chunking.pages ?? false, CHUNK_TARGET_TOKENS, EMBEDDING_MODEL_NAME, EMBEDDING_DIMENSION])}\u{0}${await sha256Hex(
+            typeof source === "string" ? source : new Uint8Array(source),
+        )}`,
+    );
 /**
  * A knowledge file is a document sent to extraction, so it shares the parser's
  * cap (`lib/document-limits.ts` — which carries the TODO for larger files).
@@ -160,7 +182,7 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
             const isPaged = isPagedMimeType(mimeType);
             const tableMarkdown = missingTables
                 .map(({ number, table }) => {
-                    const section = `### Table ${String(number)}\n${stripPageSentinel(table.markdown)}`;
+                    const section = `### Table ${String(number)}\n\n${stripPageSentinel(table.markdown)}`;
 
                     // A table appended after the last page would inherit that page: mark each with its own.
                     return `\n\n${isPaged ? markPage(table.pageNumber, section) : section}`;
@@ -217,7 +239,11 @@ const chunkingFor = (name: string, mimeType: string): ChunkOptions => {
  * in the vault (`vaultFileId`). Read through `ctx.storage`, never over HTTP —
  * see `lib/storage-read.ts`. A URL also reports the page title.
  */
-const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Promise<{ chunking: ChunkOptions; text: string; title?: string }> => {
+const loadSourceText = async (
+    ctx: ActionCtx,
+    file: Doc<"knowledgeFiles">,
+    unchanged: (digest: string) => Promise<boolean>,
+): Promise<{ chunking: ChunkOptions; digest: string; text: string; title?: string } | { digest: string; unchanged: true }> => {
     const parse = documentParser(ctx);
 
     if (file.sourceUrl) {
@@ -227,12 +253,10 @@ const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Prom
             parse,
             render: pageRenderer(ctx),
         });
+        const chunking = chunkingFor(new URL(fetched.url).pathname, fetched.mimeType);
+        const digest = await ingestDigest(fetched.text, chunking);
 
-        return {
-            chunking: chunkingFor(new URL(fetched.url).pathname, fetched.mimeType),
-            text: fetched.text,
-            title: fetched.title,
-        };
+        return (await unchanged(digest)) ? { digest, unchanged: true } : { chunking, digest, text: fetched.text, title: fetched.title };
     }
 
     let key = file.storageKey;
@@ -248,8 +272,11 @@ const loadSourceText = async (ctx: ActionCtx, file: Doc<"knowledgeFiles">): Prom
     }
 
     const { bytes } = await readStoredObject(ctx.storage, key, { maxBytes: MAX_FILE_SIZE });
+    const chunking = chunkingFor(file.name, file.mimeType);
+    // Hashed before parsing: the same bytes need no parse, no chunking and no embedding call.
+    const digest = await ingestDigest(bytes, chunking);
 
-    return { chunking: chunkingFor(file.name, file.mimeType), text: await documentToText(bytes, file.mimeType, parse) };
+    return (await unchanged(digest)) ? { digest, unchanged: true } : { chunking, digest, text: await documentToText(bytes, file.mimeType, parse) };
 };
 
 // ============================================================================
@@ -263,12 +290,9 @@ export const ingestFile = internalAction
     })
     .action(async ({ args, ctx }) => {
         try {
-            // 1. Update status to processing — unless the file was removed
-            // (or marked for removal) before its ingest got to run.
-            const started = await ctx.runMutation(internal.knowledge.functions.updateFileStatus, {
-                fileId: args.knowledgeFileId,
-                status: "processing",
-            });
+            // 1. Claim the file: refused when it was removed (or marked for removal) before its ingest got to run,
+            // and when another run is working on it, so a redelivery cannot write a second set of chunks.
+            const started = await ctx.runMutation(internal.knowledge.functions.claimFileIngest, { fileId: args.knowledgeFileId });
 
             if (!started) {
                 return;
@@ -288,7 +312,27 @@ export const ingestFile = internalAction
             }
 
             // 3. The text, from an upload, a stored document or a URL.
-            const { chunking, text: extractedText, title } = await loadSourceText(ctx, file);
+            const loaded = await loadSourceText(ctx, file, async (digest) => {
+                if (file.ingestDigest !== digest) {
+                    return false;
+                }
+
+                const expected = file.chunkCount ?? 0;
+
+                return (
+                    expected > 0 &&
+                    (await ctx.runQuery(internal.knowledge.functions.countFileChunks, { fileId: args.knowledgeFileId, limit: expected + 1 })) === expected
+                );
+            });
+
+            if ("unchanged" in loaded) {
+                // An earlier failed attempt left its message on the row: the file is indexed, so it goes.
+                await ctx.runMutation(internal.knowledge.functions.updateFileStatus, { error: "", fileId: args.knowledgeFileId, status: "indexed" });
+
+                return;
+            }
+
+            const { chunking, digest, text: extractedText, title } = loaded;
 
             if (!extractedText.trim()) {
                 throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
@@ -299,6 +343,13 @@ export const ingestFile = internalAction
 
             if (chunks.length === 0) {
                 throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
+            }
+
+            if (chunks.length > MAX_CHUNKS_PER_DOCUMENT) {
+                throw new LunoraError(
+                    "UNPROCESSABLE",
+                    `This document yields more than ${String(MAX_CHUNKS_PER_DOCUMENT)} passages. Split it into smaller files.`,
+                );
             }
 
             // 5. Generate embeddings for all chunks via LLM Gateway. Rules that refuse the embedding model leave the
@@ -354,22 +405,38 @@ export const ingestFile = internalAction
             // the vectors just written, so they go now.
             // A save that throws leaves the vectors just as orphaned: no chunk row
             // points at them, and file removal follows chunk rows.
-            const saved = await keepVectorsOnlyIfSaved(ctx, embeddingIds as string[], () =>
-                ctx.runMutation(internal.knowledge.functions.saveChunks, {
-                    chunks: chunks.map((chunk, i) => {
-                        return {
-                            chunkIndex: chunk.index,
-                            content: chunk.content,
-                            embeddingId: (embeddingIds[i] as string) ?? undefined,
-                            pageNumber: chunk.pageNumber,
-                            sectionHeading: chunk.sectionHeading,
-                            tokenCount: estimateTokens(chunk.content),
-                        };
-                    }),
-                    fileId: args.knowledgeFileId,
-                    userId: args.userId,
-                }),
-            );
+            const saved = await keepVectorsOnlyIfSaved(ctx, embeddingIds as string[], async () => {
+                // A re-ingest replaces what the file held: its old chunks and vectors go before the new ones are written.
+                let cleared: { done: boolean } | undefined;
+
+                do {
+                    cleared = await ctx.runMutation(internal.knowledge.functions.clearFileChunks, { fileId: args.knowledgeFileId });
+                } while (cleared?.done === false);
+
+                for (let start = 0; start < chunks.length; start += SAVE_BATCH_SIZE) {
+                    const kept = await ctx.runMutation(internal.knowledge.functions.saveChunks, {
+                        chunks: chunks.slice(start, start + SAVE_BATCH_SIZE).map((chunk, offset) => {
+                            return {
+                                chunkIndex: chunk.index,
+                                content: chunk.content,
+                                embeddingId: (embeddingIds[start + offset] as string) ?? undefined,
+                                pageNumber: chunk.pageNumber,
+                                pageTo: chunk.pageTo,
+                                sectionHeading: chunk.sectionHeading,
+                                tokenCount: estimateTokens(chunk.content),
+                            };
+                        }),
+                        fileId: args.knowledgeFileId,
+                        userId: args.userId,
+                    });
+
+                    if (!kept) {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
 
             if (!saved) {
                 return;
@@ -413,7 +480,9 @@ Content (first 3000 chars): ${withoutPageLines(extractedText).slice(0, 3000)}`,
             // 8. Mark as indexed
             await ctx.runMutation(internal.knowledge.functions.updateFileStatus, {
                 chunkCount: chunks.length,
+                error: "",
                 fileId: args.knowledgeFileId,
+                ingestDigest: digest,
                 // A page is named by its title and sized by its text once fetched.
                 ...(file.sourceUrl && { name: title?.slice(0, 200) || file.name, size: extractedText.length }),
                 status: "indexed",

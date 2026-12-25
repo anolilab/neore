@@ -35,6 +35,7 @@ import {
     ChevronDown,
     ChevronRight,
     CircleStop,
+    ClipboardCopyIcon,
     DownloadIcon,
     ExternalLink,
     Folder,
@@ -60,6 +61,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import ThreadCollectionMenuItems from "@/features/chat/collections/thread-collection-menu-items";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
@@ -73,6 +75,7 @@ import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import ThreadTagChips from "@/features/chat/tags/thread-tag-chips";
 import { ThreadTagsMenuItems } from "@/features/chat/tags/thread-tags-menu";
 import { usePullRequestCount } from "@/features/develop/components/pull-request-counts";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import useCachedModelName from "@/hooks/use-cached-model-name";
@@ -82,6 +85,7 @@ import { createLunoraQueryOptions, useCRPC, useLunora } from "@/lib/lunora/crpc"
 import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
+import ReviewApproval from "./components/review-approval";
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
 import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
 import { useWaitingDetail } from "./contexts/waiting-details-context";
@@ -92,8 +96,9 @@ import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
+import { usePendingAnswerOf } from "./lib/pending-answers";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply } from "./lib/thread-state-rules";
+import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -142,7 +147,7 @@ const getPinTooltip = (isPinning: boolean, isPinned: boolean | undefined): Messa
         return msg`Processing...`;
     }
 
-    return isPinned ? msg`Unpin thread` : msg`Pin thread`;
+    return isPinned ? msg`Unpin chat` : msg`Pin chat`;
 };
 
 const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): MessageDescriptor => {
@@ -150,7 +155,7 @@ const getArchiveTooltip = (isArchiving: boolean, status: string | undefined): Me
         return msg`Processing...`;
     }
 
-    return status === "archived" ? msg`Unarchive thread` : msg`Archive thread`;
+    return status === "archived" ? msg`Unarchive chat` : msg`Archive chat`;
 };
 
 const shortDateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -165,6 +170,19 @@ const shortDateFormat = (locale: string): Intl.DateTimeFormat => {
     }
 
     return format;
+};
+
+/** Its own component, so that only a row with a badge reads the word for it. */
+const LinkedCount: FC<{ count: number }> = ({ count }) => {
+    const { t } = useLingui();
+    const { requestNouns } = useRequestWords();
+
+    return (
+        <span aria-label={t`Linked ${requestNouns}: ${count}`} className="inline-flex shrink-0 items-center gap-0.5">
+            <GitPullRequestArrow aria-hidden className="size-3" />
+            {count}
+        </span>
+    );
 };
 
 const ThreadNodeChildren: FC<{
@@ -278,6 +296,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isActive = useLocation({ select: (location) => location.pathname.match(CHAT_THREAD_PATH_RE)?.[1] === node.threadId });
     const isKeyboardSelected = useIsKeyboardSelected(node.threadId);
     const queryClient = useQueryClient();
+    const { copyMarkdown, isCopying: isCopyingMarkdown } = useCopyChatMarkdown();
     const { mutateAsync: convertToPermanent } = useMutation(crpc.chat.functions.convertTemporaryToPermanent.mutationOptions());
     const { isPending: isStopping, mutate: stopThreadStream } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
     const toastStopError = useStopErrorToast();
@@ -374,12 +393,17 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isStreaming = node.status === "running";
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
-    const needsYou = isStreaming ? undefined : node.awaitingInput;
-    const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
+    const needsYou = waitOf(node, clock);
+    const waitingWords = {
+        action: t`Input needed for a command on your computer`,
+        approval: t`Waiting for your approval`,
+        question: t`Waiting for your answer`,
+    };
+    const waitingFor = needsYou && waitingWords[needsYou];
     // What the server says of the open requests counts only while the chat still waits (an old answer may be cached), and never for a
     // locked chat: it falls back to the general sentence and the time of the last activity.
     const waitingAnswer = useWaitingDetail(node.threadId);
-    const waiting = needsYou !== undefined && !isLocked ? waitingAnswer : undefined;
+    const waiting = needsYou !== undefined && needsYou !== "action" && !isLocked ? waitingAnswer : undefined;
     // A question's own words; an approval keeps the general sentence, which the person's decision is about.
     const question = needsYou === "question" ? waiting?.preview : undefined;
     const moreRequests = waiting === undefined ? 0 : waiting.count - 1;
@@ -387,6 +411,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasWaitingNote = question !== undefined || moreRequests > 0;
     const waitingNoteId = useId();
     const moreRequestsText = <Plural one="# more request is open" other="# more requests are open" value={moreRequests} />;
+    // An answer given from this row is waiting its few seconds (or on its way). Only an approval, in a chat that is the person's own, not
+    // locked and not read by an admin acting as them, can be answered from the row; the server decides the rest when the popover opens.
+    const answerWaiting = usePendingAnswerOf(node.threadId);
+    const answerWaitingText = answerWaiting?.decision === "deny" ? t`Denying…` : t`Approving…`;
+    // While selecting, no new review starts, but the Undo of an answer already waiting stays: it would be sent with no way back.
+    const canReview = needsYou === "approval" && !isLocked && !isImpersonating && (!isSelectionMode || answerWaiting !== undefined);
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     // The bold title and the "Unread" text stay everywhere; the dot only where it tells one row from the next. Inside To review
@@ -599,7 +629,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                         <AlarmClock aria-hidden="true" />
-                        {t`Snooze thread`}
+                        {t`Snooze chat`}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                         <SnoozeMenuItems
@@ -720,10 +750,20 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )}
+            {(!isLocked || isUnlocked) && (
+                <DropdownMenuItem
+                    aria-label={named(isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`)}
+                    disabled={isCopyingMarkdown}
+                    onClick={() => copyMarkdown(node.threadId)}
+                >
+                    {isCopyingMarkdown ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" />}
+                    {isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`}
+                </DropdownMenuItem>
+            )}
             <DropdownMenuSub>
-                <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download thread`)} disabled={isDownloading}>
+                <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download chat`)} disabled={isDownloading}>
                     {isDownloading ? <Loader2 aria-hidden="true" className="animate-spin" /> : <DownloadIcon aria-hidden="true" />}
-                    {isDownloading ? t`Downloading...` : t`Download thread`}
+                    {isDownloading ? t`Downloading...` : t`Download chat`}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                     <DropdownMenuItem onClick={() => handleDownloadThread(node, "json")}>JSON</DropdownMenuItem>
@@ -745,13 +785,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                        aria-label={named(isDeleting ? t`Deleting...` : t`Delete thread`)}
+                        aria-label={named(isDeleting ? t`Deleting...` : t`Delete chat`)}
                         disabled={isDeleting}
                         onClick={handleDeleteClick}
                         variant="destructive"
                     >
                         {isDeleting ? <Loader2 aria-hidden="true" className="animate-spin" /> : <TrashIcon aria-hidden="true" />}
-                        {isDeleting ? t`Deleting...` : t`Delete thread`}
+                        {isDeleting ? t`Deleting...` : t`Delete chat`}
                     </DropdownMenuItem>
                 </>
             )}
@@ -1048,9 +1088,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     </span>
                 )}
 
-                {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
+                {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. An answer given from the
+                    row is announced once, when it starts to wait: no countdown is read out. */}
                 <span className="sr-only" role="status">
-                    {needsYou !== undefined && waitingFor}
+                    {needsYou !== undefined && (answerWaiting === undefined ? waitingFor : answerWaitingText)}
                 </span>
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
@@ -1112,12 +1153,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}
-                    {linkedPullRequests > 0 && (
-                        <span aria-label={t`Linked pull requests: ${linkedPullRequests}`} className="inline-flex shrink-0 items-center gap-0.5">
-                            <GitPullRequestArrow aria-hidden className="size-3" />
-                            {linkedPullRequests}
-                        </span>
-                    )}
+                    {linkedPullRequests > 0 && <LinkedCount count={linkedPullRequests} />}
                     {hasDraft && <span className="shrink-0">{t`Draft`}</span>}
                     {isIdle && <span className="shrink-0">{t`Idle`}</span>}
                     {isSnoozedMember && (
@@ -1177,13 +1213,22 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 the status above and the rest from the title link's description. The question is plain text the assistant wrote: it is
                 drawn as text, never as Markdown or HTML. */}
             {needsYou !== undefined && (
-                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
-                    <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
-                        {question ?? waitingFor}
-                    </span>
-                    {moreRequests > 0 && (
+                <div className="border-attention text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5 border-l-2 pl-2 text-xs leading-[18px]">
+                    {/* While an answer given from the row waits, the control says so itself: the sentence would only be cut short beside it. */}
+                    {answerWaiting === undefined && (
+                        <span aria-hidden="true" className="min-w-0 truncate" dir={question === undefined ? undefined : "auto"}>
+                            {question ?? waitingFor}
+                        </span>
+                    )}
+                    {answerWaiting === undefined && moreRequests > 0 && (
                         <span aria-hidden="true" className="shrink-0 tabular-nums">
                             {moreRequestsMark}
+                        </span>
+                    )}
+                    {/* An approval can be answered from here; the row's sentence stays general and never names the tool. */}
+                    {canReview && (
+                        <span className={cn("flex shrink-0 items-center", answerWaiting === undefined && "ml-auto")}>
+                            <ReviewApproval threadId={node.threadId} title={displayTitle} />
                         </span>
                     )}
                 </div>
@@ -1245,7 +1290,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     <DropdownMenuTrigger
                                         render={
                                             <Button
-                                                aria-label={named(t`Snooze thread`)}
+                                                aria-label={named(t`Snooze chat`)}
                                                 className="text-muted-foreground hover:text-foreground size-[22px] p-0"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -1259,7 +1304,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     />
                                 }
                             />
-                            <TooltipContent>{t`Snooze thread`}</TooltipContent>
+                            <TooltipContent>{t`Snooze chat`}</TooltipContent>
                         </Tooltip>
                         <DropdownMenuContent
                             onClick={(e) => {
@@ -1318,7 +1363,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
             {!isImpersonating && (
                 <DeleteConfirmationDialog
-                    description={t`Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation.`}
+                    description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
                     isDeleting={isDeleting}
                     onConfirm={() => {
                         if (isDeleting) {
@@ -1332,7 +1377,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     }}
                     onOpenChange={setShowDeleteDialog}
                     open={showDeleteDialog}
-                    title={t`Delete Thread`}
+                    title={t`Delete Chat`}
                 />
             )}
             {lockMode !== null && (

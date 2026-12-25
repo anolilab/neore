@@ -1,96 +1,55 @@
 "use client";
 
 /**
- * Canvas Sheet Viewer - Renders CSV data as a simple table.
+ * Canvas Sheet Viewer - Shows a sheet's CSV as a table to read, or as its text.
  */
 
 import { useLingui } from "@lingui/react/macro";
-import cn from "@neore/ui/utils/cn";
+import { CsvRenderer } from "@neore/ui/components/spreadsheet/csv-renderer";
 import type { FC } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
+
+/** The least time between two readings of a sheet that is being written: each reads all of it again. */
+const READ_EVERY_MS = 400;
 
 interface CanvasSheetViewerProps {
     className?: string;
     content: string;
+    /** An agent is writing the sheet. */
+    isStreaming?: boolean;
+    title?: string;
 }
 
-const parseCSV = (csv: string): string[][] => {
-    const rows: string[][] = [];
-    const lines = csv.split("\n");
+/** `content` as it was at most {@link READ_EVERY_MS} ago. It grows piece by piece while an agent writes it. */
+const usePaced = (content: string): string => {
+    const [read, setRead] = useState(content);
+    const readAt = useRef(0);
 
-    for (const line of lines) {
-        if (line.trim() === "") {
-            continue;
+    useEffect(() => {
+        if (content === read) {
+            return undefined;
         }
 
-        const cells: string[] = [];
-        let current = "";
-        let isInQuotes = false;
+        const timer = setTimeout(
+            () => {
+                readAt.current = Date.now();
+                startTransition(() => setRead(content));
+            },
+            Math.max(0, readAt.current + READ_EVERY_MS - Date.now()),
+        );
 
-        for (let i = 0; i < line.length; i += 1) {
-            const char = line[i];
+        return () => clearTimeout(timer);
+    }, [content, read]);
 
-            if (char === '"') {
-                if (isInQuotes && line[i + 1] === '"') {
-                    current += '"';
-                    i += 1;
-                } else {
-                    isInQuotes = !isInQuotes;
-                }
-            } else if (char === "," && !isInQuotes) {
-                cells.push(current.trim());
-                current = "";
-            } else {
-                current += char;
-            }
-        }
-
-        cells.push(current.trim());
-        rows.push(cells);
-    }
-
-    return rows;
+    return read;
 };
 
-const CanvasSheetViewer: FC<CanvasSheetViewerProps> = ({ className, content }) => {
+const CanvasSheetViewer: FC<CanvasSheetViewerProps> = ({ className, content, isStreaming, title }) => {
     const { t } = useLingui();
-    const rows = parseCSV(content);
-    const headers = rows[0] ?? [];
-    const dataRows = rows.slice(1);
+    const text = usePaced(content);
 
-    if (rows.length === 0) {
-        return (
-            <div className="flex h-full items-center justify-center p-4">
-                <span className="text-muted-foreground text-sm">{t`No data`}</span>
-            </div>
-        );
-    }
-
-    return (
-        <div className={cn("overflow-auto", className)}>
-            <table className="w-full border-collapse text-sm">
-                <thead>
-                    <tr className="bg-surface-row border-border/50 border-b">
-                        {headers.map((header, i) => (
-                            <th className="border-r px-3 py-2 text-left font-medium whitespace-nowrap last:border-r-0" key={i}>
-                                {header}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {dataRows.map((row, rowIndex) => (
-                        <tr className="hover:bg-muted/30 border-b last:border-b-0" key={rowIndex}>
-                            {row.map((cell, cellIndex) => (
-                                <td className="border-r px-3 py-1.5 whitespace-nowrap last:border-r-0" key={cellIndex}>
-                                    {cell}
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
-    );
+    // A sheet's cells are parted by commas (`documents.content`), whatever they hold.
+    return <CsvRenderer className={className} content={text} delimiter="," isGrowing={isStreaming} labels={{ title: title || t`Sheet` }} />;
 };
 
 CanvasSheetViewer.displayName = "CanvasSheetViewer";

@@ -58,6 +58,7 @@
   name, and a save refuses a name opening it (`isRuleTitleReserved`) unless the file has it saved already: one saved
   before the check keeps it, the rest of the list still saves, and it is read by its id only (listed as
   `id:<its id>`, `listedName`).
+- **An agent's change** (`agent-update.ts`, tool `updateProject`) is the only agent path to a project's name, description or rule files: the owner's private chat in that project, `mayEditProject` on the primary, the gates of `createAgent` for instructions, and a saved card. Every refusal is a reason the model can act on; gone and not yours read the same (`NOT_THEIRS`), and only `WORDED_CODES` pass a thrown message on.
 - Never a `defineMigration` on `projectRuleFiles` (no `.global()` store in a shard migration). Keep a new field optional.
 - Glob matching is `matchesGlob`, never a `RegExp` from a pattern: it spends a per-run budget (`GLOB_MATCH_STEPS_PER_RUN`).
 - Size: `normalizeRuleFiles` caps the list at `MAX_RULE_FILES_BYTES` of stored JSON, which keeps the rule-file row
@@ -78,10 +79,10 @@
   `PROJECT_CONTEXT_EXPORT_BYTES` of the output (`gdpr/steps.ts`; a carried one is neither exported nor counted); one
   past it is left out, its project marked `ruleFilesOmitted` too. The rule files' read budget counts the bytes
   the triggers actually read (`collectAllTriggers` reports `readBytes`), not the triggers' allowance.
-- **Import from a repository** (`rule-file-repo.ts`, `source-control/repo-rule-files.ts`): two actions, list then read, with the person's own GitHub
-  token, for whoever may save the rule files (`repoForRuleFileImport`) and a repository the project lists. A listing pins one commit and walks git
-  trees by SHA (never `ref:path`, never recursive; a cut tree is reported as `truncated`, and a rules folder whose cut tree shows no Markdown is still
-  the one listed); the read takes that commit's SHA, never a branch, lists it again (found under this repository, `/git/commits/{sha}`) and reads only
+- **Import from a repository** (`rule-file-repo.ts`, `source-control/repo-rule-files.ts`): two actions, list then read, with the person's own
+  token for the repository's host (a driver's `files`, `source-control/repo-files.ts`; nothing here knows the host), for whoever may save the rule files (`repoForRuleFileImport`) and a repository the project lists. A listing pins one commit and walks git
+  trees by SHA (GitLab: a folder by its path at that commit; never `ref:path`, never recursive; a cut tree is reported as `truncated`, and a rules folder whose cut tree shows no Markdown is still
+  the one listed); the read takes that commit's SHA, never a branch, lists it again (found under this repository, `openCommit`) and reads only
   what that listing offers, by the blob SHA it gave (a link's only when, followed again, it ends there: never as another listed file's SHA, so a
   refused link stays refused; each hop a host request), never through the contents API. Each action stays within `HOST_FETCHES_PER_IMPORT` host requests, every redirect
   hop (`beforeRedirect`, charged after its origin is checked) and a 401's repeat included (`fetchBudget`, under the Workers 50-subrequest cap with its

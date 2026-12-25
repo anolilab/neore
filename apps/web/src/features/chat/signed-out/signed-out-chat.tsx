@@ -146,7 +146,7 @@ const SignedOutThreadListDock: FC = () => {
     return (
         <div className="bg-card border-border flex w-full items-center gap-0.5 rounded-[14px] border p-1">
             <button
-                aria-label={t`Search threads`}
+                aria-label={t`Search chats`}
                 className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none"
                 onClick={askToSignIn}
                 type="button"
@@ -162,7 +162,7 @@ const SignedOutThreadListDock: FC = () => {
             <Button aria-label={t`Add project`} className={DOCK_ICON} onClick={askToSignIn} size="sm" variant="ghost">
                 <FolderPlus aria-hidden="true" className="size-4" />
             </Button>
-            <Button aria-label={t`New Thread`} className="text-foreground size-[30px] p-0" onClick={askToSignIn} size="sm" variant="ghost">
+            <Button aria-label={t`New chat`} className="text-foreground size-[30px] p-0" onClick={askToSignIn} size="sm" variant="ghost">
                 <SquarePen aria-hidden="true" className="size-4" />
             </Button>
         </div>
@@ -281,7 +281,7 @@ const SignedOutChat: FC = () => {
                         <SidebarContent>
                             {/* `HierarchicalThreadList`'s empty state, worded for a visitor who has no threads to load. */}
                             <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-                                <p className="text-muted-foreground">{t`No threads yet`}</p>
+                                <p className="text-muted-foreground">{t`No chats yet`}</p>
                                 <p className="text-muted-foreground text-xs">{t`Sign in to see your chats.`}</p>
                             </div>
                         </SidebarContent>

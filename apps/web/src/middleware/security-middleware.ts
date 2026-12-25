@@ -1,6 +1,7 @@
 import { createMiddleware } from "@tanstack/react-start";
 
 import { createPreviewShellResponse, isArtifactPreviewRequest } from "@/features/canvas/lib/preview-shell";
+import { createMcpAppFrameResponse, isMcpAppFrameRequest } from "@/features/chat/mcp-app-frame/frame";
 import env from "@/lib/env";
 import { OFFLINE_SHELL_PATH } from "@/lib/offline-shell";
 import { referrerPolicyFor } from "@/lib/snapshot-link";
@@ -75,6 +76,8 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
     const posthogDomain = env.VITE_POSTHOG_HOST ? new URL(env.VITE_POSTHOG_HOST).hostname : "eu.i.posthog.com";
     const posthogAssetsDomain = posthogDomain.replace(POSTHOG_REGION_HOST_RE, "$1-assets.i.");
     const gatewayDomain = new URL(env.VITE_LLM_GATEWAY_URL).hostname;
+    // One share, one host below this domain, which serves nothing else (`features/chat/host/host-preview.tsx`).
+    const previewHosts = env.VITE_PREVIEW_DOMAIN ? [`https://*.${env.VITE_PREVIEW_DOMAIN}`] : [];
     const consentOrigin = env.VITE_C15T_BACKEND_URL ? new URL(env.VITE_C15T_BACKEND_URL).origin : undefined;
 
     const directives: Record<string, string[]> = {
@@ -120,24 +123,25 @@ export const buildCSPDirectives = (nonce: string, isDevelopment: boolean = impor
         "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
 
         // Form submissions
-        "form-action": ["'self'"],
+        // The app posts a ticket to a shared preview, into its frame or a new tab: never in an address
+        "form-action": ["'self'", ...previewHosts.map((host) => `${host}/__neore/enter`)],
 
-        // Frame ancestors (who can embed this site)
-        "frame-ancestors": ["'self'"],
+        // Frame ancestors (who can embed this site): nobody, this site included. A page in one of its own frames (a shared preview) could send
+        // itself to an address of the app and catch a click meant for itself on a button of ours. The artifact preview shell has a policy of its own.
+        "frame-ancestors": ["'none'"],
 
         // Frames
         "frame-src": [
-            // Includes the canvas artifact preview shell (`/artifact-preview`)
+            // Includes the canvas artifact preview shell (`/artifact-preview`) and the frame MCP Apps run in (`/mcp-app-frame`)
             "'self'",
             // OAuth providers
             "https://accounts.google.com",
             // Turnstile captcha
             "https://challenges.cloudflare.com",
-            // MCP Apps sandbox proxy — outer iframe that isolates interactive MCP App UIs
-            // Must be on a different origin from the host app (security requirement)
-            "https://proxy.mcpui.dev",
             // Read-only live view of the agent's cloud browser (`features/chat/browser-live-view`)
             "https://live.browser.run",
+            // A dev server on the person's own computer, on a domain of its own
+            ...previewHosts,
         ],
 
         // Images — any https host. Chat renders images from anywhere: model
@@ -215,7 +219,7 @@ export const withSecurityHeaders = (
     headers.set("X-Content-Type-Options", "nosniff");
 
     // Prevent clickjacking
-    headers.set("X-Frame-Options", "SAMEORIGIN");
+    headers.set("X-Frame-Options", "DENY");
 
     // Enable XSS filter (legacy browsers)
     headers.set("X-XSS-Protection", "1; mode=block");
@@ -261,6 +265,11 @@ const securityMiddleware = createMiddleware({ type: "request" }).server(async ({
     // See `features/canvas/lib/preview-shell.ts`.
     if (isArtifactPreviewRequest(request)) {
         return createPreviewShellResponse(request);
+    }
+
+    // The same for the frame MCP Apps run in, whose policy depends on what the app's server declared.
+    if (isMcpAppFrameRequest(request)) {
+        return createMcpAppFrameResponse(request);
     }
 
     // Generate a unique nonce for this request

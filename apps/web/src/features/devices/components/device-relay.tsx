@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeDeviceStatus } from "@/lib/native/bridge";
 import {
@@ -21,6 +22,7 @@ import {
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import type { DeviceRelayPorts } from "../lib/device-relay";
 import { createDeviceRelay, DEVICE_HEARTBEAT_MS, viaDeviceFor } from "../lib/device-relay";
+import { KEEP_AGENT_SERVERS_FLAG, keepServers } from "../lib/keep-servers";
 
 const idsOf = (key: string): string[] => (key === "" ? [] : key.split(","));
 
@@ -78,6 +80,7 @@ const DeviceRelay: FC = () => {
 
     const heartbeat = useMutation(crpc.devices.functions.heartbeatDevice.mutationOptions());
     const updateManifest = useMutation(crpc.devices.functions.updateDeviceManifest.mutationOptions());
+    const checkServers = useMutation(crpc.devices.functions.checkDeviceServers.mutationOptions());
     const claim = useMutation(crpc.devices.functions.claimDeviceCall.mutationOptions());
     const complete = useMutation(crpc.devices.functions.completeDeviceCall.mutationOptions());
     const release = useMutation(crpc.devices.functions.releaseDeviceCall.mutationOptions());
@@ -92,6 +95,7 @@ const DeviceRelay: FC = () => {
 
     // The mutation functions, read at call time: the relay outlives renders.
     const mutations = useRef({
+        checkServers: checkServers.mutateAsync,
         claim: claim.mutateAsync,
         complete: complete.mutateAsync,
         heartbeat: heartbeat.mutateAsync,
@@ -102,6 +106,7 @@ const DeviceRelay: FC = () => {
 
     useEffect(() => {
         mutations.current = {
+            checkServers: checkServers.mutateAsync,
             claim: claim.mutateAsync,
             complete: complete.mutateAsync,
             heartbeat: heartbeat.mutateAsync,
@@ -110,6 +115,14 @@ const DeviceRelay: FC = () => {
             updateManifest: updateManifest.mutateAsync,
         };
     });
+
+    // A server an agent started stays up between answers, for as long as the backend knows its chat.
+    const isKeeping = useFeatureFlagEnabled(KEEP_AGENT_SERVERS_FLAG) === true;
+    const keepsServers = useRef(isKeeping);
+
+    useEffect(() => {
+        keepsServers.current = isKeeping;
+    }, [isKeeping]);
 
     // Which device this shell is paired as, and which servers it holds: now, after a pairing on the Devices page, and after the shell's own changes.
     useEffect(() => {
@@ -148,6 +161,8 @@ const DeviceRelay: FC = () => {
                         // Removed on the web: nothing can read or stop its commands any more.
                         if (!result.paired) {
                             await stopNativeShellJobs();
+                        } else if (keepsServers.current) {
+                            await keepServers(async (servers) => await mutations.current.checkServers({ deviceId: deviceId as Id<"devices">, servers }));
                         }
                     }
                 } catch {

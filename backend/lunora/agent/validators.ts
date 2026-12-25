@@ -754,8 +754,14 @@ export const vThreadDocFields = {
     hasContextReset: v.optional(v.boolean()),
     // Written only by `chat/agent-switch.ts`, when a switch stores a handoff.
     hasHandoff: v.optional(v.boolean()),
+    // Written only by `agent/table-writes.ts#setInputNeeded`: the owner's own turn marks it, never a client.
+    inputNeededUntil: v.optional(v.number()),
+    // Written only by `source-control/merge-keep.ts` (the agent's tool, or the owner), and never on a viewer's read (`OWNER_STATE_KEYS`).
+    keepAfterMerge: v.optional(v.object({ by: v.union(v.literal("agent"), v.literal("owner")), keep: v.boolean() })),
     // Written with the status write that ends a successful run, never by a client.
     lastReplyAt: v.optional(v.number()),
+    // Written only by `agent/table-writes.ts#patchThread`, with the write that ends a run. Internal: `publicThread` omits it.
+    lastRunFailedAt: v.optional(v.number()),
     // Written only by `agent/messages.ts#addMessagesHandler`, never by a client.
     lastUserMessageAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts#markThreadViewed`, which checks the caller owns the thread.
@@ -781,6 +787,8 @@ export const vThreadDocFields = {
     // A plugin install's child, written only by its internal wrapper.
     pluginInstallId: v.optional(v.string()),
     pluginMarker: v.optional(v.string()),
+    // Written only by the `pullRequestThreads` triggers (`source-control/pr-event-triggers.ts`), and never on a viewer's read (`OWNER_STATE_KEYS`).
+    pullRequestEventAt: v.optional(v.number()),
     // Written once by `acp/ingest.ts` when a host session opens, so deliberately not a create field: a client
     // that could set it could mint a host thread, or turn a cloud thread into one.
     runner: v.optional(v.literal("host")),

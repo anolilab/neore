@@ -47,7 +47,7 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
     // Another tab can shorten the list under the selection.
     const active = Math.min(activeIndex, searches.length - 1);
     const activeSearch = isExpanded ? searches[active] : undefined;
-    let searchLabel = searchType === "threads" ? t`Search thread titles and summaries` : t`Search message content`;
+    let searchLabel = searchType === "threads" ? t`Search chat titles and summaries` : t`Search message content`;
     let searchPlaceholder = searchType === "threads" ? t`Search chats` : t`Search message content...`;
 
     if (isShared) {

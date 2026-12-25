@@ -60,4 +60,28 @@ describe("knowledge_search", () => {
         });
         expect(search).toHaveBeenCalledWith(internal.knowledge.retrieve.search, expect.objectContaining({ admittedRun: true, threadId: "locked-chat" }));
     });
+
+    it("gives the model each hit's section and page range, so an answer can cite them", async () => {
+        const hits = [
+            {
+                chunkIndex: 3,
+                content: "The cap",
+                fileName: "contract.pdf",
+                pageNumber: 14,
+                pageTo: 15,
+                score: 0.9,
+                sectionHeading: "Section 2 > 2.1 Liability",
+            },
+            { chunkIndex: 4, content: "Other", fileName: "contract.pdf", pageNumber: 16, pageTo: 16, score: 0.5 },
+            { chunkIndex: 0, content: "Old chunk", fileName: "old.txt", score: 0.1 },
+        ];
+        const search = vi.fn(async () => hits);
+        const { results } = (await run(knowledgeSearchTool, contextWith(search), { query: "cap" })) as { results: Record<string, unknown>[] };
+
+        expect(results[0]).toMatchObject({ pages: "14-15", section: "Section 2 > 2.1 Liability" });
+        expect(results[0]).not.toHaveProperty("sectionHeading");
+        expect(results[1]).toMatchObject({ pages: "16" });
+        expect(results[1]).not.toHaveProperty("section");
+        expect(results[2]).not.toHaveProperty("pages");
+    });
 });

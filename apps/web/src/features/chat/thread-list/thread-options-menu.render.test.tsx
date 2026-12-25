@@ -2,6 +2,7 @@
 
 /** The row's options menu offers "Open in split view" only while the split view preference hands it a handler. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -179,6 +180,16 @@ describe("ThreadOptionsMenu", () => {
         expect(onOpenInSplitView).toHaveBeenCalledTimes(1);
     });
 
+    it("copies the chat's own address, on a locked chat too", async () => {
+        const writeText = vi.fn(async () => {});
+
+        vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "" });
+        renderMenu(undefined, { isLocked: true });
+        await userEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
+
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${globalThis.location.origin}/chat/t1`));
+    });
+
     it("regenerates the title of a chat on a computer only for a person whose local model writes titles", () => {
         const item = { name: "Regenerate title" };
 
@@ -307,35 +318,35 @@ describe("ThreadOptionsMenu", () => {
             follow.state = "off";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Mute thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Unfollow thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Follow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Mute chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Unfollow chat" })).toBeNull();
         });
 
         it("offers Unfollow and Mute while the thread is followed", () => {
             follow.state = "on";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Unfollow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Mute thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Unfollow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Mute chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
         });
 
         it("offers Follow and Unfollow while the thread is muted", () => {
             follow.state = "muted";
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" })).toBeTruthy();
-            expect(screen.getByRole("menuitem", { name: "Unfollow thread" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "Follow chat" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Unfollow chat" })).toBeTruthy();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("shows no follow item until the state has loaded", () => {
             follow.state = undefined;
             renderMenu();
 
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("says the follow state could not be loaded, instead of hiding the items", () => {
@@ -344,7 +355,7 @@ describe("ThreadOptionsMenu", () => {
             renderMenu();
 
             expect(screen.getByRole("menuitem", { name: "Couldn't load follow state" }).getAttribute("aria-disabled")).toBe("true");
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
         });
 
         it("offers no follow choice from a cached state while the refetch fails", () => {
@@ -353,8 +364,8 @@ describe("ThreadOptionsMenu", () => {
             renderMenu();
 
             expect(screen.getByRole("menuitem", { name: "Couldn't load follow state" })).toBeTruthy();
-            expect(screen.queryByRole("menuitem", { name: "Follow thread" })).toBeNull();
-            expect(screen.queryByRole("menuitem", { name: "Mute thread" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Follow chat" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Mute chat" })).toBeNull();
         });
 
         it("disables the follow items while a change is in flight", () => {
@@ -362,14 +373,14 @@ describe("ThreadOptionsMenu", () => {
             follow.isPending = true;
             renderMenu();
 
-            expect(screen.getByRole("menuitem", { name: "Follow thread" }).getAttribute("aria-disabled")).toBe("true");
-            expect(screen.getByRole("menuitem", { name: "Mute thread" }).getAttribute("aria-disabled")).toBe("true");
+            expect(screen.getByRole("menuitem", { name: "Follow chat" }).getAttribute("aria-disabled")).toBe("true");
+            expect(screen.getByRole("menuitem", { name: "Mute chat" }).getAttribute("aria-disabled")).toBe("true");
         });
 
         it("sets the chosen state when an item is clicked", () => {
             follow.state = "off";
             renderMenu();
-            fireEvent.click(screen.getByRole("menuitem", { name: "Mute thread" }));
+            fireEvent.click(screen.getByRole("menuitem", { name: "Mute chat" }));
 
             expect(follow.setState).toHaveBeenCalledWith("muted");
         });

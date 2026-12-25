@@ -1,6 +1,7 @@
-import { chmod, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { ReplacedNotSyncedError, writeFileAtomic } from "../../atomic-file";
 import { isInside } from "../clone";
 import type { RunGit } from "./git";
 import { createGit, storeEnvironment } from "./git";
@@ -31,10 +32,14 @@ export interface OpenOptions {
 }
 
 const writeAtomic = async (file: string, text: string): Promise<void> => {
-    const temporary = `${file}.tmp`;
-
-    await writeFile(temporary, text, { mode: 0o600 });
-    await rename(temporary, file);
+    try {
+        await writeFileAtomic(file, text, { mode: 0o600 });
+    } catch (error) {
+        // The file is replaced and only its folder could not be synced: the new index is the one on disk.
+        if (!(error instanceof ReplacedNotSyncedError)) {
+            throw error;
+        }
+    }
 };
 
 /**

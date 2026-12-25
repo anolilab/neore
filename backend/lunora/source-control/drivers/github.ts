@@ -16,8 +16,10 @@ import { FETCH_TIMEOUT_LONG_MS, FETCH_TIMEOUT_MS, fetchWithDeadline } from "../.
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
 import { discard, parse, readJson } from "../response";
+import { sendInParts } from "../labels-reviewers";
 import type {
     BranchComparison,
+    BranchDeletion,
     CheckLog,
     CheckRun,
     CheckState,
@@ -31,6 +33,8 @@ import type {
     FileStatus,
     InboxPage,
     InboxSection,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
     MergedPullRequest,
     MergeMethod,
     MergeRequest,
@@ -53,11 +57,12 @@ import type {
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
-import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment } from "./github-comments";
+import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, newestNoteAt, postComment, readUpload } from "./github-comments";
+import { githubFileReader } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
-import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, clampPage, fitPatches, toMs } from "./shared";
+import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, BRANCH_STAYS_REASON, clampPage, fitPatches, ID, requireDefaultBranch, toMs } from "./shared";
 
 export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
 export { BODY_TOO_LONG_REASON } from "./shared";
@@ -108,7 +113,15 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             readyToMerge: { degradation: "synthetic", note: "Approved and not a draft. Branch protection is not checked.", supported: true },
         },
         issues: { read: NATIVE },
-        merge: { auto: NATIVE, now: NATIVE, stack: NATIVE },
+        labels: { edit: NATIVE },
+        merge: {
+            auto: NATIVE,
+            // The merge call says nothing of the branch.
+            deleteSourceBranch: { degradation: "synthetic", note: "Deleted in a second step, once the merge is done.", supported: true },
+            now: NATIVE,
+            squashMessage: NATIVE,
+            stack: NATIVE,
+        },
         pullRequest: {
             checks: NATIVE,
             commits: NATIVE,
@@ -119,21 +132,27 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             edit: NATIVE,
             files: NATIVE,
             guide: NATIVE,
+            maintainerEdits: NATIVE,
+            media: NATIVE,
             revert: NATIVE,
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
             lineComments: NATIVE,
+            read: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
+            // A comment on the pull request as a whole stands on its own there.
+            resolveDiscussions: { reason: "not_offered", supported: false },
             resolveThreads: NATIVE,
             verdictApprove: NATIVE,
             verdictComment: NATIVE,
             verdictRequestChanges: NATIVE,
             viewedMarks: NATIVE,
         },
-        reviewers: { request: NATIVE },
+        reviewers: { remove: NATIVE, request: NATIVE },
     },
     reportedAt: 0,
     version: 1,
@@ -150,6 +169,8 @@ const repoPath = (ref: PullRequestRef): string => {
 
     return `/repos/${parts.owner}/${parts.name}`;
 };
+
+const GITHUB_HOST = new URL(GITHUB_WEB_ORIGIN).host;
 
 const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) ? url : null);
 
@@ -319,10 +340,16 @@ const pullSchema = z.object({
     // `repo` is null once a fork is deleted.
     head: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).nullable().optional(), sha: z.string() }),
     html_url: z.string(),
+    labels: z.array(z.object({ name: z.string() })).optional(),
+    maintainer_can_modify: z.boolean().optional(),
     mergeable_state: z.string().optional(),
     merged: z.boolean().optional(),
     merged_at: z.string().nullable().optional(),
     number: z.int(),
+    requested_reviewers: z
+        .array(z.object({ login: z.string() }))
+        .nullable()
+        .optional(),
     state: z.string(),
     title: z.string(),
     updated_at: z.string(),
@@ -369,9 +396,14 @@ const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promis
         // id missing reads as a fork, which is never pushed to.
         headInBaseRepository: pull.head.repo?.id !== undefined && pull.head.repo.id === pull.base.repo?.id,
         headSha: pull.head.sha,
+        labels: (pull.labels ?? []).map((label) => label.name),
+        ...(pull.state === "open" &&
+            pull.head.repo?.id !== undefined &&
+            pull.head.repo.id !== pull.base.repo?.id && { maintainerEdits: pull.maintainer_can_modify === true }),
         mergeState: MERGE_STATES[pull.mergeable_state ?? ""] ?? "unknown",
         number: pull.number,
         repository: ref.repository,
+        reviewers: (pull.requested_reviewers ?? []).map((reviewer) => reviewer.login),
         state: pullState(pull),
         title: pull.title,
         updatedAt: toMs(pull.updated_at),
@@ -616,9 +648,19 @@ const listThreads = async (request: HostRequest, ref: PullRequestRef, after: str
 
 const replySchema = z.object({ id: z.number() });
 
+/** What a write is told that names a comment or a thread of another pull request. */
+const ANOTHER_PULL_REQUEST = "That comment is not on this pull request";
+
 const replyToThread = async (request: HostRequest, ref: PullRequestRef, commentId: string, body: string): Promise<{ id: string }> => {
     if (!COMMENT_ID.test(commentId)) {
         throw new HostApiError("Not a comment id", 404);
+    }
+
+    // Read first: an id is the repository's, and nothing GitHub documents says that the reply's address refuses one of another pull request.
+    const comment = parse(z.object({ pull_request_url: z.string() }), await readJson(await request(`${repoPath(ref)}/pulls/comments/${commentId}`)));
+
+    if (!comment.pull_request_url.endsWith(`/${String(ref.number)}`)) {
+        throw new HostApiError(ANOTHER_PULL_REQUEST, 404);
     }
 
     const response = await request(`${repoPath(ref)}/pulls/${ref.number}/comments/${commentId}/replies`, { json: { body }, method: "POST" });
@@ -659,6 +701,7 @@ const REVIEW_BODY_MAX_CHARS = 20_000;
 const submittedReviewSchema = z.object({
     author_association: z.string().optional(),
     body: z.string().nullable().optional(),
+    commit_id: z.string().nullable().optional(),
     id: z.number(),
     state: z.string(),
     submitted_at: z.string().nullable().optional(),
@@ -841,6 +884,7 @@ const listReviews = async (request: HostRequest, ref: PullRequestRef, options?: 
                 ...(review.data.user?.id !== undefined && { authorId: String(review.data.user.id) }),
                 authorLogin: review.data.user?.login ?? "",
                 body: (review.data.body ?? "").slice(0, REVIEW_BODY_MAX_CHARS),
+                ...(review.data.commit_id && { commitSha: review.data.commit_id }),
                 id: String(review.data.id),
                 state,
                 submittedAt: toMs(review.data.submitted_at),
@@ -862,11 +906,32 @@ const listReviews = async (request: HostRequest, ref: PullRequestRef, options?: 
 const RESOLVE_MUTATION = `mutation ($threadId: ID!) { resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }`;
 const UNRESOLVE_MUTATION = `mutation ($threadId: ID!) { unresolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }`;
 
+/** Both by id, so a repository that was renamed since still matches. */
+const THREAD_PLACE_QUERY = `query ($threadId: ID!, $owner: String!, $name: String!, $number: Int!) {
+  node(id: $threadId) { ... on PullRequestReviewThread { pullRequest { id } } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } }
+}`;
+
+const pullRequestIdSchema = z.object({ pullRequest: z.object({ id: z.string() }).nullish() }).nullable();
+const threadPlaceSchema = z.object({ node: pullRequestIdSchema, repository: pullRequestIdSchema });
+
 const resolvedSchema = z.object({ thread: z.object({ isResolved: z.boolean() }) });
 
-const setThreadResolved = async (request: HostRequest, _ref: PullRequestRef, threadId: string, resolved: boolean): Promise<void> => {
+const setThreadResolved = async (request: HostRequest, ref: PullRequestRef, threadId: string, resolved: boolean): Promise<void> => {
     if (!NODE_ID.test(threadId)) {
         throw new HostApiError("Not a thread id", 404);
+    }
+
+    // The mutation takes the id alone, and an id is good for every repository the account can write to. An earlier client of the app names no
+    // pull request (`review-functions.ts`): there is nothing to hold the thread to.
+    if (ref.repository !== "") {
+        const [owner, name] = ref.repository.split("/", 2);
+        const place = await graphqlRequest(request, THREAD_PLACE_QUERY, { name, number: ref.number, owner, threadId }, threadPlaceSchema);
+        const threadOn = place.node?.pullRequest?.id;
+
+        if (threadOn === undefined || threadOn !== place.repository?.pullRequest?.id) {
+            throw new HostApiError(ANOTHER_PULL_REQUEST, 404);
+        }
     }
 
     const data = await graphqlRequest(
@@ -1589,14 +1654,96 @@ const mergeSettingsSchema = z.object({
     allow_merge_commit: z.boolean().optional(),
     allow_rebase_merge: z.boolean().optional(),
     allow_squash_merge: z.boolean().optional(),
+    default_branch: z.string().optional(),
+    delete_branch_on_merge: z.boolean().optional(),
 });
 
 const mergeabilitySchema = z.object({
     auto_merge: z.unknown().nullable().optional(),
-    head: z.object({ sha: z.string() }).optional(),
+    base: z.object({ repo: z.object({ id: z.number() }).nullable().optional() }).optional(),
+    head: z.object({ ref: z.string().optional(), repo: z.object({ id: z.number() }).nullable().optional(), sha: z.string() }).optional(),
     mergeable_state: z.string().optional(),
     stack: pullStackSchema,
 });
+
+const getDefaultBranch = async (request: HostRequest, repo: string): Promise<string> => {
+    const parts = splitGithubRepo(repo);
+
+    if (!parts) {
+        throw new HostApiError("Not a GitHub repository address", 404);
+    }
+
+    const read = await readJson(await request(`/repos/${parts.owner}/${parts.name}`));
+
+    return requireDefaultBranch(parse(z.object({ default_branch: z.string().nullish() }), read).default_branch);
+};
+
+/**
+ * Whether another open pull request is to merge into `branch`. Deleting its base through the API closes such a pull request for good;
+ * only the repository's own setting moves it to the next base.
+ */
+const isBaseOfAnother = async (request: HostRequest, ref: PullRequestRef, branch: string): Promise<boolean> => {
+    const response = await request(`${repoPath(ref)}/pulls`, { query: { base: branch, per_page: 1, state: "open" } });
+
+    return parse(z.array(z.unknown()), await readJson(response)).length > 0;
+};
+
+/** What a merge does to the head branch. Read again right before a merge that is to delete it: the settings may have changed. */
+const branchDeletionOf = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    settings: z.infer<typeof mergeSettingsSchema>,
+    pull: z.infer<typeof mergeabilitySchema>,
+): Promise<BranchDeletion> => {
+    const branch = pull.head?.ref;
+    const path = branch === undefined ? undefined : branchPath(branch);
+
+    if (
+        branch === undefined ||
+        path === undefined ||
+        pull.head?.repo?.id === undefined ||
+        pull.head.repo.id !== pull.base?.repo?.id ||
+        branch === settings.default_branch
+    ) {
+        return "none";
+    }
+
+    if (settings.delete_branch_on_merge === true) {
+        return "always";
+    }
+
+    try {
+        // Rulesets count as protection here too.
+        const [{ protected: isProtected }, isBase] = await Promise.all([
+            request(`${repoPath(ref)}/branches/${path}`).then(async (response) => parse(branchSchema, await readJson(response))),
+            isBaseOfAnother(request, ref, branch),
+        ]);
+
+        return isProtected || isBase ? "none" : "offered";
+    } catch (error) {
+        // Gone already.
+        if (error instanceof HostApiError && error.status === 404) {
+            return "none";
+        }
+
+        throw error;
+    }
+};
+
+/** Deletes the branch a merge came from, only while it is still at the commit that was merged. The merge is done, so nothing here fails it. */
+const deleteMergedBranch = async (request: HostRequest, ref: PullRequestRef, branch: string, headSha: string): Promise<"deleted" | "kept"> => {
+    try {
+        if ((await getBranchSha(request, ref.repository, branch)) !== headSha || (await isBaseOfAnother(request, ref, branch))) {
+            return "kept";
+        }
+
+        await discard(await request(`${repoPath(ref)}/git/refs/heads/${String(branchPath(branch))}`, { method: "DELETE" }));
+
+        return "deleted";
+    } catch (error) {
+        return error instanceof HostApiError && error.status === 404 ? "deleted" : "kept";
+    }
+};
 
 const getMergeStatus = async (request: HostRequest, ref: PullRequestRef): Promise<MergeStatus> => {
     const repo = repoPath(ref);
@@ -1611,6 +1758,7 @@ const getMergeStatus = async (request: HostRequest, ref: PullRequestRef): Promis
     return {
         autoMergeAllowed: settings.allow_auto_merge === true,
         autoMergeEnabled: pull.auto_merge != null,
+        branchDeletion: await branchDeletionOf(request, ref, settings, pull),
         methods: allowed.flatMap(([method, on]) => (on === true ? [method] : [])),
         // Read with the same pull request: a stacked one costs one more request, for the stack's members.
         stack: await stackOrUnreadable(async () => await stackOf(request, repo, ref.number, pull)),
@@ -1646,6 +1794,19 @@ const alreadyMerged = async (request: HostRequest, ref: PullRequestRef, headSha:
     }
 };
 
+/** The head branch a merge is asked to delete, or `undefined` where the repository deletes it by itself. Refused, before the merge, for one that stays. */
+const requireDeletableBranch = async (request: HostRequest, ref: PullRequestRef): Promise<string | undefined> => {
+    const settings = parse(mergeSettingsSchema, await readJson(await request(repoPath(ref))));
+    const pull = parse(mergeabilitySchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`)));
+    const deletion = await branchDeletionOf(request, ref, settings, pull);
+
+    if (deletion === "none") {
+        throw new HostApiError("The branch may not be deleted", 422, false, { detail: BRANCH_STAYS_REASON });
+    }
+
+    return deletion === "always" ? undefined : pull.head?.ref;
+};
+
 /** One `PUT .../merge` naming the head the person saw: the host merges that commit or refuses, with its reason. */
 const mergePullRequest = async (
     request: HostRequest,
@@ -1657,20 +1818,33 @@ const mergePullRequest = async (
         throw new HostApiError("Not a commit id", 404);
     }
 
+    const branch = merge.deleteSourceBranch === true ? await requireDeletableBranch(request, ref) : undefined;
+    // The branch goes only once the merge is certain.
+    const merged = async (sha: string | null): Promise<MergedPullRequest> => {
+        return { sha, ...(branch !== undefined && { sourceBranch: await deleteMergedBranch(request, ref, branch, merge.headSha) }) };
+    };
+
     // The merge names only the head: the caller's base check runs here, immediately before the PUT.
     await beforeWrite?.();
 
     let response: Response;
 
     try {
-        response = await request(`${repoPath(ref)}/pulls/${ref.number}/merge`, { json: { merge_method: merge.method, sha: merge.headSha }, method: "PUT" });
+        response = await request(`${repoPath(ref)}/pulls/${ref.number}/merge`, {
+            json: {
+                merge_method: merge.method,
+                sha: merge.headSha,
+                ...(merge.method === "squash" && merge.commit !== undefined && { commit_message: merge.commit.body, commit_title: merge.commit.title }),
+            },
+            method: "PUT",
+        });
     } catch (error) {
         // 405 ("not mergeable") and 409 ("head modified") are also what a merge that already happened answers.
         if (error instanceof HostApiError && !error.rateLimited && [405, 409].includes(error.status)) {
             const done = await alreadyMerged(request, ref, merge.headSha);
 
             if (done) {
-                return done;
+                return await merged(done.sha);
             }
         }
 
@@ -1690,7 +1864,7 @@ const mergePullRequest = async (
         throw new HostApiError("The host did not merge", 405, false, { detail: result.message });
     }
 
-    return { sha: result.sha ?? null };
+    return await merged(result.sha ?? null);
 };
 
 const AUTO_MERGE_METHODS = { merge: "MERGE", rebase: "REBASE", squash: "SQUASH" } as const satisfies Record<MergeMethod, string>;
@@ -1841,6 +2015,99 @@ const requestReviewers = async (request: HostRequest, ref: PullRequestRef, revie
     }
 };
 
+const LABELS_MUTATION = `mutation ($pullRequestId: ID!, $add: [ID!]!, $remove: [ID!]!, $adds: Boolean!, $removes: Boolean!) {
+  addLabelsToLabelable(input: { labelableId: $pullRequestId, labelIds: $add }) @include(if: $adds) { clientMutationId }
+  removeLabelsFromLabelable(input: { labelableId: $pullRequestId, labelIds: $remove }) @include(if: $removes) { clientMutationId }
+}`;
+
+const labelIdsSchema = z.object({ repository: z.record(z.string(), z.object({ id: z.string() }).nullable()).nullable() });
+
+/** The labels to add and to take away, by the ids the host knows them by. The names travel as variables; the query's text only counts them. */
+const readLabelIds = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    { addLabels, removeLabels }: Pick<LabelsAndReviewersChange, "addLabels" | "removeLabels">,
+): Promise<{ add: string[]; pullRequestId: string; remove: string[] }> => {
+    const names = [...addLabels, ...removeLabels];
+    const keys = names.map((_name, index) => `l${String(index)}`);
+    const query = `query ($owner: String!, $name: String!, $number: Int!, ${keys.map((key) => `$${key}: String!`).join(", ")}) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } ${keys.map((key) => `${key}: label(name: $${key}) { id }`).join(" ")} }
+}`;
+    const variables = { ...repoParts(ref), ...Object.fromEntries(names.map((label, index) => [`l${String(index)}`, label])) };
+    const { repository: found } = await graphqlRequest(request, query, variables, labelIdsSchema);
+
+    if (found?.["pullRequest"] == null) {
+        throw new HostApiError("The pull request was not found", 404);
+    }
+
+    const ids = keys.map((key) => found[key]?.id);
+    const unknown = addLabels.find((_label, index) => ids[index] === undefined);
+
+    if (unknown !== undefined) {
+        throw new HostApiError("No such label", 422, false, { detail: `This repository has no label "${unknown}".` });
+    }
+
+    return {
+        add: ids.slice(0, addLabels.length).filter((id) => id !== undefined),
+        pullRequestId: found["pullRequest"].id,
+        // One the repository no longer has is on no pull request either.
+        remove: ids.slice(addLabels.length).filter((id) => id !== undefined),
+    };
+};
+
+/** GitHub has no one call for all of it: labels, requests and the taking back of a request go out as one call each. */
+const changeLabelsAndReviewers = async (request: HostRequest, ref: PullRequestRef, change: LabelsAndReviewersChange): Promise<LabelsAndReviewers> => {
+    const { addLabels, addReviewers, removeLabels, removeReviewers } = change;
+    const labels = addLabels.length + removeLabels.length > 0 ? await readLabelIds(request, ref, change) : undefined;
+    const refusal = await sendInParts([
+        ...(labels !== undefined && labels.add.length + labels.remove.length > 0
+            ? [
+                  async () => {
+                      await confirmedOrUnknown(
+                          async () =>
+                              await graphqlRequest(
+                                  request,
+                                  LABELS_MUTATION,
+                                  { ...labels, adds: labels.add.length > 0, removes: labels.remove.length > 0 },
+                                  z.object({}),
+                                  "/graphql",
+                                  { untypedMayHaveRun: true },
+                              ),
+                      );
+                  },
+              ]
+            : []),
+        ...(addReviewers.length > 0 ? [async () => await requestReviewers(request, ref, addReviewers)] : []),
+        ...(removeReviewers.length > 0
+            ? [
+                  async () => {
+                      await discard(
+                          await request(`${repoPath(ref)}/pulls/${ref.number}/requested_reviewers`, { json: { reviewers: removeReviewers }, method: "DELETE" }),
+                      );
+                  },
+              ]
+            : []),
+    ]);
+    const after = await getPullRequest(request, ref).catch(() => {
+        throw new HostApiError("The host took the change, but it could not be read again", 0, false, { unconfirmed: true });
+    });
+
+    return { labels: after.labels ?? [], reviewers: after.reviewers ?? [], ...(refusal !== undefined && { refusal }) };
+};
+
+const setMaintainerEdits = async (request: HostRequest, ref: PullRequestRef, allowed: boolean): Promise<void> => {
+    const response = await request(`${repoPath(ref)}/pulls/${ref.number}`, { json: { maintainer_can_modify: allowed }, method: "PATCH" });
+    const kept = await readJson(response)
+        .then((body) => parse(z.object({ maintainer_can_modify: z.boolean() }), body).maintainer_can_modify)
+        .catch(() => {
+            throw new HostApiError("The host's answer to the change could not be read", 0, false, { unconfirmed: true });
+        });
+
+    if (kept !== allowed) {
+        throw new HostApiError("The host did not change it", 422, false, { detail: "GitHub did not change who may push to this branch. Only its author can." });
+    }
+};
+
 // The mutation's payload carries the new pull request under its own `revertPullRequest` field.
 const revertedSchema = z.object({
     revertPullRequest: z
@@ -1870,14 +2137,29 @@ const revertPullRequest = async (request: HostRequest, ref: PullRequestRef, reve
 export const githubDriver: HostDriver = {
     apiOrigin: GITHUB_API_ORIGIN,
     approveRun: async (request, ref, runId) => await approveRun(request, repoPath(ref), runId),
+    changeLabelsAndReviewers,
+    checkoutOf: (ref) => {
+        return {
+            cli: { name: "gh", repository: ref.repository, server: GITHUB_HOST },
+            headRef: `refs/pull/${String(ref.number)}/head`,
+        };
+    },
     compareWithBase,
     createPullRequest,
     editComment,
     editPullRequest,
+    files: githubFileReader,
     findOpenPullRequest,
     getBranchSha,
+    getDefaultBranch,
     getMergeStatus,
     getPullRequest,
+    git: {
+        cloneUrl: (repo) => `${GITHUB_WEB_ORIGIN}/${repo}.git`,
+        followRedirects: true,
+        // The name GitHub documents for a token of an app; it reads only the password.
+        user: "x-access-token",
+    },
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },
     isReviewerLogin,
     issues: githubIssueReader,
@@ -1893,6 +2175,7 @@ export const githubDriver: HostDriver = {
     listViewed,
     mergePullRequest,
     mergeStack: async (request, ref, merge, beforeWrite) => await mergeStack(request, repoPath(ref), ref.number, merge, beforeWrite),
+    newestNoteAt,
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
     postComment,
@@ -1902,6 +2185,10 @@ export const githubDriver: HostDriver = {
     readComparison,
     readLogin: signedInLogin,
     readStack: async (request, ref) => await readStack(request, repoPath(ref), ref.number),
+    readUpload,
+    remotesOf: (repo) => {
+        return { https: [`${GITHUB_HOST}/${repo}`], ssh: [{ host: GITHUB_HOST, path: repo }] };
+    },
     replyToThread,
     requestReviewers,
     rerunCheck,
@@ -1911,9 +2198,24 @@ export const githubDriver: HostDriver = {
     revertPullRequest,
     reviewSubmittedAt,
     setAutoMerge,
+    setMaintainerEdits,
     setThreadResolved,
     setViewed,
     submitReview,
+    textRules: (repo) => {
+        const page = `${GITHUB_WEB_ORIGIN}/${repo}`;
+
+        return {
+            lineBreaks: true,
+            references: {
+                commit: `${page}/commit/${ID}`,
+                // It sends a pull request's number on to its page.
+                numbers: [{ prefix: "#", url: `${page}/issues/${ID}` }],
+                person: `${GITHUB_WEB_ORIGIN}/${ID}`,
+            },
+            uploads: { prefixes: [`${GITHUB_WEB_ORIGIN}/user-attachments/assets/`], root: null },
+        };
+    },
     view: {
         capabilities: GITHUB_CAPABILITIES,
         connectorSlug: "github",

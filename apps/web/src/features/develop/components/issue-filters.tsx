@@ -5,17 +5,6 @@ import { useLingui } from "@lingui/react/macro";
 import type { IssueStateFilter } from "@neore/backend/source-control/issue-types";
 import { isIssuePerson, ISSUE_LABEL_MAX_CHARS, ISSUE_ME, ISSUE_NOBODY, ISSUE_STATES, ISSUE_TEXT_MAX_CHARS } from "@neore/backend/source-control/issue-types";
 import { Button } from "@neore/ui/components/button";
-import {
-    Combobox,
-    ComboboxChip,
-    ComboboxChips,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-    ComboboxList,
-    ComboboxPopup,
-    ComboboxValue,
-} from "@neore/ui/components/combobox";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
 import { BookMarked, ListFilter } from "lucide-react";
@@ -28,8 +17,8 @@ import type { IssuesSearch } from "../lib/issues-search";
 import { activeFilters } from "../lib/issues-search";
 import { repoOf } from "../lib/search";
 import { useIssueFilterOptions, useIssueRepositories } from "../lib/use-issues";
-import FilterCombobox, { stopsEscape, withTyped } from "./filter-combobox";
-import { LabelDot } from "./issue-parts";
+import ChipsCombobox from "./chips-combobox";
+import FilterCombobox from "./filter-combobox";
 
 /** A pause this long in typing sends the search: each one is a request the host counts. */
 const TYPING_PAUSE_MS = 350;
@@ -91,82 +80,15 @@ const TextFilter = ({ onArrowDown, onChange, value }: { onArrowDown: () => void;
     );
 };
 
-const LabelsFilter = ({
-    colors,
-    onChange,
-    onOpen,
-    options,
-    value,
-}: {
-    colors: ReadonlyMap<string, string | null>;
-    onChange: (labels: string[]) => void;
-    onOpen: () => void;
-    options: ReadonlyArray<string>;
-    value: string[];
-}) => {
-    const { t } = useLingui();
-    const [typed, setTyped] = useState("");
-    const known = [...value.filter((name) => !options.includes(name)), ...options];
-
-    return (
-        <Combobox
-            autoHighlight
-            items={withTyped(known, typed, isLabel)}
-            multiple
-            onInputValueChange={(next: string, details) => {
-                if (!stopsEscape(details)) {
-                    setTyped(next);
-                }
-            }}
-            onOpenChange={(open: boolean) => {
-                if (open) {
-                    onOpen();
-                }
-            }}
-            onValueChange={(next: string[], details) => {
-                if (!stopsEscape(details)) {
-                    onChange(next);
-                }
-            }}
-            value={value}
-        >
-            <ComboboxChips className="w-full sm:w-auto sm:min-w-44">
-                <ComboboxValue>
-                    {(labels: string[]) => (
-                        <>
-                            {labels.map((label) => (
-                                <ComboboxChip aria-label={label} key={label}>
-                                    {label}
-                                </ComboboxChip>
-                            ))}
-                            <ComboboxInput aria-label={t`Labels`} placeholder={labels.length === 0 ? t`Labels` : undefined} />
-                        </>
-                    )}
-                </ComboboxValue>
-            </ComboboxChips>
-            <ComboboxPopup aria-label={t`Labels`}>
-                <ComboboxEmpty>{t`Type a label's exact name.`}</ComboboxEmpty>
-                <ComboboxList>
-                    {(item: string) => (
-                        <ComboboxItem key={item} value={item}>
-                            <span className="flex min-w-0 items-center gap-2">
-                                <LabelDot color={colors.get(item) ?? null} />
-                                <span className="truncate">{item}</span>
-                            </span>
-                        </ComboboxItem>
-                    )}
-                </ComboboxList>
-            </ComboboxPopup>
-        </Combobox>
-    );
-};
-
 /** The filters over one repository's issues. Each change goes to the address, which is what the list reads. */
 const IssueFilters = ({
+    address,
     onArrowDown,
     onSearchChange,
     search,
 }: {
+    /** The server whose repositories are offered, `null` for the connector's host. */
+    address: string | null;
     onArrowDown: () => void;
     onSearchChange: (next: IssuesSearch, options?: { replace?: boolean }) => void;
     search: IssuesSearch;
@@ -177,8 +99,10 @@ const IssueFilters = ({
     const [repositoriesWanted, setRepositoriesWanted] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
     const { repository } = search;
+    const place = address === null ? {} : { host: address };
+    const example = address === null ? t`owner/name` : t`${address}/group/name`;
     const optionsQuery = useIssueFilterOptions(repository, optionsWanted);
-    const repositoriesQuery = useIssueRepositories(repositoriesWanted || repository === undefined);
+    const repositoriesQuery = useIssueRepositories(repositoriesWanted || repository === undefined, address);
     // A list that could not be read leaves the filter usable: a value can still be typed.
     const options = optionsQuery.data;
     const repositories = repositoriesQuery.data?.repositories ?? [];
@@ -202,18 +126,19 @@ const IssueFilters = ({
             <FilterCombobox
                 accepts={(value) => repoOf(value) !== undefined}
                 className="w-full sm:w-64"
-                emptyText={repositoriesQuery.isFetching ? t`Loading…` : t`Type a repository as owner/name.`}
+                emptyText={repositoriesQuery.isFetching ? t`Loading…` : t`Type a repository as ${example}.`}
                 keepsValueWhenEmptied
                 label={t`Repository`}
                 onChange={(next) => {
                     if (next === undefined) {
-                        onSearchChange({});
+                        onSearchChange(place);
 
                         return;
                     }
 
                     // The people and labels of one repository mean nothing in another; "me", the words and the state do.
                     onSearchChange({
+                        ...place,
                         ...((search.assignee === ISSUE_ME || search.assignee === ISSUE_NOBODY) && { assignee: search.assignee }),
                         ...(search.author === ISSUE_ME && { author: search.author }),
                         q: search.q,
@@ -223,7 +148,7 @@ const IssueFilters = ({
                 }}
                 onOpen={() => setRepositoriesWanted(true)}
                 options={repositories}
-                placeholder={t`owner/name`}
+                placeholder={example}
                 startAddon={<BookMarked />}
                 value={repository}
             />
@@ -284,8 +209,12 @@ const IssueFilters = ({
                             options={[ISSUE_ME, ISSUE_NOBODY, ...people]}
                             value={search.assignee}
                         />
-                        <LabelsFilter
+                        <ChipsCombobox
+                            accepts={isLabel}
+                            className="sm:w-auto sm:min-w-44"
                             colors={new Map(labels.map((label) => [label.name, label.color]))}
+                            emptyText={t`Type a label's exact name.`}
+                            label={t`Labels`}
                             onChange={(next) => onSearchChange({ ...search, labels: next.length === 0 ? undefined : next })}
                             onOpen={wantOptions}
                             options={labels.map((label) => label.name)}

@@ -41,6 +41,12 @@ packages/ui/src/
 - **Design system**: Consistent styling and patterns
 - **Form ready**: Built-in validation and handling
 
+## DIALOG ACTIONS
+
+- The primary button of a dialog is `DialogAction` (`components/dialog-action.tsx`; `AlertDialogAction` and `ConfirmDialog` use it),
+  one per dialog. It shows its key and runs it: Enter, or Cmd/Ctrl+Enter for a destructive one (automatic), a multi-line field, a
+  step that is hard to take back, or a dialog that opens by itself (`shortcut="mod-enter"`). A second action takes `shortcut="none"`.
+
 ## DATA GRID LAYOUT
 
 - `hooks/use-data-grid.ts` keeps every React hook call and dependency array of `useDataGrid`; the
@@ -57,8 +63,9 @@ packages/ui/src/
 ```text
 components/spreadsheet/
 ├── index.tsx                 # Barrel exports (renderers, thumbnail, univer utils)
-├── csv-renderer.tsx          # Read-only CSV viewer (search, sort, pagination)
-├── csv-table.tsx             # Low-level CSS Grid table
+├── csv-renderer.tsx          # Read-only CSV/TSV viewer (Table/Source, footer counts), cut to 50 columns, 20,000 rows, 1 MB
+├── use-sheet-view.ts         # Search, sorting and column choice, shared by the CSV and Excel viewers; a column is its position
+├── csv-table.tsx             # The table: 29px rows, only the ones in view are drawn
 ├── xlsx-renderer.tsx         # Multi-sheet Excel viewer (read-only)
 ├── spreadsheet-thumbnail.tsx # Mini 4×4 preview table for artifact cards
 ├── univer-sheet-editor.tsx   # Editable spreadsheet (Univer.js) — code-split

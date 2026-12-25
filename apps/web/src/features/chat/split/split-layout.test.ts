@@ -5,7 +5,19 @@ import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-stor
 
 import { clearComposerDrafts, saveComposerDraft, takeComposerDraftState, useParkedDraftStore } from "./composer-drafts";
 import type { SplitLayout } from "./split-layout";
-import { activeThreadIds, findTab, initialSplitLayout, MAX_PANES, MAX_TABS, MIN_PANE_PX, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import {
+    activeThreadIds,
+    DEFAULT_PANE_PX,
+    findTab,
+    initialSplitLayout,
+    MAX_PANE_PX,
+    MAX_PANES,
+    MAX_SCROLLING_PANES,
+    MAX_TABS,
+    MIN_PANE_PX,
+    parseSplitLayout,
+    splitLayoutReducer,
+} from "./split-layout";
 
 /** One pane per chat, as the old layout held them. */
 const opened = (...ids: string[]): SplitLayout => {
@@ -410,12 +422,13 @@ describe("parseSplitLayout", () => {
         expect(layout).toEqual({ focus: 1, panes: [pane("a"), pane("b")], sizes: { a: 30, b: 70 } });
     });
 
-    it("keeps at most three panes of unique, well-formed ids and a focus that points at one of them", () => {
+    it("keeps panes of unique, well-formed ids, at most eight, and a focus that points at one of them", () => {
         const layout = parseSplitLayout({ focus: 9, panes: ["a", "a", "b", 7, "c", "d", "bad id"], sizes: { a: 50, b: -1 } });
 
-        expect(layout.panes).toEqual([pane("a"), pane("b"), pane("c")]);
+        expect(layout.panes).toEqual([pane("a"), pane("b"), pane("c"), pane("d")]);
         expect(layout.focus).toBe(0);
         expect(layout.sizes).toEqual({ a: 50 });
+        expect(parseSplitLayout({ panes: Array.from({ length: 12 }, (_, index) => `t${String(index)}`) }).panes).toHaveLength(MAX_SCROLLING_PANES);
     });
 
     it("reads the current shape", () => {
@@ -629,5 +642,76 @@ describe("openBeside", () => {
 
         expect(layout.panes).toHaveLength(2);
         expect(layout.focus).toBe(1);
+    });
+});
+
+describe("scrolling panes", () => {
+    const beside = (layout: SplitLayout, threadId: string) => splitLayoutReducer(layout, { maxPanes: MAX_SCROLLING_PANES, threadId, type: "openBeside" });
+    const eight = (): SplitLayout => {
+        let layout = initialSplitLayout();
+
+        for (const id of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
+            layout = beside(layout, id);
+        }
+
+        return layout;
+    };
+    const widthOf = (layout: SplitLayout, index: number) => layout.panes[index]?.width;
+
+    it("holds eight panes, and refuses a ninth", () => {
+        const layout = eight();
+
+        expect(activeThreadIds(layout)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
+        expect(beside(layout, "i")).toBe(layout);
+    });
+
+    it("keeps the panes past three when a saved layout is read, and adds none without scrolling", () => {
+        const read = parseSplitLayout(eight());
+
+        expect(read.panes).toHaveLength(8);
+        expect(splitLayoutReducer(read, { threadId: "i", type: "openBeside" })).toBe(read);
+    });
+
+    it("sets one pane's width within its limits, and leaves the others alone", () => {
+        const layout = splitLayoutReducer(opened("a", "b"), { index: 0, type: "setWidth", width: 700.4 });
+
+        expect(layout.panes).toEqual([{ ...pane("a"), width: 700 }, pane("b")]);
+        expect(widthOf(splitLayoutReducer(layout, { index: 0, type: "setWidth", width: 10 }), 0)).toBe(MIN_PANE_PX);
+        expect(widthOf(splitLayoutReducer(layout, { index: 0, type: "setWidth", width: 1e6 }), 0)).toBe(MAX_PANE_PX);
+        expect(widthOf(splitLayoutReducer(layout, { index: 0, type: "setWidth", width: NaN }), 0)).toBe(DEFAULT_PANE_PX);
+        // Nothing to save when nothing changes, or there is no such pane.
+        expect(splitLayoutReducer(layout, { index: 0, type: "setWidth", width: 700 })).toBe(layout);
+        expect(splitLayoutReducer(layout, { index: 5, type: "setWidth", width: 700 })).toBe(layout);
+    });
+
+    it("keeps a pane's width while its tabs come and go, and forgets it with the pane", () => {
+        let layout = splitLayoutReducer(opened("a", "b"), { index: 0, type: "setWidth", width: 700 });
+
+        layout = splitLayoutReducer(splitLayoutReducer(layout, { index: 0, type: "focus" }), { threadId: "c", type: "open" });
+
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "c"], width: 700 });
+
+        // A background tab moves out into a pane of its own: the one it leaves keeps its width.
+        expect(widthOf(beside(layout, "a"), 0)).toBe(700);
+        expect(widthOf(splitLayoutReducer(layout, { isValid: (id) => id !== "c", type: "prune" }), 0)).toBe(700);
+
+        layout = splitLayoutReducer(layout, { pane: 0, tab: 1, type: "closeTab" });
+
+        expect(layout.panes[0]).toEqual({ ...pane("a"), width: 700 });
+        expect(splitLayoutReducer(layout, { index: 0, type: "close" }).panes).toEqual([pane("b")]);
+    });
+
+    it("reads a saved width, clamped, and drops one that is no number", () => {
+        const read = parseSplitLayout({
+            focus: 0,
+            panes: [
+                { ...pane("a"), width: 700 },
+                { ...pane("b"), width: 5 },
+                { ...pane("c"), width: "wide" },
+            ],
+            sizes: {},
+        });
+
+        expect(read.panes).toEqual([{ ...pane("a"), width: 700 }, { ...pane("b"), width: MIN_PANE_PX }, pane("c")]);
     });
 });

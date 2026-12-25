@@ -15,8 +15,10 @@ import { validateDomain } from "../tools/utilities";
 import { createAuthRetrySession, renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import { createProgressCall, runWithProgressCall } from "./mcp-progress";
 import type { ToolProgressSink } from "./mcp-progress";
-import { attachProgressTokens } from "./mcp-progress-transport";
+import { attachProgressTokens, attachTaskMeta } from "./mcp-progress-transport";
+import type { McpTaskMeta } from "./mcp-task-meta";
 import { fingerprintMcpTool } from "./mcp-tool-fingerprint";
+import { mcpRuntimeToolName } from "./mcp-tool-name";
 import type { ToolAnnotationHints } from "./tool-permissions";
 import { readMcpAnnotations } from "./tool-permissions";
 
@@ -88,26 +90,6 @@ interface MCPToolsResult {
 }
 
 /**
- * Runtime name the agent sees for an MCP tool: `mcp_<sanitised server>__<tool>`.
- *
- * Sanitising is lossy ("my server" and "my_server" both become `my_server`), so
- * a name already taken gets `_2`, `_3`, … in encounter order — deterministic for
- * the same servers in the same order, which is what a resumed run rebuilds.
- */
-export const mcpRuntimeToolName = (serverName: string, toolName: string, taken: { has: (name: string) => boolean } = new Set()): string => {
-    const base = `mcp_${serverName.replaceAll(/[^a-z0-9]/gi, "_")}__${toolName}`;
-    let name = base;
-    let suffix = 1;
-
-    while (taken.has(name)) {
-        suffix += 1;
-        name = `${base}_${suffix}`;
-    }
-
-    return name;
-};
-
-/**
  * Convert user-configured headers array to a Record.
  */
 export const headersToRecord = (headers?: { key: string; value: string }[]): Record<string, string> | undefined => {
@@ -153,7 +135,7 @@ export const assertSafeMcpUrl = (url: string): void => {
 };
 
 /** Connect and list tools, once. Throws on failure, closing the half-open client. */
-const connectOnce = async (config: MCPServerConfig, timeoutMs: number): Promise<MCPConnection> => {
+const connectOnce = async (config: MCPServerConfig, timeoutMs: number, task?: McpTaskMeta): Promise<MCPConnection> => {
     assertSafeMcpUrl(config.url);
 
     const headers = headersToRecord(config.headers);
@@ -167,6 +149,7 @@ const connectOnce = async (config: MCPServerConfig, timeoutMs: number): Promise<
     });
 
     attachProgressTokens(client);
+    attachTaskMeta(client, task);
 
     try {
         // Get tools with a timeout to avoid hanging on unresponsive servers
@@ -187,11 +170,11 @@ const connectOnce = async (config: MCPServerConfig, timeoutMs: number): Promise<
  * answering 401 gets one refreshed token before the grant is declared expired.
  * Returns null if connection fails.
  */
-const connectToMCPServer = async (config: MCPServerConfig, timeoutMs = 10_000): Promise<MCPConnection | null> => {
+const connectToMCPServer = async (config: MCPServerConfig, timeoutMs = 10_000, task?: McpTaskMeta): Promise<MCPConnection | null> => {
     try {
         const connection = config.oauth
-            ? await retryOnUnauthorized(config.oauth, config, async (target) => await connectOnce(target, timeoutMs), renewBearer(config.oauth))
-            : await connectOnce(config, timeoutMs);
+            ? await retryOnUnauthorized(config.oauth, config, async (target) => await connectOnce(target, timeoutMs, task), renewBearer(config.oauth))
+            : await connectOnce(config, timeoutMs, task);
 
         toolsLogger.debug(`[MCP] Connected to "${config.name}" - discovered ${Object.keys(connection.tools).length} tools`);
 
@@ -260,6 +243,8 @@ const withProgress = (tool: Tool, label: { serverName: string; toolName: string 
 export interface GetMCPToolsOptions {
     /** Where a running call's progress goes. Omit it (no stream to show it on) and tools run exactly as before. */
     progress?: ToolProgressSink;
+    /** The task whose run makes the calls: named in each call's metadata (`mcp-task-meta.ts`). */
+    task?: McpTaskMeta;
 }
 
 /**
@@ -268,7 +253,7 @@ export interface GetMCPToolsOptions {
  * IMPORTANT: The returned clients MUST be closed after streaming completes
  * by calling `closeMCPClients(result.clients)`.
  */
-export const getMCPTools = async (servers: MCPServerConfig[], { progress }: GetMCPToolsOptions = {}): Promise<MCPToolsResult> => {
+export const getMCPTools = async (servers: MCPServerConfig[], { progress, task }: GetMCPToolsOptions = {}): Promise<MCPToolsResult> => {
     const enabledServers = servers.filter((s) => s.enabled);
 
     if (enabledServers.length === 0) {
@@ -277,7 +262,7 @@ export const getMCPTools = async (servers: MCPServerConfig[], { progress }: GetM
 
     toolsLogger.debug(`[MCP] Connecting to ${enabledServers.length} MCP server(s)...`);
 
-    const results = await Promise.allSettled(enabledServers.map((server) => connectToMCPServer(server)));
+    const results = await Promise.allSettled(enabledServers.map((server) => connectToMCPServer(server, undefined, task)));
 
     const tools: ToolSet = {};
     const taken = { has: (name: string) => Object.hasOwn(tools, name) };
@@ -330,7 +315,7 @@ export const getMCPTools = async (servers: MCPServerConfig[], { progress }: GetM
                 server,
                 serverTools,
                 async (config) => {
-                    const retry = await connectOnce(config, 10_000);
+                    const retry = await connectOnce(config, 10_000, task);
 
                     clients.push(retry.client);
 

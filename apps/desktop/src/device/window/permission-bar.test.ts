@@ -13,6 +13,7 @@ const view = (id: number, sessionId: string, overrides: Partial<PermissionView> 
         folder: "/work",
         id,
         options: [{ kind: "allow_once", name: "Allow", optionId: "allow" }],
+        plan: null,
         sessionId,
         target: null,
         tool: "Run",

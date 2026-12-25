@@ -38,7 +38,7 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
     const colorLabels = useThreadTagColorLabels();
     const isPinned = collection.pinnedAt !== undefined;
 
-    const update = (changes: { color?: (typeof THREAD_TAG_COLORS)[number]; pinned?: boolean }) => {
+    const update = (changes: { color?: (typeof THREAD_TAG_COLORS)[number]; pinned?: boolean; tinted?: boolean }) => {
         actions.updateCollection(collection.id, changes).catch((error: unknown) => {
             showError(error instanceof Error ? error : t`Could not update the collection. Please try again.`);
         });
@@ -50,9 +50,9 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
 
     return (
         <>
-            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "rename" })}>
+            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "edit" })}>
                 <Pencil aria-hidden="true" />
-                {t`Rename`}
+                {t`Name and icon`}
             </DropdownMenuItem>
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -66,6 +66,10 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
                             {colorLabels[color]}
                         </DropdownMenuCheckboxItem>
                     ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuCheckboxItem checked={collection.tinted === true} onClick={() => update({ tinted: collection.tinted !== true })}>
+                        {t`Tint the whole section`}
+                    </DropdownMenuCheckboxItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuItem onClick={() => update({ pinned: !isPinned })}>

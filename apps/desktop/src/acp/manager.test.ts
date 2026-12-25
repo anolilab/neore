@@ -524,15 +524,22 @@ describe("the end of a turn, with a real process", () => {
 });
 
 describe("an agent that answers a prompt with an error", () => {
-    it("ends the session and its process, so nothing is left running behind a forgotten session", async () => {
+    it("fails that turn and keeps the session and its process for the next message", async () => {
         const id = await start();
 
         manager.send(id, "fail");
-        await expect.poll(() => snapshot(id).status, { timeout: 8000 }).toBe("ended");
+        await expect.poll(() => snapshot(id).turns[0]?.stopReason, { timeout: 8000 }).toBe("failed");
+        await idle(id);
 
-        const agentPid = Number(AGENT_PID.exec(snapshot(id).turns[0].text)?.[1]);
+        manager.send(id, "pid");
+        await idle(id);
+        await expect.poll(() => snapshot(id).turns.length).toBe(2);
 
-        expect(snapshot(id).endReason).toContain("the prompt failed");
+        const agentPid = Number(AGENT_PID.exec(snapshot(id).turns[1].text)?.[1]);
+
+        expect(snapshot(id).endReason).toBeUndefined();
+        expect(alive(agentPid)).toBe(true);
+        await manager.closeIdle(id);
         await expectGone(agentPid);
         manager.remove(id);
         expect(manager.list()).toEqual([]);

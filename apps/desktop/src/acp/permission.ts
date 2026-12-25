@@ -59,6 +59,8 @@ interface DescribedRequest {
     folder: string;
     localOnly: boolean;
     options: { kind: string; name: string; optionId: string }[];
+    /** The plan the agent proposes, when it asks to leave its plan mode. */
+    plan?: string;
     requestId: string;
     sessionId: string;
     target?: string;
@@ -70,7 +72,12 @@ interface DescribedRequest {
 /** The longest details sent to the core; it cuts them further, and anything cut is not "complete". */
 const MAX_DETAILS_SENT = 64 * 1024;
 
+/** Stands in the details for the plan, which every surface shows on its own and whole. */
+const PLAN_IN_DETAILS = "(the proposed plan)";
+
 const stringOf = (value: unknown): string | undefined => typeof value === "string" && value !== "" ? value : undefined;
+
+const readableOf = (value: unknown): string | undefined => typeof value === "string" && value.trim() !== "" ? value : undefined;
 
 const commandOf = (rawInput: unknown): string | undefined => {
     if (!isRecord(rawInput)) {
@@ -99,6 +106,51 @@ const targetOf = (toolCall: Record<string, unknown>): string | undefined => {
 };
 
 /**
+ * The plan of a request to leave plan mode (ACP's `switch_mode`): the agent's own `plan` input, else the text it sent as the call's content.
+ * No other request has one, whatever its input is called.
+ */
+const planOf = ({ content, kind, rawInput }: Record<string, unknown>): string | undefined => {
+    if (kind !== "switch_mode") {
+        return undefined;
+    }
+
+    const plan = isRecord(rawInput) ? readableOf(rawInput.plan) : undefined;
+
+    if (plan !== undefined || !Array.isArray(content)) {
+        return plan;
+    }
+
+    const texts = content.flatMap((part: unknown) =>
+        (isRecord(part) && part.type === "content" && isRecord(part.content) && part.content.type === "text" ? stringOf(part.content.text) ?? [] : []));
+
+    return readableOf(texts.join("\n\n"));
+};
+
+/**
+ * The details without the plan's own text, which is shown apart: an agent sends it twice (as input and as content), and a plan of a few
+ * pages would otherwise make the details too long to be shown whole. Only an exact copy is taken out, so nothing else is hidden.
+ */
+const withoutPlan = (details: { content: unknown; rawInput: unknown }, plan: string | undefined): { content: unknown; rawInput: unknown } => {
+    if (plan === undefined) {
+        return details;
+    }
+
+    const { content, rawInput } = details;
+    const texts = Array.isArray(content) ? content : [];
+    const isPlanText = (part: unknown): boolean =>
+        isRecord(part) && part.type === "content" && isRecord(part.content) && part.content.type === "text" && typeof part.content.text === "string";
+    const joined = texts.filter((part) => isPlanText(part)).map((part: { content: { text: string } }) => part.content.text).filter((text) => text !== "").join("\n\n");
+
+    return {
+        content:
+            joined === plan
+                ? texts.map((part) => isPlanText(part) ? { ...part, content: { ...part.content, text: PLAN_IN_DETAILS } } : part)
+                : content,
+        rawInput: isRecord(rawInput) && rawInput.plan === plan ? { ...rawInput, plan: PLAN_IN_DETAILS } : rawInput,
+    };
+};
+
+/**
  * What the user is shown for a request: the tool, its target and command, and every detail the agent sent.
  * A request that carried nothing beyond a title has no details to read, and is never approved in a batch.
  */
@@ -106,7 +158,12 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
     const toolCall = isRecord(request.params.toolCall) ? request.params.toolCall : {};
     const { content, rawInput } = toolCall;
     const hasContent = Array.isArray(content) && content.length > 0;
-    const full = JSON.stringify({ content, kind: toolCall.kind, locations: toolCall.locations, rawInput, title: toolCall.title }, undefined, 2);
+    const plan = planOf(toolCall);
+    const full = JSON.stringify(
+        { kind: toolCall.kind, locations: toolCall.locations, title: toolCall.title, ...withoutPlan({ content, rawInput }, plan) },
+        undefined,
+        2,
+    );
     const shown = (text: string | undefined): string | undefined => text === undefined ? undefined : request.scrub(text);
     // Where a terminal's command runs, when it is not the session's folder.
     const cwd = isRecord(rawInput) ? stringOf(rawInput.cwd) : undefined;
@@ -121,6 +178,7 @@ export const describePermission = (request: PermissionRequest): DescribedRequest
         localOnly: request.localOnly === true,
         // Ids are the agent's to match and stay as sent; only the names the user reads are scrubbed.
         options: offeredOptions(request.params).map((option) => { return { ...option, name: request.scrub(option.name) }; }),
+        plan: shown(plan),
         requestId: request.requestId ?? "",
         sessionId: request.sessionId,
         target: shown(request.terminal === true ? cwd : targetOf(toolCall)),

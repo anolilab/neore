@@ -45,15 +45,17 @@ const deviceRelay = {
     hostDisconnect: (deviceId: string) => ipcRenderer.invoke(DEVICE_CHANNEL.hostDisconnect, deviceId),
     hostPair: (pairing: { deviceId: string; secret: string; spec: Record<string, unknown> }) => ipcRenderer.invoke(DEVICE_CHANNEL.hostPair, pairing),
     hostProbe: (spec: Record<string, unknown>) => ipcRenderer.invoke(DEVICE_CHANNEL.hostProbe, spec),
+    keepShellServers: (ids: string[]) => ipcRenderer.invoke(DEVICE_CHANNEL.keepShellServers, ids),
     listAddProjectMachines: () => ipcRenderer.invoke(DEVICE_CHANNEL.listAddProjectMachines),
     loadReport: () => ipcRenderer.invoke(DEVICE_CHANNEL.loadReport),
-    manifest: (deviceId?: string) => ipcRenderer.invoke(DEVICE_CHANNEL.manifest, deviceId),
+    manifest: (deviceId?: string, newerKinds?: string[]) => ipcRenderer.invoke(DEVICE_CHANNEL.manifest, deviceId, newerKinds),
     onChanged: (handler: () => void): () => void => listen(DEVICE_CHANNEL.changed, () => handler()),
     onProgress: (handler: (report: { callId: string; deviceId: string; payload: string; signature: string }) => void): () => void =>
         listen(DEVICE_CHANNEL.progress, handler),
     openSettings: () => ipcRenderer.invoke(DEVICE_CHANNEL.openSettings),
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.pair, pairing),
     shareMachineFolder: (request: { machineId: string; path: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.shareMachineFolder, request),
+    shellServers: () => ipcRenderer.invoke(DEVICE_CHANNEL.shellServers),
     status: () => ipcRenderer.invoke(DEVICE_CHANNEL.status),
     stopShellJobs: () => ipcRenderer.invoke(DEVICE_CHANNEL.stopShellJobs),
 };
@@ -99,6 +101,8 @@ const subscribeToMenuCommands = (handler: (command: MenuCommand) => void): () =>
 
 if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
+        /** What each coding agent of this computer last said is used of its account's plan. Exposed only with the `agent-quotas` capability. */
+        agentQuotas: capabilities.includes("agent-quotas") ? () => ipcRenderer.invoke(CHANNEL.agentQuotas) : undefined,
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
 
@@ -161,6 +165,15 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             : undefined,
         /** Opens a page in its own window. The site checks the `page-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openPageWindow: (pageId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openPageWindow, pageId),
+
+        /**
+         * Opens a page that another computer of the person's shares, in a window of its own: directly from that computer where the two reach each other, else
+         * through the relay. `false` when neither is there. Exposed only with the `preview-window` capability.
+         */
+        openSharedPreview: capabilities.includes("preview-window")
+            ? (request: { action: string; direct?: { key: string; places: { address: string; port: number }[] }; port: number; ticket: string }): Promise<boolean> =>
+                ipcRenderer.invoke(CHANNEL.openSharedPreview, { action: request.action, direct: request.direct, port: request.port, ticket: request.ticket })
+            : undefined,
         /** Opens a thread in its own window. The site checks the `thread-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openThreadWindow: (threadId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openThreadWindow, threadId),
         /** Number of chats waiting for the person, for the dock / launcher badge; the main process clamps it to 0..999. */

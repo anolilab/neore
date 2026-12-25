@@ -170,11 +170,11 @@ const normalizeList = (list: ReadonlyArray<string>, builtIns: ReadonlySet<string
     const selectors = [...new Set(list.map((selector) => selector.trim()).filter(Boolean))];
 
     if (selectors.length > BOT_TOOL_SELECTOR_MAX_COUNT) {
-        return { error: `A bot's tool list can name at most ${String(BOT_TOOL_SELECTOR_MAX_COUNT)} tools.` };
+        return { error: `A tool list can name at most ${String(BOT_TOOL_SELECTOR_MAX_COUNT)} tools.` };
     }
 
     if (selectors.reduce((total, selector) => total + selector.length, 0) > BOT_TOOL_SELECTION_MAX_LIST_CHARS) {
-        return { error: "A bot's tool list is too long: remove a server with a long address." };
+        return { error: "The tool list is too long: remove a server with a long address." };
     }
 
     const invalid = selectors.find((selector) => !isValidSelector(selector));

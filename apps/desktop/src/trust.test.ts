@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyUrl, isArtifactPreview, isDraftTarget, isLocalPage, isOwnFrame, isTrustedUrl } from "./trust";
+import { classifyUrl, isArtifactPreview, isDraftTarget, isLocalPage, isOwnFrame, isPreviewFrame, isTrustedUrl } from "./trust";
 
 const SITE = new URL("https://app.example.com/");
 const COMPOSER = new URL("file:///Applications/Neore.app/Contents/Resources/app.asar/dist/quick-composer/index.html");
@@ -15,8 +15,30 @@ describe("isTrustedUrl", () => {
 
     it("refuses the artifact preview even on the site origin", () => {
         expect(isTrustedUrl(SITE, "https://app.example.com/artifact-preview#abc")).toBe(false);
+        expect(isTrustedUrl(SITE, "https://app.example.com/mcp-app-frame?csp=%7B%7D")).toBe(false);
         expect(isArtifactPreview(new URL("https://app.example.com/artifact-preview?x=1"))).toBe(true);
         expect(isArtifactPreview(new URL("https://app.example.com/chat"))).toBe(false);
+    });
+});
+
+describe("isPreviewFrame", () => {
+    it("takes one host below the build's preview domain, over https, and nothing in a build without one", () => {
+        expect(isPreviewFrame("https://abc.previews.example/", "previews.example")).toBe(true);
+        expect(isPreviewFrame("https://abc.previews.example/", undefined)).toBe(false);
+
+        for (const other of [
+            // eslint-disable-next-line unicorn/prefer-https -- the scheme is the thing this case checks
+            "http://abc.previews.example/",
+            "https://previews.example/",
+            "https://a.b.previews.example/",
+            "https://abc.previews.example:8443/",
+            "https://abcpreviews.example/",
+            "https://abc.previews.example.evil.example/",
+            "about:blank",
+            "",
+        ]) {
+            expect(isPreviewFrame(other, "previews.example"), other).toBe(false);
+        }
     });
 });
 
@@ -62,6 +84,7 @@ describe("classifyUrl", () => {
 
     it("keeps the artifact preview on the site origin apart from site pages", () => {
         expect(classifyUrl(SITE, "https://app.example.com/artifact-preview#abc")).toBe("artifact");
+        expect(classifyUrl(SITE, "https://app.example.com/mcp-app-frame")).toBe("artifact");
     });
 
     it("calls a same-origin page a site page", () => {

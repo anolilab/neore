@@ -16,6 +16,8 @@
 @import "./features/appearance/accent-presets.css";
 /* UI density tokens and font families (`data-density` / `data-font`) */
 @import "./features/appearance/display-presets.css";
+/* Pure black dark mode (`data-dark-style`), before the high-contrast tokens, which win over it */
+@import "./features/appearance/dark-style-presets.css";
 @import "./features/appearance/contrast-presets.css";
 /* The desktop shell: cursor, selection, hover and vibrancy (`data-native` on <html>) */
 @import "./lib/native/native-shell.css";

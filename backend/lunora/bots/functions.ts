@@ -152,7 +152,7 @@ const storedToolSelection = (selection: BotToolSelection | null): BotToolSelecti
 
 const assertUsableModel = (model: string): void => {
     if (!isTaskModelAllowed(model, (id) => MODEL_LOOKUP.get(id))) {
-        throw new LunoraError("INVALID_ARGUMENT", `The model '${model}' is not available for bots.`);
+        throw new LunoraError("BAD_REQUEST", `The model '${model}' is not available for bots.`);
     }
 };
 
@@ -194,7 +194,7 @@ export const createBot = authMutation
 
         // The web form trims its fields, but an API caller sends them raw: a blank name or instruction is refused here.
         if (args.name.trim() === "" || args.instructions.trim() === "") {
-            throw new LunoraError("INVALID_ARGUMENT", "A bot needs a name and instructions.");
+            throw new LunoraError("BAD_REQUEST", "A bot needs a name and instructions.");
         }
 
         const owned = await context.db
@@ -203,7 +203,7 @@ export const createBot = authMutation
             .take(MAX_BOTS_PER_USER);
 
         if (owned.length >= MAX_BOTS_PER_USER) {
-            throw new LunoraError("INVALID_ARGUMENT", `You can have at most ${MAX_BOTS_PER_USER} bots.`);
+            throw new LunoraError("BAD_REQUEST", `You can have at most ${MAX_BOTS_PER_USER} bots.`);
         }
 
         const botId = await context.db.insert("bots", {
@@ -298,7 +298,7 @@ export const updateBot = authMutation
         assertModeChangeAllowed(context, patch.permissionMode);
 
         if ((patch.name !== undefined && patch.name.trim() === "") || (patch.instructions !== undefined && patch.instructions.trim() === "")) {
-            throw new LunoraError("INVALID_ARGUMENT", "A bot needs a name and instructions.");
+            throw new LunoraError("BAD_REQUEST", "A bot needs a name and instructions.");
         }
 
         const { homeProjectId, permissionMode, skillSelection, toolSelection, ...rest } = patch;

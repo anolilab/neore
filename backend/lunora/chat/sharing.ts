@@ -5,7 +5,7 @@ import { v } from "lunorash/server";
 
 import { refuseHostThread } from "../acp/lib/host-thread";
 import { internal } from "../_generated/internal";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
 import { throwThreadPurged } from "../agent/grant-revision";
@@ -25,6 +25,7 @@ import { checkThreadAccessBatchHandler, threadForViewer } from "../agent/threads
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
 import { vThreadDocFields } from "../agent/validators";
+import { isErasing } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
 import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
 import { ensureThreadFollowDefault, withdrawThreadFollowDefault } from "./follows/functions";
@@ -550,7 +551,7 @@ export const revokeThreadInvite = authMutation
 export const acceptThreadInvite = authMutation
     .use(rateLimit("sharing/update"))
     .input({
-        inviteToken: v.string().max(MAX_LENGTH.short),
+        inviteToken: v.sensitive(v.string().max(MAX_LENGTH.short)),
     })
     // `ownerId` is the shard the thread lives on — the client routes every call
     // about this thread there.
@@ -587,8 +588,12 @@ export const acceptThreadInvite = authMutation
         // The client routes this chat to `ownerId`: an invite of a merging guest names a shard the merge is emptying.
         await refuseGrantOnMergingOwner(context, ownerId);
 
-        // Before either grant path: a chat being deleted is joined neither by a new grant nor by an existing one the invite raises.
-        if (await context.runQuery(internal.agent.sharing.isThreadBeingDeleted, { threadId: invite.threadId })) {
+        // Before either grant path: a chat being deleted, alone or with its owner's account, is joined neither by a new grant nor by an
+        // existing one the invite raises.
+        const isGoing = async (): Promise<boolean> =>
+            (await context.runQuery(internal.agent.sharing.isThreadBeingDeleted, { threadId: invite.threadId })) || (await isErasing(context, ownerId));
+
+        if (await isGoing()) {
             throwThreadPurged();
         }
 
@@ -645,7 +650,10 @@ export const acceptThreadInvite = authMutation
         // (`holdFollowupRevoke`): that lease is on the chat's row, on the owner's shard, and this runs on the invitee's;
         // the grant taken back is this call's.
         // The mark seen decides the refusal: the merge may end before a second look, and its grant is already taken back.
-        if ((await mergedGuestTarget(context, ownerId)) !== null) {
+        // The same for a deletion of the chat that began since: a new grant has looked again itself, a raised one has not.
+        const [mergedInto, isDeleting] = await Promise.all([mergedGuestTarget(context, ownerId), isGoing()]);
+
+        if (mergedInto !== null || isDeleting) {
             if (written !== undefined) {
                 await context.runMutation(internal.agent.sharing.undoInviteGrant, written);
             }
@@ -653,6 +661,10 @@ export const acceptThreadInvite = authMutation
             // Only while it is still the default written here: a choice the person made since is theirs and is kept.
             if (followed !== null) {
                 await withdrawThreadFollowDefault(context, followed);
+            }
+
+            if (isDeleting) {
+                throwThreadPurged();
             }
 
             throwOwnerMerging();
@@ -927,6 +939,10 @@ export const getThreadShareToken = authAction
         return token;
     });
 
+/** Whether a chat's public link shows it. Not in the trash, and not while it is deleted for good, page by page, with the link's route perhaps still there. */
+const isPubliclyReadable = (thread: Pick<Doc<"threads">, "deleted" | "deletingAt" | "isPublic" | "isTemporary">): boolean =>
+    thread.isPublic === true && thread.deleted !== true && thread.deletingAt === undefined && thread.isTemporary !== true;
+
 /** `getThreadShareToken`'s read, on the thread owner's shard. */
 export const readThreadShareToken = internalQuery
     .input({ threadId: v.id("threads") })
@@ -934,7 +950,7 @@ export const readThreadShareToken = internalQuery
     .query(async ({ args: { threadId }, ctx: context }): Promise<string | null> => {
         const thread = await systemDb(context).get("threads", threadId);
 
-        if (!thread || thread.isPublic !== true || thread.deleted === true || thread.isTemporary === true) {
+        if (!thread || !isPubliclyReadable(thread)) {
             return null;
         }
 
@@ -964,7 +980,7 @@ export const readPublicThread = internalQuery
             .withIndex("by_publicAccessToken", (q) => q.eq("publicAccessToken", publicAccessToken))
             .first();
 
-        if (!thread || thread.isPublic !== true || thread.deleted === true || thread.isTemporary === true) {
+        if (!thread || !isPubliclyReadable(thread)) {
             return null;
         }
 

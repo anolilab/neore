@@ -14,7 +14,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { filedRepoOf, hostOriginOf } from "./host-drivers";
 import type { DraftComment } from "./draft-logic";
 import { commitFor, draftBytes, isSubmitting, MAX_DRAFT_BYTES, MAX_DRAFT_COMMENTS } from "./draft-logic";
 import { vDraftComment, vReviewVerdict } from "./validators";
@@ -41,7 +41,9 @@ const vEdit = v.union(
 export const draftFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo: string, number: number): Promise<Doc<"reviewDrafts"> | null> =>
     await ctx.db
         .query("reviewDrafts")
-        .withIndex("by_user_and_pull", (q) => q.eq("userId", userId).eq("hostOrigin", DEVELOP_DRIVER.webOrigin).eq("repository", repo).eq("number", number))
+        .withIndex("by_user_and_pull", (q) =>
+            q.eq("userId", userId).eq("hostOrigin", hostOriginOf(repo)).eq("repository", filedRepoOf(repo)).eq("number", number),
+        )
         .first();
 
 const requireAddress = (number: number): void => {
@@ -163,9 +165,9 @@ export const saveDraftCommentFor = async (ctx: MutationCtx, userId: string, args
             comments,
             commitId,
             createdAt: now,
-            hostOrigin: DEVELOP_DRIVER.webOrigin,
+            hostOrigin: hostOriginOf(args.repository),
             number: args.number,
-            repository: args.repository,
+            repository: filedRepoOf(args.repository),
             revision: 1,
             submittingAt: 0,
             updatedAt: now,
@@ -292,9 +294,9 @@ export const setDraftReview = authMutation
                 comments: [],
                 commitId: args.commitId,
                 createdAt: now,
-                hostOrigin: DEVELOP_DRIVER.webOrigin,
+                hostOrigin: hostOriginOf(args.repository),
                 number: args.number,
-                repository: args.repository,
+                repository: filedRepoOf(args.repository),
                 revision: 1,
                 submittingAt: 0,
                 updatedAt: now,

@@ -81,19 +81,22 @@ const WorkOnPullRequest = ({
             // A refusal the host gave says what to do (sign in again, wait); a moved pull request only asks for another try.
             const status = hostFailureStatus(failure);
 
-            setError(status === undefined ? t`Could not open a thread for this ${requestNoun}. Try again.` : messages.write({ status }));
+            setError(status === undefined ? t`Could not open a chat for this ${requestNoun}. Try again.` : messages.write({ status }));
 
             return;
         }
 
-        await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+        // The chat belongs to the account that asked: another one signed in meanwhile cannot open it.
+        if (isSessionUnder(userId, grant)) {
+            await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+        }
     };
 
     return (
         <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold" id={titleId}>
-                    {t`Threads working on this ${requestNoun}`}
+                    {t`Chats working on this ${requestNoun}`}
                 </h3>
                 {canStart && (
                     <Button
@@ -105,7 +108,7 @@ const WorkOnPullRequest = ({
                         variant="outline"
                     >
                         <GitPullRequestArrow aria-hidden className="size-4" />
-                        {start.isPending ? t`Opening a thread…` : t`Work on this ${requestNoun}`}
+                        {start.isPending ? t`Opening a chat…` : t`Work on this ${requestNoun}`}
                     </Button>
                 )}
             </div>
@@ -117,14 +120,14 @@ const WorkOnPullRequest = ({
             <div aria-live="polite" role="status">
                 {error !== null && <p className="text-destructive text-sm">{error}</p>}
             </div>
-            {threads.isPending && <p className="text-muted-foreground text-xs">{t`Loading threads…`}</p>}
+            {threads.isPending && <p className="text-muted-foreground text-xs">{t`Loading chats…`}</p>}
             {threads.isError && (
                 <p className="text-destructive text-sm" role="alert">
-                    {t`Could not load the threads for this ${requestNoun}.`}
+                    {t`Could not load the chats for this ${requestNoun}.`}
                 </p>
             )}
             {!threads.isPending && !threads.isError && rows.length === 0 && (
-                <p className="text-muted-foreground text-xs">{t`No thread has worked on this ${requestNoun} yet.`}</p>
+                <p className="text-muted-foreground text-xs">{t`No chat has worked on this ${requestNoun} yet.`}</p>
             )}
             {rows.length > 0 && (
                 <ul className="space-y-1">
@@ -136,7 +139,7 @@ const WorkOnPullRequest = ({
                             <span className="text-muted-foreground text-xs">
                                 {row.kind === "attached" && t`Started here`}
                                 {row.kind === "linked" && t`Linked by hand`}
-                                {row.kind === "opened" && t`Opened from this thread`}
+                                {row.kind === "opened" && t`Opened from this chat`}
                             </span>
                         </li>
                     ))}

@@ -604,12 +604,12 @@ mod tests {
 
         let request = plan(READ_TOOL, &input, Some(home.path().to_owned()), &[]).unwrap();
 
-        fs::remove_file(home.path().join(".claude/skills/review/SKILL.md")).unwrap();
-        put(
-            &home,
-            ".claude/skills/review/other.md",
-            "kept, so the file id is not reused",
-        );
+        // Moved, not removed: a freed file id can go to the next file made.
+        fs::rename(
+            home.path().join(".claude/skills/review/SKILL.md"),
+            home.path().join(".claude/skills/review/other.md"),
+        )
+        .unwrap();
         put(&home, ".claude/skills/review/SKILL.md", "another file");
 
         let answer = request.run(&[]);

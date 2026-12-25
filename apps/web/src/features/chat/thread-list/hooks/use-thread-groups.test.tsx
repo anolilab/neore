@@ -11,7 +11,9 @@ const state: {
     projectsAnswered: boolean;
     /** What `getResumableThreadIds` answers; undefined is a read not answered yet. */
     resumable: { complete: boolean; threadIds: string[] } | undefined;
-} = { isPlaceholderData: true, projects: [], projectsAnswered: false, resumable: { complete: true, threadIds: [] } };
+    /** The "Settle idle chats after" setting. */
+    settleDays: number | undefined;
+} = { isPlaceholderData: true, projects: [], projectsAnswered: false, resumable: { complete: true, threadIds: [] }, settleDays: undefined };
 
 const NOW = Date.now();
 const composite = {
@@ -36,6 +38,15 @@ const lingui = vi.hoisted(() => {
         t: (strings: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
             "message" in strings ? strings.message : String.raw({ raw: strings }, ...values),
     };
+});
+
+// The "Runs on" filter's own read is not part of these tests: off unless a test sets its answer.
+const runner = vi.hoisted(() => {
+    return { answer: { filter: undefined, isPending: false, threadIds: undefined, threads: [] } as Record<string, unknown> };
+});
+
+vi.mock("./use-runner-filter", () => {
+    return { useRunnerFilter: () => runner.answer };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -100,6 +111,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
         useLunoraAuth: () => {
             return { isAuthenticated: true, isLoading: false };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: { settleIdleChatsAfterDays: state.settleDays } };
         },
     };
 });
@@ -562,6 +580,59 @@ describe("derived sections", () => {
         expect(titles(view, "Today")).toEqual(["Back"]);
     });
 
+    it("moves an idle chat to a shut Settled group after the chosen days, and a reply moves it back", () => {
+        const DAY = 24 * 3_600_000;
+
+        composite.threads.page = [
+            { _id: "quiet", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 8 * DAY, lastViewedAt: NOW - 8 * DAY, status: "active", title: "Quiet" },
+            { _id: "asks", _creationTime: 1, awaitingInput: "approval", createdAt: 1, lastReplyAt: NOW - 8 * DAY, status: "active", title: "Asks" },
+        ] as never;
+
+        const settled = () => groupsFor().find((group) => group.groupType === "settled");
+
+        expect(settled()).toBeUndefined();
+
+        state.settleDays = 7;
+
+        expect(settled()?.isCollapsed).toBe(true);
+        expect(settled()?.threads.map((thread) => thread.threadId)).toEqual(["quiet"]);
+
+        composite.threads.page = [{ ...composite.threads.page[0], lastReplyAt: NOW }] as never;
+
+        expect(settled()).toBeUndefined();
+
+        state.settleDays = undefined;
+    });
+
+    it("keeps a quiet chat in place until its youngest branch is quiet too, then moves it on its own", () => {
+        const DAY = 24 * 3_600_000;
+
+        vi.useFakeTimers({ now: NOW });
+        composite.threads.page = [
+            { _id: "root", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 10 * DAY, lastViewedAt: NOW, status: "active", title: "Root" },
+            { _id: "branch", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 5 * DAY, lastViewedAt: NOW, status: "active", title: "Branch" },
+        ] as never;
+        composite.relationships = [{ branchType: "branch", parentThreadId: "root", threadId: "branch" }] as never;
+        state.settleDays = 7;
+
+        try {
+            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+            const isSettled = () => result.current.threadGroups.some((group) => group.groupType === "settled");
+
+            expect(isSettled()).toBe(false);
+
+            act(() => {
+                vi.advanceTimersByTime(2 * DAY + 1000);
+            });
+
+            expect(isSettled()).toBe(true);
+        } finally {
+            state.settleDays = undefined;
+            composite.relationships = [];
+            vi.useRealTimers();
+        }
+    });
+
     it("marks a snoozed stateless root idle when its snooze ends, with no regular snoozed root to wake the timer", () => {
         vi.useFakeTimers();
         vi.setSystemTime(NOW);
@@ -821,6 +892,42 @@ describe("node identity across rebuilds", () => {
 
         expect(shareCalls.count).toBe(1);
         expect(nodesOf(result.current.threadGroups).get("c")?.status).toBe("running");
+    });
+});
+
+describe("the chats of one computer", () => {
+    const off = runner.answer;
+    const kid = { _creationTime: NOW, _id: "kid", createdAt: NOW, runner: "host", status: "running", title: "On the laptop" };
+    const listedTitles = (): (string | undefined)[] => {
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+
+        return result.current.threadGroups.flatMap((group) => group.threads.map((thread) => thread.title));
+    };
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        composite.relationships = [{ branchPoint: 0, branchType: "continuation", parentThreadId: "root", threadId: "kid" }] as never;
+        runner.answer = { filter: "laptop", isPending: false, threadIds: new Set(["kid"]), threads: [kid] };
+    });
+
+    afterEach(() => {
+        composite.relationships = [];
+        runner.answer = off;
+    });
+
+    it("keeps the cloud chat a chat on that computer goes on from", () => {
+        composite.threads.page = [
+            { _creationTime: NOW, _id: "root", createdAt: NOW, status: "active", title: "Handed over" },
+            { _creationTime: NOW, _id: "cloud", createdAt: NOW, status: "active", title: "Cloud only" },
+        ] as never;
+
+        expect(listedTitles()).toEqual(["Handed over"]);
+    });
+
+    it("lists that chat as a row of its own when the one it came from is past the page", () => {
+        composite.threads.page = [];
+
+        expect(listedTitles()).toEqual(["On the laptop"]);
     });
 });
 

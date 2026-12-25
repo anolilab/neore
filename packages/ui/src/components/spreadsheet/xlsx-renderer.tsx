@@ -16,16 +16,10 @@ import { assertOfficeZipWithinLimits } from "@ui/utils/office-zip-limits";
 import { ChevronDownIcon, FileSpreadsheetIcon, FilterIcon, SearchIcon } from "lucide-react";
 import * as React from "react";
 
-import type { CsvTableLabels, SortConfig } from "./csv-table";
+import type { CsvTableLabels } from "./csv-table";
 import { CsvTable } from "./csv-table";
-
-const getNextSortDirection = (direction: SortConfig["direction"]): SortConfig["direction"] => {
-    if (direction === "asc") {
-        return "desc";
-    }
-
-    return direction === "desc" ? null : "asc";
-};
+import type { SheetRow } from "./use-sheet-view";
+import { useSheetView } from "./use-sheet-view";
 
 interface XlsxRendererLabels extends CsvTableLabels {
     /** Fallback column name, e.g. "Column 3" */
@@ -73,7 +67,7 @@ interface XlsxRendererProps {
 type FileFormat = "xlsx" | "xls" | "unknown";
 
 interface ParsedSheet {
-    data: Record<string, unknown>[];
+    data: SheetRow[];
     headers: string[];
 }
 
@@ -82,6 +76,7 @@ interface ParsedWorkbook {
     sheets: ParsedSheet[];
 }
 
+const EMPTY_SHEET: ParsedSheet = { data: [], headers: [] };
 const EMPTY_WORKBOOK: ParsedWorkbook = { sheetNames: [], sheets: [] };
 
 /**
@@ -113,43 +108,17 @@ const detectExcelFormat = (buffer: ArrayBuffer): FileFormat => {
     return "unknown";
 };
 
-const extractHeaders = (firstRow: unknown[], columnFallback?: (index: number) => string): string[] =>
-    firstRow.map((h, index) => {
-        if (h != null && h !== "") {
-            return String(h);
-        }
+const extractHeaders = (firstRow: unknown[]): string[] => firstRow.map((header) => (header == null ? "" : String(header)));
 
-        return columnFallback ? columnFallback(index + 1) : `Column ${index + 1}`;
-    });
-
-const rowsToData = (headers: string[], rows: unknown[][], locale: string): Record<string, unknown>[] => {
-    const dataRows = rows.filter((row) => Array.isArray(row) && row.some((cell) => cell != null && cell !== ""));
-
-    return dataRows.map((row) => {
-        const object: Record<string, unknown> = {};
-
-        for (const [index, header] of headers.entries()) {
-            let value = (row as unknown[])[index];
-
-            if (value instanceof Date) {
-                value = formatDate(value, locale);
-            }
-
-            object[header] = value ?? "";
-        }
-
-        return object;
-    });
-};
+const readableRows = (rows: unknown[][], locale: string): SheetRow[] =>
+    rows
+        .filter((row) => Array.isArray(row) && row.some((cell) => cell != null && cell !== ""))
+        .map((row) => row.map((cell) => (cell instanceof Date ? formatDate(cell, locale) : cell)));
 
 /**
  * Parse XLSX format using xlsx library (fallback for files with inline strings).
  */
-const parseXlsxFormatWithXlsxLibrary = async (
-    arrayBuffer: ArrayBuffer,
-    locale: string,
-    columnFallback?: (index: number) => string,
-): Promise<ParsedWorkbook> => {
+const parseXlsxFormatWithXlsxLibrary = async (arrayBuffer: ArrayBuffer, locale: string): Promise<ParsedWorkbook> => {
     const XLSX = await import("xlsx");
     const workbook = XLSX.read(arrayBuffer, { cellDates: true, cellText: false, type: "array" });
 
@@ -171,8 +140,8 @@ const parseXlsxFormatWithXlsxLibrary = async (
                 return { data: [], headers: [] };
             }
 
-            const headers = extractHeaders((rows[0] as unknown[]) ?? [], columnFallback);
-            const data = rowsToData(headers, rows.slice(1), locale);
+            const headers = extractHeaders((rows[0] as unknown[]) ?? []);
+            const data = readableRows(rows.slice(1), locale);
 
             return { data, headers };
         } catch {
@@ -187,7 +156,7 @@ const parseXlsxFormatWithXlsxLibrary = async (
  * Parse XLSX format using read-excel-file (lighter weight, no vulnerabilities)
  * Falls back to xlsx library if inline strings are encountered.
  */
-const parseXlsxFormat = async (file: File, arrayBuffer: ArrayBuffer, locale: string, columnFallback?: (index: number) => string): Promise<ParsedWorkbook> => {
+const parseXlsxFormat = async (file: File, arrayBuffer: ArrayBuffer, locale: string): Promise<ParsedWorkbook> => {
     // `read-excel-file/browser`, not the bare specifier: v9's `exports` map has
     // no root entry, only `./browser`, `./node`, `./universal`, `./web-worker`.
     //
@@ -211,8 +180,8 @@ const parseXlsxFormat = async (file: File, arrayBuffer: ArrayBuffer, locale: str
                 return { data: [], headers: [] };
             }
 
-            const headers = extractHeaders(rows[0] ?? [], columnFallback);
-            const data = rowsToData(headers, rows.slice(1), locale);
+            const headers = extractHeaders(rows[0] ?? []);
+            const data = readableRows(rows.slice(1), locale);
 
             return { data, headers };
         });
@@ -222,7 +191,7 @@ const parseXlsxFormat = async (file: File, arrayBuffer: ArrayBuffer, locale: str
         const errorMessage = error instanceof Error ? error.message : String(error);
 
         if (errorMessage.includes("inline string") || errorMessage.includes("inlineStr") || errorMessage === "INLINE_STRING_ERROR") {
-            return parseXlsxFormatWithXlsxLibrary(arrayBuffer, locale, columnFallback);
+            return parseXlsxFormatWithXlsxLibrary(arrayBuffer, locale);
         }
 
         throw error;
@@ -232,7 +201,7 @@ const parseXlsxFormat = async (file: File, arrayBuffer: ArrayBuffer, locale: str
 /**
  * Parse XLS (old Excel format) using xlsx library.
  */
-const parseXlsFormat = async (arrayBuffer: ArrayBuffer, locale: string, columnFallback?: (index: number) => string): Promise<ParsedWorkbook> => {
+const parseXlsFormat = async (arrayBuffer: ArrayBuffer, locale: string): Promise<ParsedWorkbook> => {
     const XLSX = await import("xlsx");
     const workbook = XLSX.read(arrayBuffer, { type: "array" });
 
@@ -254,8 +223,8 @@ const parseXlsFormat = async (arrayBuffer: ArrayBuffer, locale: string, columnFa
                 return { data: [], headers: [] };
             }
 
-            const headers = extractHeaders((rows[0] as unknown[]) ?? [], columnFallback);
-            const data = rowsToData(headers, rows.slice(1), locale);
+            const headers = extractHeaders((rows[0] as unknown[]) ?? []);
+            const data = readableRows(rows.slice(1), locale);
 
             return { data, headers };
         } catch {
@@ -287,17 +256,15 @@ const resolveArrayBuffer = async (source: File | ArrayBuffer | string, signal: A
 
 const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps) => {
     const { i18n, t } = useLingui();
-    const defaultColumnFallback = React.useCallback((index: number) => t`Column ${index}`, [t]);
-    const columnFallback = labels?.columnFallback ?? defaultColumnFallback;
     const [sheetIndex, setSheetIndex] = React.useState(0);
-    const [searchTerm, setSearchTerm] = React.useState("");
-    const [hiddenColumns, setHiddenColumns] = React.useState<Set<string>>(new Set());
     const [currentPage, setCurrentPage] = React.useState(1);
     const rowsPerPage = 50;
-    const [sortConfig, setSortConfig] = React.useState<SortConfig>({ column: "", direction: null });
     const [isLoading, setIsLoading] = React.useState(true);
     const [error, setError] = React.useState<string | null>(null);
     const [parsed, setParsed] = React.useState<ParsedWorkbook>(EMPTY_WORKBOOK);
+    const currentSheet = parsed.sheets[sheetIndex] ?? EMPTY_SHEET;
+    const view = useSheetView(currentSheet.headers, currentSheet.data, { columnFallback: labels?.columnFallback });
+    const { clearSearch, columns, hidden, reset, searchTerm, setSearchTerm, shown, sort, sortBy, term, toggleColumn, visible } = view;
 
     React.useEffect(() => {
         const controller = new AbortController();
@@ -310,9 +277,8 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             try {
                 setIsLoading(true);
                 setError(null);
-                setHiddenColumns(new Set());
+                reset();
                 setCurrentPage(1);
-                setSortConfig({ column: "", direction: null });
                 setSheetIndex(0);
 
                 const arrayBuffer = await resolveArrayBuffer(source, controller.signal);
@@ -335,9 +301,9 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                                   type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               });
 
-                    result = await parseXlsxFormat(file, arrayBuffer, i18n.locale, columnFallback);
+                    result = await parseXlsxFormat(file, arrayBuffer, i18n.locale);
                 } else if (format === "xls") {
-                    result = await parseXlsFormat(arrayBuffer, i18n.locale, columnFallback);
+                    result = await parseXlsFormat(arrayBuffer, i18n.locale);
                 } else {
                     throw new Error("Unknown file format. Expected XLS or XLSX file.");
                 }
@@ -370,97 +336,14 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             clearTimeout(deadline);
             controller.abort();
         };
-    }, [source, fileName, columnFallback, i18n.locale, t]);
+    }, [source, fileName, i18n.locale, reset, t]);
 
-    const currentSheet = parsed.sheets[sheetIndex] ?? { data: [], headers: [] };
-
-    const processedData = React.useMemo(() => {
-        let filtered = currentSheet.data;
-
-        if (searchTerm) {
-            const term = searchTerm.toLowerCase();
-
-            filtered = filtered.filter((row) =>
-                Object.entries(row)
-                    .filter(([key]) => !hiddenColumns.has(key))
-                    .some(([, value]) => value != null && String(value).toLowerCase().includes(term)),
-            );
-        }
-
-        if (sortConfig.column && sortConfig.direction) {
-            filtered = [...filtered];
-
-            filtered.sort((a, b) => {
-                const aValue = a[sortConfig.column];
-                const bValue = b[sortConfig.column];
-
-                if (aValue == null && bValue == null) {
-                    return 0;
-                }
-
-                if (aValue == null) {
-                    return sortConfig.direction === "asc" ? -1 : 1;
-                }
-
-                if (bValue == null) {
-                    return sortConfig.direction === "asc" ? 1 : -1;
-                }
-
-                if (typeof aValue === "number" && typeof bValue === "number") {
-                    return sortConfig.direction === "asc" ? aValue - bValue : bValue - aValue;
-                }
-
-                const aString = String(aValue).toLowerCase();
-                const bString = String(bValue).toLowerCase();
-
-                if (aString < bString) {
-                    return sortConfig.direction === "asc" ? -1 : 1;
-                }
-
-                if (aString > bString) {
-                    return sortConfig.direction === "asc" ? 1 : -1;
-                }
-
-                return 0;
-            });
-        }
-
-        return filtered;
-    }, [currentSheet.data, searchTerm, sortConfig, hiddenColumns]);
-
-    const totalPages = Math.ceil(processedData.length / rowsPerPage) || 1;
+    const totalPages = Math.ceil(shown.length / rowsPerPage) || 1;
     const startIndex = (currentPage - 1) * rowsPerPage;
     const firstShown = startIndex + 1;
-    const lastShown = Math.min(startIndex + rowsPerPage, processedData.length);
-    const totalRows = processedData.length.toLocaleString(i18n.locale);
-    const paginatedData = processedData.slice(startIndex, startIndex + rowsPerPage);
-    const visibleHeaders = currentSheet.headers.filter((h) => !hiddenColumns.has(h));
-
-    const handleSort = React.useCallback((column: string) => {
-        setSortConfig((previous) => {
-            if (previous.column === column) {
-                const next = getNextSortDirection(previous.direction);
-
-                return { column: next ? column : "", direction: next };
-            }
-
-            return { column, direction: "asc" };
-        });
-    }, []);
-
-    const toggleColumnVisibility = React.useCallback((column: string) => {
-        setHiddenColumns((previous) => {
-            const s = new Set(previous);
-
-            if (s.has(column)) {
-                s.delete(column);
-            } else {
-                s.add(column);
-            }
-
-            return s;
-        });
-    }, []);
+    const lastShown = Math.min(startIndex + rowsPerPage, shown.length);
+    const totalRows = shown.length.toLocaleString(i18n.locale);
+    const pageRows = React.useMemo(() => shown.slice(startIndex, startIndex + rowsPerPage), [shown, startIndex]);
 
     if (isLoading) {
         return (
@@ -524,11 +407,11 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                             <h3 className="text-foreground font-medium">{labels?.title ?? t`Spreadsheet`}</h3>
                             <p className="text-muted-foreground text-xs">
                                 {labels?.rowsColumnsInfo ? (
-                                    labels.rowsColumnsInfo(processedData.length, visibleHeaders.length)
+                                    labels.rowsColumnsInfo(shown.length, visible.length)
                                 ) : (
                                     <Trans>
-                                        - <Plural one="# row" other="# rows" value={processedData.length} />,{" "}
-                                        <Plural one="# column" other="# columns" value={visibleHeaders.length} />
+                                        - <Plural one="# row" other="# rows" value={shown.length} />,{" "}
+                                        <Plural one="# column" other="# columns" value={visible.length} />
                                     </Trans>
                                 )}
                             </p>
@@ -549,9 +432,8 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                                             key={name}
                                             onClick={() => {
                                                 setSheetIndex(index);
-                                                setHiddenColumns(new Set());
+                                                reset();
                                                 setCurrentPage(1);
-                                                setSortConfig({ column: "", direction: null });
                                             }}
                                         >
                                             {name}
@@ -574,9 +456,9 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                             <DropdownMenuContent align="end" className="w-48">
                                 <div className="px-2 py-1.5 text-sm font-medium">{labels?.showHideColumns ?? t`Show/Hide Columns`}</div>
                                 <DropdownMenuSeparator />
-                                {currentSheet.headers.map((h) => (
-                                    <DropdownMenuCheckboxItem checked={!hiddenColumns.has(h)} key={h} onCheckedChange={() => toggleColumnVisibility(h)}>
-                                        {h}
+                                {columns.map(({ index, label }) => (
+                                    <DropdownMenuCheckboxItem checked={!hidden.has(index)} key={index} onCheckedChange={() => toggleColumn(index)}>
+                                        {label}
                                     </DropdownMenuCheckboxItem>
                                 ))}
                             </DropdownMenuContent>
@@ -602,13 +484,15 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
             <div className="flex-1 overflow-hidden">
                 <div className="size-full overflow-auto">
                     <CsvTable
-                        data={paginatedData}
-                        headers={visibleHeaders}
+                        columns={visible}
+                        firstRow={startIndex}
                         labels={labels}
-                        onClearSearch={() => setSearchTerm("")}
-                        onSort={handleSort}
-                        searchTerm={searchTerm}
-                        sortConfig={sortConfig}
+                        onClearSearch={clearSearch}
+                        onSort={sortBy}
+                        rowCount={shown.length}
+                        rows={pageRows}
+                        searchTerm={term}
+                        sort={sort}
                     />
                 </div>
             </div>
@@ -619,7 +503,7 @@ const XlsxRenderer = ({ className, fileName, labels, source }: XlsxRendererProps
                     <div className="flex items-center justify-between">
                         <div className="text-muted-foreground text-sm">
                             {labels?.showingInfo
-                                ? labels.showingInfo(startIndex + 1, Math.min(startIndex + rowsPerPage, processedData.length), processedData.length)
+                                ? labels.showingInfo(startIndex + 1, Math.min(startIndex + rowsPerPage, shown.length), shown.length)
                                 : t`Showing ${firstShown} to ${lastShown} of ${totalRows} rows`}
                         </div>
                         <div className="flex items-center gap-2">

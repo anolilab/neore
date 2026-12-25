@@ -8,13 +8,21 @@ import { isSameOrigin } from "./site.js";
  */
 export const ARTIFACT_PREVIEW_PATH = "/artifact-preview";
 
+/**
+ * The frame an MCP App runs in: from the site origin as well, sandboxed by its response, with a third party's document in it.
+ * Mirrors `MCP_APP_FRAME_PATH` in `apps/web/src/features/chat/mcp-app-frame/frame.ts`.
+ */
+export const MCP_APP_FRAME_PATH = "/mcp-app-frame";
+
 export const isArtifactPreview = (url: URL): boolean => url.pathname === ARTIFACT_PREVIEW_PATH;
+
+const isForeignContent = (url: URL): boolean => isArtifactPreview(url) || url.pathname === MCP_APP_FRAME_PATH;
 
 /**
  * Who may call the shell. Every IPC handler asks this about the sender's frame
  * URL before doing anything. A page on another origin (an OAuth provider, a
  * link the user clicked) gets nothing, even though the window it runs in
- * belongs to us. The artifact preview is refused too, even on the site origin.
+ * belongs to us. The artifact preview and an MCP App's frame are refused too, even on the site origin.
  */
 export const isTrustedUrl = (origin: URL, raw: string | undefined): boolean => {
     if (raw === undefined) {
@@ -24,7 +32,7 @@ export const isTrustedUrl = (origin: URL, raw: string | undefined): boolean => {
     try {
         const url = new URL(raw);
 
-        return url.origin === origin.origin && !isArtifactPreview(url);
+        return url.origin === origin.origin && !isForeignContent(url);
     } catch {
         return false;
     }
@@ -77,6 +85,23 @@ export const isOwnFrame = (
 ): boolean =>
     contents !== undefined && event.sender === contents && event.senderFrame != null && event.senderFrame === contents.mainFrame && event.senderFrame.url === pageUrl;
 
+/**
+ * Whether an address is one of a shared preview (`docs/agents/desktop-preview.md`): one host below the build's preview domain, over https. The site shows it in
+ * a frame, whose first answer is a redirect; every other redirect in a frame goes through `classifyUrl`.
+ */
+export const isPreviewFrame = (raw: string, domain: string | undefined): boolean => {
+    const url = URL.parse(raw);
+
+    return (
+        url !== null &&
+        domain !== undefined &&
+        url.protocol === "https:" &&
+        url.port === "" &&
+        url.hostname.endsWith(`.${domain}`) &&
+        !url.hostname.slice(0, -domain.length - 1).includes(".")
+    );
+};
+
 export type UrlClass = "artifact" | "external" | "oauth" | "site";
 
 /**
@@ -96,5 +121,5 @@ export const classifyUrl = (origin: URL, raw: string): UrlClass => {
         return "external";
     }
 
-    return isArtifactPreview(parsed) ? "artifact" : "site";
+    return isForeignContent(parsed) ? "artifact" : "site";
 };

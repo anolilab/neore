@@ -10,7 +10,7 @@ shows the same server on the person's other devices (`services/preview-relay`, `
   (`acp/ports/`): macOS and Linux, a local agent (a server's agent has no `agentPid`), nothing outside the agent's tree.
 - No page, backend call, ACP command or site channel can open one. The IPC argument is `{ sessionId, pid, startedAt, name, port }`
   and the handler never takes a URL (`device/validate.ts#readPreviewRequest`).
-- Neore opens no listener and sends nothing to the backend. The window connects out to loopback.
+- Until it is shared, Neore opens no listener and sends nothing to the backend. The window connects out to loopback.
 
 ## Checks, in order, before the window opens
 
@@ -118,8 +118,74 @@ All of it once, and none of it before: without these values no relay is deployed
 4. In the GitHub environment (production, staging or preview; the stages of pull requests never get a relay): variables `PREVIEW_DOMAIN` (`example.net`) and `PREVIEW_ZONE_ID` (32 characters, on the zone's overview page), secret
    `PREVIEW_TICKET_KEY` (`openssl rand -hex 32`). Each environment
    needs a domain of its own: two would fight over one route. The next deploy makes the Worker, its wildcard route and the DNS record.
-5. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
+   The web app takes the same `PREVIEW_DOMAIN` at its build, for its content policy and to offer the card.
+5. Set the repository variable `DESKTOP_PREVIEW_DOMAIN` to production's domain. The desktop app is built with it (`NEORE_PREVIEW_DOMAIN`) and connects to
+   nothing else, so sharing appears in the next desktop release, not with the deploy.
+   Before production has one: give staging a domain first, and go through "Only a deployed relay can show" at the end of this page, with a phone. Nobody has yet.
+6. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
    cookie for the whole domain, which the same browser sends to the owner's other shares.
+
+## The computer's side
+
+`acp/preview/share.ts` asks the person, then the backend (`POST /hosts/preview`, signed by the device core with the `preview` domain), then connects to the
+relay with the ticket it was given. `tunnel.ts` answers the relay's requests from the local server.
+
+- `share` begins it with a random id that counts once. Without an answer the computer says `stop` for that id and the person can try again.
+- `beat` every 15 seconds asks whether it may go on. A stop on another device, a locked or deleted chat, a removed computer and a changed project scope all
+  come back as a "no". `connect`, with an id of its own, is the only thing that gives a new ticket after the first.
+- Four beats without an answer end it: nobody could stop the share any more.
+- The preview's guard looks at the server every 5 seconds. A request that comes when the last look is over 10 seconds old (the computer slept) waits for a new one.
+
+## The viewer's side
+
+A card above the composer of the chat (`apps/web/src/features/chat/host/host-preview.tsx`), for the owner alone and only in a build with
+`VITE_PREVIEW_DOMAIN`. It asks the backend for a ticket and posts it as a form (`host-preview-entry.ts`), into its frame or a new tab.
+
+- **The frame**: `allow-scripts allow-same-origin allow-forms`, and `allow=""`. Never add a way out of it (top navigation, popups, downloads), nor dialogs.
+  `frame-src` holds the preview domain's hosts, `form-action` their entry, and nothing wider.
+- **What the page tried from in there** (a review's attacks, all of which worked first): it sent its frame to an address of the app between the two clicks of a
+  double click, so the second landed on a button of ours: the app's pages can no longer be framed by anyone, itself included. It pulled the cursor out of the
+  composer and read what was typed: `use-keep-focus.ts` keeps the frame inert until the person goes there, by pointer, tap or Tab. In the desktop app its redirects opened windows:
+  one from a preview's frame now goes nowhere else.
+- **The tab** is opened during the click, empty, because a browser blocks one that is opened after waiting for the ticket. Its `opener` is cut before anything
+  is loaded into it.
+- **The app's referrer policy matters**: the relay takes a ticket only with the app's own `Origin`, which a browser replaces with `null` on a page whose policy
+  is `no-referrer`. A chat reached inside the app from a page that holds a bearer address (`lib/snapshot-link.ts`) has that policy until it is reloaded, so
+  the entry sets `strict-origin` first: the origin, never a path.
+- **Inside the desktop app** the frame's first answer is a redirect, which the shell would send to the system browser: `trust.ts#isPreviewFrame` keeps one on
+  the preview domain in its frame. A build that knows of it says so (`preview-frames`), and the card offers no frame in one that does not.
+
+## Straight to the other computer
+
+```text
+window on computer B ──▶ door on 127.0.0.1 ──┬── TCP, encrypted ──▶ computer A, on its LAN, Tailscale or NetBird address ──▶ 127.0.0.1:<port>
+                                              └── https ──▶ the relay ──▶ computer A
+```
+
+In the desktop app the card also offers a window. It goes straight to the computer that shares where the two reach each other, and through the relay otherwise.
+Code: `apps/desktop/src/acp/preview/direct/`.
+
+- **Only between two desktop apps.** A browser page cannot do it: an `https` page may not talk to a plain address of the network, and a certificate for one
+  does not exist. A browser and a phone use the relay.
+- **Not instead of the relay**: sharing still needs the preview domain, the backend's yes and its beats. A share without a relay would be a second feature
+  with a second set of rules.
+- **How they find each other.** The sharing computer says where it listens with its beats (`places`), and the backend tells it to the owner's app together with
+  the key. Tailscale and NetBird need nothing special: both give a computer an address of `100.64.0.0/10` (NetBird a block of it for each account), and Tailscale, or a NetBird network with IPv6 on, a private IPv6 one.
+  A NetBird network whose administrator chose a range that is not private is not used: the page goes through the relay.
+- **Why our own handshake code.** The app has no library for Noise, and TLS with a shared key is not offered by the TLS library Electron is built with. The pattern is
+  a published one, checked against a published test vector (`noise.test.ts`), with the primitives of the runtime. It gives each connection fresh keys, so
+  a key that leaks later opens no recorded connection.
+- **The relay first, then all places at once, 1.5 seconds, the first one wins.** The ticket is what shows that there is a share at all, so without the relay's yes
+  nothing on the network is touched, and a computer without internet access opens no window. A failure takes the whole 1.5 seconds: the site names the places, and in a review a
+  page of it could tell an open port from a closed one by the time. A broken direct connection sends the next request through the
+  relay and is tried again every 30 seconds. While something waits for an answer, a silence of 4 seconds is asked about, and after 4 more the relay takes over. A WebSocket does not move: it closes and the page's own code connects again, as after any lost connection.
+- **The page's address stays** (`http://127.0.0.1:<port of the door>`) when the way changes, so its storage and logins do. The door rewrites `Origin`, `Referer`
+  and `Location` to what the page would have had at the relay, so the server behind it sees no difference.
+- **The relay is told every minute that somebody looks** (`/__neore/here`), or it would end a share nobody uses there.
+- **What the network sees**: an open port on the sharing computer, encrypted bytes, their size and timing. The first message shows neither the share's name nor the person.
+- **What a compromised site can still do**: name a computer of its own on the same network, with a key of its own, for a share that exists. The window then says
+  "directly from your computer" about a page of the site's. The page is shown as every stranger's page is, and only a proof from the backend could tell.
+- macOS asks once whether the app may reach the local network. A "no" means the relay is used.
 
 To check: `https://aaaaaaaaaaaaaaaaaaaaaaaaaa.<domain>/` answers 401 and `https://www.<domain>/` 404, both with the relay's own page.
 

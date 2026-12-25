@@ -3,6 +3,7 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { useCommandDialogStore } from "@/components/command-dialog-store";
@@ -142,6 +143,69 @@ export const RecordVoiceNote: Story = {
 
         // The menu fades in.
         await waitFor(() => expect(entry).toBeVisible(), PAGE_WAIT);
+    },
+};
+
+/** Dark mode on pure black (`data-dark-style`): text, borders and cards stay readable where every surface moves down to #000. */
+export const PureBlack: Story = {
+    beforeEach: () => {
+        document.documentElement.dataset.darkStyle = "black";
+
+        return () => {
+            delete document.documentElement.dataset.darkStyle;
+        };
+    },
+    globals: { theme: "dark" },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await expect(getComputedStyle(document.documentElement).getPropertyValue("--background").trim()).toBe("#000000");
+    },
+};
+
+/** The browser's speech recognition: it hears one phrase as soon as it starts. Called with `new`. */
+function createStoryRecognition() {
+    const recognition = {
+        abort: () => recognition.onend?.(),
+        addEventListener: () => {},
+        onend: null as (() => void) | null,
+        onresult: null as ((event: unknown) => void) | null,
+        start: () => {
+            setTimeout(() => recognition.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "Move the launch to Friday" }, isFinal: false }] }), 0);
+        },
+        stop: () => recognition.onend?.(),
+    };
+
+    return recognition;
+}
+
+/** A voice take running: its words are in the message box, with Stop and, beside it, the button that throws the take away. */
+export const VoiceTake: Story = {
+    beforeEach: () => {
+        const speech = globalThis as { SpeechRecognition?: unknown };
+        const real = speech.SpeechRecognition;
+
+        speech.SpeechRecognition = createStoryRecognition;
+
+        return () => {
+            speech.SpeechRecognition = real;
+            useChatUIStore.getState().clearComposer();
+        };
+    },
+    // No realtime token: the take runs on the browser's own recognition.
+    parameters: { msw: { handlers: { speech: http.post("/api/scribe-token", () => new HttpResponse(null, { status: 404 })) } } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await userEvent.click(await pressable(canvas, "Voice input"));
+
+        const message = canvas.getByRole("textbox", { name: "Message" });
+
+        await waitFor(() => expect(message).toHaveTextContent("Move the launch to Friday"), STATE_WAIT);
+        await userEvent.click(await canvas.findByRole("button", { name: "Cancel voice input" }, STATE_WAIT));
+        await waitFor(() => expect(message).not.toHaveTextContent("Move the launch"));
+
+        // The state the story shows: a new take, still listening.
+        await userEvent.click(await pressable(canvas, "Voice input"));
+        await canvas.findByRole("button", { name: "Stop listening" }, STATE_WAIT);
     },
 };
 
@@ -368,7 +432,7 @@ export const FailedReply: Story = {
 };
 
 /**
- * A thread whose permission is read-only, shown on the chat route, which still renders its composer for it. The read-only
+ * A chat whose permission is read-only, shown on the chat route, which still renders its composer for it. The read-only
  * view a share link opens is the public page, asserted in `shared-thread.stories`.
  */
 export const ReadOnlyShare: Story = {
@@ -673,7 +737,7 @@ export const HostThreadWorktree: Story = {
     play: async ({ canvas }) => {
         const popup = await openWorktreePopup(canvas, /^Worktree: neore\/0a1b2c3d$/u);
 
-        await expect(within(popup).getByText("This thread works in its own worktree")).toBeVisible();
+        await expect(within(popup).getByText("This chat works in its own worktree")).toBeVisible();
         await expect(within(popup).getByText("neore/0a1b2c3d")).toBeVisible();
         await lunoraIdle();
     },
@@ -730,7 +794,7 @@ export const CommandPaletteOpen: Story = {
         useCommandDialogStore.getState().openCommandPalette();
 
         const dialog = within(document.body);
-        const input = await dialog.findByPlaceholderText("Search threads, navigate, or perform actions...", undefined, PAGE_WAIT);
+        const input = await dialog.findByPlaceholderText("Search chats, navigate, or perform actions...", undefined, PAGE_WAIT);
 
         await waitFor(() => expect(input).toBeVisible());
         // The footer legend: move, open, the `#` state filter and close.

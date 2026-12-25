@@ -4,7 +4,7 @@ export const SHARED_ROW_ATTRIBUTE = "data-shared-thread-id";
 /** Marks the section bar, which holds the Shared section: where focus goes when no shared row is left. */
 export const SECTION_BAR_ATTRIBUTE = "data-section-bar";
 
-/** Marks every New Thread button (the dock's, the rail's, a phone sheet's): the last place focus can go, a control that shows it has focus. */
+/** Marks every New chat button (the dock's, the rail's, a phone sheet's): the last place focus can go, a control that shows it has focus. */
 export const NEW_THREAD_ATTRIBUTE = "data-new-thread";
 
 /** Marks a refused row's `<li>`: it takes focus itself, where a live row's link does. */
@@ -22,7 +22,7 @@ const rowTarget = (threadId: string, includeGone: boolean): HTMLElement | null =
 
 /**
  * A shared row that held focus is leaving (a read dropped it, or it is a live row again): focus goes to the row itself if it lives on,
- * else to the nearest remaining shared row, else to the section bar's chosen section, else to the dock's New Thread button. Call it from the row's layout
+ * else to the nearest remaining shared row, else to the section bar's chosen section, else to the dock's New chat button. Call it from the row's layout
  * cleanup, while the row is still in the page, so its neighbours can be read; the move itself waits for the commit to finish.
  */
 export const handOffFocus = (row: HTMLElement, threadId: string): void => {

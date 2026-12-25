@@ -79,7 +79,7 @@ const ThreadShortcutsListener: FC<ThreadShortcutsListenerProperties> = ({ isOwne
         <>
             {confirmDialog}
             <DeleteConfirmationDialog
-                description={t`Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation.`}
+                description={t`Are you sure you want to delete this chat? This action cannot be undone and will permanently remove all messages in this conversation.`}
                 onConfirm={() => {
                     if (deleteTargetId !== undefined) {
                         handleDeleteThread(deleteTargetId);
@@ -93,7 +93,7 @@ const ThreadShortcutsListener: FC<ThreadShortcutsListenerProperties> = ({ isOwne
                     }
                 }}
                 open={deleteTargetId !== undefined}
-                title={t`Delete thread?`}
+                title={t`Delete chat?`}
             />
         </>
     );

@@ -344,6 +344,8 @@ jobs:
                         # secret alone kills every credential flow, the site key alone
                         # shows a challenge nothing checks.
                         VITE_TURNSTILE_SITE_KEY: "${{ secrets.VITE_TURNSTILE_SITE_KEY }}"
+                        # The domain of shared previews, for the page's content policy: the same variable the deploy step reads.
+                        VITE_PREVIEW_DOMAIN: "${{ vars.PREVIEW_DOMAIN }}"
                         # The source-map upload (scripts/upload-web-sourcemaps.sh).
                         POSTHOG_CLI_API_KEY: "${{ secrets.POSTHOG_CLI_API_KEY }}"
                         POSTHOG_CLI_PROJECT_ID: "${{ vars.POSTHOG_PROJECT_ID }}"
@@ -412,6 +414,15 @@ jobs:
                   LLM_GATEWAY_SIGNING_SECRET: "${{ secrets.LLM_GATEWAY_SIGNING_SECRET }}"
                   # The gateway's PUBLIC origin (custom domain, PUBLIC_GATEWAY_URL).
                   LLM_GATEWAY_URL: "${{ steps.origins.outputs.gateway }}"
+                  # The shared secret of the document-jobs Worker (services/document-jobs), which builds a Docker
+                  # image of the document-parser during this deploy (Dockerfile.ocr, Tesseract in) and pushes it to
+                  # Cloudflare's registry through Alchemy. Nothing calls that Worker yet; unset, it refuses every
+                  # call. A long random string.
+                  DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"
+                  # "true" (a repository or environment variable) declares the Worker, its container and its queues: off by default.
+                  DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"
+                  # "true" (with DOCUMENT_JOBS_ENABLED) gives document-jobs a workers.dev URL for the staging placement check; leave it unset otherwise.
+                  DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"
                   # Authenticates the backend's own job dispatch (the jobs queue
                   # consumer and the SchedulerDO). A long random string; nothing
                   # outside the backend Worker ever sends it.
@@ -477,6 +488,8 @@ jobs:
                   TEAMMATE_STEERING: "${{ vars.TEAMMATE_STEERING }}"
                   # Repository VARIABLE: "true"/"1" lets the agent hand the person a secret on a card, outside the chat.
                   AGENT_SENDS_SECRETS: "${{ vars.AGENT_SENDS_SECRETS }}"
+                  # Repository VARIABLE: "true"/"1" serves machines paired by code (`neore-host run`).
+                  HEADLESS_HOST_SERVICE: "${{ vars.HEADLESS_HOST_SERVICE }}"
                   JWKS: "${{ secrets.JWKS }}"
                   # Services
                   GOOGLE_CLIENT_ID: "${{ secrets.GOOGLE_CLIENT_ID }}"

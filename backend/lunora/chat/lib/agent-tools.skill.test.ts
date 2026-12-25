@@ -33,7 +33,9 @@ vi.mock("./tool-builder", () => {
             { available: true, category: "search", name: "webSearch" },
             { available: true, category: "interaction", name: "askUser" },
             { available: true, category: "interaction", name: "requestSecret" },
+            { available: true, category: "archive", name: "keepChatAfterMerge" },
             { available: true, category: "issue", name: "linkIssue" },
+            { available: true, category: "interaction", name: "waitForPerson" },
             { available: true, category: "pullRequest", name: "readPullRequest" },
             { available: true, category: "pullRequest", name: "mergePullRequest" },
             { available: true, category: "code", name: "codeExecution" },
@@ -94,8 +96,8 @@ vi.mock("../../connectors/lib/grant-runtime", () => {
 
 let overrides: Record<string, string>;
 
-/** What `source_control_issue_agent:issueLinkAllowed` answers. */
-let issueLinkAllowed: boolean;
+/** What the reads that offer the chat's own marks (`linkIssue`, `keepChatAfterMerge`) answer. */
+let chatMarksAllowed: boolean;
 
 /** A ctx whose run belongs to no bot: the bot's selection is answered here, so the ordered answers below stay in step. */
 const noBot = (runQuery: (reference: unknown, args: never) => unknown): ActionCtx =>
@@ -106,9 +108,14 @@ const noBot = (runQuery: (reference: unknown, args: never) => unknown): ActionCt
                 return null;
             }
 
-            // Neither does whether the chat may take an issue link.
-            if (reference === internal.source_control.issue_agent.issueLinkAllowed) {
-                return issueLinkAllowed;
+            // Neither does whether the chat may take a mark.
+            if (reference === internal.source_control.issue_agent.issueLinkAllowed || reference === internal.source_control.merge_keep.keepAfterMergeOffered) {
+                return chatMarksAllowed;
+            }
+
+            // The chat is in no project the agent could change.
+            if (reference === internal.projects.agent_update.projectUpdateOffered) {
+                return false;
             }
 
             // Nothing is turned off for the chat, which takes no turn of them either.
@@ -136,7 +143,7 @@ const toolNames = async (skillTools?: { additionalTools?: string[]; disabledTool
 };
 
 beforeEach(() => {
-    issueLinkAllowed = false;
+    chatMarksAllowed = false;
     overrides = {};
     mcpTools = { descriptors: new Map(), tools: {} };
     connectorServers = [];
@@ -623,7 +630,9 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered, then the createAgent tool.
+            // Whether the follow-up tool is offered, the two sidebar tools, then the createAgent tool.
+            .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             // Whether the chat holds a document with text (`readDocument`).
@@ -678,7 +687,9 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered, then the createAgent tool.
+            // Whether the follow-up tool is offered, the two sidebar tools, then the createAgent tool.
+            .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             // Whether the chat holds a document with text (`readDocument`).
@@ -764,7 +775,7 @@ describe("buildAgentTools pull request tools", () => {
     });
 });
 
-describe("buildAgentTools issue link tool", () => {
+describe.each(["linkIssue", "keepChatAfterMerge"])("buildAgentTools chat mark tool %s", (name) => {
     const toolsFor = async (skillTools?: { additionalTools: string[] }): Promise<Record<string, unknown>> => {
         const runQuery = vi.fn();
 
@@ -783,18 +794,18 @@ describe("buildAgentTools issue link tool", () => {
         return tools;
     };
 
-    it("is offered, unasked, to a thread that may take a link", async () => {
-        issueLinkAllowed = true;
+    it("is offered, unasked, to a thread that may take it", async () => {
+        chatMarksAllowed = true;
 
         const tools = await toolsFor();
 
-        expect(tools.linkIssue).toBeDefined();
-        expect((tools.linkIssue as { needsApproval?: unknown }).needsApproval).not.toBe(true);
+        expect(tools[name]).toBeDefined();
+        expect((tools[name] as { needsApproval?: unknown }).needsApproval).not.toBe(true);
     });
 
     it("cannot be added by a skill to a thread that may not", async () => {
-        const tools = await toolsFor({ additionalTools: ["linkIssue"] });
+        const tools = await toolsFor({ additionalTools: [name] });
 
-        expect(tools.linkIssue).toBeUndefined();
+        expect(tools[name]).toBeUndefined();
     });
 });

@@ -31,21 +31,21 @@ const MessengerPage: FC = () => {
 
     const platforms: PlatformDef[] = [
         {
-            description: t`Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list.`,
+            description: t`Send messages to the AI bot via Telegram. Conversations appear as chats in your chat list.`,
             icon: Telegram,
             iconColor: "bg-[#0088cc]",
             id: "telegram",
             name: "Telegram",
         },
         {
-            description: t`Connect Slack to send messages and @mentions to the AI. Threads are preserved across platforms.`,
+            description: t`Connect Slack to send messages and @mentions to the AI. Slack threads are preserved across platforms.`,
             icon: Slack,
             iconColor: "bg-[#4A154B]",
             id: "slack",
             name: "Slack",
         },
         {
-            description: t`Chat with the AI bot in Discord channels. Each channel maps to a separate thread.`,
+            description: t`Chat with the AI bot in Discord channels. Each channel maps to a separate chat.`,
             icon: Discord,
             iconColor: "bg-[#5865F2]",
             id: "discord",
@@ -59,7 +59,7 @@ const MessengerPage: FC = () => {
             name: "WhatsApp",
         },
         {
-            description: t`Connect a LINE Official Account through the Messaging API. Each chat or group becomes its own thread.`,
+            description: t`Connect a LINE Official Account through the Messaging API. Each LINE chat or group becomes its own Neore chat.`,
             icon: Line,
             iconColor: "bg-[#06C755]",
             id: "line",
@@ -73,7 +73,7 @@ const MessengerPage: FC = () => {
             name: "Feishu / Lark",
         },
         {
-            description: t`Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a thread.`,
+            description: t`Talk to the AI from Microsoft Teams through an Azure Bot. Each Teams conversation maps to a chat.`,
             icon: Users,
             iconColor: "bg-[#5059C9]",
             id: "teams",
@@ -95,7 +95,7 @@ const MessengerPage: FC = () => {
 
     return (
         <SettingsCard
-            description={t`Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your thread list with the platform tag.`}
+            description={t`Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your chat list with the platform tag.`}
             title={t`Messenger Integration`}
         >
             {isLoading ? (

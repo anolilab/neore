@@ -7,7 +7,8 @@ import { formatQuote } from "@/features/chat/core/utils/quote-selection";
 import { scrollToMessageChannel } from "@/features/chat/core/utils/scroll-to-message";
 
 import { plainTextToHtml } from "../plain-text";
-import QuoteChip, { insertQuoteChip, quoteRestoreDraft, refreshQuoteChipLabels } from "./quote-chip";
+import { refreshChipLabels } from "./block-chip";
+import QuoteChip, { insertQuoteChip, quoteRestoreDraft } from "./quote-chip";
 
 const labels = () => {
     return { goToReply: "Go to reply" };
@@ -374,7 +375,7 @@ describe("the quote chip's labels after an in-place locale switch", () => {
 
         expect(linkLabels(editor)).toEqual(["Go to reply"]);
 
-        refreshQuoteChipLabels(editor.view.dom);
+        refreshChipLabels(editor.view.dom);
 
         expect(linkLabels(editor)).toEqual(["Zur Antwort"]);
     });

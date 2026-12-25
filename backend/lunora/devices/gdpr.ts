@@ -9,6 +9,7 @@ import { v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { carryCallOf } from "../acp/lib/carry-calls";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
 import { inputWithoutContext, isAcpAuthTool } from "./lib/state";
@@ -48,8 +49,8 @@ export const collectDevicesForExport = internalQuery
                     error,
                     exitCode,
                     input: exportedInput(call),
-                    // A restore's or a move's output is a list of the person's relative paths, held only until it is acknowledged: never exported. A sign-in call keeps none.
-                    output: toolName === "acp_restore" || toolName === "acp_move" || isAcpAuthTool(toolName) ? undefined : output,
+                    // A restore's, a move's or a handoff's output is a list of the person's relative paths, held only until it is acknowledged: never exported. A sign-in call keeps none.
+                    output: toolName === "acp_restore" || carryCallOf(toolName) !== undefined || isAcpAuthTool(toolName) ? undefined : output,
                     status,
                     taintedBy,
                     threadId,
@@ -73,6 +74,7 @@ export const collectDevicesForExport = internalQuery
                     platform,
                     projectIds,
                     transport,
+                    worktreeFolders,
                 }) => {
                     return {
                         acpOffers,
@@ -90,6 +92,8 @@ export const collectDevicesForExport = internalQuery
                         projectIds,
                         tools: (manifest ?? []).map((tool) => tool.name),
                         transport,
+                        // `folderRepoKeys` is left out: a hash under the account's own key that says nothing without it.
+                        worktreeFolders,
                     };
                 },
             ),

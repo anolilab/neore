@@ -21,6 +21,7 @@ import type { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import type { PermissionGate } from "./permission";
 import type { QuestionGate } from "./question";
+import type { QuotaPool, QuotaSource } from "./quota";
 import type { RemoteAgents } from "./remote-process";
 import type { AcpView, SpawnPlan } from "./types";
 
@@ -54,6 +55,8 @@ export interface ServerAgentsOptions {
     guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
+    /** Told what an agent on a server says is used of its account's plan (`quota.ts`). */
+    onQuota?: (source: QuotaSource, pools: QuotaPool[]) => void;
     /** A session of Neore's own agent is open on a server, with the id of the record the agent saves there. */
     onSavedSession?: (deviceId: string, nativeSessionId: string) => void;
     /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
@@ -415,6 +418,7 @@ export class ServerAgents {
             log: options.log,
             observer: poster,
             onChange: options.onChange,
+            onQuota: (source, pools) => options.onQuota?.({ ...source, place: this.record(deviceId).name, placeId: deviceId }, pools),
             ...options.onSavedSession !== undefined && { onSavedSession: (nativeSessionId: string) => options.onSavedSession?.(deviceId, nativeSessionId) },
             plan: async (agentKey, folder) => {
                 if (folder === null) {

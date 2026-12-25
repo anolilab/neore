@@ -159,7 +159,7 @@ describe("ThreadSidebar tabs", () => {
         render(<ThreadSidebar threadId="t1" />);
 
         expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
-        expect(screen.getByRole("tab", { name: "Thread" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: "Chat" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.queryByText("files tab")).toBeNull();
     });
 

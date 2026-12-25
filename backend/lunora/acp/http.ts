@@ -25,10 +25,12 @@ import type { HttpActionCtx, Infer } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { isDeviceSignature } from "../devices/lib/signing";
 import { vCapabilityReport } from "../lib/capability-report";
+import { accountRepoKey } from "../lib/encryption";
 import { isUploadId } from "../lib/chat-upload-staging";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { readHandoffFlag } from "./lib/handoff-flag";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
 
@@ -393,23 +395,36 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
     }
 };
 
-/** A signed post of a paired computer, as far as every route that takes one checks it. */
-export interface VerifiedDevicePost {
+/** A post that claims to be a paired computer's: everything about it that is known before its signature is checked. */
+export interface DevicePost {
+    /** The parsed body, for what a route sends beside `payload` and `signature`. */
+    body: Record<string, unknown>;
     /** The payload parsed: a record, naming its device. */
     claimed: Record<string, unknown>;
     deviceId: string;
     ownerId: string;
     /** The payload string the signature covers. */
     payload: string;
+    signature: string;
 }
 
+interface SignedPost {
+    deviceId: string;
+    now: number;
+    payload: string;
+    signature: string;
+}
+
+const verifyTurnPost = async (ownerId: string, post: SignedPost): Promise<{ userId: string } | null> =>
+    await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, post);
+
 /**
- * The checks every signed post of a paired computer starts with, in this order: the per-address flood guard, the body cap, the `{ payload,
+ * What every signed post of a paired computer starts with, in this order: the per-address flood guard, the body cap, the `{ payload,
  * signature }` shape (a signature that is not 64 hex characters can belong to no device, so it is refused before any lookup and its answer cannot
- * tell whether a device exists), the device the payload names, its owner from the route table, and the signature under the `turn` domain on the
- * owner's shard. The `Response` is the refusal to send; every authentication failure is the same 401.
+ * tell whether a device exists), the device the payload names and its owner from the route table. The signature is NOT checked here: the route does
+ * that next, on the owner's shard. The `Response` is the refusal to send; every authentication failure is the same 401.
  */
-export const verifyDevicePost = async (context: HttpActionCtx, request: Request, maxBytes: number): Promise<Response | VerifiedDevicePost> => {
+export const readDevicePost = async (context: HttpActionCtx, request: Request, maxBytes: number): Promise<DevicePost | Response> => {
     const now = Date.now();
 
     if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
@@ -422,9 +437,9 @@ export const verifyDevicePost = async (context: HttpActionCtx, request: Request,
         return json({ error: "too_large" }, 413);
     }
 
-    const body = parseJson(text);
-    const payload = isRecord(body) ? body.payload : undefined;
-    const signature = isRecord(body) ? body.signature : undefined;
+    const parsed = parseJson(text);
+    const body = isRecord(parsed) ? parsed : {};
+    const { payload, signature } = body;
 
     if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
         return unauthorized();
@@ -439,13 +454,33 @@ export const verifyDevicePost = async (context: HttpActionCtx, request: Request,
 
     const ownerId = await deviceOwner(context, deviceId, now);
 
-    if (ownerId === null) {
-        return unauthorized();
+    return ownerId === null ? unauthorized() : { body, claimed, deviceId, ownerId, payload, signature };
+};
+
+/** A signed post of a paired computer, as far as every route that takes one checks it. */
+export type VerifiedDevicePost = Pick<DevicePost, "claimed" | "deviceId" | "ownerId" | "payload">;
+
+/**
+ * The checks of {@link readDevicePost}, then the signature under the `turn` domain on the owner's shard. A route with a signing domain of its own passes the
+ * query that checks it as `verify`.
+ */
+export const verifyDevicePost = async (
+    context: HttpActionCtx,
+    request: Request,
+    maxBytes: number,
+    verify: (ownerId: string, post: SignedPost) => Promise<{ userId: string } | null> = verifyTurnPost,
+): Promise<Response | VerifiedDevicePost> => {
+    const post = await readDevicePost(context, request, maxBytes);
+
+    if (post instanceof Response) {
+        return post;
     }
+
+    const { claimed, deviceId, ownerId, payload, signature } = post;
 
     // The route said whose device this is; the shard's own device row must agree. This is the only call made
     // before the signature is known good: a fixed query that returns the owner or null, never data.
-    const verified = await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, { deviceId, now: Date.now(), payload, signature });
+    const verified = await verify(ownerId, { deviceId, now: Date.now(), payload, signature });
 
     return verified?.userId === ownerId ? { claimed, deviceId, ownerId, payload } : unauthorized();
 };
@@ -541,6 +576,41 @@ export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Re
     }
 };
 
+/** The question names the computer and a time. */
+const MAX_REPO_KEY_BYTES = 1024;
+
+/**
+ * `POST /hosts/repo-key` — a paired computer asks for its account's key for the hashes that stand for a repository and a pushed commit in what it reports
+ * (`apps/desktop/src/acp/handoff/repo-key.ts`). Body `{ payload, signature }`, the payload signed under the `turn` domain like a fork-hold question: `{ v: 1,
+ * kind: "turn", check: "repo_key", deviceId, issuedAt }`. The key goes to the computer's main process alone: no procedure returns it, so it is in no stored
+ * result and no page ever sees it. Never to a server or a machine paired by code: neither carries work.
+ */
+export const hostRepoKeyHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const verified = await verifyDevicePost(context, request, MAX_REPO_KEY_BYTES);
+
+    if (verified instanceof Response) {
+        return verified;
+    }
+
+    if (verified.claimed.check !== "repo_key") {
+        return json({ error: "malformed" }, 400);
+    }
+
+    const outcome = await inSystemShard(
+        context,
+        verified.ownerId,
+        async (shardContext) => await shardContext.runMutation(internal.acp.handoff.admitRepoKeyRequest, { deviceId: verified.deviceId }),
+    );
+
+    if (outcome !== "admitted") {
+        return outcome === "limited" ? json({ error: "rate_limited" }, 429) : json({ error: "refused" }, 403);
+    }
+
+    // The key also deletes a branch of an account whose flag is off by now. `offers` says whether the folders' repositories are to be named at all,
+    // and is left out when nobody knows: the computer then keeps to what it was told last.
+    return json({ key: await accountRepoKey(verified.ownerId), offers: await readHandoffFlag(verified.ownerId) }, 200);
+};
+
 /** A question names at most fifty eight-digit ids: a few kilobytes. */
 const MAX_WORKTREE_STATE_BYTES = 8192;
 
@@ -604,38 +674,13 @@ const worktreeRequest = (claimed: Record<string, unknown>): { ids: string[] } | 
  * owner is `unknown`, which the computer never removes on.
  */
 export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
-    const now = Date.now();
+    const post = await readDevicePost(context, request, MAX_WORKTREE_STATE_BYTES);
 
-    if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
-        return json({ error: "rate_limited" }, 429);
+    if (post instanceof Response) {
+        return post;
     }
 
-    const text = await readCappedBody(request, MAX_WORKTREE_STATE_BYTES);
-
-    if (text === null) {
-        return json({ error: "too_large" }, 413);
-    }
-
-    const body = parseJson(text);
-    const payload = isRecord(body) ? body.payload : undefined;
-    const signature = isRecord(body) ? body.signature : undefined;
-
-    if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
-        return unauthorized();
-    }
-
-    const claimed = parseJson(payload);
-    const deviceId = isRecord(claimed) ? claimed.deviceId : undefined;
-
-    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
-        return unauthorized();
-    }
-
-    const ownerId = await deviceOwner(context, deviceId, now);
-
-    if (ownerId === null) {
-        return unauthorized();
-    }
+    const { claimed, deviceId, ownerId, payload, signature } = post;
 
     const verified = await systemRunners(ownerId).runQuery(internal.acp.worktree_state.verifyWorktreeStatePost, {
         deviceId,
@@ -654,7 +699,7 @@ export const hostWorktreeStateHttpAction = async (context: HttpActionCtx, reques
     }
 
     // Signed, so the question is the computer's own; the shape is checked all the same, as the core signs only these two.
-    const wanted = worktreeRequest(isRecord(claimed) ? claimed : {});
+    const wanted = worktreeRequest(claimed);
 
     if (wanted === null) {
         return json({ error: "malformed" }, 400);

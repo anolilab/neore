@@ -7,9 +7,13 @@ import type { ThreadRow } from "@/offline/types";
 /** Whether the chat is snoozed at `now`: it raises nothing and sorts last until its time. */
 export const isSnoozedAt = (row: ThreadRow, now: number): boolean => row.snoozedUntil !== undefined && row.snoozedUntil > now;
 
+/** Whether a command left running on the person's computer waits for them at `now`: it does so while the reply runs, too. */
+export const isCommandWaiting = (row: ThreadRow, now: number): boolean => !row.isLocked && row.inputNeededUntil !== undefined && row.inputNeededUntil > now;
+
 /**
  * What one chat of a collection shows, from the row as the list holds it. The same order as the web list's own rule: archived and
- * snoozed are `none`, a locked chat is `idle` whatever its stub carries, a run in flight is `working` even when it also asks.
+ * snoozed are `none`, a locked chat is `idle` whatever its stub carries, a run in flight is `working` even when it also asks,
+ * unless a command on the person's computer waits for them.
  * Only the chat itself is read: the phone's list loads no descendants, so a running continuation under a root is not counted.
  */
 export const memberStateOf = (row: ThreadRow, now: number): MemberState => {
@@ -19,6 +23,10 @@ export const memberStateOf = (row: ThreadRow, now: number): MemberState => {
 
     if (row.isLocked) {
         return "idle";
+    }
+
+    if (isCommandWaiting(row, now)) {
+        return "needsYou";
     }
 
     if (row.status === "running") {

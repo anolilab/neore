@@ -25,13 +25,15 @@ import {
     headOf,
     isSameText,
     plainText,
+    readable,
+    readList,
     readWritten,
     refused,
     SHA,
     unconfirmed,
     userSchema,
 } from "./gitlab-host";
-import { toMs } from "./shared";
+import { toMs, withCommits } from "./shared";
 
 /** The host lets one merge request have 200 reviewers. */
 const MAX_REVIEWER_PAGES = 2;
@@ -57,6 +59,8 @@ const stagedSchema = z.object({ id: z.int(), line_code: z.string().nullable().op
 const versionsSchema = z.array(
     z.object({ base_commit_sha: z.string().nullable(), head_commit_sha: z.string(), id: z.int(), start_commit_sha: z.string().nullable() }),
 );
+/** One push to a merge request, with the head it left. */
+const pushSchema = z.object({ created_at: z.string(), head_commit_sha: z.string() });
 const versionDiffsSchema = z.object({ diffs: z.array(z.object({ diff: z.string(), new_path: z.string(), old_path: z.string() })) });
 
 const REQUEST_CHANGES_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { allowsMultipleReviewers userPermissions { canApprove } } }`;
@@ -521,10 +525,20 @@ export const gitlabReviews = (host: GitlabHost): GitlabReviews => {
 
     return {
         listReviewers,
-        listReviews: async (request, ref) => {
+        listReviews: async (request, ref, options) => {
             const items = await readReviews(request, ref);
 
-            return { items, total: items.length };
+            // An approval outlives a push here unless the project resets them, and it names no commit.
+            if (options?.commits !== true || items.every((review) => review.state !== "approved")) {
+                return { items, total: items.length };
+            }
+
+            const versions = await readList(await request(`${host.mergeRequestPath(ref)}/versions`, { query: { per_page: GITLAB_PAGE_SIZE } }));
+            const pushes = readable(pushSchema, versions).map((version) => {
+                return { at: toMs(version.created_at), commitSha: version.head_commit_sha };
+            });
+
+            return { items: withCommits(items, pushes), total: items.length };
         },
         reviewSubmittedAt: async (request, ref, reviewId) => {
             const standing = await readReviews(request, ref);

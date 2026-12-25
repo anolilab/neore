@@ -28,8 +28,8 @@ export const TUTORIAL_GROUPS: { id: string; name: MessageDescriptor; tutorials: 
             {
                 description: msg`Learn how to organize your conversations with tags, projects, pinning, and the sidebar.`,
                 doc: "chat",
-                hash: "thread-management",
-                title: msg`Organizing threads`,
+                hash: "chat-management",
+                title: msg`Organizing chats`,
             },
         ],
     },

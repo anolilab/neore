@@ -6,6 +6,7 @@ import cn from "@neore/ui/utils/cn";
 import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
+import { useDiffViewStore } from "../lib/diff-view-store";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
@@ -61,7 +62,7 @@ const DiffRow = memo(
             fileLink !== undefined && target !== null && copyLabel !== undefined
                 ? {
                       label: `${copyLabel}: ${row.text}`,
-                      onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onActivate: () => onCopy(diffLineUrl(fileLink, target)),
                       onFocusLost,
                       onStop: () => onStop(index),
                       tabStop,
@@ -80,7 +81,9 @@ const DiffRow = memo(
                     rowActs
                     target={row.target}
                 />
-                <span className="flex-1 pl-1 whitespace-pre">{row.text === "" ? " " : row.text}</span>
+                <span className="min-w-0 flex-1 pl-1 whitespace-pre group-data-wrap/diff:wrap-anywhere group-data-wrap/diff:whitespace-pre-wrap">
+                    {row.text === "" ? " " : row.text}
+                </span>
             </span>
         );
     },
@@ -135,6 +138,7 @@ const DiffView = ({
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
+    const wrapLines = useDiffViewStore((state) => state.wrapLines);
     const rows = useMemo(
         () =>
             numberDiffLines(patch).map((line) => {
@@ -146,14 +150,10 @@ const DiffView = ({
 
     return (
         <>
-            <pre className="overflow-x-auto font-mono text-xs leading-5">
+            <pre className="group/diff overflow-x-auto font-mono text-xs leading-5" data-wrap={wrapLines ? "" : undefined}>
                 <code>
                     {rows.map((row, index) => {
-                        const own =
-                            copiedUrl !== undefined &&
-                            fileLink !== undefined &&
-                            row.target !== null &&
-                            diffLineUrl(fileLink, row.target.side, row.target.line) === copiedUrl;
+                        const own = copiedUrl !== undefined && fileLink !== undefined && row.target !== null && diffLineUrl(fileLink, row.target) === copiedUrl;
 
                         return (
                             <DiffRow

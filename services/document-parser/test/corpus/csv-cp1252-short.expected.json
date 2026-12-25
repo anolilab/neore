@@ -1,0 +1,6 @@
+{
+    "mustContain": ["Müller", "Köln"],
+    "mustNotContain": ["M黮ler"],
+    "tables": 1,
+    "note": "Three lines of cp1252 is too little text for xberg's charset guess (it read M黮ler); the body is decoded before xberg."
+}

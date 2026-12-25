@@ -90,10 +90,10 @@ describe("resolveShortcuts", () => {
 
 describe("matchesShortcutQuery", () => {
     it("matches label, group and keys", () => {
-        expect(matchesShortcutQuery("find", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(true);
-        expect(matchesShortcutQuery("chat", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(true);
-        expect(matchesShortcutQuery("ctrl+f", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(true);
-        expect(matchesShortcutQuery("zzz", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(false);
-        expect(matchesShortcutQuery("  ", "Find in thread", "Chat", [])).toBe(true);
+        expect(matchesShortcutQuery("find", "Find in chat", "Chat", ["Ctrl", "F"])).toBe(true);
+        expect(matchesShortcutQuery("chat", "Find in chat", "Chat", ["Ctrl", "F"])).toBe(true);
+        expect(matchesShortcutQuery("ctrl+f", "Find in chat", "Chat", ["Ctrl", "F"])).toBe(true);
+        expect(matchesShortcutQuery("zzz", "Find in chat", "Chat", ["Ctrl", "F"])).toBe(false);
+        expect(matchesShortcutQuery("  ", "Find in chat", "Chat", [])).toBe(true);
     });
 });

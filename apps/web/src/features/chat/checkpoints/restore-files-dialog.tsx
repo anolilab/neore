@@ -17,6 +17,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -299,9 +300,9 @@ const RestoreBody: FC<BodyProps> = ({ messageId, onClose, onRetry, threadId }) =
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={selection.size === 0 || applying} onClick={handleApply} type="button">
+                    <DialogAction disabled={selection.size === 0 || applying} onClick={handleApply} shortcut="mod-enter" type="button">
                         {t`Restore files`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </>
         );

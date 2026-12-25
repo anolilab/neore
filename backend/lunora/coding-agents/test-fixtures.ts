@@ -21,17 +21,21 @@ export const fakeKey = (kind: keyof typeof PARTS): string => PARTS[kind].join("-
 
 const SHAPES = {
     "anthropic-shaped": ["sk", "ant", "api03", "fakefakefakefake"],
+    "azure-personal-shaped": ["fake".repeat(19), "0000"],
     "github-oauth-shaped": ["gho", "fakefakefakefakefakefake"],
     "github-pat-shaped": ["github", "pat", "FAKE0FAKE0FAKE0FAKE0FAKE0"],
     "github-personal-shaped": ["ghp", "fakefakefakefakefakefake"],
+    "gitlab-personal-shaped": ["glpat", "fakefakefakefakefakefake"],
     "openai-shaped": ["sk", "proj", "fakefakefakefakefakefake"],
 } as const;
 
 const SEPARATOR: Record<keyof typeof SHAPES, string> = {
     "anthropic-shaped": "-",
+    "azure-personal-shaped": "AZDO",
     "github-oauth-shaped": "_",
     "github-pat-shaped": "_",
     "github-personal-shaped": "_",
+    "gitlab-personal-shaped": "-",
     "openai-shaped": "-",
 };
 

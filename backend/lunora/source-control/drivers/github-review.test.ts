@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest, HostRequestOptions } from "../origin-fetch";
 import type { ReviewSubmission } from "../types";
+import type { HostDriver } from "../driver";
 import { githubDriver } from "./github";
 
 const REF = { number: 7, repository: "octo/hello" };
@@ -261,19 +262,35 @@ describe("review threads", () => {
 });
 
 describe("replies and resolving", () => {
+    /** A host whose review comment is on pull request `number`, and which answers a reply with `reply`. */
+    const commentOn = (number: number, reply: unknown) => (call: Sent) =>
+        call.method === "GET" ? { pull_request_url: `https://api.github.com/repos/octo/hello/pulls/${String(number)}` } : reply;
+
+    /** A host whose thread is on the pull request with the id `threadOn` (`PR_7` is the one named), and which answers a change with `answer`. */
+    const threadOn = (id: string | undefined, answer: (call: Sent) => unknown) => (call: Sent) =>
+        call.json.query.includes("node(id")
+            ? { data: { node: id === undefined ? null : { pullRequest: { id } }, repository: { pullRequest: { id: "PR_7" } } } }
+            : answer(call);
+
     it("replies to a comment of the thread at once, and returns the new comment's id", async () => {
-        const { request, sent } = host(() => {
-            return { id: 555 };
-        });
+        const { request, sent } = host(commentOn(7, { id: 555 }));
 
         expect(await githubDriver.replyToThread(request, REF, "1001", "Fixed")).toEqual({ id: "555" });
-        expect(sent).toEqual([{ json: { body: "Fixed" }, method: "POST", path: "/repos/octo/hello/pulls/7/comments/1001/replies" }]);
+        expect(sent).toEqual([
+            { json: undefined, method: "GET", path: "/repos/octo/hello/pulls/comments/1001" },
+            { json: { body: "Fixed" }, method: "POST", path: "/repos/octo/hello/pulls/7/comments/1001/replies" },
+        ]);
+    });
+
+    it.each([17, 70, 8])("posts nothing under a comment of another pull request (#%i)", async (number) => {
+        const { request, sent } = host(commentOn(number, { id: 555 }));
+
+        await expect(githubDriver.replyToThread(request, REF, "1001", "Fixed")).rejects.toMatchObject({ status: 404 });
+        expect(sent.map((call) => call.method)).toEqual(["GET"]);
     });
 
     it("calls a reply answer it cannot read unconfirmed: the host has the reply, and a retry would post it twice", async () => {
-        const { request } = host(() => {
-            return { surprise: true };
-        });
+        const { request } = host(commentOn(7, { surprise: true }));
 
         await expect(githubDriver.replyToThread(request, REF, "1001", "Fixed")).rejects.toMatchObject({ unconfirmed: true });
     });
@@ -288,22 +305,38 @@ describe("replies and resolving", () => {
     });
 
     it.each([true, false])("sets a thread resolved=%s and checks the host's answer", async (resolved) => {
-        const { request, sent } = host((call) => {
-            const name = call.json.query.includes("unresolveReviewThread") ? "unresolveReviewThread" : "resolveReviewThread";
+        const { request, sent } = host(
+            threadOn("PR_7", (call) => {
+                const name = call.json.query.includes("unresolveReviewThread") ? "unresolveReviewThread" : "resolveReviewThread";
 
-            return { data: { [name]: { thread: { id: "T", isResolved: name === "resolveReviewThread" } } } };
-        });
+                return { data: { [name]: { thread: { id: "T", isResolved: name === "resolveReviewThread" } } } };
+            }),
+        );
 
         await githubDriver.setThreadResolved(request, REF, "PRRT_kwDOA", resolved);
 
-        expect(sent[0]?.json.variables).toEqual({ threadId: "PRRT_kwDOA" });
-        expect(sent[0]?.json.query).toContain(resolved ? "resolveReviewThread" : "unresolveReviewThread");
+        expect(sent[0]?.json.variables).toEqual({ name: "hello", number: 7, owner: "octo", threadId: "PRRT_kwDOA" });
+        expect(sent[1]?.json.variables).toEqual({ threadId: "PRRT_kwDOA" });
+        expect(sent[1]?.json.query).toContain(resolved ? "resolveReviewThread" : "unresolveReviewThread");
+    });
+
+    it.each(["PR_8", undefined])("changes nothing for a thread that is not on the pull request (%s)", async (id) => {
+        const { request, sent } = host(
+            threadOn(id, () => {
+                return { data: { resolveReviewThread: { thread: { id: "T", isResolved: true } } } };
+            }),
+        );
+
+        await expect(githubDriver.setThreadResolved(request, REF, "PRRT_kwDOA", true)).rejects.toMatchObject({ status: 404 });
+        expect(sent).toHaveLength(1);
     });
 
     it("does not call a change done when the host answers with the old state", async () => {
-        const { request } = host(() => {
-            return { data: { resolveReviewThread: { thread: { id: "T", isResolved: false } } } };
-        });
+        const { request } = host(
+            threadOn("PR_7", () => {
+                return { data: { resolveReviewThread: { thread: { id: "T", isResolved: false } } } };
+            }),
+        );
 
         await expect(githubDriver.setThreadResolved(request, REF, "PRRT_kwDOA", true)).rejects.toBeInstanceOf(HostApiError);
     });
@@ -319,6 +352,9 @@ describe("replies and resolving", () => {
 });
 
 /** A pull request whose files GitHub tracks per viewer, behind the GraphQL operations the driver uses. */
+/** The host keeps the marks itself, so the driver has both calls. */
+const viewedDriver = githubDriver as Required<HostDriver>;
+
 const viewedHost = (initial: Record<string, string>) => {
     const state = { ...initial };
     const { request, sent } = host((call) => {
@@ -354,12 +390,12 @@ describe("viewed marks", () => {
     it("round-trips: a mark made here is on the host, and the host's state reads back", async () => {
         const { request, sent, state } = viewedHost({ "a.ts": "UNVIEWED", "b.ts": "DISMISSED", "c.ts": "VIEWED" });
 
-        await githubDriver.setViewed(request, REF, "a.ts", true);
+        await viewedDriver.setViewed(request, REF, "a.ts", true);
 
         expect(state["a.ts"]).toBe("VIEWED");
         expect(sent.find((call) => call.json.query.includes("mutation"))?.json.variables).toEqual({ path: "a.ts", pullRequestId: "PR_node" });
 
-        const page = await githubDriver.listViewed(request, REF, null);
+        const page = await viewedDriver.listViewed(request, REF, null);
 
         expect(page.items).toEqual([
             { path: "a.ts", state: "viewed" },
@@ -367,9 +403,9 @@ describe("viewed marks", () => {
             { path: "c.ts", state: "viewed" },
         ]);
 
-        await githubDriver.setViewed(request, REF, "a.ts", false);
+        await viewedDriver.setViewed(request, REF, "a.ts", false);
 
-        const { items } = await githubDriver.listViewed(request, REF, null);
+        const { items } = await viewedDriver.listViewed(request, REF, null);
 
         expect(items[0]).toEqual({ path: "a.ts", state: "unviewed" });
     });
@@ -378,7 +414,7 @@ describe("viewed marks", () => {
         const { request, sent } = viewedHost({ "a.ts": "UNVIEWED" });
         const seenBefore: string[] = [];
 
-        await githubDriver.setViewed(request, REF, "a.ts", true, async () => {
+        await viewedDriver.setViewed(request, REF, "a.ts", true, async () => {
             seenBefore.push(...sent.map((call) => (call.json.query.includes("mutation") ? "mutation" : "lookup")));
         });
 
@@ -388,7 +424,7 @@ describe("viewed marks", () => {
         const refused = viewedHost({ "a.ts": "UNVIEWED" });
 
         await expect(
-            githubDriver.setViewed(refused.request, REF, "a.ts", true, async () => {
+            viewedDriver.setViewed(refused.request, REF, "a.ts", true, async () => {
                 throw new Error("moved");
             }),
         ).rejects.toThrow("moved");
@@ -403,14 +439,14 @@ describe("viewed marks", () => {
                 : { data: { repository: { pullRequest: { id: "PR_node" } } } },
         );
 
-        await expect(githubDriver.setViewed(failing.request, REF, "a.ts", true)).rejects.toMatchObject({ status: 403 });
+        await expect(viewedDriver.setViewed(failing.request, REF, "a.ts", true)).rejects.toMatchObject({ status: 403 });
     });
 
     it("does not take a null or empty answer to the mutation for success", async () => {
         for (const data of [null, {}]) {
             const odd = host((call) => (call.json.query.includes("mutation") ? { data } : { data: { repository: { pullRequest: { id: "PR_node" } } } }));
 
-            await expect(githubDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toBeDefined();
+            await expect(viewedDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toBeDefined();
         }
     });
 });

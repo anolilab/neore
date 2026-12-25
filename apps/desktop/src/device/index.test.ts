@@ -39,9 +39,26 @@ const fake = vi.hoisted(() => {
         notifications: [] as { body?: string; title: string }[],
         /** `app.isPackaged`: a development build can move the worktree cleanup's clock, a packaged one cannot. */
         packaged: false,
+        /** Makes the command log's next temporary file refuse to open, so its write fails. */
+        refuseReceiptWrites: false,
         /** `app.getPath("userData")`: a real folder, since coding-agent commands write their receipts there. */
         userData: "",
         windows: [] as { close: () => void; webContents: WebContents }[],
+    };
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+    const original = await importOriginal<typeof import("node:fs/promises")>();
+
+    return {
+        ...original,
+        open: (async (...arguments_: Parameters<typeof original.open>) => {
+            if (fake.refuseReceiptWrites && String(arguments_[0]).includes("acp-host-receipts.json") && String(arguments_[0]).endsWith(".tmp")) {
+                throw new Error("ENOSPC");
+            }
+
+            return await original.open(...arguments_);
+        }) as typeof original.open,
     };
 });
 
@@ -280,6 +297,7 @@ const makeCore = () => {
         acpSessionRoot: vi.fn((): string => {
             throw new Error("not approved on this computer");
         }),
+        acpSetRepoKeys: vi.fn((_keys: string): boolean => false),
         acpSign: vi.fn((_envelope: string, _signature: string, outcome: string) =>
             JSON.stringify({ payload: JSON.stringify({ outcome }), signature: "signed" }),
         ),
@@ -328,6 +346,8 @@ const makeCore = () => {
         hostForgetAllSessions: vi.fn(async (_deviceId: string) => 0),
         hostForgetKey: vi.fn(),
         hostForgetSessions: vi.fn(async (_deviceId: string, _ids: string[]) => 0),
+        hostForward: vi.fn(async (_deviceId: string, port: number) => port),
+        hostForwardClose: vi.fn(async (_deviceId: string) => {}),
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),
@@ -335,7 +355,8 @@ const makeCore = () => {
         hostTerminal: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
-        manifest: vi.fn(async (_deviceId?: string) => JSON.stringify({ payload: "{}", signature: "m" })),
+        keepShellServers: vi.fn(),
+        manifest: vi.fn(async (_deviceId?: string, _takesSimulators?: boolean) => JSON.stringify({ payload: "{}", signature: "m" })),
         mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
         mcpCommandsDiscard: vi.fn(),
         mcpCommandsPlan: vi.fn(async (_tools: string[]) => JSON.stringify({ detail: "  /home/me/.cursor/mcp.json", id: 3 })),
@@ -372,6 +393,7 @@ const makeCore = () => {
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
+        shellServers: vi.fn(() => '[{"id":"job-1","threadId":"t1"}]'),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
@@ -412,7 +434,8 @@ afterEach(() => {
     // Quit every module instance the test registered, so a host it left posting or writing cannot reach into the next test.
     emitApp("will-quit");
     vi.unstubAllGlobals();
-    rmSync(fake.userData, { force: true, recursive: true });
+    // A state file still being replaced (written, synced, renamed) can put its temporary file back into the folder being removed.
+    rmSync(fake.userData, { force: true, maxRetries: 5, recursive: true, retryDelay: 20 });
 });
 
 const OLDER_HOST = /build-box.*older than this app/su;
@@ -424,7 +447,7 @@ const ACP_SIGNATURE = "a".repeat(64);
 
 describe("relay channels (the site window)", () => {
     it("refuse every sender but the site", () => {
-        for (const channel of [DEVICE_CHANNEL.status, DEVICE_CHANNEL.manifest, DEVICE_CHANNEL.openSettings]) {
+        for (const channel of [DEVICE_CHANNEL.status, DEVICE_CHANNEL.manifest, DEVICE_CHANNEL.openSettings, DEVICE_CHANNEL.shellServers, DEVICE_CHANNEL.keepShellServers]) {
             expect(() => invoke(channel, foreignEvent())).toThrow("device: untrusted sender");
         }
 
@@ -487,6 +510,25 @@ describe("relay channels (the site window)", () => {
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
 
             expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "not_enabled");
+        });
+    });
+
+    describe("a handoff of a thread's work to another computer", () => {
+        const command = { folderId: "f1", folderPath: "/work", kind: "handoff", mode: "plan", repoKey: "0a".repeat(16), sessionId: "s1" };
+
+        it.each([
+            ["a session this computer has no record of", {}],
+            ["a pairing that has changed since the call was prepared", { guidanceEpoch: 1 }],
+        ])("is refused with a fixed word for %s, and signs no document", async (_name, extra) => {
+            core.guidanceEpoch.mockReturnValue(2);
+            const prepared = { callId: "guidanceEpoch" in extra ? "ho2" : "ho1", command, expiresAt: Date.now() + 60_000, refusal: null, ...extra };
+
+            core.acpPrepare.mockReturnValue(JSON.stringify(prepared));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "session_gone");
+            expect(core.acpSignList).not.toHaveBeenCalled();
         });
     });
 
@@ -996,8 +1038,31 @@ describe("servers over SSH", () => {
         await invoke(DEVICE_CHANNEL.manifest, siteEvent(), "host-1");
         await invoke(DEVICE_CHANNEL.manifest, siteEvent());
 
-        expect(core.manifest.mock.calls).toEqual([["host-1"], [undefined]]);
+        // The simulators are a kind an older backend refuses: only a page that names it gets them.
+        await invoke(DEVICE_CHANNEL.manifest, siteEvent(), undefined, ["simulator"]);
+        await invoke(DEVICE_CHANNEL.manifest, siteEvent(), undefined, "simulator");
+
+        expect(core.manifest.mock.calls).toEqual([
+            ["host-1", false],
+            [undefined, false],
+            [undefined, true],
+            [undefined, false],
+        ]);
         await expect(invoke(DEVICE_CHANNEL.manifest, siteEvent(), 7)).rejects.toThrow("device: deviceId is invalid");
+    });
+
+    it("sends this computer's manifest at once, whatever becomes of its repositories' hashes", async () => {
+        const consents = Array.from({ length: 60 }, (_unused, index) => {
+            return { agentKey: "alpha", folderId: `f${String(index)}`, folderPath: `/f${String(index)}` };
+        });
+
+        core.acpView.mockReturnValue(JSON.stringify({ agents: [], consents, envNames: [] }));
+        core.acpSetRepoKeys.mockImplementation(() => {
+            throw new Error("a repository key is not of the right shape");
+        });
+
+        await expect(invoke(DEVICE_CHANNEL.manifest, siteEvent())).resolves.toBeDefined();
+        expect(core.acpSetRepoKeys).not.toHaveBeenCalled();
     });
 
     it("report the app version with this computer's manifest only", async () => {
@@ -1474,16 +1539,15 @@ describe("coding agents on a server", () => {
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
 
-            const receipts = path.join(fake.userData, "acp-host-receipts.json");
             const review = vi.spyOn(ServerAgents.prototype, "reviewApprovals");
 
             try {
-                mkdirSync(`${receipts}.tmp`);
+                fake.refuseReceiptWrites = true;
                 core.settingsUpdate.mockReturnValue(switches(false, true));
                 await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
                 expect(review).toHaveBeenCalledTimes(1);
             } finally {
-                rmSync(`${receipts}.tmp`, { force: true, recursive: true });
+                fake.refuseReceiptWrites = false;
                 review.mockRestore();
             }
         });
@@ -1495,7 +1559,7 @@ describe("coding agents on a server", () => {
 
             const receipts = path.join(fake.userData, "acp-host-receipts.json");
 
-            mkdirSync(`${receipts}.tmp`);
+            fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
 
@@ -1505,7 +1569,7 @@ describe("coding agents on a server", () => {
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
 
-            rmSync(`${receipts}.tmp`, { recursive: true });
+            fake.refuseReceiptWrites = false;
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked + 1);
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
@@ -1750,8 +1814,8 @@ describe("coding agents on a server", () => {
 
             expect(readFileSync(receipts, "utf8")).toContain("acp_send");
 
-            // The log cannot be written: the temporary file's place is taken by a folder.
-            mkdirSync(`${receipts}.tmp`);
+            // The log cannot be written: its temporary file is refused.
+            fake.refuseReceiptWrites = true;
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
@@ -1763,7 +1827,7 @@ describe("coding agents on a server", () => {
             expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
 
             // The next update writes it, and only then does the switch go on. The turn is not failed a second time.
-            rmSync(`${receipts}.tmp`, { recursive: true });
+            fake.refuseReceiptWrites = false;
             core.settingsUpdate.mockReturnValue(switches(true, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
             expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
@@ -2989,6 +3053,10 @@ describe("the page's question about the files of an open thread", () => {
         expect(reply.meta.kind).toBe("text");
         expect([...reply.bytes]).toStrictEqual([104, 105]);
         expect(core.folderFiles).toHaveBeenCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "read", rel: "src/a.ts" }));
+
+        // A whole file for a copy goes the same way.
+        await invoke(DEVICE_CHANNEL.hostFiles, siteEvent(), request({ op: "save" }));
+        expect(core.folderFiles).toHaveBeenLastCalledWith("{}", "s".repeat(64), JSON.stringify({ op: "save", rel: "src/a.ts" }));
 
         // And the device window can see when the page last looked.
         await invoke(DEVICE_CHANNEL.openSettings, siteEvent());

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import { hostFor, hostsOf } from "@neore/backend/source-control/develop-hosts";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { Skeleton } from "@neore/ui/components/skeleton";
 
@@ -11,19 +11,22 @@ import { useRequestNoun } from "../lib/use-request-noun";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
-import type { HostInfo } from "./host-info";
 import InboxList, { availableSections } from "./inbox-list";
 import PullRequestView from "./pull-request-view";
+import UnknownServer from "./unknown-server";
 import WatchedRepositories from "./watched-repositories";
 
 /**
  * The Develop page: the inbox on the left, one pull request on the right. What it shows is
- * decided by the host's capability report; it never looks at which host that is.
+ * decided by the host's capability report; it never looks at which host that is. With several hosts connected, a pull request is
+ * shown through the one its repository is on, and the lists are of the one picked.
  */
 const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: DevelopSearch) => void; search: DevelopSearch }) => {
     const { t } = useLingui();
     const hostQuery = useDevelopHost();
-    const requestNoun = useRequestNoun(hostQuery.data?.host.requestNoun ?? "pull request");
+    const requestNoun = useRequestNoun(
+        (hostQuery.data && hostFor(hostsOf(hostQuery.data), search.repository, search.host)?.host.requestNoun) ?? "pull request",
+    );
 
     if (hostQuery.isPending) {
         return <Skeleton aria-label={t`Loading`} className="mx-auto h-40 max-w-7xl" role="status" />;
@@ -33,36 +36,49 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
         return <FailureNotice label={t`The host`} status="host_error" />;
     }
 
-    const { connected, host } = hostQuery.data;
-    const info: HostInfo = host;
+    const hosts = hostsOf(hostQuery.data);
+    const selected = search.repository !== undefined && search.number !== undefined ? { number: search.number, repository: search.repository } : undefined;
+    const current = hostFor(hosts, selected?.repository, search.host);
+
+    if (current === undefined) {
+        return <UnknownServer address={search.repository ?? search.host ?? ""} onBack={() => onSearchChange({})} />;
+    }
+
+    const { address, connected, host: info } = current;
     const sections = availableSections(info);
     const section: InboxSection | undefined = search.section !== undefined && sections.includes(search.section) ? search.section : sections[0];
-    const selected = search.repository !== undefined && search.number !== undefined ? { number: search.number, repository: search.repository } : undefined;
+    // What stays in the page's address whatever is picked: which host the lists are of.
+    const place = address === null ? {} : { host: address };
 
     return (
         <div className="mx-auto max-w-7xl space-y-6">
             <div className="space-y-1">
-                <DevelopHeader host={info} repository={selected?.repository} />
+                <DevelopHeader
+                    current={current}
+                    hosts={hosts}
+                    onHostChange={(next) => onSearchChange({ ...(next !== null && { host: next }), section: search.section })}
+                    repository={selected?.repository}
+                />
                 <p className="text-muted-foreground text-sm">{t`Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it.`}</p>
             </div>
             {connected ? (
                 <div className="flex flex-col gap-6 lg:flex-row">
                     <section aria-label={t`Inbox`} className="lg:w-96 lg:shrink-0">
                         <InboxList
+                            address={address}
                             host={info}
                             onSectionChange={(next) => onSearchChange({ ...search, section: next })}
-                            onSelect={(repo, number) => onSearchChange({ number, repository: repo, section })}
+                            onSelect={(repo, number) => onSearchChange({ ...place, number, repository: repo, section })}
                             section={section}
                             selected={selected}
                         />
-                        {isHostCapabilityAvailable(info.capabilities, "freshness.conditionalPolling") && (
-                            <div className="mt-6">
-                                <WatchedRepositories
-                                    onSelect={(repo, number) => onSearchChange({ number, repository: repo, section })}
-                                    webhooks={isHostCapabilityAvailable(info.capabilities, "freshness.webhooks")}
-                                />
-                            </div>
-                        )}
+                        <div className="mt-6">
+                            <WatchedRepositories
+                                address={address}
+                                hosts={hosts}
+                                onSelect={(repo, number) => onSearchChange({ ...place, number, repository: repo, section })}
+                            />
+                        </div>
                     </section>
                     <section aria-label={t`Selected ${requestNoun}`} className="min-w-0 flex-1">
                         {selected ? (
@@ -80,7 +96,7 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
                     </section>
                 </div>
             ) : (
-                <ConnectHostCard label={host.label} />
+                <ConnectHostCard label={info.label} />
             )}
         </div>
     );

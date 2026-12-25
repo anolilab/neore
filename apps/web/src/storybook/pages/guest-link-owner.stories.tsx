@@ -66,12 +66,12 @@ const heldNote = (notes: HTMLElement): HTMLElement => {
 const openGuestsTab = async (canvas: { findByRole: typeof screen.findByRole }): Promise<HTMLElement> => {
     await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT);
     await lunoraAnswered(api.chat.sharing.getThreadAccess);
-    await canvas.findByRole("button", { name: "Share Thread" }, PAGE_WAIT);
+    await canvas.findByRole("button", { name: "Share Chat" }, PAGE_WAIT);
 
     // The last story's open share panel can hold `pointer-events: none` on the page for a moment after it unmounted; the
     // header can render the button anew meanwhile, so it is looked up again for the click.
     const share = await waitFor(async () => {
-        const button = screen.getByRole("button", { name: "Share Thread" });
+        const button = screen.getByRole("button", { name: "Share Chat" });
 
         await expect(getComputedStyle(button).pointerEvents).not.toBe("none");
 
@@ -81,7 +81,7 @@ const openGuestsTab = async (canvas: { findByRole: typeof screen.findByRole }): 
     await userEvent.click(share);
 
     // A popover on desktop, a drawer on a phone: either way a named dialog, and its tabs fit the screen.
-    const panel = await screen.findByRole("dialog", { name: "Share Thread" }, PAGE_WAIT);
+    const panel = await screen.findByRole("dialog", { name: "Share Chat" }, PAGE_WAIT);
 
     await expect(within(panel).getByRole("tablist").getBoundingClientRect().right).toBeLessThanOrEqual(globalThis.innerWidth);
     await userEvent.click(await screen.findByRole("tab", { name: "Guests" }, PAGE_WAIT));

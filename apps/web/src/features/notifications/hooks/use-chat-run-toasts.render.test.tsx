@@ -38,7 +38,7 @@ interface Props {
     threadId: string | undefined;
 }
 
-// A thread with its first message in it: a call can only start waiting after that.
+// A chat with its first message in it: a call can only start waiting after that.
 const userMessage: Props["messages"] = [{ parts: [{ text: "hello", type: "text" }] }];
 const idle: Props = { activeStreamId: null, error: null, isSideChat: false, messages: userMessage, messagesReady: true, settings: {}, threadId: "thread-1" };
 const streaming = (props: Props): Props => {

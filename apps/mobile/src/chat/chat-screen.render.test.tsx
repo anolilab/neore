@@ -55,6 +55,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
         onNewestServed: undefined as (() => void) | undefined,
+        /** What the picker hands over, once a test lets it (`settlePick`). */
+        pickedFiles: [] as { name: string; type: string; uri: string }[],
         /** The route's `share` param: the share a new chat opens with. */
         routeShare: undefined as string | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
@@ -65,6 +67,8 @@ const harness = vi.hoisted(() => {
         savedStart: { outcome: "none" } as { outcome: string; threadId?: string },
         /** The `clientMessageId` the lookup answers `savedStart` for: any other id was never saved. */
         savedStartFor: undefined as string | undefined,
+        /** Lets the open picker answer. */
+        settlePick: undefined as (() => void) | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
         /** Whether the native header is drawn, for a test of the chat's title. */
@@ -158,6 +162,9 @@ const stable = vi.hoisted(() => {
         writeControl: { disabled: false, reason: undefined },
     };
 });
+
+// eslint-disable-next-line no-restricted-syntax -- the lock asks through a native module; nothing leaves the app here
+vi.mock(import("@/app-lock/phone-lock"), () => ({ appLock: { handOff: async <T,>(work: () => Promise<T>) => await work() } } as never));
 
 // The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
@@ -375,6 +382,30 @@ vi.mock(import("@/chat/attachments/upload-attachments"), () => ({
 // eslint-disable-next-line no-restricted-syntax -- native file system
 vi.mock(import("@/share-in/kept-files"), () => ({ discardFile: () => {} } as never));
 
+// eslint-disable-next-line no-restricted-syntax -- the camera and the pickers are native modules
+vi.mock(import("@/chat/attachments/pick-files"), () => ({
+    pickFiles: async () =>
+        await new Promise((resolve) => {
+            harness.settlePick = () => {
+                resolve({ files: harness.pickedFiles, kind: "picked" });
+            };
+        }),
+} as never));
+
+// eslint-disable-next-line no-restricted-syntax -- native file system
+vi.mock(import("@/share-in/keep-files"), () => {
+    return {
+        keepFiles: async (files: ReadonlyArray<{ name: string; type: string; uri: string }>) => {
+            return {
+                files: files.map((file) => {
+                    return { ...file, size: 10 };
+                }),
+                unreadable: [],
+            };
+        },
+    };
+});
+
 // eslint-disable-next-line no-restricted-syntax -- the banner reads the app's offline provider, absent here
 vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null } as never));
 
@@ -391,7 +422,7 @@ vi.mock(import("@/voice/use-dictation"), () => ({
 } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- see above
-vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
+vi.mock(import("@/voice/voice-button"), () => ({ VoiceBar: () => null, VoiceButton: () => null } as never));
 
 const rendered = (text: string): number => harness.textRenders.filter((entry) => entry === text).length;
 
@@ -723,6 +754,46 @@ describe("the chat screen's composer", () => {
         expect(harness.startedPrompts).toStrictEqual(["Summarise this"]);
         expect(harness.startedDrafts).toStrictEqual(["shellLink"]);
         expect(messageBox().value).toBe("not read by anyone");
+    });
+
+    it("sends a photo picked in an existing chat, and holds Send until it is in the message", async () => {
+        harness.pickedFiles = [{ name: "cat.jpg", type: "image/jpeg", uri: "file:///cat" }];
+        await openChat();
+
+        // Which runner the chat has is not known yet: one on a computer takes no files.
+        expect(buttonNamed("+")?.disabled).toBe(true);
+
+        act(() => {
+            harness.live.findLast(({ name }) => name.includes("getHostSession"))?.onValue(null);
+        });
+        act(() => {
+            buttonNamed("+")?.click();
+        });
+        act(() => {
+            buttonNamed("Photos")?.click();
+        });
+        typeInto("What is this?");
+
+        expect(buttonNamed("Take photo")).toBeUndefined();
+        expect(buttonNamed("Send")?.disabled).toBe(true);
+        expect(mounted.container?.textContent).toContain("Adding files…");
+
+        await act(async () => {
+            harness.settlePick?.();
+            await vi.waitFor(() => {
+                expect(mounted.container?.textContent).toContain("cat.jpg");
+            });
+        });
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+
+        expect(harness.startedFiles).toStrictEqual([["id-cat.jpg"]]);
+        expect(harness.startedPrompts).toStrictEqual(["What is this?"]);
+        expect(harness.startedTargets).toStrictEqual(["t1"]);
     });
 
     it("puts no share into an existing chat's message box", async () => {
@@ -1957,6 +2028,8 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(posted).toStrictEqual([{ body: { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" }, url: "https://lunora/hosts/send" }]);
         expect(harness.startedIds).toStrictEqual([]);
         expect(content()).toContain("Claude Code · my-app · Ready");
+        // The agent takes text only.
+        expect(button("+")).toBeUndefined();
     });
 
     it("asks the server where a message goes when it is sent before the session was read", async () => {

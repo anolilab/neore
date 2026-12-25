@@ -128,7 +128,7 @@ export const mergeStack = authAction
     })
     .output(v.union(vBackgroundMergeOutcome, v.object({ change: vStackChange, status: v.literal("stack_changed") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.stack");
 
@@ -207,7 +207,7 @@ export const getStackMergeResult = authAction
     })
     .output(v.union(vBackgroundMergeOutcome, vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
 
         requireCapability(driver, "merge.stack");
 

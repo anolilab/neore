@@ -33,6 +33,8 @@ export type PolicyDraft = {
     providers: string[];
     providersEnabled: boolean;
     settings: Record<string, SettingChoice>;
+    /** `false`: members' own choice decides, whether the policy leaves the key out or says `on`. */
+    telemetryOff: boolean;
 };
 
 const choiceOf = (entry: SettingPolicy | undefined): SettingChoice => {
@@ -88,6 +90,7 @@ export const policyToDraft = (policy: OrganizationPolicy | null | undefined): Po
         providers: [...(policy?.providers?.allowed ?? [])],
         providersEnabled: policy?.providers !== undefined,
         settings: Object.fromEntries(MANAGED_SETTING_KEYS.map((key) => [key, choiceOf(policy?.settings?.[key])])),
+        telemetryOff: policy?.telemetry === "off",
     };
 };
 
@@ -105,6 +108,12 @@ export const draftToPolicy = (base: OrganizationPolicy | null | undefined, draft
     delete policy.permissionCap;
     delete policy.providers;
     delete policy.settings;
+
+    if (draft.telemetryOff) {
+        policy.telemetry = "off";
+    } else if (policy.telemetry === "off") {
+        delete policy.telemetry;
+    }
 
     if (draft.modelsEnabled) {
         policy.models = { allowed: parseIdList(draft.modelsText) };
@@ -142,9 +151,15 @@ export const draftToPolicy = (base: OrganizationPolicy | null | undefined, draft
 /** The document text the server is asked to save. */
 export const policyDocument = (policy: OrganizationPolicy): string => JSON.stringify(policy);
 
-/** Whether the draft differs from the policy it was loaded from. */
-export const isDraftDirty = (base: OrganizationPolicy | null | undefined, draft: PolicyDraft): boolean =>
-    policyDocument(draftToPolicy(base, draft)) !== policyDocument(draftToPolicy(base, policyToDraft(base)));
+/** One text for equal policies, whatever order a loaded document has its keys in. */
+const comparable = (policy: OrganizationPolicy): string => JSON.stringify(Object.entries(policy).toSorted(([a], [b]) => (a < b ? -1 : 1)));
+
+/** Whether the draft, built on `base`, differs from the `stored` policy. The two are one unless a document was put into the form. */
+export const isDraftDirty = (
+    stored: OrganizationPolicy | null | undefined,
+    draft: PolicyDraft,
+    base: OrganizationPolicy | null | undefined = stored,
+): boolean => comparable(draftToPolicy(base, draft)) !== comparable(draftToPolicy(stored, policyToDraft(stored)));
 
 /** What the draft's lists leave out that search needs (`@neore/ai/organization-policy`). */
 export const draftWarnings = (base: OrganizationPolicy | null | undefined, draft: PolicyDraft) => policyListWarnings(draftToPolicy(base, draft));

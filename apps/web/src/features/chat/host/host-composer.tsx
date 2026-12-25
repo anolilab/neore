@@ -16,9 +16,9 @@ import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, ShieldQuestion, Square } from "lucide-react";
+import { Loader2, Square } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -31,11 +31,24 @@ import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messa
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import useMoveCopy from "@/features/chat/move/move-copy";
 import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
+import RequestKeys from "@/features/chat/requests/request-keys";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import {
+    beginDirectSend,
+    directSendOf,
+    refuseDirectSend,
+    returnDirectSend,
+    settleDirectSend,
+    useMayBeTaken,
+    useReturnedSends,
+    withReturned,
+} from "@/features/chat/split/direct-sends";
+import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
+import isImeKey from "@/lib/is-ime-key";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
@@ -46,6 +59,8 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import type { PendingRequest, PermissionAnswer } from "./host-permission-card";
+import PermissionRequestCard from "./host-permission-card";
 import HostQuestions from "./host-questions";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
@@ -61,7 +76,7 @@ import {
     waitDeadline,
 } from "./host-queue";
 import HostQuoteChips from "./host-quote-chips";
-import type { HostQuote } from "./host-quotes";
+import type { AddedQuote, HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
 import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
@@ -69,6 +84,12 @@ import HostSignIn, { useHostSignIn } from "./host-sign-in";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
+
+/** Whether this build has a domain for shared previews (`host-preview-entry.ts`). Written into the build, so without one their code is never asked for. */
+const HAS_PREVIEWS = Boolean(import.meta.env.VITE_PREVIEW_DOMAIN);
+
+/** A server of that computer the person shares with their other devices. */
+const HostPreview = lazy(() => import("./host-preview"));
 
 /** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
 type MenuCommand = AgentCommand & { builtin?: boolean };
@@ -161,78 +182,12 @@ const sendUnderDrainLock = (threadId: string, signal: AbortSignal, mayStart: () 
         });
 };
 
-interface PendingRequest {
-    command?: string;
-    folder?: string;
-    incomplete?: boolean;
-    options: { kind: string; name: string; optionId: string }[];
-    requestId: string;
-    /** The session was restored or forked from an earlier agent session, which the computer cannot vouch for: no allow is offered here, only on the computer. */
-    restored?: boolean;
-    /** The session was given content from outside the person's own words: no allow is offered here, only on the computer. */
-    tainted?: boolean;
-    target?: string;
-    tool: string;
-}
-
-/** What a card sends: one of the agent's own options, or a decline that names none (the computer says no for the agent as its own window does). */
-type PermissionAnswer = { decline: true } | { optionId: string };
-
-const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (answer: PermissionAnswer) => void; request: PendingRequest }> = ({ busy, onAnswer, request }) => {
-    const { t } = useLingui();
-    const allow = request.options.find((option) => option.kind === "allow_once");
-    const reject = request.options.find((option) => option.kind === "reject_once");
-
-    return (
-        <li className="bg-muted rounded-lg border p-3 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-                <ShieldQuestion aria-hidden="true" className="size-4 shrink-0" />
-                <span>{request.tool}</span>
-            </p>
-            {request.target !== undefined && <p className="text-muted-foreground mt-1 font-mono text-xs break-all">{request.target}</p>}
-            {request.command !== undefined && (
-                <pre className="mt-1 max-h-32 overflow-auto rounded border p-2 font-mono text-xs whitespace-pre-wrap">{request.command}</pre>
-            )}
-            {request.folder !== undefined && <p className="text-muted-foreground mt-1 text-xs">{t`In ${request.folder}`}</p>}
-            {request.incomplete === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            {request.tainted === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            {request.tainted !== true && request.restored === true && (
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
-                    {t`This session was resumed from an earlier one, so what it already knows is not known here. You can decline this request here; to allow it, answer on your computer.`}
-                </p>
-            )}
-            <div className="mt-2 flex gap-2">
-                {allow !== undefined && (
-                    <Button disabled={busy} onClick={() => onAnswer({ optionId: allow.optionId })} size="sm" type="button">
-                        {t`Allow once`}
-                    </Button>
-                )}
-                <Button
-                    disabled={busy}
-                    onClick={() => onAnswer(reject === undefined ? { decline: true } : { optionId: reject.optionId })}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                >
-                    {t`Decline`}
-                </Button>
-            </div>
-        </li>
-    );
-};
-
 const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ className, threadId }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const id = threadId as Id<"threads">;
+    // The account the box's draft, and a queue whose tab closed, are kept for.
+    const { data: sessionData } = useAuthSession();
     // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
     // taken once: the box starts with it, and the hand-over is spent.
     const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
@@ -270,14 +225,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
     // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
-    // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
-    const attempt = useRef<{ id: string; mayBeTaken?: boolean; text: string } | undefined>(undefined);
-    // Mirrors `attempt.current?.mayBeTaken` for render: a direct send whose answer was lost may be the turn running now.
-    const [directMayBeTaken, setDirectMayBeTaken] = useState(false);
-    const setAttempt = (next: { id: string; mayBeTaken?: boolean; text: string } | undefined) => {
-        attempt.current = next;
-        setDirectMayBeTaken(next?.mayBeTaken === true);
-    };
+    // What a direct send that is running carries: the box is not kept with it when the thread is left, or it would be sent twice.
+    const directSend = useRef<{ draft: string; quotes: ReadonlyArray<string> } | undefined>(undefined);
+
+    // A direct send whose answer was lost may be the turn running now.
+    const directMayBeTaken = useMayBeTaken(threadId);
     const {
         data: session,
         dataUpdatedAt: sessionAt,
@@ -387,8 +339,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
-    // The account a queue is kept for once its tab closes.
-    const { data: sessionData } = useAuthSession();
     const queueOwnerId = sessionData?.user?.id;
 
     useEffect(() => {
@@ -478,8 +428,39 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     };
 
+    // A message sent from here before the chat was left, and refused after: back in the box, with the reason it would have shown.
+    const isGone = useReturnedSends(threadId, ({ error, text: returned }) => {
+        const next = withReturned(boxText.current, returned);
+
+        pendingCursor.current = next.length;
+        boxText.current = next;
+        setText(next);
+        applyEffect({ error: String(error), itemId: undefined, type: "send-refused" });
+    });
+
     const { phase } = machine;
     const sending = phase.kind === "sending";
+
+    // The box is kept for the next one of this chat and, across a reload, for the account (`useKeptBoxDraft`): what it keeps is what a new
+    // send would carry, so a direct send in flight is not in it, and its answer coming back lost never makes it an unsent draft again.
+    const { flush: keepDraftNow } = useKeptBoxDraft(
+        threadId,
+        () => {
+            const left = quotesRef.current.filter((quote) => directSend.current?.quotes.includes(quote.id) !== true);
+            const typed = boxText.current === directSend.current?.draft ? "" : boxText.current;
+
+            return left.length === 0 ? typed : composeHostPrompt(left, typed);
+        },
+        {
+            onRestore: (kept) => {
+                pendingCursor.current = kept.length;
+                boxText.current = kept;
+                setText(kept);
+            },
+            revision: [text, quotes.map((quote) => quote.id).join(","), phase.kind].join("\u{1}"),
+            userId: sessionData?.user?.id,
+        },
+    );
     const interrupting = phase.kind === "awaiting-stop";
 
     const trimmed = cleanPromptText(text);
@@ -603,21 +584,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // `draft` is the editable text a direct send came from, as it was when the send began: a success clears the box only if
     // the person has not typed since. `sentQuotes` are the ids of the quote chips the prompt carries: they go with the text.
     const send = async (prompt: string, queuedId?: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
-        // A queued message is sent under its queue id, which is stored with it, so a retry after a lost answer finds the
-        // first try, even across a reload, and two queued messages with the same text stay two messages. A direct send
-        // keeps the id of its text's previous try: a different text is a different message and gets its own.
-        let requestId = queuedId;
-
-        if (requestId === undefined) {
-            const current = attempt.current?.text === prompt ? attempt.current : { id: crypto.randomUUID(), text: prompt };
-
-            if (current !== attempt.current) {
-                setAttempt(current);
-            }
-
-            requestId = current.id;
-        }
-
         const before = machineRef.current;
 
         dispatch({ itemId: queuedId, type: "send" });
@@ -627,8 +593,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // A queued message is sent under its queue id, which is stored with it, so a retry after a lost answer finds the
+        // first try, even across a reload, and two queued messages with the same text stay two messages. A direct send
+        // keeps the id of its text's previous try (`direct-sends.ts`): a different text is a different message and gets its own.
+        const requestId = queuedId ?? beginDirectSend(threadId, prompt).id;
         // Until the answer is in, the backend may take this send: the message's own turn could then be the one running.
-        const triedBefore = queuedId === undefined ? attempt.current?.mayBeTaken === true : isTried(threadId, queuedId);
+        const triedBefore = queuedId === undefined ? directSendOf(threadId, prompt)?.mayBeTaken === true : isTried(threadId, queuedId);
 
         if (queuedId !== undefined) {
             usePromptQueueStore.getState().setTried(threadId, queuedId, true);
@@ -638,15 +608,20 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
         prefillsDuringSend.current = queuedId === undefined && draft !== undefined ? [] : null;
 
+        directSend.current = queuedId === undefined && draft !== undefined ? { draft, quotes: sentQuotes } : undefined;
+        // What this send carries leaves the stored draft now: a reload before its answer must not bring it back to be sent again.
+        keepDraftNow();
+
         const result = await sendHostMessage({ requestId, text: prompt, threadId });
         const prefills = prefillsDuringSend.current ?? [];
 
+        directSend.current = undefined;
         prefillsDuringSend.current = null;
 
         if (result.ok) {
             // A direct send's retry id is spent when it lands; a queued message never used it, so the draft's id is kept.
             if (queuedId === undefined) {
-                setAttempt(undefined);
+                settleDirectSend(threadId, requestId);
                 // The chips this send carried went with it, whatever was typed meanwhile: a quote that was sent is not sent again.
                 dropQuotes(sentQuotes);
             } else {
@@ -696,10 +671,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // taken; one answered before it leaves an earlier try as it was.
         const taken = result.error === "unreachable" || (triedBefore && BEFORE_REPEAT_CHECK.has(result.error));
 
-        if (queuedId !== undefined) {
+        if (queuedId === undefined) {
+            refuseDirectSend(threadId, requestId, taken);
+        } else {
             usePromptQueueStore.getState().setTried(threadId, queuedId, taken);
-        } else if (attempt.current?.id === requestId) {
-            setAttempt({ ...attempt.current, mayBeTaken: taken });
+        }
+
+        // Refused after the person left: the box that is open now, or the next one, has the message back and says why.
+        if (draft !== undefined && isGone.current && returnDirectSend(threadId, { error: result.error, text: prompt })) {
+            return;
         }
 
         dispatch({ error: result.error, itemId: queuedId, live: liveNow, type: "refused" });
@@ -782,10 +762,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         if (queueing) {
             // A draft whose direct send failed is retried, not new: the first queued retry keeps that send's id, so a send the
             // backend already took is recognised as the same message. The id is handed over once; a later submission is new.
-            const retry = attempt.current?.text === prompt ? attempt.current : undefined;
+            const retry = directSendOf(threadId, prompt);
 
             if (retry !== undefined) {
-                setAttempt(undefined);
+                settleDirectSend(threadId, retry.id);
             }
 
             enqueue(threadId, { attachments: [], id: retry?.id, text: prompt, ...(retry?.mayBeTaken === true && { tried: true }) });
@@ -879,8 +859,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
         // its id would come back as a duplicate of the stopped turn, so the text would never run. The text gets a new id, and
         // the lost send's id is spent, so a later send of the same text is not taken for it either.
-        if (attempt.current?.text === composed) {
-            setAttempt(undefined);
+        const lost = directSendOf(threadId, composed);
+
+        if (lost !== undefined) {
+            settleDirectSend(threadId, lost.id);
         }
 
         enqueueNext(threadId, { attachments: [], text: composed });
@@ -1046,10 +1028,47 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         setForkOpen((current) => current || opensFork);
     };
 
+    /** Adds a chip beside the box, or says why it cannot. */
+    const addQuote = (incoming: Parameters<typeof addHostQuote>[1]): AddedQuote["kind"] => {
+        const added = addHostQuote(
+            { quotes: quotesRef.current, typed: cleanPromptText(boxText.current) },
+            incoming,
+            crypto.randomUUID(),
+            MAX_HOST_PROMPT_CHARS,
+        );
+
+        if (added.kind === "added") {
+            changeQuotes(added.quotes);
+        } else {
+            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
+            const reasons: Partial<Record<typeof added.kind, string>> = {
+                invalid: fileQuoteMessages.invalid,
+                too_large: fileQuoteMessages.tooLarge,
+                too_long: messages.too_large,
+            };
+            const reason = reasons[added.kind];
+
+            if (reason !== undefined) {
+                toast.error(reason);
+            }
+        }
+
+        boxRef.current?.focus();
+
+        return added.kind;
+    };
+
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
     // hidden characters as typed text is. One that would make the draft too long to send is refused, as a command pick is.
     // A session that has ended takes no message: unregistered, the header's Catch up and Commit are not offered into a box nobody can use.
-    useComposerPrefill(blocked ? undefined : threadId, (prefill) => {
+    // A named one is a chip beside the box, as a quote is.
+    useComposerPrefill(blocked ? undefined : threadId, (prefill, label) => {
+        if (label !== undefined) {
+            addQuote({ messageId: "", prompt: label, text: prefill });
+
+            return;
+        }
+
         const { current } = boxText;
         const { text: prompt } = stripHiddenText(prefill);
 
@@ -1083,32 +1102,10 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        const added = addHostQuote(
-            { quotes: quotesRef.current, typed: cleanPromptText(boxText.current) },
-            incoming,
-            crypto.randomUUID(),
-            MAX_HOST_PROMPT_CHARS,
-        );
-
-        if (added.kind === "added") {
-            changeQuotes(added.quotes);
-        } else {
-            // A duplicate or an empty selection says nothing: there is nothing to add and nothing wrong.
-            const reasons: Partial<Record<typeof added.kind, string>> = {
-                invalid: fileQuoteMessages.invalid,
-                too_large: fileQuoteMessages.tooLarge,
-                too_long: messages.too_large,
-            };
-            const reason = reasons[added.kind];
-
-            if (reason !== undefined) {
-                toast.error(reason);
-            }
-        }
+        const kind = addQuote(incoming);
 
         // A quote that was already a chip is in the draft: that is what the sender asked for.
-        onQuoted?.(added.kind === "added" || added.kind === "duplicate");
-        boxRef.current?.focus();
+        onQuoted?.(kind === "added" || kind === "duplicate");
     });
 
     useEffect(
@@ -1156,7 +1153,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // with a modifier, which the textarea uses to extend the selection.
         const menuKey = SLASH_KEYS.has(event.key) && !((event.key === "Enter" || event.key === "Tab") && modified) && !(arrow && modified);
 
-        if (menuOpen && !event.nativeEvent.isComposing && menuKey) {
+        if (menuOpen && !isImeKey(event.nativeEvent) && menuKey) {
             event.preventDefault();
 
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -1170,7 +1167,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
-        if (!canSubmit || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+        if (!canSubmit || event.key !== "Enter" || event.shiftKey || isImeKey(event.nativeEvent)) {
             return;
         }
 
@@ -1230,7 +1227,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const answerRequest = (request: PendingRequest, choice: PermissionAnswer) => {
         answer.mutate(
-            { ...choice, requestId: request.requestId, threadId: id },
+            // The card shows the plan whole, which the server asks of whoever allows it.
+            { ...choice, ...(request.plan !== undefined && { planShown: true as const }), requestId: request.requestId, threadId: id },
             {
                 onError: () => toast.error(t`Could not send your answer.`),
                 onSuccess: (result) => {
@@ -1244,20 +1242,27 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     return (
         <div className={cn("relative flex w-full flex-col gap-2", className)}>
-            {waiting !== undefined && waiting.length > 0 && (
-                <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                    {waiting.map((request) => (
-                        <PermissionRequestCard
-                            busy={answer.isPending}
-                            key={request.requestId}
-                            onAnswer={(choice) => answerRequest(request, choice)}
-                            request={request}
-                        />
-                    ))}
-                </ul>
-            )}
-            <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            <DiffCommentsDraft threadId={threadId} />
+            <RequestKeys>
+                {waiting !== undefined && waiting.length > 0 && (
+                    <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
+                        {waiting.map((request) => (
+                            <PermissionRequestCard
+                                busy={answer.isPending}
+                                key={request.requestId}
+                                onAnswer={(choice) => answerRequest(request, choice)}
+                                request={request}
+                            />
+                        ))}
+                    </ul>
+                )}
+                {HAS_PREVIEWS && (
+                    <Suspense fallback={null}>
+                        <HostPreview threadId={threadId} />
+                    </Suspense>
+                )}
+                <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+            </RequestKeys>
+            <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
@@ -1267,7 +1272,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {moving && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                    {t`This chat is moving to its worktree. You can send in a moment.`}
+                    {moveMarker?.kind === "handoff"
+                        ? t`This chat is going to your other computer. You can send in a moment.`
+                        : t`This chat is moving to its worktree. You can send in a moment.`}
                 </p>
             )}
             {moveMarker?.state === "failed" && !moving && (
@@ -1483,6 +1490,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 threadId={threadId}
             />
             <HostQuoteChips
+                onEditPrompt={(quote) => {
+                    const next = `${quote.text}\n\n${boxText.current}`.trimEnd();
+
+                    dropQuotes([quote.id]);
+                    pendingCursor.current = next.length;
+                    boxText.current = next;
+                    setText(next);
+                    boxRef.current?.focus();
+                }}
                 onRemove={(quoteId) => {
                     dropQuotes([quoteId]);
                     // The chip that had focus is gone: focus goes back to the box, not to the page.

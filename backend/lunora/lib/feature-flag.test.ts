@@ -4,7 +4,7 @@ vi.mock("cloudflare:workers", () => {
     return { env: {} };
 });
 
-const { isFeatureFlagEnabled } = await import("./feature-flag");
+const { isFeatureFlagEnabled, readFeatureFlag } = await import("./feature-flag");
 
 const answer = (body: unknown, status = 200) => vi.fn(async () => Response.json(body, { status }));
 
@@ -45,5 +45,17 @@ describe("isFeatureFlagEnabled", () => {
 
         expect(await isFeatureFlagEnabled("f", "u1", { env: {}, fetchImpl })).toBe(false);
         expect(fetchImpl).not.toHaveBeenCalled();
+    });
+});
+
+describe("readFeatureFlag", () => {
+    const env = { POSTHOG_API_KEY: "project-key" };
+
+    it("tells a flag that is off from one nobody could read", async () => {
+        expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer({ flags: { f: { enabled: false } } }) })).toBe(false);
+        expect(await readFeatureFlag("f", "u1", { env: {}, fetchImpl: answer({}) })).toBe(false);
+        expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer({}, 500) })).toBeUndefined();
+        expect(await readFeatureFlag("f", "u1", { env, fetchImpl: answer(true) })).toBe(false);
+        expect(await readFeatureFlag("f", "u1", { env, fetchImpl: vi.fn(async () => new Response("not json")) })).toBeUndefined();
     });
 });

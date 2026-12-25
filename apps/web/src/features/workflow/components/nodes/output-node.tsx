@@ -10,7 +10,9 @@ import { memo, useId } from "react";
 import { useWorkflowStore } from "../../stores/workflow-store";
 import type { OutputNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
+import { imageUrlOfOutput } from "../../utils/video-frame";
 import BaseNode from "./base-node";
+import ResultTypeSection from "./result-type-section";
 
 const OUTPUT_TYPES = [
     { label: msg`Text`, value: "text" },
@@ -49,8 +51,10 @@ const OutputNodeComponent = (props: NodeProps<Node<OutputNodeData>>) => {
 
         switch (data.outputType) {
             case "image": {
-                return typeof output === "string" ? (
-                    <img alt={t`Output`} className="max-h-[150px] w-full rounded object-contain" src={output} />
+                const imageUrl = imageUrlOfOutput(output);
+
+                return imageUrl ? (
+                    <img alt={t`Output`} className="max-h-[150px] w-full rounded object-contain" src={imageUrl} />
                 ) : (
                     <p className="text-muted-foreground text-xs">
                         <Trans>Invalid image output</Trans>
@@ -61,7 +65,11 @@ const OutputNodeComponent = (props: NodeProps<Node<OutputNodeData>>) => {
                 return <pre className="bg-muted max-h-[150px] overflow-auto rounded p-2 text-xs">{JSON.stringify(output, null, 2)}</pre>;
             }
             default: {
-                return <div className="max-h-[150px] overflow-auto text-sm whitespace-pre-wrap">{String(output)}</div>;
+                return (
+                    <div className="max-h-[150px] overflow-auto text-sm whitespace-pre-wrap">
+                        {typeof output === "string" ? output : JSON.stringify(output, null, 2)}
+                    </div>
+                );
             }
         }
     };
@@ -98,6 +106,14 @@ const OutputNodeComponent = (props: NodeProps<Node<OutputNodeData>>) => {
                         </SelectContent>
                     </Select>
                 </div>
+
+                <ResultTypeSection
+                    hint={<Trans>The run fails when its result does not have these fields.</Trans>}
+                    onChange={(schema) => {
+                        updateNode(id, { schema });
+                    }}
+                    schema={data.schema}
+                />
 
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs">

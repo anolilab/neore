@@ -1,9 +1,11 @@
 /**
- * A search query that names a pull request: `4127`, `#4127`, `pr 4127`, `owner/repo#12`, or its link (a `/files` or other
+ * A search query that names a pull request: `4127`, `#4127`, `!4127`, `pr 4127`, `owner/repo#12`, `gitlab.com/group/project!12`, or its link (a `/files` or other
  * tab suffix included). Search lists the threads linked to it first. Only a query that is wholly one reference counts, so
  * "fix 4127 tests" still searches titles. Pure, so the shapes are tested directly (`pr-reference.test.ts`).
  */
-import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
+import { splitGithubRepo } from "./drivers/github-repo";
+import { parsePullRequestUrl } from "./pull-request-url";
+import { isServerRepo, serverHostOf } from "./repo-address";
 
 export interface PullRequestReference {
     number: number;
@@ -11,44 +13,27 @@ export interface PullRequestReference {
     repository?: string;
 }
 
-const NUMBER = /^(?:pr\s*)?#?(\d{1,16})$/iu;
-const REPOSITORY_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,16})$/u;
+const NUMBER = /^(?:[mp]r\s*)?[!#]?(\d{1,16})$/iu;
+const REPOSITORY_NUMBER = /^([\w.:%~-]+(?:\/[\w.%~-]+)+)[!#](\d{1,16})$/u;
 const WHITESPACE = /\s/u;
 const HTTPS = /^https:\/\//iu;
-/** The pull request's page, or one of its tabs (`/files`, `/commits`, a commit under `/commits/<sha>`). */
-const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,16})(?:\/[\w-]*|\/commits\/[\da-f]{7,64})?\/?$/iu;
-/** The host's origin, and the `www.` alias it redirects. */
-const LINK_ORIGINS = new Set([GITHUB_WEB_ORIGIN, GITHUB_WEB_ORIGIN.replace("https://", "https://www.")]);
-
 const toReference = (digits: string, repo?: string): PullRequestReference | null => {
     const number = Number(digits);
 
     // The repository rules the links were saved under (`requireAddress`), so a query can only name what could be linked.
     // Any number a link can be saved with (`requireAddress`: a positive safe integer).
-    if (!Number.isSafeInteger(number) || number < 1 || (repo !== undefined && !splitGithubRepo(repo))) {
+    if (!Number.isSafeInteger(number) || number < 1 || (repo !== undefined && (serverHostOf(repo) === null ? !splitGithubRepo(repo) : !isServerRepo(repo)))) {
         return null;
     }
 
-    // Links store the address lower-cased (`requireAddress`): the host does not tell `Octo/Hello` from `octo/hello`.
+    // Links store the address lower-cased (`requireAddress`): no host tells `Octo/Hello` from `octo/hello`.
     return repo === undefined ? { number } : { number, repository: repo.toLowerCase() };
 };
 
 const fromLink = (query: string): PullRequestReference | null => {
-    let url: URL;
+    const ref = parsePullRequestUrl(query);
 
-    try {
-        url = new URL(query);
-    } catch {
-        return null;
-    }
-
-    if (!LINK_ORIGINS.has(url.origin)) {
-        return null;
-    }
-
-    const match = LINK_PATH.exec(url.pathname);
-
-    return match ? toReference(match[2] as string, match[1]) : null;
+    return ref && toReference(String(ref.number), ref.repository);
 };
 
 /** The pull request `query` names, or `null` when it is not wholly one reference. */

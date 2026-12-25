@@ -17,6 +17,8 @@
 //! stopped by the receipt log instead: keyed by the signed call id, written before the command is acted on and kept
 //! until the envelope expires, it makes a second delivery an acknowledgement, not a second run.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -39,7 +41,7 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 13] = [
+const TOOLS: [&str; 14] = [
     "acp_answer",
     "acp_auth_start",
     "acp_auth_status",
@@ -47,6 +49,7 @@ const TOOLS: [&str; 13] = [
     "acp_cancel",
     "acp_clone",
     "acp_commit",
+    "acp_handoff",
     "acp_move",
     "acp_permission_answer",
     "acp_restore",
@@ -121,6 +124,24 @@ pub enum AcpCommand {
         /// The thread's worktree, when the call named one and the core found it registered with its folder's switch on
         /// ([`crate::acp_worktree::consent_for_id`]). The commit then runs there, never in `folder_path`, which is only the
         /// repository that worktree belongs to.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<CommitWorktree>,
+    },
+    /// Plans, captures or deletes the branch that carries an open session's uncommitted work to another computer (`acp_handoff.rs`). The folder and
+    /// the worktree come from the core's own record of the session (a delete's folder from the approval); the call names ids, a token and hashes.
+    Handoff {
+        folder_id: String,
+        folder_path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        handoff_id: Option<String>,
+        mode: crate::acp_handoff::HandoffMode,
+        repo_key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        seal: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
     },
@@ -481,7 +502,8 @@ impl DeviceState {
 
     /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
-    /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`], and a sign-in call
+    /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`],
+    /// an accepted `acp_handoff` its own ([`crate::acp_handoff::output`]), and a sign-in call
     /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`]. It rides in the
     /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
@@ -489,11 +511,16 @@ impl DeviceState {
 
         let document = match call.tool.as_str() {
             "acp_restore" => crate::acp_checkpoint::output(body)?,
+            "acp_handoff" => crate::acp_handoff::output(body)?,
             "acp_move" => crate::acp_move::output(body)?,
             "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
                 crate::acp_auth::output(body)?
             }
-            _ => return Err("only a restore, a move or a sign-in carries a document".to_owned()),
+            _ => {
+                return Err(
+                    "only a restore, a move, a handoff or a sign-in carries a document".to_owned(),
+                )
+            }
         };
 
         self.acp_sign_result(signed, "accepted", Some(&document))
@@ -564,6 +591,7 @@ impl DeviceState {
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
+            "acp_handoff" => self.acp_handoff_command(input, host),
             "acp_move" => self.acp_move_command(input, host),
             "acp_answer" => question_answer_command(input),
             "acp_permission_answer" => {
@@ -914,9 +942,31 @@ impl DeviceState {
         Ok(())
     }
 
+    /// The keyed hash of each approved folder's remote address, by folder id, as the desktop computed it just before a manifest: held in memory for the
+    /// offers and replaced whole; `true` when they are other ones than before. An entry of another shape refuses all of them, so no address can ride in
+    /// its place. Any number of folders is taken: an offer looks its own up, and one for a folder that is offered nowhere is read by nothing.
+    pub fn acp_set_repo_keys(&self, keys: BTreeMap<String, String>) -> Result<bool, String> {
+        if keys
+            .values()
+            .any(|key| !crate::acp_handoff::keyed_hash_ok(key))
+        {
+            return Err("a repository key is not of the right shape".to_owned());
+        }
+
+        let mut held = self.acp_repo_keys.lock().unwrap();
+        let changed = *held != keys;
+
+        *held = keys;
+
+        Ok(changed)
+    }
+
     /// The (agent, folder) pairs the manifest offers to the web and the phone: labels and opaque ids, no path.
+    /// A folder whose repository the desktop reported a keyed hash for ([`Self::acp_set_repo_keys`]) carries it as `repoKey`, and one whose worktrees
+    /// switch is on says so: work from another computer is only ever checked out in a worktree.
     pub fn acp_offers(&self) -> Vec<Value> {
         let settings = self.settings();
+        let repo_keys = self.acp_repo_keys.lock().unwrap().clone();
 
         settings
             .acp_consents
@@ -927,10 +977,20 @@ impl DeviceState {
                     .iter()
                     .find(|agent| agent.key == consent.agent_key)?;
 
-                Some(json!({
+                let mut offer = json!({
                     "agentKey": consent.agent_key, "agentLabel": agent.label,
                     "folderId": consent.folder_id, "folderLabel": consent.folder_label,
-                }))
+                });
+
+                if let Some(key) = repo_keys.get(&consent.folder_id) {
+                    offer["repoKey"] = json!(key);
+                }
+
+                if crate::acp_worktree::worktrees_on(&settings, &consent.folder_id) {
+                    offer["worktrees"] = json!(true);
+                }
+
+                Some(offer)
             })
             .take(MAX_OFFERS)
             .collect()
@@ -1263,6 +1323,47 @@ mod tests {
             json!({ "id": "11111111", "baseBranch": "neore/0a1b2c3d", "branch": "neore/11111111" }),
             json!({ "id": "11111111", "baseBranch": "-x" }),
             json!({ "id": "11111111", "baseBranch": 3 }),
+        ] {
+            assert_eq!(
+                start_refusal(&state, start_with_worktree(bad.clone())).as_deref(),
+                Some(crate::acp_worktree::START_INVALID),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_worktree_may_start_from_a_handoff_named_by_an_id_and_two_hashes_only() {
+        let (state, _dir, _) = state_with("worktree-handoff", with_worktrees_on);
+        let handoff =
+            json!({ "id": "11223344", "repoKey": "a".repeat(32), "seal": "b".repeat(32) });
+        let prepared = state
+            .acp_prepare(&call(
+                "acp_start",
+                start_with_worktree(json!({ "id": "11111111", "handoff": handoff })),
+            ))
+            .unwrap();
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Start { worktree: Some(ref worktree), .. })
+                if worktree.handoff.as_ref().is_some_and(|handoff| handoff.id == "11223344")
+        ));
+
+        let changed = |key: &str, value: Value| {
+            let mut changed = handoff.clone();
+
+            changed[key] = value;
+            json!({ "id": "11111111", "handoff": changed })
+        };
+
+        for bad in [
+            changed("id", json!("../main")),
+            changed("repoKey", json!("github.com/a/b")),
+            changed("seal", json!("b".repeat(40))),
+            changed("url", json!("https://example.com/a/b")),
+            json!({ "id": "11111111", "handoff": "11223344" }),
+            json!({ "id": "11111111", "handoff": handoff, "branch": "neore/11111111" }),
         ] {
             assert_eq!(
                 start_refusal(&state, start_with_worktree(bad.clone())).as_deref(),
@@ -2252,6 +2353,7 @@ mod tests {
                 details_complete: true,
                 folder: "neore".into(),
                 local_only: false,
+                plan: None,
                 options: vec![OfferedOption {
                     kind: "allow_once".into(),
                     name: "Yes".into(),
@@ -2379,6 +2481,7 @@ mod tests {
             details_complete: true,
             folder: "neore".into(),
             local_only: false,
+            plan: None,
             options: options
                 .iter()
                 .map(|(kind, option_id)| OfferedOption {
