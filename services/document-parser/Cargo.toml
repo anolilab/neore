@@ -41,6 +41,8 @@ quick-xml = "0.42"
 # Reads a text body that is not UTF-8 (`shape::decode_text`). The version and default features are
 # xberg's own, so the wasm gets no second copy.
 encoding_rs = "0.8.44"
+# The patched copy (see [patch.crates-io]); the namespace budget is shared across the parts of one request.
+roxmltree = "0.21"
 zip = { version = "9.9", default-features = false, features = [ "deflate-flate2" ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -63,6 +65,12 @@ codegen-units = 1
 # drops the name section afterwards.
 strip = "debuginfo"
 panic = "abort"
+
+# The XML attack tests (`src/xml_attacks.rs`) need optimised code but not LTO: `cargo test --profile attack-test`.
+[profile.attack-test]
+inherits = "release"
+lto = false
+codegen-units = 16
 
 [patch.crates-io]
 # xberg parses Word styles, OpenDocument, EPUB, OPML, PowerPoint, Office metadata and MathML with

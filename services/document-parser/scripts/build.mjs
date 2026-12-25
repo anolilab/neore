@@ -43,6 +43,7 @@ const newestInput = () => {
         join(packageDir, ".cargo", "config.toml"),
         fileURLToPath(import.meta.url),
         // `vendor/roxmltree` is compiled into the module too.
+        join(packageDir, "vendor", "roxmltree", "Cargo.toml"),
         ...["src", join("vendor", "roxmltree", "src")].flatMap((directory) =>
             readdirSync(join(packageDir, directory), { recursive: true, withFileTypes: true })
                 .filter((entry) => entry.isFile())

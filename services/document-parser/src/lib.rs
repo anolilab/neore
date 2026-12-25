@@ -241,12 +241,19 @@ async fn run_xberg(
     }
 }
 
+/// What the XML parts of one document may spend on copying inherited namespaces together.
+/// A real 15 MB slide used 2.3 million of this.
+const XML_NAMESPACE_BUDGET: usize = 4_000_000;
+
 /// Extracts one document and shapes it into the `/extract` response.
 pub async fn extract_document(
     body: Vec<u8>,
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    // The XML parts of this one upload (a package has hundreds) share one namespace budget.
+    roxmltree::set_shared_namespace_budget(Some(XML_NAMESPACE_BUDGET));
+
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
         diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)

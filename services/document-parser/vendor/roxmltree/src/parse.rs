@@ -395,7 +395,9 @@ pub struct ParsingOptions<'input> {
     /// copied into elements that declare their own, plus the part of every prefix
     /// lookup that scans more than 64 namespaces in scope.
     ///
-    /// Default: `None`, which is `max(1_000_000, 16 * input bytes)`.
+    /// Default: `None`, which is 4,000,000 per document, or, once
+    /// [`set_shared_namespace_budget`] was called on the thread, what is left of
+    /// that shared budget (at least 64,000 per document).
     pub namespace_copies: Option<usize>,
 
     /// Sets the number of bytes all entity references of a document may expand
@@ -404,7 +406,9 @@ pub struct ParsingOptions<'input> {
     /// the depth and per-reference limits of the loop detector, which do not
     /// bound the total.
     ///
-    /// Default: `None`, which is `max(8 MiB, 8 * input bytes)`.
+    /// Default: `None`, which is 1 MiB per document. An expanded byte costs about
+    /// 40 bytes of tree, so this is what fits a 128 MB isolate. Real documents do not
+    /// use entities.
     pub entity_expansion_bytes: Option<usize>,
 
     /// Function to resolve external entities
@@ -431,10 +435,46 @@ pub type EntityResolver<'input> =
     dyn Fn(Option<&str>, &str) -> core::result::Result<Option<&'input str>, String> + 'input;
 
 const DEFAULT_ATTRIBUTES_PER_ELEMENT: u32 = 4096;
-const MIN_NAMESPACE_COPIES: usize = 1_000_000;
-const NAMESPACE_COPIES_PER_BYTE: usize = 16;
-const MIN_ENTITY_EXPANSION_BYTES: usize = 8 * 1024 * 1024;
-const ENTITY_EXPANSION_PER_BYTE: usize = 8;
+const DEFAULT_NAMESPACE_COPIES: usize = 4_000_000;
+/// What one document may spend once a shared budget is used up.
+const MIN_SHARED_NAMESPACE_COPIES: usize = 64_000;
+const DEFAULT_ENTITY_EXPANSION_BYTES: usize = 1024 * 1024;
+
+/// A namespace budget shared by the documents parsed on this thread.
+#[cfg(feature = "std")]
+mod shared {
+    use std::cell::Cell;
+
+    std::thread_local! {
+        static BUDGET: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    pub fn get() -> Option<usize> {
+        BUDGET.with(Cell::get)
+    }
+
+    pub fn set(budget: Option<usize>) {
+        BUDGET.with(|cell| cell.set(budget));
+    }
+}
+
+#[cfg(not(feature = "std"))]
+mod shared {
+    pub fn get() -> Option<usize> {
+        None
+    }
+
+    pub fn set(_: Option<usize>) {}
+}
+
+/// Makes the documents parsed on this thread draw their namespace budget
+/// ([`ParsingOptions::namespace_copies`] left at `None`) from one pool of `copies`, or
+/// from their own again with `None`. A document spends what it used and may always
+/// use 64,000. Call it at the start of a request, so that the many parts of one upload
+/// share what a single document of real size needs.
+pub fn set_shared_namespace_budget(copies: Option<usize>) {
+    shared::set(copies);
+}
 /// Lookups that scan this many namespaces or entities or fewer are free.
 const FREE_LOOKUP: usize = 64;
 /// An element with more attributes or declarations than this checks for
@@ -779,12 +819,19 @@ fn parse<'input>(text: &'input str, opt: ParsingOptions<'input>) -> Result<Docum
         .push_ns(Some(NS_XML_PREFIX), StringStorage::Borrowed(NS_XML_URI))?;
 
     let allow_dtd = opt.allow_dtd;
-    let namespace_budget = opt.namespace_copies.unwrap_or_else(|| {
-        MIN_NAMESPACE_COPIES.max(text.len().saturating_mul(NAMESPACE_COPIES_PER_BYTE))
-    });
-    let entity_budget = opt.entity_expansion_bytes.unwrap_or_else(|| {
-        MIN_ENTITY_EXPANSION_BYTES.max(text.len().saturating_mul(ENTITY_EXPANSION_PER_BYTE))
-    });
+    let pool = if opt.namespace_copies.is_none() {
+        shared::get()
+    } else {
+        None
+    };
+    let namespace_budget = match (opt.namespace_copies, pool) {
+        (Some(copies), _) => copies,
+        (None, Some(pool)) => pool.max(MIN_SHARED_NAMESPACE_COPIES),
+        (None, None) => DEFAULT_NAMESPACE_COPIES,
+    };
+    let entity_budget = opt
+        .entity_expansion_bytes
+        .unwrap_or(DEFAULT_ENTITY_EXPANSION_BYTES);
 
     let mut ctx = Context {
         opt,
@@ -803,7 +850,14 @@ fn parse<'input>(text: &'input str, opt: ParsingOptions<'input>) -> Result<Docum
         doc,
     };
 
-    tokenizer::parse(text, allow_dtd, &mut ctx)?;
+    let parsed = tokenizer::parse(text, allow_dtd, &mut ctx);
+
+    if let Some(pool) = pool {
+        let spent = namespace_budget - ctx.namespace_budget;
+        shared::set(Some(pool.saturating_sub(spent)));
+    }
+
+    parsed?;
 
     let mut doc = ctx.doc;
     if !doc.root().children().any(|n| n.is_element()) {

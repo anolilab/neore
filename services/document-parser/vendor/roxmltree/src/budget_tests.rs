@@ -67,7 +67,10 @@ fn compares_attributes_by_namespace_uri_not_prefix() {
     ));
 
     // The same local name under two URIs, or with and without a prefix, is not.
-    let other = format!("<e xmlns:x='u' xmlns:y='v'{} x:n='' y:n='' n=''/>", wide(20));
+    let other = format!(
+        "<e xmlns:x='u' xmlns:y='v'{} x:n='' y:n='' n=''/>",
+        wide(20)
+    );
     let doc = Document::parse(&other).unwrap();
     assert_eq!(doc.root_element().attributes().count(), 23);
 }
@@ -109,9 +112,8 @@ fn limits_the_attributes_of_one_element() {
 
 #[test]
 fn limits_the_namespace_declarations_of_one_element() {
-    let declare = |count: usize| -> String {
-        (0..count).map(|i| format!(" xmlns:p{i}='u{i}'")).collect()
-    };
+    let declare =
+        |count: usize| -> String { (0..count).map(|i| format!(" xmlns:p{i}='u{i}'")).collect() };
     assert!(Document::parse(&format!("<e{}/>", declare(4096))).is_ok());
     assert_eq!(
         Document::parse(&format!("<e{}/>", declare(4097))).unwrap_err(),
@@ -123,7 +125,9 @@ fn limits_the_namespace_declarations_of_one_element() {
 fn still_rejects_a_duplicated_namespace_past_sixteen() {
     let xml = format!(
         "<e{} xmlns:p3='other'/>",
-        (0..30).map(|i| format!(" xmlns:p{i}='u'")).collect::<String>()
+        (0..30)
+            .map(|i| format!(" xmlns:p{i}='u'"))
+            .collect::<String>()
     );
     assert!(matches!(
         Document::parse(&xml),
@@ -273,13 +277,11 @@ fn charges_the_scan_for_a_declared_entity() {
 
 #[test]
 fn small_entities_read_as_before() {
-    let xml = "<!DOCTYPE r [<!ENTITY e 'one &amp; two'><!ENTITY f '<b>&e;</b>'>]><r a='&e;'>&f;&f;</r>";
+    let xml =
+        "<!DOCTYPE r [<!ENTITY e 'one &amp; two'><!ENTITY f '<b>&e;</b>'>]><r a='&e;'>&f;&f;</r>";
     let doc = Document::parse_with_options(xml, dtd()).unwrap();
     assert_eq!(doc.root_element().attribute("a"), Some("one & two"));
-    assert_eq!(
-        doc.descendants().filter(|n| n.has_tag_name("b")).count(),
-        2
-    );
+    assert_eq!(doc.descendants().filter(|n| n.has_tag_name("b")).count(), 2);
 }
 
 #[test]
@@ -291,4 +293,56 @@ fn the_budgets_have_a_message() {
     ] {
         assert!(!format!("{err}").is_empty());
     }
+}
+
+#[test]
+fn refuses_a_small_part_that_expands_to_more_than_a_megabyte() {
+    // An entity of 1,000 empty elements (4 KB), referenced 1,500 times: a 10 KB part that
+    // would expand to 6 MB and, at about 40 bytes of tree per byte, 240 MB.
+    let xml = format!(
+        "<!DOCTYPE r [<!ENTITY e '{}'>]><r>{}</r>",
+        "<x/>".repeat(1_000),
+        "&e;".repeat(1_500)
+    );
+    assert!(xml.len() < 10_000, "{}", xml.len());
+    assert_eq!(
+        Document::parse_with_options(&xml, dtd()).unwrap_err(),
+        Error::EntityExpansionBudgetExceeded
+    );
+
+    // 200 references are 800 KB, under the budget.
+    let xml = format!(
+        "<!DOCTYPE r [<!ENTITY e '{}'>]><r>{}</r>",
+        "<x/>".repeat(1_000),
+        "&e;".repeat(200)
+    );
+    assert!(Document::parse_with_options(&xml, dtd()).is_ok());
+}
+
+#[test]
+fn a_shared_namespace_budget_is_spent_across_documents() {
+    // One document costs about a million copies and lookups.
+    let xml = chain(500, 1_000);
+    assert!(Document::parse(&xml).is_ok());
+
+    crate::set_shared_namespace_budget(Some(4_000_000));
+    let read = (0..10)
+        .take_while(|_| Document::parse(&xml).is_ok())
+        .count();
+    assert!((2..=3).contains(&read), "{read}");
+    // The pool is spent: every document gets 64,000 now.
+    assert_eq!(
+        Document::parse(&xml).unwrap_err(),
+        Error::NamespaceBudgetExceeded
+    );
+    // A small document still reads, and an explicit budget ignores the pool.
+    assert!(Document::parse("<a xmlns:p='u'><b xmlns:q='u'/></a>").is_ok());
+    let opt = ParsingOptions {
+        namespace_copies: Some(10_000_000),
+        ..ParsingOptions::default()
+    };
+    assert!(Document::parse_with_options(&xml, opt).is_ok());
+
+    crate::set_shared_namespace_budget(None);
+    assert!(Document::parse(&xml).is_ok());
 }

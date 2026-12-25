@@ -47,10 +47,11 @@ ingestion.
   unbounded. `ParsingOptions` has budgets, with defaults, because xberg only ever builds
   its options as `ParsingOptions { allow_dtd: true, ..Default::default() }` or calls
   `Document::parse`: 4,096 attributes (and namespace declarations) per element,
-  `max(1 M, 16 x input bytes)` namespace steps and `max(8 MiB, 8 x input bytes)` bytes of
-  entity expansion per document. A part over a budget is refused, not truncated. The
-  cases are in `src/xml_attacks.rs`; their timings need `cargo test --release`
-  (`test:rust` runs them). An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  4 M namespace steps per document (the parts of one request share 4 M,
+  with 64,000 left for each part after that) and 1 MiB of entity expansion per document
+  (an expanded byte costs about 40 bytes of tree). A part over a budget is refused, not
+  truncated. The cases are in `src/xml_attacks.rs`; they need optimised code
+  (`cargo test --profile attack-test`, which `test:rust` runs). An xberg or roxmltree bump must re-apply `PATCHES.md`.
   Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
   formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
   HTML reader takes 0.7 s for a custom element of 65,000 attributes.

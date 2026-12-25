@@ -22,7 +22,10 @@ use crate::{
     test_fixtures::{self, zip_of},
 };
 
-const LIMIT: Duration = Duration::from_millis(200);
+/// A wall-time guard, not the assertion: what the cases assert is the refusal, the skip or the
+/// old output. Unpatched, the cases take 0.3 to 20 s; patched, a few milliseconds. 2 s leaves
+/// room for a loaded CI core.
+const LIMIT: Duration = Duration::from_secs(2);
 
 /// More than the default 4,096 attributes per element, in 585 KB.
 const WIDE: usize = 65_000;
@@ -106,22 +109,12 @@ fn run(mime: &str, body: Vec<u8>) -> (Outcome, Duration) {
 /// What a crafted document may come to: refused, or the text of `plain`, the same
 /// document with an ordinary part where the crafted one was.
 fn assert_bounded(name: &str, mime: &str, crafted: Vec<u8>, plain: Vec<u8>) -> Outcome {
-    assert_bounded_within(name, mime, crafted, plain, LIMIT)
-}
-
-fn assert_bounded_within(
-    name: &str,
-    mime: &str,
-    crafted: Vec<u8>,
-    plain: Vec<u8>,
-    limit: Duration,
-) -> Outcome {
     let (expected, _) = run(mime, plain);
     let (outcome, elapsed) = run(mime, crafted);
 
     eprintln!("{name:<34} {elapsed:>10.2?}  {outcome:?}");
     assert!(
-        elapsed < limit,
+        elapsed < LIMIT,
         "{name}: took {elapsed:?} ({outcome:?}, ordinary: {expected:?})"
     );
 
@@ -133,6 +126,13 @@ fn assert_bounded_within(
     }
 
     outcome
+}
+
+/// The same, and the document must be refused: the unpatched parser reads it, slowly.
+fn assert_refused(name: &str, mime: &str, crafted: Vec<u8>, plain: Vec<u8>) {
+    let outcome = assert_bounded(name, mime, crafted, plain);
+
+    assert!(matches!(outcome, Outcome::Refused), "{name}: {outcome:?}");
 }
 
 fn word_styles(wide: usize) -> String {
@@ -196,7 +196,7 @@ fn word_parts_with_nested_namespaces() {
     assert_bounded(
         "docx styles namespaces",
         DOCX,
-        docx_with("word/styles.xml", &styles(&chain(100, 40, 20_000))),
+        docx_with("word/styles.xml", &styles(&chain(100, 40, 50_000))),
         docx_with("word/styles.xml", &styles("")),
     );
 }
@@ -232,7 +232,7 @@ fn a_docx_whose_document_is_utf16_with_a_wide_element() {
 
     eprintln!(
         "{:<34} {elapsed:>10.2?}  {outcome:?}",
-        "docx utf-16 document"
+        "control: docx utf-16 document"
     );
     assert!(elapsed < LIMIT, "{elapsed:?}");
 }
@@ -254,7 +254,7 @@ fn the_content_types_part_with_a_wide_element() {
 
     eprintln!(
         "{:<34} {elapsed:>10.2?}  {outcome:?}",
-        "content types, octet-stream"
+        "control: content types, octet-stream"
     );
     assert!(elapsed < LIMIT, "{elapsed:?}");
 }
@@ -351,18 +351,20 @@ fn opendocument_parts_with_a_wide_element() {
         ];
 
         for (case, crafted) in cases {
-            assert_bounded(
-                &case,
+            let plain = odf_package(
                 mime,
-                crafted,
-                odf_package(
-                    mime,
-                    &ordinary,
-                    &ordinary_styles,
-                    &ordinary_meta,
-                    &ordinary_manifest,
-                ),
+                &ordinary,
+                &ordinary_styles,
+                &ordinary_meta,
+                &ordinary_manifest,
             );
+
+            // The main part fails the document; the others are skipped.
+            if case.ends_with(" content") {
+                assert_refused(&case, mime, crafted, plain);
+            } else {
+                assert_bounded(&case, mime, crafted, plain);
+            }
         }
     }
 }
@@ -396,7 +398,7 @@ fn opml_with_a_wide_element_however_it_is_framed() {
             opml(&format!(r#"<?xml version="1.0"{padding}?>"#), "", &wide).into_bytes(),
         ),
         (
-            "opml tokenizer error first",
+            "control: opml tokenizer error first",
             opml(r#"<?xml version="1.0"?>"#, "<<", &wide).into_bytes(),
         ),
         (
@@ -409,13 +411,13 @@ fn opml_with_a_wide_element_however_it_is_framed() {
             .into_bytes(),
         ),
         (
-            "opml utf-16",
+            "control: opml utf-16",
             utf16le(&opml(r#"<?xml version="1.0"?>"#, "", &wide)),
         ),
     ];
 
     for (name, crafted) in cases {
-        assert_bounded(name, OPML_MIME, crafted, ordinary.clone());
+        assert_refused(name, OPML_MIME, crafted, ordinary.clone());
     }
 }
 
@@ -423,9 +425,9 @@ fn opml_with_a_wide_element_however_it_is_framed() {
 #[cfg_attr(debug_assertions, ignore = "timings need --release")]
 fn opml_with_nested_namespaces() {
     let ordinary = opml(r#"<?xml version="1.0"?>"#, "", "<outline text=\"Daily\"/>");
-    let nested = opml(r#"<?xml version="1.0"?>"#, "", &chain(100, 40, 20_000));
+    let nested = opml(r#"<?xml version="1.0"?>"#, "", &chain(100, 40, 50_000));
 
-    assert_bounded(
+    assert_refused(
         "opml namespaces",
         OPML_MIME,
         nested.into_bytes(),
@@ -451,7 +453,7 @@ fn html_math_with_a_wide_element_wherever_it_hides() {
     let wide = math("<mi>x</mi>", WIDE);
     let namespaces = format!(
         r#"<math xmlns="{MATHML}"><mrow>{}</mrow></math>"#,
-        chain(100, 40, 20_000)
+        chain(100, 40, 50_000)
     );
 
     let cases: Vec<(&str, Vec<u8>, &str)> = vec![
@@ -536,7 +538,7 @@ fn jats_and_docbook_formulas_below_the_attribute_budget() {
     // Namespaces nested in the formula reach roxmltree, which refuses them.
     let nested = format!(
         "<mml:math><mml:mi>x</mml:mi>{}</mml:math>",
-        chain(100, 40, 20_000)
+        chain(100, 40, 50_000)
     );
     let body = format!(
         r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula>{nested}</disp-formula></body></article>"#
@@ -589,17 +591,7 @@ fn epub_packaging_with_an_entity_holding_a_wide_element() {
     let crafted = epub(&container(), &package(&raw, &refs), &chapter(""));
     let ordinary = epub(&container(), &package("", ""), &chapter(""));
 
-    // Expanding the 8 MiB the entity budget allows is itself about 130 ms, so these two get
-    // more time; unpatched they take seconds (590 KB took 13 s), and they must be refused.
-    let within = Duration::from_millis(600);
-    let outcome = assert_bounded_within(
-        "epub opf entity",
-        EPUB_MIME,
-        crafted,
-        ordinary.clone(),
-        within,
-    );
-    assert!(matches!(outcome, Outcome::Refused), "{outcome:?}");
+    assert_refused("epub opf entity", EPUB_MIME, crafted, ordinary.clone());
 
     let container_raw = format!(
         r#"<?xml version="1.0"?><!DOCTYPE container [<!ENTITY e '<x{}/>'>]><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>{refs}</container>"#,
@@ -607,14 +599,73 @@ fn epub_packaging_with_an_entity_holding_a_wide_element() {
     );
     let crafted = epub(&container_raw, &package("", ""), &chapter(""));
 
-    let outcome = assert_bounded_within(
-        "epub container entity",
+    assert_refused("epub container entity", EPUB_MIME, crafted, ordinary);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn a_10_kb_epub_package_cannot_expand_an_entity_past_a_megabyte() {
+    // 1,000 empty elements in one entity, referenced 1,500 times: 10 KB of OPF that would
+    // expand to 6 MB, and, at about 40 bytes of tree per byte, 240 MB of the isolate's 128.
+    let raw = format!(
+        "<!DOCTYPE package [<!ENTITY e '{}'>]>",
+        "<x/>".repeat(1_000)
+    );
+    let opf = package(&raw, &"&e;".repeat(1_500));
+    let crafted = epub(&container(), &opf, &chapter(""));
+
+    assert!(opf.len() < 10_000, "{}", opf.len());
+    assert_refused(
+        "epub 10 KB opf entity",
         EPUB_MIME,
         crafted,
-        ordinary,
-        within,
+        epub(&container(), &package("", ""), &chapter("")),
     );
-    assert!(matches!(outcome, Outcome::Refused), "{outcome:?}");
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn many_epub_chapters_share_one_namespace_budget() {
+    // 150 chapters of 41 KB, each costing 0.8 million copies: under any per-part budget of
+    // a million, together 30 times what the shared 4 million allows. Unpatched this is
+    // seconds; patched the budget is gone after a few chapters and the rest fail at once.
+    let chapters = 150;
+    let items: String = (0..chapters)
+        .map(|n| {
+            format!(r#"<item id="c{n}" href="c{n}.xhtml" media-type="application/xhtml+xml"/>"#)
+        })
+        .collect();
+    let spine: String = (0..chapters)
+        .map(|n| format!(r#"<itemref idref="c{n}"/>"#))
+        .collect();
+    let opf = format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>Book</dc:title><dc:language>en</dc:language></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>"#
+    );
+    let heavy = chapter(&chain(25, 40, 800));
+    let build = |body: &str| {
+        let files: Vec<(String, String)> = (0..chapters)
+            .map(|n| (format!("OEBPS/c{n}.xhtml"), body.to_owned()))
+            .collect();
+        let container = container();
+        let mut parts: Vec<(&str, &str)> = vec![
+            ("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", &container),
+            ("OEBPS/content.opf", &opf),
+        ];
+        parts.extend(files.iter().map(|(p, c)| (p.as_str(), c.as_str())));
+        test_fixtures::zip(&parts)
+    };
+
+    assert!(heavy.len() < 45_000, "{}", heavy.len());
+
+    // Each chapter still reads: a chapter over the budget falls back to its text.
+    let (outcome, elapsed) = run(EPUB_MIME, build(&heavy));
+    eprintln!("{:<34} {elapsed:>10.2?}", "epub 150 chapters");
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!(&outcome, Outcome::Read(t) if t.contains("Chapter text")),
+        "{outcome:?}"
+    );
 }
 
 #[test]
@@ -623,7 +674,7 @@ fn epub_chapters_with_a_wide_element() {
     let wide = math("<mi>x</mi>", WIDE);
     let nested = format!(
         r#"<math xmlns="{MATHML}">{}</math>"#,
-        chain(100, 40, 20_000)
+        chain(100, 40, 50_000)
     );
 
     // The ordinary chapter has the same element with one attribute.
@@ -686,6 +737,10 @@ fn powerpoint_parts_with_a_wide_element() {
     let (outcome, elapsed) = run(PPTX, build(&wide, &[]));
     eprintln!("{:<34} {elapsed:>10.2?}  {outcome:?}", "pptx slide");
     assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!(&outcome, Outcome::Read(t) if t.is_empty()),
+        "{outcome:?}"
+    );
 
     for (name, part, root) in [
         (
