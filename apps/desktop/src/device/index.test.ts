@@ -337,6 +337,7 @@ const makeCore = () => {
         hostTerminal: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostTerminalAttach: vi.fn(async (_deviceId: string) => JSON.stringify(["-t", "--", "build.example.com"])),
         hostUpgrade: vi.fn(async (_deviceId: string) => JSON.stringify({ alreadyCurrent: false, version: "0.1.0" })),
+        keepShellServers: vi.fn(),
         manifest: vi.fn(async (_deviceId?: string) => JSON.stringify({ payload: "{}", signature: "m" })),
         mcpCommandsAdd: vi.fn(async (_id: number, ids: string[]) => JSON.stringify({ added: ids.map(() => "tool"), skipped: [] })),
         mcpCommandsDiscard: vi.fn(),
@@ -374,6 +375,7 @@ const makeCore = () => {
         runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
+        shellServers: vi.fn(() => '[{"id":"job-1","threadId":"t1"}]'),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
@@ -426,7 +428,7 @@ const ACP_SIGNATURE = "a".repeat(64);
 
 describe("relay channels (the site window)", () => {
     it("refuse every sender but the site", () => {
-        for (const channel of [DEVICE_CHANNEL.status, DEVICE_CHANNEL.manifest, DEVICE_CHANNEL.openSettings]) {
+        for (const channel of [DEVICE_CHANNEL.status, DEVICE_CHANNEL.manifest, DEVICE_CHANNEL.openSettings, DEVICE_CHANNEL.shellServers, DEVICE_CHANNEL.keepShellServers]) {
             expect(() => invoke(channel, foreignEvent())).toThrow("device: untrusted sender");
         }
 

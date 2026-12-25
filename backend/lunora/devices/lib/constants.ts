@@ -62,6 +62,9 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
 export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
 export const SHELL_JOB_OUTPUT_TOOL = "shell_job_output";
 
+/** The most commands a computer runs in the background at once (`MAX_RUNNING` in `jobs.rs`). */
+export const MAX_DEVICE_SERVERS = 4;
+
 /** What the computer answers for a job it does not have (`NO_SUCH_JOB` in `jobs.rs`, pinned by `constants.test.ts`). */
 export const NO_SUCH_JOB_ERROR = "there is no such background command in this chat (it may have been stopped or have expired)";
 

@@ -1253,6 +1253,10 @@ msgid "{days}d ago"
 msgstr "há {days} d"
 
 #: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached now. The command ends soon after it is back."
+msgstr "Não é possível contatar {device} agora. O comando terminará pouco depois que ele voltar."
+
+#: src/features/devices/components/device-tool-call.tsx
 msgid "{device} can't be reached, so nothing was stopped."
 msgstr "Não é possível contatar {device}, então nada foi parado."
 

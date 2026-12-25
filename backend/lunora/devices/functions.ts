@@ -44,11 +44,12 @@ import {
     MAX_APP_VERSION_INPUT_LENGTH,
     MAX_DEVICE_OUTPUT_BYTES,
     MAX_DEVICE_SCOPE_PROJECTS,
+    MAX_DEVICE_SERVERS,
     MAX_DEVICES_PER_USER,
     MAX_MANIFEST_BYTES,
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
-import { recordJobResult, stopJobOfCall } from "./lib/jobs";
+import { recordJobResult, serversToKeep, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { readLoadWarnings } from "./lib/load";
@@ -1256,22 +1257,42 @@ export const getDeviceCallByToolCall = authQuery
         };
     });
 
+/** Which of the servers this computer runs in the background may go on between answers (`serversToKeep`). Asked with a beat while it runs any. */
+export const checkDeviceServers = authMutation
+    .use(rateLimit("devices/relay"))
+    .input({
+        deviceId: v.id("devices"),
+        servers: v
+            .array(v.object({ id: v.string().max(64), threadId: v.id("threads") }))
+            .check((servers) => servers.length <= MAX_DEVICE_SERVERS, { message: "Too many servers" }),
+    })
+    .output(v.object({ kept: v.array(v.string()) }))
+    .mutation(async ({ args, ctx }) => {
+        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId: ctx.user.userId } });
+        const kept = device ? await serversToKeep(ctx, device, args.servers, ctx.now) : [];
+
+        ctx.log.event("devices.check_device_servers", { asked: args.servers.length, kept: kept.length });
+
+        return { kept };
+    });
+
 /** The person's stop of a background command, from the chat row of the call that left it running. */
 export const stopDeviceJob = authMutation
     .use(rateLimit("devices/manage"))
     .input({ toolCallId: v.string().max(MAX_LENGTH.short) })
-    .output(v.object({ requested: v.boolean() }))
+    // `noted`: the computer cannot be told now, and the command ends soon after it is back.
+    .output(v.object({ noted: v.optional(v.boolean()), requested: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const call = await ctx.db.deviceCalls.findFirst({ where: { toolCallId: args.toolCallId, userId: ctx.user.userId } });
         const device = call ? await ctx.db.devices.findFirst({ where: { _id: call.deviceId, userId: ctx.user.userId } }) : null;
 
-        if (!call || !device || !isDeviceOnline(device, ctx.now)) {
+        if (!call || !device) {
             return { requested: false };
         }
 
-        const requested = await stopJobOfCall(ctx, call, ctx.now);
+        const outcome = await stopJobOfCall(ctx, call, ctx.now, isDeviceOnline(device, ctx.now));
 
-        ctx.log.event("devices.stop_device_job", { requested });
+        ctx.log.event("devices.stop_device_job", { requested: outcome === "asked" });
 
-        return { requested };
+        return { requested: outcome === "asked", ...(outcome === "noted" && { noted: true }) };
     });

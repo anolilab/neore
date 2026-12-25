@@ -67,6 +67,13 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   own timeout is not a job yet: a stop or narrower settings let it run to the timeout, where it is stopped as before instead of kept. A stop
   of the chat takes only what the backend signed no later than the stop, so a late stop leaves newer commands alone. Compatibility: an older
   backend never sends `shellJobs`, so the command is killed at its timeout; an older desktop advertises no job tools and ignores the field.
+  **A server** (`background: true`) stays up between answers: it may live 12 hours, and needs no read while its chat is confirmed. With each beat (30 s) the page asks the
+  backend about the servers that run (`checkDeviceServers`: the chat exists, is not locked and not in the trash, the computer may work for its project, nobody asked to stop it) and brings
+  the answer (`keep_servers`), behind the web flag `keep-agent-servers`. Nothing signs that answer: a hostile page could only put off the end of a command the person
+  allowed, to the 12 hours the question names. Whatever takes the word away (no page, no network, a revoke, a deleted chat) ends it by the rule below, so there is no message that must
+  arrive. A stop is therefore written down on the call as well as sent (`jobStopAskedAt`): a laptop that slept through it would otherwise be told to go on. Without the word a server is
+  as any other command, 30 minutes included. The row in the chat is good for half an hour at a time and gets more only while the computer asks. The limits are the
+  same on both sides (`constants.test.ts`). The computer's own timers stand still while it sleeps on macOS and Linux; the backend's 12 hours do not, and end it within 10 minutes. On Windows they may run on, so a server there can end as the computer wakes, before the page has asked.
   Why two limits: the 30 min lifetime bounds a job anyone forgot; the 10 min without a read covers what no message can reach (a finished run,
   a closed page, a web revoke with the app closed). Both limits live in threads of the app, so a crash or a `SIGKILL` of it (or of
   `neore-host`) is covered apart, for jobs, foreground `shell_run` and coding agents' terminals alike. Linux and macOS: the lifeline (`shell::LIFELINE_WATCHDOG`), a

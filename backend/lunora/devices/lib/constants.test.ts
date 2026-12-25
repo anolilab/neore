@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ATTEMPT_REASONS } from "./auth-document";
 import {
     ACP_AUTH_TOOLS,
+    MAX_DEVICE_SERVERS,
     MIN_AUTH_PROTOCOL,
     MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
@@ -18,6 +19,7 @@ import {
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
+import { SHELL_JOB_LIFETIME_MS, SHELL_SERVER_LIFETIME_MS } from "./jobs";
 import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer-skill-names";
 import { isAuthCapable, isCheckpointCapable, isComputerSkillsCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
@@ -33,6 +35,14 @@ describe("background command errors", () => {
         const jobs = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/jobs.rs"), "utf8");
 
         expect(jobs).toContain(`"${NO_SUCH_JOB_ERROR}"`);
+    });
+
+    it("counts and times them as the computer does", () => {
+        const jobs = rust("jobs.rs");
+
+        expect(jobs).toContain(`pub const MAX_RUNNING: usize = ${String(MAX_DEVICE_SERVERS)};`);
+        expect(jobs).toContain(`pub const LIFETIME: Duration = Duration::from_secs(${String(SHELL_JOB_LIFETIME_MS / 60_000)} * 60);`);
+        expect(jobs).toContain(`pub const SERVER_LIFETIME: Duration = Duration::from_secs(${String(SHELL_SERVER_LIFETIME_MS / 3_600_000)} * 60 * 60);`);
     });
 });
 
