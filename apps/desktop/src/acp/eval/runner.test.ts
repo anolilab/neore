@@ -601,7 +601,7 @@ describe("the cache tokens and the cost cap of a run", () => {
         expect(record.prompts).toBeLessThan(required(byId("s3a-ts-priority").prompts.length, "prompts"));
     }, FOUR_RUNS_MS);
 
-    it("takes the arm\x27s cache correction off the cost the budget reads", () => {
+    it("takes the arm's cache correction off the cost the budget reads", () => {
         const record = { costExactUsd: 1, costUsd: 3 } as RunRecord;
         const config = { arms: [], budget: { maxCostUsd: 10, maxRuns: 5 }, requireCost: false, runs: 1, tasks: [] } as EvalConfig;
 
@@ -612,11 +612,16 @@ describe("the cache tokens and the cost cap of a run", () => {
         const folder = scratchFolder("neore-eval-transcripts-");
         const [arm] = dryArms();
 
-        await runEval({ arms: [required(arm, "an arm")], budget: { maxRuns: 5 }, requireCost: true, runs: 1, tasks: [byId("ts-01-tag-case")], transcriptsDir: folder });
+        const kept = required(arm, "an arm");
+
+        await runEval({ arms: [kept], budget: { maxRuns: 5 }, requireCost: true, runs: 1, tasks: [byId("ts-01-tag-case")], transcriptsDir: folder });
 
         const files = readdirSync(folder);
 
         expect(files).toHaveLength(1);
-        expect(readFileSync(path.join(folder, required(files[0], "a file")), "utf8")).toContain("usage_update");
+
+        const file = path.join(folder, required(files[0], "a file"));
+
+        expect(readFileSync(file, "utf8")).toContain("usage_update");
     }, FOUR_RUNS_MS);
 });

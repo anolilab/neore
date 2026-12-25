@@ -70,7 +70,7 @@ const text = toolChoiceText();
 const RADIO_MARKER = /^[◉○]/u;
 const serverUrl = "https://docs.example.com/mcp";
 const serverKey = mcpServerKey(serverUrl) as string;
-const wikiKey = mcpServerKey("https://wiki.example.com/mcp") as string;
+const wikiKey = mcpServerKey("https://notes.example.com/mcp") as string;
 const linearKey = connectorServerKey("linear") as string;
 const connected = { hasRefreshToken: true, status: "connected" };
 const mounted: Root[] = [];
@@ -88,7 +88,7 @@ const serve = ({ connectors, mcpServers, saved }: World) => {
         }
 
         if (reference === api.auth.functions.getAIUserPreferences) {
-            return { mcpServers: mcpServers ?? [{ name: "Docs", url: serverUrl }, { name: "Wiki", url: "https://wiki.example.com/mcp" }] };
+            return { mcpServers: mcpServers ?? [{ name: "Docs", url: serverUrl }, { name: "Wiki", url: "https://notes.example.com/mcp" }] };
         }
 
         return connectors ?? [{ connection: connected, name: "Linear", slug: "linear" }];
