@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/auth-state";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { withCatch } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
+import { useOffline } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { AgentAuth } from "./api";
@@ -36,6 +37,7 @@ export interface AgentAuthState {
 export const useAgentAuth = (deviceId: string): AgentAuthState => {
     const { hasToken, status } = useAuth();
     const isAppActive = useIsAppActive();
+    const { refreshTick, reportRead } = useOffline();
     const [data, setData] = useState<AgentAuth | null>();
     const [hasFailedRead, setHasFailedRead] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -75,6 +77,7 @@ export const useAgentAuth = (deviceId: string): AgentAuthState => {
 
             if (answer !== undefined) {
                 setData(answer.value);
+                reportRead("succeeded");
             }
 
             timer = setTimeout(read, isRunning ? RUNNING_MS : IDLE_MS);
@@ -86,7 +89,7 @@ export const useAgentAuth = (deviceId: string): AgentAuthState => {
             isActive = false;
             clearTimeout(timer);
         };
-    }, [canRead, deviceId, isRunning, readAgain]);
+    }, [canRead, deviceId, isRunning, readAgain, refreshTick, reportRead]);
 
     // One call at a time, as the web holds every button while one is in flight.
     const run = useCallback(async (call: () => Promise<void>) => {

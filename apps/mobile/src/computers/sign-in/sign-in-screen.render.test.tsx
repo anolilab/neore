@@ -27,6 +27,7 @@ const stable = vi.hoisted(() => {
                 return args.deviceId === undefined ? harness.computers : harness.auth;
             },
         },
+        offline: { refreshTick: 0, reportRead: () => {} },
         session: { hasToken: true, status: "signed-in" },
         writeControl: { disabled: false, reason: undefined as string | undefined },
     };
@@ -70,7 +71,7 @@ vi.mock(import("@/auth/auth-state"), () => ({ useAuth: () => stable.session } as
 vi.mock(import("@/lib/lunora"), () => ({ getClient: () => stable.client } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- the offline state comes from the app's provider, absent here
-vi.mock(import("@/offline/offline-context"), () => ({ useWriteControl: () => stable.writeControl } as never));
+vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.offline, useWriteControl: () => stable.writeControl } as never));
 
 const text = signInText("en");
 const METHODS = [
@@ -154,6 +155,15 @@ describe(SignInScreen, () => {
     it("says a terminal login is finished on the computer", async () => {
         await open();
 
+        expect(content()).toContain("Other ways to sign in are finished in the Neore app on Studio Mac.");
+    });
+
+    it("offers no sign-in button when the only method is a terminal login", async () => {
+        harness.auth = auth({ agents: [{ agentKey: "a1", agentLabel: "Helper", canSignOut: true, checkedAt: 1, methods: [METHODS[1]], state: "signed_out" }] });
+        await open();
+
+        expect(button(text.check)).toBeDefined();
+        expect(content()).not.toContain("Sign in with");
         expect(content()).toContain("Other ways to sign in are finished in the Neore app on Studio Mac.");
     });
 

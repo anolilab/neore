@@ -10,7 +10,7 @@ import { useIsAppActive } from "@/chat/use-app-active";
 import { COLORS } from "@/lib/colors";
 import { withCatch } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
-import { useWriteControl } from "@/offline/offline-context";
+import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { Computer } from "../api";
@@ -235,6 +235,7 @@ interface Read {
 export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
     const { hasToken, status } = useAuth();
     const isAppActive = useIsAppActive();
+    const { refreshTick, reportRead } = useOffline();
     const [read, setRead] = useState<Read>();
     const [hasFailed, setHasFailed] = useState(false);
     const text = signInText();
@@ -261,6 +262,7 @@ export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
 
             if (computers !== undefined) {
                 setRead({ at, computers });
+                reportRead("succeeded");
             }
         };
         const timer = setInterval(refresh, REFRESH_MS);
@@ -271,7 +273,7 @@ export const SignInScreen = ({ isEnabled }: { isEnabled: boolean }) => {
             isActive = false;
             clearInterval(timer);
         };
-    }, [canRead]);
+    }, [canRead, refreshTick, reportRead]);
 
     const computers = signInComputers(read?.computers ?? []);
     let notice: string | undefined;

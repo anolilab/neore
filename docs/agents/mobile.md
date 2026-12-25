@@ -133,7 +133,8 @@ sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore
   `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone's gate is the build value
   `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY`; off, the entry is hidden and the route reads nothing. The computer's own switch and the owner-only rule stay the backend's.
 - **No storage.** The answer (with the link and the agent's words while an attempt waits) is a plain read, every 15 s and every 2 s while a sign-in runs,
-  held in the screen's state; it never reaches the offline cache, a draft, a notification or a title. The route is keyed by account.
+  held in the screen's state (the client's in-memory query cache aside, which no restart keeps); it never reaches the offline cache, a draft, a notification or a title. The route is keyed by account. Like the other screens it re-reads on `refreshTick` and reports a good read, which is what lets the write buttons on after a reconnect.
+- **Runtime check owed:** `safeSignInLink` reads `URL` host, username and password; confirm them on a device (Node passes either way, and a failure would hide every link).
 - **Link and words.** The host is shown first and the whole address is only in the button's accessibility label; the press checks it again (`openSignInLink`)
   and opens the system browser. The agent's capped words are shown whole as selectable text with "Copy or share" (the system share sheet: no clipboard module
   is installed, and a new native module needs a native build). Nothing writes to a login's input.
