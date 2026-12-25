@@ -3,6 +3,7 @@
  * has to say that it is one. `adb shell` hands its arguments to a shell ON the device, so everything sent there is a number of ours, a word
  * from a fixed list, or quoted (`typeCommands`).
  */
+import { ANDROID_PACKAGE } from "./app-id.js";
 import type { Device, DeviceDriver, DeviceKey, DeviceList, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
 import { countOn } from "./devices.js";
 import { MAX_PICTURE_BYTES, readPicture } from "./picture.js";
@@ -15,9 +16,11 @@ const SERIAL = /^emulator-\d{4,5}$/u;
 /** What the SDK lets a virtual device be called. */
 const AVD = /^\w[\w.-]{0,99}$/u;
 const AVD_ID = "avd:";
-const PACKAGE = /^[a-z]\w*(?:\.\w+)+$/iu;
 
 const LINE_BREAK = /\r?\n/u;
+const TRANSPORT = / transport_id:(\d{1,9})$/u;
+/** Said by `adb` of a connection that is over. */
+const GONE = /no device with transport id/u;
 const SPACES = /\s+/u;
 const RELEASE = /^[\w.]{1,20}$/u;
 const BOOT = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
@@ -47,6 +50,7 @@ const KEY_CODES: Readonly<Record<DeviceKey, number>> = {
 export interface AdbDevice {
     isOnline: boolean;
     serial: string;
+    transport?: string;
 }
 
 /** The emulators of `adb devices`. A phone, on a cable or on the network, is left out here and never named again. */
@@ -54,7 +58,9 @@ export const parseAdbDevices = (output: string): AdbDevice[] =>
     output.split(LINE_BREAK).flatMap((line) => {
         const [serial = "", state = ""] = line.trim().split(SPACES, 2);
 
-        return SERIAL.test(serial) ? [{ isOnline: state === "device", serial }] : [];
+        const transport = TRANSPORT.exec(line)?.[1];
+
+        return SERIAL.test(serial) ? [{ isOnline: state === "device", serial, ...transport !== undefined && { transport } }] : [];
     });
 
 /** The names of `emulator -list-avds`, which prints lines of its log among them. */
@@ -187,14 +193,21 @@ export const elementInTree = (tree: string, x: number, y: number): ScreenElement
     return { kind: kindOf(hit.attributes["class"] ?? ""), label };
 };
 
-/** Made anew by the kernel at each start, and readable by every program. */
+/**
+ * Made by the kernel when it starts. It is in the memory, so an emulator that wakes from a saved state has the one it was saved with: it tells one
+ * emulator from another and not each start from the last. That is what the connection's number is for.
+ */
 const BOOT_ID = "cat /proc/sys/kernel/random/boot_id";
 /** One question for all of it, answered a line each: this is asked every few seconds. */
 const ABOUT = `getprop ro.kernel.qemu; getprop ro.boot.qemu; getprop ro.build.version.release; getprop sys.boot_completed; ${BOOT_ID}`;
+const NO_NAME = "This emulator does not say which virtual device it is, so what the user agrees to could land on another one. Agents cannot use it; the user can, in the simulator window.";
+const NO_HOLD =
+    "“adb” is too old to hold on to this emulator, and the emulator does not say when it started, so what the user agrees to could land on another one. Agents cannot use it until “Android SDK Platform-Tools” is updated; the user can, in the simulator window.";
+
 /** The exit code of a command that found itself on another device. */
 const ELSEWHERE = 97;
 
-/** A serial is a port, and the next emulator may get it: the command looks where it is and does nothing on another device. */
+/** The number of a connection begins anew with the `adb` server, so the command also looks where it is, and does nothing on another device. */
 const onlyOn = ({ boot }: Device, command: string): string =>
     boot === undefined ? command : `[ "$(${BOOT_ID})" = ${boot} ] || exit ${String(ELSEWHERE)}; ${command}`;
 
@@ -281,11 +294,12 @@ export class AndroidEmulators implements DeviceDriver {
     }
 
     public async stop({ id }: Device): Promise<void> {
-        must(await this.adb(id, ["emu", "kill"]), "The emulator could not be stopped.");
+        // The emulator's own console, which is found by its port alone.
+        must(await this.adb({ id }, ["emu", "kill"]), "The emulator could not be stopped.");
     }
 
     public async picture(device: Device, signal?: AbortSignal): Promise<Picture> {
-        const { stdout } = await this.adb(device.id, ["exec-out", onlyOn(device, "screencap -p")], { maxBytes: MAX_PICTURE_BYTES, signal });
+        const { stdout } = await this.adb(device, ["exec-out", onlyOn(device, "screencap -p")], { maxBytes: MAX_PICTURE_BYTES, signal });
 
         return readPicture(stdout);
     }
@@ -299,37 +313,27 @@ export class AndroidEmulators implements DeviceDriver {
 
     public async elementsAt(device: Device, places: Place[], { height, width }: ScreenSize, signal?: AbortSignal): Promise<(ScreenElement | undefined)[]> {
         const options = { maxBytes: MAX_TREE_BYTES, signal, timeoutMs: TREE_MS };
-        const { code, stdout } = await this.adb(device.id, ["exec-out", onlyOn(device, "uiautomator dump /dev/tty")], options);
+        const { code, stdout } = await this.adb(device, ["exec-out", onlyOn(device, "uiautomator dump /dev/tty")], options);
         const tree = stdout.toString("utf8");
 
         // A screen that never rests gives no tree; the person is told that it is not known.
         return places.map(({ x, y }) => (code === 0 ? elementInTree(tree, x * width, y * height) : undefined));
     }
 
-    public async appOf(_device: Device, build: string, signal?: AbortSignal): Promise<string | undefined> {
+    // eslint-disable-next-line class-methods-use-this -- of the driver, like the rest
+    public requireBuild(build: string): void {
         requireApk(build);
-
-        const { aapt } = this.tools();
-
-        if (aapt === undefined) {
-            return undefined;
-        }
-
-        const { code, stdout } = await this.run({ args: ["dump", "packagename", build], file: aapt, signal });
-        const app = stdout.toString("utf8").trim();
-
-        return code === 0 && PACKAGE.test(app) ? app : undefined;
     }
 
     public async install(device: Device, build: string, signal?: AbortSignal): Promise<void> {
         requireApk(build);
-        // `install` is a command of `adb` and none of the device's shell, so it is asked right before.
+        // `install` is none of the device's shell: the number of the connection holds it, and an `adb` too old for one is asked right before.
         must(await this.shell(device, "true", signal), "The emulator did not answer.");
-        must(await this.adb(device.id, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
+        must(await this.adb(device, ["install", "-r", build], { signal, timeoutMs: INSTALL_MS }), "The emulator did not take the build. Is it signed, and made for this emulator's processor?");
     }
 
     public async launch(device: Device, app: string, signal?: AbortSignal): Promise<void> {
-        if (!PACKAGE.test(app)) {
+        if (!ANDROID_PACKAGE.test(app)) {
             throw new SimulatorError("That is not the name of an Android package.");
         }
 
@@ -360,9 +364,9 @@ export class AndroidEmulators implements DeviceDriver {
         }
 
         const found = await Promise.all(
-            parseAdbDevices(stdout.toString("utf8")).map(async ({ isOnline, serial }): Promise<Device | undefined> => {
+            parseAdbDevices(stdout.toString("utf8")).map(async ({ isOnline, serial, transport }): Promise<Device | undefined> => {
                 // The emulator itself answers this one, also before its Android does.
-                const avd = await this.adb(serial, ["emu", "avd", "name"]);
+                const avd = await this.adb({ id: serial }, ["emu", "avd", "name"]);
                 const [said = "", end = ""] = avd.stdout.toString("utf8").split(LINE_BREAK, 2);
                 const name = end === "OK" && avd.code === 0 && AVD.test(said) ? said : undefined;
 
@@ -370,15 +374,20 @@ export class AndroidEmulators implements DeviceDriver {
                     return { id: serial, kind: "android", name: name ?? serial, os: "", state: "changing", touch: true };
                 }
 
-                const about = await this.adb(serial, ["shell", ABOUT]);
+                const about = await this.adb({ id: serial, transport }, ["shell", ABOUT]);
                 const [kernel = "", boot = "", release = "", booted = "", bootId = ""] = about.stdout.toString("utf8").split(LINE_BREAK).map((line) => line.trim());
 
                 if (kernel !== "1" && boot !== "1") {
                     return undefined;
                 }
 
+                const isHeld = transport !== undefined || BOOT.test(bootId);
+
                 return {
-                    ...name !== undefined && BOOT.test(bootId) && { boot: bootId },
+                    ...BOOT.test(bootId) && { boot: bootId },
+                    ...transport !== undefined && { transport },
+                    ...name === undefined && { noAgents: NO_NAME },
+                    ...!isHeld && { noAgents: NO_HOLD },
                     id: serial,
                     kind: "android",
                     name: name ?? serial,
@@ -394,7 +403,7 @@ export class AndroidEmulators implements DeviceDriver {
 
     /** A command for the device's shell, on this run of the device or nowhere. */
     private async shell(device: Device, command: string, signal?: AbortSignal): Promise<ToolAnswer> {
-        const answer = await this.adb(device.id, ["shell", onlyOn(device, command)], { signal });
+        const answer = await this.adb(device, ["shell", onlyOn(device, command)], { signal });
 
         if (answer.code === ELSEWHERE) {
             throw new SimulatorError(ANOTHER_DEVICE);
@@ -403,14 +412,24 @@ export class AndroidEmulators implements DeviceDriver {
         return answer;
     }
 
-    private async adb(serial: string, args: string[], options: Pick<ToolCall, "maxBytes" | "signal" | "timeoutMs"> = {}): Promise<ToolAnswer> {
+    private async adb(
+        { id, transport }: Pick<Device, "id" | "transport">,
+        args: string[],
+        options: Pick<ToolCall, "maxBytes" | "signal" | "timeoutMs"> = {},
+    ): Promise<ToolAnswer> {
         const { adb } = this.tools();
 
-        if (adb === undefined || !SERIAL.test(serial)) {
+        if (adb === undefined || !SERIAL.test(id)) {
             throw new SimulatorError("This emulator is not running.");
         }
 
-        return await this.run({ args: ["-s", serial, ...args], file: adb, ...options });
+        const answer = await this.run({ args: [...transport === undefined ? ["-s", id] : ["-t", transport], ...args], file: adb, ...options });
+
+        if (answer.code !== 0 && GONE.test(answer.stderr)) {
+            throw new SimulatorError(ANOTHER_DEVICE);
+        }
+
+        return answer;
     }
 }
 

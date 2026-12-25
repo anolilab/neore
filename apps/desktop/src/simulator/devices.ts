@@ -2,19 +2,23 @@
 
 export interface Device {
     /**
-     * This run of the device: another one that gets its id, or the same after a restart, has another. Absent when it is not known, or the device's
-     * name is not: an agent is refused such a device, since what the person agrees to could land on another.
+     * What the device says of its start. Two devices that run say two things; the same one after a restart may say the same again (an emulator that
+     * wakes from a saved state). Absent when it cannot be read.
      */
     boot?: string;
     /** Ours, from a list just read. `simctl`'s id, `adb`'s `emulator-<port>`, or `avd:<name>` for an emulator that is off. */
     id: string;
     kind: "android" | "ios";
     name: string;
+    /** Why agents cannot have it, in words: what the person agrees to could land on another device. The person can use it all the same. */
+    noAgents?: string;
     /** Such as "iOS 27.3". Empty when it is not known yet. */
     os: string;
     state: "changing" | "running" | "stopped";
     /** Whether touches and keys can be sent to it. */
     touch: boolean;
+    /** The number `adb` gave this connection to the device. The next connection, to whatever is on the port then, has another. */
+    transport?: string;
 }
 
 export interface DeviceList {
@@ -65,14 +69,14 @@ export interface ScreenElement {
 /** One family of devices. Every call names a device of a list just read. */
 export interface DeviceDriver {
     act: (device: Device, step: DeviceStep, signal?: AbortSignal) => Promise<void>;
-    /** The id of the app in a build. Undefined when it cannot be read; rejects when this device takes no build of that kind. */
-    appOf: (device: Device, build: string, signal?: AbortSignal) => Promise<string | undefined>;
     /** What is at each place on the screen as it is now, in one look. */
     elementsAt: (device: Device, places: Place[], screen: ScreenSize, signal?: AbortSignal) => Promise<(ScreenElement | undefined)[]>;
     install: (device: Device, build: string, signal?: AbortSignal) => Promise<void>;
     launch: (device: Device, app: string, signal?: AbortSignal) => Promise<void>;
     list: () => Promise<DeviceList>;
     picture: (device: Device, signal?: AbortSignal) => Promise<Picture>;
+    /** Throws when these devices take no build of that kind. */
+    requireBuild: (build: string) => void;
     start: (device: Device) => Promise<void>;
     stop: (device: Device) => Promise<void>;
 }

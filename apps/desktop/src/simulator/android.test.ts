@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { AndroidEmulators, commandsOf, elementInTree, parseAdbDevices, parseAvds, typeCommands } from "./android.js";
 import type { Device } from "./devices.js";
 import type { RunTool, ToolCall } from "./run-tool.js";
-import type { ToolPlaces } from "./tools.js";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.alloc(30, 1)]);
 
@@ -25,7 +24,7 @@ const BOOT = "0f5f2ad1-3c1b-4a52-9c0e-1f2e3d4c5b6a";
 /** What each command for the device's shell begins with. */
 const HERE = `[ "$(cat /proc/sys/kernel/random/boot_id)" = ${BOOT} ] || exit 97; `;
 
-const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined, tools: ToolPlaces = {}) => {
+const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined) => {
     const calls: ToolCall[] = [];
     const clock = { now: 0 };
     const ends: (() => void)[] = [];
@@ -37,7 +36,7 @@ const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined,
     const started: string[][] = [];
     const emulators = new AndroidEmulators(
         () => {
-            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator", ...tools };
+            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator" };
         },
         run,
         async ({ args }, onEnd) => {
@@ -51,27 +50,27 @@ const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined,
 };
 
 const device = (id = "emulator-5554"): Device => {
-    return { boot: BOOT, id, kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true };
+    return { boot: BOOT, id, kind: "android", name: "Pixel_9", os: "Android 16", state: "running", touch: true, transport: "7" };
 };
 
 describe("android emulators", () => {
     it("never lists a phone, on a cable, on the network or one that says it is an emulator", async () => {
         expect(
             parseAdbDevices(
-                "List of devices attached\nR5CT900ABCD device usb:1 model:SM_S911B\n192.168.1.20:5555 device\nemulator-5554 device product:sdk\nemulator-5556 offline\nemulator-5558;id device\n",
+                "List of devices attached\nR5CT900ABCD device usb:1 model:SM_S911B transport_id:1\n192.168.1.20:5555 device\nemulator-5554 device product:sdk transport_id:12\nemulator-5556 offline\nemulator-5558;id device\n",
             ),
         ).toStrictEqual([
-            { isOnline: true, serial: "emulator-5554" },
+            { isOnline: true, serial: "emulator-5554", transport: "12" },
             { isOnline: false, serial: "emulator-5556" },
         ]);
 
         // A phone may choose its serial number; it does not run on the emulator's kernel.
         const { emulators } = setup((args) => {
             if (args === "devices -l") {
-                return answer("emulator-5554 device\nemulator-5556 device\n");
+                return answer("emulator-5554 device transport_id:7\nemulator-5556 device transport_id:8\n");
             }
 
-            if (args.startsWith("-s emulator-5554 shell getprop")) {
+            if (args.startsWith("-t 7 shell getprop")) {
                 return answer(`1\r\n1\r\n16\r\n1\r\n${BOOT}\r\n`);
             }
 
@@ -139,11 +138,13 @@ describe("android emulators", () => {
 
         await expect(emulators.install(device(), "/copies/Demo.app")).rejects.toThrow(".apk");
         await emulators.install(device(), "/copies/a b/demo.apk");
-        expect(calls.map(({ args }) => args.slice(2))).toStrictEqual([
-            ["shell", `${HERE}true`],
-            ["install", "-r", "/copies/a b/demo.apk"],
+        // Held to the connection by its number: the port may be another emulator's by then.
+        expect(calls.map(({ args }) => args)).toStrictEqual([
+            ["-t", "7", "shell", `${HERE}true`],
+            ["-t", "7", "install", "-r", "/copies/a b/demo.apk"],
         ]);
         await expect(emulators.launch(device(), "com.a;reboot")).rejects.toThrow("not the name");
+        await expect(emulators.launch(device(), "com.example.\u{212A}ey")).rejects.toThrow("not the name");
         await expect(emulators.launch(device(), "com.example.app")).rejects.toThrow("Is it installed");
     });
 
@@ -203,17 +204,46 @@ describe("android emulators", () => {
         expect(calls.some(({ args }) => args.includes("install"))).toBe(false);
     });
 
-    it("gives no identity to an emulator that does not say its name", async () => {
-        const { emulators } = setup((args) => {
-            if (args === "devices -l") {
-                return answer("emulator-5554 device");
-            }
+    it("says when a connection is over, whatever is on the port now", async () => {
+        const over = { code: 1, stderr: "error: no device with transport id '7'", stdout: Buffer.alloc(0) };
+        const { emulators } = setup(() => over);
 
-            return args.includes("getprop") ? answer(`1\n1\n16\n1\n${BOOT}\n`) : answer("KO: unknown command", 1);
+        await expect(emulators.install(device(), "/copies/demo.apk")).rejects.toThrow("Another device has taken the place");
+        await expect(emulators.picture(device())).rejects.toThrow("Another device has taken the place");
+    });
+
+    it("keeps from agents what it cannot hold on to, and lets the person use it", async () => {
+        const seen = async ({ boot = BOOT, list = "emulator-5554 device transport_id:7", name = "Pixel_9\nOK" }) => {
+            const { calls, emulators } = setup((args) => {
+                if (args === "devices -l") {
+                    return answer(list);
+                }
+
+                if (args.includes("getprop")) {
+                    return answer(`1\n1\n16\n1\n${boot}\n`);
+                }
+
+                return args.endsWith("emu avd name") ? answer(name) : undefined;
+            });
+            const { devices } = await emulators.list();
+            const [found] = devices;
+
+            await emulators.act(found as Device, { do: "key", key: "home" });
+
+            return { command: calls.at(-1)?.args.join(" "), noAgents: found?.noAgents };
+        };
+
+        // The device's shell may not read when it started: the connection's number is enough.
+        await expect(seen({ boot: "cat: /proc/sys/kernel/random/boot_id: Permission denied" })).resolves.toStrictEqual({
+            command: "-t 7 shell input keyevent 3",
+            noAgents: undefined,
         });
-        const { devices } = await emulators.list();
-
-        expect(devices).toStrictEqual([{ id: "emulator-5554", kind: "android", name: "emulator-5554", os: "Android 16", state: "running", touch: true }]);
+        await expect(seen({ list: "emulator-5554 device" })).resolves.toStrictEqual({ command: `-s emulator-5554 shell ${HERE}input keyevent 3`, noAgents: undefined });
+        await expect(seen({ boot: "", list: "emulator-5554 device" })).resolves.toStrictEqual({
+            command: "-s emulator-5554 shell input keyevent 3",
+            noAgents: expect.stringContaining("Platform-Tools"),
+        });
+        await expect(seen({ name: "KO: unknown command" })).resolves.toMatchObject({ noAgents: expect.stringContaining("does not say which virtual device") });
     });
 
     it("shows a started emulator as starting, once, until it is there, has ended or is long overdue", async () => {
@@ -260,13 +290,11 @@ describe("android emulators", () => {
         await expect(seen()).resolves.toStrictEqual(["avd:Tablet stopped"]);
     });
 
-    it("tells which app a build is, and takes no build of another kind", async () => {
-        const { calls, emulators } = setup((args) => (args.startsWith("dump") ? answer("com.example.app\n") : undefined), { aapt: "/sdk/build-tools/36.0.0/aapt2" });
+    it("takes no build of another kind", () => {
+        const { emulators } = setup(() => undefined);
 
-        await expect(emulators.appOf(device(), "/work/demo.apk")).resolves.toBe("com.example.app");
-        expect(calls.at(-1)).toMatchObject({ args: ["dump", "packagename", "/work/demo.apk"], file: "/sdk/build-tools/36.0.0/aapt2" });
-        await expect(emulators.appOf(device(), "/work/Demo.app")).rejects.toThrow(".apk");
-        await expect(setup(() => answer("x”, and nothing else")).emulators.appOf(device(), "/work/demo.apk")).resolves.toBeUndefined();
+        expect(() => emulators.requireBuild("/work/demo.apk")).not.toThrow();
+        expect(() => emulators.requireBuild("/work/Demo.app")).toThrow(".apk");
     });
 
     it("reads the names of virtual devices and nothing of the emulator's log", () => {

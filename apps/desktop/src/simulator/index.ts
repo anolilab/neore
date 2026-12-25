@@ -18,6 +18,7 @@ import { AdbServer } from "./adb-server.js";
 import type { SimulatorQuestion } from "./agent-simulators.js";
 import { AgentSimulators } from "./agent-simulators.js";
 import { AndroidEmulators } from "./android.js";
+import { appOf } from "./app-id.js";
 import { clearBuildCopies, readBuild, withBuildCopy } from "./build-copy.js";
 import { SIMULATOR_CHANNEL, SIMULATOR_EVENT } from "./channels.js";
 import type { Device, DeviceList, ScreenSize } from "./devices.js";
@@ -194,6 +195,7 @@ export const createSimulatorPanel = (options: SimulatorPanelOptions): SimulatorP
     };
 
     const agents = new AgentSimulators(simulators, {
+        appOf,
         copyBuild: async (build, use) => {
             // An agent can write in a folder it was given: a copy there would not be ours.
             if (isShared(app.getPath("userData"), options.sharedFolders())) {

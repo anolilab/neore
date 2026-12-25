@@ -60,9 +60,10 @@ const ADB = String.raw`#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 printf '%s\n' "$*" >> log
 case "$*" in
+    "nodaemon server") echo $$ > server; exec sleep 60 ;;
     "devices -l")
         echo "List of devices attached"; echo "R5CT900ABCD device usb:1 model:Phone"
-        if [ -f on ]; then echo "emulator-5554 device product:sdk"; elif [ -f booting ]; then echo "emulator-5554 offline"; fi ;;
+        if [ -f on ]; then echo "emulator-5554 device product:sdk transport_id:7"; elif [ -f booting ]; then echo "emulator-5554 offline"; fi ;;
     *getprop*) printf '1\n1\n16\n1\n'; cat boot ;;
     # A command for the device runs only on the start it names.
     *boot_id*) case "$*" in *"= $(cat boot) ]"*) ;; *) exit 97 ;; esac ;;
@@ -300,6 +301,8 @@ test("an agent looks, taps what was approved, installs a copy, and stops while t
     const installed = await call("simulator_install", { device, path: apk });
 
     expect(installed.detail).toContain(apk);
+    // The stand-in is no real build, and the question says so.
+    expect(installed.detail).toContain("Neore cannot tell which app this is.");
     expect(readFileSync(path.join(sdk, "platform-tools/installed"), "utf8")).toBe("the build");
     expect(adbLog()).toContain(path.join(userData, "simulator-builds"));
     expect(adbLog()).not.toContain(`install -r ${apk}`);
@@ -352,10 +355,25 @@ test("the adb server that Neore started ends with Neore", async () => {
     });
 
     await call("simulator_list", {});
-    expect(adbLog()).not.toContain("kill-server");
+
+    // A server of somebody else's on this computer is used, and stays.
+    expect(adbLog().includes("nodaemon server")).toBe(!isTaken);
+
+    const pid = isTaken ? undefined : Number(readFileSync(path.join(sdk, "platform-tools/server"), "utf8"));
+    const isAlive = (): boolean => {
+        try {
+            process.kill(pid ?? 0, 0);
+
+            return pid !== undefined;
+        } catch {
+            return false;
+        }
+    };
+
+    expect(isAlive()).toBe(!isTaken);
     await app.close();
-    // A server of somebody else's on this computer has to stay.
-    expect(adbLog().includes("kill-server")).toBe(!isTaken);
+    await expect.poll(isAlive).toBe(false);
+    expect(adbLog()).not.toContain("kill-server");
     app = await launch();
 });
 

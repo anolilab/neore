@@ -113,12 +113,11 @@ describe("iOS simulators", () => {
         expect(calls.at(-1)).toMatchObject({ args: ["install", UDID, "/copies/x/Demo.app"], file: SIMCTL });
     });
 
-    it("tells which app a build is, and takes no build of another kind", async () => {
-        const { calls, simulators } = setup({ answers: (args) => (args.startsWith("-extract") ? { stdout: "com.example.app\n" } : undefined) });
+    it("takes no build of another kind", () => {
+        const { simulators } = setup();
 
-        await expect(simulators.appOf(device, "/work/Demo.app")).resolves.toBe("com.example.app");
-        expect(calls.at(-1)).toMatchObject({ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", "/work/Demo.app/Info.plist"], file: "/usr/bin/plutil" });
-        await expect(simulators.appOf(device, "/work/demo.apk")).rejects.toThrow(".app");
+        expect(() => simulators.requireBuild("/work/Demo.app")).not.toThrow();
+        expect(() => simulators.requireBuild("/work/demo.apk")).toThrow(".app");
     });
 
     it("names what is at each place, with a kind of our own list whatever the app calls it", async () => {

@@ -64,9 +64,13 @@ const setHidden = (id: string, isHidden: boolean): void => {
     $(id).hidden = isHidden;
 };
 
-const describeWork = (isHeld: boolean, worker: string | undefined): string => {
+const describeWork = (isHeld: boolean, worker: string | undefined, noAgents: string | undefined): string => {
     if (isHeld) {
         return "You have control. Agents cannot use this device.";
+    }
+
+    if (noAgents !== undefined) {
+        return noAgents;
     }
 
     return worker === undefined ? "Agents may use this device, each time after asking you." : `${worker} is working here.`;
@@ -131,7 +135,8 @@ const render = (): void => {
     const isHeld = device !== undefined && held.includes(device.id);
 
     setHidden("work", !isHeld && (!isRunning || (worker === undefined && !agents)));
-    $("work-text").textContent = describeWork(isHeld, worker);
+    $("work-text").textContent = describeWork(isHeld, worker, device?.noAgents);
+    setHidden("hold", !isHeld && device?.noAgents !== undefined);
     $("hold").textContent = isHeld ? "Let agents use it again" : "Take control";
 
     canvas.setAttribute("aria-label", device === undefined ? "" : `Screen of ${device.name}`);

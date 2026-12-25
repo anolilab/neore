@@ -24,6 +24,8 @@ export interface SimulatorQuestion {
 }
 
 export interface AgentSimulatorsOptions {
+    /** The id of the app in a build; undefined when it cannot be told. */
+    appOf: (build: Build) => Promise<string | undefined>;
     /** Hands `use` a copy of the build as it was when the person was asked. */
     copyBuild: (build: Build, use: (copy: string) => Promise<void>) => Promise<void>;
     makeSmall: (picture: Picture) => SmallPicture;
@@ -43,8 +45,14 @@ type AgentStep =
 
 type Plan = { agent: string; at: number; thread: string } & (
     | { app: string; device: Device; tool: "simulator_launch" }
-    | { build: Build; device: Device; tool: "simulator_install" }
     | {
+          /** Which app the person was told it is; undefined when they were told that Neore cannot tell. */
+          app: string | undefined;
+          build: Build;
+          device: Device;
+          tool: "simulator_install";
+      }
+      | {
           device: Device;
           /** What was at the place of each touch when the person was asked, in the order of the steps; undefined where it was not known, or no touch. */
           elements: (ScreenElement | undefined)[];
@@ -237,9 +245,12 @@ export class AgentSimulators {
                 return { detail: `On ${name}:\n${words.join("\n")}\n\n${TO_MODEL}`, plan: { ...common, device, elements, steps, tool } };
             }
             case "simulator_install": {
-                const build = await this.options.readBuild(String(input["path"]));
-                // After the files were listed: a build that changes from here on is not installed.
-                const app = await this.simulators.appOf(device, build.path, signal);
+                const file = String(input["path"]);
+
+                this.simulators.requireBuild(device, file);
+
+                const build = await this.options.readBuild(file);
+                const app = await this.options.appOf(build);
                 const which = app === undefined ? "Neore cannot tell which app this is. " : "";
                 const paragraphs = [
                     `Install ${app === undefined ? "an app" : `the app “${app}”`} on ${name}, ${sizeOf(build.bytes)}:\n${shown(build.path)}`,
@@ -250,7 +261,7 @@ export class AgentSimulators {
 
                 return {
                     detail: paragraphs.join("\n\n"),
-                    plan: { ...common, build, device, tool },
+                    plan: { ...common, app, build, device, tool },
                 };
             }
             case "simulator_launch": {
@@ -336,7 +347,7 @@ export class AgentSimulators {
         const device = await this.usable(plan.device.id);
 
         // An emulator's id is its port, and the next one started may get it. From here on the driver holds each command to this run of the device.
-        if (device.name !== plan.device.name || device.boot !== plan.device.boot) {
+        if (device.name !== plan.device.name || device.boot !== plan.device.boot || device.transport !== plan.device.transport) {
             throw new SimulatorError(ANOTHER_DEVICE);
         }
 
@@ -367,6 +378,13 @@ export class AgentSimulators {
             }
             case "simulator_install": {
                 await this.options.copyBuild(plan.build, async (copy) => {
+                    // From the files that are installed, which are ours now: what the person was told has to be true of them.
+                    const app = await this.options.appOf(await this.options.readBuild(copy));
+
+                    if (plan.app !== undefined && app !== plan.app) {
+                        throw new SimulatorError("The build holds another app than the user was told, so it was not installed.");
+                    }
+
                     this.guard(device, signal);
                     await this.simulators.install(device, copy, signal);
                 });
@@ -445,8 +463,8 @@ export class AgentSimulators {
     private async usable(id: unknown): Promise<Device> {
         const device = await this.simulators.running(id);
 
-        if (device.boot === undefined) {
-            throw new SimulatorError("Neore cannot tell this device from another one that may take its place, so agents cannot use it. The user can, in the simulator window.");
+        if (device.noAgents !== undefined) {
+            throw new SimulatorError(device.noAgents);
         }
 
         if (this.held.has(device.id)) {

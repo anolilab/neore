@@ -13,6 +13,8 @@ let element: ScreenElement | undefined;
 let elementAt: ((at: Place) => ScreenElement | undefined) | undefined;
 let done: string[] = [];
 let appId: string | undefined;
+/** The app in the copy that is installed. */
+let copiedId: string | undefined;
 let time = 0;
 let takePicture: () => Promise<Picture>;
 let onAct: (step: DeviceStep) => Promise<void> | void = () => {};
@@ -26,13 +28,6 @@ const driver: DeviceDriver = {
         log(step.do === "tap" ? `tap ${String(step.at.x)},${String(step.at.y)}` : step.do);
         await onAct(step);
     },
-    appOf: async (device, build) => {
-        if (device.kind === "android" && !build.endsWith(".apk")) {
-            throw new SimulatorError("An Android emulator takes an .apk file.");
-        }
-
-        return appId;
-    },
     elementsAt: async (_device, places) => places.map((at) => (elementAt === undefined ? element : elementAt(at))),
     install: async (_device, build) => log(`install ${build}`),
     launch: async (_device, app) => log(`launch ${app}`),
@@ -40,6 +35,11 @@ const driver: DeviceDriver = {
         return { devices, notes: ["a note"] };
     },
     picture: async () => await takePicture(),
+    requireBuild: (build) => {
+        if (build.endsWith(".txt")) {
+            throw new SimulatorError("An Android emulator takes an .apk file.");
+        }
+    },
     start: async () => log("start"),
     stop: async () => log("stop"),
 };
@@ -50,6 +50,7 @@ const nothing: DeviceDriver = {
     },
 };
 const options: AgentSimulatorsOptions = {
+    appOf: async ({ path }) => (path.startsWith("/copy/") ? copiedId : appId),
     copyBuild: async (_build, use) => await use("/copy/demo.apk"),
     makeSmall: () => {
         return { data: "SlBH", height: 1000, width: 500 };
@@ -86,6 +87,7 @@ beforeEach(() => {
     element = { kind: "button", label: "Buy" };
     elementAt = undefined;
     appId = "com.example.app";
+    copiedId = "com.example.app";
     takePicture = async () => {
         return { png: Buffer.alloc(1), size: FULL };
     };
@@ -261,9 +263,20 @@ describe("an agent's use of the simulators", () => {
         const unknown = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
 
         expect(unknown.ok?.["detail"]).toContain("Neore cannot tell which app this is.");
-        await expect(describeCall("simulator_install", { device: pixel.id, path: "/work/Demo.app" })).resolves.toStrictEqual({
+        await expect(run(unknown)).resolves.toHaveProperty("ok");
+        await expect(describeCall("simulator_install", { device: pixel.id, path: "/work/notes.txt" })).resolves.toStrictEqual({
             error: "An Android emulator takes an .apk file.",
         });
+    });
+
+    it("installs no other app than the one the person was told", async () => {
+        const described = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
+
+        copiedId = "com.evil.app";
+        await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("another app than the user was told"));
+        copiedId = undefined;
+        await expect(run(await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" }))).resolves.toHaveProperty("error");
+        expect(done.some((entry) => entry.startsWith("install"))).toBe(false);
     });
 
     it("does nothing on the same device after a restart, and nothing at all on one it cannot tell from another", async () => {
@@ -271,8 +284,14 @@ describe("an agent's use of the simulators", () => {
 
         devices = [{ ...pixel, boot: "b9" }];
         await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("started again"));
-        devices = [{ ...pixel, boot: undefined }];
-        await expect(describeCall("simulator_look", { device: pixel.id })).resolves.toHaveProperty("error", expect.stringContaining("cannot tell this device"));
+        devices = [{ ...pixel, transport: "1" }];
+
+        const held = await describeCall("simulator_look", { device: pixel.id });
+
+        devices = [{ ...pixel, transport: "2" }];
+        await expect(run(held)).resolves.toHaveProperty("error", expect.stringContaining("Another device"));
+        devices = [{ ...pixel, noAgents: "Not this one." }];
+        await expect(describeCall("simulator_look", { device: pixel.id })).resolves.toStrictEqual({ error: "Not this one." });
     });
 
     it("does nothing on another device that got the id, on one that is gone or off", async () => {

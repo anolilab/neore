@@ -3,6 +3,7 @@
  * has any other tool that comes with Xcode and can be used without the person's administrator password (`docs/agents/desktop-simulators.md`).
  * So a simulator is to look at, unless the person has AXe, a helper of their own.
  */
+import { IOS_BUNDLE } from "./app-id.js";
 import type { Device, DeviceDriver, DeviceKey, DeviceList, DeviceStep, Picture, Place, ScreenElement, ScreenSize } from "./devices.js";
 import { countOn } from "./devices.js";
 import { MAX_PICTURE_BYTES, readPicture } from "./picture.js";
@@ -14,7 +15,6 @@ import { SIMCTL } from "./tools.js";
 
 const UDID = /^[\dA-F]{8}(?:-[\dA-F]{4}){3}-[\dA-F]{12}$/u;
 const BOOTED_AT = /^[\d:.TZ+-]{10,40}$/u;
-const BUNDLE = /^[a-z\d][\w-]*(?:\.[\w-]+)+$/iu;
 const RUNTIME = /SimRuntime\.iOS-(\d{1,3})-(\d{1,3})/u;
 
 const START_MS = 120_000;
@@ -200,13 +200,9 @@ export class IosSimulators implements DeviceDriver {
         return elements;
     }
 
-    public async appOf(_device: Device, build: string, signal?: AbortSignal): Promise<string | undefined> {
+    // eslint-disable-next-line class-methods-use-this -- of the driver, like the rest
+    public requireBuild(build: string): void {
         requireApp(build);
-
-        const { code, stdout } = await this.run({ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", `${build}/Info.plist`], file: "/usr/bin/plutil", signal });
-        const app = stdout.toString("utf8").trim();
-
-        return code === 0 && BUNDLE.test(app) ? app : undefined;
     }
 
     public async install({ id }: Device, build: string, signal?: AbortSignal): Promise<void> {
@@ -218,7 +214,7 @@ export class IosSimulators implements DeviceDriver {
     }
 
     public async launch({ id }: Device, app: string, signal?: AbortSignal): Promise<void> {
-        if (!BUNDLE.test(app)) {
+        if (!IOS_BUNDLE.test(app)) {
             throw new SimulatorError("That is not the id of an iOS app.");
         }
 
