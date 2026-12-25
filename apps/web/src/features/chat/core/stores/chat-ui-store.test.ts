@@ -49,6 +49,19 @@ describe("restoreComposer", () => {
     });
 });
 
+describe("addAttachment", () => {
+    it("takes any recording for a voice note, also one that was dropped in, so its card says what a model gets", () => {
+        useChatUIStore.getState().reset();
+        useChatUIStore.getState().addAttachment(new File(["sound"], "memo.wav", { type: "audio/wav" }));
+        useChatUIStore.getState().addAttachment(new File(["text"], "notes.txt", { type: "text/plain" }));
+
+        const [memo, notes] = useChatUIStore.getState().composerAttachments;
+
+        expect(memo?.voiceNote).toStrictEqual({ transcript: "" });
+        expect(notes).not.toHaveProperty("voiceNote");
+    });
+});
+
 describe("setComposerText hidden characters", () => {
     beforeEach(() => {
         useChatUIStore.getState().reset();
