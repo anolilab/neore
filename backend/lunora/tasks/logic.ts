@@ -498,10 +498,11 @@ const SLOT_WALK_WINDOW_MS = 7 * 24 * 60 * 60_000;
  * older than a week starts the walk at the first slot in that week, so a long outage stays a short walk;
  * an expression with no match costs one search, not one per fallback hour.
  */
-export const latestSlotAtOrBefore = (cronExpression: string, from: number, now: number, createdAt: number): number | undefined => {
+export const latestSlotAtOrBefore = (cronExpression: string, from: number, now: number, createdAt: number, timeZone?: string): number | undefined => {
     const earliest = Math.max(createdAt, now - SLOT_WALK_WINDOW_MS);
     // The due slot itself, when it is a real slot inside the window; else the first real slot in the window.
-    const start = from >= earliest && findNextCronTime(cronExpression, from - 1) === from ? from : findNextCronTime(cronExpression, earliest - 1);
+    const start =
+        from >= earliest && findNextCronTime(cronExpression, from - 1, timeZone) === from ? from : findNextCronTime(cronExpression, earliest - 1, timeZone);
 
     if (start === undefined || start > now) {
         return undefined;
@@ -510,7 +511,7 @@ export const latestSlotAtOrBefore = (cronExpression: string, from: number, now: 
     let latest = start;
 
     for (let guard = 0; guard < 1000; guard += 1) {
-        const next = findNextRecurrenceAt(cronExpression, latest);
+        const next = findNextRecurrenceAt(cronExpression, latest, timeZone);
 
         if (next === undefined || next > now) {
             break;

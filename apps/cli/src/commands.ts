@@ -743,8 +743,19 @@ interface Task {
     resultSummary: string | null;
     runs?: { finalAnswer: string | null; round: number; startedAt: number; status: string }[];
     status: string;
+    timezone: string | null;
+    timezoneMode: "fixed" | "follow" | null;
     title: string;
 }
+
+/** A task's cron with the zone it is read in. */
+const scheduleOf = ({ cronExpression, timezone, timezoneMode }: Task): string => {
+    if (!cronExpression) {
+        return "-";
+    }
+
+    return `${cronExpression} (${timezone ?? "UTC"}${timezoneMode === "follow" ? ", follows you" : ""})`;
+};
 
 export const tasksList = async (context: Context, { flags }: ParsedCommand): Promise<void> => {
     const page = await list<Task>(await clientFor(context, flags), "/tasks", flags);
@@ -756,7 +767,7 @@ export const tasksList = async (context: Context, { flags }: ParsedCommand): Pro
     }
 
     context.io.stdout.write(
-        formatTable([["ID", "STATUS", "SCHEDULE", "TITLE"], ...page.data.map((task) => [task.id, task.status, task.cronExpression ?? "-", task.title])]),
+        formatTable([["ID", "STATUS", "SCHEDULE", "TITLE"], ...page.data.map((task) => [task.id, task.status, scheduleOf(task), task.title])]),
     );
     printNextCursor(context, page);
 };
@@ -781,6 +792,7 @@ export const tasksCreate = async (context: Context, { args, flags }: ParsedComma
             model: flags.model,
             skillId: flags.skill,
             successCriteria: flags.criteria,
+            ...(flags.timezone === "follow" ? { timezoneMode: "follow" } : { timezone: flags.timezone }),
             title: title.trim(),
         },
     });
@@ -817,7 +829,7 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
 
     const lines = [
         `${task.title}  (${task.status})`,
-        task.cronExpression ? `schedule  ${task.cronExpression}, next ${formatDate(task.nextRunAt)}` : undefined,
+        task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,
         task.lastError ? `error     ${task.lastError}` : undefined,
         task.resultSummary ? `\n${task.resultSummary}` : undefined,

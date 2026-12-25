@@ -70,6 +70,7 @@ import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
+import { vTimeZoneMode } from "./lib/schedule-zone";
 import { notificationInputFields } from "./notifications/validators";
 import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
@@ -4683,7 +4684,7 @@ export const schema = defineSchema({
         createdAt: v.number(),
         // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
-        // Recurrence, in the trigger schedule format (5-field UTC cron).
+        // Recurrence, in the trigger schedule format (5-field cron), read in `timezone`.
         cronExpression: v.optional(v.string()),
         // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
         // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
@@ -4728,6 +4729,9 @@ export const schema = defineSchema({
         // The last stuck notice sent (2 or 7 idle days) and the episode it was sent in (`updatedAt` when that began).
         stuckNotice: v.optional(v.object({ days: v.number(), since: v.number() })),
         successCriteria: v.optional(v.string()),
+        // The IANA zone the cron is read in; unset is UTC. In the `follow` mode it is the person's own, kept in step (`tasks/follow-zone.ts`).
+        timezone: v.optional(v.string()),
+        timezoneMode: v.optional(vTimeZoneMode),
         title: v.string(),
         updatedAt: v.number(),
         userId: v.string(),
@@ -5688,6 +5692,8 @@ export const schema = defineSchema({
         sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
+        // `follow`: `timezone` is the person's own, kept in step (`triggers/follow-zone.ts`). Unset = fixed.
+        timezoneMode: v.optional(vTimeZoneMode),
         triggerCount: v.number(),
         type: v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event")),
         updatedAt: v.number(),
@@ -5707,6 +5713,8 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        // The triggers a change of the person's time zone moves (`triggers/follow-zone.ts`).
+        .index("by_userId_timezoneMode_timezone", ["userId", "timezoneMode", "timezone"])
         .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
         // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
