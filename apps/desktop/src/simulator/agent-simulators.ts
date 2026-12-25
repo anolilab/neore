@@ -46,7 +46,7 @@ type Plan = { agent: string; at: number; thread: string } & (
     | { build: Build; device: Device; tool: "simulator_install" }
     | {
           device: Device;
-          /** What was at the place of each touch when the person was asked, in the order of the touches; undefined where it was not known. */
+          /** What was at the place of each touch when the person was asked, in the order of the steps; undefined where it was not known, or no touch. */
           elements: (ScreenElement | undefined)[];
           steps: DeviceStep[];
           tool: "simulator_act";
@@ -103,9 +103,7 @@ const elementWords = ({ kind, label }: ScreenElement): string => {
 
 const seenKey = (thread: string, { id, name }: Device): string => JSON.stringify([thread, id, name]);
 
-type Touch = Extract<DeviceStep, { at: Place }>;
-
-const isTouch = (step: DeviceStep): step is Touch => step.do === "tap" || step.do === "swipe";
+const isTouch = (step: DeviceStep): step is Extract<DeviceStep, { at: Place }> => step.do === "tap" || step.do === "swipe";
 
 const isSameElement = (known: ScreenElement, now: ScreenElement | undefined): boolean => known.label === now?.label && known.kind === now.kind;
 
@@ -233,13 +231,8 @@ export class AgentSimulators {
         switch (tool) {
             case "simulator_act": {
                 const steps = this.stepsOf(input["steps"] as AgentStep[], device, common.thread);
-                const touches = steps.filter((step) => isTouch(step));
-                const elements = await this.elementsOf(touches, device, signal);
-                const words = steps.map((step, index) => {
-                    const element = isTouch(step) ? elements[touches.indexOf(step)] : undefined;
-
-                    return `${String(index + 1)}. ${wordsOf(step, element, index === 0)}`;
-                });
+                const elements = await this.elementsOf(steps, device, signal);
+                const words = steps.map((step, index) => `${String(index + 1)}. ${wordsOf(step, elements[index], index === 0)}`);
 
                 return { detail: `On ${name}:\n${words.join("\n")}\n\n${TO_MODEL}`, plan: { ...common, device, elements, steps, tool } };
             }
@@ -277,17 +270,19 @@ export class AgentSimulators {
         }
     }
 
-    private async elementsOf(touches: Touch[], device: Device, signal: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+    /** What is at the place of each step now; undefined for a step that touches nothing. */
+    private async elementsOf(steps: DeviceStep[], device: Device, signal: AbortSignal): Promise<(ScreenElement | undefined)[]> {
+        const touches = steps.filter((step) => isTouch(step));
         const [first] = touches;
 
-        return first === undefined
-            ? []
-            : await this.simulators.elementsAt(
-                  device,
-                  touches.map(({ at }) => at),
-                  first.screen,
-                  signal,
-              );
+        if (first === undefined) {
+            return [];
+        }
+
+        const places = touches.map(({ at }) => at);
+        const found = await this.simulators.elementsAt(device, places, first.screen, signal);
+
+        return steps.map((step) => (isTouch(step) ? found[touches.indexOf(step)] : undefined));
     }
 
     /** The steps on the real screen: the agent counts on a picture made small for it. */
@@ -406,11 +401,7 @@ export class AgentSimulators {
     }
 
     private async carryOutSteps({ elements, steps }: Extract<Plan, { tool: "simulator_act" }>, device: Device, signal: AbortSignal): Promise<void> {
-        const now = await this.elementsOf(
-            steps.filter((step) => isTouch(step)),
-            device,
-            signal,
-        );
+        const now = await this.elementsOf(steps, device, signal);
 
         // The person agreed to “Cancel”: a screen that shows “Pay” there by now gets no tap, and none of the steps before it either. Where they were
         // told that it is not known, there is nothing to compare.

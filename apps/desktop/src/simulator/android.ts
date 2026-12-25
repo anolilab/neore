@@ -196,7 +196,7 @@ const ELSEWHERE = 97;
 
 /** A serial is a port, and the next emulator may get it: the command looks where it is and does nothing on another device. */
 const onlyOn = ({ boot }: Device, command: string): string =>
-    boot === undefined || !BOOT.test(boot) ? command : `[ "$(${BOOT_ID})" = ${boot} ] || exit ${String(ELSEWHERE)}; ${command}`;
+    boot === undefined ? command : `[ "$(${BOOT_ID})" = ${boot} ] || exit ${String(ELSEWHERE)}; ${command}`;
 
 export class AndroidEmulators implements DeviceDriver {
     /** The virtual devices that were started here and have not shown themselves yet, by name. */
