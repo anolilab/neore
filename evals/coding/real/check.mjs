@@ -368,8 +368,10 @@ const main = async () => {
             }
         }
 
-        // The build gate ran code of the working copy's language toolchain over it (a build script, a macro): the guarded files are read once more before the tests are, so that nothing the
-        // build did to a test or a vendored file counts.
+        // The build gate ran code of the working copy's language toolchain over it (a build script, a macro): the hidden tests are put back from the task folder and the guarded files are
+        // read once more before the tests run, so that nothing the build did to a test or a vendored file counts.
+        prepareTests();
+
         const changed = integrity();
 
         if (changed.length > 0) {
