@@ -10,6 +10,7 @@ import { registeredApi } from "../../../test/registered-api";
 import { listMessagesByThreadIdAdmitted } from "../../agent/messages";
 import { listThreadSummariesForExport } from "../../agent/thread-summaries";
 import { listThreadsByUserIdInternal } from "../../agent/threads";
+import { listRetentionForExport } from "../archive-retention";
 import { listGuestLinksForExport, listGuestNotesForExport } from "../guest-links";
 import { listPinsForExport } from "../pins/functions";
 import { listSnapshotsForExport, readSnapshotBody } from "../snapshots";
@@ -33,6 +34,7 @@ const OTHER = "user-2";
 const registerExportReaders = () => {
     registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
     registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+    registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
     registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
     registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
     registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);
