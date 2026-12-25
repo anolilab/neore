@@ -121,7 +121,6 @@ const ArrangeChatsDetails: FC<ArrangeChatsDetailsProps> = ({ isOwner, moves, nam
                 tabIndex={0}
             >
                 {moves.map((move, index) => (
-                     
                     <div key={index}>
                         <p className="font-medium">{wordsOf(move)}</p>
                         <ul className="list-disc pl-5">
