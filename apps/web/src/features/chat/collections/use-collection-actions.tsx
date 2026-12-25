@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { isSnoozedWithoutEnd, nextSnoozeChoiceAt } from "@neore/client-runtime";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { useRefreshThreadList } from "@/features/chat/tags/use-thread-tags";
-import { nextSnoozeChoiceAt } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo, showSuccess, showWarning } from "@/lib/toast";
 
@@ -34,6 +34,7 @@ export const useCollectionActions = () => {
     const { mutateAsync: deleteMutation } = useMutation(mutations.deleteThreadCollection.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: setThreadsMutation } = useMutation(mutations.setThreadsCollection.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: snoozeMutation } = useMutation(mutations.snoozeCollectionThreads.mutationOptions({ onSettled: refreshList }));
+    const { mutateAsync: unsnoozeMutation } = useMutation(mutations.unsnoozeCollectionThreads.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: archiveMutation } = useMutation(mutations.archiveCollectionThreads.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: restoreMutation } = useMutation(mutations.restoreCollectionThreads.mutationOptions({ onSettled: refreshList }));
 
@@ -148,13 +149,31 @@ export const useCollectionActions = () => {
 
                 const when = new Date(until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-                showSuccess(t`Snoozed until ${when}`);
+                showSuccess(isSnoozedWithoutEnd(until) ? t`Snoozed until you wake them` : t`Snoozed until ${when}`);
             } catch (error) {
                 console.error("Failed to snooze the collection:", error);
                 showError(t`Could not snooze the collection. Please try again.`);
             }
         },
         [snoozeMutation, t],
+    );
+
+    const unsnoozeAll = useCallback(
+        async (collectionId: string): Promise<void> => {
+            try {
+                const result = await unsnoozeMutation({ chosenAt: nextSnoozeChoiceAt(Date.now()), collectionId: collectionId as Id<"threadCollections"> });
+
+                if (result.unsnoozed.length === 0) {
+                    showInfo(t`Nothing in this collection is snoozed.`);
+                } else {
+                    showSuccess(t`Snooze ended`);
+                }
+            } catch (error) {
+                console.error("Failed to end the snooze of the collection:", error);
+                showError(t`Could not end the snooze. Please try again.`);
+            }
+        },
+        [t, unsnoozeMutation],
     );
 
     const restoreAll = useCallback(
@@ -219,5 +238,5 @@ export const useCollectionActions = () => {
         [archiveMutation, restoreAll, skipWords, t],
     );
 
-    return { archiveAll, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, updateCollection };
+    return { archiveAll, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, unsnoozeAll, updateCollection };
 };

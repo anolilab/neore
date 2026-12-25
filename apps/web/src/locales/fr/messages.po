@@ -1006,6 +1006,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} sur {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} est maintenant connecté sur {computerName}. Ton prochain message le démarre."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} est déconnecté sur {computerName}."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} est déconnecté sur {computerName}. Ouvre Neore sur cet ordinateur et connecte-toi dans Appareils."
 
@@ -2973,6 +2981,10 @@ msgstr "Une discussion sans état ne peut pas être partagée avec votre organis
 msgid "A stored setting could not be read, so nothing is deleted. Choose again to replace it."
 msgstr "Un réglage enregistré n’a pas pu être lu, donc rien n’est supprimé. Choisissez à nouveau pour le remplacer."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Un sous-agent qui s’exécuterait sur un autre modèle que la réponse qui le lance attend votre approbation, même si vous laissez l’assistant lancer des sous-agents de lui-même."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Un sous-module"
@@ -4558,6 +4570,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "Autoriser « {tool} » depuis {server} ?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "Autoriser « {tool} » à s’exécuter sur {modelName} ?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "Autoriser « {tool} » ?"
@@ -4950,6 +4966,10 @@ msgstr "Un autre chat de ce dossier travaille. Réessayez quand il aura terminé
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Un autre chat de ce dossier travaillait."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "autre modèle"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5700,6 +5720,14 @@ msgstr "Demandez n’importe quoi à tous les modèles..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Posez une question pour démarrer une discussion…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Demander avant d’utiliser un autre modèle"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "demander d’abord"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10801,6 +10829,10 @@ msgstr "Impossible de détecter le fournisseur du chat. Vérifiez que vous avez 
 msgid "Could not do this. Try again."
 msgstr "Impossible de le faire. Réessayez."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "Impossible d’annuler le report. Veuillez réessayer."
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "Impossible d’exporter le workflow"
@@ -11174,6 +11206,10 @@ msgstr "Impossible d’enregistrer la page"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Impossible d’enregistrer le rôle"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Impossible d’enregistrer le réglage"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -27241,6 +27277,10 @@ msgstr "Rien dans {repo} ne correspond à ces filtres."
 msgid "Nothing in this collection could be snoozed."
 msgstr "Rien dans cette collection n’a pu être reporté."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "Rien n’est reporté dans cette collection."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "Rien n’écoute à cette adresse. Démarrez le serveur d’Ollama ou de LM Studio, vérifiez le port et assurez-vous que l’URL se termine par /v1."
@@ -33832,6 +33872,10 @@ msgstr "Exécutez votre workflow pour voir l’historique d’exécution ici."
 msgid "Running"
 msgstr "En cours"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "Exécution de {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Exécution du code..."
@@ -33846,6 +33890,10 @@ msgstr "En cours sur {device}…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Exécution..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "En cours d’exécution…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -36766,7 +36814,7 @@ msgid "Snooze"
 msgstr "Reporter"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "Reporter d’1 heure"
 
@@ -36778,6 +36826,10 @@ msgstr "Tout reporter"
 msgid "Snooze chats until the limit resets"
 msgstr "Reporter les discussions jusqu’à la réinitialisation de la limite"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "Report annulé"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "Reporter le fil"
@@ -36786,18 +36838,26 @@ msgstr "Reporter le fil"
 msgid "Snooze until"
 msgstr "Reporter jusqu’à"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "Reporter jusqu’à ce que je le réactive"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "Reporter jusqu’à ce que je les réactive"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Reporter à la semaine prochaine"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Reporter à demain 09:00"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "Reporter jusqu’à…"
 
@@ -36811,6 +36871,15 @@ msgstr "Reporté"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "Reporté jusqu’à {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "Reporté jusqu’à ce que vous le réactiviez"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "Reportés jusqu’à ce que vous les réactiviez"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -44645,9 +44714,13 @@ msgstr "Commentaires non enregistrés sur des fichiers dont cette liste n'affich
 msgid "Unsent draft"
 msgstr "Brouillon non envoyé"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "Réactiver"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "Tout réactiver"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -47212,6 +47285,10 @@ msgstr "Écrivez, ou tapez « / » pour les commandes…"
 msgid "Writing"
 msgstr "Rédaction"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Rédaction d’un appel à {toolName}"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
@@ -47219,6 +47296,14 @@ msgstr "Écrire ou modifier du code, de la configuration ou des scripts."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Écrire des tests et vérifier qu’une modification fonctionne."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Rédaction de l’appel…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Rédaction de l’appel… {written} caractères"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"

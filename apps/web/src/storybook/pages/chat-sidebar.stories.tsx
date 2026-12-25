@@ -272,6 +272,25 @@ export const RowActions: Story = {
     },
 };
 
+/** The snooze menu's last choice has no end: the chat waits until its owner wakes it. */
+export const SnoozeMenu: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
+        const trigger = await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT);
+
+        trigger.focus();
+        await userEvent.keyboard("{Enter}");
+
+        const menu = within(document.body);
+
+        await expect(await menu.findByRole("menuitem", { name: "Snooze until I wake it" }, PAGE_WAIT)).toBeInTheDocument();
+        // Nothing to wake: this chat is not snoozed.
+        await expect(menu.queryByRole("menuitem", { name: "Unsnooze" })).not.toBeInTheDocument();
+    },
+};
+
 /** Control held after the key left of 1: the recent chats, the one a release would open marked. */
 export const RecentChatSwitcher: Story = {
     play: async ({ canvasElement }) => {
