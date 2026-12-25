@@ -7,11 +7,12 @@
  * cannot be honoured stops the start, for the same reason.
  */
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { servesModel } from "@neore/ai/models";
 
+import { writeFileAtomicSync } from "../atomic-file";
 import type { LinkableProgram, LinkedModel } from "./agent-launch";
 import { LINK_VARIABLES, linkVariables, programOf } from "./agent-launch";
 import { lanRequest } from "./client";
@@ -337,11 +338,9 @@ export class AgentLinks {
 
     #save(stored: StoredLinks): void {
         const { file } = this.#options;
-        const draft = `${file}.tmp`;
 
         this.#stored = stored;
         mkdirSync(path.dirname(file), { recursive: true });
-        writeFileSync(draft, JSON.stringify(stored, undefined, 2), { mode: 0o600 });
-        renameSync(draft, file);
+        writeFileAtomicSync(file, JSON.stringify(stored, undefined, 2), { mode: 0o600 });
     }
 }

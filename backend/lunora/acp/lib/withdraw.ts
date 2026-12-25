@@ -77,3 +77,37 @@ export const withdrawUnclaimedStart = async (ctx: MutationCtx, session: Pick<Doc
         await patchDeviceCall(ctx, call._id, { completedAt: now, error: "The chat was deleted", status: "expired", ...ACP_CLEARED });
     }
 };
+
+const CALL_STATUSES = ["pending", "claimed", "completed", "failed", "denied", "expired"] as const;
+
+/**
+ * The stop the reaper sent for a turn it timed out, taken back because the turn's computer is posting again. False when the computer already
+ * took it (a claim, whatever came of it): it may have stopped the agent, so the turn is not continued. A stop nobody took is expired, so the
+ * computer that wakes finds nothing to claim. The reaper made it after the stream's window ran out, which tells it from an older turn's.
+ */
+export const takeBackReaperCancel = async (ctx: MutationCtx, stream: Stream, now: number): Promise<boolean> => {
+    const open: Call[] = [];
+
+    for (const status of CALL_STATUSES) {
+        const { page } = await ctx.db.deviceCalls.findMany({
+            limit: 50,
+            where: { status, threadId: stream.threadId as Id<"threads">, toolName: "acp_cancel" },
+        });
+
+        for (const call of page) {
+            if (call.claimedAt !== undefined && call.createdAt >= stream.expiresAt) {
+                return false;
+            }
+
+            if (status === "pending" && turnIdOf(call) === stream.hostTurnId) {
+                open.push(call);
+            }
+        }
+    }
+
+    for (const call of open) {
+        await patchDeviceCall(ctx, call._id, { completedAt: now, error: "The turn went on", status: "expired", ...ACP_CLEARED });
+    }
+
+    return true;
+};
