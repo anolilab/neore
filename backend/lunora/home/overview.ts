@@ -17,7 +17,6 @@ import { repoLabel } from "../coding-agents/repo-label";
 import { vCodingAgentId } from "../coding-agents/validators";
 import { authQuery } from "../lib/crpc";
 import { getUser } from "../auth/lib/better-auth-queries";
-import { readPolicyState } from "../auth/lib/organization-policy";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { loadUnread, toRedactedNotificationViews, UNREAD_COUNT_CAP } from "../notifications/functions";
 import { vNotificationView } from "../notifications/validators";
@@ -88,11 +87,10 @@ export type HomeOverview = Infer<typeof vHomeOverview>;
 
 /**
  * Whether to offer the Daily Brief. Only someone who never decided: no value in
- * their settings (on OR off), no "Not now", and no organization policy setting
- * it for them (a default or a lock is the organization's decision). Never a
- * guest: an anonymous account gets no brief, has no settings switch for it, and
- * its answer would not survive sign-up. The user and the policy are read only
- * when everything else says yes. `scannedLive` counts the live chats in the
+ * their settings (on OR off) and no "Not now". The brief is a personal choice:
+ * an organization's policy does not touch it. Never a guest: an anonymous
+ * account gets no brief, has no settings switch for it, and its answer would
+ * not survive sign-up. The user is read only when everything else says yes. `scannedLive` counts the live chats in the
  * recent-thread scan; when temporary chats fill that scan, the user's live
  * chats are counted on their own.
  */
@@ -101,7 +99,6 @@ const shouldOfferBrief = async (
     userId: string,
     settings: { dailyBriefEnabled?: boolean; dailyBriefOfferDismissedAt?: number } | null,
     scannedLive: { count: number; scanFull: boolean },
-    organizationId: string | null,
 ): Promise<boolean> => {
     if (settings?.dailyBriefEnabled !== undefined || settings?.dailyBriefOfferDismissedAt !== undefined) {
         return false;
@@ -125,20 +122,7 @@ const shouldOfferBrief = async (
 
     const user = await getUser(ctx, userId);
 
-    if (!user || user.isAnonymous === true) {
-        return false;
-    }
-
-    if (organizationId === null) {
-        return true;
-    }
-
-    // From the primary, as `auth/lib/permission-cap-read.ts`: a regional replica can still miss the default or lock an admin just set.
-    const row = await ctx.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
-    const state = readPolicyState(row?.document);
-
-    // An unreadable policy fails closed, as the write would.
-    return state.kind === "none" || (state.kind === "policy" && state.policy.settings?.dailyBriefEnabled === undefined);
+    return user !== null && user !== undefined && user.isAnonymous !== true;
 };
 
 /**
@@ -150,7 +134,7 @@ const shouldOfferBrief = async (
  * `offer` is the home page's own: only it computes the Daily Brief offer (and
  * pays its reads). Other readers of the snapshot get `dailyBriefOffer: false`.
  */
-export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string, offer?: { organizationId: string | null }): Promise<HomeOverview> => {
+export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string, offer = false): Promise<HomeOverview> => {
     const [approvalRows, reviewRows, taskRows, agentRows, subAgentRows, threadRows, unread, settings] = await Promise.all([
         ctx.db.toolApprovalRuns.findMany({
             limit: HOME_SECTION_LIMIT,
@@ -221,13 +205,7 @@ export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string
         }),
         dailyBriefEnabled: settings?.dailyBriefEnabled === true,
         dailyBriefOffer: offer
-            ? await shouldOfferBrief(
-                  ctx,
-                  userId,
-                  settings,
-                  { count: liveThreads.length, scanFull: threadRows.page.length === THREAD_SCAN },
-                  offer.organizationId,
-              )
+            ? await shouldOfferBrief(ctx, userId, settings, { count: liveThreads.length, scanFull: threadRows.page.length === THREAD_SCAN })
             : false,
         notifications: await toRedactedNotificationViews(ctx.db, unread.slice(0, HOME_NOTIFICATIONS)),
         recentThreads: liveThreads.slice(0, RECENT_THREADS).map((thread) => {
@@ -263,4 +241,4 @@ export const loadHomeOverview = async (ctx: Pick<QueryCtx, "db">, userId: string
 export const getHomeOverview = authQuery
     .input({})
     .output(vHomeOverview)
-    .query(async ({ ctx }) => await loadHomeOverview(ctx, ctx.user.userId, { organizationId: ctx.user.activeOrganization?.id ?? null }));
+    .query(async ({ ctx }) => await loadHomeOverview(ctx, ctx.user.userId, true));
