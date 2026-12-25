@@ -32,11 +32,12 @@ import { splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
-import { driverForRepo, serverOf, serversOf } from "./host-drivers";
+import { driverForAddress, driverForRepo, serverOf, serversOf } from "./host-drivers";
 import { issuePartsOf, issueReferenceOf, parseIssueQuery } from "./issue-reference";
 import { parsePullRequestReference } from "./pr-reference";
 import { parsePullRequestUrl } from "./pull-request-url";
 import { isServerRepo, serverHostOf } from "./repo-address";
+import { vRequestNoun } from "./validators";
 import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
@@ -59,6 +60,8 @@ export const vPullRequestThread = v.object({
     kind: v.union(v.literal("attached"), v.literal("linked"), v.literal("opened")),
     number: v.number(),
     repository: v.string(),
+    // The word its host has for it, for the sentences around the link.
+    requestNoun: vRequestNoun,
     statusReadAt: v.optional(v.number()),
     threadId: v.string(),
     title: v.string(),
@@ -88,6 +91,7 @@ export const toOutput = (row: PullRequestThread, thread?: Pick<Doc<"threads">, "
         kind: row.kind,
         number: row.number,
         repository: row.repository,
+        requestNoun: driverForAddress([], row.repository).view.requestNoun,
         ...(row.statusReadAt !== undefined && { statusReadAt: row.statusReadAt }),
         threadId: row.threadId,
         title: shownTitle(row, thread),

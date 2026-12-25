@@ -57,7 +57,7 @@ import type {
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
-import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment, readUpload } from "./github-comments";
+import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, newestNoteAt, postComment, readUpload } from "./github-comments";
 import { githubFileReader } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
@@ -168,6 +168,8 @@ const repoPath = (ref: PullRequestRef): string => {
 
     return `/repos/${parts.owner}/${parts.name}`;
 };
+
+const GITHUB_HOST = new URL(GITHUB_WEB_ORIGIN).host;
 
 const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) ? url : null);
 
@@ -2102,6 +2104,12 @@ export const githubDriver: HostDriver = {
     apiOrigin: GITHUB_API_ORIGIN,
     approveRun: async (request, ref, runId) => await approveRun(request, repoPath(ref), runId),
     changeLabelsAndReviewers,
+    checkoutOf: (ref) => {
+        return {
+            cli: { name: "gh", repository: ref.repository, server: GITHUB_HOST },
+            headRef: `refs/pull/${String(ref.number)}/head`,
+        };
+    },
     compareWithBase,
     createPullRequest,
     editComment,
@@ -2133,6 +2141,7 @@ export const githubDriver: HostDriver = {
     listViewed,
     mergePullRequest,
     mergeStack: async (request, ref, merge, beforeWrite) => await mergeStack(request, repoPath(ref), ref.number, merge, beforeWrite),
+    newestNoteAt,
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
     postComment,
@@ -2143,6 +2152,9 @@ export const githubDriver: HostDriver = {
     readLogin: signedInLogin,
     readStack: async (request, ref) => await readStack(request, repoPath(ref), ref.number),
     readUpload,
+    remotesOf: (repo) => {
+        return { https: [`${GITHUB_HOST}/${repo}`], ssh: [{ host: GITHUB_HOST, path: repo }] };
+    },
     replyToThread,
     requestReviewers,
     rerunCheck,

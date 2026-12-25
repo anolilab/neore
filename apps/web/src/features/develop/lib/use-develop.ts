@@ -1,3 +1,4 @@
+import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
@@ -122,6 +123,9 @@ export const useInbox = (section: InboxSection | undefined, host: string | null 
         staleTime: MINUTE_MS,
     });
 };
+
+/** What the read of a pull request answers. */
+export type PullRequestRead = ReturnOf<typeof api.source_control.functions.getPullRequest>;
 
 export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const client = useLunora();

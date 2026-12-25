@@ -682,4 +682,12 @@ it("reads and links on a server under a folder", async () => {
         references: { commit: `${ORIGIN}/gitlab/group/app/-/commit/${ID}`, person: `${ORIGIN}/gitlab/${ID}` },
         uploads: { root: `${ORIGIN}/gitlab/group/app` },
     });
+    expect(nested.checkoutOf({ number: 4, repository: "gitlab.example.com/gitlab/group/app" })).toEqual({
+        cli: { name: "glab", repository: "group/app", server: "gitlab.example.com/gitlab" },
+        headRef: "refs/merge-requests/4/head",
+    });
+    expect(nested.remotesOf("gitlab.example.com/gitlab/group/app")).toEqual({
+        https: ["gitlab.example.com/gitlab/group/app"],
+        ssh: [{ host: "gitlab.example.com", path: "group/app" }],
+    });
 });

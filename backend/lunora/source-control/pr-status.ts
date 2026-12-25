@@ -19,7 +19,7 @@ import { recordMergedPullRequest } from "./pr-merged";
 import { readFromHost } from "./read-host";
 import { requireAddress } from "./pr-threads";
 import type { CheckRun, CursorPage, Discussion, PullRequestRef, PullRequestReview } from "./types";
-import { vFailed } from "./validators";
+import { vFailed, vRequestNoun } from "./validators";
 
 /** Failing checks named in the answer; the rest are counted. */
 export const STATUS_MAX_FAILING_CHECKS = 10;
@@ -178,6 +178,7 @@ const vOpen = v.object({
     mergeUnknown: v.boolean(),
     number: v.number(),
     repository: v.string(),
+    requestNoun: vRequestNoun,
     state: v.literal("open"),
     status: v.literal("ok"),
     title: v.string(),
@@ -293,6 +294,7 @@ export const getPullRequestStatus = authAction
                 mergeUnknown: mergeState === "unknown",
                 number: ref.number,
                 repository: ref.repository,
+                requestNoun: driver.view.requestNoun,
                 state: "open" as const,
                 title: detail.title,
                 unlistedChecks: Math.max(0, checks.total - checks.checks.length),

@@ -174,3 +174,43 @@ describe("writing", () => {
         });
     });
 });
+
+describe("the newest comment by someone else", () => {
+    const SINCE = Date.UTC(2026, 11, 2);
+    const someone = (id: number, created: string, updated: string, overrides: Record<string, unknown> = {}) =>
+        note({ author: { id: 1, username: "root" }, created_at: created, id, updated_at: updated, ...overrides });
+    const newest = async (notes: unknown[], edits: unknown = {}) => {
+        const { calls, request } = fakeHost({ "/api/graphql": { data: edits }, "/api/v4/user": { username: "user2" }, [`${MR}/notes`]: notes });
+
+        return { calls, time: await driver.newestNoteAt(request, REF, SINCE) };
+    };
+    const OLD = "2026-12-01T10:00:00Z";
+    const NEW = "2026-12-03T10:00:00Z";
+
+    it("is a new one, found in one page with the last change first", async () => {
+        const { calls, time } = await newest([someone(1, NEW, NEW)]);
+
+        expect(time).toBe(Date.parse(NEW));
+        expect(calls.find(({ path }) => path === `${MR}/notes`)?.query).toMatchObject({ order_by: "updated_at", sort: "desc" });
+        expect(calls.some(({ path }) => path === "/api/graphql")).toBe(false);
+    });
+
+    it("is an old one that was edited, also when it was resolved right after", async () => {
+        const edited = { lastEditedAt: "2026-12-02T10:00:00Z", lastEditedBy: { username: "root" } };
+
+        await expect(newest([someone(1, OLD, NEW)], { n1: edited })).resolves.toMatchObject({ time: Date.UTC(2026, 11, 2, 10) });
+    });
+
+    it.each([
+        // For a note never edited, GitLab gives the time of its last change of any kind, and nobody's name.
+        ["one that was only resolved or reopened", someone(1, OLD, NEW), { n1: { lastEditedAt: NEW, lastEditedBy: null } }],
+        ["one the user edited", someone(1, OLD, NEW), { n1: { lastEditedAt: NEW, lastEditedBy: { username: "user2" } } }],
+        ["one this account may not read", someone(1, OLD, NEW), { n1: null }],
+        ["the user's own", someone(1, NEW, NEW, { author: { id: 2, username: "user2" } }), {}],
+        ["one GitLab wrote", someone(1, NEW, NEW, { system: true }), {}],
+        ["a bot's", someone(1, NEW, NEW, { author: { id: 3, username: "project_4_bot" } }), {}],
+        ["one from before", someone(1, OLD, OLD), {}],
+    ])("is not %s", async (_name, entry, edits) => {
+        await expect(newest([entry], edits)).resolves.toMatchObject({ time: null });
+    });
+});

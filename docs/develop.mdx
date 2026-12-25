@@ -44,6 +44,13 @@ With more than one host connected, a menu at the top of Develop picks
 whose lists you see. A link to a pull request always opens on the host
 it belongs to.
 
+### The word for a change
+
+Neore says "pull request" or "merge request" as the host does. To read
+one word everywhere, pick it below **Git servers**: Develop, your chats
+and the prompts Neore writes for you then use it. Your host's own pages
+and menus keep theirs, and so do the steps that name them.
+
 ## Name a repository
 
 - On GitHub: `owner/name`
@@ -114,6 +121,48 @@ finding: the chat's list of what blocks the change shows it, **Address
 review** hands it to your agent, and you can reply to it or resolve it
 right there. An agent can read these comments too, on GitHub as well,
 and asks you before it replies or resolves one.
+
+## Catch up with the base branch
+
+When a change linked to a chat falls behind its base branch, the chat
+shows **Behind main** and **Catch up**. It writes a prompt into the
+composer that rebases the branch, resolves conflicts, runs the tests and
+pushes only after it has checked that the change is still open. You read
+the prompt first and send it yourself.
+
+For that check your computer needs the host's own command line program,
+signed in: `gh` for GitHub, `glab` for GitLab (a version whose
+`glab mr view` has `--jq`), `az` with the `azure-devops` extension for
+Azure DevOps. Without it nothing is pushed, and the prompt tells you how
+to push the result yourself.
+
+A branch from a fork is rebased but never pushed. Azure DevOps keeps no
+copy of a fork's branch in the repository, so **Catch up** is not offered
+there.
+
+## Let an agent watch a change
+
+Ask your agent to watch a change that is linked to the chat. It is woken
+once for each of these:
+
+- its checks fail, pass, or the rest of them finish after a failure
+- it conflicts with its base branch, or has to be rebased before it can
+  merge (Azure DevOps never asks for that)
+- its base branch moves
+- someone reviews it, or the approvals change
+- someone writes or edits a comment; a bot's comments do not count
+- it is merged
+
+A watch wakes the chat at most five times, ten minutes apart or more.
+
+## Start a chat from a link
+
+A link such as
+`/chat?prompt=Explain%20the%20build&repo=gitlab.com/group/project` opens a
+new chat with the text as a draft, in the project that lists the
+repository. `repo` takes an address like the ones above, the page of the
+repository, or a git remote, on any host. When none of your projects
+lists it, Neore says so and starts the chat outside a project.
 
 ## Keep an eye on a repository
 

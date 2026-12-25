@@ -22,8 +22,9 @@
   out through `plainText`. A manual job is offered to be started only when GitLab says that it deploys to no environment.
 - **A repository's name** (`repo-address.ts`) — `owner/name` on the connector's host, the server's own address and the project's path on any
   other (`gitlab.com/group/project`). Every `repository` argument, row and link holds that one string, and a driver takes and returns it whole:
-  never cut the server off or add a second field for the host. A clone URL becomes that address in `repo-url.ts` only, and
-  the address becomes a clone URL in the driver's `git.cloneUrl`.
+  never cut the server off or add a second field for the host. A clone URL becomes that address in `repo-url.ts`, whatever a person names a
+  repository by becomes the URLs a project may list it under in `repo-urls.ts`, and the URLs themselves come from the driver (`git.cloneUrl`,
+  `remotesOf`), never from string work.
 - **Conversation** (`conversation-functions.ts`) — comments on the pull request as a whole, changing one's OWN comment (the driver checks the
   author and that the text is still the one read: a maintainer's token could rewrite anyone's), and letting a held run start, which runs the
   change's code: only one the host still holds for the head the person saw.
@@ -82,7 +83,7 @@
 - **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in `watchPending`; a wake
   is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step.
   A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent
-  baseline for watches already running (`extended`). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
+  baseline for watches already running (`extended`; the comment and rebase keys are their own). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
 
 - **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
   a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads

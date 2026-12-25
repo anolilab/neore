@@ -21,6 +21,8 @@ import type {
     Discussion,
     FilePage,
     PullComparison,
+    HostCheckout,
+    HostRemotes,
     HostTextRules,
     HostView,
     InboxPage,
@@ -97,6 +99,8 @@ export interface HostDriver {
      * label the repository does not have is refused where the host would make it up. Optional, with `labels.edit`.
      */
     changeLabelsAndReviewers?: (request: HostRequest, ref: PullRequestRef, change: LabelsAndReviewersChange) => Promise<LabelsAndReviewers>;
+    /** How git reaches this pull request. Asks nothing. */
+    checkoutOf: (ref: PullRequestRef) => HostCheckout;
     /**
      * Compares the head commit `headSha` with the base branch `baseBranch` of the pull request's repository. By the commit,
      * not the head's branch name: a fork's branch is not in this repository, its commit is in the host's network.
@@ -171,6 +175,11 @@ export interface HostDriver {
      */
     mergeStack?: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<BackgroundMerge>;
     /**
+     * When the newest comment by someone else was written or edited, if that is after `since` (epoch ms): one page of what changed. A
+     * bot's comments, the host's own notes and the signed-in user's never count.
+     */
+    newestNoteAt: (request: HostRequest, ref: PullRequestRef, since: number) => Promise<number | null>;
+    /**
      * The repository's address as rows and links hold it, or `null` when it is not one of this host. Nothing
      * is checked against the host: whether the user can see the repository is the first poll's answer.
      */
@@ -219,6 +228,8 @@ export interface HostDriver {
         upload: { commentId: string | null; url: string },
         options: { range?: string; timeoutMs: number },
     ) => Promise<Response>;
+    /** What a clone of the repository may have as its origin. Asks nothing. */
+    remotesOf: (repo: string) => HostRemotes;
     /** Posts a reply to the thread `commentId` belongs to, at once. */
     replyToThread: (request: HostRequest, ref: PullRequestRef, commentId: string, body: string) => Promise<{ id: string }>;
     /** Adds reviewers by login to the ones already requested. */

@@ -24,6 +24,13 @@ export const requireDefaultBranch = (branch: string | null | undefined): string 
     return branch;
 };
 
+/** The newest of `times` when it is after `since`, else `null`. */
+export const newestAfter = (since: number, times: number[]): number | null => {
+    const newest = Math.max(since, ...times);
+
+    return newest > since ? newest : null;
+};
+
 /** A page number from a client: a whole number from 1 to `max`, whatever it sent. */
 export const clampPage = (page: number, max: number): number => (Number.isFinite(page) ? Math.min(Math.max(Math.trunc(page), 1), max) : 1);
 

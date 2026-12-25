@@ -1334,8 +1334,12 @@ msgid "{hiddenRemoved, plural, one {# invisible character was removed from your 
 msgstr "{hiddenRemoved, plural, one {# unsichtbares Zeichen wurde aus deiner Nachricht entfernt.} other {# unsichtbare Zeichen wurden aus deiner Nachricht entfernt.}}"
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "{host} could not be reached to open the pull request. The branch is pushed."
-msgstr "{host} war nicht erreichbar, um den Pull Request zu öffnen. Der Branch ist gepusht."
+msgid "{host} could not be reached to open the {requestNoun}. The branch is pushed."
+msgstr "{host} war nicht erreichbar, um den {requestNoun} zu öffnen. Der Branch ist gepusht."
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "{host} could not be reached to open the pull request. The branch is pushed."
+#~ msgstr "{host} war nicht erreichbar, um den Pull Request zu öffnen. Der Branch ist gepusht."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "{host} did not answer. Try again in a moment."
@@ -1346,8 +1350,12 @@ msgid "{host} is limiting requests. Try again in a few minutes."
 msgstr "{host} begrenzt gerade die Anfragen. Versuche es in ein paar Minuten noch einmal."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
-msgstr "{host} muss erneut verbunden werden, um den Pull Request zu öffnen. Der Branch ist gepusht."
+msgid "{host} needs to be connected again to open the {requestNoun}. The branch is pushed."
+msgstr "{host} muss erneut verbunden werden, um den {requestNoun} zu öffnen. Der Branch ist gepusht."
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
+#~ msgstr "{host} muss erneut verbunden werden, um den Pull Request zu öffnen. Der Branch ist gepusht."
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -2043,8 +2051,12 @@ msgid "{stateLabel} Stop hands-free voice mode"
 msgstr "{stateLabel} Freihand-Sprachmodus beenden"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
-msgstr "{success, plural, one {# Pull Request verknüpft.} other {# Pull Requests verknüpft.}}"
+msgid "{success, plural, one {# {requestNoun} linked.} other {# {requestNouns} linked.}}"
+msgstr "{success, plural, one {# {requestNoun} verknüpft.} other {# {requestNouns} verknüpft.}}"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "{success, plural, one {# pull request linked.} other {# pull requests linked.}}"
+#~ msgstr "{success, plural, one {# Pull Request verknüpft.} other {# Pull Requests verknüpft.}}"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "{text} (gave up after {attempts} attempts)"
@@ -2510,6 +2522,10 @@ msgstr "Ein {requestNoun} unter diesem im Stapel ist geschlossen, daher kann der
 msgid "A {requestNoun} in the stack has new commits since you opened this page, so nothing was merged. Look at the list again."
 msgstr "Ein {requestNoun} im Stapel hat neue Commits, seit du diese Seite geöffnet hast, daher wurde nichts gemergt. Sieh dir die Liste noch einmal an."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A {requestNoun} needs a title."
+msgstr "Ein {requestNoun} braucht einen Titel."
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "A {requestNoun} needs a title. Enter one to save."
 msgstr "Ein {requestNoun} braucht einen Titel. Gib zum Speichern einen ein."
@@ -2938,8 +2954,8 @@ msgid "A public http or https address. The first check only records how the page
 msgstr "Eine öffentliche http- oder https-Adresse. Die erste Prüfung hält nur fest, wie die Seite aussieht. Es wird nur das erste 1 MiB einer Seite gelesen."
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "A pull request needs a title."
-msgstr "Ein Pull Request braucht einen Titel."
+#~ msgid "A pull request needs a title."
+#~ msgstr "Ein Pull Request braucht einen Titel."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
@@ -3478,6 +3494,10 @@ msgstr "Hinzufügen"
 msgid "Add {0}"
 msgstr "{0} hinzufügen"
 
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Add {requestNouns} that already exist to this thread. Each one is read from the host with your own connection first."
+msgstr "Füge bereits vorhandene {requestNouns} zu diesem Thread hinzu. Jeder wird zuerst mit deiner eigenen Verbindung vom Host gelesen."
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Add {shapeLabel}"
 msgstr "{shapeLabel} hinzufügen"
@@ -3733,8 +3753,8 @@ msgid "Add Provider"
 msgstr "Anbieter hinzufügen"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Add pull requests that already exist to this thread. Each one is read from the host with your own connection first."
-msgstr "Füge bereits vorhandene Pull Requests zu diesem Thread hinzu. Jeder wird zuerst mit deiner eigenen Verbindung vom Host gelesen."
+#~ msgid "Add pull requests that already exist to this thread. Each one is read from the host with your own connection first."
+#~ msgstr "Füge bereits vorhandene Pull Requests zu diesem Thread hinzu. Jeder wird zuerst mit deiner eigenen Verbindung vom Host gelesen."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Add Rectangle"
@@ -5541,8 +5561,12 @@ msgid "Archive {count, plural, one {# chat} other {# chats}} of {name}? Chats th
 msgstr "{count, plural, one {# Chat} other {# Chats}} aus {name} archivieren? Chats, die laufen, auf dich warten, gesperrt sind oder über einen Gastlink geteilt werden, werden übersprungen."
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Archive a chat when its linked pull request is merged. Archived chats stay searchable."
-msgstr "Einen Chat archivieren, sobald seine verknüpfte Pull-Request zusammengeführt wurde. Archivierte Chats bleiben durchsuchbar."
+msgid "Archive a chat when its linked {requestNoun} is merged. Archived chats stay searchable."
+msgstr "Einen Chat archivieren, sobald sein verknüpfter {requestNoun} zusammengeführt wurde. Archivierte Chats bleiben durchsuchbar."
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Archive a chat when its linked pull request is merged. Archived chats stay searchable."
+#~ msgstr "Einen Chat archivieren, sobald seine verknüpfte Pull-Request zusammengeführt wurde. Archivierte Chats bleiben durchsuchbar."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
@@ -5746,6 +5770,10 @@ msgstr "Künstlerische Qualität für detailreiche Kompositionen"
 #: src/features/marketing/data/models-data.ts
 msgid "Artists who want Krea's aesthetic quality in an open-source, accessible model"
 msgstr "Künstler, die Kreas ästhetische Qualität in einem zugänglichen Open-Source-Modell wollen"
+
+#: src/features/settings/connectors/request-noun-setting.tsx
+msgid "As the host calls it"
+msgstr "Wie der Host es nennt"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Asc"
@@ -6114,8 +6142,12 @@ msgid "Auto-archive merged chats"
 msgstr "Zusammengeführte Chats automatisch archivieren"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Auto-archive skips a chat while it is linked to a pull request that is still open."
-msgstr "Die automatische Archivierung überspringt einen Chat, solange er mit einem noch offenen Pull Request verknüpft ist."
+msgid "Auto-archive skips a chat while it is linked to a {requestNoun} that is still open."
+msgstr "Die automatische Archivierung überspringt einen Chat, solange er mit einem noch offenen {requestNoun} verknüpft ist."
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Auto-archive skips a chat while it is linked to a pull request that is still open."
+#~ msgstr "Die automatische Archivierung überspringt einen Chat, solange er mit einem noch offenen Pull Request verknüpft ist."
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Auto-archive turned off"
@@ -8062,12 +8094,20 @@ msgid "Chats will not be compacted automatically"
 msgstr "Chats werden nicht automatisch komprimiert"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Chats with an open pull request are kept"
-msgstr "Chats mit einem offenen Pull Request bleiben erhalten"
+msgid "Chats with an open {requestNoun} are kept"
+msgstr "Chats mit einem offenen {requestNoun} bleiben erhalten"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Chats with an open pull request can be archived"
-msgstr "Chats mit einem offenen Pull Request können archiviert werden"
+msgid "Chats with an open {requestNoun} can be archived"
+msgstr "Chats mit einem offenen {requestNoun} können archiviert werden"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Chats with an open pull request are kept"
+#~ msgstr "Chats mit einem offenen Pull Request bleiben erhalten"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Chats with an open pull request can be archived"
+#~ msgstr "Chats mit einem offenen Pull Request können archiviert werden"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Chats with no activity for this long are archived. Archived chats stay searchable."
@@ -8972,13 +9012,17 @@ msgstr "Coding"
 msgid "Coding"
 msgstr "Programmierung"
 
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Coding agent {requestNouns}"
+msgstr "{requestNouns} von Coding-Agenten"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Coding agent log"
 msgstr "Coding-Agent-Protokoll"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Coding Agent Pull Requests"
-msgstr "Pull Requests von Coding-Agenten"
+#~ msgid "Coding Agent Pull Requests"
+#~ msgstr "Pull Requests von Coding-Agenten"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Coding agent run failed"
@@ -9299,12 +9343,21 @@ msgstr "Commit {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; d
 
 #: src/features/chat/header/commit-button.tsx
 #: src/features/chat/header/direct-commit.tsx
-msgid "Commit and open a pull request"
-msgstr "Committen und Pull Request öffnen"
+msgid "Commit and open a {requestNoun}"
+msgstr "Committen und {requestNoun} öffnen"
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Commit and open a pull request directly"
-msgstr "Direkt committen und einen Pull Request öffnen"
+msgid "Commit and open a {requestNoun} directly"
+msgstr "Direkt committen und einen {requestNoun} öffnen"
+
+#: src/features/chat/header/commit-button.tsx
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "Commit and open a pull request"
+#~ msgstr "Committen und Pull Request öffnen"
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "Commit and open a pull request directly"
+#~ msgstr "Direkt committen und einen Pull Request öffnen"
 
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit and push"
@@ -9337,23 +9390,35 @@ msgstr "Ergebnis des Commits unbekannt"
 
 #: src/features/chat/header/commit-prompt.ts
 msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
-"1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open pull request, give its link and stop.\n"
+"1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose {requestNoun} it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open {requestNoun}, give its link and stop.\n"
 "2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.\n"
-"3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
+"3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open {requestNoun} is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
 "4. Run the project's tests or checks locally and show that they pass before you commit. They run on the folder as it is, so if a file you left out could change the result, say so instead of reporting a pass.\n"
 "5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
-"6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. Check that no push mapping sends a branch of the same name to another branch. List the commits the push would publish and the commits a pull request would add to its base branch (the default branch unless the branch's open pull request has another). If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch, under its own name, to the destination you checked, without following tags. Do not force-push, and do not skip git hooks or commit signing.\n"
-"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
-"8. Reply with the pull request link, the commit SHA, and the checks you ran."
-msgstr "Committe die Änderungen, die du in diesem Chat gemacht hast, und pushe sie. Arbeite diese Schritte ab und halte beim ersten an, der fehlschlägt oder den du nicht sicher ausführen kannst.\n"
-"1. Finde das Repository, in dem deine Änderungen liegen: der Ordner dieses Chats oder der Ordner, den du in diesem Chat geklont hast. Führe dort git status aus und liste die Commits auf, die noch nicht gepusht sind. Wenn sich nichts geändert hat und kein Commit dieses Chats auf den Push wartet, geh zu Schritt 7, aber nur auf einem Branch, den dieser Chat angelegt hat oder dessen Pull Request er geöffnet hat; kannst du das nicht erkennen, halte an und frag mich. Nur in diesem Fall: Hat der Branch bereits einen offenen Pull Request, nenne dessen Link und halte an.\n"
-"2. Nimm nur die Änderungen auf, die dieser Chat gemacht hat. Lass andere Änderungen aus und nenne die Dateien, die du ausgelassen hast. Enthält eine Datei auch Änderungen, die du nicht gemacht hast, und kannst du sie nicht trennen, halte an und frag mich, bevor du sie committest.\n"
-"3. Liegt das Repository auf dem Standard-Branch, lege von dort einen neuen Branch an, benannt nach der Änderung, und wechsle auf ihn. Liegt es auf einem anderen Branch, bleib nur darauf, wenn dieser Chat den Branch angelegt hat oder sein offener Pull Request von diesem Chat stammt. Kannst du nicht erkennen, wem der Branch gehört, halte an und frag mich, welchen Branch du verwenden sollst. Committe nicht auf dem Standard-Branch.\n"
-"4. Führe die Tests oder Prüfungen des Projekts lokal aus und zeige, dass sie bestehen, bevor du committest. Sie laufen auf dem Ordner, wie er ist; kann also eine Datei, die du ausgelassen hast, das Ergebnis ändern, sag das, statt ein Bestehen zu melden.\n"
-"5. Committe mit einer Nachricht, die du selbst schreibst: ein kurzer Betreff im Imperativ, dann ein Textkörper, der erklärt, warum die Änderung gemacht wurde. Sind die Änderungen dieses Chats bereits committet, überspringe diesen Schritt.\n"
-"6. Prüfe vor dem Push, wohin der Push geht und was er enthält. Finde das Repository, in das dieser Chat veröffentlichen soll, und bestätige, dass das tatsächliche Push-Ziel des Branches genau dieses ist, ohne eine URL auszugeben, die Zugangsdaten enthalten kann. Prüfe, dass keine Push-Zuordnung einen Branch desselben Namens auf einen anderen Branch lenkt. Liste die Commits auf, die der Push veröffentlichen würde, und die Commits, die ein Pull Request zu seinem Basis-Branch hinzufügen würde (der Standard-Branch, außer der offene Pull Request des Branches hat einen anderen). Ist ein Ziel unerwartet oder gibt es mehr als eines, oder stammt ein Commit nicht von diesem Chat oder kannst du das nicht sagen, halte an und frag mich. Schreibe keine gemeinsame Historie um, um einen zu entfernen. Pushe dann den Branch unter seinem eigenen Namen an das geprüfte Ziel, ohne Tags mitzusenden. Force-Push ist nicht erlaubt, und Git-Hooks oder die Commit-Signatur dürfen nicht übersprungen werden.\n"
-"7. Hat der Branch keinen offenen Pull Request, öffne einen gegen den Standard-Branch, mit einem Titel und einer Beschreibung, die du selbst schreibst. Die Beschreibung sagt, was sich geändert hat, warum, und wie es getestet wurde. Hat der Branch bereits einen offenen Pull Request, öffne keinen weiteren; der Push aktualisiert ihn.\n"
-"8. Antworte mit dem Link zum Pull Request, dem Commit-SHA und den Prüfungen, die du ausgeführt hast."
+"6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. Check that no push mapping sends a branch of the same name to another branch. List the commits the push would publish and the commits a {requestNoun} would add to its base branch (the default branch unless the branch's open {requestNoun} has another). If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch, under its own name, to the destination you checked, without following tags. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open {requestNoun}, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open {requestNoun}, do not open another one; the push updates it.\n"
+"8. Reply with the {requestNoun} link, the commit SHA, and the checks you ran."
+msgstr "Committe die Änderungen, die du in diesem Chat gemacht hast, und pushe sie. Arbeite diese Schritte ab und halte beim ersten an, der fehlschlägt oder den du nicht sicher ausführen kannst.\n1. Finde das Repository, in dem deine Änderungen liegen: der Ordner dieses Chats oder der Ordner, den du in diesem Chat geklont hast. Führe dort git status aus und liste die Commits auf, die noch nicht gepusht sind. Wenn sich nichts geändert hat und kein Commit dieses Chats auf den Push wartet, geh zu Schritt 7, aber nur auf einem Branch, den dieser Chat angelegt hat oder dessen {requestNoun} er geöffnet hat; kannst du das nicht erkennen, halte an und frag mich. Nur in diesem Fall: Hat der Branch bereits einen offenen {requestNoun}, nenne dessen Link und halte an.\n2. Nimm nur die Änderungen auf, die dieser Chat gemacht hat. Lass andere Änderungen aus und nenne die Dateien, die du ausgelassen hast. Enthält eine Datei auch Änderungen, die du nicht gemacht hast, und kannst du sie nicht trennen, halte an und frag mich, bevor du sie committest.\n3. Liegt das Repository auf dem Standard-Branch, lege von dort einen neuen Branch an, benannt nach der Änderung, und wechsle auf ihn. Liegt es auf einem anderen Branch, bleib nur darauf, wenn dieser Chat den Branch angelegt hat oder sein offener {requestNoun} von diesem Chat stammt. Kannst du nicht erkennen, wem der Branch gehört, halte an und frag mich, welchen Branch du verwenden sollst. Committe nicht auf dem Standard-Branch.\n4. Führe die Tests oder Prüfungen des Projekts lokal aus und zeige, dass sie bestehen, bevor du committest. Sie laufen auf dem Ordner, wie er ist; kann also eine Datei, die du ausgelassen hast, das Ergebnis ändern, sag das, statt ein Bestehen zu melden.\n5. Committe mit einer Nachricht, die du selbst schreibst: ein kurzer Betreff im Imperativ, dann ein Textkörper, der erklärt, warum die Änderung gemacht wurde. Sind die Änderungen dieses Chats bereits committet, überspringe diesen Schritt.\n6. Prüfe vor dem Push, wohin der Push geht und was er enthält. Finde das Repository, in das dieser Chat veröffentlichen soll, und bestätige, dass das tatsächliche Push-Ziel des Branches genau dieses ist, ohne eine URL auszugeben, die Zugangsdaten enthalten kann. Prüfe, dass keine Push-Zuordnung einen Branch desselben Namens auf einen anderen Branch lenkt. Liste die Commits auf, die der Push veröffentlichen würde, und die Commits, die ein {requestNoun} zu seinem Basis-Branch hinzufügen würde (der Standard-Branch, außer der offene {requestNoun} des Branches hat einen anderen). Ist ein Ziel unerwartet oder gibt es mehr als eines, oder stammt ein Commit nicht von diesem Chat oder kannst du das nicht sagen, halte an und frag mich. Schreibe keine gemeinsame Historie um, um einen zu entfernen. Pushe dann den Branch unter seinem eigenen Namen an das geprüfte Ziel, ohne Tags mitzusenden. Force-Push ist nicht erlaubt, und Git-Hooks oder die Commit-Signatur dürfen nicht übersprungen werden.\n7. Hat der Branch keinen offenen {requestNoun}, öffne einen gegen den Standard-Branch, mit einem Titel und einer Beschreibung, die du selbst schreibst. Die Beschreibung sagt, was sich geändert hat, warum, und wie es getestet wurde. Hat der Branch bereits einen offenen {requestNoun}, öffne keinen weiteren; der Push aktualisiert ihn.\n8. Antworte mit dem Link zum {requestNoun}, dem Commit-SHA und den Prüfungen, die du ausgeführt hast."
+
+#: src/features/chat/header/commit-prompt.ts
+#~ msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
+#~ "1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open pull request, give its link and stop.\n"
+#~ "2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.\n"
+#~ "3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
+#~ "4. Run the project's tests or checks locally and show that they pass before you commit. They run on the folder as it is, so if a file you left out could change the result, say so instead of reporting a pass.\n"
+#~ "5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
+#~ "6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. Check that no push mapping sends a branch of the same name to another branch. List the commits the push would publish and the commits a pull request would add to its base branch (the default branch unless the branch's open pull request has another). If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch, under its own name, to the destination you checked, without following tags. Do not force-push, and do not skip git hooks or commit signing.\n"
+#~ "7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+#~ "8. Reply with the pull request link, the commit SHA, and the checks you ran."
+#~ msgstr "Committe die Änderungen, die du in diesem Chat gemacht hast, und pushe sie. Arbeite diese Schritte ab und halte beim ersten an, der fehlschlägt oder den du nicht sicher ausführen kannst.\n"
+#~ "1. Finde das Repository, in dem deine Änderungen liegen: der Ordner dieses Chats oder der Ordner, den du in diesem Chat geklont hast. Führe dort git status aus und liste die Commits auf, die noch nicht gepusht sind. Wenn sich nichts geändert hat und kein Commit dieses Chats auf den Push wartet, geh zu Schritt 7, aber nur auf einem Branch, den dieser Chat angelegt hat oder dessen Pull Request er geöffnet hat; kannst du das nicht erkennen, halte an und frag mich. Nur in diesem Fall: Hat der Branch bereits einen offenen Pull Request, nenne dessen Link und halte an.\n"
+#~ "2. Nimm nur die Änderungen auf, die dieser Chat gemacht hat. Lass andere Änderungen aus und nenne die Dateien, die du ausgelassen hast. Enthält eine Datei auch Änderungen, die du nicht gemacht hast, und kannst du sie nicht trennen, halte an und frag mich, bevor du sie committest.\n"
+#~ "3. Liegt das Repository auf dem Standard-Branch, lege von dort einen neuen Branch an, benannt nach der Änderung, und wechsle auf ihn. Liegt es auf einem anderen Branch, bleib nur darauf, wenn dieser Chat den Branch angelegt hat oder sein offener Pull Request von diesem Chat stammt. Kannst du nicht erkennen, wem der Branch gehört, halte an und frag mich, welchen Branch du verwenden sollst. Committe nicht auf dem Standard-Branch.\n"
+#~ "4. Führe die Tests oder Prüfungen des Projekts lokal aus und zeige, dass sie bestehen, bevor du committest. Sie laufen auf dem Ordner, wie er ist; kann also eine Datei, die du ausgelassen hast, das Ergebnis ändern, sag das, statt ein Bestehen zu melden.\n"
+#~ "5. Committe mit einer Nachricht, die du selbst schreibst: ein kurzer Betreff im Imperativ, dann ein Textkörper, der erklärt, warum die Änderung gemacht wurde. Sind die Änderungen dieses Chats bereits committet, überspringe diesen Schritt.\n"
+#~ "6. Prüfe vor dem Push, wohin der Push geht und was er enthält. Finde das Repository, in das dieser Chat veröffentlichen soll, und bestätige, dass das tatsächliche Push-Ziel des Branches genau dieses ist, ohne eine URL auszugeben, die Zugangsdaten enthalten kann. Prüfe, dass keine Push-Zuordnung einen Branch desselben Namens auf einen anderen Branch lenkt. Liste die Commits auf, die der Push veröffentlichen würde, und die Commits, die ein Pull Request zu seinem Basis-Branch hinzufügen würde (der Standard-Branch, außer der offene Pull Request des Branches hat einen anderen). Ist ein Ziel unerwartet oder gibt es mehr als eines, oder stammt ein Commit nicht von diesem Chat oder kannst du das nicht sagen, halte an und frag mich. Schreibe keine gemeinsame Historie um, um einen zu entfernen. Pushe dann den Branch unter seinem eigenen Namen an das geprüfte Ziel, ohne Tags mitzusenden. Force-Push ist nicht erlaubt, und Git-Hooks oder die Commit-Signatur dürfen nicht übersprungen werden.\n"
+#~ "7. Hat der Branch keinen offenen Pull Request, öffne einen gegen den Standard-Branch, mit einem Titel und einer Beschreibung, die du selbst schreibst. Die Beschreibung sagt, was sich geändert hat, warum, und wie es getestet wurde. Hat der Branch bereits einen offenen Pull Request, öffne keinen weiteren; der Push aktualisiert ihn.\n"
+#~ "8. Antworte mit dem Link zum Pull Request, dem Commit-SHA und den Prüfungen, die du ausgeführt hast."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Commit title"
@@ -9815,8 +9880,12 @@ msgid "Connect {host} in Settings to import from this repository."
 msgstr "Verbinde {host} in den Einstellungen, um aus diesem Repository zu importieren."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
-msgstr "Verbinde {host} in den Einstellungen, um den Pull Request zu öffnen. Der Branch ist gepusht."
+msgid "Connect {host} in Settings to open the {requestNoun}. The branch is pushed."
+msgstr "Verbinde {host} in den Einstellungen, um den {requestNoun} zu öffnen. Der Branch ist gepusht."
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
+#~ msgstr "Verbinde {host} in den Einstellungen, um den Pull Request zu öffnen. Der Branch ist gepusht."
 
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect {label}"
@@ -9836,8 +9905,13 @@ msgstr "Git-Host verbinden"
 
 #: src/features/code/components/code-shell.tsx
 #: src/features/code/components/git-host-step.tsx
-msgid "Connect a Git host to review pull requests here."
-msgstr "Verbinde einen Git-Host, um hier Pull Requests zu prüfen."
+msgid "Connect a Git host to review {requestNouns} here."
+msgstr "Verbinde einen Git-Host, um hier {requestNouns} zu prüfen."
+
+#: src/features/code/components/code-shell.tsx
+#: src/features/code/components/git-host-step.tsx
+#~ msgid "Connect a Git host to review pull requests here."
+#~ msgstr "Verbinde einen Git-Host, um hier Pull Requests zu prüfen."
 
 #: src/features/develop/components/unknown-server.tsx
 #: src/features/settings/connectors/git-servers.tsx
@@ -9954,8 +10028,12 @@ msgid "Connect your {label} account to see what needs your review, what is yours
 msgstr "Verbinde dein {label}-Konto, um zu sehen, was dein Review braucht, was dir gehört und was bereit zum Mergen ist."
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Connect your Git host in settings to link a pull request."
-msgstr "Verbinde deinen Git-Host in den Einstellungen, um einen Pull Request zu verknüpfen."
+msgid "Connect your Git host in settings to link a {requestNoun}."
+msgstr "Verbinde deinen Git-Host in den Einstellungen, um einen {requestNoun} zu verknüpfen."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Connect your Git host in settings to link a pull request."
+#~ msgstr "Verbinde deinen Git-Host in den Einstellungen, um einen Pull Request zu verknüpfen."
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your thread list with the platform tag."
@@ -11055,13 +11133,17 @@ msgstr "Statistiken für diesen Thread konnten nicht geladen werden."
 msgid "Could not load the agent's questions."
 msgstr "Die Fragen des Agenten konnten nicht geladen werden."
 
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Could not load the linked {requestNouns}."
+msgstr "Die verknüpften {requestNouns} konnten nicht geladen werden."
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "Die verknüpften Issues konnten nicht geladen werden."
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Could not load the linked pull requests."
-msgstr "Die verknüpften Pull Requests konnten nicht geladen werden."
+#~ msgid "Could not load the linked pull requests."
+#~ msgstr "Die verknüpften Pull Requests konnten nicht geladen werden."
 
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "Could not load the marketplace. Try again later."
@@ -11161,6 +11243,10 @@ msgstr "Deine gespeicherten Entscheidungen konnten nicht geladen werden, daher s
 msgid "Could not load your tasks and goals."
 msgstr "Deine Aufgaben und Ziele konnten nicht geladen werden."
 
+#: src/features/chat/core/hooks/use-link-project.ts
+msgid "Could not look for a project with {shown}. The chat starts outside a project."
+msgstr "Es konnte nicht nach einem Projekt mit {shown} gesucht werden. Der Chat beginnt außerhalb eines Projekts."
+
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "Das Projekt dieses Repositorys konnte nicht abgerufen werden."
@@ -11177,13 +11263,17 @@ msgstr "Für diesen {requestNoun} konnte kein Thread geöffnet werden. Versuche 
 msgid "Could not open as a page"
 msgstr "Konnte nicht als Seite geöffnet werden"
 
+#: src/features/coding-agents/components/coding-agent-run-view.tsx
+msgid "Could not open the {requestNoun}."
+msgstr "Der {requestNoun} konnte nicht geöffnet werden."
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Could not open the chat. Try again."
 msgstr "Der Chat konnte nicht geöffnet werden. Versuche es erneut."
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
-msgid "Could not open the pull request."
-msgstr "Der Pull Request konnte nicht geöffnet werden."
+#~ msgid "Could not open the pull request."
+#~ msgstr "Der Pull Request konnte nicht geöffnet werden."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not pair this computer. Try again."
@@ -13219,6 +13309,10 @@ msgstr "Beschreibung ist erforderlich"
 msgid "Description must be {SKILL_DESCRIPTION_MAX} characters or less"
 msgstr "Die Beschreibung darf höchstens {SKILL_DESCRIPTION_MAX} Zeichen lang sein"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Description of the {requestNoun}"
+msgstr "Beschreibung des {requestNoun}"
+
 #: ../../packages/ui/src/components/image-gallery.tsx
 msgid "Deselect"
 msgstr "Abwählen"
@@ -14984,6 +15078,10 @@ msgstr "Tabelle vergrößern"
 msgid "enter"
 msgstr "Enter"
 
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Enter {requestNouns} as owner/name#123, or paste their links."
+msgstr "Gib {requestNouns} als owner/name#123 ein oder füge ihre Links ein."
+
 #: src/features/chat/host/host-question-card.tsx
 msgid "Enter a date and time."
 msgstr "Geben Sie Datum und Uhrzeit ein."
@@ -15025,8 +15123,12 @@ msgid "Enter a reason for the ban..."
 msgstr "Gib einen Grund für die Sperre an..."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Enter a title for the pull request."
-msgstr "Gib einen Titel für den Pull Request ein."
+msgid "Enter a title for the {requestNoun}."
+msgstr "Gib einen Titel für den {requestNoun} ein."
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "Enter a title for the pull request."
+#~ msgstr "Gib einen Titel für den Pull Request ein."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
@@ -15097,8 +15199,8 @@ msgid "Enter organization slug"
 msgstr "Organisations-Slug eingeben"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Enter pull requests as owner/name#123, or paste their links."
-msgstr "Gib Pull Requests als owner/name#123 ein oder füge ihre Links ein."
+#~ msgid "Enter pull requests as owner/name#123, or paste their links."
+#~ msgstr "Gib Pull Requests als owner/name#123 ein oder füge ihre Links ein."
 
 #: src/features/develop/components/thread-pull-requests.tsx
 #~ msgid "Enter pull requests as owner/name#123."
@@ -16731,6 +16833,7 @@ msgstr "Bewertung konnte nicht gespeichert werden"
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 #: src/features/settings/components/personalization/personalization-settings.tsx
+#: src/features/settings/connectors/request-noun-setting.tsx
 msgid "Failed to save settings"
 msgstr "Einstellungen konnten nicht gespeichert werden"
 
@@ -16897,8 +17000,8 @@ msgid "Failed to update provider"
 msgstr "Anbieter konnte nicht aktualisiert werden"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Failed to update pull request settings"
-msgstr "Die Pull-Request-Einstellungen konnten nicht aktualisiert werden"
+#~ msgid "Failed to update pull request settings"
+#~ msgstr "Die Pull-Request-Einstellungen konnten nicht aktualisiert werden"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Failed to update reply tools"
@@ -17814,8 +17917,12 @@ msgid "Fix the \"{step}\" step"
 msgstr "Schritt „{step}“ korrigieren"
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Fix the failing checks on pull request {address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass."
-msgstr "Behebe die fehlgeschlagenen Prüfungen im Pull Request {address}. Lies das Log jeder fehlgeschlagenen Prüfung, finde die Ursache und behebe sie im Branch des Pull Requests. Führe vor dem Push die fehlgeschlagenen Tests oder Builds lokal aus und zeige, dass sie durchlaufen; bestätige nach dem Push, dass die Prüfungen im Pull Request grün sind. Sag mir, welche Prüfungen du behoben hast und woran du erkennst, dass sie durchlaufen."
+msgid "Fix the failing checks on {requestNoun} {address}. Read each failing check's log, find the cause and fix it on the {requestNoun}'s branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the {requestNoun}. Tell me which checks you fixed and how you know they pass."
+msgstr "Behebe die fehlgeschlagenen Prüfungen im {requestNoun} {address}. Lies das Log jeder fehlgeschlagenen Prüfung, finde die Ursache und behebe sie im Branch des {requestNoun}. Führe vor dem Push die fehlgeschlagenen Tests oder Builds lokal aus und zeige, dass sie durchlaufen; bestätige nach dem Push, dass die Prüfungen im {requestNoun} grün sind. Sag mir, welche Prüfungen du behoben hast und woran du erkennst, dass sie durchlaufen."
+
+#: src/features/develop/lib/fix-prompts.ts
+#~ msgid "Fix the failing checks on pull request {address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass."
+#~ msgstr "Behebe die fehlgeschlagenen Prüfungen im Pull Request {address}. Lies das Log jeder fehlgeschlagenen Prüfung, finde die Ursache und behebe sie im Branch des Pull Requests. Führe vor dem Push die fehlgeschlagenen Tests oder Builds lokal aus und zeige, dass sie durchlaufen; bestätige nach dem Push, dass die Prüfungen im Pull Request grün sind. Sag mir, welche Prüfungen du behoben hast und woran du erkennst, dass sie durchlaufen."
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Flagged for review"
@@ -21654,8 +21761,12 @@ msgid "Keep as mine"
 msgstr "Als meins übernehmen"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
-msgid "Keep chats with an open pull request"
-msgstr "Chats mit einem offenen Pull Request behalten"
+msgid "Keep chats with an open {requestNoun}"
+msgstr "Chats mit einem offenen {requestNoun} behalten"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+#~ msgid "Keep chats with an open pull request"
+#~ msgstr "Chats mit einem offenen Pull Request behalten"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Keep control"
@@ -22617,13 +22728,25 @@ msgstr "Zeilen, die kein gültiges JSON sind"
 msgid "Link"
 msgstr "Verknüpfen"
 
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Link {requestNoun}"
+msgstr "{requestNoun} verknüpfen"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Link {requestNouns}"
+msgstr "{requestNouns} verknüpfen"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "Link active until {expiresAt}"
 msgstr "Link aktiv bis {expiresAt}"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
-msgstr "Verknüpfe höchstens {MAX_PULL_REQUESTS_PER_ATTACH} Pull Requests auf einmal."
+msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} {requestNouns} at a time."
+msgstr "Verknüpfe höchstens {MAX_PULL_REQUESTS_PER_ATTACH} {requestNouns} auf einmal."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
+#~ msgstr "Verknüpfe höchstens {MAX_PULL_REQUESTS_PER_ATTACH} Pull Requests auf einmal."
 
 #: src/features/develop/components/copy-link-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -22643,16 +22766,20 @@ msgid "Link previews"
 msgstr "Linkvorschauen"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Link pull request"
-msgstr "Pull Request verknüpfen"
+#~ msgid "Link pull request"
+#~ msgstr "Pull Request verknüpfen"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Link pull requests"
-msgstr "Pull Requests verknüpfen"
+#~ msgid "Link pull requests"
+#~ msgstr "Pull Requests verknüpfen"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Link, not opened"
 msgstr "Link, nicht geöffnet"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Linked {requestNouns}: {count}"
+msgstr "Verknüpfte {requestNouns}: {count}"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Linked by hand"
@@ -22663,20 +22790,24 @@ msgid "Linked changes"
 msgstr "Verknüpfte Änderungen"
 
 #: src/features/chat/thread-list/thread-node.tsx
-msgid "Linked pull requests: {linkedPullRequests}"
-msgstr "Verknüpfte Pull Requests: {linkedPullRequests}"
+#~ msgid "Linked pull requests: {linkedPullRequests}"
+#~ msgstr "Verknüpfte Pull Requests: {linkedPullRequests}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Linked to another file"
 msgstr "Mit einer anderen Datei verknüpft"
 
 #: src/components/command-palette.tsx
+msgid "Linked to the {requestNoun}"
+msgstr "Mit dem {requestNoun} verknüpft"
+
+#: src/components/command-palette.tsx
 msgid "Linked to the issue"
 msgstr "Mit dem Issue verknüpft"
 
 #: src/components/command-palette.tsx
-msgid "Linked to the pull request"
-msgstr "Mit dem Pull Request verknüpft"
+#~ msgid "Linked to the pull request"
+#~ msgstr "Mit dem Pull Request verknüpft"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Linked to this thread."
@@ -23098,8 +23229,12 @@ msgid "Loading the guide"
 msgstr "Leitfaden wird geladen"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Loading the linked pull requests…"
-msgstr "Verknüpfte Pull Requests werden geladen…"
+msgid "Loading the linked {requestNouns}…"
+msgstr "Verknüpfte {requestNouns} werden geladen…"
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Loading the linked pull requests…"
+#~ msgstr "Verknüpfte Pull Requests werden geladen…"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Loading the preview…"
@@ -23475,8 +23610,12 @@ msgstr "Sieh dir die Preise von drei anderen Bäckereien an und sag mir, was sic
 #~ msgstr "Sieh dir die Reviews an, die im Pull Request {address} Änderungen anfordern. Prüfe jede angeforderte Änderung gegen den Code und den Zweck des Pull Requests; setze die um, die standhalten, und pushe. Nimm keine Änderung nur deshalb vor, weil ein Review sie verlangt: Liste die ausgelassenen mit Begründung auf, damit ich sie bestätige. Führe die Tests lokal aus und zeige, dass sie durchlaufen; bestätige nach dem Push, dass die Prüfungen im Pull Request grün sind. Fasse dann für jedes Review zusammen, was du geändert hast."
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Look at what the review of pull request {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
-msgstr "Sieh dir an, was das Review von Pull Request {address} noch verlangt: die Reviews, die Änderungen angefordert haben, und die Kommentare, die niemand als erledigt markiert hat. Prüfe jede verlangte Änderung am Code und am Zweck des Pull Requests; setze die um, die standhalten, und pushe. Ändere nichts nur deshalb, weil ein Review es verlangt: Liste auf, was du weggelassen hast und warum, damit ich es bestätigen kann. Führe die Tests lokal aus und zeig, dass sie bestehen; bestätige nach dem Push, dass die Checks am Pull Request grün sind. Fasse dann für jedes Review und jeden Kommentar zusammen, was du geändert hast. Antworte auf einen Kommentar oder markiere ihn als erledigt erst, wenn ich zugestimmt habe."
+msgid "Look at what the review of {requestNoun} {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the {requestNoun} is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the {requestNoun}. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
+msgstr "Sieh dir an, was das Review von {requestNoun} {address} noch verlangt: die Reviews, die Änderungen angefordert haben, und die Kommentare, die niemand als erledigt markiert hat. Prüfe jede verlangte Änderung am Code und am Zweck des {requestNoun}; setze die um, die standhalten, und pushe. Ändere nichts nur deshalb, weil ein Review es verlangt: Liste auf, was du weggelassen hast und warum, damit ich es bestätigen kann. Führe die Tests lokal aus und zeig, dass sie bestehen; bestätige nach dem Push, dass die Checks am {requestNoun} grün sind. Fasse dann für jedes Review und jeden Kommentar zusammen, was du geändert hast. Antworte auf einen Kommentar oder markiere ihn als erledigt erst, wenn ich zugestimmt habe."
+
+#: src/features/develop/lib/fix-prompts.ts
+#~ msgid "Look at what the review of pull request {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
+#~ msgstr "Sieh dir an, was das Review von Pull Request {address} noch verlangt: die Reviews, die Änderungen angefordert haben, und die Kommentare, die niemand als erledigt markiert hat. Prüfe jede verlangte Änderung am Code und am Zweck des Pull Requests; setze die um, die standhalten, und pushe. Ändere nichts nur deshalb, weil ein Review es verlangt: Liste auf, was du weggelassen hast und warum, damit ich es bestätigen kann. Führe die Tests lokal aus und zeig, dass sie bestehen; bestätige nach dem Push, dass die Checks am Pull Request grün sind. Fasse dann für jedes Review und jeden Kommentar zusammen, was du geändert hast. Antworte auf einen Kommentar oder markiere ihn als erledigt erst, wenn ich zugestimmt habe."
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
@@ -24385,6 +24524,10 @@ msgstr "Mergen"
 msgid "merge request"
 msgstr "Merge Request"
 
+#: src/features/settings/connectors/request-noun-setting.tsx
+msgid "Merge request"
+msgstr "Merge Request"
+
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Merge request merged"
 msgstr "Merge Request gemergt"
@@ -24393,22 +24536,32 @@ msgstr "Merge Request gemergt"
 msgid "Merge request opened"
 msgstr "Merge Request geöffnet"
 
-#: src/features/develop/components/develop-header.tsx
+#: src/features/develop/lib/use-request-noun.ts
+msgid "merge requests"
+msgstr "Merge Requests"
+
+#: src/features/develop/lib/use-request-noun.ts
 msgid "Merge requests"
 msgstr "Merge Requests"
 
 #. placeholder {0}: String(stackMerge.pullRequests.length)
 #: src/features/chat/thread/tool-approval.tsx
-msgid "Merge these {0} pull requests?"
-msgstr "Diese {0} Pull Requests mergen?"
+msgid "Merge these {0} {requestNouns}?"
+msgstr "Diese {0} {requestNouns} mergen?"
 
+#. placeholder {0}: String(stackMerge.pullRequests.length)
+#: src/features/chat/thread/tool-approval.tsx
+#~ msgid "Merge these {0} pull requests?"
+#~ msgstr "Diese {0} Pull Requests mergen?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge this {requestNoun}?"
 msgstr "Diesen {requestNoun} mergen?"
 
 #: src/features/chat/thread/tool-approval.tsx
-msgid "Merge this pull request?"
-msgstr "Diesen Pull Request mergen?"
+#~ msgid "Merge this pull request?"
+#~ msgstr "Diesen Pull Request mergen?"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merge this stack?"
@@ -25825,6 +25978,10 @@ msgstr "Neore-Anwendungsfälle"
 #: src/features/settings/connectors/git-servers.tsx
 msgid "Neore uses the token as you, only on this server: to read your changes, and to write what you ask for. It is stored encrypted and never shown again."
 msgstr "Neore verwendet das Token in deinem Namen und nur auf diesem Server: um deine Änderungen zu lesen und um zu schreiben, worum du bittest. Es wird verschlüsselt gespeichert und nie wieder angezeigt."
+
+#: src/features/settings/connectors/request-noun-setting.tsx
+msgid "Neore uses this word in Develop, in your chats and in the prompts it writes for you."
+msgstr "Neore verwendet dieses Wort in Develop, in deinen Chats und in den Prompts, die es für dich schreibt."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Neore version not reported"
@@ -27261,6 +27418,10 @@ msgstr "Keine Datei dieses Chats hat eine Änderung zum Committen."
 msgid "None of your latest chats run here"
 msgstr "Keiner deiner neuesten Chats läuft hier"
 
+#: src/features/chat/core/hooks/use-link-project.ts
+msgid "None of your projects lists {shown}. The chat starts outside a project."
+msgstr "Keines deiner Projekte führt {shown} auf. Der Chat beginnt außerhalb eines Projekts."
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -28321,12 +28482,16 @@ msgid "Open {modelName} in full thread"
 msgstr "{modelName} im vollständigen Thread öffnen"
 
 #: src/features/tasks/components/task-form-dialog.tsx
+msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
+msgstr "Einen {requestNoun} mit der Änderung öffnen (der Host des Repositorys muss verbunden sein)"
+
+#: src/features/tasks/components/task-form-dialog.tsx
 #~ msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
 #~ msgstr "Einen Pull Request mit der Änderung öffnen (GitHub, erfordert den GitHub-Connector)"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "Open a pull request with the change (needs the repository's host connected)"
-msgstr "Einen Pull Request mit der Änderung öffnen (der Host des Repositorys muss verbunden sein)"
+#~ msgid "Open a pull request with the change (needs the repository's host connected)"
+#~ msgstr "Einen Pull Request mit der Änderung öffnen (der Host des Repositorys muss verbunden sein)"
 
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
@@ -28512,6 +28677,16 @@ msgstr "Offene Tabs"
 msgid "Open terminal"
 msgstr "Terminal öffnen"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Open the {requestNoun}"
+msgstr "{requestNoun} öffnen"
+
+#. placeholder {0}: link.repository
+#. placeholder {1}: link.number
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "Open the {requestNoun} {0}#{1}"
+msgstr "{requestNoun} {0}#{1} öffnen"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
 msgstr "Unterhaltung des Agenten öffnen"
@@ -28556,14 +28731,14 @@ msgid "Open the model picker in the composer ({0})"
 msgstr "Modellauswahl im Eingabefeld öffnen ({0})"
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Open the pull request"
-msgstr "Pull Request öffnen"
+#~ msgid "Open the pull request"
+#~ msgstr "Pull Request öffnen"
 
 #. placeholder {0}: link.repository
 #. placeholder {1}: link.number
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Open the pull request {0}#{1}"
-msgstr "Pull Request {0}#{1} öffnen"
+#~ msgid "Open the pull request {0}#{1}"
+#~ msgstr "Pull Request {0}#{1} öffnen"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Open the pull request from the chat. Its checks, comments and the merge button are in Neore too."
@@ -28882,13 +29057,22 @@ msgstr "Geöffnet von {0}, {1}"
 msgid "Opened from this thread"
 msgstr "Aus diesem Thread geöffnet"
 
+#: src/features/chat/header/direct-commit.tsx
+#: src/features/coding-agents/components/coding-agent-run-view.tsx
+msgid "Opening {requestNoun}…"
+msgstr "{requestNoun} wird geöffnet…"
+
+#: src/features/coding-agents/components/coding-agent-run-view.tsx
+msgid "Opening a {requestNoun} — progress is in the log"
+msgstr "{requestNoun} wird geöffnet – der Fortschritt steht im Protokoll"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Opening a blank chat"
 msgstr "Leeren Chat öffnen"
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
-msgid "Opening a pull request — progress is in the log"
-msgstr "Pull Request wird geöffnet – der Fortschritt steht im Protokoll"
+#~ msgid "Opening a pull request — progress is in the log"
+#~ msgstr "Pull Request wird geöffnet – der Fortschritt steht im Protokoll"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a thread…"
@@ -28900,8 +29084,8 @@ msgstr "Öffnungszeiten im Frühjahr"
 
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
-msgid "Opening pull request…"
-msgstr "Pull Request wird geöffnet…"
+#~ msgid "Opening pull request…"
+#~ msgstr "Pull Request wird geöffnet…"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
@@ -30057,8 +30241,12 @@ msgid "Pick a different number of options."
 msgstr "Wählen Sie eine andere Anzahl von Optionen."
 
 #: src/features/code/components/code-workspace.tsx
-msgid "Pick a host or a pull request"
-msgstr "Wähle einen Host oder einen Pull Request"
+msgid "Pick a host or a {requestNoun}"
+msgstr "Wähle einen Host oder einen {requestNoun}"
+
+#: src/features/code/components/code-workspace.tsx
+#~ msgid "Pick a host or a pull request"
+#~ msgstr "Wähle einen Host oder einen Pull Request"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "Pick a model to evaluate."
@@ -31498,9 +31686,13 @@ msgstr "Herunterladen"
 msgid "pull request"
 msgstr "Pull Request"
 
+#: src/features/settings/connectors/request-noun-setting.tsx
+msgid "Pull request"
+msgstr "Pull Request"
+
 #: src/features/chat/header/direct-commit.tsx
-msgid "Pull request description"
-msgstr "Beschreibung des Pull Requests"
+#~ msgid "Pull request description"
+#~ msgstr "Beschreibung des Pull Requests"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Pull request merged"
@@ -31511,17 +31703,18 @@ msgid "Pull request opened"
 msgstr "Pull Request geöffnet"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Pull request settings updated"
-msgstr "Pull-Request-Einstellungen aktualisiert"
+#~ msgid "Pull request settings updated"
+#~ msgstr "Pull-Request-Einstellungen aktualisiert"
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Pull request title"
-msgstr "Titel des Pull Requests"
+#~ msgid "Pull request title"
+#~ msgstr "Titel des Pull Requests"
 
-#: src/features/chat/sidebar/thread-context.tsx
-#: src/features/code/components/code-shell.tsx
-#: src/features/develop/components/develop-header.tsx
-#: src/features/develop/components/thread-pull-requests.tsx
+#: src/features/develop/lib/use-request-noun.ts
+msgid "pull requests"
+msgstr "Pull Requests"
+
+#: src/features/develop/lib/use-request-noun.ts
 msgid "Pull requests"
 msgstr "Pull Requests"
 
@@ -31596,8 +31789,12 @@ msgid "Put the opening hours of the new bakery on our website."
 msgstr "Setz die Öffnungszeiten der neuen Bäckerei auf unsere Website."
 
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
-msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
-msgstr "Fügt einen Prompt in das Eingabefeld ein, der diesen Branch auf {base} rebased, Konflikte löst sowie Build und Tests prüft. Gepusht wird nur, wenn ein angemeldetes gh bestätigt, dass der Pull Request noch auf dieser Basis offen ist. Es wird nichts gesendet."
+msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in {cli} confirms the {requestNoun} is still open on that base. Nothing is sent."
+msgstr "Fügt einen Prompt in das Eingabefeld ein, der diesen Branch auf {base} rebased, Konflikte löst sowie Build und Tests prüft. Gepusht wird nur, wenn ein angemeldetes {cli} bestätigt, dass der {requestNoun} noch auf dieser Basis offen ist. Es wird nichts gesendet."
+
+#: src/features/develop/components/thread-pull-request-catch-up.tsx
+#~ msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
+#~ msgstr "Fügt einen Prompt in das Eingabefeld ein, der diesen Branch auf {base} rebased, Konflikte löst sowie Build und Tests prüft. Gepusht wird nur, wenn ein angemeldetes gh bestätigt, dass der Pull Request noch auf dieser Basis offen ist. Es wird nichts gesendet."
 
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a local copy, resolve conflicts, and check the build and tests. It is not pushed. Nothing is sent."
@@ -32205,8 +32402,12 @@ msgid "Reconnect {0}"
 msgstr "{0} neu verbinden"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "Reconnect your Git host in settings to link a pull request."
-msgstr "Verbinde deinen Git-Host in den Einstellungen erneut, um einen Pull Request zu verknüpfen."
+msgid "Reconnect your Git host in settings to link a {requestNoun}."
+msgstr "Verbinde deinen Git-Host in den Einstellungen erneut, um einen {requestNoun} zu verknüpfen."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "Reconnect your Git host in settings to link a pull request."
+#~ msgstr "Verbinde deinen Git-Host in den Einstellungen erneut, um einen Pull Request zu verknüpfen."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Reconnecting"
@@ -33383,8 +33584,12 @@ msgid "Resolve conflicts"
 msgstr "Konflikte lösen"
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
-msgstr "Löse die Merge-Konflikte zwischen dem Pull Request {address} und seinem Basis-Branch. Hole den Basis-Branch in den Branch des Pull Requests, löse jeden Konflikt so, dass die Änderungen beider Seiten weiter funktionieren, und pushe. Führe nach dem Lösen die Tests lokal aus und zeige, dass sie durchlaufen; bestätige dann, dass der Pull Request keinen Konflikt mehr meldet und seine Prüfungen grün sind."
+msgid "Resolve the merge conflicts between {requestNoun} {address} and its base branch. Bring the base branch into the {requestNoun}'s branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the {requestNoun} no longer reports a conflict and its checks are green."
+msgstr "Löse die Merge-Konflikte zwischen dem {requestNoun} {address} und seinem Basis-Branch. Hole den Basis-Branch in den Branch des {requestNoun}, löse jeden Konflikt so, dass die Änderungen beider Seiten weiter funktionieren, und pushe. Führe nach dem Lösen die Tests lokal aus und zeige, dass sie durchlaufen; bestätige dann, dass der {requestNoun} keinen Konflikt mehr meldet und seine Prüfungen grün sind."
+
+#: src/features/develop/lib/fix-prompts.ts
+#~ msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
+#~ msgstr "Löse die Merge-Konflikte zwischen dem Pull Request {address} und seinem Basis-Branch. Hole den Basis-Branch in den Branch des Pull Requests, löse jeden Konflikt so, dass die Änderungen beider Seiten weiter funktionieren, und pushe. Führe nach dem Lösen die Tests lokal aus und zeige, dass sie durchlaufen; bestätige dann, dass der Pull Request keinen Konflikt mehr meldet und seine Prüfungen grün sind."
 
 #: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
@@ -35875,6 +36080,14 @@ msgstr "Richte Trigger ein, um Aufgaben nach Zeitplan, über Webhooks oder als R
 #: src/features/layout/lib/dashboard-page-names.ts
 msgid "Settings"
 msgstr "Einstellungen"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Settings for {requestNouns} could not be updated"
+msgstr "Die Einstellungen für {requestNouns} konnten nicht aktualisiert werden"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+msgid "Settings for {requestNouns} updated"
+msgstr "Einstellungen für {requestNouns} aktualisiert"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 #: src/features/settings/components/personalization/personalization-settings.tsx
@@ -39741,8 +39954,12 @@ msgid "That comment is already gone."
 msgstr "Dieser Kommentar existiert nicht mehr."
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "That commit is not one a pull request can be opened for from here."
-msgstr "Für diesen Commit lässt sich von hier aus kein Pull Request öffnen."
+msgid "That commit is not one a {requestNoun} can be opened for from here."
+msgstr "Für diesen Commit lässt sich von hier aus kein {requestNoun} öffnen."
+
+#: src/features/chat/header/commit-reasons.ts
+#~ msgid "That commit is not one a pull request can be opened for from here."
+#~ msgstr "Für diesen Commit lässt sich von hier aus kein Pull Request öffnen."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "That commit message is too long."
@@ -39826,8 +40043,12 @@ msgid "That guest link has ended."
 msgstr "Dieser Gastlink ist abgelaufen."
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "That host's pull requests cannot be opened from here. The branch is pushed."
-msgstr "Pull Requests dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
+msgid "That host's {requestNouns} cannot be opened from here. The branch is pushed."
+msgstr "{requestNouns} dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
+
+#: src/features/chat/header/commit-reasons.ts
+#~ msgid "That host's pull requests cannot be opened from here. The branch is pushed."
+#~ msgstr "Pull Requests dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -39959,6 +40180,10 @@ msgstr "Die .zip, so wie sie ist. Sie wird erst in deinem Browser gelesen, und n
 #: src/features/develop/components/guide-tab.tsx
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
 msgstr "Der {requestNoun} hat sich geändert, während der Leitfaden geschrieben wurde. Schreibe ihn erneut."
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The {requestNoun} could not be opened."
+msgstr "Der {requestNoun} konnte nicht geöffnet werden."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "The {requestNoun} has a newer commit. Write the guide again before adding its comments."
@@ -40914,8 +41139,12 @@ msgid "the host did not change the option"
 msgstr "der Host hat die Option nicht geändert"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "The host has no pull request at that address."
-msgstr "Der Host hat unter dieser Adresse keinen Pull Request."
+msgid "The host has no {requestNoun} at that address."
+msgstr "Der Host hat unter dieser Adresse keinen {requestNoun}."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "The host has no pull request at that address."
+#~ msgstr "Der Host hat unter dieser Adresse keinen Pull Request."
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "The host is limiting requests. Try again shortly."
@@ -41405,8 +41634,8 @@ msgid "The provider list does not include {WORKERS_AI_PROVIDER}, which serves {E
 msgstr "Die Anbieterliste enthält nicht {WORKERS_AI_PROVIDER}, das {EMBEDDING_MODEL_ID} und {RERANK_MODEL_ID} bereitstellt. Die Suche fällt auf Stichwörter zurück."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "The pull request could not be opened."
-msgstr "Der Pull Request konnte nicht geöffnet werden."
+#~ msgid "The pull request could not be opened."
+#~ msgstr "Der Pull Request konnte nicht geöffnet werden."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The question waited too long. Ask again."
@@ -42066,9 +42295,19 @@ msgstr "Denkt nach..."
 msgid "Thinking…"
 msgstr "Denkt nach…"
 
+#: src/features/develop/components/thread-pull-requests.tsx
+msgid "This {requestNoun} already has as many threads linked as it can keep."
+msgstr "An diesem {requestNoun} sind bereits so viele Threads verknüpft, wie er behalten kann."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
 msgstr "Dieser {requestNoun} ist in einem Stapel, der hier nicht gemergt werden kann. Merge ihn auf {hostLabel}."
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: stack.baseSha.slice(0, 7)
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "This {requestNoun} is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+msgstr "Dieser {requestNoun} ist in einem Stapel: Wenn du ihn mergst, werden auch alle offenen darunter gemergt. All diese landen in {0} (bei {1}), von unten nach oben:"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "This {requestNoun} is in a stack. Merging it also merges every open {requestNoun} below it. All of these land, from the bottom up:"
@@ -42762,8 +43001,12 @@ msgid "This host was approved again since you opened this prompt. Confirm to rem
 msgstr "Dieser Host wurde erneut genehmigt, seit du diese Abfrage geöffnet hast. Bestätige, um diese Genehmigung zu entfernen."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "This host's pull requests cannot be opened from here. The branch is pushed."
-msgstr "Pull Requests dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
+msgid "This host's {requestNouns} cannot be opened from here. The branch is pushed."
+msgstr "{requestNouns} dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "This host's pull requests cannot be opened from here. The branch is pushed."
+#~ msgstr "Pull Requests dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "This image could not be opened"
@@ -43074,14 +43317,14 @@ msgid "This prompt will configure:"
 msgstr "Dieser Prompt wird konfigurieren:"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "This pull request already has as many threads linked as it can keep."
-msgstr "An diesem Pull Request sind bereits so viele Threads verknüpft, wie er behalten kann."
+#~ msgid "This pull request already has as many threads linked as it can keep."
+#~ msgstr "An diesem Pull Request sind bereits so viele Threads verknüpft, wie er behalten kann."
 
 #. placeholder {0}: stack.baseBranch
 #. placeholder {1}: stack.baseSha.slice(0, 7)
 #: src/features/chat/thread/stack-merge-details.tsx
-msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
-msgstr "Dieser Pull Request ist in einem Stapel: Wenn du ihn mergst, werden auch alle offenen darunter gemergt. All diese landen in {0} (bei {1}), von unten nach oben:"
+#~ msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+#~ msgstr "Dieser Pull Request ist in einem Stapel: Wenn du ihn mergst, werden auch alle offenen darunter gemergt. All diese landen in {0} (bei {1}), von unten nach oben:"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "This question was already answered."
@@ -43298,8 +43541,12 @@ msgid "This thread"
 msgstr "Dieser Thread"
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "This thread already has as many pull requests linked as it can keep."
-msgstr "An diesem Thread sind bereits so viele Pull Requests verknüpft, wie er behalten kann."
+msgid "This thread already has as many {requestNouns} linked as it can keep."
+msgstr "An diesem Thread sind bereits so viele {requestNouns} verknüpft, wie er behalten kann."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "This thread already has as many pull requests linked as it can keep."
+#~ msgstr "An diesem Thread sind bereits so viele Pull Requests verknüpft, wie er behalten kann."
 
 #: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
 msgid "This thread changed since, so this was not applied."
@@ -43650,6 +43897,10 @@ msgstr "Titel ist erforderlich"
 msgid "Title must be {TITLE_MAX} characters or less"
 msgstr "Der Titel darf höchstens {TITLE_MAX} Zeichen lang sein"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Title of the {requestNoun}"
+msgstr "Titel des {requestNoun}"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Title Slide"
 msgstr "Titelfolie"
@@ -43851,6 +44102,10 @@ msgstr "Zu lang zum Hinzufügen: Die Adresse des Servers oder der Name des Tools
 msgid "Too long to check as JSON"
 msgstr "Zu lang für die JSON-Prüfung"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Too many {requestNouns} were opened lately. The branch is pushed; try again in a while."
+msgstr "In letzter Zeit wurden zu viele {requestNouns} geöffnet. Der Branch ist gepusht; versuche es später erneut."
+
 #: src/features/auth/components/device-approval.tsx
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Zu viele Versuche. Warte ein paar Sekunden und versuche es dann erneut."
@@ -43905,8 +44160,8 @@ msgid "Too many projects have this turned on. Turn it off in one first."
 msgstr "Zu viele Projekte haben dies eingeschaltet. Schalte es zuerst in einem aus."
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
-msgstr "In letzter Zeit wurden zu viele Pull Requests geöffnet. Der Branch ist gepusht; versuche es später erneut."
+#~ msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
+#~ msgstr "In letzter Zeit wurden zu viele Pull Requests geöffnet. Der Branch ist gepusht; versuche es später erneut."
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Too many requests"
@@ -46145,6 +46400,10 @@ msgstr "Vietnamesisch (Vietnam)"
 msgid "View"
 msgstr "Ansehen"
 
+#: src/features/coding-agents/components/coding-agent-run-view.tsx
+msgid "View {requestNoun}"
+msgstr "{requestNoun} ansehen"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "View {what}"
 msgstr "{what} ansehen"
@@ -46219,8 +46478,8 @@ msgid "View Privacy Policy"
 msgstr "Datenschutzrichtlinie anzeigen"
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
-msgid "View pull request"
-msgstr "Pull Request ansehen"
+#~ msgid "View pull request"
+#~ msgstr "Pull Request ansehen"
 
 #: src/features/admin/components/user-cell.tsx
 msgid "View Sessions"
@@ -46231,8 +46490,12 @@ msgid "View steps"
 msgstr "Schritte ansehen"
 
 #: src/features/chat/header/direct-commit.tsx
-msgid "View the pull request"
-msgstr "Pull Request ansehen"
+msgid "View the {requestNoun}"
+msgstr "{requestNoun} ansehen"
+
+#: src/features/chat/header/direct-commit.tsx
+#~ msgid "View the pull request"
+#~ msgstr "Pull Request ansehen"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "Viewed"
@@ -46978,6 +47241,11 @@ msgstr "Was diese Variable darstellt..."
 msgid "What to avoid..."
 msgstr "Was vermieden werden soll..."
 
+#: src/features/settings/connectors/request-noun-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "What to call a change under review"
+msgstr "Wie eine Änderung im Review heißen soll"
+
 #: src/features/workflow/components/nodes/inpaint-node.tsx
 msgid "What to generate in the masked area..."
 msgstr "Was im maskierten Bereich generiert werden soll..."
@@ -47236,8 +47504,12 @@ msgid "Which settings?"
 msgstr "Welche Einstellungen?"
 
 #: src/features/settings/components/chat/agent-settings.tsx
-msgid "Who a pull request's commits are made as"
-msgstr "Als wer die Commits eines Pull Requests erstellt werden"
+msgid "Who a {requestNoun}'s commits are made as"
+msgstr "Als wer die Commits eines {requestNoun} erstellt werden"
+
+#: src/features/settings/components/chat/agent-settings.tsx
+#~ msgid "Who a pull request's commits are made as"
+#~ msgstr "Als wer die Commits eines Pull Requests erstellt werden"
 
 #: src/features/chat/group/create-group-chat-button.tsx
 #: src/features/chat/group/group-participant-bar.tsx
@@ -47544,18 +47816,27 @@ msgid "Write the task for the agent before you start the fix."
 msgstr "Schreibe die Aufgabe für den Agenten, bevor du die Korrektur startest."
 
 #: src/features/chat/header/commit-draft.ts
-msgid "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
+msgid "Write the text for a commit and a {requestNoun} for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
 "Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
 "```json\n"
 "{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
 "```\n"
-"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
-msgstr "Schreibe den Text für einen Commit und einen Pull Request zu den Änderungen, die du in diesem Chat gemacht hast. Führe kein git aus, committe nicht und pushe nicht: Das mache ich, nachdem ich deinen Text gelesen habe.\n"
-"Antworte mit EINEM json-Codeblock und nichts danach, genau in dieser Form:\n"
-"```json\n"
-"{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
-"```\n"
-"\"commit\" ist die Commit-Nachricht: eine kurze Betreffzeile im Imperativ, eine Leerzeile, dann warum die Änderung gemacht wurde. \"title\" ist ein kurzer Titel für den Pull Request. \"body\" ist die Beschreibung des Pull Requests in Markdown: was sich geändert hat, warum und wie es getestet wurde. Beschreibe nur die Änderungen, die in diesem Chat gemacht wurden."
+"\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short {requestNoun} title. \"body\" is the {requestNoun} description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
+msgstr "Schreibe den Text für einen Commit und einen {requestNoun} zu den Änderungen, die du in diesem Chat gemacht hast. Führe kein git aus, committe nicht und pushe nicht: Das mache ich, nachdem ich deinen Text gelesen habe.\nAntworte mit EINEM json-Codeblock und nichts danach, genau in dieser Form:\n```json\n{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n```\n\"commit\" ist die Commit-Nachricht: eine kurze Betreffzeile im Imperativ, eine Leerzeile, dann warum die Änderung gemacht wurde. \"title\" ist ein kurzer Titel für den {requestNoun}. \"body\" ist die Beschreibung des {requestNoun} in Markdown: was sich geändert hat, warum und wie es getestet wurde. Beschreibe nur die Änderungen, die in diesem Chat gemacht wurden."
+
+#: src/features/chat/header/commit-draft.ts
+#~ msgid "Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.\n"
+#~ "Reply with ONE fenced json block and nothing after it, in exactly this shape:\n"
+#~ "```json\n"
+#~ "{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+#~ "```\n"
+#~ "\"commit\" is the commit message: a short subject in the imperative, a blank line, then why the change was made. \"title\" is a short pull request title. \"body\" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made."
+#~ msgstr "Schreibe den Text für einen Commit und einen Pull Request zu den Änderungen, die du in diesem Chat gemacht hast. Führe kein git aus, committe nicht und pushe nicht: Das mache ich, nachdem ich deinen Text gelesen habe.\n"
+#~ "Antworte mit EINEM json-Codeblock und nichts danach, genau in dieser Form:\n"
+#~ "```json\n"
+#~ "{ \"commit\": \"...\", \"title\": \"...\", \"body\": \"...\" }\n"
+#~ "```\n"
+#~ "\"commit\" ist die Commit-Nachricht: eine kurze Betreffzeile im Imperativ, eine Leerzeile, dann warum die Änderung gemacht wurde. \"title\" ist ein kurzer Titel für den Pull Request. \"body\" ist die Beschreibung des Pull Requests in Markdown: was sich geändert hat, warum und wie es getestet wurde. Beschreibe nur die Änderungen, die in diesem Chat gemacht wurden."
 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Write the text."
@@ -47902,8 +48183,12 @@ msgid "You cannot ask a side question in this chat."
 msgstr "In diesem Chat kannst du keine Nebenfrage stellen."
 
 #: src/features/develop/components/thread-pull-requests.tsx
-msgid "You cannot see that pull request on the host."
-msgstr "Du kannst diesen Pull Request auf dem Host nicht sehen."
+msgid "You cannot see that {requestNoun} on the host."
+msgstr "Du kannst diesen {requestNoun} auf dem Host nicht sehen."
+
+#: src/features/develop/components/thread-pull-requests.tsx
+#~ msgid "You cannot see that pull request on the host."
+#~ msgstr "Du kannst diesen Pull Request auf dem Host nicht sehen."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "You choose the schedule, the run destination and the project. The project must be one you can write to."

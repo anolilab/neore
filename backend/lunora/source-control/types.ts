@@ -469,6 +469,23 @@ export interface HostTextRules {
     uploads: { prefixes: string[]; root: string | null };
 }
 
+/** Every address a repository is cloned from: over https a host and path, over ssh the two apart. */
+export interface HostRemotes {
+    https: string[];
+    ssh: { host: string; path: string }[];
+}
+
+/**
+ * How git reaches a pull request in a clone of its repository, as data: a page writes commands from it without knowing the host.
+ * The names are as the host has them; whoever puts one in a command first makes sure that it is plain.
+ */
+export interface HostCheckout {
+    /** The host's own command line program, the server as it names it, and the repository there. */
+    cli: { name: "az" | "gh" | "glab"; repository: string; server: string };
+    /** The ref the repository keeps the head under, for a fork's too; `null` where only the source branch itself can be fetched. */
+    headRef: string | null;
+}
+
 /** What a UI needs to word and gate a host without naming it. */
 export interface HostView {
     capabilities: HostCapabilityReport;

@@ -291,6 +291,12 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
         ...gitlabInbox(host),
         ...gitlabMerge(host),
         ...reviews,
+        checkoutOf: (ref) => {
+            return {
+                cli: { name: "glab", repository: host.projectOf(ref.repository), server: host.server },
+                headRef: `refs/merge-requests/${String(ref.number)}/head`,
+            };
+        },
         compareWithBase: async (request, ref, baseBranch, headSha) => {
             const path = host.mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
@@ -424,6 +430,12 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
 
             // Kept in the server's file storage, it is answered with a signed address there.
             return await request(`${host.projectPath(ref.repository)}/uploads/${secret}/${file}`, { ...options, redirect: "return" });
+        },
+        remotesOf: (repo) => {
+            const project = host.projectOf(repo);
+
+            // Over ssh the path leaves out the folder a server is mounted under.
+            return { https: [`${host.server}/${project}`], ssh: [{ host: new URL(host.origin).hostname, path: project }] };
         },
         textRules: (repo) => {
             const page = host.projectUrl(repo);

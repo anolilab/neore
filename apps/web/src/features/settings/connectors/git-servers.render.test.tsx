@@ -27,6 +27,10 @@ vi.mock("./hooks/use-git-servers", () => {
     };
 });
 
+vi.mock("./request-noun-setting", () => {
+    return { default: () => null };
+});
+
 const SERVER = { basePath: "/git", expiresAt: null, id: "c1", kind: "gitlab", login: "ada", origin: "https://git.example.com", updatedAt: 1 };
 
 beforeEach(() => {

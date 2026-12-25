@@ -24,6 +24,7 @@ const STATUS: OpenStatus = {
     hostLabel: "Git host",
     mergeUnknown: false,
     number: 482,
+    requestNoun: "pull request",
     repository: "git.example.com/acme/storefront",
     state: "open",
     status: "ok",

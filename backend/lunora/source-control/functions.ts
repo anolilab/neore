@@ -25,7 +25,7 @@ import { driverOf } from "./host-drivers";
 import { openHost } from "./open-host";
 import { readFromHost } from "./read-host";
 import { serverAddressOf } from "./repo-address";
-import { vFailed, vReadFailed, vTextRules } from "./validators";
+import { vCheckout, vFailed, vReadFailed, vRequestNoun, vTextRules } from "./validators";
 
 const vCapability = v.union(
     v.object({ degradation: v.literal("none"), supported: v.literal(true) }),
@@ -135,7 +135,7 @@ const vHost = v.object({
     connectorSlug: v.string(),
     label: v.string(),
     limits: v.object({ commits: v.number(), files: v.number(), reviewers: v.number() }),
-    requestNoun: v.union(v.literal("merge request"), v.literal("pull request")),
+    requestNoun: vRequestNoun,
 });
 
 /**
@@ -208,10 +208,12 @@ export const getPullRequest = authAction
     .output(
         v.union(
             v.object({
+                checkout: v.optional(vCheckout),
                 detail: vDetail,
                 leftOut: v.object({ commits: v.number(), files: v.number() }),
                 // The account the read was made under, so a page can tell it is not another account's; an older client ignores it.
                 readAs: v.optional(v.string()),
+                requestNoun: v.optional(vRequestNoun),
                 status: v.literal("ok"),
                 // How the description and the comments read on the host.
                 text: v.optional(vTextRules),
@@ -227,9 +229,11 @@ export const getPullRequest = authAction
             const { limits } = driver.view;
 
             return {
+                checkout: { ...driver.checkoutOf(args), remotes: driver.remotesOf(args.repository) },
                 detail,
                 leftOut: { commits: leftOutPast(detail.commitCount, limits.commits), files: leftOutPast(detail.changedFiles, limits.files) },
                 readAs: ctx.user.userId,
+                requestNoun: driver.view.requestNoun,
                 text: driver.textRules(args.repository),
             };
         });
