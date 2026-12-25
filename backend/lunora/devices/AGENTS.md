@@ -18,7 +18,7 @@
 - **A background command that waits for the person** (`waitForPerson`, `person-wait.ts`): `threads.inputNeededUntil` holds the time the
   chat's last job ends by, never a flag, so a computer that vanishes leaves no chat asking for good. Set only while a job runs, by the
   owner's own turn; one `input_needed` alert per wait. Every write goes through `setInputNeeded`; `lib/jobs.ts` clears it with the last job
-  and on Stop. Readers compare it with the clock (web: `waitOf`).
+  an agent reads as ended and on Stop, `addMessagesHandler` with the owner's next message (no computer reports a job's end by itself). Readers compare it with the clock (web: `waitOf`).
 - **A machine paired by code** (`registerHeadlessDevice`) is found again by
   `pairedByCode`, because the auth route puts the code back after any answer
   that may be lost. Whether a code may still pair lives on the owner's shard

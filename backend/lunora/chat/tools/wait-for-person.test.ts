@@ -27,6 +27,8 @@ describe("waitForPerson", () => {
         const descriptor = { key: toolPermissionKey("builtin", "waitForPerson"), source: "builtin" as const };
 
         expect(resolveToolPermission(descriptor, undefined, {})).toBe("auto");
+        // A supervised chat asks for tools that act; this one only calls the person.
+        expect(resolveToolPermission(descriptor, undefined, { threadMode: "supervised" })).toBe("auto");
         expect(resolveToolPermission(descriptor, { [descriptor.key]: "auto" }, { headless: true })).toBe("off");
     });
 

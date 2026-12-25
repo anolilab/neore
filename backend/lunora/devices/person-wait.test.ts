@@ -2,6 +2,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { addMessagesHandler } from "../agent/messages";
 import schema from "../schema";
 import { NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL } from "./lib/constants";
 import { recordJobResult, stopThreadJobs } from "./lib/jobs";
@@ -118,6 +119,28 @@ describe("a background command that waits for the person", () => {
         expect(await thread()).toHaveProperty("inputNeededUntil");
 
         await ended("job-2");
+        expect(await thread()).not.toHaveProperty("inputNeededUntil");
+    });
+
+    it("clears the mark when the owner writes in the chat again, not when someone else does", async () => {
+        const say = async (userId: string): Promise<void> => {
+            await run(
+                async (ctx) =>
+                    await addMessagesHandler(ctx, {
+                        fromUser: true,
+                        messages: [{ message: { content: "Done, I signed in", role: "user" } }],
+                        threadId: threadId as never,
+                        userId,
+                    } as never),
+            );
+        };
+
+        await runningCommand("job-1", Date.now() + 20 * MINUTE);
+        await wait(true);
+        await say("collaborator");
+        expect(await thread()).toHaveProperty("inputNeededUntil");
+
+        await say(OWNER);
         expect(await thread()).not.toHaveProperty("inputNeededUntil");
     });
 
