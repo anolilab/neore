@@ -48,37 +48,21 @@ const VARIABLE_NAME = /^[A-Z][\dA-Z_]{0,63}$/u;
 const MODEL = /^[\w./:@+-]{1,200}$/u;
 const BASE_URL = /^https?:\/\/[^\s#?@]+$/u;
 
+/** Two US dollar amounts per million tokens, both above zero. */
+const isPricePair = (value: unknown): value is [number, number] =>
+    Array.isArray(value) && value.length === 2 && value.every((entry) => typeof entry === "number" && Number.isFinite(entry) && entry > 0);
+
 /** `[input, output]` US dollars per million tokens, both above zero: without a price the agent reports no cost and the run stops. */
 const priceOf = (id: string, price: unknown): FirstPartyRoute["price"] => {
-    if (!Array.isArray(price) || price.length !== 2 || price.some((entry) => !(typeof entry === "number" && Number.isFinite(entry) && entry > 0))) {
+    if (!isPricePair(price)) {
         throw new Error(`${id}: route.price is [input, output] in US dollars per million tokens, both above zero: without a price the agent reports no cost and the run stops`);
     }
 
-    return { inputPerMillion: price[0] as number, outputPerMillion: price[1] as number };
+    return { inputPerMillion: price[0], outputPerMillion: price[1] };
 };
 
-const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
-    const route = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-    const { baseUrl, keyEnv, model, price, provider } = route;
-
-    if (provider !== "anthropic" && provider !== "openai") {
-        throw new Error(`${id}: route.provider is "anthropic" or "openai"`);
-    }
-
-    if (typeof model !== "string" || !MODEL.test(model)) {
-        throw new Error(`${id}: route.model is a model id`);
-    }
-
-    const priced = priceOf(id, price);
-    const { cachePrice } = route;
-
-    if (
-        cachePrice !== undefined &&
-        (!Array.isArray(cachePrice) || cachePrice.length !== 2 || cachePrice.some((entry) => !(typeof entry === "number" && Number.isFinite(entry) && entry > 0)))
-    ) {
-        throw new Error(`${id}: route.cachePrice is [read, write] in US dollars per million tokens, both above zero`);
-    }
-
+/** Where the agent finds the model and which variable holds its key. */
+const accessOf = (id: string, provider: Provider, { baseUrl, keyEnv }: Record<string, unknown>): Pick<FirstPartyRoute, "baseUrl" | "keyEnv"> => {
     if (keyEnv !== undefined && (typeof keyEnv !== "string" || !VARIABLE_NAME.test(keyEnv))) {
         throw new Error(`${id}: route.keyEnv is the NAME of an environment variable (upper case letters, digits and _), never the key`);
     }
@@ -96,13 +80,36 @@ const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
         throw new Error(`${id}: an openai route needs route.keyEnv or route.baseUrl`);
     }
 
+    return { ...(baseUrl !== undefined && { baseUrl }), ...(keyEnv !== undefined && { keyEnv }) };
+};
+
+const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
+    const route = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+    const { model, price, provider } = route;
+
+    if (provider !== "anthropic" && provider !== "openai") {
+        throw new Error(`${id}: route.provider is "anthropic" or "openai"`);
+    }
+
+    if (typeof model !== "string" || !MODEL.test(model)) {
+        throw new Error(`${id}: route.model is a model id`);
+    }
+
+    const priced = priceOf(id, price);
+    const { cachePrice } = route;
+
+    if (cachePrice !== undefined && !isPricePair(cachePrice)) {
+        throw new Error(`${id}: route.cachePrice is [read, write] in US dollars per million tokens, both above zero`);
+    }
+
+    const access = accessOf(id, provider, route);
+
     return {
-        ...(baseUrl !== undefined && { baseUrl }),
-        ...(cachePrice !== undefined && { cachePrice: { readPerMillion: (cachePrice as number[])[0] as number, writePerMillion: (cachePrice as number[])[1] as number } }),
-        ...(keyEnv !== undefined && { keyEnv }),
+        ...access,
+        ...(cachePrice !== undefined && { cachePrice: { readPerMillion: cachePrice[0], writePerMillion: cachePrice[1] } }),
         model,
         price: priced,
-        provider: provider as Provider,
+        provider,
     };
 };
 
@@ -128,7 +135,7 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
             const arms = parseArms(agent.arms, agent.id);
             const { effort } = agent as { effort?: unknown };
 
-            if (effort !== undefined && !EFFORTS.some((known) => known === effort)) {
+            if (effort !== undefined && EFFORTS.every((known) => known !== effort)) {
                 throw new Error(`${agent.id}: effort is ${EFFORTS.join(", ")} (or left out for the agent's default)`);
             }
 
