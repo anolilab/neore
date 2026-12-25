@@ -1,8 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { api } from "@neore/backend/api";
-import type { Doc, Id } from "@neore/backend/dataModel";
+import type { Doc } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -14,6 +13,7 @@ import { toast } from "sonner";
 import useCompactThread from "@/features/chat/compaction/use-compact-thread";
 import useCopyChatLink from "@/features/chat/copy-chat/use-copy-chat-link";
 import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
+import { loadThreadExport } from "@/features/chat/core/utils/thread-export";
 import { useOverflowReturnTarget } from "@/features/layout/components/mobile-header-actions";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
@@ -25,11 +25,10 @@ import ThreadStatsDialog from "./thread-stats-dialog";
 interface Props {
     /** Shows the button as a labelled row (the overflow menu). */
     label?: string;
-    model?: string;
     threadId?: string;
 }
 
-const ThreadDownloadButton: FC<Props> = ({ label, model, threadId }) => {
+const ThreadDownloadButton: FC<Props> = ({ label, threadId }) => {
     const { t } = useLingui();
     const [loading, setLoading] = useState(false);
     const [isStatsOpen, setIsStatsOpen] = useState(false);
@@ -43,21 +42,12 @@ const ThreadDownloadButton: FC<Props> = ({ label, model, threadId }) => {
     const { copyMarkdown, isCopying } = useCopyChatMarkdown();
 
     const fetchThread = useCallback(async () => {
-        if (!threadId || !model) {
+        if (!threadId) {
             return null;
         }
 
-        // `threadId` is the `/chat/$threadId` route param, passed down as a plain string.
-        const data = await lunora.query(api.chat.functions.getFullThreadForExport, { model, threadId: threadId as Id<"threads"> });
-
-        if (!data?.thread || !data?.messages) {
-            toast.error(t`No data to export`);
-
-            return null;
-        }
-
-        return data;
-    }, [lunora, model, threadId, t]);
+        return await loadThreadExport(lunora, threadId);
+    }, [lunora, threadId]);
 
     const handleDownloadFormat = useCallback(
         async (format: DownloadFormat) => {
@@ -80,7 +70,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, model, threadId }) => {
         [fetchThread, t],
     );
 
-    const isDisabled = !threadId || !model || loading || isCopying;
+    const isDisabled = !threadId || loading || isCopying;
 
     return (
         <Tooltip>
@@ -108,7 +98,7 @@ const ThreadDownloadButton: FC<Props> = ({ label, model, threadId }) => {
                         <LinkIcon aria-hidden="true" className="size-4" />
                         {t`Copy chat link`}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => (threadId && model ? copyMarkdown(threadId, model) : undefined)}>
+                    <DropdownMenuItem onClick={() => (threadId ? copyMarkdown(threadId) : undefined)}>
                         <ClipboardCopyIcon className="size-4" />
                         {t`Copy as Markdown`}
                     </DropdownMenuItem>
@@ -143,9 +133,8 @@ const ThreadDownloadButton: FC<Props> = ({ label, model, threadId }) => {
                 </DropdownMenuContent>
             </DropdownMenu>
             <TooltipContent side="bottom">{t`Chat actions`}</TooltipContent>
-            {model && threadId && (
+            {threadId && (
                 <ThreadStatsDialog
-                    model={model}
                     onOpenChange={setIsStatsOpen}
                     open={isStatsOpen}
                     returnFocus={() => (triggerRef.current ? returnTargetFor(triggerRef.current) : null)}

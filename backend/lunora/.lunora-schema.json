@@ -27,6 +27,7 @@
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
+    "backfill-memory-organization",
     "backfill-memory-retired-at",
     "backfill-message-typed-text",
     "backfill-pull-request-watch-active",
@@ -34,6 +35,7 @@
     "drop-agent-option-fields",
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
+    "widen-input-needed-notifications",
     "widen-move-reasons",
     "widen-not-typed-steer-collaborator",
     "widen-not-typed-steer-drafts",
@@ -4626,6 +4628,171 @@
       "relations": {},
       "shardMode": "global:d1"
     },
+    "agentSignIns": {
+      "commitOrdered": false,
+      "fields": {
+        "agentKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "refined": true
+        },
+        "attemptId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "refined": true
+        },
+        "callId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "deviceCalls"
+        },
+        "deadline": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "deviceId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "devices"
+        },
+        "error": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
+        "link": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
+        "message": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
+        },
+        "methodName": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "refined": true
+        },
+        "revision": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "startedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "state": {
+          "kind": "union",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelled\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"failed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"signed_in\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"starting\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"waiting\""
+            }
+          ]
+        },
+        "updatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_deviceId_agentKey": {
+          "fields": [
+            "deviceId",
+            "agentKey"
+          ],
+          "unique": false
+        },
+        "by_startedAt": {
+          "fields": [
+            "startedAt"
+          ],
+          "unique": false
+        },
+        "by_state_deadline": {
+          "fields": [
+            "state",
+            "deadline"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
     "aiUserPreferences": {
       "commitOrdered": false,
       "fields": {
@@ -6791,7 +6958,19 @@
           "optional": true,
           "unique": false
         },
+        "extractedChars": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "extractedText": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "extractedTextKey": {
           "kind": "string",
           "nullable": false,
           "optional": true,
@@ -6802,6 +6981,83 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "extractionPendingAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "extractionReason": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"failed\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"no_text\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"scanned\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"timeout\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"too_large\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"too_many_pages\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"unavailable\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"unreadable\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"unsupported\""
+            }
+          ]
         },
         "extractionStatus": {
           "kind": "union",
@@ -9196,6 +9452,139 @@
               }
             }
           }
+        },
+        "acpRemoteSignIn": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "agentAuth": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "agentKey": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              },
+              "canSignOut": {
+                "kind": "boolean",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "checkedAt": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "methods": {
+                "kind": "array",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "of": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "fields": {
+                    "id": {
+                      "kind": "string",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "refined": true
+                    },
+                    "kind": {
+                      "kind": "union",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "members": [
+                        {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"agent\""
+                        },
+                        {
+                          "kind": "literal",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "literal": "\"terminal\""
+                        }
+                      ]
+                    },
+                    "name": {
+                      "kind": "string",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "refined": true
+                    },
+                    "remote": {
+                      "kind": "boolean",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false
+                    }
+                  }
+                },
+                "refined": true
+              },
+              "problem": {
+                "kind": "string",
+                "nullable": false,
+                "optional": true,
+                "unique": false,
+                "refined": true
+              },
+              "state": {
+                "kind": "union",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "members": [
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"signed_in\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"signed_out\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"unknown\""
+                  }
+                ]
+              }
+            }
+          },
+          "refined": true
         },
         "alertPending": {
           "kind": "boolean",
@@ -14686,6 +15075,12 @@
           "optional": false,
           "unique": false
         },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pinned": {
           "kind": "boolean",
           "nullable": false,
@@ -16435,6 +16830,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"eval\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"input_needed\""
             },
             {
               "kind": "literal",
@@ -31796,6 +32198,90 @@
       "relations": {},
       "shardMode": "shardBy:userId"
     },
+    "sentSecrets": {
+      "commitOrdered": false,
+      "fields": {
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "encryptedValue": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "expiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "label": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "note": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "revealedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "toolCallId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_expiresAt": {
+          "fields": [
+            "expiresAt"
+          ],
+          "unique": false
+        },
+        "by_threadId": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": false
+        },
+        "by_userId_threadId_toolCallId": {
+          "fields": [
+            "userId",
+            "threadId",
+            "toolCallId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
     "session": {
       "commitOrdered": false,
       "fields": {
@@ -35838,6 +36324,12 @@
           "optional": false,
           "unique": false
         },
+        "icon": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "name": {
           "kind": "string",
           "nullable": false,
@@ -35846,6 +36338,12 @@
         },
         "pinnedAt": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "tinted": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -38004,6 +38502,12 @@
         },
         "hasHandoff": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "inputNeededUntil": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

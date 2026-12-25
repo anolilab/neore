@@ -38,12 +38,14 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "requestSecret",
     "saveSecretAsProviderKey",
     "scheduleFollowUp",
+    "sendSecret",
     "setMcpServerSecret",
     "taskList",
     "updateDesign",
     "updateDocument",
     "updateSlide",
     "videoGeneration",
+    "waitForPerson",
 ]);
 
 const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);

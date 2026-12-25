@@ -28,6 +28,7 @@ import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { pruneSelectedTagIds, toggleSelectedTagId } from "@/features/chat/tags/thread-tag-logic";
 import { useThreadTags } from "@/features/chat/tags/use-thread-tags";
 
+import RunnerFilterItems from "./runner-filter-items";
 import { useThreadListUIStore } from "./stores/thread-list-ui-store";
 
 const ALL_CATEGORIES = "all";
@@ -38,7 +39,7 @@ interface ThreadListFilterMenuProperties {
     onNewGroupChat: () => void;
 }
 
-/** The dock's filter menu: the category and tag filters, and the list-wide actions. What to search in is the top bar's switch. */
+/** The dock's filter menu: the category, computer and tag filters, and the list-wide actions. What to search in is the top bar's switch. */
 const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupChat }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];
@@ -47,8 +48,10 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
     const {
         enterSelectionMode,
         selectedCategory,
+        selectedRunner,
         selectedTagIds: rawSelectedTagIds,
         setSelectedCategory,
+        setSelectedRunner,
         setSelectedTagIds,
         setShowManageTagsDialog,
         toggleShowKeyboardHelp,
@@ -57,8 +60,10 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
             return {
                 enterSelectionMode: state.enterSelectionMode,
                 selectedCategory: state.selectedCategory,
+                selectedRunner: state.selectedRunner,
                 selectedTagIds: state.selectedTagIds,
                 setSelectedCategory: state.setSelectedCategory,
+                setSelectedRunner: state.setSelectedRunner,
                 setSelectedTagIds: state.setSelectedTagIds,
                 setShowManageTagsDialog: state.setShowManageTagsDialog,
                 toggleShowKeyboardHelp: state.toggleShowKeyboardHelp,
@@ -66,8 +71,8 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
         }),
     );
     const activeTagIds = pruneSelectedTagIds(rawSelectedTagIds, tags);
-    // The Shared view has no category or tag filters to show or clear; Mine's choices are kept for when the person returns.
-    const isFiltered = !isSharedView && (selectedCategory !== undefined || activeTagIds.length > 0);
+    // The Shared view has no category, computer or tag filters to show or clear; Mine's choices are kept for when the person returns.
+    const isFiltered = !isSharedView && (selectedCategory !== undefined || selectedRunner !== undefined || activeTagIds.length > 0);
 
     return (
         <DropdownMenu>
@@ -116,6 +121,12 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                                         );
                                     })}
                                 </DropdownMenuRadioGroup>
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>{t`Runs on`}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="w-52">
+                                <RunnerFilterItems onSelect={setSelectedRunner} selected={selectedRunner} />
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                         <DropdownMenuSub>

@@ -32,6 +32,12 @@ export const INGEST_FLOOD_LIMIT_PER_MINUTE = 1200;
 export const SESSION_TOUCH_MS = 30_000;
 
 /**
+ * How long a chat has been in the trash before its computer is told to end the agent (`lib/session-over.ts`): the time an Undo has to find the
+ * agent as it was.
+ */
+export const DELETED_AGENT_GRACE_MS = 60_000;
+
+/**
  * A session the backend started (`acp_start`) is `starting` until the computer's agent opens it. The computer
  * accepts the command when it has it, well before the agent has started; an agent that then fails to start has no
  * other way to say so, so a session still `starting` this long after its command was accepted ends.

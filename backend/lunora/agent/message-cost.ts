@@ -114,3 +114,24 @@ export const sumStepUsage = (
         ...(ttftMs !== undefined && { ttftMs }),
     };
 };
+
+/** The token counts a thread's meter shows, summed over `rows`. */
+export interface ThreadUsage {
+    cachedInputTokens: number;
+    inputTokens: number;
+    outputTokens: number;
+    reasoningTokens: number;
+    totalTokens: number;
+}
+
+export const threadUsageOf = (rows: ReadonlyArray<{ usage?: unknown }>): ThreadUsage => {
+    const summed = sumStepUsage(rows.map((row) => (row.usage ?? undefined) as StepUsage | undefined));
+
+    return {
+        cachedInputTokens: summed?.cachedInputTokens ?? 0,
+        inputTokens: summed?.promptTokens ?? 0,
+        outputTokens: summed?.completionTokens ?? 0,
+        reasoningTokens: summed?.reasoningTokens ?? 0,
+        totalTokens: summed?.totalTokens ?? 0,
+    };
+};

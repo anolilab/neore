@@ -40,6 +40,14 @@ describe("runEditMessage hidden characters", () => {
         expect(sendLocalTurn.mock.calls[0]?.[0].prompt).toBe("what is the weather");
     });
 
+    it("says whether a local model's answer to the edit was saved", async () => {
+        const saved = vi.fn(async (options: { onSaved: (result: object) => void }) => options.onSaved({}));
+        const notSaved = vi.fn(async (options: { onNotSaved: (message?: string) => void }) => options.onNotSaved());
+
+        expect(await runEditMessage(localEnv(saved), "m1", "edited")).toBe(true);
+        expect(await runEditMessage(localEnv(notSaved), "m1", "edited")).toBe(false);
+    });
+
     it("sends nothing for an edit that was only hidden characters", async () => {
         const sendLocalTurn = vi.fn();
 

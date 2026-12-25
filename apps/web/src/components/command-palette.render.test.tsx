@@ -544,7 +544,7 @@ describe("command palette thread delete confirmation", () => {
         await openPalette();
         fireEvent.click(await screen.findByRole("option", { name: "Copy as Markdown" }));
 
-        expect(harness.copyMarkdown).toHaveBeenCalledWith("thread-1", "model");
+        expect(harness.copyMarkdown).toHaveBeenCalledWith("thread-1");
         expect(useCommandDialogStore.getState().isOpen).toBe(false);
     });
 

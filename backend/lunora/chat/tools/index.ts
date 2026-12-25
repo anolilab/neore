@@ -40,6 +40,7 @@ import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import knowledgeSearchTool from "./knowledge-search";
 import { linkIssueTool } from "./link-issue";
+import { waitForPersonTool } from "./wait-for-person";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
 import messageWorkerTool from "./message-worker";
@@ -56,6 +57,7 @@ import { saveSecretAsProviderKeyTool, setMcpServerSecretTool } from "./use-secre
 import searchMemoryTool from "./search-memory";
 import searchPastChatsTool from "./search-past-chats";
 import signInWithSavedLoginTool from "./site-login";
+import sendSecretTool from "./send-secret";
 import shellExecutionTool from "./shell-execution";
 import spotifySearchTool from "./spotify-search";
 import stockChartTool from "./stock-chart";
@@ -145,6 +147,7 @@ export { default as retrieveTool } from "./retrieve";
 export { default as scheduleFollowUpTool } from "./schedule-follow-up";
 export { default as searchMemoryTool } from "./search-memory";
 export { default as searchPastChatsTool } from "./search-past-chats";
+export { default as sendSecretTool } from "./send-secret";
 export { default as shellExecutionTool } from "./shell-execution";
 export { default as signInWithSavedLoginTool } from "./site-login";
 export type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyShow, SpotifyTrack } from "./spotify-search";
@@ -179,6 +182,7 @@ export {
 export { default as videoGenerationTool } from "./video-generation";
 export { default as videoSearchTool } from "./video-search";
 export { default as visionAnalysisTool } from "./vision-analysis";
+export { waitForPersonTool } from "./wait-for-person";
 export { default as weatherTool } from "./weather";
 export { default as webSearchTool } from "./web-search";
 export { default as wolframAlphaTool } from "./wolfram-alpha";
@@ -250,7 +254,6 @@ export enum ToolName {
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
     ListCurrencies = "listCurrencies",
-
     ListLanguages = "listLanguages",
 
     // Pull requests linked to the thread
@@ -258,21 +261,21 @@ export enum ToolName {
 
     // Sub-agent workers
     MessageWorker = "messageWorker",
+
     // Entertainment Tools
     MovieTvSearch = "movieTvSearch",
-
     MusicGeneration = "musicGeneration",
-    NearbyPlacesSearch = "nearbyPlacesSearch",
 
+    NearbyPlacesSearch = "nearbyPlacesSearch",
     // People & Company Search Tools
     PeopleSearch = "peopleSearch",
+
     ReadFailingChecks = "readFailingChecks",
     ReadPullRequest = "readPullRequest",
-
     RedditSearch = "redditSearch",
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     Remember = "remember",
-
     // Generative UI Tools
     RenderUI = "renderUI",
 
@@ -285,13 +288,15 @@ export enum ToolName {
 
     // Content Tools
     Retrieve = "retrieve",
+
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
     ScheduleFollowUp = "scheduleFollowUp",
     SearchMemory = "searchMemory",
     SearchPastChats = "searchPastChats",
+    // Handing the person a secret made in the sandbox
+    SendSecret = "sendSecret",
     SetMcpServerSecret = "setMcpServerSecret",
-
     // Sandbox Tools
     ShellExecution = "shellExecution",
 
@@ -299,27 +304,30 @@ export enum ToolName {
     SignInWithSavedLogin = "signInWithSavedLogin",
 
     SpotifySearch = "spotifySearch",
+
     StockChart = "stockChart",
     // Task Management Tools
     TaskList = "taskList",
-
     // Language Tools
     TextTranslate = "textTranslate",
 
     TrendingMovies = "trendingMovies",
+
     TrendingTv = "trendingTv",
-
     UnwatchPullRequest = "unwatchPullRequest",
+
     UpdateDesign = "updateDesign",
-
     UpdateDocument = "updateDocument",
-    UpdateSlide = "updateSlide",
 
+    UpdateSlide = "updateSlide",
     VideoGeneration = "videoGeneration",
 
     VideoSearch = "videoSearch",
+
     // Vision / Analysis Tools
     VisionAnalysis = "visionAnalysis",
+    // A background command on the person's computer waits for them
+    WaitForPerson = "waitForPerson",
 
     // Information Tools
     WatchPullRequest = "watchPullRequest",
@@ -416,6 +424,7 @@ export const getAllTools = () => {
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
         [ToolName.SearchMemory]: searchMemoryTool,
         [ToolName.SearchPastChats]: searchPastChatsTool,
+        [ToolName.SendSecret]: sendSecretTool,
         [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
         [ToolName.ShellExecution]: shellExecutionTool,
         [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
@@ -432,6 +441,7 @@ export const getAllTools = () => {
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,
         [ToolName.VisionAnalysis]: visionAnalysisTool,
+        [ToolName.WaitForPerson]: waitForPersonTool,
         [ToolName.WatchPullRequest]: watchPullRequestTool,
         [ToolName.Weather]: weatherTool,
         [ToolName.WebSearch]: webSearchTool,

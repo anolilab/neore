@@ -12,6 +12,7 @@ import schema from "../schema";
 import { createThread } from "../chat/functions";
 import { createBot, getBotToolSelectionForRun, updateBot } from "./functions";
 import { PROCEDURE_READ_TOOL } from "../chat/lib/person-tools";
+import { READ_DOCUMENT_TOOL } from "../lib/extracted-text";
 import { INSTRUCTION_READ_TOOL } from "../projects/rule-files";
 import { CONTEXT_TOOL_NAMES, mcpServerKey } from "./tool-selectors";
 
@@ -123,7 +124,7 @@ describe("a bot's tool selection", () => {
     });
 
     it("lets a selection exclude a context tool a run offers only when it lists something, and pins the names the web form accepts", async () => {
-        expect([...CONTEXT_TOOL_NAMES].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL]);
+        expect([...CONTEXT_TOOL_NAMES].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL, READ_DOCUMENT_TOOL]);
 
         const botId = await created({ exclude: [PROCEDURE_READ_TOOL, INSTRUCTION_READ_TOOL] });
 

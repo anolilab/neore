@@ -47,12 +47,13 @@ describe("useCopyChatMarkdown", () => {
 
     it("copies the whole chat as Markdown and says so", async () => {
         harness.query.mockResolvedValue({
+            isDone: true,
             messages: [{ _creationTime: 2, message: { content: "Ship it on Friday", role: "user" }, text: "Ship it on Friday" }],
             thread: { _creationTime: 1, title: "Launch plan" },
         });
         const { result } = renderHook(() => useCopyChatMarkdown());
 
-        await act(async () => result.current.copyMarkdown("t1", "model"));
+        await act(async () => result.current.copyMarkdown("t1"));
 
         const copied = harness.writeText.mock.calls[0]?.[0] as string;
 
@@ -66,7 +67,7 @@ describe("useCopyChatMarkdown", () => {
         harness.query.mockRejectedValue(new Error("THREAD_LOCKED"));
         const { result } = renderHook(() => useCopyChatMarkdown());
 
-        await act(async () => result.current.copyMarkdown("t1", "model"));
+        await act(async () => result.current.copyMarkdown("t1"));
 
         expect(harness.writeText).not.toHaveBeenCalled();
         expect(harness.showSuccess).not.toHaveBeenCalled();

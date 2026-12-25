@@ -46,9 +46,12 @@ import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import { readRunThreadOffServers } from "./run-thread-off";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
+import { SHELL_JOB_OUTPUT_TOOL } from "../../devices/lib/constants";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { readDocumentTool } from "../tools/read-document";
+import { READ_DOCUMENT_TOOL } from "../../lib/extracted-text";
 import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
 import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME, WAIT_FOR_SUB_AGENTS_BUDGET_MS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
@@ -227,6 +230,25 @@ export interface BuildAgentToolsResult {
     unattendedSendOrPay?: string[];
 }
 
+/** Whether `readDocument` is offered: the chat holds a document with text. A snapshot rebuild keeps the tool as the paused run had it. Never throws. */
+const threadHoldsDocumentText = async (ctx: ActionCtx, threadId: string | undefined, snapshot: boolean): Promise<boolean> => {
+    if (threadId === undefined) {
+        return false;
+    }
+
+    if (snapshot) {
+        return true;
+    }
+
+    try {
+        return (await ctx.runQuery(internal.agent.files.threadHasDocumentText, { threadId: threadId as Id<"threads"> })) === true;
+    } catch (error) {
+        toolsLogger.warn("[TOOLS] Documents of the chat unavailable:", error);
+
+        return false;
+    }
+};
+
 /**
  * The connectors this run wanted and has no server for: unusable per their stored status, and not among the servers just
  * built (a grant that revived by a refresh is in them). Never throws: a failed read tells the model nothing and fails nothing.
@@ -267,6 +289,9 @@ const readBotToolSelection = async (
         return NO_TOOLS_RUN_SELECTION;
     }
 };
+
+/** They join a run only when it has what they act on: a chat that may take an issue link, a computer that can leave a command running. */
+const THREAD_CHECKED_TOOLS: ReadonlySet<string> = new Set([ToolName.LinkIssue, ToolName.WaitForPerson]);
 
 /**
  * The tools offered only for a person at their own chat: `scheduleFollowUp` and `createAgent`. A run nobody is at, an outside
@@ -344,12 +369,14 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // skill's extra tool is not in the mode's set, and the narrowing below keeps
     // this from ever exceeding the snapshot). Unavailable tools are never added.
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
-    // A skill never adds the pull request tools or `linkIssue`: they join a run only through the thread checks below (a
+    // A skill never adds the pull request tools, `linkIssue` or `waitForPerson`: they join a run only through the checks below (a
     // snapshot rebuild keeps the ones its run had, and each tool checks the thread again when it runs).
     // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
     // snapshot names them.
     const baseExtraBuiltIns = (
-        snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && name !== ToolName.LinkIssue)
+        snapshot
+            ? snapshot.toolNames
+            : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && !THREAD_CHECKED_TOOLS.has(name))
     ).filter((name) => !OWNER_CHAT_TOOLS.has(name));
     const linkThreadId = threadId ?? deviceThreadId;
 
@@ -506,7 +533,9 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...(snapshot ? [] : [ToolName.WaitForPerson]), ...ownerChatTools].filter(
+        (name) => availableBuiltIns.has(name),
+    );
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,
@@ -566,7 +595,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     ]);
 
     // The servers are connected by now: a failed read of the files closes them before it fails the run.
-    const [listed, offeredProcedures] = await Promise.all([Promise.resolve(instructions), Promise.resolve(procedures)]).catch(async (error: unknown) => {
+    const [listed, offeredProcedures, offerReadDocument] = await Promise.all([
+        Promise.resolve(instructions),
+        Promise.resolve(procedures),
+        // `readDocument` only where the chat holds a document with text; a snapshot rebuild keeps it as the paused run had it.
+        threadHoldsDocumentText(ctx as ActionCtx, threadId, snapshot !== undefined),
+    ]).catch(async (error: unknown) => {
         await closeMCPClients(mcpResult.clients);
 
         throw error;
@@ -577,6 +611,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...deviceResult.tools,
         // Last, so no server's tool of the same name takes its place.
         ...(listed && (listed.length > 0 || snapshot) && { [INSTRUCTION_READ_TOOL]: instructionReadTool(listed) }),
+        ...(offerReadDocument && threadId !== undefined && { [READ_DOCUMENT_TOOL]: readDocumentTool(ctx as never, { threadId, userId }) }),
         ...(offeredProcedures &&
             threadId !== undefined &&
             (offeredProcedures.listed.length > 0 || snapshot) && {
@@ -588,6 +623,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                 }),
             }),
     };
+
+    // `waitForPerson` only beside a computer that can leave a command running: without one there is nothing that could wait for the person.
+    const deviceToolNames = new Set(Array.from(deviceResult.descriptors.values(), (descriptor) => descriptor.toolName));
+
+    if (!deviceToolNames.has(SHELL_JOB_OUTPUT_TOOL)) {
+        candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => name !== ToolName.WaitForPerson));
+    }
 
     if (snapshot) {
         const allowed = new Set(snapshot.toolNames);
@@ -606,7 +648,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // `allow` list naming other tools keeps them. An `exclude` naming the tool removes it (`bots/functions.ts` accepts both names),
     // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
     const contextTools: ToolSet = Object.fromEntries(
-        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL].flatMap((name) =>
+        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL, READ_DOCUMENT_TOOL].flatMap((name) =>
             Object.hasOwn(candidates, name) && botToolSelection?.allow?.length !== 0 && !(botToolSelection?.exclude ?? []).includes(name)
                 ? [[name, candidates[name]!]]
                 : [],

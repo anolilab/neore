@@ -12,7 +12,7 @@ import { listsSentPrompts, sentPromptOf } from "./functions";
 import { createLineageJudge } from "./lib/past-chat-lineage";
 import { pastChatsRefusal } from "./lib/private-chat";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX, pastChatSnippet, pastChatTitle } from "./lib/past-chat-snippet";
-import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
+import { capSearchTerms, matchesPhrases, matchesQueryTerms, phraseTermsOf, queryTerms } from "./lib/search-terms";
 import { isTypedChatKind } from "./lib/typed-chat-kind";
 
 /**
@@ -109,6 +109,7 @@ export const searchPastChats = internalQuery
             return { hits: [] };
         }
 
+        const phrases = phraseTermsOf(query);
         const wanted = Math.max(1, Math.min(PAST_CHAT_RESULTS_MAX, Math.floor(limit ?? PAST_CHAT_RESULTS_DEFAULT)));
 
         // A bot that is gone, or no longer the caller's, scopes nothing: the chat reads as one with no bot.
@@ -176,7 +177,7 @@ export const searchPastChats = internalQuery
                 const prompt = sentPromptOf(message);
 
                 // A prompt with a not-typed mark holds words the person did not write. Every query word must match, as the index does.
-                return prompt !== undefined && prompt.draftFrom === undefined && matchesQueryTerms(prompt.typed, terms)
+                return prompt !== undefined && prompt.draftFrom === undefined && matchesQueryTerms(prompt.typed, terms) && matchesPhrases(prompt.typed, phrases)
                     ? [{ message, typed: prompt.typed }]
                     : [];
             });

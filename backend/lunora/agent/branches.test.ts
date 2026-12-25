@@ -15,19 +15,11 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { FORK_READ_BYTES, resolveLeafRow, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore, walkPath } from "./branch-rows";
+import { FORK_READ_BYTES, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore, walkPath } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { forkEndByPaging } from "./fork-end-paged";
 import { settledMessageIdByPaging } from "./settled-scan-paged";
-import {
-    editAssistantReplyHandler,
-    forkPathSlice,
-    getForkContextIds,
-    lastSettledMessageId,
-    listActivePathPage,
-    resolveForkEnd,
-    saveEditedSiblingHandler,
-} from "./branches";
+import { editAssistantReplyHandler, forkPathSlice, lastSettledMessageId, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
 import { FORK_COPY_MAX_FILE_REFS, FORK_PATH_SLICE_MAX } from "./shared";
 
@@ -108,6 +100,24 @@ beforeEach(async () => {
 afterEach(() => {
     harness.close();
 });
+
+/** Every row a fork at `target` copies, top first, from the whole thread resolved at once: what the paged fork readers must agree with. */
+const forkContextIds = async (ctx: any, target: { index?: number; messageId?: string; threadId: string }): Promise<string[]> => {
+    const thread = await ctx.db.get("threads", target.threadId);
+    const rows: any[] = await ctx.db
+        .query("messages")
+        .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", target.threadId))
+        .collect();
+    const byRowId = new Map(rows.map((row) => [row._id as string, row]));
+    const path = thread.activeLeafMessageId ? resolveActivePath(buildBranchTree(rows), thread.activeLeafMessageId).map((id) => byRowId.get(id)) : rows;
+    const pathRows = path.map((row) => {
+        return { _id: row._id as string, order: row.order, role: row.message?.role };
+    });
+    const wanted = target.messageId === undefined ? { index: target.index ?? -1 } : { messageId: target.messageId };
+    const end = forkEnd(pathRows, target.messageId === undefined && target.index === undefined ? undefined : wanted);
+
+    return end ? pathRows.slice(0, pathRows.findIndex((row) => row._id === end.endId) + 1).map((row) => row._id) : [];
+};
 
 describe("inserting into an earlier turn", () => {
     it("does not re-parent the turn that followed it (regenerate in a legacy thread)", async () => {
@@ -218,8 +228,8 @@ describe("forking a branched thread", () => {
                 .query("messages")
                 .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", copy))
                 .collect();
-            // What `getFullThreadForExport` reads back from the recorded `branchPoint`.
-            const contextIds: string[] = await ctx.runQuery(getForkContextIds, { index: end.index, threadId });
+            // The parent's side of the fork, from the recorded `branchPoint`.
+            const contextIds: string[] = await forkContextIds(ctx, { index: end.index, threadId });
             const context = await Promise.all(
                 contextIds.map(async (id) => {
                     const row = await ctx.db.get("messages", id);
@@ -450,7 +460,7 @@ describe("rows that share an order and a stepOrder", () => {
                     .collect(),
             );
             const copied = copiedRows.map((row) => textOf(row));
-            const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { index, threadId }));
+            const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { index, threadId }));
 
             // The copy is the same rows; their order among identical positions is the new rows' own tie-break.
             expect(
@@ -696,7 +706,7 @@ describe("copying a branched thread with many inactive branches", () => {
             });
         };
 
-        it("finds the leaf the unbounded descent finds, reading a few rows a step instead of every sibling", async () => {
+        it("finds the last row of the latest chain, reading a few rows a step instead of every sibling", async () => {
             const tailIds = await leafAboveSiblings();
             // The five rows share one position up to `_creationTime`, which the harness can stamp alike, and then the random id decides which
             // one ends the chain: the expected leaf is the last by the storage position, not the last inserted.
@@ -706,18 +716,12 @@ describe("copying a branched thread with many inactive branches", () => {
                 return rows.toSorted(compareBranchRows).at(-1);
             });
 
-            const unbounded = await countingMessageRows(
-                async () => await harness.run(async (ctx: any) => await resolveLeafRow(ctx, threadId as never, ids.u1 as string)),
-            );
             const bounded = await countingMessageRows(
                 async () => await harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, ids.u1 as string)),
             );
 
-            expect((unbounded.result as any)._id).toBe(lastByPosition._id);
-            expect((bounded.result as any)._id).toBe((unbounded.result as any)._id);
+            expect((bounded.result as any)._id).toBe(lastByPosition._id);
             expect((bounded.result as any).message.content[0].text).toBe(lastByPosition.message.content[0].text);
-            // The unbounded descent reads all the siblings at the step below u1; the bounded one never takes more than a few in a statement.
-            expect(unbounded.read).toBeGreaterThanOrEqual(INACTIVE);
             // At most the four explicit-child candidates the step looks at, and the page's one lookahead row.
             expect(bounded.largest).toBeLessThanOrEqual(5);
             expect(bounded.read).toBeLessThan(INACTIVE / 5);
@@ -958,7 +962,7 @@ describe("copying a branched thread with many inactive branches", () => {
 
             for (const target of targets) {
                 const end: any = await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, maxPages: 100, pageSize: 2, threadId }));
-                const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { ...target, threadId }));
+                const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { ...target, threadId }));
 
                 expect(end?.endId, JSON.stringify(target)).toBe(context.at(-1));
             }
@@ -969,7 +973,7 @@ describe("copying a branched thread with many inactive branches", () => {
 
             for (const target of [{}, { index: 40 }, { messageId: path[100]?.id }, { messageId: path.at(-1)?.id }]) {
                 const end: any = await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, threadId }));
-                const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { ...target, threadId }));
+                const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { ...target, threadId }));
 
                 expect(end?.endId, JSON.stringify(target)).toBe(context.at(-1));
             }
@@ -1488,7 +1492,7 @@ describe("forking a chat longer than the fork-end page ceiling", () => {
             expect(await fork({})).toStrictEqual(expected);
 
             // The stored display position reads back as every row, so the parent's side of the branch is cut where the copy was.
-            const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { index: expected.index, threadId }));
+            const context: string[] = await harness.run(async (ctx: any) => await forkContextIds(ctx, { index: expected.index, threadId }));
 
             expect(context).toHaveLength(ROWS);
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The Mine / Shared switch shows while the lists load and once either list has a row, and never otherwise: a saved "Shared" choice
+ * The Shared view stays reachable while the lists load and once either list has a row, and never otherwise: a saved "Shared" choice
  * is not honoured when nothing is shared. The choice is saved per account, the lists are keyed by account and organization, and the
  * header's read reaches the network on a focus only once it is a minute old.
  */
@@ -102,11 +102,11 @@ describe("useSharedView", () => {
         backend.organization.mockResolvedValue(page([]));
         const { result } = mountView();
 
-        expect([result.current.canShow, result.current.isShared]).toStrictEqual([true, true]);
+        expect([result.current.isOffered, result.current.isShared]).toStrictEqual([true, true]);
 
         await settle();
 
-        expect([result.current.canShow, result.current.isShared]).toStrictEqual([false, false]);
+        expect([result.current.isOffered, result.current.isShared]).toStrictEqual([false, false]);
     });
 
     it.each([["invite"], ["organization"]] as const)("shows the switch when only the %s list has a row", async (via) => {
@@ -114,9 +114,13 @@ describe("useSharedView", () => {
         backend.organization.mockResolvedValue(page(via === "organization" ? [row("organization")] : []));
         const { result } = mountView();
 
+        // Nothing is offered before a read has found a row.
+        expect([result.current.isOffered, result.current.count]).toStrictEqual([false, 0]);
+
         await settle();
 
-        expect([result.current.canShow, result.current.isShared]).toStrictEqual([true, false]);
+        expect([result.current.isOffered, result.current.isShared]).toStrictEqual([true, false]);
+        expect(result.current.count).toBe(1);
     });
 
     it("saves the choice per account: a second account starts on Mine and never changes the first's", async () => {
@@ -226,7 +230,11 @@ describe("useSharedView", () => {
 
         await settle();
 
-        expect([result.current.read.isError, result.current.canShow, result.current.isShared]).toStrictEqual([true, true, true]);
+        expect([result.current.read.isError, result.current.isOffered, result.current.isShared]).toStrictEqual([true, true, true]);
+
+        // Left, it is not offered again until a read finds something.
+        act(() => result.current.setShared(false));
+        expect(result.current.isOffered).toBe(false);
     });
 
     it("keeps Shared reachable when the read was cut off before it found a row", async () => {
@@ -242,7 +250,7 @@ describe("useSharedView", () => {
 
         await settle();
 
-        expect([result.current.read.data?.incomplete, result.current.read.data?.rows.length, result.current.canShow]).toStrictEqual([true, 0, true]);
+        expect([result.current.read.data?.incomplete, result.current.read.data?.rows.length, result.current.isOffered]).toStrictEqual([true, 0, true]);
     });
 
     it("keeps nothing of the new organization under the old one's key when the person switches between two pages", async () => {

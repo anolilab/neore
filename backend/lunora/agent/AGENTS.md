@@ -46,20 +46,19 @@
   DB walk in `branch-rows.ts`, procedures and the path page in `branches.ts`.
   A row's parent is `parentMessageId`
   when set, else the PREVIOUS row by `(order, stepOrder, _creationTime, _id)` (an import can share the first two; every page read is a cursor on all four), so pre-branching
-  threads read as one line with no backfill. `threads.activeLeafMessageId`
-  unset = never branched = every read stays on the old linear fast path; once
-  set, message lists, agent context (`fetchRecentAndSearchMessages`) and forks
-  (`cloneMessageBatch`) follow only the active path. Reads WALK it
+  threads read as one line with no backfill. `threads.activeLeafMessageId` unset = never branched = every read stays on the old linear fast path; once
+  set, message lists, agent context (`fetchRecentAndSearchMessages`) and forks (`cloneMessageBatch`) follow only the active path. Reads WALK it
   (storage-order range reads plus the `by_threadId_parentMessageId` index),
-  costing about the page size; only a deleted leaf loads the whole tree for the
-  other readers (`buildBranchTree` — which must keep the walk's parent rule; the walk is
-  what `branch-rows.test.ts` pins). A fork never does: the leaf descent (`descendLeafMetered`) goes down from a stored leaf, or finds a gone one from the top, in at most `LEAF_DESCENT_MAX_STEPS` bounded steps (never every sibling reply) and is charged to the same `FORK_READ_BYTES` meter as the walk: one that spends it returns `resume` (the page queries answer `descending` with the steps taken, and the caller sends it back as `descentSteps`; the ceiling counts across reads), a single-query caller takes the typed error. `resolveForkEnd` reads 25 pages of 200 within `FORK_READ_BYTES` (16 MiB of stored rows a transaction; a page ends early at the budget and the next starts at its `next`, so no row is skipped; rows reach 2 MB), past either a typed `PAYLOAD_TOO_LARGE`. The actions that fork (`branchThread`, side chats) find the end with `forkEndByPaging` (`fork-end-paged.ts`, one `forkEndPage` query a page): the display position counts from the TOP, so it walks the whole path, and only the search for the target is capped, so a long chat forks at its newest message or whole. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). a batch is cut between messages at `FORK_COPY_MAX_FILE_REFS` file rows (`maxFileRefs`; the rest comes back as `remainingIds`). A fork (`branchThread`) takes the clicked
+  costing about the page size, and none loads the whole tree: the leaf descent ends after `STALE_LEAF_MAX_STEPS`
+  (the thread view then opens at the newest row), `candidatesOnActivePath` after `ACTIVE_PATH_WALK_ROWS` (`beyond` says what a caller
+  gets for a row past it), a run's context path at its window. A new walk takes a row, page or byte limit, never `Infinity`; what a call
+  reads of a 10,000-row thread is pinned in `long-thread-reads.test.ts`. A list narrowed by status or tool flag is
+  `filtered-page.ts` (a lazy merge with a position cursor), not `mergedStream`, and one call returns at most `MESSAGE_PAGE_MAX_ROWS`.
+  `branch-tree.ts`'s whole-tree form is the test oracle. A fork is bounded in bytes too: the leaf descent (`descendLeafMetered`) goes down from a stored leaf, or finds a gone one from the top, in at most `LEAF_DESCENT_MAX_STEPS` bounded steps (never every sibling reply) and is charged to the same `FORK_READ_BYTES` meter as the walk: one that spends it returns `resume` (the page queries answer `descending` with the steps taken, and the caller sends it back as `descentSteps`; the ceiling counts across reads), a single-query caller takes the typed error. `resolveForkEnd` reads 25 pages of 200 within `FORK_READ_BYTES` (16 MiB of stored rows a transaction; a page ends early at the budget and the next starts at its `next`, so no row is skipped; rows reach 2 MB), past either a typed `PAYLOAD_TOO_LARGE`. The actions that fork (`branchThread`, side chats) find the end with `forkEndByPaging` (`fork-end-paged.ts`, one `forkEndPage` query a page): the display position counts from the TOP, so it walks the whole path, and only the search for the target is capped, so a long chat forks at its newest message or whole. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). a batch is cut between messages at `FORK_COPY_MAX_FILE_REFS` file rows (`maxFileRefs`; the rest comes back as `remainingIds`). A fork (`branchThread`) takes the clicked
   message's id and resolves it along the active path (`resolveForkEnd`), never
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored
-  `threadRelationships.branchPoint` is a DISPLAY index on that path; readers
-  cut through `getForkContextIds` (the same `forkEnd` rule). That relies on
-  `addMessagesHandler` advancing the stored leaf when a row lands directly
+  `threadRelationships.branchPoint` is a DISPLAY index on that path (`resolveForkEnd` maps it back). `addMessagesHandler` advances the stored leaf when a row lands directly
   under it — a writer that bypasses it (messenger's direct insert) leaves the
   leaf stale, which is still correct but costs a longer descent. Sibling replies to one prompt SHARE its `order` — so anything that
   groups rows by `order` alone (`toUIMessages`) must see path-filtered rows —
