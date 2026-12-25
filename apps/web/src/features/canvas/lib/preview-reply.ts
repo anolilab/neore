@@ -27,7 +27,7 @@ const DELETE = 127;
 const LAST_C1_CONTROL = 159;
 
 /** Newlines and tabs stay; every other control character (C0, DEL, C1) goes. */
-const stripControlCharacters = (text: string): string =>
+export const stripControlCharacters = (text: string): string =>
     [...text]
         .filter((character) => {
             const code = character.codePointAt(0) ?? 0;

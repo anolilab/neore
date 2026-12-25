@@ -32051,6 +32051,10 @@ msgid "Preview of port {port} on your computer"
 msgstr "Preview of port {port} on your computer"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview stopped"
+msgstr "Preview stopped"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
 msgstr "Preview width"
 
@@ -33006,6 +33010,7 @@ msgstr "Quote"
 msgid "Quote Card"
 msgstr "Quote Card"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Quote in message"
 msgstr "Quote in message"
@@ -35391,6 +35396,7 @@ msgstr "Run \"{0}\""
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Run a skill, or a model with a system prompt, on each case."
 
+#: src/features/canvas/components/canvas-code-preview.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
@@ -39697,6 +39703,10 @@ msgstr "Stop Impersonating"
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Stop listening"
 msgstr "Stop listening"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Stop preview"
+msgstr "Stop preview"
 
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
@@ -45008,6 +45018,10 @@ msgstr "This page could not be loaded"
 msgid "This page is not available"
 msgstr "This page is not available"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page is slow to respond. Stop it if it holds up your computer."
+msgstr "This page is slow to respond. Stop it if it holds up your computer."
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
@@ -45016,6 +45030,10 @@ msgstr "This page may be out of date, so nothing was merged. Reload it and try a
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This page may be out of date, so the comment was not added. Reload it and try again."
 msgstr "This page may be out of date, so the comment was not added. Reload it and try again."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page stopped responding, so its preview was stopped."
+msgstr "This page stopped responding, so its preview was stopped."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -45186,6 +45204,10 @@ msgstr "This secret is no longer available."
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "This selection is too large to import at once. Import fewer files at a time."
+
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "This selection is too long to quote. Select less text."
+msgstr "This selection is too long to quote. Select less text."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This server already has its maximum of shared folders. Share a parent folder or remove one in the desktop app."
@@ -50168,6 +50190,10 @@ msgstr "You see how many chats would be deleted, never whose they are or what th
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "You signed in with"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "You stopped this preview."
+msgstr "You stopped this preview."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."

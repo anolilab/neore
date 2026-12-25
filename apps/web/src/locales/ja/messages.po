@@ -32052,6 +32052,10 @@ msgid "Preview of port {port} on your computer"
 msgstr "パソコンのポート {port} のプレビュー"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview stopped"
+msgstr "プレビューを停止しました"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
 msgstr "プレビューの幅"
 
@@ -33007,6 +33011,7 @@ msgstr "引用"
 msgid "Quote Card"
 msgstr "引用カード"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Quote in message"
 msgstr "メッセージに引用"
@@ -35392,6 +35397,7 @@ msgstr "「{0}」を実行"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "各ケースに対して、スキル、またはシステムプロンプト付きのモデルを実行します。"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
 #: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
@@ -39698,6 +39704,10 @@ msgstr "なりすましを終了"
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Stop listening"
 msgstr "聞き取りを停止"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Stop preview"
+msgstr "プレビューを停止"
 
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
@@ -45009,6 +45019,10 @@ msgstr "このページを読み込めませんでした"
 msgid "This page is not available"
 msgstr "このページは利用できません"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page is slow to respond. Stop it if it holds up your computer."
+msgstr "このページは応答が遅くなっています。パソコンの動作が重い場合は停止してください。"
+
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
@@ -45017,6 +45031,10 @@ msgstr "このページは古い可能性があるため、何もマージされ
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This page may be out of date, so the comment was not added. Reload it and try again."
 msgstr "このページは古い可能性があるため、コメントは追加されませんでした。再読み込みしてもう一度お試しください。"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page stopped responding, so its preview was stopped."
+msgstr "このページが応答しなくなったため、プレビューを停止しました。"
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -45187,6 +45205,10 @@ msgstr "このシークレットは利用できなくなりました。"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "この選択はサイズが大きすぎて一度にインポートできません。一度にインポートするファイルを減らしてください。"
+
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "This selection is too long to quote. Select less text."
+msgstr "選択範囲が長すぎて引用できません。選択するテキストを減らしてください。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This server already has its maximum of shared folders. Share a parent folder or remove one in the desktop app."
@@ -50169,6 +50191,10 @@ msgstr "削除されるチャットの件数だけが表示され、誰のもの
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
 msgstr "前回は"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "You stopped this preview."
+msgstr "このプレビューを停止しました。"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."

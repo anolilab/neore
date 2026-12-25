@@ -6,8 +6,9 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { ExternalLinkIcon, RotateCwIcon } from "lucide-react";
+import { CircleStopIcon, ExternalLinkIcon, PlayIcon, RotateCwIcon } from "lucide-react";
 import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
@@ -15,6 +16,8 @@ import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
 import { acceptPreviewReply, createReplyGate, guardHeldEnter, hasRecentUserAction, isFrameFocused } from "../lib/preview-reply";
+import type { PreviewSelection } from "../lib/preview-selection";
+import { acceptPreviewSelection } from "../lib/preview-selection";
 import type { PreviewShellRenderMessage } from "../lib/preview-shell";
 import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessage, isPreviewShellRenderedMessage } from "../lib/preview-shell";
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
@@ -24,6 +27,8 @@ import { onPreviewThemeChange, previewThemeCss, readPreviewTheme } from "../lib/
 import { createViolationDeduper } from "../lib/preview-violation-dedupe";
 import type { PreviewWidth } from "../lib/preview-width";
 import { isPreviewWidth, PREVIEW_WIDTHS, readPreviewWidth, writePreviewWidth } from "../lib/preview-width";
+import { usePreviewWatch } from "../lib/use-preview-watch";
+import PreviewQuoteBar from "./preview-quote-bar";
 
 /** Re-render cadence while the artifact streams in, so the frame is not rebuilt per token. */
 const STREAMING_DEBOUNCE_MS = 600;
@@ -42,6 +47,18 @@ interface FrameSlot {
     key: number;
     /** The thread this frame answers into, fixed when it is made: moving the canvas to another pane does not redirect it. */
     threadId?: string;
+}
+
+/** A page the person stopped, or that stopped answering: no frame is mounted for `html` until they run it again. */
+interface StoppedPreview {
+    html: string;
+    reason: "person" | "stuck";
+}
+
+/** What the person selected in the page of the frame `key`. */
+interface FrameSelection {
+    key: number;
+    selection: PreviewSelection;
 }
 
 /** The app's colours now, as the rule a frame holds. */
@@ -66,6 +83,12 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     const [pending, setPending] = useState<FrameSlot | undefined>(undefined);
     const [messages, setMessages] = useState<ConsoleEntry[]>([]);
     const [width, setWidth] = useState<PreviewWidth>(readPreviewWidth);
+    const [stopped, setStopped] = useState<StoppedPreview | undefined>(undefined);
+    const [selected, setSelected] = useState<FrameSelection | undefined>(undefined);
+    /** The newest frame whose shell has loaded: from then on its page has to answer. */
+    const [loadedKey, setLoadedKey] = useState<number | undefined>(undefined);
+    /** The document the person ran again after it had stopped answering: it is not stopped for them a second time. */
+    const keepRunningRef = useRef<string | undefined>(undefined);
     const nextKeyRef = useRef(1);
     const nextMessageIdRef = useRef(0);
     const framesRef = useRef(new Map<number, HTMLIFrameElement>());
@@ -103,6 +126,24 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         isDuplicateViolationRef.current = createViolationDeduper();
     }, []);
 
+    const stop = useCallback((reason: StoppedPreview["reason"]) => {
+        const { active: currentActive, pending: currentPending } = slotsRef.current;
+
+        setStopped({ html: (currentPending ?? currentActive).html, reason });
+        setSelected(undefined);
+        setLoadedKey(undefined);
+    }, []);
+
+    const { isSlow, onAnswer } = usePreviewWatch({
+        frameKey: loadedKey === active.key && !stopped ? active.key : undefined,
+        framesRef,
+        onStuck: () => {
+            if (keepRunningRef.current !== slotsRef.current.active.html) {
+                stop("stuck");
+            }
+        },
+    });
+
     // A half-streamed component does not compile, so a React preview holds its
     // last render until the stream ends instead of flashing transpile errors.
     const holdWhileStreaming = Boolean(isStreaming) && language === "react";
@@ -119,6 +160,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
                 if (html !== newest.html) {
                     queueRender(html);
+
+                    // Another document, or a new version of this one, is not the page that was stopped. While it still streams in it is.
+                    if (!isStreaming) {
+                        setStopped(undefined);
+                    }
                 }
             },
             isStreaming ? STREAMING_DEBOUNCE_MS : IDLE_DEBOUNCE_MS,
@@ -164,7 +210,13 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                 return;
             }
 
+            if (onAnswer(sourceKey, event.data)) {
+                return;
+            }
+
             if (isPreviewShellReadyMessage(event.data)) {
+                setLoadedKey((previous) => Math.max(previous ?? 0, slot.key));
+
                 const render: PreviewShellRenderMessage = {
                     html: withPreviewTheme(slot.html, currentThemeCss()),
                     source: PREVIEW_MESSAGE_SOURCE,
@@ -180,6 +232,19 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
             if (isPreviewShellRenderedMessage(event.data)) {
                 promotePending(sourceKey);
+
+                return;
+            }
+
+            const selection = acceptPreviewSelection({
+                data: event.data,
+                frameKey: sourceKey,
+                isFocused: isFrameFocused(framesRef.current.get(sourceKey)),
+                visibleKey: currentActive.key,
+            });
+
+            if (selection !== undefined) {
+                setSelected(selection === null ? undefined : { key: sourceKey, selection });
 
                 return;
             }
@@ -227,7 +292,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         return () => {
             globalThis.removeEventListener("message", handleMessage);
         };
-    }, [promotePending]);
+    }, [onAnswer, promotePending]);
 
     // A theme change recolours the open page in place: nothing the person did in it is lost.
     useEffect(() => {
@@ -257,6 +322,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         queueRender(newest.html, newest.threadId);
     }, [queueRender]);
 
+    const handleRunAgain = useCallback(() => {
+        keepRunningRef.current = stopped?.reason === "stuck" ? stopped.html : undefined;
+        setStopped(undefined);
+    }, [stopped]);
+
     const handleOpenInNewTab = useCallback(() => {
         // Top-level, the shell is still opaque-origin: its response CSP carries
         // `sandbox allow-scripts`. The fragment never reaches the server.
@@ -278,11 +348,18 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
     const errorCount = messages.filter((message) => message.level === "error").length;
     const warningCount = messages.length - errorCount;
-    const slots = pending ? [active, pending] : [active];
+    const renderedSlots = pending ? [active, pending] : [active];
+    const slots = stopped ? [] : renderedSlots;
+    // A selection belongs to the page it was made in, and goes with it.
+    const selection = selected?.key === active.key && !stopped ? selected.selection : undefined;
 
     let statusText = t`Live preview`;
 
-    if (holdWhileStreaming) {
+    if (stopped) {
+        statusText = t`Preview stopped`;
+    } else if (isSlow) {
+        statusText = t`This page is slow to respond. Stop it if it holds up your computer.`;
+    } else if (holdWhileStreaming) {
         statusText = t`Live preview — renders when the component finishes streaming`;
     } else if (isStreaming) {
         statusText = t`Live preview — updating as the artifact streams`;
@@ -306,9 +383,16 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                         <option value="tablet">{t`Tablet (768 px)`}</option>
                         <option value="phone">{t`Phone (390 px)`}</option>
                     </select>
-                    <TooltipIconButton onClick={handleReload} tooltip={t`Reload preview`}>
-                        <RotateCwIcon aria-hidden="true" className="size-4" />
-                    </TooltipIconButton>
+                    {!stopped && (
+                        <>
+                            <TooltipIconButton onClick={() => stop("person")} tooltip={t`Stop preview`} variant={isSlow ? "destructive" : "ghost"}>
+                                <CircleStopIcon aria-hidden="true" className="size-4" />
+                            </TooltipIconButton>
+                            <TooltipIconButton onClick={handleReload} tooltip={t`Reload preview`}>
+                                <RotateCwIcon aria-hidden="true" className="size-4" />
+                            </TooltipIconButton>
+                        </>
+                    )}
                     <TooltipIconButton onClick={handleOpenInNewTab} tooltip={t`Open preview in new tab`}>
                         <ExternalLinkIcon aria-hidden="true" className="size-4" />
                     </TooltipIconButton>
@@ -317,6 +401,17 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             <div className="bg-muted/40 min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
                 {/* Only the style changes with the width, so the loaded page is resized, not reloaded. */}
                 <div className="relative mx-auto h-full" style={{ width: PREVIEW_WIDTHS[width] }}>
+                    {stopped && (
+                        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
+                            <p className="text-muted-foreground max-w-sm">
+                                {stopped.reason === "stuck" ? t`This page stopped responding, so its preview was stopped.` : t`You stopped this preview.`}
+                            </p>
+                            <Button className="gap-1.5" onClick={handleRunAgain} size="sm" type="button" variant="outline">
+                                <PlayIcon aria-hidden="true" className="size-3.5" />
+                                {t`Run again`}
+                            </Button>
+                        </div>
+                    )}
                     {/* Keyed list: when `pending` is promoted it keeps its key, so React
                         moves nothing and the loaded frame is not reloaded. */}
                     {slots.map((slot) => {
@@ -349,6 +444,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                     })}
                 </div>
             </div>
+            {selection && <PreviewQuoteBar onQuoted={() => setSelected(undefined)} selection={selection} threadId={active.threadId ?? threadId} />}
             {messages.length > 0 && (
                 <details className="max-h-48 shrink-0 overflow-auto border-t text-xs">
                     <summary className="text-destructive cursor-pointer px-3 py-1.5 font-medium">
