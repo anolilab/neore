@@ -3,6 +3,7 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py confirm <repeats> <s3a folders> <s3a+s7 folders> <runs.json out>
   python3 -I summarize.py arms    <ids> <old s3a folder> <new s3a folder> <s3a+s7 folder> <no-arms folder or none> <runs.json out>
   python3 -I summarize.py targeted <ids, comma-separated> <default folder> <medium folder> <high folder or none> <opencode folders> <claude-pg> <neore final folders> <runs.json out>
   python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
@@ -446,6 +447,81 @@ def arms_block(argv):
         print(extras(name, rows))
 
 
+def fisher_exact(a, n1, b, n2):
+    """Two-sided exact p of a passes in n1 runs against b passes in n2 runs (Fisher)."""
+    from math import comb
+
+    k, total = a + b, n1 + n2
+
+    def point(x):
+        return comb(n1, x) * comb(n2, k - x) / comb(total, k)
+
+    observed = point(a)
+
+    return min(1.0, sum(point(x) for x in range(max(0, k - n2), min(n1, k) + 1) if point(x) <= observed + 1e-12))
+
+
+def confirm(argv):
+    """The s7 confirm run: s3a against s3a+s7 over the exercises both finished in every repeat, per language folders joined (comma-separated)."""
+    repeats = int(argv[0])
+    load = lambda folders, arm: [r for folder in folders.split(",") for r in load_neore_segments(folder, arm)]
+    base = load(argv[1], "neore-s3a")
+    feat = load(argv[2], "neore-s3a-s7")
+
+    def done(rows):
+        n = defaultdict(int)
+        for r in rows:
+            n[r["task"]] += 1
+        return {t for t, c in n.items() if c >= repeats}
+
+    common = sorted(done(base) & done(feat))
+    named = {"s3a": [r for r in base if r["task"] in common], "s3a+s7": [r for r in feat if r["task"] in common]}
+    json.dump([{**r, "set": "confirm", "agent": a} for a, rows in named.items() for r in rows], open(argv[3], "w"), indent=1)
+    print(f"## {len(common)} exercises, {repeats} repeats each, both settings\n")
+    print("| Agent | Success (95% Wilson) | Per repeat | Cost per run | Model requests per run | Tool calls per run | Wall s per run | Output tokens per run |\n|---|---|---|---|---|---|---|---|")
+    for name, rows in named.items():
+        k = sum(r["pass"] for r in rows)
+        lo, hi = wilson(k, len(rows))
+        per = defaultdict(list)
+        for r in rows:
+            per[r["run"]].append(1 if r["pass"] else 0)
+        reps = ", ".join(f"{round(100 * mean(v))}%" for _, v in sorted(per.items()))
+        print(f"| {name} | {k}/{len(rows)} ({100 * k / len(rows):.1f}%, {100 * lo:.1f} to {100 * hi:.1f}) | {reps} | ${mean([r['cost'] for r in rows]):.4f} | {mean([r['requests'] for r in rows]):.2f} | {mean([r.get('tool_calls', 0) for r in rows]):.2f} | {mean([r['wall'] for r in rows]):.1f} | {mean([r['out'] for r in rows]):,.0f} |")
+    print()
+    print("| Metric (s3a+s7 minus s3a) | Mean difference over exercises (95% bootstrap interval) |\n|---|---|")
+    for key, label in (("pass", "success rate"), ("cost", "cost $"), ("requests", "model requests"), ("tool_calls", "tool calls"), ("wall", "wall s"), ("out", "output tokens")):
+        m, lo, hi, n = paired(named["s3a+s7"], named["s3a"], key)
+        print(f"| {label} | {m:+.4f} ({lo:+.4f} to {hi:+.4f}), {'excludes 0' if (lo > 0 or hi < 0) else 'contains 0'}; {n} exercises |")
+    print()
+    pb, pf = by_task(named["s3a"], "pass"), by_task(named["s3a+s7"], "pass")
+    threshold = 0.05 / len(common)
+    up = [t for t in common if pf[t] > pb[t]]
+    down = [t for t in common if pf[t] < pb[t]]
+    row = lambda t: (t.replace("polyglot-", ""), round(pb[t] * repeats), round(pf[t] * repeats), fisher_exact(round(pf[t] * repeats), repeats, round(pb[t] * repeats), repeats))
+    print(f"Exercises that flip, {len(up)} up and {len(down)} down of {len(common)} (passes out of {repeats}: s3a, s3a+s7; exact two-sided p; Bonferroni threshold for {len(common)} comparisons {threshold:.5f}):\n")
+    print("| Exercise | s3a | s3a+s7 | exact p | direction | significant after correction |\n|---|---|---|---|---|---|")
+    for t in sorted(up + down, key=lambda t: row(t)[3]):
+        name, b, f, p = row(t)
+        print(f"| {name} | {b}/{repeats} | {f}/{repeats} | {p:.5f} | {'up' if f > b else 'down'} | {'yes' if p < threshold else 'no'} |")
+    print()
+    print("Per language:\n\n| Language | exercises | s3a | s3a+s7 |\n|---|---|---|---|")
+    for lang in ("go", "py", "rs"):
+        ts = [t for t in common if t.startswith(f"polyglot-{lang}-")]
+        a = sum(r["pass"] for r in named["s3a"] if r["task"] in ts)
+        b = sum(r["pass"] for r in named["s3a+s7"] if r["task"] in ts)
+        n = len(ts) * repeats
+        print(f"| {lang} | {len(ts)} | {a}/{n} ({100 * a / n:.1f}%) | {b}/{n} ({100 * b / n:.1f}%) |" if n else f"| {lang} | 0 | none | none |")
+    print()
+    print("Tool results that contain a message (runs with at least one / all results):\n\n| Setting | Operation not permitted | not read whole | unable to access |\n|---|---|---|---|")
+    for name, rows in named.items():
+        have = [r for r in rows if r.get("transcript")]
+        cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
+        print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
+    print()
+    for name, rows in named.items():
+        print(extras(name, rows))
+
+
 def effort(argv):
     """Neore with a reasoning effort against Neore without one, opencode and Claude Code, on the exercises all of them finished in both repeats."""
     none = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
@@ -535,6 +611,8 @@ def third(argv):
 
 
 def main():
+    if sys.argv[1] == "confirm":
+        return confirm(sys.argv[2:])
     if sys.argv[1] == "arms":
         return arms_block(sys.argv[2:])
     if sys.argv[1] == "targeted":

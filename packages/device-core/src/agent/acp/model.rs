@@ -123,7 +123,9 @@ impl Agent {
         let session = self.session(turn);
 
         (
-            system_prompt(&session.cwd, &session.mode, closing_check) + &session.context,
+            system_prompt(&session.cwd, &session.mode, closing_check)
+                + &session.context
+                + &session.instruction_note,
             tools,
         )
     }
