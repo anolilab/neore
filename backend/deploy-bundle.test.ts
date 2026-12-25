@@ -165,7 +165,11 @@ describe("deployed Worker bundles", () => {
         expect(alchemyScript).toContain("constraints: DOCUMENT_JOBS_CONSTRAINTS,");
         expect(alchemyScript).toContain('schedulingPolicy: "default",');
         // The probe needs both switches, so it is off whenever document-jobs is.
-        expect(alchemyScript).toContain('const documentJobsProbe = documentJobsEnabled && process.env.DOCUMENT_JOBS_PROBE === "true";');
+        expect(alchemyScript).toContain('registryId: "eu.registry.cloudflare.com",');
+
+        const probeGuard = /const documentJobsProbe = (.+);/u.exec(alchemyScript)?.[1] ?? "";
+
+        expect(probeGuard).toBe('documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true"');
 
         expect(workerCalls.find((worker) => worker.name === "document-jobs")?.options).not.toContain("workersDev: true");
     });

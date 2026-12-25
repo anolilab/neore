@@ -103,7 +103,7 @@ export class ExtractionJob extends Container<Env> {
 
     /**
      * The staging placement probe (`GET /placement`, see the README's "Location"): starts this object's container, asks its `/health`
-     * where it runs, and lets it sleep soon. Only the probe's own object calls this, so the short `sleepAfter` touches no job.
+     * where it runs, and lets it sleep soon. Only the probe's own object (named `placement:probe`, which is not a valid job id) calls this, so the short `sleepAfter` touches no job.
      */
     public async probePlacement(): Promise<Placement> {
         this.sleepAfter = "30s";

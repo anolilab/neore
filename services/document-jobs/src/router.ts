@@ -36,13 +36,20 @@ const createJob = async (request: Request, env: Env): Promise<Response> => {
     return json(result.job, result.status === "created" ? 202 : 200);
 };
 
+// Not a valid job id (`JOB_ID_PATTERN` has no colon), so `POST /jobs` can never land on the probe's object.
+const PLACEMENT_PROBE_NAME = "placement:probe";
+const WORKERS_DEV_HOST = /\.workers\.dev$/u;
+
 // Staging check of where the container really runs (README, "Location"). A fixed object, in the same EU jurisdiction as the jobs,
 // so the answer is for the placement a job gets. The Worker has a public URL only while `DOCUMENT_JOBS_PROBE` is on.
 const placement = async (env: Env): Promise<Response> => {
     try {
-        return json(await jobObject(env, "placement-probe").probePlacement());
+        return json(await jobObject(env, PLACEMENT_PROBE_NAME).probePlacement());
     } catch (error) {
-        return json({ error: error instanceof Error ? error.message : "the probe failed" }, 502);
+        // eslint-disable-next-line no-console -- Workers Logs reads the console; the caller gets no detail
+        console.warn("[placement] the probe failed", error instanceof Error ? error.message : error);
+
+        return json({ error: "the probe failed" }, 502);
     }
 };
 
@@ -58,7 +65,12 @@ export const handle = async (request: Request, env: Env): Promise<Response> => {
         return json({ error: "unauthorized" }, 401);
     }
 
-    const { pathname } = new URL(request.url);
+    const { hostname, pathname } = new URL(request.url);
+
+    // The public workers.dev URL (the staging probe) serves `GET /placement` and nothing else. Service-binding calls use another host.
+    if (pathname !== "/placement" && WORKERS_DEV_HOST.test(hostname)) {
+        return json({ error: "not found" }, 404);
+    }
 
     if (pathname === "/placement") {
         return request.method === "GET" ? placement(env) : json({ error: "method not allowed" }, 405);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { secretMatches } from "./auth";
+import { JOB_ID_PATTERN } from "./constants";
 import type { Env } from "./env";
 import type { JobSpec, JobStatus } from "./messages";
 import { handle } from "./router";
@@ -58,7 +59,8 @@ describe("GET /placement", () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual(placed);
         expect(jurisdiction).toHaveBeenCalledWith("eu");
-        expect(getByName).toHaveBeenCalledWith("placement-probe");
+        expect(getByName).toHaveBeenCalledWith("placement:probe");
+        expect(JOB_ID_PATTERN.test("placement:probe")).toBe(false);
         expect(objects.size).toBe(0);
     });
 
@@ -79,7 +81,28 @@ describe("GET /placement", () => {
         const response = await call(env, "/placement");
 
         expect(response.status).toBe(502);
-        expect(await response.json()).toEqual({ error: "no container" });
+        expect(await response.json()).toEqual({ error: "the probe failed" });
+    });
+
+    it("is the only route on a workers.dev host", async () => {
+        const { env, getByName } = makeEnv();
+        const onPublicHost = (path: string, init: RequestInit = {}) =>
+            handle(new Request(`https://document-jobs.example.workers.dev${path}`, { ...init, headers: { "x-internal-secret": SECRET } }), env);
+
+        for (const [path, init] of [
+            ["/jobs", post(spec)],
+            ["/jobs/job-1", {}],
+            ["/jobs/job-1", { method: "DELETE" }],
+        ] as const) {
+            expect((await onPublicHost(path, init)).status).toBe(404);
+        }
+
+        expect(getByName).not.toHaveBeenCalled();
+
+        getByName.mockImplementationOnce(() => ({ probePlacement: () => Promise.resolve(placed) }) as never);
+
+        expect((await onPublicHost("/placement")).status).toBe(200);
+        expect((await onPublicHost("/placement", { method: "POST" })).status).toBe(405);
     });
 });
 

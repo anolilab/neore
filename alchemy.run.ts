@@ -146,9 +146,9 @@ const documentJobsSecret = process.env.DOCUMENT_JOBS_SECRET?.trim() ?? "";
 // removes them.
 const documentJobsEnabled = process.env.DOCUMENT_JOBS_ENABLED === "true";
 
-// OFF by default, and only with `DOCUMENT_JOBS_ENABLED`: the document-jobs Worker gets a workers.dev URL, so the owner can call its
+// OFF by default, only with `DOCUMENT_JOBS_ENABLED`, and never on production (a repository-level variable cannot expose it): the document-jobs Worker gets a workers.dev URL, so the owner can call its
 // `GET /placement` (with the secret) and read where the container runs. For a staging check only; unset it and redeploy to remove the URL.
-const documentJobsProbe = documentJobsEnabled && process.env.DOCUMENT_JOBS_PROBE === "true";
+const documentJobsProbe = documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true";
 
 /**
  * The custom domain a Worker should serve on, derived from the origin it is
@@ -696,6 +696,9 @@ export const DocumentJobs = Cloudflare.Worker("document-jobs", {
             dockerfile: "Dockerfile.ocr",
             instanceType: "standard-1",
             maxInstances: 10,
+            // With a jurisdiction, wrangler pushes to the EU registry; Alchemy uses `registry.cloudflare.com` unless told, and takes this
+            // value as the registry host for the push, the credentials and the image reference.
+            registryId: "eu.registry.cloudflare.com",
             schedulingPolicy: "default",
         }),
         FILES: BackendFiles,
