@@ -1,15 +1,18 @@
+import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 import type { RecentSearch } from "@neore/client-runtime";
 import { parseRecentSearches } from "@neore/client-runtime";
 
 import { ATTACHMENT_LABEL } from "../chat/message-parts";
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
-import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, StatusRow, ThreadRow } from "./types";
+import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, SavedDraft, StatusRow, ThreadRow } from "./types";
 
 export const MAX_MESSAGES_PER_THREAD = 50;
 export const MAX_THREADS_WITH_MESSAGES = 20;
 /** The list screen pages in 100 at a time; older rows past this are evicted, not deleted from the server. */
 export const MAX_CACHED_THREADS = 200;
 export const MAX_CACHED_STATUSES = 100;
+/** Unsent messages kept at once; the oldest go first. */
+export const MAX_SAVED_DRAFTS = 50;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cache_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
@@ -58,24 +61,30 @@ CREATE TABLE IF NOT EXISTS cached_statuses (
     updated_at INTEGER NOT NULL,
     synced_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_drafts (
+    chat_key TEXT PRIMARY KEY NOT NULL,
+    text TEXT NOT NULL,
+    draft_from TEXT,
+    updated_at INTEGER NOT NULL
+);
 `;
 
 /** SQL has NULL where the app has `undefined`. */
 // eslint-disable-next-line unicorn/no-null -- the one place `undefined` becomes a NULL column
 const orNull = <T extends number | string>(value: T | undefined): T | null => value ?? null;
 
-const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_collections", "cache_meta"] as const;
+const TABLES = ["cached_messages", "cached_statuses", "cached_threads", "cached_collections", "chat_drafts", "cache_meta"] as const;
 
 /**
  * Stored in the file (`PRAGMA user_version`). A file written under an older version is only a cache: unless setUp
  * has a step for that version, its tables are dropped and recreated. Bump it whenever SCHEMA changes.
  */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
-/** Older versions whose saved chats stay: `setUp` adds the columns they lack. */
-const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4]);
+/** Older versions whose saved chats stay: `setUp` adds the columns they lack, and `SCHEMA` the tables (version five added the drafts). */
+const VERSIONS_KEPT: ReadonlySet<number> = new Set([1, 2, 3, 4, 5]);
 
-/** Columns versions three, four and five (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
+/** Columns versions three, four and six (the last one) added to the saved chats, all nullable: a chat saved before them reads as having none of that state. */
 const ADDED_THREAD_COLUMNS: ReadonlyArray<readonly [name: string, type: "INTEGER" | "TEXT"]> = [
     ["awaiting_input", "TEXT"],
     ["last_reply_at", "INTEGER"],
@@ -203,6 +212,8 @@ export interface ScopedCache {
      */
     forgetThreads: (threadIds: ReadonlyArray<string>) => Promise<void>;
     loadCollections: () => Promise<CollectionRow[]>;
+    /** The unsent words of a chat (or of the new chat, `chatKey` `new`), or `undefined` when there are none. */
+    loadDraft: (chatKey: string) => Promise<SavedDraft | undefined>;
     loadMessages: (threadId: string) => Promise<MessageRow[]>;
     loadStatuses: () => Promise<StatusRow[]>;
     loadThreads: () => Promise<ThreadRow[]>;
@@ -221,13 +232,15 @@ export interface ScopedCache {
      */
     saveCollections: (collections: ReadonlyArray<CachedCollection>, options?: SaveOptions) => Promise<void>;
 
+    /** Keeps the chat's unsent words; `undefined` (an empty box) removes them. */
+    saveDraft: (chatKey: string, draft: SavedDraft | undefined) => Promise<void>;
+
     /**
      * Saves messages. A message that carries its own `syncedAt` (when the read it came from started) is stamped with
      * that, not with `options.syncedAt`: rows of different reads saved together keep their own times, so an older read's
      * copy never looks newer than a later read's.
      */
     saveMessages: (threadId: string, messages: ReadonlyArray<CachedMessage & { syncedAt?: number }>, options?: SaveOptions) => Promise<void>;
-
     saveStatuses: (statuses: ReadonlyArray<CachedStatus>, options?: SaveOptions) => Promise<void>;
     saveThreads: (threads: ReadonlyArray<CachedThread>, options?: SaveOptions) => Promise<void>;
 
@@ -373,6 +386,8 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
         await database.runAsync("DELETE FROM cached_messages WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_statuses WHERE thread_id = ?", [threadId]);
         await database.runAsync("DELETE FROM cached_threads WHERE id = ?", [threadId]);
+        // A chat the server refuses, locks or deletes keeps no unsent words either.
+        await database.runAsync("DELETE FROM chat_drafts WHERE chat_key = ?", [threadId]);
     };
 
     const forOwner = (userId: string): ScopedCache => {
@@ -426,6 +441,21 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                             ...row.pinned_at !== null && { pinnedAt: row.pinned_at },
                         };
                     });
+                }),
+            loadDraft: (chatKey) =>
+                scoped<SavedDraft | undefined>(undefined, async () => {
+                    const [row] = await database.getAllAsync<{ draft_from: string | null; text: string }>(
+                        "SELECT text, draft_from FROM chat_drafts WHERE chat_key = ?",
+                        [chatKey],
+                    );
+
+                    if (row === undefined || row.text === "") {
+                        return undefined;
+                    }
+
+                    const draftFrom = parseNotTypedDraft(row.draft_from ?? undefined);
+
+                    return { text: row.text, ...draftFrom !== null && draftFrom !== undefined && { draftFrom } };
                 }),
             loadMessages: (threadId) =>
                 scoped<MessageRow[]>([], async () => {
@@ -526,6 +556,25 @@ export const createOfflineCache = (database: SqlDatabase, { now = Date.now }: { 
                         await database.runAsync(
                             "INSERT INTO cache_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                             [COLLECTIONS_SYNCED_KEY, String(syncedAt)],
+                        );
+                    });
+                }),
+            saveDraft: (chatKey, draft) =>
+                scoped<undefined>(undefined, async () => {
+                    if (draft === undefined || draft.text === "") {
+                        await database.runAsync("DELETE FROM chat_drafts WHERE chat_key = ?", [chatKey]);
+
+                        return;
+                    }
+
+                    await database.withTransactionAsync(async () => {
+                        await database.runAsync(
+                            `INSERT INTO chat_drafts (chat_key, text, draft_from, updated_at) VALUES (?, ?, ?, ?)
+                             ON CONFLICT(chat_key) DO UPDATE SET text = excluded.text, draft_from = excluded.draft_from, updated_at = excluded.updated_at`,
+                            [chatKey, draft.text, orNull(draft.draftFrom), now()],
+                        );
+                        await database.runAsync(
+                            `DELETE FROM chat_drafts WHERE chat_key NOT IN (SELECT chat_key FROM chat_drafts ORDER BY updated_at DESC, chat_key DESC LIMIT ${MAX_SAVED_DRAFTS})`,
                         );
                     });
                 }),

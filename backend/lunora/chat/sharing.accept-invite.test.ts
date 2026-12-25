@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
+import { claimThreadPurge } from "../agent/grant-revision";
 import { updateThreadAccess } from "../agent/sharing";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import schema from "../schema";
@@ -246,6 +247,57 @@ describe("acceptThreadInvite", () => {
 
             await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
             await expect(permissionOf(threadId)).resolves.toBe("read");
+        });
+
+        it("refuses from the first page of the delete on, before the job that writes the mark has run", async () => {
+            const threadId = await newThread();
+            const inviteToken = await inviteFor(threadId, "read");
+
+            await harness.run(async (ctx: any) => {
+                await claimThreadPurge(ctx, threadId as never);
+            });
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBeUndefined();
+        });
+
+        it("takes back a raise when the deletion began while it was written", async () => {
+            const threadId = await newThread();
+
+            await giveAccess(threadId, "read");
+
+            const inviteToken = await inviteFor(threadId, "write");
+
+            afterFollow.run = async (ctx) => {
+                await ctx.db.insert("threadPurgeMarks", { claimedUntil: Date.now() + 60_000, purgedAt: Date.now(), threadId });
+            };
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBe("read");
+        });
+
+        it("refuses while the owner's account is being erased, before and after the grant is written", async () => {
+            const threadId = await newThread();
+            const inviteToken = await inviteFor(threadId, "read");
+            const erase = async (ctx: any) => {
+                await ctx.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: OWNER });
+            };
+
+            afterFollow.run = erase;
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBeUndefined();
+
+            afterFollow.run = undefined;
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+        });
+
+        it("lets a chat be joined again once the claim of a delete that failed has lapsed", async () => {
+            const threadId = await newThread();
+            const inviteToken = await inviteFor(threadId, "read");
+
+            await harness.run(async (ctx: any) => await ctx.db.insert("threadPurgeMarks", { claimedUntil: Date.now() - 1, purgedAt: 1, threadId }));
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).resolves.toMatchObject({ permission: "read" });
         });
     });
 

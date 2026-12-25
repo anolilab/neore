@@ -76,14 +76,14 @@ const refusalOf = (file: LocalFile, type: string | undefined): FileRefusal | und
     return file.size > maxBytes ? { maxMegabytes: Math.floor(maxBytes / (1024 * 1024)), reason: "tooLarge" } : undefined;
 };
 
-/** Splits files into the ones a message can carry, under the type they are sent as, and the ones it cannot, each with its reason. */
-export const admitFiles = (files: ReadonlyArray<LocalFile>): { admitted: LocalFile[]; refused: (LocalFile & RefusedFile)[] } => {
+/** Splits files into the ones a message can carry beside the `attached` it has, under the type they are sent as, and the ones it cannot, each with its reason. */
+export const admitFiles = (files: ReadonlyArray<LocalFile>, attached = 0): { admitted: LocalFile[]; refused: (LocalFile & RefusedFile)[] } => {
     const admitted: LocalFile[] = [];
     const refused: (LocalFile & RefusedFile)[] = [];
 
     for (const file of files) {
         const type = uploadTypeOf(file);
-        const refusal = refusalOf(file, type) ?? (admitted.length >= MAX_ATTACHED_FILES ? { reason: "tooMany" as const } : undefined);
+        const refusal = refusalOf(file, type) ?? (attached + admitted.length >= MAX_ATTACHED_FILES ? { reason: "tooMany" as const } : undefined);
 
         if (refusal) {
             refused.push({ ...file, ...refusal });

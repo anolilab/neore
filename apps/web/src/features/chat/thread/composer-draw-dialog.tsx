@@ -18,6 +18,8 @@ import { Eraser, MoveUpRight, Pencil, RotateCcw, Trash2, Type } from "lucide-rea
 import type { FC, KeyboardEvent, PointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 import type { DrawOp, Point } from "./composer-draw-ops";
 import { fitAnnotatedSize, paintOps } from "./composer-draw-ops";
 
@@ -207,13 +209,18 @@ const ComposerDrawPanel: FC<ComposerDrawPanelProps> = ({ background, onClose, on
             return;
         }
 
+        // While an input method composes, Escape and Enter belong to it: neither drops nor commits the text.
+        if (isImeKey(event.nativeEvent)) {
+            return;
+        }
+
         // Escape drops the text only: a dialog around the panel stays open.
         event.preventDefault();
         event.stopPropagation();
 
         if (event.key === "Escape") {
             changeTextDraft(undefined);
-        } else if (!event.nativeEvent.isComposing) {
+        } else {
             commitText();
         }
     };

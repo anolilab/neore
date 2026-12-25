@@ -918,6 +918,35 @@ fn a_host_told_to_stop_takes_the_whole_agent_tree_with_it() {
     wait_gone("the agent's child", child);
 }
 
+/// No handler of the host runs at a `kill -9` (or a crash): the lifeline ends the agent and what it started, though neither listens to
+/// a signal or reads its input.
+#[cfg(unix)]
+#[test]
+fn an_agent_does_not_outlive_a_host_that_was_killed() {
+    let root = agent_folder("host-killed");
+    let mut host = Host::start();
+    let script = "trap '' TERM HUP; \
+        sh -c 'trap \"\" TERM HUP; while :; do sleep 1; done' & \
+        echo \"$$ $!\" > pids.tmp; mv pids.tmp pids; while :; do sleep 1; done";
+
+    host.next();
+    host.request(1, "agent", agent_params(&root, script, &json!({})));
+
+    let pids: Vec<i64> = wait_for_file(&root.join("pids"))
+        .split_whitespace()
+        .map(|pid| pid.parse().unwrap())
+        .collect();
+
+    assert_eq!(pids.len(), 2);
+    assert!(pids.iter().all(|pid| alive(*pid)));
+
+    host.child.kill().unwrap();
+
+    for pid in pids {
+        wait_gone("the killed host left", pid);
+    }
+}
+
 /// The tools of an agent run in sessions of their own, and one that puts a server in the background is gone when the agent ends.
 #[cfg(unix)]
 #[test]

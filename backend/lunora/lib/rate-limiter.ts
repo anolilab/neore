@@ -270,6 +270,9 @@ export const RATE_LIMIT_CONFIGS = {
     // ten devices, plus a burst on each window focus); a manifest goes out per device on each change.
     "devices/call:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/call:premium": Ratelimit.fixedWindow(60, MINUTE),
+    // The phone asks whether the agent sign-in rollout is on for the account when a screen using it opens and again when the connection returns: one outbound flag read each.
+    "devices/flag:free": Ratelimit.fixedWindow(30, MINUTE),
+    "devices/flag:premium": Ratelimit.fixedWindow(30, MINUTE),
     "devices/heartbeat:free": Ratelimit.fixedWindow(60, MINUTE),
     "devices/heartbeat:premium": Ratelimit.fixedWindow(60, MINUTE),
     "devices/manage:free": Ratelimit.fixedWindow(30, MINUTE),
@@ -335,6 +338,9 @@ export const RATE_LIMIT_CONFIGS = {
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),
     "hosts/ingest:premium": Ratelimit.fixedWindow(3000, MINUTE),
+    // A coding agent's requests to the person's MCP servers through the backend (`acp/mcp-proxy.ts`), per verified device: an approved call takes
+    // two, and an agent reading a tracker makes a few a second at most.
+    "hosts/mcp": Ratelimit.tokenBucket(240, MINUTE, 120),
     // A paired computer's posts about its shared dev servers (`acp/preview.ts`), per verified device: two shares that each ask four times a minute
     // whether they may go on, and a few that begin.
     "hosts/preview": Ratelimit.fixedWindow(30, MINUTE),
@@ -733,6 +739,9 @@ export const RATE_LIMIT_CONFIGS = {
     "vault/upload:free": Ratelimit.fixedWindow(10, MINUTE),
     "vault/upload:premium": Ratelimit.fixedWindow(30, MINUTE),
     vercel: Ratelimit.tokenBucket(3, 10 * SECOND, 3),
+    // Asked as a recording starts (`getVoiceAllowance`): it charges nothing.
+    "voice/allowance:free": Ratelimit.tokenBucket(30, MINUTE, 40),
+    "voice/allowance:premium": Ratelimit.tokenBucket(60, MINUTE, 80),
     // Voice-mode speech (`voice/speech.ts`): the characters synthesised per
     // day, charged with `count` = the text's length — the enforced allowance
     // under the per-character credit cost.

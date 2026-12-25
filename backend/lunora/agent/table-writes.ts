@@ -158,6 +158,18 @@ const fieldsWake = (fields: Pick<ThreadPatch, "awaitingInput" | "status">, faile
     fields.awaitingInput !== undefined || fields.status === "error" || failed;
 
 /**
+ * What a write says about how the thread's last run went: `true` it failed, `false` a run started or ended without failing,
+ * `undefined` nothing. A chat archived by the same write is closed, not rested.
+ */
+const lastRunFailed = (fields: Pick<ThreadPatch, "lastReplyAt" | "status">, failed: boolean): boolean | undefined => {
+    if (failed || fields.status === "error") {
+        return true;
+    }
+
+    return fields.lastReplyAt !== undefined || (fields.status !== undefined && fields.status !== "archived") ? false : undefined;
+};
+
+/**
  * Moves the thread's run counter up by one and returns it: each run and each edit that starts generating takes the next. A stop by
  * run id compares the run's own number with the thread's, so a newer run or edit, even one purged since, marks it replaced.
  */
@@ -178,6 +190,7 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
  * failed in place, whatever status the thread goes back to) ends the snooze (`wokenThreadFields`), one that waits for a pull request
  * included. Each removal is in the same write as its cause.
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing.
+ * The same write records whether the last run failed (`lastRunFailedAt`), since the status itself goes back to `active`.
  * `keepArchived` is for a run's status writes, its end and its pause alike: a chat archived meanwhile keeps its status, and the rest
  * of the write applies.
  */
@@ -191,15 +204,19 @@ export const patchThread = async (
     const wakes = fieldsWake(fields, failed);
     const before = keepArchived && fields.status !== undefined ? await db.get("threads", threadId) : null;
     const written = before?.status === "archived" ? { ...fields, status: undefined } : fields;
+    const runFailed = lastRunFailed(fields, failed);
 
-    if (endsPause || wakes) {
+    if (endsPause || wakes || runFailed !== undefined) {
         const row = await db.get("threads", threadId);
         const clearsAwaiting = endsPause && patchesWithoutAwaitingInput(row, fields);
+        const clearsFailure = runFailed === false && row?.lastRunFailedAt !== undefined;
 
-        if (row && (clearsAwaiting || wakes)) {
+        if (row && (clearsAwaiting || clearsFailure || wakes)) {
             await patchRow(db, "threads", row, {
                 ...withoutUndefined(written),
                 ...(clearsAwaiting && { awaitingInput: undefined }),
+                ...(clearsFailure && { lastRunFailedAt: undefined }),
+                ...(runFailed === true && { lastRunFailedAt: Date.now() }),
                 ...(wakes && wokenThreadFields(row, undefined, Date.now())),
             });
 

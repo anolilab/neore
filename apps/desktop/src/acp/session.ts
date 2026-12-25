@@ -12,7 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { CreateElicitationResponse } from "@agentclientprotocol/sdk";
+import type { CreateElicitationResponse, McpServer } from "@agentclientprotocol/sdk";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 
@@ -26,6 +26,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
+import type { ConnectedServers, ServerCallAnswer, ServerCallQuestion } from "./connected-servers";
 import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
@@ -43,7 +44,7 @@ import type { QuestionGate } from "./question";
 import { mapForm } from "./question";
 import type { QuotaPool } from "./quota";
 import { quotaPoolsOf } from "./quota";
-import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError } from "./rpc-error";
+import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError, sessionGone } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
@@ -57,7 +58,12 @@ import { usageLimitOf } from "./usage-limit";
 const MAX_QUEUED_PROMPTS = 8;
 /** What the backend is told of a prompt it queued that the usage limit kept from running. */
 const NOT_SENT_AT_LIMIT = "Not sent: the agent reached its usage limit.";
+/** What the backend is told of a prompt it queued behind a turn that failed. */
+const NOT_SENT_AFTER_FAILURE = "Not sent: the message before it failed.";
 const MAX_PROMPT_LENGTH = 100_000;
+
+/** The longest command the core shows whole (`MAX_TEXT * 4` in `device-core/src/acp_permission.rs`). */
+const MAX_SHOWN_INPUT_BYTES = 4000;
 /** After a cancel, how long the agent has to answer its prompt before the process is ended. */
 const DEFAULT_CANCEL_GRACE_MS = 5000;
 
@@ -248,9 +254,12 @@ export interface SessionOptions {
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** The person's MCP servers, for an agent on this computer (`connected-servers.ts`). Absent: the agent is given none. */
+    connectedServers?: Pick<ConnectedServers, "close" | "open">;
     /** The core's `firstParty` flag of the plan this session runs: Neore's own agent. Only then may the person list and stop its background processes (`processControl`). */
     firstParty?: boolean;
     folder: string;
+
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
     folderIsRemote?: boolean;
 
@@ -267,6 +276,7 @@ export interface SessionOptions {
      * so no fork is asked for and the session opens fresh, handed the copied history.
      */
     forkSourceBusy?: (sourceSessionId: string) => boolean;
+
     gate: PermissionGate;
 
     /**
@@ -363,6 +373,45 @@ const keptFormOf = (kind: string, params: Record<string, unknown>, scrub: (text:
     return { ...params, update: { ...params.update, availableCommands: wire } };
 };
 
+/**
+ * What `observeDelta` knows of one field of a turn: `from` is the raw position its scrubbing starts at, `base` the characters of scrubbed text
+ * handed out before it, `sent` the ones handed out from it on, `seen` the raw length last looked at.
+ */
+interface DeltaWindow {
+    base: number;
+    capped: boolean;
+    from: number;
+    seen: number;
+    sent: number;
+}
+
+const newDeltaWindow = (): DeltaWindow => {
+    return { base: 0, capped: false, from: 0, seen: -1, sent: 0 };
+};
+
+/**
+ * The window moved up to the end of the text, a little behind it, once it has grown past twice that. A value that starts in the part
+ * left behind has been handed out masked already, and one that is still incomplete starts inside the part kept. It moves only when the text left behind
+ * scrubs to exactly the start of what was scrubbed, so a value that reaches across the new start keeps the window where it is.
+ */
+const advancedWindow = (span: DeltaWindow, raw: string, scrubbed: string, scrub: (text: string) => string, secretLength: number): DeltaWindow => {
+    const keep = 2 * secretLength;
+
+    if (raw.length - span.from <= 2 * keep) {
+        return span;
+    }
+
+    const from = raw.length - keep;
+    const tail = scrub(raw.slice(from));
+    const behind = scrubbed.length - tail.length;
+
+    if (behind < 0 || !scrubbed.endsWith(tail) || tail.length < secretLength - 1) {
+        return span;
+    }
+
+    return { ...span, base: span.base + behind, from, sent: span.sent - behind };
+};
+
 export class AgentSession {
     private readonly earlyUpdates: Record<string, unknown>[] = [];
 
@@ -432,8 +481,8 @@ export class AgentSession {
     /** The turn whose linked server is awaited or whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
     private unsent: Turn | undefined;
 
-    /** How much of each turn's text has been handed to the observer, in characters of the scrubbed text. */
-    private readonly sent = new WeakMap<Turn, { text: number; thought: number }>();
+    /** How much of each turn's text has been handed to the observer, and the window of it that is still scrubbed per piece (`observeDelta`). */
+    private readonly sent = new WeakMap<Turn, { text: DeltaWindow; thought: DeltaWindow }>();
 
     /** The agent's requests that are being worked on, by the id the agent gave them: aborted when it withdraws one. */
     private readonly openRequests = new Map<number | string, AbortController>();
@@ -446,7 +495,11 @@ export class AgentSession {
 
     private readonly toolOwner = new Map<string, Turn>();
 
+    /** Every call of the session by the id the host shows it under: the agent's own id for its first use, `<id>#<n>` for the n-th (`upsertTool`). */
     private readonly tools = new Map<string, ToolState>();
+
+    /** The newest call each id of the agent's names, and how often the id was used: a permission request or a child names the call by the agent's id. */
+    private readonly calls = new Map<string, { id: string; uses: number }>();
 
     /** What the agent said of each call that has not ended, for a request that names one and says no more. */
     private readonly knownCalls = new KnownCalls();
@@ -463,6 +516,9 @@ export class AgentSession {
     private readonly turns: Turn[] = [];
 
     private agent: Handshake | undefined;
+
+    /** The person's MCP servers this session opens, loads or forks with. */
+    private mcpServers: McpServer[] = [];
 
     /** What the agent reported at the handshake. Unset until it has. */
     private report: CapabilityReport | undefined;
@@ -547,6 +603,16 @@ export class AgentSession {
             const reported = this.options.capabilityReport?.(this.agent) ?? reportFromHandshake(this.agent.capabilities, Date.now());
 
             this.report = this.recordsTurns() ? withCheckpointCapabilities(reported) : reported;
+            this.mcpServers = (await this.options.connectedServers?.open(this.id, {
+                    ask: async (question) => await this.askServerCall(question),
+                    isRunning: () => this.status === "busy" && this.current !== undefined && !this.cancelRequested,
+                })) ?? [];
+
+            // The session can have ended while the servers were asked for: `end` ran before there was anything to close.
+            if (this.hasEnded()) {
+                this.options.connectedServers?.close(this.id);
+            }
+
             this.agentSessionId = await this.openAgentSession();
 
             // A usage report the agent sent before its session answered reaches the meter now. Its session id is checked like any
@@ -984,6 +1050,11 @@ export class AgentSession {
         };
     }
 
+    /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
+    private hasEnded(): boolean {
+        return this.status === "ended";
+    }
+
     private requireProcessControl(): void {
         if (!this.processControl) {
             throw new Error("this session keeps no background processes you can stop");
@@ -1121,7 +1192,7 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                const answer = await loadSession(this.connection, resumeSessionId, folder);
+                const answer = await loadSession(this.connection, resumeSessionId, folder, this.mcpServers);
 
                 this.offered = optionsOf(answer, this.options.process.scrub);
                 // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
@@ -1151,7 +1222,7 @@ export class AgentSession {
     }
 
     private async openFresh(folder: string, timeoutMs?: number): Promise<string> {
-        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs);
+        const { response, sessionId } = await openNewSession(this.connection, folder, timeoutMs, this.mcpServers);
 
         return this.adoptOpened(sessionId, response);
     }
@@ -1181,7 +1252,7 @@ export class AgentSession {
             this.fork = { forked: false, reason: "fork_failed" };
         } else if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
             try {
-                const forked = await forkSession(this.connection, source, folder);
+                const forked = await forkSession(this.connection, source, folder, this.mcpServers);
 
                 // An answer naming the source is not a fork: prompting it would write into the session the fork must leave alone.
                 if (forked.sessionId === source) {
@@ -1422,8 +1493,18 @@ export class AgentSession {
             return;
         }
 
-        // An ended session has already said why. Otherwise the output closed or the agent answered with an
-        // error: this turn failed, and the session with it. Wait for the exit, which knows the reason.
+        // The agent answered this one prompt with an error and is still there (a tool or a request it could not finish): the turn failed, the
+        // session did not, as for the usage limit. A closed output or an error that says the session itself is gone ends it, below.
+        if (this.status !== "ended" && error instanceof RpcError && !sessionGone(error)) {
+            await this.settleRefused(turn);
+            // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
+            this.finishTurn(turn, "failed", this.guidanceSent ? GUIDED_PROMPT_FAILED : this.options.process.scrub(error.message), true);
+
+            return;
+        }
+
+        // An ended session has already said why. Otherwise the output closed or the agent said its session is gone: this
+        // turn failed, and the session with it. Wait for the exit, which knows the reason.
         if (this.status !== "ended") {
             turn.end("failed");
             this.current = undefined;
@@ -1632,12 +1713,13 @@ export class AgentSession {
         clearTimeout(timer);
     }
 
-    private finishTurn(turn: Turn, reason: StopReason, error?: string): void {
+    /** `agentError`: the agent answered the prompt with an error. Like a cancel, it may still flush that turn's output, and what waits would meet the same state. */
+    private finishTurn(turn: Turn, reason: StopReason, error?: string, agentError = false): void {
         if (turn.stopReason !== undefined) {
             return;
         }
 
-        const cancelled = this.cancelRequested || reason === "cancelled";
+        const cancelled = this.cancelRequested || reason === "cancelled" || agentError;
 
         turn.end(this.cancelRequested ? "cancelled" : reason);
         this.observeUnanswered(turn);
@@ -1670,6 +1752,9 @@ export class AgentSession {
         // Judged by what the agent said, not by how the turn is recorded: a Stop that keeps the queue must not start it on the spent account.
         if (reason === "usage_limit") {
             this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT, turn.resetAt);
+        } else if (agentError && !this.cancelRequested) {
+            // Typed to follow a message that failed: not sent behind it. A Stop that kept the queue keeps it.
+            this.dropQueue("failed", NOT_SENT_AFTER_FAILURE);
         }
 
         if (delivered === undefined && settled === undefined) {
@@ -1742,6 +1827,7 @@ export class AgentSession {
         this.connection.close(new Error(said));
         this.options.gate.cancelSession(this.id);
         this.options.questions?.cancelSession(this.id);
+        this.options.connectedServers?.close(this.id);
         // An ended session never leaves its process behind, whatever ended it (an error answer, a closed
         // output, a cancel that went unanswered).
         this.stopping = this.stopProcess();
@@ -1813,8 +1899,7 @@ export class AgentSession {
     /** The call the user said no to ends as declined here, whether or not the agent reports it afterwards. */
     private markDeclined(params: Record<string, unknown>): void {
         const toolCall = isRecord(params.toolCall) ? params.toolCall : {};
-        const id = toolIdOf(toolCall.toolCallId);
-        const tool = this.tools.get(id);
+        const tool = this.callNamed(toolIdOf(toolCall.toolCallId));
 
         if (tool === undefined || tool.status === "completed" || tool.status === "failed") {
             return;
@@ -1846,6 +1931,9 @@ export class AgentSession {
      * Hands the observer the text added since the last call. Text that would be scrubbed is held back by the
      * longest value's length until the turn ends, since a value split across two chunks is only recognised once
      * both have arrived; nothing the user asked to mask is posted.
+     *
+     * Only the end of the text is scrubbed per piece: everything before `span.from` was handed out masked and no value can reach across
+     * it, so a long reply costs the length of the pieces, not their count times the reply.
      */
     private observeDelta(turn: Turn | undefined, field: "text" | "thought", final: boolean): void {
         if (turn === undefined || this.options.observer === undefined) {
@@ -1853,20 +1941,51 @@ export class AgentSession {
         }
 
         const { scrub, secretLength } = this.options.process;
-        const sent = this.sent.get(turn) ?? { text: 0, thought: 0 };
-        const scrubbed = secretLength === 0 ? turn[field] : scrub(turn[field]);
-        const end = final || secretLength === 0 ? scrubbed.length : Math.max(0, scrubbed.length - (secretLength - 1));
+        const spans = this.sent.get(turn) ?? { text: newDeltaWindow(), thought: newDeltaWindow() };
+        const span = spans[field];
+        const raw = turn[field];
 
-        this.sent.set(turn, sent);
+        this.sent.set(turn, spans);
 
-        if (end <= sent[field]) {
+        // The cap rewrote the text once, already masked and cut (`Turn.append`): what was handed out is counted in it from its start.
+        if (turn.truncated && !span.capped) {
+            span.capped = true;
+            span.sent += span.base;
+            span.base = 0;
+            span.from = 0;
+        }
+
+        if (secretLength === 0) {
+            if (raw.length > span.sent) {
+                const delta = raw.slice(span.sent);
+
+                span.sent = raw.length;
+                this.observe((observer) => (field === "text" ? observer.text(this.id, turn.id, delta) : observer.thought(this.id, turn.id, delta)));
+            }
+
             return;
         }
 
-        const delta = scrubbed.slice(sent[field], end);
+        // Past the cap nothing is added, so there is nothing new to hand out and nothing to scan again.
+        if (!final && raw.length === span.seen) {
+            return;
+        }
 
-        sent[field] = end;
-        this.observe((observer) => (field === "text" ? observer.text(this.id, turn.id, delta) : observer.thought(this.id, turn.id, delta)));
+        span.seen = raw.length;
+
+        const scrubbed = scrub(raw.slice(span.from));
+        const end = final ? scrubbed.length : Math.max(0, scrubbed.length - (secretLength - 1));
+
+        if (end > span.sent) {
+            const delta = scrubbed.slice(span.sent, end);
+
+            span.sent = end;
+            this.observe((observer) => (field === "text" ? observer.text(this.id, turn.id, delta) : observer.thought(this.id, turn.id, delta)));
+        }
+
+        if (!final) {
+            spans[field] = advancedWindow(span, raw, scrubbed, scrub, secretLength);
+        }
     }
 
     private observeTool(tool: ToolState): void {
@@ -2190,7 +2309,7 @@ export class AgentSession {
 
         // What a child says is not the agent's reply: kept out of the turn's text and tools whether or not it is shown.
         if (parent !== undefined) {
-            this.onChildUpdate(parent, update);
+            this.onChildUpdate(this.calls.get(parent)?.id ?? parent, update);
 
             return;
         }
@@ -2304,28 +2423,62 @@ export class AgentSession {
         }
     }
 
-    private upsertTool(turn: Turn | undefined, update: Record<string, unknown>): void {
-        const id = toolIdOf(update.toolCallId);
+    /** The newest call the agent's id names. */
+    private callNamed(agentId: string): ToolState | undefined {
+        const call = this.calls.get(agentId);
 
-        if (id === "") {
+        return call === undefined ? undefined : this.tools.get(call.id);
+    }
+
+    /**
+     * A `tool_call` for an id whose call is over, or was made in an earlier turn, is a new call that reuses the id, not an update of the first: it
+     * gets a call of its own, so both show, each with its own output, terminal and file changes. An update goes to the newest call of its id.
+     */
+    private reusesCall(tool: ToolState, update: Record<string, unknown>, turn: Turn | undefined): boolean {
+        if (update.sessionUpdate !== "tool_call") {
+            return false;
+        }
+
+        const owner = this.toolOwner.get(tool.id);
+
+        return (owner !== undefined && owner !== turn) || tool.status === "completed" || tool.status === "failed" || isFinal(tool);
+    }
+
+    /** The call an update is about, made here when it is a new one: `undefined` for a new one outside a turn, which has nobody to belong to. */
+    private callOf(turn: Turn | undefined, update: Record<string, unknown>, agentId: string): { created: boolean; tool: ToolState } | undefined {
+        const known = this.callNamed(agentId);
+
+        if (known !== undefined && !this.reusesCall(known, update, turn)) {
+            return { created: false, tool: known };
+        }
+
+        // An update for a call we never saw starts one; it belongs to the turn it arrived in.
+        if (turn === undefined) {
+            return undefined;
+        }
+
+        const uses = (this.calls.get(agentId)?.uses ?? 0) + 1;
+        const id = uses === 1 ? agentId : `${agentId}#${String(uses)}`;
+        const tool: ToolState = { id, kind: "other", status: "pending", title: this.options.process.scrub(agentId) };
+
+        this.tools.set(id, tool);
+        this.calls.set(agentId, { id, uses });
+        this.toolOwner.set(id, turn);
+        turn.tools.push(tool);
+
+        return { created: true, tool };
+    }
+
+    private upsertTool(turn: Turn | undefined, update: Record<string, unknown>): void {
+        const agentId = toolIdOf(update.toolCallId);
+        const call = agentId === "" ? undefined : this.callOf(turn, update, agentId);
+
+        if (call === undefined) {
             return;
         }
 
-        let tool = this.tools.get(id);
-        let created = false;
-
-        if (tool === undefined) {
-            // An update for a call we never saw starts one; it belongs to the turn it arrived in.
-            if (turn === undefined) {
-                return;
-            }
-
-            tool = { id, kind: "other", status: "pending", title: this.options.process.scrub(id) };
-            this.tools.set(id, tool);
-            this.toolOwner.set(id, turn);
-            turn.tools.push(tool);
-            created = true;
-        }
+        const { created, tool } = call;
+        const { id } = tool;
 
         if (typeof update.title === "string" && update.title !== "") {
             tool.title = this.options.process.scrub(update.title);
@@ -2395,6 +2548,46 @@ export class AgentSession {
         }
 
         return { outcome: await this.untilWithdrawn(agentRequestId, async (withdrawn) => await this.decide(params, { agentRequestId, withdrawn })) };
+    }
+
+    /**
+     * A call to one of the person's MCP servers that needs their word (`connected-servers.ts`): asked like a request of the agent's own, so it is answered in
+     * the device window or on another device, once, and only while a turn runs. The server and the tool are named and the whole input is put where a
+     * command goes: that is what every place shows in full, what a cut of refuses a yes from another device, and what the phone's alert cannot allow. An
+     * input's own `command` or `url` is only a part of it there, never shown in its place.
+     */
+    private async askServerCall({ arguments: input, server, signal, tool }: ServerCallQuestion): Promise<ServerCallAnswer> {
+        const command = JSON.stringify(input, undefined, 2);
+
+        // The question would show it masked, and a yes is for what was shown.
+        if (this.options.process.scrub(command) !== command) {
+            return "secret";
+        }
+
+        if (signal.aborted) {
+            return "declined";
+        }
+
+        const id = `neore-mcp-${randomUUID()}`;
+        const params = {
+            options: [{ kind: "allow_once", name: "Allow once", optionId: "allow" }, { kind: "reject_once", name: "Reject", optionId: "reject" }],
+            sessionId: this.agentSessionId,
+            toolCall: { kind: "other", rawInput: { command }, title: `${server}: ${tool}`, toolCallId: id },
+        };
+
+        return await this.untilWithdrawn(id, async (withdrawn) => {
+            const taken = AbortSignal.any([signal, withdrawn]);
+
+            taken.addEventListener("abort", () => {
+                this.withdraw({ requestId: id });
+            }, { once: true });
+
+            // The core cuts a longer one, and lets nobody allow a cut command from another device: said from the start, so none is offered there.
+            const isLong = Buffer.byteLength(command) > MAX_SHOWN_INPUT_BYTES;
+            const outcome = await this.decide(params, { agentRequestId: id, withdrawn: taken }, false, isLong);
+
+            return outcome.outcome === "selected" && outcome.optionId === "allow" ? "allowed" : "declined";
+        });
     }
 
     /** Does the work of one of the agent's requests, with a signal that says the agent withdrew it meanwhile. */
@@ -2539,7 +2732,7 @@ export class AgentSession {
      * Asks the person about one request and says how it ended, to the backend too. `terminal`: a command to run here, never
      * approved in a batch, and allowed from another device only once.
      */
-    private async decide(params: Record<string, unknown>, asked: AgentRequest, terminal = false): Promise<PermissionOutcome> {
+    private async decide(params: Record<string, unknown>, asked: AgentRequest, terminal = false, localOnly = terminal): Promise<PermissionOutcome> {
         // Only while a turn the user started is running: a request between turns has nothing to authorize.
         if (this.cancelRequested || this.status !== "busy" || this.current === undefined) {
             return { outcome: "cancelled" };
@@ -2549,7 +2742,7 @@ export class AgentSession {
         const request = {
             agentLabel: this.options.agentLabel,
             folder: this.options.folder,
-            localOnly: terminal,
+            localOnly,
             params: this.knownCalls.complete(params),
             // The id the backend and the phone know this request by, so a remote answer can find it here.
             requestId,
@@ -2561,7 +2754,9 @@ export class AgentSession {
 
         // A request that names the file to be written is the last moment its earlier text can be read.
         if (isRecord(params.toolCall)) {
-            this.changes.get(turn)?.note({ id: toolIdOf(params.toolCall.toolCallId), kind: text(params.toolCall.kind), status: "pending" }, params.toolCall);
+            const named = toolIdOf(params.toolCall.toolCallId);
+
+            this.changes.get(turn)?.note({ id: this.calls.get(named)?.id ?? named, kind: text(params.toolCall.kind), status: "pending" }, params.toolCall);
         }
 
         this.observePermission(turn, requestId, request);

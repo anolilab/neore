@@ -3,7 +3,7 @@ import { addRecentSearch } from "@neore/client-runtime";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { OfflineCache } from "./cache";
-import { createOfflineCache, MAX_CACHED_STATUSES, MAX_MESSAGES_PER_THREAD, MAX_THREADS_WITH_MESSAGES } from "./cache";
+import { createOfflineCache, MAX_CACHED_STATUSES, MAX_MESSAGES_PER_THREAD, MAX_SAVED_DRAFTS, MAX_THREADS_WITH_MESSAGES } from "./cache";
 import { createTestDatabase } from "./test-database";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread } from "./types";
 
@@ -578,7 +578,7 @@ describe("read-only by construction", () => {
 
         const rows = await database.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
 
-        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads"]);
+        expect(rows.map((row) => row.name)).toEqual(["cache_meta", "cached_collections", "cached_messages", "cached_statuses", "cached_threads", "chat_drafts"]);
     });
 });
 
@@ -614,7 +614,7 @@ describe("the version-one cache", () => {
         expect(threads.map((row) => row.title)).toEqual(["Saved chat"]);
         expect(messages.map((row) => row.text)).toEqual(["Saved reply"]);
         expect(messages[0]?.shareText).toBe("");
-        expect(version?.user_version).toBe(5);
+        expect(version?.user_version).toBe(6);
         // The chat state columns were added on the way up: the chat reads as uncollected.
         expect(threads[0]?.collectionId).toBeUndefined();
     });
@@ -895,5 +895,110 @@ describe("chat state and collections", () => {
 
             expect(next.map((row) => row.id)).toEqual(["y"]);
         });
+    });
+});
+
+describe("unsent drafts", () => {
+    const bound = async () => {
+        const made = makeCache();
+
+        await made.cache.bindOwner("u1");
+
+        return { ...made, scoped: made.cache.forOwner("u1") };
+    };
+
+    it("keeps a chat's unsent words with where they came from, and drops them when the box is emptied", async () => {
+        const { scoped } = await bound();
+
+        await scoped.saveDraft("t1", { draftFrom: "shellLink", text: "from a share" });
+        await scoped.saveDraft("new", { text: "typed" });
+
+        expect(await scoped.loadDraft("t1")).toEqual({ draftFrom: "shellLink", text: "from a share" });
+        expect(await scoped.loadDraft("new")).toEqual({ text: "typed" });
+
+        await scoped.saveDraft("t1", undefined);
+
+        expect(await scoped.loadDraft("t1")).toBeUndefined();
+        expect(await scoped.loadDraft("new")).toEqual({ text: "typed" });
+    });
+
+    it("reads a mark it does not know as none", async () => {
+        const { database, scoped } = await bound();
+
+        await scoped.saveDraft("t1", { text: "words" });
+        await database.runAsync("UPDATE chat_drafts SET draft_from = 'bogus'");
+
+        expect(await scoped.loadDraft("t1")).toEqual({ text: "words" });
+    });
+
+    it("forgets the draft of a chat the server refuses, locks or deletes, as it forgets the chat", async () => {
+        const { scoped } = await bound();
+
+        await scoped.saveThreads([thread("t1", 10), thread("t2", 20)]);
+        await scoped.saveDraft("t1", { text: "one" });
+        await scoped.saveDraft("t2", { text: "two" });
+        await scoped.forgetThreads(["t1"]);
+
+        expect(await scoped.loadDraft("t1")).toBeUndefined();
+        expect(await scoped.loadDraft("t2")).toEqual({ text: "two" });
+
+        // A complete list read that no longer holds the chat removes it the same way.
+        await scoped.pruneThreads([], { readStartedAt: 1000 });
+
+        expect(await scoped.loadDraft("t2")).toBeUndefined();
+    });
+
+    it("is emptied at sign-out and by another account's bind, and takes no save from a signed-out account", async () => {
+        const { cache, scoped } = await bound();
+
+        await scoped.saveDraft("t1", { text: "mine" });
+        await cache.clear();
+        await scoped.saveDraft("t1", { text: "late save" });
+
+        await cache.bindOwner("u1");
+
+        expect(await cache.forOwner("u1").loadDraft("t1")).toBeUndefined();
+
+        await cache.forOwner("u1").saveDraft("t1", { text: "mine" });
+        await cache.bindOwner("u2");
+        await cache.bindOwner("u1");
+
+        expect(await cache.forOwner("u1").loadDraft("t1")).toBeUndefined();
+    });
+
+    it("keeps the newest drafts only", async () => {
+        const { clock, scoped } = await bound();
+
+        for (let index = 0; index < MAX_SAVED_DRAFTS + 3; index += 1) {
+            clock.now += 1;
+            // eslint-disable-next-line no-await-in-loop -- the stamps must differ
+            await scoped.saveDraft(`t${index}`, { text: `draft ${index}` });
+        }
+
+        expect(await scoped.loadDraft("t0")).toBeUndefined();
+        expect(await scoped.loadDraft(`t${MAX_SAVED_DRAFTS + 2}`)).toEqual({ text: `draft ${MAX_SAVED_DRAFTS + 2}` });
+    });
+
+    it("keeps a version-four file's chats and adds the drafts table", async () => {
+        const database = createTestDatabase();
+
+        open.push(database);
+
+        const old = createOfflineCache(database);
+
+        await old.bindOwner("u1");
+        await old.forOwner("u1").saveThreads([thread("a", 10)]);
+        await database.execAsync("DROP TABLE chat_drafts; PRAGMA user_version = 4;");
+
+        const next = createOfflineCache(database);
+
+        await next.bindOwner("u1");
+
+        const scoped = next.forOwner("u1");
+
+        await scoped.saveDraft("a", { text: "words" });
+
+        expect(await scoped.loadThreads()).toHaveLength(1);
+        expect(await scoped.loadDraft("a")).toEqual({ text: "words" });
     });
 });

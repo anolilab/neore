@@ -17,6 +17,7 @@ import type { ToolDescriptor } from "./tool-permissions";
  */
 export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
     "academicSearch",
+    "checkLimits",
     "codeSearch",
     "dateTime",
     "findTools",

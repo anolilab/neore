@@ -1,7 +1,7 @@
 import type { ExpoSpeechRecognitionErrorCode, ExpoSpeechRecognitionOptions } from "expo-speech-recognition";
 
 import { settleQuietly } from "../offline/quietly";
-import type { VoicePhase } from "./voice-input";
+import type { VoicePhase, VoiceProgress } from "./voice-input";
 import {
     MAX_CLIP_MS,
     MIC_BUSY_MESSAGE,
@@ -193,7 +193,7 @@ export const createRecognizerLock = () => {
 export type RecognizerLock = ReturnType<typeof createRecognizerLock>;
 
 /**
- * Hold to listen, release to get the text, all on the phone. Nothing here can reach the cloud path: a phone that cannot
+ * Listens and answers the text, all on the phone. Nothing here can reach the cloud path: a phone that cannot
  * recognize on the device gets a message, never a recording sent elsewhere. `handle` takes the recognizer's events.
  */
 export const createOnDeviceSession = ({
@@ -227,6 +227,8 @@ export const createOnDeviceSession = ({
     let isTooShort = false;
     let startedAt = 0;
     let finals: string[] = [];
+    // What was heard since the last final result: all there is of it when the recognition is cut off.
+    let interim = "";
     let failure: string | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -268,13 +270,22 @@ export const createOnDeviceSession = ({
         }
     };
 
+    /** What was heard. A recognition that was cut off never makes its last words final: after minutes of speaking, they still count. */
+    const heardText = (isCutOff: boolean): string => [...finals, ...isCutOff && interim !== "" ? [interim] : []].join(" ");
+
     /** A recognition that never ends must not hold the recognizer: it is cut off, and the lock let go anyway. */
     const giveUpAfterDeadline = (): void => {
         clearTimeout(timer);
         timer = setTimeout(() => {
             if (isAttached) {
+                const text = isTooShort ? "" : heardText(true);
+
                 onError(failure ?? ON_DEVICE_FAILED_MESSAGE);
                 onPhase("idle");
+
+                if (text !== "") {
+                    onText(text);
+                }
             }
 
             abandon();
@@ -369,6 +380,7 @@ export const createOnDeviceSession = ({
 
             lock.claim(token);
             finals = [];
+            interim = "";
             failure = undefined;
             hasStarted = false;
             hasErrored = false;
@@ -388,7 +400,8 @@ export const createOnDeviceSession = ({
 
     /** This recognition ended: its text goes to the draft, or its failure to the composer. */
     const complete = (): void => {
-        const text = finals.join(" ");
+        const isCutOff = failure !== undefined && !isTooShort;
+        const text = heardText(isCutOff);
 
         // An end this press did not ask for may be an earlier recognition's, with this one still running: it is cut off,
         // so the microphone is never left on without a press. When nothing runs, the abort does nothing.
@@ -402,6 +415,10 @@ export const createOnDeviceSession = ({
             // The screen is gone: nobody to tell.
         } else if (failure !== undefined) {
             onError(failure);
+
+            if (isCutOff && text !== "") {
+                onText(text);
+            }
         } else if (text === "") {
             onError(NOTHING_HEARD_MESSAGE);
         } else {
@@ -428,8 +445,13 @@ export const createOnDeviceSession = ({
         }
 
         if (event.type === "result") {
-            if (event.isFinal && event.transcript.trim() !== "") {
-                finals.push(event.transcript.trim());
+            const heard = event.transcript.trim();
+
+            if (!event.isFinal) {
+                interim = heard;
+            } else if (heard !== "") {
+                finals.push(heard);
+                interim = "";
             }
 
             return;
@@ -474,8 +496,21 @@ export const createOnDeviceSession = ({
                 abandon();
             }
         },
+        /** The person dropped what was said: the recognition is cut off, and nothing comes of it. */
+        discard: async (): Promise<void> => {
+            isHeld = false;
+
+            if (isListening()) {
+                abandon();
+                onPhase("idle");
+            }
+        },
         finish,
         handle,
+        isRecording: (): boolean => isListening() && !isStopping,
+        progress: (): VoiceProgress => {
+            return { isPaused: false, limitSeconds: MAX_CLIP_MS / 1000, seconds: isListening() ? Math.floor((now() - startedAt) / 1000) : 0 };
+        },
         start,
     };
 };

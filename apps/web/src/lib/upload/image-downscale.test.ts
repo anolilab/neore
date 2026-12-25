@@ -442,9 +442,9 @@ describe(downscaleOversizedImage, () => {
                 drawImage: vi.fn(),
                 fillRect: vi.fn(),
             } as unknown as CanvasRenderingContext2D);
-            vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function toBlob(this: HTMLCanvasElement, callback) {
+            vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function toBlob(this: HTMLCanvasElement, callback, type) {
                 // eslint-disable-next-line unicorn/no-this-outside-of-class, unicorn/max-nested-calls -- the spied method is called on its canvas
-                callback(new Blob([new Uint8Array(jpegBytes(this.width))], { type: "image/jpeg" }));
+                callback(new Blob([new Uint8Array(jpegBytes(this.width))], { type }));
             });
 
             return create;
@@ -459,6 +459,39 @@ describe(downscaleOversizedImage, () => {
             expect(result.type).toBe("image/jpeg");
             expect(result.name).toBe("photo.jpg");
             expect(result.size).toBeLessThanOrEqual(TARGET_IMAGE_BYTES);
+        });
+
+        it("re-encodes a light image whose side is too long, and leaves a light photo as taken", async () => {
+            const create = stubBrowser(() => 100);
+            const tall = new File([jpegHead(600, 12_000), new Uint8Array(5000)], "page.jpg", { type: "image/jpeg" });
+            const photo = new File([jpegHead(4032, 3024), new Uint8Array(5000)], "photo.jpg", { type: "image/jpeg" });
+
+            await expect(downscaleOversizedImage(tall)).resolves.toMatchObject({ type: "image/jpeg" });
+            expect(create).toHaveBeenCalledTimes(1);
+            expect(await downscaleOversizedImage(photo)).toBe(photo);
+            expect(create).toHaveBeenCalledTimes(1);
+        });
+
+        it("scales a tall screenshot with an alpha channel as a PNG, and leaves an animated one alone", async () => {
+            stubBrowser(() => 9000);
+
+            const tall = (chunks: [string, number][]) => {
+                const head = pngHead(6, chunks);
+
+                // The IHDR's width and height.
+                head.set([...uint32(1179), ...uint32(12_000)], 16);
+
+                return new File([head, new Uint8Array(5000)], "page.png", { type: "image/png" });
+            };
+            const still = tall([["IDAT", 4]]);
+            const animated = tall([
+                ["acTL", 8],
+                ["IDAT", 4],
+            ]);
+
+            // Heavier than the light original, which is fine: its sides fit now.
+            await expect(downscaleOversizedImage(still)).resolves.toMatchObject({ name: "page.png", size: 9000, type: "image/png" });
+            expect(await downscaleOversizedImage(animated)).toBe(animated);
         });
 
         it("keeps shrinking past the first quality steps until the result fits", async () => {

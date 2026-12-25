@@ -36,10 +36,16 @@ ingestion.
   A PDF's running header or footer that names the page is cut: a line in the first or last two
   non-empty lines of a page that holds a page token and, with each digit
   run replaced by `#`, is in the same band on at least 3 pages and half of the pages. A whole
-  document of 2 to 5 pages needs more than half. The tokens are: `Page 3`, `Seite 3`, `S. 3`, `p. 3`,
-  `Pag. 3`, `Página 3` (also `Page 3 of 10`, `Seite 3 von 10`), the whole line `3 of 10`, and a bare
-  number (`3`, `- 3 -`, `[3]`, `(3)`, `3/10`) only when it is the page's own place in the whole
-  document, a resumed read's offset included, so a list of years or steps is kept. A PDF the
+  document of 2 to 5 pages needs more than half. The odd and the even pages are also judged as two
+  groups, each with that share of its own size, so an alternating layout (`Page 3 | Title` on even
+  pages, `Title | Page 3` on odd ones) is cut on every page. The tokens are: `Page 3`, `Seite 3`,
+  `S. 3`, `p. 3`, `Pag. 3`, `Página 3` (also `Page 3 of 10`, `Seite 3 von 10`), the whole line
+  `3 of 10`, and a bare number (`3`, `- 3 -`, `[3]`, `(3)`, `3/10`). A bare number counts only when
+  it keeps one constant distance below the page's own place in the document (a resumed read's
+  offset included) on the repeating pages: 0 for a numbered document, 2 after two unnumbered cover
+  pages. A list of years or steps has no constant distance and is kept. `(3)` and `[3]` are clause
+  or footnote markers more often than page numbers, so they count only as a whole line in the last
+  lines of a page, never at its top. A PDF the
   container reads in one slice counts as a whole document; a part of a longer document (a slice or a resumed
   read) with fewer than 3 pages cuts nothing. xberg already strips verbatim repeats
   (`strip_repeating_text`); a page number defeats that. Other lines that change by page (`Invoice No. 1001`, `§ 2`, `Figure 3`, `Chapter 4`, `Report - 3`) are content and stay, as are table rows,

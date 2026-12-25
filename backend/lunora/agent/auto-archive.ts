@@ -318,7 +318,9 @@ const attemptMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): 
         return "busy";
     }
 
-    if (thread.status === "running") {
+    // A run that failed left its work undone, whatever merged meanwhile: the chat stays in the list, and the merge stays owed until a
+    // later run ends without failing.
+    if (thread.status === "running" || thread.lastRunFailedAt !== undefined) {
         return "busy";
     }
 

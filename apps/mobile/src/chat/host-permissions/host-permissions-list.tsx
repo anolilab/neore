@@ -5,7 +5,8 @@ import { COLORS } from "@/lib/colors";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { HostPermission, PermissionChoice, PermissionClient } from "./api";
-import { allowChoice, declineChoice, isCommandMissing } from "./api";
+import { allowChoice, declineChoice, isCommandMissing, isPlanMissing } from "./api";
+import { planPieces } from "./plan-pieces";
 import type { HostPermissionText } from "./text";
 import type { HostPermissionsState, PermissionCardState } from "./use-host-permissions";
 import { useHostPermissions } from "./use-host-permissions";
@@ -49,8 +50,29 @@ const declineOnlyNote = (request: HostPermission, text: HostPermissionText): str
         return text.restored;
     }
 
+    if (isPlanMissing(request)) {
+        return text.planMissing;
+    }
+
     return isCommandMissing(request) ? text.commandMissing : undefined;
 };
+
+/** The agent's plan, whole and as it was written: Markdown is not drawn, so nothing in it (a comment, a link's address) can hide. */
+const PlanText = ({ plan, title }: { plan: string; title: string }) => (
+    <View style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, gap: 4, padding: 8 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "600" }}>
+            {title}
+        </Text>
+        <View>
+            {planPieces(plan).map((piece, index) => (
+                // eslint-disable-next-line react-x/no-array-index-key -- the pieces of one plan never move
+                <Text key={index} selectable>
+                    {piece}
+                </Text>
+            ))}
+        </View>
+    </View>
+);
 
 interface CardProps {
     canWrite: boolean;
@@ -72,6 +94,7 @@ const HostPermissionCard = ({ canWrite, card, onAnswer, request, text }: CardPro
             <Text style={{ fontWeight: "600" }}>{request.tool}</Text>
             {request.target === undefined ? null : <Text selectable style={{ fontFamily: "monospace", fontSize: 12 }}>{request.target}</Text>}
             {request.command === undefined ? null : <Text selectable style={{ fontFamily: "monospace", fontSize: 12 }}>{request.command}</Text>}
+            {request.plan === undefined ? null : <PlanText plan={request.plan} title={text.plan} />}
             {request.folder === undefined ? null : <Text style={{ fontSize: 12 }}>{fill(text.inFolder, { folder: request.folder })}</Text>}
             {note === undefined ? null : <Text style={{ fontSize: 12 }}>{note}</Text>}
             {card.failure === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{card.failure}</Text>}

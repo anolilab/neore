@@ -25,6 +25,17 @@ export const deferredAttemptAt = (now: number): number => now + FLAG_OFF_DEFER_M
  */
 export const REFRESH_LEASE_MS = 3 * 60 * 1000;
 
+/**
+ * A grant whose every refresh the provider refused, for this long and at least this often, is over, whatever the provider calls it: the
+ * person is asked to sign in again. A refusal that passes (an app being set up anew, a policy being changed) has a day to do so.
+ */
+export const REFUSED_FOR_GOOD_AFTER_MS = 24 * 60 * 60 * 1000;
+export const REFUSED_FOR_GOOD_COUNT = 5;
+
+/** Pure: whether refusals that began at `since` and were `count` in a row are for good. */
+export const isRefusedForGood = (refusals: { count: number; since: number }, now: number): boolean =>
+    refusals.count >= REFUSED_FOR_GOOD_COUNT && now - refusals.since >= REFUSED_FOR_GOOD_AFTER_MS;
+
 /** The pauses between the tries to save a renewed pair where it was renewed. */
 export const SAVE_RETRY_MS = [250, 1000, 3000];
 

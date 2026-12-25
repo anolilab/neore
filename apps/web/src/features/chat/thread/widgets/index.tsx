@@ -27,6 +27,7 @@ const LazyNearbyPlacesWidget = lazy(() =>
 const LazyStockWidget = lazy(() => import("./stock-widget"));
 const LazyCryptoWidget = lazy(() => import("./crypto-widget"));
 const LazyFlightWidget = lazy(() => import("./flight-widget"));
+const LazyLimitsWidget = lazy(() => import("./limits-widget"));
 const LazyWolframWidget = lazy(() => import("./wolfram-widget"));
 const LazyWebSearchResults = lazy(() => import("./web-search-results"));
 const LazyImageSearchGallery = lazy(() => import("./image-search-gallery"));
@@ -52,6 +53,7 @@ const wrapLazy = <T extends object>(LazyComponent: FC<T>): FC<T> => {
  * Each widget receives `{ output: unknown }` and is responsible for typing its own data.
  */
 const TOOL_WIDGETS: Record<string, FC<{ output: unknown }>> = {
+    checkLimits: wrapLazy(LazyLimitsWidget) as FC<{ output: unknown }>,
     coinData: wrapLazy(LazyCryptoWidget) as FC<{ output: unknown }>,
     coinDataByContract: wrapLazy(LazyCryptoWidget) as FC<{ output: unknown }>,
 

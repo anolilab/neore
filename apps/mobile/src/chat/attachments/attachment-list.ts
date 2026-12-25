@@ -19,6 +19,8 @@ export interface Attachment extends LocalFile {
  * does `upload` send them, and each one's copy on the phone is deleted once it uploaded, was removed, or the chat was left.
  */
 export interface AttachmentList {
+    /** Puts more files after the ones that are there. */
+    add: (files: ReadonlyArray<LocalFile>) => void;
     /** Stops an upload at once, whatever it waits for: nothing is sent, and the files stay to try again. */
     cancel: () => void;
     /** Empties the list: a send took its files. */
@@ -80,6 +82,9 @@ export const createAttachmentList = (files: ReadonlyArray<LocalFile>, discard: (
     };
 
     return {
+        add: (added) => {
+            write([...items, ...added]);
+        },
         cancel: () => {
             running?.abort();
         },

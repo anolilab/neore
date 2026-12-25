@@ -5,7 +5,9 @@
  * ours and its contents are only ever compared, never run. A second file counts the starts in a row on which the update
  * check or download failed, so a lasting failure is said once and a single offline start is not.
  */
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+
+import { writeFileAtomicSync } from "./atomic-file";
 
 export const PENDING_UPDATE_FILE = "pending-update.json";
 export const UPDATE_FAILURES_FILE = "update-failures.json";
@@ -123,10 +125,7 @@ const read = (file: string): string | undefined => {
 export const readPendingUpdate = (file: string): PendingUpdate | undefined => parsePendingUpdate(read(file));
 
 const write = (file: string, data: PendingUpdate | UpdateFailures): void => {
-    const temporary = `${file}.tmp`;
-
-    writeFileSync(temporary, JSON.stringify(data));
-    renameSync(temporary, file);
+    writeFileAtomicSync(file, JSON.stringify(data));
 };
 
 export const writePendingUpdate = (file: string, pending: PendingUpdate): void => {
