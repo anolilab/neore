@@ -87,6 +87,8 @@ export interface GatewayModelDefinition {
     supportsMultimodal: boolean;
     /** Supports file attachments (text models) */
     supportsFileInput: boolean;
+    /** Takes a recording as input (text models) */
+    supportsAudioInput?: boolean;
 
     // ── Image/video capabilities ─────────────────────────────────────
     /** Supported aspect ratios (e.g. ["1:1", "16:9"]) */
@@ -180,6 +182,7 @@ for (const m of allModels) {
     lines.push(`        supportsTools: ${m.supportsToolCalling !== false && mode === "text"},`);
     lines.push(`        supportsMultimodal: ${m.supportsImages === true},`);
     lines.push(`        supportsFileInput: ${m.supportsFileInput === true},`);
+    if (m.supportsAudioInput) lines.push(`        supportsAudioInput: true,`);
     // Image/video capabilities
     if (m.aspectRatios?.length) lines.push(`        aspectRatios: ${formatArray([...m.aspectRatios])},`);
     if (m.maxResolution) lines.push(`        maxResolution: ${quote(m.maxResolution)},`);

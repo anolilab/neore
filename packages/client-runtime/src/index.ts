@@ -28,4 +28,5 @@ export * from "./thread-collection-status";
 export * from "./token-refresh";
 export * from "./unlock-proofs";
 export * from "./use-restored-own-text";
+export * from "./voice-note-wav";
 export * from "./ws-ticket";
