@@ -183,6 +183,7 @@ const runAgent = async (
         beforeThread: ensureAccountLive,
         chainSource: chainSourceKey("task", round.taskId),
         chainTaskRunId: round.runId,
+        feature: "task",
         ...("threadId" in thread && (claim.freshContext ? { freshContext: true } : { keepLastRequest: true })),
         memory: false,
         model,

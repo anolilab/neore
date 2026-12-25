@@ -80,7 +80,7 @@ interface ChatCompleted {
     threadId: string;
 }
 
-const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
+export const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
     const file = await readConfig(context.configFile);
     const credentials = resolveCredentials(file, context.io.env);
     const apiKey = flags["api-key"] ?? credentials.apiKey;
@@ -959,6 +959,8 @@ const policyLines = (entry: PolicyEntry): string[] => {
         `providers:     ${policy.providers ? policy.providers.allowed.join(", ") : "any"}`,
         `permissionCap: ${policy.permissionCap ?? "none"}`,
         `maxThreadMode: ${policy.maxThreadMode ?? "none"}`,
+        `retention:     ${policy.retention ? `archived chats are deleted after ${String(policy.retention.archivedDays)} days` : "none"}`,
+        `telemetry:     ${policy.telemetry === "off" ? "off for every member" : "each member's own choice"}`,
     ];
 
     const settings = Object.entries(policy.settings ?? {});

@@ -1794,6 +1794,13 @@ export const importShardRows = internalMutation
         };
 
         for (const row of rows) {
+            // The week before an archived chat is deleted counts from a notice the account got. One the guest got says nothing to it, so the
+            // chat comes without it, and needs a notice of the account's own. A chat the guest kept from deletion stays kept.
+            if (args.table === "archivedChatRetention" && row["state"] === "announced") {
+                present.push(row["_id"] as string);
+                continue;
+            }
+
             const id = row._id as string;
             const key = markerKey(args.from, args.table, id);
             const existing = (await db.get(args.table, id)) as Record<string, unknown> | null;
