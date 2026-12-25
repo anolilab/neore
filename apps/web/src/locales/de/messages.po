@@ -18,9 +18,8 @@ msgstr ""
 msgid " · model: {modelFilter}"
 msgstr " · Modell: {modelFilter}"
 
-#. placeholder {0}: processedData.length
-#. placeholder {1}: visibleHeaders.length
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#. placeholder {0}: shown.length
+#. placeholder {1}: visible.length
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "- {0, plural, one {# row} other {# rows}}, {1, plural, one {# column} other {# columns}}"
 msgstr "- {0, plural, one {# Zeile} other {# Zeilen}}, {1, plural, one {# Spalte} other {# Spalten}}"
@@ -40,6 +39,10 @@ msgstr ", ungelesen"
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "… ({omitted, plural, one {# more character not shown} other {# more characters not shown}}; approving runs the whole call)"
 msgstr "… ({omitted, plural, one {# weiteres Zeichen nicht angezeigt} other {# weitere Zeichen nicht angezeigt}}; eine Genehmigung führt den ganzen Aufruf aus)"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-source.tsx
+msgid "… {cut} more characters are not shown"
+msgstr "… {cut} weitere Zeichen werden nicht angezeigt"
 
 #. placeholder {0}: state.conversations.length - 10
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -177,8 +180,12 @@ msgid "(expected)"
 msgstr "(erwartet)"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
-msgid "(filtered from {unfilteredRows})"
-msgstr "(gefiltert aus {unfilteredRows})"
+msgid "(filtered from {allRows})"
+msgstr "(gefiltert aus {allRows})"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#~ msgid "(filtered from {unfilteredRows})"
+#~ msgstr "(gefiltert aus {unfilteredRows})"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(link not followed: this repository holds more links than one search follows)"
@@ -1080,6 +1087,10 @@ msgstr "{characterCount}/{maxLength} Zeichen"
 msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
 msgstr "{chats, plural, one {# Chat. Öffnen, um ihn anzusehen oder zu behalten.} other {# Chats. Öffnen, um sie anzusehen oder einen zu behalten.}}"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{checks, plural, one {# failing check} other {# failing checks}}"
+msgstr "{checks, plural, one {# fehlgeschlagene Prüfung} other {# fehlgeschlagene Prüfungen}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, one {# Node} other {# Nodes}}"
@@ -1088,9 +1099,17 @@ msgstr "{childCount, plural, one {# Node} other {# Nodes}}"
 msgid "{chosenName}, {position} of {total}"
 msgstr "{chosenName}, {position} von {total}"
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{columnCount, plural, one {# column} other {# columns}}"
+msgstr "{columnCount, plural, one {# Spalte} other {# Spalten}}"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, one {# Kommentar wartet auf das Absenden} other {# Kommentare warten auf das Absenden}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{comments, plural, one {# unresolved comment} other {# unresolved comments}}"
+msgstr "{comments, plural, one {# offener Kommentar} other {# offene Kommentare}}"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker-button.tsx
 msgid "{comparisonCount, plural, one {# model} other {# models}}"
@@ -1207,6 +1226,10 @@ msgstr "{count} in der Warteschlange – wird gesendet, wenn die Bearbeitung end
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count} queued — waiting for the permission mode to save"
 msgstr "{count} in der Warteschlange – wartet auf das Speichern des Berechtigungsmodus"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{cutColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
+msgstr "{cutColumns, plural, one {+# weitere Spalte wird nicht angezeigt.} other {+# weitere Spalten werden nicht angezeigt.}}"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{date}: {replies}, {cost}"
@@ -1350,8 +1373,8 @@ msgid "{hidden} more"
 msgstr "{hidden} weitere"
 
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
-msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
-msgstr "{hiddenColumns, plural, one {+# weitere Spalte wird nicht angezeigt.} other {+# weitere Spalten werden nicht angezeigt.}}"
+#~ msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
+#~ msgstr "{hiddenColumns, plural, one {+# weitere Spalte wird nicht angezeigt.} other {+# weitere Spalten werden nicht angezeigt.}}"
 
 #: src/features/develop/components/files-tab.tsx
 msgid "{hiddenCount, plural, one {# viewed file is hidden} other {# viewed files are hidden}}"
@@ -2004,9 +2027,17 @@ msgstr "{resultCount} Ergebnisse"
 msgid "{reviewCount} tasks need your review"
 msgstr "{reviewCount} Aufgaben warten auf deine Prüfung"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{reviews, plural, one {# review asking for changes} other {# reviews asking for changes}}"
+msgstr "{reviews, plural, one {# Review mit Änderungswunsch} other {# Reviews mit Änderungswünschen}}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 msgid "{rowCount, plural, one {# row deleted} other {# rows deleted}}"
 msgstr "{rowCount, plural, one {# Zeile gelöscht} other {# Zeilen gelöscht}}"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "{rowCount, plural, one {# row} other {# rows}}"
+msgstr "{rowCount, plural, one {# Zeile} other {# Zeilen}}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "{rowsNeeded, plural, one {Add # new row to the table and paste all data} other {Add # new rows to the table and paste all data}}"
@@ -2175,6 +2206,10 @@ msgstr "{totalReplies} im letzten Jahr ({activeDays}), {totalCost} ausgegeben."
 #: src/features/develop/components/readiness-card.tsx
 msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
 msgstr "{undatedApprovals, plural, one {# Genehmigung, aber für welchen Commit, ist nicht bekannt.} other {# Genehmigungen, aber für welchen Commit, ist nicht bekannt.}}"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "{unlisted, plural, one {# not listed} other {# not listed}}"
+msgstr "{unlisted, plural, one {# nicht aufgelistet} other {# nicht aufgelistet}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4006,6 +4041,10 @@ msgstr "Zu Favoriten hinzugefügt"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Added to the thread"
 msgstr "Zum Thread hinzugefügt"
+
+#: src/features/chat/host/host-quote-chips.tsx
+msgid "Added to your message"
+msgstr "Zu deiner Nachricht hinzugefügt"
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Added to your review"
@@ -9344,7 +9383,7 @@ msgstr "Einfärben"
 msgid "Colour days by"
 msgstr "Tage einfärben nach"
 
-#: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
+#: ../../packages/ui/src/components/spreadsheet/use-sheet-view.ts
 msgid "Column {index}"
 msgstr "Spalte {index}"
 
@@ -14636,6 +14675,16 @@ msgstr "Bearbeiten und ausführen"
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Edit as JSON"
 msgstr "Als JSON bearbeiten"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text"
+msgstr "Als Text bearbeiten"
+
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Edit as text: {label}"
+msgstr "Als Text bearbeiten: {label}"
 
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
@@ -21763,6 +21812,10 @@ msgstr "Sie ist {0} groß und damit größer, als die Dateiansicht öffnet."
 msgid "It is a link, a device or a file the computer could not read."
 msgstr "Es ist ein Link, ein Gerät oder eine Datei, die der Computer nicht lesen konnte."
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "It is in the added prompt “{label}”."
+msgstr "Es steht im hinzugefügten Prompt „{label}“."
+
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "It is larger than 48 KB."
 msgstr "Er ist größer als 48 KB."
@@ -23509,6 +23562,10 @@ msgstr "Tabelle wird geladen…"
 msgid "Loading statistics…"
 msgstr "Statistiken werden geladen…"
 
+#: src/features/canvas/canvas-panel.tsx
+msgid "Loading table…"
+msgstr "Tabelle wird geladen…"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Loading tasks…"
 msgstr "Aufgaben werden geladen…"
@@ -24808,6 +24865,10 @@ msgstr "Zellen verbinden"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "Merge-Commit"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Merge conflicts"
+msgstr "Merge-Konflikte"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merge it"
@@ -26622,7 +26683,6 @@ msgstr "Newsletter-Hero-Bild"
 
 #: ../../packages/ui/src/components/ai-elements/inline-citation.tsx
 #: ../../packages/ui/src/components/pagination.tsx
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Next"
@@ -26970,8 +27030,8 @@ msgstr "Keine Tagesdaten für diesen Zeitraum."
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: src/features/canvas/canvas-sheet-viewer.tsx
-msgid "No data"
-msgstr "Keine Daten"
+#~ msgid "No data"
+#~ msgstr "Keine Daten"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
@@ -28696,6 +28756,10 @@ msgstr "Es werden nur die besten Treffer durchsucht, daher fehlt womöglich ein 
 msgid "Only the first {0} projects are listed here."
 msgstr "Hier werden nur die ersten {0} Projekte aufgeführt."
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Only the first {allRows} rows are shown."
+msgstr "Nur die ersten {allRows} Zeilen werden angezeigt."
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts
 msgid "Only the first {MAX_DOCUMENTS_PER_IMPORT} documents were imported."
 msgstr "Nur die ersten {MAX_DOCUMENTS_PER_IMPORT} Dokumente wurden importiert."
@@ -30009,7 +30073,6 @@ msgstr "Pacific Time (USA & Kanada)"
 msgid "page"
 msgstr "Seite"
 
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Page {currentPage} of {totalPages}"
 msgstr "Seite {currentPage} von {totalPages}"
@@ -31397,7 +31460,6 @@ msgstr "Vorschau: {label}"
 
 #: ../../packages/ui/src/components/ai-elements/inline-citation.tsx
 #: ../../packages/ui/src/components/pagination.tsx
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Previous"
 msgstr "Zurück"
@@ -33305,6 +33367,8 @@ msgid "Remove {fileName}"
 msgstr "{fileName} entfernen"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Remove {label}"
 msgstr "{label} entfernen"
 
@@ -36762,6 +36826,10 @@ msgstr "scharfe Details"
 msgid "Sharpen"
 msgstr "Schärfen"
 
+#: src/features/canvas/canvas-sheet-viewer.tsx
+msgid "Sheet"
+msgstr "Tabellenblatt"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Sheet 1"
 msgstr "Blatt 1"
@@ -36854,6 +36922,10 @@ msgstr "Alle Anweisungen für „{title}“ anzeigen"
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show all tasks"
 msgstr "Alle Aufgaben anzeigen"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Show as"
+msgstr "Anzeigen als"
 
 #: ../../packages/chat-ui/src/chat/page-context-chip.tsx
 msgid "Show attached content"
@@ -36983,6 +37055,10 @@ msgstr "Quelle anzeigen"
 msgid "Show the new version"
 msgstr "Neue Version anzeigen"
 
+#: src/features/chat/thread/flagged-prompt-note.tsx
+msgid "Show the prompt"
+msgstr "Prompt anzeigen"
+
 #: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
@@ -37030,7 +37106,6 @@ msgstr "{0} Benutzer werden angezeigt. Weitere Benutzer verfügbar."
 msgid "Showing {0}-{1} of {2} prompts"
 msgstr "{0}-{1} von {2} Prompts werden angezeigt"
 
-#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Showing {firstShown} to {lastShown} of {totalRows} rows"
 msgstr "Zeilen {firstShown} bis {lastShown} von {totalRows}"
@@ -37865,6 +37940,10 @@ msgstr "Solide Allzweck-Fähigkeiten"
 msgid "Solid performance across most task types"
 msgstr "Solide Leistung bei den meisten Aufgabentypen"
 
+#: src/features/develop/lib/fix-prompts.ts
+msgid "some comments not read"
+msgstr "einige Kommentare nicht gelesen"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Some images from this run could not be saved."
 msgstr "Einige Bilder aus diesem Lauf konnten nicht gespeichert werden."
@@ -37992,6 +38071,11 @@ msgstr "Soundeffekte aktiviert"
 msgid "Source"
 msgstr "Quelle"
 
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgctxt "the text of a file, beside its table"
+msgid "Source"
+msgstr "Quelltext"
+
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
@@ -38011,6 +38095,10 @@ msgstr "Quelle {position}: {0}, Abschnitt {1}"
 #: src/features/workflow/templates/index.ts
 msgid "Source Image"
 msgstr "Quellbild"
+
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+msgid "Source of {title}"
+msgstr "Quelltext von {title}"
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Sourdough with less salt"
@@ -39788,6 +39876,8 @@ msgstr "Mit Tab zu den Zoom-Schaltflächen springen, dann zoomen Plus und Minus,
 
 #: ../../packages/ui/src/components/chat-markdown.tsx
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx
+#: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
+#: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"

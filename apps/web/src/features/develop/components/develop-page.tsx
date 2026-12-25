@@ -1,10 +1,10 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { hostFor, hostsOf } from "@neore/backend/source-control/develop-hosts";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { Skeleton } from "@neore/ui/components/skeleton";
 
-import { hostFor, hostsOf } from "../lib/hosts";
 import type { DevelopSearch, DevelopTab } from "../lib/search";
 import { useDevelopHost } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";

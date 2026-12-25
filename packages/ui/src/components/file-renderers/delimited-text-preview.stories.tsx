@@ -43,7 +43,7 @@ export const Tsv: Story = {
 export const ManyColumns: Story = {
     args: { filename: "wide.csv", url: dataUrl(manyColumns(60), "text/csv") },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("+10 more columns are not shown.")).toBeVisible();
+        await expect(await canvas.findByText(/\+10 more columns are not shown\./u)).toBeVisible();
     },
 };
 
