@@ -44,6 +44,7 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         resultSummary: null,
         reviewNote: null,
         runDestination: null,
+        scope: null,
         skillId: null,
         sourceThreadId: null,
         status: "todo",

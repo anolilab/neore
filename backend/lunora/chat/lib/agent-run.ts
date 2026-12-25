@@ -314,8 +314,8 @@ export const setResearchDepth = (ctx: object, researchDepth: ResearchDepth): voi
 };
 
 /** The agent forwards the action ctx to tools as their `ToolCtx`, which declares `chainSource`; the action ctx has no such field. */
-export const setChainSource = (ctx: object, chainSource: string | undefined): void => {
-    (ctx as { chainSource?: string }).chainSource = chainSource;
+export const setChainSource = (ctx: object, chainSource: string | undefined, chainTaskRunId?: string): void => {
+    Object.assign(ctx, { chainSource, chainTaskRunId });
 };
 
 /** The agent forwards the action ctx to tools as their `ToolCtx`, which declares `dispatchOrigin`; the action ctx has no such field. */
@@ -2135,7 +2135,7 @@ export const resumeApprovedRun = async (
             autoMediaEnrichment: config.autoMediaEnrichment,
             botLookup,
             // The paused child's chain: a task's project narrows its servers as before the pause.
-            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
+            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource, chainTaskRunId: config.chainTaskRunId }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
             // An admin's answer to the approval marks the continuation too (`tool-approval-claim.ts`).
@@ -2310,7 +2310,7 @@ export const resumeApprovedRun = async (
         // The snapshot keeps what started the run: a person answering an approval does not make it the lead's.
         setDispatchOrigin(ctx, config.dispatchOrigin ?? "lead");
         // And the chain it belongs to, so what it delegates next still counts toward its task's or trigger's limit.
-        setChainSource(ctx, config.chainSource);
+        setChainSource(ctx, config.chainSource, config.chainTaskRunId);
 
         if (subAgentChild) {
             setHeadlessRun(ctx);

@@ -929,7 +929,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_delivery.setTaskDelivery` | mutation | authMutation + RL | tasks | row.userId == caller; a recurring task no coding agent works; a named connection must be the caller's own, active, paired to a one-to-one chat, on Telegram or Slack; it is re-read before every send | ok — new; what leaves is generic text and a link (`notifications/messenger-delivery.ts`) |
 | `tasks_functions.cancelTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.createGoal` | mutation | authMutation + RL | goals | caller-scoped (ctx.user) | ok |
-| `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks, userSettings | caller-scoped (ctx.user); `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
+| `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks, knowledgeFiles, knowledgeCollections, userSettings | caller-scoped (ctx.user); every file, collection and skill named in `scope` must be readable by the caller; `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
 | `tasks_functions.deleteGoal` | mutation | authMutation + RL | goals | owner helper | ok |
 | `tasks_functions.deleteTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.getTaskBoard` | query | authQuery | — | caller-scoped (ctx.user) | ok |
@@ -938,7 +938,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_functions.reviewTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.runTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.updateGoal` | mutation | authMutation + RL | goals | owner helper | ok |
-| `tasks_functions.updateTask` | mutation | authMutation + RL | goals, skills, tasks, userSettings | owner helper; `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
+| `tasks_functions.updateTask` | mutation | authMutation + RL | goals, skills, tasks, knowledgeFiles, knowledgeCollections, userSettings | owner helper; every file, collection and skill newly named in `scope` must be readable by the caller; leaving `scope` out keeps it; `timezoneMode: "follow"` reads the caller's own `userSettings.timezone` | ok |
 | `tasks_suggestions.acceptTaskSuggestion` | mutation | authMutation + RL | taskSuggestions, goals, skills, tasks | row.userId == caller (else NOT_FOUND); refused while the switch or memory is off or the row is not pending; creates the task through `insertTask` | ok — new |
 | `tasks_suggestions.dismissTaskSuggestion` | mutation | authMutation + RL | taskSuggestions | row.userId == caller (else NOT_FOUND); pending rows only | ok — new |
 | `tasks_suggestions.listTaskSuggestions` | query | authQuery | taskSuggestions | caller-scoped (ctx.user); pending rows only, at most 20; empty while the switch or memory is off | ok — new |
