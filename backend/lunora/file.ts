@@ -29,7 +29,7 @@ import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
 import { authAction, authMutation, authQuery, rateLimit } from "./lib/crpc";
-import { RETRYABLE_EXTRACTION_REASONS, extractionReasonOf } from "./lib/extraction-reason";
+import { RETRYABLE_EXTRACTION_REASONS, extractionReasonOf, isStalePending } from "./lib/extraction-reason";
 import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { displayUrlExpiresInSeconds } from "./lib/storage-ref";
 import { currentUserShard } from "./lib/shard-context";
@@ -115,6 +115,12 @@ export const getChatFileExtraction = authQuery
             return null;
         }
 
+        // A run that was never scheduled (a commit failed after the global write) leaves `pending` for good: past five minutes it reads as an
+        // unavailable reader, so the chip offers "Try again".
+        if (isStalePending(file, Date.now())) {
+            return { reason: "unavailable" as const, status: "failed" as const };
+        }
+
         return file.extractionStatus === "failed"
             ? { reason: extractionReasonOf(file.extractionReason), status: "failed" as const }
             : { status: file.extractionStatus ?? ("pending" as const) };
@@ -127,12 +133,22 @@ export const getChatFileExtraction = authQuery
  */
 export const startReadingAgain = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    file: { _id: string; mediaType: string; storageId: string },
+    file: { _id: string; extractionPendingAt?: number; extractionStatus?: string; mediaType: string; storageId: string },
+    now: number,
 ): Promise<boolean> => {
-    const { applied } = await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, {
-        patch: { extractionStatus: "pending" },
-        where: { discardingAt: null, extractionStatus: "failed" },
-    });
+    // From `failed`, or from a `pending` that has gone stale (it is shown as failed): the write names the state it read.
+    const { applied } = await ctx.db.patchIf(
+        "chatFiles",
+        file._id as Id<"chatFiles">,
+        {
+            patch: { extractionPendingAt: now, extractionStatus: "pending" },
+            where: {
+                discardingAt: null,
+                extractionStatus: file.extractionStatus === "pending" ? "pending" : "failed",
+                ...(file.extractionStatus === "pending" && { extractionPendingAt: file.extractionPendingAt }),
+            },
+        } as never,
+    );
 
     if (!applied) {
         return false;
@@ -145,7 +161,7 @@ export const startReadingAgain = async (
             storageId: file.storageId,
         });
     } catch (error) {
-        await ctx.db.patch("chatFiles", file._id as Id<"chatFiles">, { extractionStatus: "failed" });
+        await ctx.db.patch("chatFiles", file._id as Id<"chatFiles">, { extractionReason: "unavailable", extractionStatus: "failed" });
 
         throw error;
     }
@@ -178,13 +194,15 @@ export const retryChatFileExtraction = authMutation
         if (
             !file ||
             file.discardingAt !== undefined ||
-            file.extractionStatus !== "failed" ||
-            !RETRYABLE_EXTRACTION_REASONS.has(extractionReasonOf(file.extractionReason))
+            !(
+                isStalePending(file, ctx.now) ||
+                (file.extractionStatus === "failed" && RETRYABLE_EXTRACTION_REASONS.has(extractionReasonOf(file.extractionReason)))
+            )
         ) {
             return false;
         }
 
-        return await startReadingAgain(ctx, file);
+        return await startReadingAgain(ctx, file, ctx.now);
     });
 
 /**

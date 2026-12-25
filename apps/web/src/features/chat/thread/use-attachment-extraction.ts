@@ -9,8 +9,6 @@ import { showError } from "@/lib/toast";
 
 export type ExtractionStatus = "completed" | "failed" | "pending" | "processing" | "unsupported";
 
-/** Why a document could not be read (`chatFiles.extractionReason`). */
-
 /** Reasons a second attempt can fix: the reader was slow or away, the file is fine. */
 export const isRetryableExtractionReason = (reason: ExtractionReason | undefined): boolean => reason !== undefined && RETRYABLE_EXTRACTION_REASONS.has(reason);
 

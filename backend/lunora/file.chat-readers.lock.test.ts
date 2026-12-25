@@ -5,13 +5,14 @@
  * carries its valid proof. Each refusal has a positive twin.
  */
 import { lunoraTest } from "@lunora/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mintUnlockProof, newPasscodeEpoch } from "./lib/thread-lock";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { changeMessageFiles } from "./agent/files";
 import { getChatFileExtraction, getChatFileImageUrl, retryChatFileExtraction, startReadingAgain } from "./file";
+import { STALE_PENDING_MS } from "./lib/extraction-reason";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -239,10 +240,51 @@ describe("a failed extraction's reason and its retry", () => {
                     },
                 } as never,
                 row,
+                Date.now(),
             );
         };
 
         await expect(run(refusing)).rejects.toThrow("queue down");
         expect(await statusOf(openFileId)).toBe("failed");
+    });
+
+    describe("a run that was never scheduled", () => {
+        const pendingSince = async (fileId: string, at: number) =>
+            await run(async (ctx) => {
+                await ctx.db.patch("chatFiles", fileId, { extractionPendingAt: at, extractionStatus: "pending" });
+            });
+
+        beforeEach(() => {
+            vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["Date"] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("reads as pending for five minutes, then as an unavailable reader", async () => {
+            await pendingSince(openFileId, Date.now());
+
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ status: "pending" });
+
+            vi.setSystemTime(Date.now() + STALE_PENDING_MS + 1);
+
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({
+                reason: "unavailable",
+                status: "failed",
+            });
+        });
+
+        it("never calls a pending row with no stamp stale, and offers Try again for a stale one", async () => {
+            vi.setSystemTime(Date.now() + 10 * STALE_PENDING_MS);
+            await expect(as(OWNER).query(getChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toEqual({ status: "pending" });
+
+            await pendingSince(openFileId, Date.now() - STALE_PENDING_MS - 1);
+            await expect(as(OWNER).mutation(retryChatFileExtraction as never, { fileId: openFileId } as never)).resolves.toBe(true);
+
+            const row = await run(async (ctx) => await ctx.db.chatFiles.findFirst({ where: { _id: openFileId } }));
+
+            expect(row.extractionPendingAt).toBe(Date.now());
+        });
     });
 });

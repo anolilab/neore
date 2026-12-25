@@ -85,3 +85,9 @@ export const classifyParserAnswer = (status: number, body: unknown): ExtractionR
 
     return status >= 500 ? "unavailable" : "failed";
 };
+
+/** A `pending` row this old has lost its job (a commit that failed after the global write): the chip says so and offers "Try again". */
+export const STALE_PENDING_MS = 5 * 60 * 1000;
+
+export const isStalePending = (file: { extractionPendingAt?: number; extractionStatus?: string }, now: number): boolean =>
+    file.extractionStatus === "pending" && file.extractionPendingAt !== undefined && now - file.extractionPendingAt > STALE_PENDING_MS;

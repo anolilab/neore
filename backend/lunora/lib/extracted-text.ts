@@ -50,8 +50,11 @@ export const extractedTextPreview = (bytes: Uint8Array): string => utf8Prefix(by
  */
 export const MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES = 1_900_000;
 
-/** Room kept in the budget for a document's cut marker. */
-const MARKER_RESERVE_BYTES = 300;
+const encoder = new TextEncoder();
+
+/** The UTF-8 bytes of the string `text` fields of `parts`: what a message already carries when documents are added to it. */
+export const textBytesOf = (parts: ReadonlyArray<{ text?: unknown }>): number =>
+    parts.reduce((sum, part) => sum + (typeof part.text === "string" ? encoder.encode(part.text).byteLength : 0), 0);
 
 /** The columns {@link readDocumentTexts} reads of one attached document. */
 export interface ExtractedDocument {
@@ -85,13 +88,19 @@ const withCut = (text: string, maxBytes: number, document: ExtractedDocument, to
  * character count says it cannot fit). Otherwise the row's preview stands in, cut to what is left, with a marker saying how much of
  * the text it is. An object that cannot be read is logged and treated the same way. `undefined` for a document with no text.
  */
-export const readDocumentTexts = async (ctx: { storage?: unknown }, documents: ExtractedDocument[]): Promise<(string | undefined)[]> => {
-    let left = MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES;
+export const readDocumentTexts = async (
+    ctx: { storage?: unknown },
+    documents: ExtractedDocument[],
+    /** Bytes the message's other text (the person's words, page context) already takes of the budget. */
+    alreadyUsedBytes = 0,
+): Promise<(string | undefined)[]> => {
+    let left = Math.max(0, MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES - alreadyUsedBytes);
     const texts: (string | undefined)[] = [];
 
     for (const document of documents) {
-        const room = Math.max(0, left - MARKER_RESERVE_BYTES);
         const total = document.extractedChars ?? document.extractedText?.length ?? 0;
+        // Room for the text itself: what is left, less the marker this document may need (its real length, the file name included).
+        const room = Math.max(0, left - encoder.encode(cutMarker(document.filename, total, total)).byteLength - 2);
         let text = document.extractedText;
         let whole = !document.extractedTextKey;
 

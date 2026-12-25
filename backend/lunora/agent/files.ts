@@ -257,6 +257,7 @@ export async function addFileHandler(context: MutationContext, args: InferArgs<t
 
     try {
         insertedId = await context.db.insert("chatFiles", {
+            extractionPendingAt: Date.now(),
             extractionStatus: "pending",
             filename: args.filename,
             hash: args.hash,

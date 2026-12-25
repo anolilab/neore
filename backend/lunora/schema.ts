@@ -896,6 +896,8 @@ export const schema = defineSchema({
         extractedTextKey: v.optional(v.string()),
         /** Worded for a person (`lib/extraction-reason.ts`); never the parser's own answer. */
         extractionError: v.optional(v.string()),
+        /** Set when the row goes to `pending`; a `pending` row older than `STALE_PENDING_MS` is shown as failed (`lib/extraction-reason.ts`). */
+        extractionPendingAt: v.optional(v.number()),
         extractionReason: v.optional(vExtractionReason),
         extractionStatus: v.optional(
             v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),

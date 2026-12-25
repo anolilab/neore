@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import type { ExtractionReason } from "@neore/backend/extraction-reason";
 import type { FC } from "react";
 import { useId } from "react";
 
-import type { ExtractionReason } from "./use-attachment-extraction";
 import { isRetryableExtractionReason } from "./use-attachment-extraction";
 
 /** The wording of a failed reading, for the person; chosen here by reason, never taken from the backend. */

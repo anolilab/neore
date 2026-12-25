@@ -37,6 +37,7 @@ vi.mock("../lib/services", async (importOriginal) => {
 const OWNER = "user-owner";
 const CUT_PREVIEW = /^x+\n\n\[Only the first 262144 of 1900001 characters of plan\.docx are shown\.\]$/u;
 const CUT_OF_700K = /Only the first \d+ of 700000 characters/u;
+const CUT_TO_NOTHING = /^\n\n\[Only the first 0 of 1200000/u;
 const LEAKED_WORDING = /xberg|pdfium|[{}]|Parser returned/u;
 const HASH = "a".repeat(64);
 // The old shared form of a key, which needs no upload record to be stored (`lib/chat-file-key.ts`).
@@ -297,6 +298,21 @@ describe("extracted text past the row's preview", () => {
         expect(texts[0]).not.toContain("Only the first");
         expect(texts[1]).toContain("Only the first");
         expect(bytes[0]! + bytes[1]!).toBeLessThanOrEqual(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES);
+    });
+
+    it("counts the person's own text and the marker's real length against the message's budget", async () => {
+        await saveBig("a".repeat(1_200_000));
+
+        const document = { ...(await readers()), filename: `${"n".repeat(200)}.docx` };
+        const typed = 800_000;
+        const [text] = await readDocumentTexts({ storage: bucket }, [document], typed);
+
+        expect(typed + new TextEncoder().encode(text).byteLength).toBeLessThanOrEqual(MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES);
+        expect(text).toContain("Only the first");
+
+        const [none] = await readDocumentTexts({ storage: bucket }, [document], MAX_EXTRACTED_TEXT_IN_MESSAGE_BYTES + 5);
+
+        expect(none).toMatch(CUT_TO_NOTHING);
     });
 
     it("falls back to the preview, with a marker, when the object cannot be read", async () => {

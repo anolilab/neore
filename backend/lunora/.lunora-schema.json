@@ -6815,6 +6815,12 @@
           "optional": true,
           "unique": false
         },
+        "extractionPendingAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "extractionReason": {
           "kind": "union",
           "nullable": false,
