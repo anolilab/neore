@@ -17,7 +17,7 @@ import { runAfterOnShard } from "../lib/shard-scheduler";
 import type { OpenHost } from "./open-host";
 import { openHost } from "./open-host";
 import type { PullRequestKey } from "./pr-snooze";
-import { endFollower, followersOf, pullRequestKeyOf, wakeFollower } from "./pr-snooze";
+import { countsFrom, endFollower, followersOf, pullRequestKeyOf, wakeFollower } from "./pr-snooze";
 import type { PullRequestSnoozeState } from "./pr-snooze-logic";
 import { decideSnooze } from "./pr-snooze-logic";
 import { pullRequestLinksOf } from "./pr-thread-links";
@@ -120,7 +120,7 @@ export const readSnoozeTarget = internalQuery
     .output(v.union(v.null(), v.object({ noteAt: v.number() })))
     .query(async ({ args, ctx }) => {
         const links = await pullRequestLinksOf(ctx, args.userId, args.repository, args.number);
-        const since = links.flatMap(({ snooze }) => (snooze?.lease === args.lease ? [snooze.since] : []));
+        const since = links.flatMap(({ createdAt, snooze }) => (snooze?.lease === args.lease ? [countsFrom({ createdAt, snooze })] : []));
 
         // From the second before the earliest snooze: the host's times are whole seconds, and a comment must be later than what is asked for.
         return since.length === 0 ? null : { noteAt: Math.min(...since) - 1000 };
@@ -174,10 +174,12 @@ export const recordSnoozeObservation = internalMutation
         const waiting: { link: Doc<"pullRequestThreads">; state: PullRequestSnoozeState }[] = [];
 
         for (const follower of followers) {
-            const decision = decideSnooze(follower.link.snooze, observation);
+            const { snooze } = follower.link;
+            const decision = decideSnooze({ ...snooze, since: countsFrom(follower.link) }, observation);
 
             if (decision.action === "keep") {
-                waiting.push({ link: follower.link, state: decision.state });
+                // The chat's own time stays on the link: it is what ties the two together.
+                waiting.push({ link: follower.link, state: { ...decision.state, since: snooze.since } });
             } else if (decision.action === "over") {
                 await endFollower(ctx, follower, decision.reason);
             } else {
