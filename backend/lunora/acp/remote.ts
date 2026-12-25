@@ -52,7 +52,7 @@ import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } f
 import { openHostSession } from "./lib/start-session";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
-import { projectStartBranches, readableProject, writableProject } from "../projects/functions";
+import { readableProject, writableProject } from "../projects/functions";
 import { hostChannelRefusal } from "./lib/host-channel";
 import { optionOf, requestOf } from "./lib/call-request";
 import { hostRequestsNow, liveHostStream } from "./lib/waiting-requests";
@@ -247,7 +247,7 @@ export const startHostSessionFor = async (
             ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
             threadId,
             userId,
-            ...(inOwnWorktree && { worktree: project === null ? {} : { startBranches: await projectStartBranches(ctx, project._id) } }),
+            ...(inOwnWorktree && { worktree: {} }),
         },
         ctx.now,
     );

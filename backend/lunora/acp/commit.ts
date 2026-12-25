@@ -428,10 +428,16 @@ export const openCommitPullRequest = authAction
         const { accessToken } = token;
         const request = createBoundRequester({ authorization: driver.authorization, headers: driver.headers, origin: driver.apiOrigin, token: accessToken });
         const result = await openPullRequestForCommit(
-            { body: args.body, branch: commit.branch, repository: repo, title: args.title },
+            {
+                body: args.body,
+                branch: commit.branch,
+                repository: repo,
+                title: args.title,
+                ...(commit.baseBranch !== undefined && { baseBranch: commit.baseBranch }),
+            },
             {
                 api: pullRequestApiFromDriver(driver, accessToken),
-                defaultBranch: async () => commit.baseBranch ?? (await driver.getDefaultBranch(request, repo)),
+                defaultBranch: async () => await driver.getDefaultBranch(request, repo),
                 secrets: [accessToken],
             },
         );

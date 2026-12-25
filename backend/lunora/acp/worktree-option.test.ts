@@ -46,7 +46,7 @@ const functions = await import("./functions");
 const remote = await import("./remote");
 const option = await import("./worktree-option");
 const { MAX_PROJECT_WORKTREE_OPTIONS, worktreeOptionOf } = await import("./lib/worktree-option");
-const { WORKTREE_UNAVAILABLE_NOTICE, worktreeIdOf } = await import("./lib/worktree");
+const { WORKTREE_UNAVAILABLE_NOTICE, worktreeIdOf, worktreeStartFor } = await import("./lib/worktree");
 const { forViewer } = await import("../projects/machine-location");
 const { updateProject } = await import("../agent/projects");
 const { collectOwnedProjectsForExport } = await import("../projects/gdpr");
@@ -461,5 +461,26 @@ describe("the project's default branches", () => {
 
         expect(started).toBe(true);
         expect(await worktreeSent()).toEqual({ id: await worktreeIdOf(threadId as never) });
+    });
+
+    it("go with the next start as well when the first one failed before it had made a worktree, and not once there is a branch", async () => {
+        const device = await pairedDevice(MIN_START_BRANCH_PROTOCOL);
+        const { threadId } = await startIn(device, await withBranches());
+        const live = await rowOf("devices", { _id: device.deviceId });
+        const plan = async () => await run(async (ctx) => await worktreeStartFor(ctx, { device: live as never, folderId: "f1", threadId: threadId as never }));
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { status: "ended", worktreeState: "failed" });
+        });
+        expect(await plan()).toMatchObject({ startBranches: [{ branch: "develop", repository: "https://github.com/acme/app" }] });
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", page[0]._id, { worktreeBranch: "neore/0a1b2c3d", worktreeState: "active" });
+        });
+        expect(await plan()).not.toHaveProperty("startBranches");
     });
 });
