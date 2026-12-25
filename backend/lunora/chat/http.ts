@@ -54,8 +54,9 @@ import {
 } from "../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
-import { readDocumentTexts } from "../lib/extracted-text";
-import { documentBudgetBytes } from "./lib/document-budget";
+import { type ExtractedDocument, readDocumentTexts } from "../lib/extracted-text";
+import { eligibleBackupModels, supportsBackupFallback } from "./lib/backup-model";
+import { documentBudgetBytes, type DocumentBudgetOptions } from "./lib/document-budget";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
@@ -459,6 +460,46 @@ const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTAC
  * What an attach's gate decided: a refusal to answer with, or nothing. `assertWindow` throws before a save that the claim can no
  * longer cover (`attachWindowOpen`). `release` ends the claim once the attach is done.
  */
+/** A document whose text waits for the run's final model (`attachDocuments`). */
+interface PendingDocument {
+    columns: ExtractedDocument;
+    filename: string | undefined;
+    filePart: object;
+    imagePart: object | undefined;
+    unread: { text: string; type: "text" } | undefined;
+}
+
+/**
+ * What decides the document budget besides the model: Auto routes later (so the smallest context counts), and the models the user's
+ * backups may serve the call with. The backups are read as the run reads them, but without the plan check: a backup the plan would drop
+ * only shrinks the budget. A failed read leaves the model's own window.
+ */
+const documentBudgetOptions = async (
+    context: Pick<HttpActionCtx, "runQuery">,
+    run: { auto: boolean; model: string; threadId: string | undefined; userId: string },
+): Promise<DocumentBudgetOptions> => {
+    if (run.auto) {
+        return { auto: true };
+    }
+
+    if (!supportsBackupFallback(run.model)) {
+        return {};
+    }
+
+    try {
+        const prefs = await context.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+            ...(run.threadId && { threadId: run.threadId as Id<"threads"> }),
+            userId: run.userId,
+        });
+
+        return { backupModelIds: eligibleBackupModels(prefs?.backupModels ?? [], run.model).map((definition) => definition.id) };
+    } catch (error) {
+        chatLogger.warn("[chat] Backup models unavailable for the document budget; using the model's own window:", error);
+
+        return {};
+    }
+};
+
 interface FileAttach {
     assertWindow: () => void;
     refusal?: Response;
@@ -1133,6 +1174,7 @@ const runChatStartOnShard = async (
     // logged, so the ids still reached the saved message's `fileIds`.
     // The text of the documents attached to a media send, which the job sends with the prompt: screened below, once they are read.
     const documentTexts: string[] = [];
+    const pendingDocuments: PendingDocument[] = [];
 
     if (!resend && body.fileIds && body.fileIds.length > 0) {
         const attachThreadId = body.threadId && body.threadId !== "default" ? body.threadId : undefined;
@@ -1162,15 +1204,57 @@ const runChatStartOnShard = async (
                     };
                 }),
             );
+
+            // An image or a raw file goes in now. A document's text, or the note of one that could not be read, waits for the run's final
+            // model (`attachDocuments`): the budget it is read under is a share of that model's context.
+            for (const result of fileResults) {
+                const { filename, filePart, imagePart, unread } = result;
+                const chosen = attachmentContentPart({ filename, filePart, imagePart, text: result.columns.extractedText ? "-" : undefined, unread });
+
+                if (chosen?.kind === "text" || chosen?.kind === "unread") {
+                    pendingDocuments.push(result);
+                } else if (chosen) {
+                    messageContent.push(chosen.part as never);
+                }
+            }
+        } catch (error) {
+            if (isAttachWindowExpired(error)) {
+                return attachWindowExpiredResponse();
+            }
+
+            if ((error as { code?: unknown }).code === "NOT_FOUND") {
+                return Response.json({ error: "File not found" }, { status: 404 });
+            }
+
+            chatLogger.error("Error processing file:", error);
+
+            return Response.json({ error: "Could not attach the file" }, { status: 400 });
+        }
+    }
+
+    // Reads the documents' text under a budget for the run's final model, and puts it at the front of the message. Once: the first call
+    // takes the pending documents.
+    const attachDocuments = async (model: string, options: DocumentBudgetOptions = {}): Promise<Response | undefined> => {
+        const pending = [...pendingDocuments];
+
+        pendingDocuments.length = 0;
+
+        if (pending.length === 0) {
+            return undefined;
+        }
+
+        try {
+            assertAttachWindow();
+
             // One at a time, under one budget for the message's document text (`lib/extracted-text.ts`).
             const texts = await readDocumentTexts(
                 context,
-                fileResults.map(({ columns }) => columns),
+                pending.map(({ columns }) => columns),
                 0,
-                documentBudgetBytes(effectiveModel),
+                documentBudgetBytes(model, options),
             );
 
-            for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
+            for (const [index, { filename, filePart, imagePart, unread }] of pending.entries()) {
                 const text = texts[index];
                 const chosen = attachmentContentPart({ filename, filePart, imagePart, text, unread });
 
@@ -1189,15 +1273,13 @@ const runChatStartOnShard = async (
                 return attachWindowExpiredResponse();
             }
 
-            if ((error as { code?: unknown }).code === "NOT_FOUND") {
-                return Response.json({ error: "File not found" }, { status: 404 });
-            }
-
             chatLogger.error("Error processing file:", error);
 
             return Response.json({ error: "Could not attach the file" }, { status: 400 });
         }
-    }
+
+        return undefined;
+    };
 
     if (voiceTranscript !== undefined && !resend && messageContent.every((part) => !isRecording(part))) {
         return Response.json({ error: "A voice transcript needs its recording" }, { status: 400 });
@@ -1281,6 +1363,15 @@ const runChatStartOnShard = async (
     // of someone else's chat is not asked: the owner check further down refuses it, and must be the only answer it gets.
     const pausedRefusal = foreignRegenerate ? undefined : await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
 
+    // A media send has no budget to share: its documents are read, for the moderation below, on the model it was sent with.
+    if (contentType !== "text") {
+        const refused = await attachDocuments(effectiveModel);
+
+        if (refused) {
+            return refused;
+        }
+    }
+
     // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text, and
     // the text of the documents attached to it, is checked here, before the send's claim, reference resolve, save or charge
     // (`lib/media-prompt-safety.ts`; a refused send's attach claim is released by the caller). A guest's model is pinned to text and a
@@ -1351,6 +1442,18 @@ const runChatStartOnShard = async (
 
         if (agentModel && MODEL_LOOKUP.has(agentModel)) {
             effectiveModel = agentModel;
+        }
+    }
+
+    // The run's final model is known: a bot's, a switched agent's. (A resend saves no files, so its saved model never reads any.)
+    if (contentType === "text") {
+        const refused = await attachDocuments(
+            effectiveModel,
+            await documentBudgetOptions(context, { auto: body.autoModel === true && !isAnonymous, model: effectiveModel, threadId: validThreadId, userId }),
+        );
+
+        if (refused) {
+            return refused;
         }
     }
 
@@ -2461,7 +2564,7 @@ const editMessageAttached = async (
                     context,
                     fileResults.map(({ columns }) => columns),
                     0,
-                    documentBudgetBytes(model),
+                    documentBudgetBytes(model, await documentBudgetOptions(context, { auto: false, model, threadId: threadId as string, userId })),
                 );
 
                 for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
