@@ -16,7 +16,8 @@ pub struct Arms {
     /// Notes on tool results after edits and commands (`toolkit/notes.rs`); adds no tool.
     pub s2: bool,
     /// Context that lasts a day: folding and compaction of a long conversation, prompt-cache markers, a cap on tool results
-    /// kept whole in files, and a model's window and prices from the catalog. It adds no tool; `equip` turns it into
+    /// kept whole in files, and a model's window and prices from the catalog, and handles that let a folded or summarised result be read
+    /// back (`recall`, added when there is a folder for saved sessions). `equip` turns it into
     /// `Config::context_policy` and `Config::cache`, and the toolkit and the session read it too.
     pub s3a: bool,
     /// The loop guard: a turn that repeats the same failing step is warned and stopped (`Config::loop_guard`, `loop_guard.rs`).
