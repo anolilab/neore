@@ -24,6 +24,8 @@ import { ARCHIVED_CHATS_ROOT, useArchivedChats } from "@/features/settings/hooks
 import useDebouncedValue from "@/hooks/use-debounced-value";
 import { showError } from "@/lib/toast";
 
+import KeptChatMark from "./kept-chat-mark";
+
 /** How long the box rests before a search is asked: one request per pause in typing, not one per key. */
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -63,6 +65,7 @@ const ArchivedChatRow: FC<ArchivedChatRowProps> = ({ isBusy, locale, onOpen, onU
                 )}
                 {archivedOn !== undefined && <p className="text-muted-foreground text-xs">{t`Archived ${archivedOn}`}</p>}
                 {row.isLocked && <p className="text-muted-foreground text-xs">{t`Unlock this chat to restore it.`}</p>}
+                {row.isKept === true && <KeptChatMark threadId={row.threadId} title={title} />}
             </div>
             {!row.isLocked && (
                 <Button

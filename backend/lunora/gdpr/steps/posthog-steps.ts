@@ -4,6 +4,7 @@ import { internalAction } from "../../_generated/server";
 import { assertOk, FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline, HttpError } from "../../lib/fetch-timeout";
 import { gdprLogger } from "../../lib/logger";
 import { MAX_LENGTH } from "../../lib/validators";
+import { analyticsIdOf } from "../../usage/run-analytics-logic";
 import { posthogAppHost } from "../posthog-host";
 
 /**
@@ -70,7 +71,8 @@ export const erasePostHogPerson = async (userId: string, env: PostHogErasureEnv)
     const response = await fetchWithDeadline(url, {
         body: JSON.stringify({
             delete_events: true,
-            distinct_ids: [userId],
+            // The web app identifies the person by their id, the server only by its hash (`usage/run-analytics.ts`, `src/posthog-sink.ts`).
+            distinct_ids: [userId, await analyticsIdOf(userId)],
         }),
         headers: {
             Authorization: `Bearer ${personalApiKey}`,

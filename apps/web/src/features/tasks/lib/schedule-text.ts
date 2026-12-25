@@ -1,6 +1,6 @@
 /**
  * Reads the plain cron shapes a suggestion carries (one fixed minute, at most hourly) into the parts a sentence needs.
- * Anything else answers `null` and the caller shows the expression itself. Times are UTC, like every task schedule.
+ * Anything else answers `null` and the caller shows the expression itself. Times are in the zone the schedule is read in.
  */
 export type ScheduleParts =
     | { hour: number; kind: "daily"; minute: number }

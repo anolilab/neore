@@ -52,6 +52,7 @@ const ModelsSettings = lazy(() => import("@/features/settings/components/chat/mo
 const PrivacySettings = lazy(() => import("@/features/settings/components/privacy/privacy-settings"));
 const KeyboardShortcutsSettings = lazy(() => import("@/features/settings/components/keyboard/keyboard-shortcuts-settings"));
 const PersonalizationSettings = lazy(() => import("@/features/settings/components/personalization/personalization-settings"));
+const ArchivedRetentionCard = lazy(() => import("@/features/settings/components/chat/archived-retention-card"));
 const ArchivedChatsSettings = lazy(() => import("@/features/settings/components/chat/archived-chats-settings"));
 const KnowledgeBaseSettings = lazy(() => import("@/features/settings/components/knowledge/knowledge-base-settings"));
 const ProviderAPIKeysSettings = lazy(() => import("@/features/settings/components/chat/api-keys-settings"));
@@ -87,7 +88,11 @@ const preloadTab: Record<string, () => Promise<unknown>> = {
     "auth-teams": () => import("@/features/auth/components/team/teams-card"),
     "chat-agent": () => import("@/features/settings/components/chat/agent-settings"),
     "chat-api-keys": () => import("@/features/settings/components/chat/api-keys-settings"),
-    "chat-archived": () => import("@/features/settings/components/chat/archived-chats-settings"),
+    "chat-archived": () =>
+        Promise.all([
+            import("@/features/settings/components/chat/archived-chats-settings"),
+            import("@/features/settings/components/chat/archived-retention-card"),
+        ]),
     "chat-default-models": () => import("@/features/settings/components/chat/default-models-settings"),
     "chat-knowledge": () => import("@/features/settings/components/knowledge/knowledge-base-settings"),
     "chat-mcp": () => import("@/features/settings/components/chat/mcp-settings"),
@@ -589,7 +594,12 @@ export const SettingsModal: FC = () => {
                 return <ProviderAPIKeysSettings />;
             }
             case "chat-archived": {
-                return <ArchivedChatsSettings />;
+                return (
+                    <div className="space-y-6">
+                        <ArchivedRetentionCard />
+                        <ArchivedChatsSettings />
+                    </div>
+                );
             }
             case "chat-bots": {
                 return <BotsSettings />;

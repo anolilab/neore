@@ -368,7 +368,7 @@ export const inspectRun = internalMutation
             const finishedGoals = await activeGoalsOf(ctx, threadId);
             const ownGoal = finishedGoals.find((goal) => goal.promptMessageId === stream.messageId);
 
-            await endPausedRun(ctx, { ...stream, pausedRun }, { holdThread: finishedGoals.length > 0 });
+            await endPausedRun(ctx, { ...stream, pausedRun }, { holdThread: finishedGoals.length > 0, outcome: "completed" });
 
             // The saved answer is the reply's end, so the Events log records it as a finished run, as the run's own end would.
             await recordRunEnd(ctx, { outcome: "succeeded", streamId: stream._id, threadId: stream.threadId });
@@ -422,7 +422,7 @@ export const inspectRun = internalMutation
 
         if (plan.action === "fail") {
             // `toolsInFlight` stays: a failure that could not be delivered (`failRun` threw) is looked at again and must fail the same way.
-            await recordPausedRunUsage(ctx, { ...stream, pausedRun });
+            await recordPausedRunUsage(ctx, { ...stream, pausedRun }, "failed");
             // The run judged dead is fenced here too: until `failRun` closes the stream, a slow worker must not start a tool or save a step.
             await patchRow(ctx.db, "persistentStreams", stream, { pausedRun: undefined, runEpoch: epochOf(stream) + 1 });
 

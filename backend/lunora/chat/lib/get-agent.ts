@@ -11,6 +11,7 @@ import type { ServiceFetch } from "../../lib/services.js";
 import { backupCapabilities, eligibleBackupModels, supportsBackupFallback } from "./backup-model.js";
 import { FallbackLanguageModel } from "./fallback-language-model.js";
 import { type GatewayCustomProviderConfig, GatewayLanguageModel } from "./gateway-language-model.js";
+import type { LastModelRequest } from "./last-model-request.js";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../../lib/utility-model.js";
 
 // Lazy singleton — providers are loaded via dynamic import() the first time this
@@ -68,6 +69,9 @@ export interface GetAgentOptions {
      * Optional BCP 47 language code (e.g., "en-US", "es-ES") for AI responses
      */
     language?: string;
+
+    /** Records the last request the chosen model answered (a gateway model's, never a backup's or a custom endpoint's). */
+    lastRequest?: LastModelRequest;
 
     /**
      * Optional user location (e.g., "New York, USA", "Berlin, Germany")
@@ -300,6 +304,7 @@ const getAgent = async (model: AgentModel | string, options: GetAgentOptions): P
                 }) as unknown as LanguageModelV3;
 
             chat = gatewayModel(modelDefinition);
+            chat = options.lastRequest?.record(chat) ?? chat;
 
             const backups = supportsBackupFallback(effectiveModel) ? eligibleBackupModels(options.backupModelIds ?? [], effectiveModel) : [];
 
