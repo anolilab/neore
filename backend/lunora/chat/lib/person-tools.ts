@@ -18,7 +18,15 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * the person at the chat for a day, so a run nobody is at has nobody to hand it to.
  * `waitForPerson` says that a command on the person's computer needs them: a run nobody is at has no such command.
  */
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createAgent", "forget", "linkIssue", "remember", "scheduleFollowUp", "sendSecret", "waitForPerson"]);
+export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
+    "createAgent",
+    "forget",
+    "linkIssue",
+    "remember",
+    "scheduleFollowUp",
+    "sendSecret",
+    "waitForPerson",
+]);
 
 /**
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
