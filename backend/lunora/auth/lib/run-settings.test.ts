@@ -14,7 +14,7 @@ import { isCaptureAllowed } from "../../skills/learned-capture";
 import { readRunProcedure } from "../../skills/learned-run";
 import { compareStrings } from "../../lib/collections";
 import schema from "../../schema";
-import { NO_RUN_POLICY, readRunPolicy, runSetting, SAFE_VALUE } from "./run-settings";
+import { modelListOf, NO_RUN_POLICY, readRunPolicy, runSetting, SAFE_VALUE } from "./run-settings";
 import { MANAGED_SETTINGS } from "./organization-policy";
 import type { ManagedSettingKey } from "./organization-policy";
 
@@ -472,9 +472,44 @@ describe("the learned procedures, which need memory on", () => {
 describe("the per-user jobs", () => {
     it("run in no organization's space: a lock of an organization the person belongs to does not reach them", async () => {
         await setUserSettings({ dailyBriefEnabled: true, memoryEnabled: true });
-        await setPolicy(policy({ dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } }));
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
 
         expect(await run(async (ctx) => await readMemoryEnabled(ctx, USER))).toBe(true);
+    });
+});
+
+describe("a stored policy that still carries the retired dailyBriefEnabled", () => {
+    const stored = JSON.stringify({
+        models: { allowed: ["model-a"] },
+        schemaVersion: 1,
+        settings: { dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } },
+    });
+
+    const readStored = async (document: string) => {
+        const member = async () => {
+            return { _id: "m" };
+        };
+        const policyRead = async () => {
+            return { document };
+        };
+        const context = { db: { member: { findFirst: member }, organizationPolicies: { findFirst: policyRead } } } as never;
+
+        return await readRunPolicy(context, USER, ORG);
+    };
+
+    it("reads as a policy, keeping its other locks and its model list", async () => {
+        const read = await readStored(stored);
+
+        expect(read.kind).toBe("policy");
+        expect(runSetting("memoryEnabled", true, read)).toBe(false);
+        expect(modelListOf(read)).toEqual({ allowed: ["model-a"], kind: "list" });
+    });
+
+    it("is not unreadable when only the retired entry is malformed", async () => {
+        const read = await readStored(JSON.stringify({ models: { allowed: ["model-a"] }, schemaVersion: 1, settings: { dailyBriefEnabled: "off" } }));
+
+        expect(read.kind).toBe("policy");
+        expect(modelListOf(read)).toEqual({ allowed: ["model-a"], kind: "list" });
     });
 });
 
