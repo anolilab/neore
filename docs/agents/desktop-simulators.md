@@ -36,19 +36,30 @@ Code: `apps/desktop/src/simulator/`. The rules are in its `AGENTS.md`; this is t
   inode, size and both times when the person is asked, opened without following links, compared through the open handle before and after the copy, and
   only the copy is installed. The time of the last change of a file's record cannot be set back by the agent. Links in a build are refused.
 - **An agent's text**: `'; reboot; $(id)` is typed, not run. `%s` is a space to `input text`, so a `%s` of the text's own is parted.
-- **Another emulator on the same port.** An emulator's id is its port, and copying a build takes long enough for one to end and another to start. The kernel makes a new
-  `boot_id` at each start; it is in the plan, and a command for the device's shell first compares it, in the same line, so nothing can come between.
-  `adb install` is a command of `adb`, so it is asked right before: what is left is the moment between the two calls. A simulator's id is its own for good, so
-  there the plan alone holds the time of its start.
+- **Another emulator on the same port.** An emulator's id is its port, and copying a build takes long enough for one to end and another to start. `adb devices -l` names each
+  connection by a number, and `adb -t <number>` reaches that connection or nothing, whatever is on the port by then. It is on every command, `install` and the picture included, and also
+  tells a restart: the emulator connects anew. The numbers begin again when the `adb` server does, so a command for the device's shell also compares
+  `/proc/sys/kernel/random/boot_id`, in the same line. That one is no proof of a new start: it lies in memory, and an emulator that wakes from a saved state (Quick Boot, the
+  default) brings back the one it was saved with. It tells two different emulators apart, except copies of one virtual device woken from one saved state. If a device's shell
+  may not read it, the number is enough. An `adb` too old to give numbers (before Platform-Tools 28) leaves `boot_id` alone, with a gap of one call before an `install`. With neither, or
+  with no name, agents are refused, the window says why, and the person uses the device as before. The name of the virtual device was considered as a third sign: it adds
+  nothing the number does not hold. A simulator's id is its own for good, so there the plan alone holds the time of its start.
 - **The `adb` server.** Any use of `adb` starts a server on port 5037 of this computer that outlives it. Every program here can reach it, an agent's command with the network on too, and through
   it a phone that is plugged in and allowed debugging, past every question. A server of our own on a private socket was considered: two servers take phones from
-  each other. So the one that Neore started is stopped when Neore quits, one that was there before is left alone, and the switch says that it runs. If Neore crashes, it stays, and the
-  next run takes it for somebody else's.
+  each other. So where there is none, Neore starts it itself (`adb nodaemon server`) as its own child, and at quit ends that process and nothing else. `kill-server` is never sent: it
+  reaches whichever server is there, and ours may have ended and another program's taken its place. If Neore crashes, the server stays, and the next run takes it for somebody else's.
 - **A phone that calls itself `emulator-5554`** has another kernel.
 - **A picture that claims to be 100,000 by 100,000** is judged by its header. The one decoder in the main process is Chromium's, for pictures for an agent; the
   live view decodes in the sandboxed page.
-- **What is replaced.** A build replaces an installed app with the same id, with that app's data in reach. The question names the id, read by `aapt2` or `plutil` after the files were listed, and
-  says so. A build of the wrong kind is refused before anybody is asked.
+- **What is replaced.** A build replaces an installed app with the same id, with that app's data in reach. The question names the id and says so. The name is read from the
+  listed files through their open handles, and once more from the copy that is installed: a folder swapped for the moment of the reading showed one app and installed another. A build of the wrong kind is refused before anybody is asked.
+- **Who reads the build before anybody agreed.** `aapt2` did, and `plutil` for iOS: native parsers, outside the agents' sandbox, on a file an agent wrote. The core's sandbox could run them
+  without network and writes, but it is made for the agents' commands, exists on two systems of three, and would need a call of its own through the addon. The one name takes 310 lines of
+  TypeScript (`app-id.ts`), with a bound on every read and no memory to corrupt; only the unpacking is native (Node's zlib, with a limit). The danger moves to a name
+  that this reader and the device read differently, so it takes the one form the build tools write and answers everything else with "cannot tell", which the question
+  then says: two entries of one name, bytes after the archive, a second `package`, a comment or an entity in a property list, a key for some devices only. Compared with Apple's own tool on
+  990 property lists of a Mac: 984 the same, 6 "cannot tell", none different; and right on two published `.apk` files. After the person agreed, `adb` and `simctl` parse the build, as they do for them.
+- **Letters that look alike.** With the flags `i` and `u` together, `\w` and `[a-z]` take the Kelvin sign and the long s. Ids are matched without `i`.
 - **iOS apps run on the Mac.** The simulator shuts an app in no more than any program of the person's. An agent that may write a folder and install from it can
   run native code with the person's rights once they agree, so both questions say that in plain words.
 - **What is typed** goes to AXe over its standard input. `adb` has no such way: the text is in its arguments, where other programs of the same person can read
@@ -68,4 +79,4 @@ desktop leaves these tools out until the page, which comes with the backend, nam
   its time to start; the `adb` server gone after the quit; no bridge on the site.
 - On a real Mac: the Xcode that is not ready (above), `simctl list -j`, and the syntax of `simctl io`, `boot`, `shutdown`, `install` and `launch` from its own help.
 - **Not yet with a real device**: that Mac had no simulator runtime and no Android SDK. Before a release, by hand: with a throwaway simulator and an
-  emulator, start, watch, tap, type (`it's 5% off`), swipe, press Home, install and launch a build, turn the device, stop, restart it between the question and the answer, quit and see that port 5037 is closed; the iOS part with and without AXe.
+  emulator, start, watch, tap, type (`it's 5% off`), swipe, press Home, install and launch a build, turn the device, stop, restart it between the question and the answer, quit and see that port 5037 is closed (and that `adb nodaemon server` runs as a child until then), check that `adb devices -l` gives a `transport_id` and that `adb -t` takes it for `shell`, `exec-out` and `install`; the iOS part with and without AXe.
