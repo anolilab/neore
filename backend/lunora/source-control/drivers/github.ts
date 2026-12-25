@@ -129,6 +129,8 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             lineComments: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
+            // A comment on the pull request as a whole stands on its own there.
+            resolveDiscussions: { reason: "not_offered", supported: false },
             resolveThreads: NATIVE,
             verdictApprove: NATIVE,
             verdictComment: NATIVE,

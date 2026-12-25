@@ -49,7 +49,11 @@ describe("discussions", () => {
         );
 
         expect(onFiles.items.map(({ id }) => id)).toEqual([OTHER]);
-        expect(overall).toMatchObject({ endCursor: "2", hasMore: true, items: [{ canReply: true, canResolve: true, id: THREAD, isResolved: false }] });
+        expect(overall).toMatchObject({
+            endCursor: "2",
+            hasMore: true,
+            items: [{ canReply: true, canResolve: true, id: THREAD, isResolvable: true, isResolved: false }],
+        });
         expect(overall.items[0]?.comments).toMatchObject([
             { canEdit: true, id: `${THREAD}:1126`, url: `${ORIGIN}/group/sub/project/-/merge_requests/11#note_1126` },
             { authorLogin: "root", bodyTruncated: true, id: `${THREAD}:1129` },
@@ -102,7 +106,7 @@ describe("discussions", () => {
     it("cannot resolve a plain comment, and can answer it", async () => {
         const { overall } = await read([{ id: THREAD, notes: [note({ resolvable: false })] }], { [THREAD]: true });
 
-        expect(overall.items[0]).toMatchObject({ canReply: true, canResolve: false, isResolved: false });
+        expect(overall.items[0]).toMatchObject({ canReply: true, canResolve: false, isResolvable: false, isResolved: false });
     });
 });
 

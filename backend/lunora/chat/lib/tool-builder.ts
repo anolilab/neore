@@ -43,6 +43,7 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
     imageEditingTool,
@@ -171,6 +172,7 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
     ToolName.ReadFailingChecks,
     ToolName.ReplyToReviewComment,
     ToolName.RerunFailedChecks,
+    ToolName.ResolveReviewThread,
     ToolName.EditPullRequest,
     ToolName.MergePullRequest,
     ToolName.WatchPullRequest,
@@ -475,6 +477,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.RequestSecret]: requestSecretTool,
 
     [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+    [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
     // Content Tools
     [ToolName.Retrieve]: retrieveTool,
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
@@ -588,6 +591,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.ReadFailingChecks,
         ToolName.ReplyToReviewComment,
         ToolName.RerunFailedChecks,
+        ToolName.ResolveReviewThread,
         ToolName.EditPullRequest,
         ToolName.MergePullRequest,
         ToolName.WatchPullRequest,

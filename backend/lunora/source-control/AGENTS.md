@@ -70,7 +70,7 @@
   the run offers the tools only to a thread that has a link (`buildAgentTools`). Calls use the person's own connector
   token. A job log is a redirect to a signed storage address: the requester answers it (`redirect: "return"`), and
   the driver fetches it WITHOUT the token, only on `isLogAddress` origins, tail only, excerpt capped
-  (`LOG_EXCERPT_MAX_CHARS`). Reads are Auto; reply, re-run and edit (title/description, through the driver's `editPullRequest`; a description is never rewritten from a read cut short, nor when it changed since the agent's read (`descriptionRevision`, returned by the read and required with `body`) or between the edit's own check and the write) are Ask by default; merge is in
+  (`LOG_EXCERPT_MAX_CHARS`). Reads are Auto; reply, resolve (the thread is first found ON that pull request, since a host may take its id alone), re-run and edit (title/description, through the driver's `editPullRequest`; a description is never rewritten from a read cut short, nor when it changed since the agent's read (`descriptionRevision`, returned by the read and required with `body`) or between the edit's own check and the write) are Ask by default; merge is in
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
 

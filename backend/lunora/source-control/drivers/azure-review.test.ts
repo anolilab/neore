@@ -107,10 +107,15 @@ describe("the review threads", () => {
 
     it("hands a long conversation on in pages", async () => {
         const many = Array.from({ length: 101 }, (_, index) => thread({ id: index + 1, threadContext: null }));
-        const { request } = organization({ [ME]: CONNECTION, [THREADS]: listed(...many) });
+        const { request } = organization({
+            [ME]: CONNECTION,
+            [THREADS]: listed(thread({ id: 200, status: "unknown", threadContext: null }), ...many.slice(1)),
+        });
         const first = await driver.listDiscussions?.(request, REF, null);
 
         expect(first).toMatchObject({ endCursor: "100", hasMore: true, total: 101 });
+        // A thread nobody gave a status is a remark, not something to settle.
+        expect(first?.items.slice(0, 2)).toMatchObject([{ isResolvable: false }, { isResolvable: true }]);
         await expect(driver.listDiscussions?.(request, REF, "100")).resolves.toMatchObject({
             endCursor: null,
             hasMore: false,

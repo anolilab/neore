@@ -58,6 +58,7 @@ vi.mock("../tools", () => {
         "replyToReviewComment",
         "requestSecret",
         "rerunFailedChecks",
+        "resolveReviewThread",
         "retrieve",
         "saveSecretAsProviderKey",
         "scheduleFollowUp",

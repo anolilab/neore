@@ -191,7 +191,18 @@ export const createReviewCalls = (context: AzureContext) => {
 
             return comments.length === 0
                 ? []
-                : [{ canReply: true, canResolve: !isResolved, canUnresolve: isResolved, comments, id: String(thread.id), isResolved }];
+                : [
+                      {
+                          canReply: true,
+                          canResolve: !isResolved,
+                          canUnresolve: isResolved,
+                          comments,
+                          id: String(thread.id),
+                          // One without a status was posted by another program, as a remark.
+                          isResolvable: thread.status != null && thread.status !== "unknown",
+                          isResolved,
+                      },
+                  ];
         });
 
         return pageOf(items, after);

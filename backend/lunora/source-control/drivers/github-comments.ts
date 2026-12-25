@@ -109,7 +109,7 @@ export const listDiscussions = async (request: HostRequest, ref: PullRequestRef,
         hasMore: comments.pageInfo.hasNextPage,
         // GitHub has no replies or resolving here: each comment stands on its own.
         items: commentsOf(comments.nodes, "issue-").map((comment) => {
-            return { canReply: false, canResolve: false, canUnresolve: false, comments: [comment], id: comment.id, isResolved: false };
+            return { canReply: false, canResolve: false, canUnresolve: false, comments: [comment], id: comment.id, isResolvable: false, isResolved: false };
         }),
         total: comments.totalCount,
     };

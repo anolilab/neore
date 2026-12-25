@@ -375,6 +375,8 @@ export interface Discussion {
     canUnresolve: boolean;
     comments: ThreadComment[];
     id: string;
+    /** Whether the host tracks it as something to settle, whoever may settle it. One it does not is a remark, never a finding. */
+    isResolvable: boolean;
     isResolved: boolean;
 }
 

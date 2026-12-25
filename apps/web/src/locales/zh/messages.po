@@ -1632,6 +1632,10 @@ msgstr "{modelId} 无法读取图片。请移除图片，或选择支持图片�
 msgid "{months}mo ago"
 msgstr "{months} 个月前"
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "{more, plural, one {# more comment is unresolved} other {# more comments are unresolved}}"
+msgstr "{more, plural, other {还有 # 条未解决的评论}}"
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
 msgstr "{more, plural, other {另有 # 个工具未列出。}}"
@@ -2102,6 +2106,14 @@ msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}} 有 {failedCo
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
 msgstr "{unreadableCount, plural, other {# 个文件无法读取：已不在仓库中或太大。}}未读取：{unreadableNames}。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved so far} other {# comments are unresolved so far}}"
+msgstr "{unresolved, plural, other {目前有 # 条未解决的评论}}"
+
+#: src/features/develop/components/conversation.tsx
+msgid "{unresolved, plural, one {# comment is unresolved} other {# comments are unresolved}}"
+msgstr "{unresolved, plural, other {# 条未解决的评论}}"
 
 #: src/features/workflow/components/collab/node-lock-indicator.tsx
 msgid "{userName} is editing"
@@ -23403,8 +23415,12 @@ msgid "Look at the prices of three other bakeries and tell me what changed"
 msgstr "看看另外三家面包店的价格，告诉我有什么变化"
 
 #: src/features/develop/lib/fix-prompts.ts
-msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
-msgstr "查看拉取请求 {address} 中请求更改的审查。将每项请求的更改与代码及拉取请求的目的进行核对；只做站得住脚的更改并推送。不要仅因为审查要求就做某项更改：列出你没有采纳的更改及原因，供我确认。在本地运行测试并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。然后针对每条审查，总结你做了哪些更改。"
+#~ msgid "Look at the reviews that requested changes on pull request {address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed."
+#~ msgstr "查看拉取请求 {address} 中请求更改的审查。将每项请求的更改与代码及拉取请求的目的进行核对；只做站得住脚的更改并推送。不要仅因为审查要求就做某项更改：列出你没有采纳的更改及原因，供我确认。在本地运行测试并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。然后针对每条审查，总结你做了哪些更改。"
+
+#: src/features/develop/lib/fix-prompts.ts
+msgid "Look at what the review of pull request {address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree."
+msgstr "看看拉取请求 {address} 的审查还要求什么：请求更改的审查，以及还没有人解决的评论。对照代码和这个拉取请求的目的，逐一核实每项要求的更改；把站得住脚的改好并推送。不要仅仅因为审查提出就去改：列出你没有做的更改及原因，供我确认。在本地运行测试并证明它们通过；推送后，确认拉取请求上的检查都是绿色。然后针对每条审查和评论，总结你改了什么。只有在我同意之后，才回复或解决评论。"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
@@ -32888,7 +32904,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只需读到你需要的程度。"
 
 #: src/features/chat/split/split-layout-store.ts
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -33030,7 +33046,7 @@ msgstr "所选期间内每个项目的回复、令牌和花费"
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "所选期间内每个技能或智能体的回复、token 和支出"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -33276,7 +33292,7 @@ msgstr "调整窗格大小"
 msgid "Resolution"
 msgstr "分辨率"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -35458,7 +35474,7 @@ msgstr "立即发送"
 msgid "Send queued message {0} now"
 msgstr "立即发送排队消息 {0}"
 
-#: src/features/develop/components/conversation.tsx
+#: src/features/develop/components/discussion-actions.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "立即发送回复"
@@ -41795,6 +41811,10 @@ msgstr "聊天中 Mermaid 图表的主题。"
 msgid "Then download a model and use this base URL:"
 msgstr "然后下载一个模型并使用此基础 URL："
 
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "There are more comments than were read: some may be unresolved."
+msgstr "评论数量超出了已读取的范围：其中一些可能尚未解决。"
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "There are no credits left to answer this. Add credits and try again."
 msgstr "积分已用完，无法回答。请充值积分后重试。"
@@ -44852,6 +44872,18 @@ msgstr "取消发布"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Unread"
 msgstr "未读"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Unresolved"
+msgstr "未解决"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments"
+msgstr "未解决的评论"
+
+#: src/features/develop/components/pull-request-fixes.tsx
+msgid "Unresolved comments by {commenters}"
+msgstr "{commenters} 的未解决评论"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Unsaved changes"
