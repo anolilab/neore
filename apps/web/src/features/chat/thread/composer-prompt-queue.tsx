@@ -798,6 +798,7 @@ const QueueChip: FC<{
                     aria-describedby={blank ? blankHintId : undefined}
                     aria-label={t`Edit queued message ${position}`}
                     className="bg-background min-w-0 flex-1 resize-y rounded-md border px-1.5 py-1 text-xs"
+                    data-keeps-open=""
                     // The composer's own cap: a longer text would be refused by the gateway after its chip had left the queue.
                     maxLength={MAX_PROMPT_CHARS}
                     onChange={(event) => {

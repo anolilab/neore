@@ -3,19 +3,24 @@
 import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverTrigger } from "@neore/ui/components/popover";
 import cn from "@neore/ui/utils/cn";
-import { Ellipsis } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import type { FC, ReactNode } from "react";
+import { useMemo, useRef } from "react";
+
+import { ComposerMenuContext } from "./composer-menu-context";
 
 /** How full the context window is, from the meter's own thresholds: amber from 70%, red from 90%. */
 export type ContextLevel = "critical" | "full" | "high" | "none";
 
 interface ComposerOptionsOverflowProps {
-    /** The context warning the button carries, set only where the meter itself sits inside the menu (a phone): elsewhere the meter in the row shows it. */
+    /** How full the context is: the meter sits inside the menu, so the button carries its warning. */
     contextLevel?: ContextLevel;
     /** The controls the menu holds, each with a key. One that does not apply is `false` or `undefined`, and with none left there is no button: the menu never opens empty. */
     items: ReadonlyArray<ReactNode>;
     /** The response language when this chat answers in another one than the person's default: the menu hides it, so the button says so. */
     languageName?: string;
+    /** Settings in the menu that are not at their default: the menu hides them, so the button says so. */
+    note?: string;
     onOpenChange: (open: boolean) => void;
     open: boolean;
     /** Whether the chat has a pinned goal: it runs on every message, and its control is in the menu. */
@@ -23,20 +28,32 @@ interface ComposerOptionsOverflowProps {
 }
 
 /**
- * The composer toolbar's rarely used controls (the pinned goal, a side question, the response language, and on a phone the context
- * meter) behind one button. They are components with their own popovers, so the popup stays mounted while closed, as the header's
+ * The composer's rarely used controls (Auto, the pinned goal, a side question, the response language, the context meter, where a
+ * new chat runs, the finer media settings) behind one button, one under the other. They are components with their own popovers, so the popup stays mounted while closed, as the header's
  * overflow does (`MobileHeaderActions`): the pinned goal's control keeps the goal chip's data cached while it is closed.
  * A state a person needs to see is marked on the button (a dot) and named in its accessible name.
  */
-const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({ contextLevel = "none", items, languageName, onOpenChange, open, pinnedGoal = false }) => {
+const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({
+    contextLevel = "none",
+    items,
+    languageName,
+    note,
+    onOpenChange,
+    open,
+    pinnedGoal = false,
+}) => {
     const { t } = useLingui();
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const menu = useMemo(() => {
+        return { close: () => onOpenChange(false), trigger: triggerRef };
+    }, [onOpenChange]);
     const controls = items.filter(Boolean);
 
     if (controls.length === 0) {
         return null;
     }
 
-    const title = t`Composer options`;
+    const title = t`More options`;
     const notes: string[] = [];
 
     switch (contextLevel) {
@@ -61,6 +78,10 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({ contextLeve
         notes.push(t`a goal is pinned`);
     }
 
+    if (note !== undefined) {
+        notes.push(note);
+    }
+
     if (languageName !== undefined) {
         notes.push(t`response language: ${languageName}`);
     }
@@ -78,10 +99,12 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({ contextLeve
         <Popover onOpenChange={onOpenChange} open={open}>
             <PopoverTrigger
                 aria-label={notes.length > 0 ? `${title}, ${notes.join(", ")}` : title}
-                className="text-muted-foreground hover:bg-surface-row-hover dark:hover:bg-surface-row-hover hover:text-foreground focus-visible:ring-ring relative flex size-7 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:outline-hidden max-sm:size-11"
+                className="text-muted-foreground hover:bg-surface-row-hover dark:hover:bg-surface-row-hover hover:text-foreground focus-visible:ring-ring relative flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:outline-hidden max-sm:size-11"
+                ref={triggerRef}
                 type="button"
             >
-                <Ellipsis aria-hidden="true" className={cn("size-4 max-sm:size-5", isCritical && "text-destructive")} />
+                <SlidersHorizontal aria-hidden="true" className={cn("size-3.5 max-sm:size-4", isCritical && "text-destructive")} />
+                <span className="@max-[40rem]/strip:sr-only">{title}</span>
                 {/* In forced-colors mode the dot is drawn in the system text colour, so the mark stays visible when the amber and red are replaced. */}
                 {notes.length > 0 && (
                     <span
@@ -96,11 +119,11 @@ const ComposerOptionsOverflow: FC<ComposerOptionsOverflowProps> = ({ contextLeve
             <PopoverContent
                 align="end"
                 aria-label={title}
-                className="max-h-(--available-height) w-auto max-w-[calc(100vw-1rem)] flex-row flex-wrap items-center gap-1 overflow-y-auto p-1.5 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11"
+                className="max-h-(--available-height) w-72 max-w-[calc(100vw-1rem)] flex-col items-stretch gap-0.5 overflow-y-auto p-1.5"
                 keepMounted
                 side="top"
             >
-                {controls}
+                <ComposerMenuContext value={menu}>{controls}</ComposerMenuContext>
             </PopoverContent>
         </Popover>
     );

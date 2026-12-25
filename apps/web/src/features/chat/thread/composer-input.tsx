@@ -27,7 +27,7 @@ import { formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AlertTriangleIcon, EditIcon, InfoIcon, PencilIcon, XIcon } from "lucide-react";
-import type { ChangeEvent, DragEvent, FC } from "react";
+import type { ChangeEvent, DragEvent, FC, ReactNode } from "react";
 import {
     lazy,
     memo,
@@ -115,6 +115,7 @@ import CompletionSound from "./completion-sound";
 import type { TextFileResult } from "./composer-draft-file";
 import { appendPastedText, attachLongPaste, draftFitsAsFile, insertPastedText, moveDraftToFile, pasteHasText, undoLongPaste } from "./composer-draft-file";
 import { isAnnotatableImage } from "./composer-draw-ops";
+import { FoldAway } from "./composer-fold";
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import ComposerInputArea from "./composer-input-area";
 import ComposerLongTextPrompt from "./composer-long-text-prompt";
@@ -278,6 +279,8 @@ const noopSubscribe = () => () => {};
 const getServerSupport = () => false;
 
 interface ComposerInputProps {
+    /** Stands in for the plus as the attachment control, see `ComposerInputArea`. */
+    attachFrame?: ReactNode;
     autoFocus?: boolean;
     className?: string;
     /** Compact mode - hides attachment button */
@@ -287,6 +290,8 @@ interface ComposerInputProps {
     improvePrompt?: boolean;
     /** The style the button improves with, in place of the person's chosen one: the image style in image mode. */
     improveStyle?: UserOptimizerStyle;
+    /** A control beside the text, see `ComposerInputArea`. */
+    leading?: ReactNode;
     maxRows?: number;
     /** Called when the draw button is clicked — caller controls the draw panel visibility */
     onOpenDraw?: () => void;
@@ -882,6 +887,7 @@ const openNextThread = async (
  * Main ComposerInput component.
  */
 const ComposerInput = ({
+    attachFrame,
     autoFocus = true,
     className,
     compact = false,
@@ -889,6 +895,7 @@ const ComposerInput = ({
     disabled = false,
     improvePrompt = true,
     improveStyle,
+    leading,
     maxRows = 5,
     onOpenDraw,
     onSubmit: onSubmitProp,
@@ -2944,7 +2951,11 @@ const ComposerInput = ({
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <TeammateSteerPanel />}
             {isThreadComposer && threadId && <RequestTray key={threadId} threadId={threadId} />}
-            {isThreadComposer && <ComposerPromptQueue />}
+            {isThreadComposer && (
+                <FoldAway>
+                    <ComposerPromptQueue />
+                </FoldAway>
+            )}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}
             {isThreadComposer && <ReplyCompleteAnnouncement />}
@@ -2954,11 +2965,13 @@ const ComposerInput = ({
                 afterTextarea={
                     compact ? undefined : (
                         <>
-                            {!onSubmitOverride && <VoiceModeButton disabled={disabled} />}
+                            {/* Talking back and forth is a text chat's: a picture or a clip has nothing to say. */}
+                            {!onSubmitOverride && isTextMode && <VoiceModeButton disabled={disabled} />}
                             <ComposerPromptImprovementButton enabled={improvePrompt} styleOverride={improveStyle} threadId={threadId} />
                         </>
                     )
                 }
+                attachFrame={compact ? undefined : attachFrame}
                 autoFocus={compact ? false : autoFocus}
                 bannedWordError={
                     bannedContent && (
@@ -3046,6 +3059,7 @@ const ComposerInput = ({
                 // A media run has no stream: its Stop shows while a run of the person's own is pending (`isMediaRunStoppable`).
                 isStreaming={isSSEStreaming || isComparisonLoading || isMediaRunStoppable}
                 isUploading={hasUploadingAttachments}
+                leading={compact ? undefined : leading}
                 maxRows={maxRows}
                 nextPromptHeld={hasAttachments || hasAttachedReferences}
                 nextPromptScope={threadId}

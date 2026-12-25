@@ -9,8 +9,11 @@ import cn from "@neore/ui/utils/cn";
 import { ChevronDown } from "lucide-react";
 import { motion } from "motion/react";
 import type { FC } from "react";
+import { use } from "react";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { COMPOSER_MENU_ACTION } from "@/features/chat/thread/composer-menu";
+import { ComposerMenuContext } from "@/features/chat/thread/composer-menu-context";
 
 import { localizeCinemaOptionLabel } from "./cinema-option-labels";
 
@@ -36,6 +39,7 @@ const ApertureIcon = ({ className }: { className?: string }) => (
 const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, value }) => {
     const cinemaPanelOpen = useModelStore((state) => state.cinemaPanelOpen);
     const toggleCinemaPanel = useModelStore((state) => state.toggleCinemaPanel);
+    const menu = use(ComposerMenuContext);
 
     const { i18n } = useLingui();
     const translate = (descriptor: MessageDescriptor) => i18n._(descriptor);
@@ -63,9 +67,15 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                             compact
                                 ? "border-border/50 text-muted-foreground h-7 rounded-md bg-transparent px-2"
                                 : "border-border bg-card text-muted-foreground rounded-lg px-2.5 py-1.5",
+                            // On a row of the More menu it reads as the rows around it.
+                            menu && [COMPOSER_MENU_ACTION, "border-transparent"],
                         )}
                         disabled={disabled}
-                        onClick={toggleCinemaPanel}
+                        onClick={() => {
+                            toggleCinemaPanel();
+                            // The panel opens above the message box, behind the menu.
+                            menu?.close();
+                        }}
                         transition={{ damping: 30, stiffness: 600, type: "spring" }}
                         type="button"
                         whileHover={disabled || compact ? undefined : { scale: 1.01 }}
@@ -84,7 +94,8 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                         {/* Label */}
                         <span
                             className={cn(
-                                "text-[11px] font-semibold tracking-wider uppercase transition-colors duration-150",
+                                menu ? "text-xs" : "text-[11px] font-semibold tracking-wider uppercase",
+                                "transition-colors duration-150",
                                 cinemaPanelOpen && "text-foreground",
                             )}
                         >

@@ -19,6 +19,8 @@ import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store"
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import { COMPOSER_STRIP_ON } from "./composer-strip-select";
+
 /**
  * The server refused the save and changed nothing: the thread is a comparison column (its mode is the comparison's), or the mode is above
  * the organization's ceiling. The message is shown, and no queued prompt is held for a save that never started.
@@ -66,11 +68,18 @@ export const ComposerPermissionMode: FC<ComposerPermissionModeProps> = ({ disabl
     const triggerText = (
         <>
             <ModeIcon aria-hidden="true" className={cn("size-3 shrink-0", mode === "full" && "text-attention")} />
-            <span className="@max-[40rem]/strip:sr-only">{t`Mode: ${labels[mode]}`}</span>
+            {/* Tools that run unasked are said in words at every width. */}
+            {mode === "full" ? (
+                <span className="text-attention">{labels.full}</span>
+            ) : (
+                <span className="@max-[40rem]/strip:sr-only">{t`Mode: ${labels[mode]}`}</span>
+            )}
         </>
     );
-    const buttonClass =
-        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-muted-foreground hover:text-foreground h-11 gap-1 px-2 sm:h-7";
+    const buttonClass = cn(
+        "bg-transparent hover:bg-surface-row-hover dark:hover:bg-surface-row-hover rounded-lg text-muted-foreground hover:text-foreground h-11 gap-1 px-2 sm:h-7",
+        mode === "full" && COMPOSER_STRIP_ON,
+    );
 
     // Read-only with a reason (a comparison column): no menu, and `aria-disabled` rather than `disabled`, so a keyboard user can still
     // focus the control and hear why it cannot be changed here.

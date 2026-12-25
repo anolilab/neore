@@ -411,6 +411,86 @@ fn decode_clixml(text: &str) -> String {
     out
 }
 
+/// What the agent's shell tool may say about `git` in the sandbox. **It was measured only in Tier B** (the AppContainer, on Windows 10
+/// 19045 and 11 26200: `docs/agents/windows-confinement-measurements.md`): there every `git` call exits 128 with "could not open
+/// '/dev/null'" unless the NUL device carries the entry that `neore-host windows-allow-nul` makes. Nothing is measured for the process
+/// container (Tier A), so there, and wherever the tier is not known, the text claims neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GitInSandbox {
+    DoesNotRun,
+    Runs,
+    Unknown,
+}
+
+/// The sentence of [`DESCRIPTION`] that [`description`] swaps.
+pub const GIT_DOES_NOT_RUN: &str = "In the sandbox git does not run, nor does any program from its bundled Unix runtime (sh, uname and the like): it exits 128 with \"could not open '/dev/null'\". Read and edit a repository's files with the file tools; a commit, a diff or a status cannot be made from this shell.";
+
+/// What it says where the NUL entry is there (measured in Tier B: `sh.exe` still fails to start, on a second denial that the entry does not touch).
+pub const GIT_RUNS: &str = "In the sandbox git runs, but the programs of its bundled Unix runtime do not (sh, ssh, uname, gpg, and so hooks, filters and signing): they fail with an access denied error. Pass an identity with `git -c user.name=... -c user.email=...`; a hook or filter that needs one of those programs cannot run here.";
+
+/// What it says where nothing was measured.
+pub const GIT_UNKNOWN: &str = "Whether git runs in the sandbox is not known on this computer: try it, and if it exits 128 with \"could not open '/dev/null'\", read and edit a repository's files with the file tools instead.";
+
+/// The shell tool's text for what is known about `git` here: [`DESCRIPTION`] as it is where git does not run, with its git sentence
+/// swapped for [`GIT_RUNS`] or [`GIT_UNKNOWN`] otherwise.
+pub fn description(git: GitInSandbox) -> std::borrow::Cow<'static, str> {
+    let sentence = match git {
+        GitInSandbox::DoesNotRun => return std::borrow::Cow::Borrowed(DESCRIPTION),
+        GitInSandbox::Runs => GIT_RUNS,
+        GitInSandbox::Unknown => GIT_UNKNOWN,
+    };
+
+    std::borrow::Cow::Owned(DESCRIPTION.replace(GIT_DOES_NOT_RUN, sentence))
+}
+
+/// What is known about `git` in the sandbox on this computer **now**: Tier B with no entry on the NUL device is the measured failure,
+/// Tier B with the entry is the measured success, and any other tier (or another system) is not measured. Read once, when the toolkit
+/// is built; a person who runs the step later sees it at the next start.
+pub fn git_in_sandbox() -> GitInSandbox {
+    #[cfg(windows)]
+    if crate::winconfine::tier() == crate::winconfine::Tier::AppContainer {
+        return if crate::winconfine::nul_access::device_has_entry() {
+            GitInSandbox::Runs
+        } else {
+            GitInSandbox::DoesNotRun
+        };
+    }
+
+    GitInSandbox::Unknown
+}
+
+#[cfg(test)]
+mod git_text {
+    use super::*;
+
+    #[test]
+    fn the_git_sentence_is_in_the_default_text_and_only_it_changes() {
+        assert!(DESCRIPTION.contains(GIT_DOES_NOT_RUN));
+        assert_eq!(description(GitInSandbox::DoesNotRun), DESCRIPTION);
+
+        for (state, sentence) in [
+            (GitInSandbox::Runs, GIT_RUNS),
+            (GitInSandbox::Unknown, GIT_UNKNOWN),
+        ] {
+            let text = description(state);
+
+            assert!(text.contains(sentence) && !text.contains("git does not run"));
+            assert_eq!(text.replace(sentence, GIT_DOES_NOT_RUN), DESCRIPTION);
+        }
+    }
+
+    #[test]
+    fn where_nothing_was_measured_the_text_claims_neither_way() {
+        let text = description(GitInSandbox::Unknown);
+
+        assert!(text.contains("not known on this computer"));
+        assert!(!text.contains(GIT_DOES_NOT_RUN) && !text.contains(GIT_RUNS));
+        // Not Windows (or no Tier B): not measured.
+        #[cfg(not(windows))]
+        assert_eq!(git_in_sandbox(), GitInSandbox::Unknown);
+    }
+}
+
 /// The PowerShell to run: `pwsh.exe` from the first absolute `PATH` entry that has one, unless `windows_only`, else
 /// Windows PowerShell 5.1 by its fixed place under the system folder. A `pwsh.cmd` or any other shim is never taken.
 #[cfg(windows)]
@@ -444,7 +524,7 @@ pub fn program(windows_only: bool) -> Option<std::path::PathBuf> {
 
 /// Where the first-party agent's command tool says it runs, for the model: the dialect and its quoting rules. One text,
 /// so the tool's description and the tests read the same words.
-pub const DESCRIPTION: &str = "Runs one PowerShell command line in the working folder (PowerShell 7 when it is installed, else Windows PowerShell 5.1), with no profile and no input, in the sandbox where the person has one, and with no network unless the person allowed it. In the sandbox a command can write only in the approved folders and in a temp folder ($env:TEMP) that is new for each command and gone when it ends, and the rest of the person's profile folder is hidden: keep any file a later command needs in the working folder. Write PowerShell, not Unix shell syntax: join commands with `;` (`&&` and `||` exist only in PowerShell 7), set a variable with `$name = value`, read the environment with `$env:NAME`, and list files with Get-ChildItem. Quoting: single quotes are literal, and a quote inside them is written twice ('it''s'); double quotes expand $variables and $(expressions), and the escape is a backtick (`n is a newline), not a backslash. To run a program whose path has spaces, quote it and put & first: & 'C:\\Program Files\\tool\\tool.exe' --flag. Paths take either slash. A .cmd or .bat file is run by PowerShell through cmd.exe, which has its own quoting. On Windows PowerShell 5.1 only the system's own module folders are searched (the person's and the project's are not): import any other module by its full path, as in Import-Module C:\\path\\module.psd1. The exit code is the last native program's, or 1 when the last statement failed. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read.";
+pub const DESCRIPTION: &str = "Runs one PowerShell command line in the working folder (PowerShell 7 when it is installed, else Windows PowerShell 5.1), with no profile and no input, in the sandbox where the person has one, and with no network unless the person allowed it. In the sandbox a command can write only in the approved folders and in a temp folder ($env:TEMP) that is new for each command and gone when it ends, and the rest of the person's profile folder is hidden: keep any file a later command needs in the working folder. In the sandbox git does not run, nor does any program from its bundled Unix runtime (sh, uname and the like): it exits 128 with \"could not open '/dev/null'\". Read and edit a repository's files with the file tools; a commit, a diff or a status cannot be made from this shell. A command that runs outside the sandbox, where the person allows it, runs git as usual. Write PowerShell, not Unix shell syntax: join commands with `;` (`&&` and `||` exist only in PowerShell 7), set a variable with `$name = value`, read the environment with `$env:NAME`, and list files with Get-ChildItem. Quoting: single quotes are literal, and a quote inside them is written twice ('it''s'); double quotes expand $variables and $(expressions), and the escape is a backtick (`n is a newline), not a backslash. To run a program whose path has spaces, quote it and put & first: & 'C:\\Program Files\\tool\\tool.exe' --flag. Paths take either slash. A .cmd or .bat file is run by PowerShell through cmd.exe, which has its own quoting. On Windows PowerShell 5.1 only the system's own module folders are searched (the person's and the project's are not): import any other module by its full path, as in Import-Module C:\\path\\module.psd1. The exit code is the last native program's, or 1 when the last statement failed. It stops after timeout seconds (default 60, at most 600). Long output is cut in the middle; the whole of it is kept in a file whose path is given, which read_file can read.";
 
 #[cfg(test)]
 mod tests {
@@ -733,6 +813,15 @@ mod tests {
         }
 
         assert!(!DESCRIPTION.contains("bash"));
+    }
+
+    /// Measured on Windows 10 and 11 (`docs/agents/windows-confinement-measurements.md`): in the container every `git` call exits 128,
+    /// so the description must not promise an identity or a global configuration there.
+    #[test]
+    fn the_description_says_git_does_not_run_in_the_sandbox() {
+        assert!(DESCRIPTION.contains("git does not run"));
+        assert!(DESCRIPTION.contains("could not open '/dev/null'"));
+        assert!(!DESCRIPTION.contains("user.email"));
     }
 
     #[test]

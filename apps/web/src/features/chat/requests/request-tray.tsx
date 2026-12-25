@@ -61,7 +61,7 @@ const RequestTray: FC<{ threadId: string }> = ({ threadId }) => {
             </span>
             <div
                 aria-label={t`Requests waiting for you`}
-                className="mx-2 mt-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto empty:hidden"
+                className="mx-1.5 mt-1.5 mb-2.5 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto empty:hidden"
                 ref={register}
                 role="region"
             />

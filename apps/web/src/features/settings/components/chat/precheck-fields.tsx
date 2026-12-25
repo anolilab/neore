@@ -13,84 +13,25 @@ import { useId } from "react";
 
 import SettingsRow from "@/components/settings/settings-row";
 
+import type { PrecheckFormSource, PrecheckFormState } from "./precheck-form";
+import { EMPTY_SOURCE } from "./precheck-form";
 import ThreadSelect from "./thread-select";
 
-/** What a scheduled routine checks first, as the server stores it (`vPrecheck`). */
-export interface PrecheckConfig {
-    model?: boolean;
-    sources: ({ kind: "page"; selector?: string; url: string } | { kind: "thread"; threadId: string })[];
-}
+export type { PrecheckConfig, PrecheckFormSource, PrecheckFormState } from "./precheck-form";
+export { EMPTY_PRECHECK, precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "./precheck-form";
 
-type PrecheckKind = PrecheckConfig["sources"][number]["kind"];
-
-/** One source row of the form; the fields of the other kind stay empty. */
-export interface PrecheckFormSource {
-    kind: PrecheckKind;
-    selector: string;
-    threadId: string;
-    url: string;
-}
-
-export interface PrecheckFormState {
-    enabled: boolean;
-    model: boolean;
-    sources: PrecheckFormSource[];
-}
-
-const EMPTY_SOURCE: PrecheckFormSource = { kind: "page", selector: "", threadId: "", url: "" };
-
-export const EMPTY_PRECHECK: PrecheckFormState = { enabled: false, model: false, sources: [EMPTY_SOURCE] };
-
-/** The form for a stored option; a routine without one starts switched off. */
-export const precheckFormFromRow = (precheck: PrecheckConfig | null): PrecheckFormState => {
-    if (!precheck) {
-        return EMPTY_PRECHECK;
-    }
-
-    return {
-        enabled: true,
-        model: precheck.model === true,
-        sources: precheck.sources.map((source) =>
-            source.kind === "page"
-                ? { ...EMPTY_SOURCE, selector: source.selector ?? "", url: source.url }
-                : { ...EMPTY_SOURCE, kind: "thread", threadId: source.threadId },
-        ),
-    };
-};
-
-const sourceFromForm = (source: PrecheckFormSource): PrecheckConfig["sources"][number] | undefined => {
-    if (source.kind === "thread") {
-        return source.threadId === "" ? undefined : { kind: "thread", threadId: source.threadId };
-    }
-
-    const url = source.url.trim();
-    const selector = source.selector.trim();
-
-    return url === "" ? undefined : { kind: "page", ...(selector !== "" && { selector }), url };
-};
-
-/** The option to send, or `undefined` while it is off or not a complete one. The server checks the rest. */
-export const precheckFromForm = (form: PrecheckFormState): PrecheckConfig | undefined => {
-    if (!form.enabled) {
-        return undefined;
-    }
-
-    const sources = form.sources.flatMap((source) => sourceFromForm(source) ?? []);
-
-    return sources.length === form.sources.length && sources.length > 0 ? { ...(form.model && { model: true }), sources } : undefined;
-};
-
-/** Whether the option is switched on but missing what it needs. */
-export const precheckIsIncomplete = (form: PrecheckFormState): boolean => form.enabled && precheckFromForm(form) === undefined;
+/** What checks first: a scheduled routine, or a recurring task. The rules are one; the words name the one the person has open. */
+type PrecheckSubject = "routine" | "task";
 
 interface SourceRowProps {
     index: number;
     onChange: (source: PrecheckFormSource) => void;
     onRemove: (() => void) | undefined;
     source: PrecheckFormSource;
+    subject: PrecheckSubject;
 }
 
-const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) => {
+const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source, subject }) => {
     const { t } = useLingui();
     const ids = { kind: useId(), selector: useId(), selectorHint: useId(), thread: useId(), url: useId() };
     const kindItems = [
@@ -152,7 +93,9 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
                             value={source.selector}
                         />
                         <p className="text-muted-foreground text-xs" id={ids.selectorHint}>
-                            {t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector.`}
+                            {subject === "task"
+                                ? t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector.`
+                                : t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector.`}
                         </p>
                     </div>
                 </>
@@ -173,17 +116,23 @@ interface PrecheckFieldsProps {
     conflict?: "computer" | "quiet";
     onChange: (precheck: PrecheckFormState) => void;
     precheck: PrecheckFormState;
+    /** Shown once the form was sent: what is missing. */
+    problem?: string;
+    subject?: PrecheckSubject;
 }
 
-/** The "check first" option of a scheduled routine: the sources to look at before each run, and the optional model gate. */
-const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck }) => {
+/** The "check first" option of a scheduled routine or a recurring task: the sources to look at before each run, and the optional model gate. */
+const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck, problem, subject = "routine" }) => {
     const { t } = useLingui();
     const enabledId = useId();
     const modelId = useId();
     const blocked = conflict !== undefined && !precheck.enabled;
+    const isTask = subject === "task";
     let description = t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`;
 
-    if (blocked && conflict === "computer") {
+    if (isTask) {
+        description = t`Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools.`;
+    } else if (blocked && conflict === "computer") {
         description = t`Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell.`;
     } else if (blocked) {
         description = t`Turn off "Only post when there is something to report" to check first: the sources already decide when the routine runs.`;
@@ -209,7 +158,11 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
             />
             {precheck.enabled && (
                 <div className="border-border/50 space-y-3 py-3 not-first:border-t">
-                    <p className="text-muted-foreground text-xs">{t`What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work.`}</p>
+                    <p className="text-muted-foreground text-xs">
+                        {isTask
+                            ? t`What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks.`
+                            : t`What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work.`}
+                    </p>
                     {precheck.sources.map((source, index) => (
                         <SourceRow
                             index={index}
@@ -222,8 +175,14 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
                                     : undefined
                             }
                             source={source}
+                            subject={subject}
                         />
                     ))}
+                    {problem !== undefined && (
+                        <p className="text-destructive text-xs" role="alert">
+                            {problem}
+                        </p>
+                    )}
                     {precheck.sources.length < PRECHECK_MAX_SOURCES && (
                         <Button
                             onClick={() => onChange({ ...precheck, sources: [...precheck.sources, EMPTY_SOURCE] })}
@@ -237,7 +196,11 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck 
                     )}
                     <SettingsRow
                         control={<Switch checked={precheck.model} id={modelId} onCheckedChange={(model: boolean) => onChange({ ...precheck, model })} />}
-                        description={t`When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`}
+                        description={
+                            isTask
+                                ? t`When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply.`
+                                : t`When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`
+                        }
                         htmlFor={modelId}
                         title={t`Let a model decide too`}
                     />

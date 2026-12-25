@@ -516,8 +516,12 @@ export const deleteAllForThreadIdSync = internalAction
         return null;
     });
 
+/** What stands for the place of a delete's later pages: they are told from the first by it, and each reads from the start (`deletePageForThreadIdHandler`). */
+const CONTINUED = "continued";
+
 const deleteThreadArgs = {
-    cursor: v.optional(v.string()),
+    // Never passed as null; jobs an older version scheduled carry one, and were refused for it: they are a later page.
+    cursor: v.optional(v.union(v.string(), v.null())),
     deltaCursor: v.optional(v.string()),
     limit: v.optional(v.number()),
     messagesDone: v.optional(v.boolean()),
@@ -681,19 +685,8 @@ async function deleteThreadPass(ctx: MutationContext, args: DeletePassArgs): Pro
         messagesResult = await deletePageForThreadIdHandler(ctx, args, usage);
     }
 
-    let streamResult = {
-        deltaCursor: args.deltaCursor,
-        isDone: args.streamsDone ?? false,
-        streamOrder: args.streamOrder,
-    };
-
-    if (!args.streamsDone) {
-        streamResult = await deleteStreamsPageForThreadId(ctx, {
-            deltaCursor: args.deltaCursor,
-            streamOrder: args.streamOrder,
-            threadId: args.threadId,
-        });
-    }
+    // Asked again on every pass, also once the streams were done: a run that ended meanwhile can have left one.
+    const streamResult = await deleteStreamsPageForThreadId(ctx, { threadId: args.threadId });
 
     const messagesAndStreamsDone = messagesResult.isDone && streamResult.isDone;
     // Every deletion of a thread, single, bulk or hard, comes through here: its pins and the routes to it go too (`chat/gdpr.ts`).
@@ -750,11 +743,10 @@ async function deleteThreadPass(ctx: MutationContext, args: DeletePassArgs): Pro
             0,
             internal.agent.threads.deleteAllForThreadIdAsync,
             {
-                cursor: messagesResult.cursor,
-                deltaCursor: streamResult.deltaCursor,
+                // Absent, never null: the arguments of a job are validated, and one refused is retried without end.
+                cursor: messagesResult.cursor ?? undefined,
                 messagesDone: messagesResult.isDone,
                 pinsDone,
-                streamOrder: streamResult.streamOrder,
                 streamsDone: streamResult.isDone,
                 threadId: args.threadId,
             },
@@ -794,14 +786,13 @@ const orUndoDeleteStart = async <T>(context: MutationContext, threadId: Id<"thre
             try {
                 const thread = await context.db.get("threads", threadId);
 
-                // A chat whose row went before the pass failed is not live again: its claim stays, and lapses.
-                if (thread !== null) {
-                    if (thread.deletingAt !== undefined) {
-                        await patchRow(context.db, "threads", thread, { deletingAt: undefined });
-                    }
-
-                    await releaseThreadPurgeClaim(context, threadId);
+                if (thread !== null && thread.deletingAt !== undefined) {
+                    await patchRow(context.db, "threads", thread, { deletingAt: undefined });
                 }
+
+                // Also when the row went before the pass failed: it comes back with the rollback. A caller that swallows the failure instead
+                // runs the delete again (`chat/functions.ts#deleteThreads`), which marks the chat.
+                await releaseThreadPurgeClaim(context, threadId);
             } catch {
                 // The database is what failed: the claim lapses by itself.
             }
@@ -864,11 +855,12 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         }
     }
 
+    // From the start on every page: what a page read is gone, and a message saved or finished since may stand ahead of where it ended.
     const messages = await context.db
         .query("messages")
         .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", args.threadId))
         .paginate({
-            cursor: args.cursor ?? null,
+            cursor: null,
             numItems: args.limit ?? 100,
         });
 
@@ -890,13 +882,13 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         // One batch of links per call. While links remain this page reports "not done" and the
         // chain re-runs it, so the thread row (deleted last) and its links never outlive a partial delete.
         if (await deleteChatFileLinksForThread(context, args.threadId)) {
-            return { cursor: messages.continueCursor, isDone: false };
+            return { cursor: CONTINUED, isDone: false };
         }
 
         // The thread's guest links and their notes, one batch per call as the file links above;
         // their routes go in a job that runs once the page commits.
         if (!(await revokeGuestLinksForThread(context, args.threadId))) {
-            return { cursor: messages.continueCursor, isDone: false };
+            return { cursor: CONTINUED, isDone: false };
         }
 
         // The row is deleted last, so every link made so far ends with it; no stamp is needed on a row that goes.
@@ -908,12 +900,12 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // The follow rows of the thread (`chat/follows/functions.ts`), one batch per call; the thread goes once none are left.
         if (!(await deleteFollowRowsOfThread(context, args.threadId))) {
-            return { cursor: messages.continueCursor, isDone: false };
+            return { cursor: CONTINUED, isDone: false };
         }
 
         // The sites its runs asked the person to clear (`browser/human-check.ts`), one batch per call as the rows above.
         if (!(await deleteHumanChecksOfThread(context, args.threadId))) {
-            return { cursor: messages.continueCursor, isDone: false };
+            return { cursor: CONTINUED, isDone: false };
         }
 
         const thread = await context.db.get("threads", args.threadId);
@@ -921,7 +913,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         if (thread) {
             // The thread's Events (`public-api/events-log.ts`), one batch per call; the thread goes once none are left.
             if (thread.userId !== undefined && !(await deleteMcpEventsOfThread(context, thread.userId, args.threadId))) {
-                return { cursor: messages.continueCursor, isDone: false };
+                return { cursor: CONTINUED, isDone: false };
             }
 
             // The pull requests it was attached to or opened name it; a link to a deleted thread is a dead one.
@@ -945,7 +937,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
     }
 
     return {
-        cursor: messages.continueCursor,
+        cursor: CONTINUED,
         isDone: messages.isDone,
     };
 }
@@ -959,7 +951,13 @@ export const beginThreadDelete = async (ctx: MutationContext, threadId: Id<"thre
     await orUndoDeleteStart(ctx, threadId, async () => {
         const { cursor, isDone } = await deletePageForThreadIdHandler(ctx, { limit: 1, threadId });
 
-        await runAfterWithRetry(ctx.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { cursor, messagesDone: isDone, threadId }, CLEANUP_RETRY);
+        await runAfterWithRetry(
+            ctx.scheduler,
+            0,
+            internal.agent.threads.deleteAllForThreadIdAsync,
+            { cursor: cursor ?? undefined, messagesDone: isDone, threadId },
+            CLEANUP_RETRY,
+        );
     });
 };
 

@@ -40,6 +40,17 @@ fn main() -> ExitCode {
         std::process::exit(device_core::winconfine::machine_cli::main(command, &rest));
     }
 
+    // The second machine-wide entry, for the NUL device (`device_core::winconfine::nul_access`): add it, take it out, look at it. The first two
+    // need an administrator; the status needs none.
+    #[cfg(windows)]
+    if let Some(command @ ("windows-allow-nul" | "windows-deny-nul" | "windows-nul-status")) =
+        std::env::args().nth(1).as_deref()
+    {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+
+        std::process::exit(device_core::winconfine::nul_cli::main(command, &rest));
+    }
+
     // A local MCP server that relays to one MCP server over HTTP (`device_core::mcp_bridge`): its address and headers
     // come from the environment, never from here, and nothing else may follow the subcommand.
     if std::env::args().nth(1).as_deref() == Some("mcp-bridge") {

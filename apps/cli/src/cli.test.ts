@@ -387,6 +387,31 @@ describe("chat end to end against a fake API", () => {
         expect(await run(["tasks", "ls", "--rule-files", "tone"], context)).toBe(EXIT.usage);
     });
 
+    it("creates a task that checks pages and chats first, only for one that repeats", async () => {
+        await writeConfig({ apiKey: "nk_1", apiUrl: "https://api.test" }, join(directory, "config.json"));
+
+        const bodies: { precheck?: unknown }[] = [];
+        const context = contextWith((async (_url: string, init: RequestInit) => {
+            bodies.push(JSON.parse(String(init.body)) as { precheck?: unknown });
+
+            return Response.json({ id: "t1" }, { status: 201 });
+        }) as unknown as typeof fetch);
+        const create = ["tasks", "create", "--title", "News", "--instructions", "Read it"];
+        const check = ["--check-pages", "https://a.test/?q=1,2, https://b.test", "--check-chats", "c1", "--check-model"];
+
+        expect(await run([...create, "--cron", "0 9 * * *", ...check], context)).toBe(EXIT.ok);
+        expect(bodies[0]!.precheck).toEqual({
+            model: true,
+            sources: [
+                { kind: "page", url: "https://a.test/?q=1,2" },
+                { kind: "page", url: "https://b.test" },
+                { kind: "thread", threadId: "c1" },
+            ],
+        });
+        expect(await run([...create, ...check], context)).toBe(EXIT.usage);
+        expect(await run([...create, "--cron", "0 9 * * *", "--check-model"], context)).toBe(EXIT.usage);
+    });
+
     describe("thread start and send", () => {
         const completed = (status: string, text = "Hello"): Response => Response.json({ messageId: "m1", reasoning: "", status, text, threadId: "th1" });
 

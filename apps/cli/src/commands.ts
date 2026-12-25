@@ -18,7 +18,7 @@ import {
 } from "@neore/ai/organization-policy";
 
 import type { Flags, ParsedCommand } from "./args";
-import { effortFlag, limitFlag, requireArgument, scopeFlags, UsageError } from "./args";
+import { checkFlags, effortFlag, limitFlag, requireArgument, scopeFlags, UsageError } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
 import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
@@ -739,7 +739,10 @@ interface Task {
     id: string;
     lastError: string | null;
     lastRunThreadId: string | null;
+    lastSkippedAt?: number | null;
+    lastSkipReason?: string | null;
     nextRunAt: number | null;
+    precheckLookedAt?: number | null;
     resultSummary: string | null;
     runs?: { finalAnswer: string | null; round: number; startedAt: number; status: string }[];
     status: string;
@@ -790,6 +793,7 @@ export const tasksCreate = async (context: Context, { args, flags }: ParsedComma
             cronExpression: flags.cron,
             instructions: instructions.trim(),
             model: flags.model,
+            precheck: checkFlags(flags),
             scope: scopeFlags(flags),
             skillId: flags.skill,
             successCriteria: flags.criteria,
@@ -831,6 +835,8 @@ export const tasksStatus = async (context: Context, { args, flags }: ParsedComma
     const lines = [
         `${task.title}  (${task.status})`,
         task.cronExpression ? `schedule  ${scheduleOf(task)}, next ${formatDate(task.nextRunAt)}` : undefined,
+        task.precheckLookedAt ? `looked    ${formatDate(task.precheckLookedAt)}` : undefined,
+        task.lastSkippedAt && task.lastSkipReason ? `skipped   ${formatDate(task.lastSkippedAt)}: ${task.lastSkipReason.replaceAll("_", " ")}` : undefined,
         task.lastRunThreadId ? `thread    ${task.lastRunThreadId}` : undefined,
         task.lastError ? `error     ${task.lastError}` : undefined,
         task.resultSummary ? `\n${task.resultSummary}` : undefined,

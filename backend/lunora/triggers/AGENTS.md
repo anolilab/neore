@@ -52,7 +52,7 @@
 
 ## CHECK FIRST (SCHEDULED ROUTINES)
 
-Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../docs/agents/triggers-check-first.md). Read it before changing `precheck.ts`.
+Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../docs/agents/triggers-check-first.md). Read it before changing `precheck.ts` or `lib/check-first.ts`, the part shared with recurring tasks.
 
 - **What it is**: a scheduled routine (any, bot or not; never a webhook, event, manual "Run now" or task) looks at up to 3 pages or threads before its
   agent runs; a skip is `filtered` with its reason (no thread, notice or charge). Off by default. A page watched for changes is better an event trigger.

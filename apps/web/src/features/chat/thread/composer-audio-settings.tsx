@@ -5,8 +5,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { clsx } from "clsx";
-import { Gauge, Mic2 } from "lucide-react";
+import { AudioLines, Gauge, Mic2 } from "lucide-react";
 import type { FC } from "react";
+
+import { COMPOSER_STRIP_SELECT } from "./composer-strip-select";
 
 export interface AudioGenerationSettings {
     speed?: number;
@@ -17,6 +19,8 @@ interface ComposerAudioSettingsProps {
     className?: string;
     disabled?: boolean;
     onSettingsChange: (settings: Partial<AudioGenerationSettings>) => void;
+    /** `voice` is the large frame beside the text, `main` the rest. Both, side by side, when left out. */
+    part?: "main" | "voice";
     settings: AudioGenerationSettings;
 }
 
@@ -41,72 +45,89 @@ const SPEED_ITEMS = SPEED_OPTIONS.map((option) => {
     return { label: option.label, value: String(option.value) };
 });
 
-const ComposerAudioSettings: FC<ComposerAudioSettingsProps> = ({ className, disabled, onSettingsChange, settings }) => {
+const ComposerAudioSettings: FC<ComposerAudioSettingsProps> = ({ className, disabled, onSettingsChange, part, settings }) => {
     const { t } = useLingui();
 
-    const triggerClass = "h-7 gap-1.5 border-border/50 px-2 text-xs";
+    const triggerClass = part === "main" ? COMPOSER_STRIP_SELECT : "h-7 gap-1.5 border-border/50 px-2 text-xs";
 
     return (
         <div className={clsx("flex flex-wrap items-center gap-1", className)}>
-            {/* ── Voice ── */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                items={VOICE_OPTIONS}
-                                onValueChange={(value) => onSettingsChange({ voice: value ?? undefined })}
-                                value={settings.voice || "alloy"}
-                            >
-                                <SelectTrigger className={triggerClass}>
-                                    <Mic2 className="text-muted-foreground size-3 shrink-0" />
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {VOICE_OPTIONS.map((option) => (
-                                        <SelectItem key={option.value} value={option.value}>
-                                            {option.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Voice`}</TooltipContent>
-            </Tooltip>
-
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
-
-            {/* ── Speed ── */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                items={SPEED_ITEMS}
-                                onValueChange={(value) => onSettingsChange({ speed: Number(value) })}
-                                value={String(settings.speed || 1)}
-                            >
-                                <SelectTrigger className={triggerClass}>
-                                    <Gauge className="text-muted-foreground size-3 shrink-0" />
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {SPEED_OPTIONS.map((option) => (
-                                        <SelectItem key={option.value} value={String(option.value)}>
-                                            {option.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Speed`}</TooltipContent>
-            </Tooltip>
+            {part !== "main" && (
+                <>
+                    {/* ── Voice ── */}
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <div className="inline-flex">
+                                    <Select
+                                        disabled={disabled}
+                                        items={VOICE_OPTIONS}
+                                        onValueChange={(value) => onSettingsChange({ voice: value ?? undefined })}
+                                        value={settings.voice || "alloy"}
+                                    >
+                                        <SelectTrigger
+                                            aria-label={t`Voice`}
+                                            className={
+                                                part === "voice"
+                                                    ? "bg-muted hover:bg-muted flex h-24! w-24 flex-col items-center justify-center gap-1 rounded-[14px] border-0 p-0 text-xs font-medium shadow-none *:data-[slot=select-value]:flex-none max-sm:h-21! max-sm:w-21 [&>svg:last-child]:hidden"
+                                                    : triggerClass
+                                            }
+                                        >
+                                            {part === "voice" ? (
+                                                <AudioLines aria-hidden="true" className="text-foreground size-8 shrink-0" />
+                                            ) : (
+                                                <Mic2 className="text-muted-foreground size-3 shrink-0" />
+                                            )}
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {VOICE_OPTIONS.map((option) => (
+                                                <SelectItem key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            }
+                        />
+                        <TooltipContent side="top">{t`Voice`}</TooltipContent>
+                    </Tooltip>
+                </>
+            )}
+            {part === undefined && <Separator className="mx-0.5 h-4" orientation="vertical" />}
+            {part !== "voice" && (
+                <>
+                    {/* ── Speed ── */}
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <div className="inline-flex">
+                                    <Select
+                                        disabled={disabled}
+                                        items={SPEED_ITEMS}
+                                        onValueChange={(value) => onSettingsChange({ speed: Number(value) })}
+                                        value={String(settings.speed || 1)}
+                                    >
+                                        <SelectTrigger aria-label={t`Speed`} className={triggerClass}>
+                                            <Gauge className="text-muted-foreground size-3 shrink-0" />
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SPEED_OPTIONS.map((option) => (
+                                                <SelectItem key={option.value} value={String(option.value)}>
+                                                    {option.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            }
+                        />
+                        <TooltipContent side="top">{t`Speed`}</TooltipContent>
+                    </Tooltip>
+                </>
+            )}
         </div>
     );
 };

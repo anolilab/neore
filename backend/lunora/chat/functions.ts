@@ -9,6 +9,7 @@ import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, suggestionTexts, withDeadline } from "../agent/followup-suggestions";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
@@ -51,6 +52,7 @@ import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx as ActionContext, QueryCtx as QueryContext } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 // Types from their declaring modules rather than the `agent/client` barrel —
 // see the note in `chat/composite.ts` (since fixed; kept because it decouples
@@ -2970,6 +2972,85 @@ export const deleteThreadRelationship = internalMutation
         return null;
     });
 
+interface DeletedThread {
+    _id: string;
+    isPublic?: boolean;
+    organizationId?: string;
+    publicAccessToken?: string;
+}
+
+/** What a delete of a chat takes along beside its rows: its branch link, its entry in the audit history and its share routes. */
+const endDeletedThread = async (context: MutationCtx, thread: DeletedThread, userId: string): Promise<void> => {
+    await context.runMutation(internal.chat.functions.deleteThreadRelationship, { threadId: thread._id });
+    await context.runMutation(internal.lib.document_history.recordHistory, {
+        attribution: { action: "delete", source: "manual" },
+        doc: null,
+        documentId: thread._id,
+        isDeleted: true,
+        oldDoc: thread,
+        organizationId: thread.organizationId ?? undefined,
+        tableName: "threads",
+        userId,
+    });
+    await deleteThreadShardRoutes(context, thread, thread._id);
+};
+
+/**
+ * The first chat of a bulk delete, inside the call. False when it is left out: refused, before anything was written. A pass that fails later is
+ * not, and nothing after it fails the call: what was written stays (a `.global()` write even when the call is rolled back), so the delete goes on
+ * as a job rather than being left half done.
+ */
+const deleteThreadInBatch = async (context: MutationCtx, thread: DeletedThread, userId: string): Promise<boolean> => {
+    const threadId = thread._id as Id<"threads">;
+
+    // The delete first, then its link and audit: a refused delete leaves the branch link in place.
+    try {
+        await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
+    } catch (error) {
+        if (error instanceof LunoraError && error.code === "CONFLICT") {
+            return false;
+        }
+
+        chatLogger.error(`[deleteThreads] A delete failed and goes on as a job: ${thread._id}`, error);
+
+        // Some of the chat may be gone, so it is going still: closed to everyone else until the job is done with it.
+        if ((await context.db.get("threads", threadId)) !== null) {
+            await context.db.patch("threads", threadId, { deletingAt: context.now });
+        }
+
+        await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { threadId }, CLEANUP_RETRY);
+    }
+
+    try {
+        await endDeletedThread(context, thread, userId);
+    } catch (error) {
+        chatLogger.error(`[deleteThreads] The link, history or routes of a deleted chat were not all written: ${thread._id}`, error);
+    }
+
+    return true;
+};
+
+/** One chat of a bulk delete, as a job of its own: retried until it is done, a chat that waits for a suggestion included. */
+export const deleteThreadOfOwner = internalMutation
+    .input({ threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { threadId, userId }, ctx: context }) => {
+        const thread = await context.db.get("threads", threadId);
+
+        if (thread?.userId !== userId) {
+            return null;
+        }
+
+        await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
+
+        // Once per chat: the same chats deleted twice at once have a job each time.
+        if (thread.deletingAt === undefined) {
+            await endDeletedThread(context, thread, userId);
+        }
+
+        return null;
+    });
+
 export const deleteThread = authMutation
     .use(rateLimit("chat/delete"))
     .input({
@@ -3002,23 +3083,7 @@ export const deleteThread = authMutation
         // The delete first: a refused delete (a suggestion in flight) must leave the chat's branch link in place.
         const result = await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
 
-        await context.runMutation(internal.chat.functions.deleteThreadRelationship, { threadId });
-
-        // Record audit history for thread deletion
-        if (threadBeforeDelete) {
-            await context.runMutation(internal.lib.document_history.recordHistory, {
-                attribution: { action: "delete", source: "manual" },
-                doc: null,
-                documentId: threadId,
-                isDeleted: true,
-                oldDoc: threadBeforeDelete,
-                organizationId: threadBeforeDelete.organizationId ?? undefined,
-                tableName: "threads",
-                userId,
-            });
-        }
-
-        await deleteThreadShardRoutes(context, threadBeforeDelete, threadId);
+        await endDeletedThread(context, threadBeforeDelete, userId);
 
         context.log.event("chat.delete_thread", { isDone: result.isDone });
 
@@ -3052,60 +3117,21 @@ export const deleteThreads = authMutation
             ),
         );
 
-        // Parallelize all deletions for 10-100x speedup on batch deletes
-        const deletionResults = await Promise.allSettled(
-            threadIds.map(async (threadId, i) => {
-                const thread = threads[i];
+        // One chat is deleted here and the rest get a job each: a shared, public chat alone takes half of the 50 `.global()` statements a call has.
+        let deletedCount = 0;
 
-                if (!thread || thread.userId !== userId) {
-                    return null;
-                }
+        for (const thread of threads) {
+            // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
+            // (`deleteThread`). The rest of the batch is deleted and the count says so.
+            if (thread?.userId !== userId || (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId: thread._id }))) {
+                continue;
+            }
 
-                // A suggestion for this chat is being sent to a model: the chat is left out of this batch, as a single delete waits for it
-                // (`deleteThread`). The rest of the batch is deleted and the count says so.
-                if (await context.runQuery(internal.agent.followup_suggestions.followupInFlight, { threadId })) {
-                    chatLogger.debug(`[deleteThreads] Left out, a suggestion is being generated: ${threadId}`);
-
-                    return null;
-                }
-
-                try {
-                    // Run all operations in parallel for this thread
-                    // The delete first, then its link and audit: a refused delete leaves the branch link in place.
-                    await context.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: threadId as Id<"threads"> });
-                    await Promise.all([
-                        context.runMutation(internal.chat.functions.deleteThreadRelationship, { threadId }),
-                        context.runMutation(internal.lib.document_history.recordHistory, {
-                            attribution: { action: "delete", source: "manual" },
-                            doc: null,
-                            documentId: threadId,
-                            isDeleted: true,
-                            oldDoc: thread,
-                            organizationId: thread.organizationId ?? undefined,
-                            tableName: "threads",
-                            userId,
-                        }),
-                    ]);
-
-                    return threadId;
-                } catch (error) {
-                    chatLogger.error(`Failed to delete thread ${threadId}:`, error);
-
-                    return null;
-                }
-            }),
-        );
-
-        // Count successful deletions
-        const deletedCount = deletionResults.filter((result) => result.status === "fulfilled" && result.value !== null).length;
-
-        // The share routes of the threads that went, one at a time and outside the
-        // fan-out above: a route write never fails (or reorders) a delete.
-        for (const [index, result] of deletionResults.entries()) {
-            const thread = threads[index];
-
-            if (thread && result.status === "fulfilled" && result.value !== null) {
-                await deleteThreadShardRoutes(context, thread, thread._id);
+            if (deletedCount > 0) {
+                await runAfterWithRetry(context.scheduler, 0, internal.chat.functions.deleteThreadOfOwner, { threadId: thread._id, userId }, CLEANUP_RETRY);
+                deletedCount += 1;
+            } else if (await deleteThreadInBatch(context, thread, userId)) {
+                deletedCount += 1;
             }
         }
 

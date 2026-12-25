@@ -61,13 +61,20 @@ import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
 import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-up-cap";
-import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, eventStateSwitchedOff, settleConnectorHold } from "./events";
+import {
+    armEventTrigger,
+    assertConnectionWatchable,
+    assertNewThreadsWatchable,
+    assertThreadWatchable,
+    assertWatcherCapacity,
+    eventStateSwitchedOff,
+    settleConnectorHold,
+} from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
-import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
 import { assertWorkflowRoutine, checkedWorkflowTarget } from "./workflow-target";
 import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
 import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vPrecheck, vTriggerWorkflow, vWebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vPrecheckInput, vTriggerWorkflow, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
 export const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
@@ -134,19 +141,6 @@ const eventSourceInputMatchesTable: EventSourceInputMatchesTable = true;
 // eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
 void eventSourceInputMatchesTable;
 
-/** What a scheduled routine checks first, as a client sends it. Written out because every string input is capped inline. */
-const vPrecheckInput = v.object({
-    model: v.optional(v.boolean()),
-    sources: v
-        .array(
-            v.union(
-                v.object({ kind: v.literal("page"), selector: v.optional(v.string().max(MAX_LENGTH.short)), url: v.string().max(MAX_LENGTH.url) }),
-                v.object({ kind: v.literal("thread"), threadId: v.string().max(MAX_LENGTH.id) }),
-            ),
-        )
-        .check((value) => value.length <= PRECHECK_MAX_SOURCES, { message: `at most ${String(PRECHECK_MAX_SOURCES)} sources` }),
-});
-
 type PrecheckInputMatchesTable = Equal<Infer<typeof vPrecheckInput>, PrecheckConfig>;
 
 const precheckInputMatchesTable: PrecheckInputMatchesTable = true;
@@ -155,9 +149,7 @@ const precheckInputMatchesTable: PrecheckInputMatchesTable = true;
 void precheckInputMatchesTable;
 
 /**
- * The option as it is stored: normalized, and every thread new to it one the caller may read. A thread the routine already checks
- * (`stored`) is not asked again: the form sends the whole option back with every save, and a thread that was deleted or unshared since
- * must not make an unrelated edit fail.
+ * The option as it is stored: normalized, and every thread new to it (`stored` is what the routine has) one the caller may read.
  */
 const checkedPrecheck = async (
     context: Pick<MutationCtx, "db">,
@@ -167,13 +159,8 @@ const checkedPrecheck = async (
     stored?: PrecheckConfig,
 ): Promise<PrecheckConfig> => {
     const normalized = normalizePrecheck(config, type);
-    const known = new Set((stored?.sources ?? []).map((source) => sourceKey(source)));
 
-    for (const source of normalized.sources) {
-        if (source.kind === "thread" && !known.has(sourceKey(source))) {
-            await assertThreadWatchable(context, source.threadId, userId);
-        }
-    }
+    await assertNewThreadsWatchable(context, normalized.sources, stored?.sources, userId);
 
     return normalized;
 };

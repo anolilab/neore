@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 /// A file that says which format it is in.
 pub trait Versioned {
@@ -32,6 +33,22 @@ pub fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()?;
 
     std::fs::rename(&temporary, path)
+}
+
+/// `value` as pretty JSON at `path`, written as [`write_synced`] does. `what` names the file in the error ("the record of the grant").
+pub fn write_versioned<T: Serialize>(path: &Path, value: &T, what: &str) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+
+    write_synced(path, &bytes).map_err(|error| format!("{what} cannot be written: {error}"))
+}
+
+/// Removes the file at `path`; one that is not there counts as removed.
+pub fn remove(path: &Path, what: &str) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("{what} cannot be removed: {error}")),
+    }
 }
 
 /// The file at `path` as `T`: `None` when there is none, an error when it cannot be read, is not JSON of `T`, or has a version other

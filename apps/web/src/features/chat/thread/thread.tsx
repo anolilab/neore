@@ -18,7 +18,7 @@ import { useMutation } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ArrowDownIcon, CornerLeftUpIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import AskAsideShortcutListener from "@/features/chat/aside/ask-aside-shortcut-listener";
@@ -52,6 +52,7 @@ import type { ComparisonBranch } from "./comparison-view";
 import ComparisonView from "./comparison-view";
 import Composer from "./composer";
 import ComposerEffortShortcuts from "./composer-effort-shortcuts";
+import { ComposerFoldPlace } from "./composer-fold";
 import ComposerStub from "./composer-stub";
 import CopyLastCodeBlockListener from "./copy-last-code-block";
 import EditComposer from "./edit-composer";
@@ -135,6 +136,7 @@ const ScrollToBottomButton: FC<{ canJumpToPrompt: boolean; className?: string; o
 const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, initialMessage, maxWidth = "65ch", onActivateComposer, splitPane = false }) => {
     const { t } = useLingui();
     const viewportRef = useRef<ThreadViewportRef>(null);
+    const getViewport = useCallback(() => viewportRef.current?.getViewport() ?? null, []);
     const isEmpty = useChatIsEmpty();
     const { isStreaming } = useChatIsStreaming();
     const { isNewThread, thread, threadId, threadLoad } = useChatThread();
@@ -337,10 +339,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     // Show message list when we have messages OR when streaming is active.
     // isStreaming covers the brief transition after activeStreamId clears.
     const showMessageList = !isEmpty || isStreaming;
-    // A new text chat (no thread id yet, so the `/chat` page) in the one-chat view puts the composer under the greeting in the vertical
+    // Nothing is made yet on the `/chat` page, whatever the mode: the greeting stands there, not an empty gallery.
+    const isBlank = isNewThread && !showMessageList;
+    // A new chat (no thread id yet, so the `/chat` page) in the one-chat view puts the composer under the greeting in the vertical
     // centre. The first send navigates to the chat's own page, where `isNewThread` is already false: the composer is at the bottom from its
     // first render there, with no second centred one. A failed send does not navigate, so the draft stays where it was typed.
-    const centredLayout = isNewThread && composerMode === "text" && !showMessageList && !splitPane;
+    const centredLayout = isBlank && !splitPane;
 
     const handleScrollToBottom = () => {
         viewportRef.current?.scrollToBottom();
@@ -382,12 +386,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
-                            "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text",
+                            "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text" || isBlank,
                             // The greeting and the composer sit together in the vertical centre (no phone, no touch screen: see `use-centred-composer.ts`).
                             "md:pointer-fine:justify-center": centredLayout,
                         })}
                     >
-                        {composerMode !== "text" && (
+                        {composerMode !== "text" && !isBlank && (
                             <div className="flex w-full flex-1 flex-col">
                                 <MediaGalleryView className="flex-1 pb-6" composerActive={composerActive} maxWidth={maxWidth} />
                             </div>
@@ -406,7 +410,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 <ThreadMinimap className="sticky top-4 hidden self-start md:flex" turnKeys={composerActive} />
                             </div>
                         )}
-                        {composerMode === "text" && !showMessageList && (
+                        {!showMessageList && (composerMode === "text" || isBlank) && (
                             <div
                                 className={clsx(
                                     "flex flex-1 flex-col items-center justify-center",
@@ -419,69 +423,74 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
 
                         {/* Footer with composer. Centred layout: it stays in the flow under the greeting instead of sticking to the bottom, and
                             stays the box the scroll-to-bottom control sits above (`relative`, not `static`). */}
-                        <div
+                        <ComposerFoldPlace
+                            chatId={threadId ?? undefined}
                             className={clsx(
-                                "sticky bottom-0 mx-auto flex w-full max-w-(--thread-max-width) flex-col items-center justify-end rounded-t-lg bg-inherit pb-7",
+                                "pointer-events-none sticky bottom-0 mx-auto flex w-full max-w-(--thread-max-width) flex-col justify-end",
                                 centredLayout && "md:pointer-fine:relative",
                             )}
+                            enabled={composerActive && composerMode === "text" && !isNewThread && !worker}
+                            viewport={getViewport}
                         >
-                            <ScrollToBottomButton canJumpToPrompt={composerMode === "text"} className="z-10" onClick={handleScrollToBottom} />
-                            {/* Error display. In split view the focused pane shows the same failed read, so it is not announced twice. */}
-                            {paneReadFailed && !splitPane && (
-                                <p className="text-destructive mb-3 w-full text-sm" role="alert">
-                                    {t`Could not load this chat's details.`}
-                                </p>
-                            )}
-                            <ChatError className="mb-3 w-full" />
-                            <ForwardSelectionBar threadId={threadId} />
-                            {/* Full-featured composer with model selector, language selector, slash commands */}
-                            {/* Key by threadId to reset state when switching threads */}
-                            {/* A worker's thread takes a turn only through a dispatch, so no chat composer while that is unknown. */}
-                            {worker && <WorkerRunLog className="w-full pb-2" runs={worker.runs} />}
-                            {worker && (
-                                <WorkerStopBar
-                                    activeRunId={worker.activeRunId}
-                                    className="w-full pb-2"
-                                    lastActivityAt={worker.lastActivityAt}
-                                    queuedRuns={worker.queuedRuns}
-                                    quietAfterMs={worker.quietAfterMs}
-                                    state={worker.state}
-                                    stopping={worker.stopping}
-                                    workerId={worker.workerId}
-                                />
-                            )}
-                            {worker &&
-                                (composerActive ? (
-                                    <WorkerComposer
-                                        archived={worker.archived}
-                                        busy={worker.state !== "idle" || worker.stopping}
-                                        className="w-full pb-4"
-                                        followUp={worker.followUp}
-                                        key={threadId}
+                            <div className="bg-surface-main dark:md:bg-surface-panel pointer-events-auto relative flex w-full flex-col items-center rounded-t-lg pb-7">
+                                <ScrollToBottomButton canJumpToPrompt={composerMode === "text"} className="z-10" onClick={handleScrollToBottom} />
+                                {/* Error display. In split view the focused pane shows the same failed read, so it is not announced twice. */}
+                                {paneReadFailed && !splitPane && (
+                                    <p className="text-destructive mb-3 w-full text-sm" role="alert">
+                                        {t`Could not load this chat's details.`}
+                                    </p>
+                                )}
+                                <ChatError className="mb-3 w-full" />
+                                <ForwardSelectionBar threadId={threadId} />
+                                {/* Full-featured composer with model selector, language selector, slash commands */}
+                                {/* Key by threadId to reset state when switching threads */}
+                                {/* A worker's thread takes a turn only through a dispatch, so no chat composer while that is unknown. */}
+                                {worker && <WorkerRunLog className="w-full pb-2" runs={worker.runs} />}
+                                {worker && (
+                                    <WorkerStopBar
+                                        activeRunId={worker.activeRunId}
+                                        className="w-full pb-2"
+                                        lastActivityAt={worker.lastActivityAt}
+                                        queuedRuns={worker.queuedRuns}
+                                        quietAfterMs={worker.quietAfterMs}
+                                        state={worker.state}
+                                        stopping={worker.stopping}
                                         workerId={worker.workerId}
                                     />
-                                ) : (
-                                    <ComposerStub onActivate={onActivateComposer} />
-                                ))}
-                            {!worker && !isWorkerLoading && sessionData && (
-                                <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
-                            )}
-                            {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
-                            {!worker &&
-                                !isWorkerLoading &&
-                                (composerActive ? (
-                                    <Composer
-                                        animateEntrance={!splitPane}
-                                        className="w-full"
-                                        initialMessage={initialMessage}
-                                        key={threadId}
-                                        splitPane={splitPane}
-                                        welcomeBelow={centredLayout}
-                                    />
-                                ) : (
-                                    <ComposerStub onActivate={onActivateComposer} />
-                                ))}
-                        </div>
+                                )}
+                                {worker &&
+                                    (composerActive ? (
+                                        <WorkerComposer
+                                            archived={worker.archived}
+                                            busy={worker.state !== "idle" || worker.stopping}
+                                            className="w-full pb-4"
+                                            followUp={worker.followUp}
+                                            key={threadId}
+                                            workerId={worker.workerId}
+                                        />
+                                    ) : (
+                                        <ComposerStub onActivate={onActivateComposer} />
+                                    ))}
+                                {!worker && !isWorkerLoading && sessionData && (
+                                    <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
+                                )}
+                                {isOwner && !isNewThread && threadId && !isThreadLocked(thread.lockedAt) && <LocalTitleWriter threadId={threadId} />}
+                                {!worker &&
+                                    !isWorkerLoading &&
+                                    (composerActive ? (
+                                        <Composer
+                                            animateEntrance={!splitPane}
+                                            className="w-full"
+                                            initialMessage={initialMessage}
+                                            key={threadId}
+                                            splitPane={splitPane}
+                                            welcomeBelow={centredLayout}
+                                        />
+                                    ) : (
+                                        <ComposerStub onActivate={onActivateComposer} />
+                                    ))}
+                            </div>
+                        </ComposerFoldPlace>
                     </div>
                 </ThreadViewport>
             </div>

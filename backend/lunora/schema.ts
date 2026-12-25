@@ -108,6 +108,8 @@ import {
     vTaskRunNoticeReason,
     vTaskRunOrigin,
     vTaskRunStatus,
+    vTaskGiven,
+    vTaskLook,
     vTaskSkipReason,
     vTaskSuggestionStatus,
     vTaskStatus,
@@ -4823,6 +4825,8 @@ export const schema = defineSchema({
         // The current queue cycle's token; unset when the task is at rest.
         activeCycle: v.optional(v.string()),
         attemptCount: v.number(),
+        // Set exactly while `precheck` is, so the cap on what looks at sources counts these tasks by index (`tasks/watchers.ts`).
+        checksFirst: v.optional(v.boolean()),
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
         createdAt: v.number(),
@@ -4840,6 +4844,8 @@ export const schema = defineSchema({
         // Why the last run did not go where the task says, and when (`vTaskRunNoticeReason`); cleared by a run that did.
         lastRunNotice: v.optional(v.object({ at: v.number(), reason: vTaskRunNoticeReason })),
         lastRunThreadId: v.optional(v.string()),
+        // The model gate's one sentence for a `nothing_to_do` skip: plain text about a page, bounded and redacted.
+        lastSkipNote: v.optional(v.string()),
         // The last recurrence slot the sweep let pass without a run, and why (`tasks/AGENTS.md`).
         lastSkippedAt: v.optional(v.number()),
         lastSkipReason: v.optional(vTaskSkipReason),
@@ -4851,6 +4857,21 @@ export const schema = defineSchema({
         // shared with that organization, after re-checking membership.
         organizationId: v.optional(v.string()),
         parentTaskId: v.optional(v.id("tasks")),
+        // Recurring tasks: look at these sources at each slot and run only when something changed (`tasks/precheck.ts`). Absent = off.
+        precheck: v.optional(vPrecheck),
+        // The change the current work was given, until that work is done or given up. It can quote another person's chat: never sent to a
+        // client or exported.
+        precheckGiven: v.optional(vTaskGiven),
+        // The look the last due slot waits for; one at a time.
+        precheckLook: v.optional(vTaskLook),
+        // When a look last finished, whatever it found.
+        precheckLookedAt: v.optional(v.number()),
+        // When each source was last observed, the cursors, and the sources unreadable several slots in a row, as on `triggers`. Never sent to a client.
+        precheckSeen: v.optional(v.array(vPrecheckSeen)),
+        precheckState: v.optional(vPrecheckState),
+        // The kept chat that holds what a check brought: a run in it gets no shell, also once the task checks nothing any more (`tasks/scope.ts`).
+        precheckThreadId: v.optional(v.string()),
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // The project a run's new thread is filed in; a run continues a thread only while it is still in this project.
         projectId: v.optional(v.id("projects")),
         // 0-100, the chat's reasoning-effort scale; unset leaves it to the skill or the model.
@@ -4887,6 +4908,8 @@ export const schema = defineSchema({
         .index("by_user_and_goal", ["userId", "goalId"])
         // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
         .index("by_user_and_recurring", ["userId", "recurring"])
+        // The tasks that count against the cap on what looks at sources (`tasks/watchers.ts`).
+        .index("by_user_and_checksFirst", ["userId", "checksFirst"])
         // The automation a tool call made, found by the person, the chat and the call (`chat/follow-ups.ts#createdByCall`): two chats may share a call id.
         .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])

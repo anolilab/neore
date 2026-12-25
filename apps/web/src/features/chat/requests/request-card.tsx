@@ -112,8 +112,9 @@ export const RequestCard: FC<RequestCardProps> = ({ children, isAnswered = false
             aria-labelledby={labelledBy}
             // The transcript's prose colours are for the reply's own text: a code block here sits on a well of the card.
             className={cn(
-                "not-prose surface-flat text-foreground focus-visible:ring-ring rounded-xl p-3 outline-none focus-visible:ring-2",
-                tray === undefined && "mb-4",
+                "not-prose text-foreground focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-2",
+                // On the tray it stands on the tray itself.
+                tray === undefined ? "surface-flat mb-4 p-3" : "px-1.5 py-1",
             )}
             data-request-card={isOpen && !isAnswered ? "" : undefined}
             ref={ref}

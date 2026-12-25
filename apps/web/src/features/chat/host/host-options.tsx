@@ -28,7 +28,8 @@ const CATCH_UP_MS = 15_000;
  */
 const ANSWER_WAIT_MS = 5 * 60_000 + 15_000;
 
-const SELECT_CLASS = "border-input bg-background h-9 max-w-full min-w-0 rounded-md border px-2 py-1 text-sm disabled:opacity-60";
+const SELECT_CLASS =
+    "hover:bg-surface-row-hover text-foreground h-8 max-w-full min-w-0 cursor-pointer rounded-full border-0 bg-transparent px-2 text-xs font-medium disabled:cursor-default disabled:opacity-60 max-sm:h-11";
 
 interface Option {
     category?: string;
@@ -315,13 +316,13 @@ const HostOptions: FC<{ ended: boolean; optionResult?: OptionResult; sessionId: 
     }
 
     return (
-        <div className="flex flex-col gap-1">
-            <ul aria-label={t`Agent options`} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="flex min-w-0 flex-col">
+            <ul aria-label={t`Agent options`} className="flex flex-wrap items-center gap-x-2 text-xs">
                 {rows.map((row) => {
                     const controlId = `${groupId}-${row.id}`;
 
                     return (
-                        <li className="flex items-center gap-2" key={row.id}>
+                        <li className="flex min-h-8 items-center gap-0.5 ps-2" key={row.id}>
                             {row.changeable ? (
                                 <label className="text-muted-foreground" htmlFor={controlId}>
                                     {row.name}
@@ -346,13 +347,13 @@ const HostOptions: FC<{ ended: boolean; optionResult?: OptionResult; sessionId: 
                                     ))}
                                 </select>
                             ) : (
-                                <span className="font-medium">{nameOfValue(row, row.current)}</span>
+                                <span className="ps-1 font-medium">{nameOfValue(row, row.current)}</span>
                             )}
                         </li>
                     );
                 })}
             </ul>
-            <p aria-live="polite" className="text-muted-foreground flex min-h-4 items-center gap-1 text-xs" id={`${groupId}-status`} role="status">
+            <p aria-live="polite" className="text-muted-foreground flex items-center gap-1 ps-2 text-xs" id={`${groupId}-status`} role="status">
                 {status !== undefined && (
                     <>
                         {waiting && <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />}

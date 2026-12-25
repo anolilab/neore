@@ -33,6 +33,7 @@ import { patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
+import { countCheckingTasks } from "../tasks/watchers";
 import { advanceStreak } from "./failure-streak";
 import { buildEventPayload, checkEvent, checkIntervalMs, cooldownMs, firstCheckAt, watchesSomethingElse } from "./event-sources";
 import { EventCheckError, isOwnerFixableCheckFailure } from "./event-sources/check-failure";
@@ -42,7 +43,7 @@ import { scanThreadRows } from "./event-sources/thread-scan";
 import type { ScanRow } from "./event-sources/thread-scan";
 import type { EventCheckContext, ThreadScan } from "./event-sources/types";
 import { MAX_ACTIVE_EVENT_WATCHERS, MINUTE_MS } from "./event-sources/types";
-import type { EventState } from "./validators";
+import type { EventState, PrecheckSource } from "./validators";
 import { vEventSource, vEventState } from "./validators";
 
 type PendingRun = NonNullable<EventState["pendingRun"]>;
@@ -124,8 +125,8 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number, keepCurso
 };
 
 /**
- * A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on, event triggers and scheduled routines that check
- * first together: each looks at its sources every few minutes or every slot, which is an outbound fetch nobody else bounds.
+ * A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on, event triggers and the scheduled routines and recurring
+ * tasks that check first together: each looks at its sources every few minutes or every slot, which is an outbound fetch nobody else bounds.
  */
 export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
     const watchers = await ctx.db
@@ -137,11 +138,12 @@ export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId
         .query("triggers")
         .withIndex("by_userId_checksFirst_enabled", (q) => q.eq("userId", userId).eq("checksFirst", true).eq("enabled", true))
         .take(MAX_ACTIVE_EVENT_WATCHERS);
+    const tasks = await countCheckingTasks(ctx, userId, MAX_ACTIVE_EVENT_WATCHERS);
 
-    if (watchers.length + checking.length >= MAX_ACTIVE_EVENT_WATCHERS) {
+    if (watchers.length + checking.length + tasks >= MAX_ACTIVE_EVENT_WATCHERS) {
         throw new LunoraError(
             "BAD_REQUEST",
-            `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers and routines that check first switched on at a time. Turn one off first.`,
+            `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers, routines and tasks that check first switched on at a time. Turn one off first.`,
         );
     }
 };
@@ -164,6 +166,26 @@ export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, thread
     }
 
     throw new LunoraError("NOT_FOUND", "Thread not found");
+};
+
+/**
+ * Asks {@link assertThreadWatchable} for each thread `sources` adds to what is checked first already (`stored`). A known one is not asked
+ * again: a form sends the whole option back with every save, and a thread that was deleted or unshared since must not make an unrelated
+ * edit fail.
+ */
+export const assertNewThreadsWatchable = async (
+    ctx: Pick<MutationCtx, "db">,
+    sources: ReadonlyArray<PrecheckSource>,
+    stored: ReadonlyArray<PrecheckSource> | undefined,
+    userId: string,
+): Promise<void> => {
+    const known = new Set((stored ?? []).flatMap((source) => (source.kind === "thread" ? [source.threadId] : [])));
+
+    for (const source of sources) {
+        if (source.kind === "thread" && !known.has(source.threadId)) {
+            await assertThreadWatchable(ctx, source.threadId, userId);
+        }
+    }
 };
 
 /**

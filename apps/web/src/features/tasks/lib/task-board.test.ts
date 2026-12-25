@@ -35,10 +35,14 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         lastRunThreadId: null,
         lastSkipReason: null,
         lastSkippedAt: null,
+        lastSkipNote: null,
         maxRepairRounds: 2,
         model: null,
         nextRunAt: null,
         parentTaskId: null,
+        precheck: null,
+        precheckLookedAt: null,
+        precheckUnreadable: false,
         projectId: null,
         reasoningEffort: null,
         resultSummary: null,
@@ -117,6 +121,7 @@ describe("task form", () => {
             maxRepairRounds: 2,
             model: undefined,
             parentTaskId: undefined,
+            precheck: null,
             projectId: undefined,
             reasoningEffort: undefined,
             runDestination: undefined,
@@ -204,6 +209,16 @@ describe("task form", () => {
         expect(toTaskPayload({ ...limited, assignee: "codex" }).scope).toBeNull();
         // Switched off in the form: `null` removes what is saved, where leaving it out would keep it.
         expect(toTaskPayload({ ...limited, scope: { tools: undefined } }).scope).toBeNull();
+    });
+
+    it("sends what a repeating task checks first, and `null` where it cannot have a check, which removes the saved one", () => {
+        const precheck = { sources: [{ kind: "page" as const, url: "https://example.com" }] };
+        const values = getTaskFormDefaults(task("a", { cronExpression: "0 9 * * 1", precheck }), ZONE);
+
+        expect(toTaskPayload(values).precheck).toStrictEqual(precheck);
+        expect(toTaskPayload({ ...values, assignee: "codex" }).precheck).toBeNull();
+        expect(toTaskPayload({ ...values, cronExpression: "" }).precheck).toBeNull();
+        expect(toTaskPayload({ ...values, precheck: { ...values.precheck, enabled: false } }).precheck).toBeNull();
     });
 
     it("requires a repository for a coding-agent assignee", () => {
