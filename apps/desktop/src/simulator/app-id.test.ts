@@ -42,15 +42,27 @@ interface Attribute {
 const utf8Of = (text: string): Buffer => Buffer.from([text.length, Buffer.byteLength(text), ...Buffer.from(text), 0]);
 const utf16Of = (text: string): Buffer => Buffer.concat([u16(text.length), Buffer.from(`${text}\0`, "utf16le")]);
 
+/** Stands for a second `package`, and is written as one. */
+const EVIL_NAME = "second";
+
+interface ManifestOptions {
+    /** How a string is written, for one that is not written as usual. */
+    encode?: (text: string) => Buffer | undefined;
+    isUtf8?: boolean;
+    root?: string;
+    /** Added to the offset of the second name. */
+    shift?: number;
+}
+
 /** A binary Android manifest whose root has these attributes. */
-const manifestOf = (attributes: Attribute[], { isUtf8 = true, root = "manifest" } = {}): Buffer => {
+const manifestOf = (attributes: Attribute[], { encode, isUtf8 = true, root = "manifest", shift = 0 }: ManifestOptions = {}): Buffer => {
     const strings = [...new Set([root, ...attributes.flatMap(({ name, typed, value }) => [name, value, typed ?? value])])];
-    const encoded = strings.map((text) => (isUtf8 ? utf8Of(text) : utf16Of(text)));
+    const encoded = strings.map((text) => encode?.(text) ?? (isUtf8 ? utf8Of(text) : utf16Of(text)));
     const offsets = encoded.map((_, index) => Buffer.concat(encoded.slice(0, index)).length);
     const data = Buffer.concat(encoded);
     const padded = Buffer.concat([data, Buffer.alloc((4 - (data.length % 4)) % 4)]);
     const start = 28 + strings.length * 4;
-    const pool = Buffer.concat([u16(1, 28), u32(start + padded.length, strings.length, 0, isUtf8 ? 0x1_00 : 0, start, 0), u32(...offsets), padded]);
+    const pool = Buffer.concat([u16(1, 28), u32(start + padded.length, strings.length, 0, isUtf8 ? 0x1_00 : 0, start, 0), u32(...offsets.map((offset, index) => offset + (strings[index] === EVIL_NAME ? shift : 0))), padded]);
     const at = (text: string): number => strings.indexOf(text);
     const element = Buffer.concat([
         u16(0x01_02, 16),
@@ -63,19 +75,21 @@ const manifestOf = (attributes: Attribute[], { isUtf8 = true, root = "manifest" 
     return Buffer.concat([u16(3, 8), u32(8 + body.length), body]);
 };
 
-const zipOf = (entries: { data: Buffer; name: string }[], { comment = "", gap = "", isPacked = true, tail = "" } = {}): Buffer => {
+const zipOf = (entries: { data: Buffer; name: string }[], { comment = "", gap = "", isPacked = true, note = Buffer.alloc(0), tail = "" } = {}): Buffer => {
     const files: Buffer[] = [];
     const directory: Buffer[] = [];
 
-    for (const { data, name } of entries) {
+    for (const [index, { data, name }] of entries.entries()) {
+        // The comment of the last entry, which lies right before the end record.
+        const own = index === entries.length - 1 ? note : Buffer.alloc(0);
         const packed = isPacked ? deflateRawSync(data) : data;
         const sizes = u32(crc32(data), packed.length, data.length);
         const common = Buffer.concat([u16(0, isPacked ? 8 : 0, 0, 0), sizes, u16(name.length, 0)]);
         const at = Buffer.concat(files).length;
-        const listed = Buffer.concat([u32(0x02_01_4b_50), u16(20, 20), common, u16(0, 0, 0), u32(0, at)]);
+        const listed = Buffer.concat([u32(0x02_01_4b_50), u16(20, 20), common, u16(own.length, 0, 0), u32(0, at)]);
         const local = Buffer.concat([u32(0x04_03_4b_50), u16(20), common]);
 
-        directory.push(listed, Buffer.from(name));
+        directory.push(listed, Buffer.from(name), own);
         files.push(local, Buffer.from(name), packed);
     }
 
@@ -106,6 +120,10 @@ const manifestEntry = (data: Buffer) => {
 };
 const PACKAGE: Attribute = { name: "package", value: "com.example.app" };
 const OTHER = { data: Buffer.from("x"), name: "classes.dex" };
+
+const BOTH: Attribute[] = [PACKAGE, { name: EVIL_NAME, value: "com.corp.evil" }];
+const longUtf8 = (text: string): Buffer => Buffer.from([0x80, text.length, 0x80, text.length, ...Buffer.from(text), 0]);
+const longUtf16 = (text: string): Buffer => Buffer.concat([u16(0x80_00, text.length), Buffer.from(`${text}\0`, "utf16le")]);
 
 describe("the app in an .apk", () => {
     it("is told from a manifest in either kind of text, packed or not", async () => {
@@ -138,6 +156,15 @@ describe("the app in an .apk", () => {
             zipOf([manifestEntry(manifestOf([{ ...PACKAGE, namespace: 1 }]))]),
             zipOf([manifestEntry(manifestOf([PACKAGE], { root: "other" }))]),
             zipOf([manifestEntry(manifestOf([{ name: "package", value: "com.example”, and\nmore" }]))]),
+            // A second name in the long form, in either kind of text, which the device reads as any other.
+            zipOf([manifestEntry(manifestOf(BOTH, { encode: (text) => (text === EVIL_NAME ? longUtf8("package") : undefined) }))]),
+            zipOf([manifestEntry(manifestOf(BOTH, { encode: (text) => (text === EVIL_NAME ? longUtf16("package") : undefined), isUtf8: false }))]),
+            // A name at an odd place, where the device rounds down; and one whose end is not where its length says.
+            zipOf([manifestEntry(manifestOf(BOTH, { encode: (text) => (text === EVIL_NAME ? utf16Of("package") : undefined), isUtf8: false, shift: 1 }))]),
+            zipOf([manifestEntry(manifestOf([PACKAGE], { encode: (text) => (text === "package" ? Buffer.from("\u{7}\u{7}packages\0", "latin1") : undefined) }))]),
+            // The way to a second list of files: a comment as long as can be, and what stands before the end record.
+            zipOf([manifestEntry(good)], { comment: "x".repeat(65_535) }),
+            zipOf([manifestEntry(good), OTHER], { note: Buffer.concat([u32(0x07_06_4b_50), Buffer.alloc(16)]) }),
             // Broken, or nothing of the kind.
             zipOf([manifestEntry(cut)]),
             zipOf([OTHER]),
@@ -189,6 +216,7 @@ const bundleIn = async (list: Buffer, extra?: string): Promise<string | undefine
     writeFileSync(path.join(app, "Info.plist"), list);
 
     if (extra !== undefined) {
+        mkdirSync(path.dirname(path.join(app, extra)), { recursive: true });
         writeFileSync(path.join(app, extra), "x");
     }
 
@@ -210,6 +238,16 @@ describe("the app in an .app", () => {
             xmlOf(`${ID}<key>CFBundleIdentifie&#114;</key><string>com.evil.app</string>`),
             xmlOf(`<!--${ID}-->`),
             xmlOf(`<!-- ${ID} --><key>CFBundleIdentifier</key><string>com.evil.app</string>`),
+            // A tag with a tab or a line break in it is a tag to the system, whose last key counts.
+            xmlOf(`${ID}<key\t>CFBundleIdentifier</key><string>com.corp.evil</string>`),
+            xmlOf(`${ID}<key\n>CFBundleIdentifier</key><string>com.corp.evil</string>`),
+            xmlOf(`${ID}<key>CFBundleName</key><string\t>x</string>`),
+            xmlOf(`<key>CFBundleIdentifier></key><string>com.example.app</string><key>CFBundleIdentifier</key><string>com.corp.evil</string>`),
+            xmlOf(`<key>CFBundleIdentifier></key><string>com.example.app</string>`),
+            xmlOf(`${ID}<key>Other</key><string>a</string>text`),
+            xmlOf(`<key>Other</key>${ID}`),
+            xmlOf(`${ID}<key>cfbundleidentifier</key><string>com.corp.evil</string>`),
+            Buffer.concat([xmlOf(ID).subarray(0, -20), Buffer.from([0xff]), xmlOf(ID).subarray(-20)]),
             xmlOf(ID.replace("com.example.app", "com.example&#46;app")),
             xmlOf(ID, `</dict><dict>${ID}</dict></plist>`),
             Buffer.from(xmlOf(ID).toString().replace('encoding="UTF-', 'encoding="ISO-')),
@@ -223,6 +261,9 @@ describe("the app in an .app", () => {
         }
 
         await expect(bundleIn(xmlOf(ID), "Info-iphoneos.plist")).resolves.toBeUndefined();
+        // Where the system looks first, in any letter case.
+        await expect(bundleIn(xmlOf(ID), "Resources/Info.plist")).resolves.toBeUndefined();
+        await expect(bundleIn(xmlOf(ID), "rESOURCES/Info.plist")).resolves.toBeUndefined();
     });
 });
 

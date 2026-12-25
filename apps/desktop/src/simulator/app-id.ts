@@ -18,7 +18,9 @@ const MAX_ID = 200;
 const MAX_DIRECTORY = 16 * 1024 * 1024;
 const MAX_DOCUMENT = 4 * 1024 * 1024;
 const END_OF_DIRECTORY = 22;
-const MAX_COMMENT = 65_535;
+/** In a field of two bytes this says "look in the other, larger directory", which is not read here. */
+const ELSEWHERE = 0xff_ff;
+const LARGE_LOCATOR = 20;
 
 /** Something this reader does not take. */
 const refuse = (): never => {
@@ -42,12 +44,16 @@ const readAt = async (file: FileHandle, offset: number, length: number): Promise
 
 /** The one file of this name in a zip archive. */
 const zipEntry = async (file: FileHandle, size: number, wanted: string): Promise<Buffer> => {
-    const tailSize = Math.min(size, END_OF_DIRECTORY + MAX_COMMENT);
+    const tailSize = Math.min(size, END_OF_DIRECTORY + ELSEWHERE);
     const tail = await readAt(file, size - tailSize, tailSize);
     const at = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
 
     // The last end record is the one everybody finds, and it has to end the file: with something after it, readers begin to differ.
     need(at !== -1 && at + END_OF_DIRECTORY + tail.readUInt16LE(at + 20) === tail.length);
+
+    // Nor may anything lead to that other directory: not a field, and not a locator before the record, wherever it is hidden.
+    need(tail.readUInt16LE(at + 20) !== ELSEWHERE && tail.readUInt16LE(at + 10) !== ELSEWHERE);
+    need(at < LARGE_LOCATOR || tail.readUInt32LE(at - LARGE_LOCATOR) !== 0x07_06_4b_50);
 
     const count = tail.readUInt16LE(at + 10);
     const directorySize = tail.readUInt32LE(at + 12);
@@ -107,23 +113,35 @@ const TYPE_STRING = 3;
 const ATTRIBUTE_SIZE = 20;
 const ELEMENT_HEADER = 16;
 
-/** A string of the pool that begins at `pool`. Names are short: a long one is not what is looked for. */
+/** Of a pool of strings, which has had no styles in any manifest. */
+const POOL_HEADER = 28;
+const UTF8 = 0x1_00;
+const PLAIN = /^[\u{20}-\u{7E}]*$/u;
+
+/**
+ * A string of the pool that begins at `pool`. Everything looked at here is a short name in plain letters. One written in any other way, long, at an odd
+ * place, without its end, is not passed over, since the device may read it as the very name that is looked for.
+ */
 const poolString = (xml: Buffer, pool: number, index: number): string => {
-    const start = pool + xml.readUInt32LE(pool + 20) + xml.readUInt32LE(pool + xml.readUInt16LE(pool + 2) + index * 4);
+    need(index < xml.readUInt32LE(pool + 8));
 
-    need(index < xml.readUInt32LE(pool + 8) && start < pool + xml.readUInt32LE(pool + 4));
+    const offset = xml.readUInt32LE(pool + POOL_HEADER + index * 4);
+    const start = pool + xml.readUInt32LE(pool + 20) + offset;
+    // eslint-disable-next-line no-bitwise -- a flag
+    const isUtf8 = (xml.readUInt32LE(pool + 16) & UTF8) !== 0;
+    // Two lengths, in characters and in bytes, which are one for plain letters; or one length of two bytes.
+    const length = isUtf8 ? xml.readUInt8(start) : xml.readUInt16LE(start);
+    const width = isUtf8 ? 1 : 2;
+    const end = start + 2 + length * width;
 
-    // eslint-disable-next-line no-bitwise -- the flag for UTF-8
-    if ((xml.readUInt32LE(pool + 16) & 0x1_00) === 0) {
-        const length = xml.readUInt16LE(start);
+    need(length <= 0x7f && (isUtf8 ? xml.readUInt8(start + 1) === length : offset % 2 === 0));
+    need(end + width <= pool + xml.readUInt32LE(pool + 4) && xml.readUIntLE(end, width) === 0);
 
-        return length > MAX_ID ? "" : xml.toString("utf16le", start + 2, start + 2 + length * 2);
-    }
+    const text = xml.toString(isUtf8 ? "utf8" : "utf16le", start + 2, end);
 
-    // Two lengths, in characters and in bytes; those of a longer string take two bytes each.
-    const bytes = xml.readUInt8(start + 1);
+    need(PLAIN.test(text));
 
-    return xml.readUInt8(start) > 0x7f || bytes > 0x7f ? "" : xml.toString("utf8", start + 2, start + 2 + bytes);
+    return text;
 };
 
 /** The `package` of the root element of a binary Android manifest. */
@@ -132,13 +150,18 @@ const packageOf = (xml: Buffer): string => {
     need(xml.readUInt16LE(8) === STRING_POOL);
 
     const pool = 8;
-    let at = pool + xml.readUInt32LE(pool + 4);
+    const poolSize = xml.readUInt32LE(pool + 4);
+
+    // No styles, and everything at a place that divides by four, as each part of the format is.
+    need(xml.readUInt16LE(pool + 2) === POOL_HEADER && xml.readUInt32LE(pool + 12) === 0 && xml.readUInt32LE(pool + 20) % 4 === 0 && poolSize % 4 === 0);
+
+    let at = pool + poolSize;
 
     while (xml.readUInt16LE(at) !== START_ELEMENT) {
         const kind = xml.readUInt16LE(at);
         const size = xml.readUInt32LE(at + 4);
 
-        need((kind === RESOURCE_MAP || kind === NAMESPACE) && size >= 8);
+        need((kind === RESOURCE_MAP || kind === NAMESPACE) && size >= 8 && size % 4 === 0);
         at += size;
     }
 
@@ -147,7 +170,11 @@ const packageOf = (xml: Buffer): string => {
     need(xml.readUInt16LE(at + 2) === ELEMENT_HEADER && poolString(xml, pool, xml.readUInt32LE(element + 4)) === "manifest");
     need(xml.readUInt16LE(element + 8) === ATTRIBUTE_SIZE && xml.readUInt16LE(element + 10) === ATTRIBUTE_SIZE);
 
-    const attributes = Array.from({ length: xml.readUInt16LE(element + 12) }, (_, index) => element + ATTRIBUTE_SIZE + index * ATTRIBUTE_SIZE).filter(
+    const count = xml.readUInt16LE(element + 12);
+
+    need(xml.readUInt32LE(at + 4) === ELEMENT_HEADER + ATTRIBUTE_SIZE + count * ATTRIBUTE_SIZE);
+
+    const attributes = Array.from({ length: count }, (_, index) => element + ATTRIBUTE_SIZE + index * ATTRIBUTE_SIZE).filter(
         (attribute) => poolString(xml, pool, xml.readUInt32LE(attribute + 4)) === "package",
     );
     const [attribute = -1] = attributes;
@@ -166,7 +193,7 @@ const BUNDLE_KEY = "CFBundleIdentifier";
 
 /** The id among the entries of the top dictionary. A key like it with an ending counts for some devices only (`…~ipad`). */
 const bundleOf = (entries: ReadonlyArray<readonly [key: string, value: string | undefined]>): string => {
-    const like = entries.filter(([key]) => key.startsWith(BUNDLE_KEY));
+    const like = entries.filter(([key]) => key.toLowerCase().includes(BUNDLE_KEY.toLowerCase()));
 
     need(like.length === 1 && like[0]?.[0] === BUNDLE_KEY);
 
@@ -235,43 +262,102 @@ const binaryEntries = (list: Buffer): (readonly [string, string | undefined])[] 
 
 const XML_HEAD = /^<\?xml version="1\.0" encoding="UTF-8"\?>\s*<!DOCTYPE plist PUBLIC "-\/\/Apple(?: Computer)?\/\/DTD PLIST 1\.0\/\/EN" "https?:\/\/www\.apple\.com\/DTDs\/PropertyList-1\.0\.dtd">\s*<plist version="1\.0">\s*<dict>/u;
 
-/** The same of one written as XML, as Apple's own tools write it: with a comment, a declaration or a reference of any kind in it, it is refused. */
-const xmlEntries = (list: string): (readonly [string, string | undefined])[] => {
+const HOLDERS: ReadonlySet<string> = new Set(["array", "dict"]);
+const TEXTS: ReadonlySet<string> = new Set(["data", "date", "integer", "key", "real", "string"]);
+const OTHERS: ReadonlySet<string> = new Set(["/array", "/dict", "array/", "data/", "dict/", "false/", "string/", "true/"]);
+
+interface XmlPart {
+    tag: string;
+    text: string;
+}
+
+/**
+ * The parts after the start of the top dictionary. Only the form Apple's own tools write is taken, to the letter: these tags, with nothing else in them
+ * and nothing between them. Whatever else XML allows, a system may read in its own way, a tag with a tab in it for one.
+ */
+const xmlParts = (list: string): XmlPart[] => {
     const head = XML_HEAD.exec(list) ?? refuse();
-    const parts = list.slice(head[0].length).split("<");
-    const entries: (readonly [string, string | undefined])[] = [];
-    let depth = 1;
+    const [before = "", ...pieces] = list.slice(head[0].length).split("<");
+    const split = pieces.map((piece): XmlPart => {
+        const end = piece.indexOf(">");
 
-    for (const [index, part] of parts.entries()) {
-        const [tag = "", text = ""] = part.split(">", 2);
+        // One `>` in each: a second one would stand in a text.
+        need(end !== -1 && end === piece.lastIndexOf(">"));
 
-        need(!tag.startsWith("!") && !tag.startsWith("?") && !tag.includes(" "));
+        return { tag: piece.slice(0, end), text: piece.slice(end + 1) };
+    });
+    const last = split.pop();
+    const parts: XmlPart[] = [];
 
-        if (tag === "dict" || tag === "array") {
-            depth += 1;
-        } else if (tag === "/dict" || tag === "/array") {
-            depth -= 1;
-        } else if (tag === "key" && depth === 1) {
-            need(!text.includes("&"));
+    need(before.trim() === "" && last?.tag === "/plist" && last.text.trim() === "");
 
-            const value = parts[index + 2] ?? "";
+    for (let index = 0; index < split.length; index += 1) {
+        const part = split[index] as XmlPart;
 
-            entries.push([text, value.startsWith("string>") && !value.includes("&") ? value.slice("string>".length) : undefined]);
+        if (TEXTS.has(part.tag)) {
+            // Its end has to be the very next.
+            index += 1;
+
+            const end = split[index];
+
+            need(end?.tag === `/${part.tag}` && end.text.trim() === "");
+        } else {
+            need((HOLDERS.has(part.tag) || OTHERS.has(part.tag)) && part.text.trim() === "");
         }
 
-        // What follows the end of the dictionary is not read, and has to be the end.
-        if (depth === 0) {
-            need(parts.slice(index + 1).join("<").trim() === "/plist>");
+        parts.push(part);
+    }
 
-            return entries;
+    return parts;
+};
+
+/** The text of a value that is one and stands there as it is. */
+const plainText = ({ tag, text }: XmlPart): string | undefined => (tag === "string" && !text.includes("&") ? text : undefined);
+
+/** The same of one written as XML. */
+const xmlEntries = (list: string): (readonly [string, string | undefined])[] => {
+    const entries: (readonly [string, string | undefined])[] = [];
+    const holders = ["dict"];
+    let key: string | undefined;
+
+    for (const { tag, text } of xmlParts(list)) {
+        // Nothing may follow the end of the top dictionary.
+        need(holders.length > 0);
+
+        if (tag.startsWith("/")) {
+            need(holders.pop() === tag.slice(1));
+        } else if (key === undefined && holders.length === 1) {
+            // At the top keys and values take turns.
+            need(tag === "key" && !text.includes("&"));
+            key = text;
+        } else if (holders.length === 1) {
+            need(tag !== "key");
+
+            entries.push([key ?? refuse(), plainText({ tag, text })]);
+            key = undefined;
+        }
+
+        if (HOLDERS.has(tag)) {
+            holders.push(tag);
         }
     }
 
-    return refuse();
+    need(holders.length === 0 && key === undefined);
+
+    return entries;
+};
+
+/** The text of a list, if it is what these bytes say and nothing had to be mended. */
+const textOf = (list: Buffer): string => {
+    const text = list.toString("utf8");
+
+    need(!text.includes("\0") && Buffer.from(text, "utf8").equals(list));
+
+    return text;
 };
 
 /** Places where some system looks for another `Info.plist` than the one at the top. */
-const OTHER_INFO = /^(?:Info[-~]|Contents[/\\]|Support Files[/\\])/iu;
+const OTHER_INFO = /^(?:Info[-~]|Contents[/\\]|Resources[/\\]|Support Files[/\\])/iu;
 
 const idIn = async (build: Build): Promise<string> => {
     if (build.path.endsWith(".apk")) {
@@ -290,7 +376,7 @@ const idIn = async (build: Build): Promise<string> => {
 
         return await readAt(file, 0, size);
     });
-    const id = bundleOf(list.toString("latin1", 0, 8) === "bplist00" ? binaryEntries(list) : xmlEntries(list.toString("utf8")));
+    const id = bundleOf(list.toString("latin1", 0, 8) === "bplist00" ? binaryEntries(list) : xmlEntries(textOf(list)));
 
     need(IOS_BUNDLE.test(id));
 
