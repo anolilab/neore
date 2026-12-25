@@ -99,6 +99,17 @@ describe("requestDataExport", () => {
         expect(rateLimitGuard).toHaveBeenCalledTimes(1);
     });
 
+    it("records no request when the export workflow cannot be scheduled", async () => {
+        const scheduler = await harness.run(async (ctx: any) => ctx.scheduler);
+
+        vi.spyOn(scheduler, "runAfter").mockRejectedValue(new Error("the scheduler is down"));
+
+        await expect(harness.withIdentity({ userId: USER } as never).mutation(requestDataExport as never, {} as never)).rejects.toThrow(
+            "the scheduler is down",
+        );
+        expect(await exportRequests()).toHaveLength(0);
+    });
+
     it("refuses an admin acting as the owner, and records no request", async () => {
         state.by = "admin-1";
 

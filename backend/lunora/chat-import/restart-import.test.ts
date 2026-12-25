@@ -106,6 +106,20 @@ describe("restartImportJob", () => {
         );
     });
 
+    it("fails the restart, and leaves the job failed, when the workflow cannot be scheduled", async () => {
+        const harness = lunoraTest(schema as never);
+        const jobId = await insertJob(harness);
+        const scheduler = await harness.run(async (ctx: any) => ctx.scheduler);
+
+        vi.spyOn(scheduler, "runAfter").mockRejectedValue(new Error("the scheduler is down"));
+
+        await expect(harness.withIdentity({ userId: OWNER }).mutation(restartImportJob as never, { jobId } as never)).rejects.toThrow("the scheduler is down");
+
+        const job = await harness.run(async (ctx: any) => await ctx.db.get("chatImportJobs", jobId));
+
+        expect(job.status).toBe("failed");
+    });
+
     it("moves a restartable job back to processing and clears its failure", async () => {
         const harness = lunoraTest(schema as never);
         const jobId = await insertJob(harness);
