@@ -7,7 +7,8 @@
  */
 /**
  * Where a composer draft the owner did not type came from. The web client names it when it sends (`draft-origin.ts`): a link,
- * the desktop shell, someone else's saved prompt, forwarded messages, the assistant's words put in a draft (a reply sent on
+ * the desktop shell or the phone's share sheet (both `shellLink`), someone else's saved prompt, forwarded messages,
+ * the assistant's words put in a draft (a reply sent on
  * as a prompt by Generate image or video, the question labels on answers moved out of a dismissed question card),
  * a suggestion (the model's follow-ups, the welcome screen's), the prompt improver's rewrite, a gallery item's stored
  * prompt, an organization's value filled into a prompt (a variable default, its name), and another person's message in a

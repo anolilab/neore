@@ -7,6 +7,9 @@ const partKind = (part: unknown): unknown => {
     return (part as { type?: unknown }).type;
 };
 
+/** Stands for an attachment that is not shown as a file: in a saved copy, or one with no address to get it from. */
+export const ATTACHMENT_LABEL = "[Attachment]";
+
 /** What one stored message part shows: its text, or a label for an attachment. */
 const partText = (part: unknown): string => {
     const kind = partKind(part);
@@ -15,11 +18,15 @@ const partText = (part: unknown): string => {
         return String((part as { text?: unknown }).text ?? "");
     }
 
-    return kind === "image" || kind === "file" ? "[Attachment]" : "";
+    return kind === "image" || kind === "file" ? ATTACHMENT_LABEL : "";
 };
 
-/** What the reader shows for a message: its text, with a label where an attachment is. */
-export const displayTextOf = (parts: unknown[]): string => parts.map((part) => partText(part)).join("");
+/** What the reader shows for a message: its text, with a label where an attachment is that `isShown` does not say is shown as a file. */
+export const displayTextOf = (parts: unknown[], isShown: (part: unknown) => boolean = () => false): string =>
+    parts
+        .filter((part) => !isShown(part))
+        .map((part) => partText(part))
+        .join("");
 
 /**
  * Whether a text part carries the page the user attached to the message. Its text is the serialized page, which is
