@@ -5,7 +5,7 @@ import { forgetAllUnlockProofs, rememberUnlockProof } from "./unlock-proofs";
 
 const INPUT = { requestId: "r1", text: "fix it", threadId: "t1" };
 
-const sendHostMessage = async (input: typeof INPUT, { fetch }: { fetch: never }) =>
+const sendHostMessage = async (input: typeof INPUT & { fromMessageId?: string }, { fetch }: { fetch: never }) =>
     await postHostMessage(input, { backendUrl: "https://backend.test", fetch, token: async () => "token-1" });
 
 const answering = (status: number, body: unknown) => vi.fn(async () => Response.json(body, { status }));
@@ -41,6 +41,16 @@ describe("postHostMessage", () => {
         expect(init.method).toBe("POST");
         expect((init.headers as Record<string, string>).authorization).toBe("Bearer token-1");
         expect(JSON.parse(init.body as string)).toEqual(INPUT);
+    });
+
+    it("sends the prompt a message replaces, and names a refusal to go on from it", async () => {
+        const fetcher = answering(409, { error: "earlier_session" });
+
+        await expect(sendHostMessage({ ...INPUT, fromMessageId: "m0" }, { fetch: fetcher as never })).resolves.toEqual({ error: "earlier_session", ok: false });
+
+        const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+
+        expect(JSON.parse(init.body as string)).toEqual({ ...INPUT, fromMessageId: "m0" });
     });
 
     it("treats a repeat of an earlier request as sent, and says so with the turn that request started", async () => {

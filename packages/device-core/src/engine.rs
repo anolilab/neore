@@ -169,6 +169,14 @@ pub struct DeviceState {
 type Connector =
     Box<dyn Fn(&Target) -> Result<Arc<dyn HostLink>, reconnect::ConnectError> + Send + Sync>;
 
+/// The forwards on one connection: they are gone with it, and a new one starts with none.
+struct Forwards {
+    link: std::sync::Weak<dyn HostLink>,
+    /// The port here by the port there.
+    ports: HashMap<u16, u16>,
+    target: Target,
+}
+
 /// What the engine keeps for the servers it reaches over SSH.
 struct SshState {
     /// The remote path of `neore-host`; shell text, never taken from a page.
@@ -191,6 +199,8 @@ struct SshState {
     /// Counts explicit disconnects, so a connect that was waiting (on a passphrase, say) can tell the user ended
     /// connections meanwhile and not install its link over that.
     disconnects: Mutex<HashMap<String, u64>>,
+    /// The ports of servers that a terminal brought to this computer, by the server's device id.
+    forwards: Mutex<HashMap<String, Forwards>>,
     paths: SshPaths,
     /// The connection a server was probed over, waiting for its pairing: at most one.
     probe: Mutex<Option<(Target, Arc<dyn HostLink>)>>,
@@ -269,6 +279,7 @@ impl DeviceState {
                 launches: Mutex::default(),
                 connections: Mutex::default(),
                 disconnects: Mutex::default(),
+                forwards: Mutex::default(),
                 paths: SshPaths::under(data_dir, sandbox::home().as_deref()),
                 probe: Mutex::default(),
                 root: Root::Home,

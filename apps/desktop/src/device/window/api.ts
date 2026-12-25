@@ -24,6 +24,7 @@ import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { ImportRequest, ImportResult } from "../../browser/import/import-cookies";
 import type { ProfileView } from "../../browser/profiles";
+import type { RecordingInfo } from "../../browser/recording/store";
 import type { InferenceWindowApi } from "../../inference/channels";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
@@ -128,6 +129,11 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     browserImport: (request: ImportRequest) => Promise<ImportResult | null>;
     browserImportSources: () => Promise<{ id: string; label: string }[]>;
     browserProfiles: () => Promise<ProfileView[]>;
+    /** Whether what agents do in the browser panel is recorded, and the recordings kept on this computer. */
+    browserRecordings: () => Promise<{ enabled: boolean; recordings: RecordingInfo[] }>;
+    browserRecordingsDelete: (id: string) => Promise<void>;
+    browserRecordingsOpen: (id: string) => Promise<void>;
+    browserRecordingsSet: (enabled: boolean) => Promise<void>;
     /** Switches it on or off; off closes every page. */
     browserSet: (enabled: boolean) => Promise<boolean>;
     /** Deletes the file checkpoints kept for a folder (and its worktrees); how many stores went. */
@@ -173,6 +179,8 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** Hands the app the ticked rows of that review, and only those. */
     mcpImportSend: (reviewId: string, ids: string[]) => Promise<void>;
     onAcpChanged: (handler: () => void) => () => void;
+    /** A recording of the browser panel was kept or deleted. */
+    onBrowserRecordings: (handler: () => void) => () => void;
     onChanged: (handler: () => void) => () => void;
     /** A review of servers found in other tools' config files opened, changed or ended. */
     onMcpImport: (handler: () => void) => () => void;
