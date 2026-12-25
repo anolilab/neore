@@ -1,0 +1,318 @@
+/**
+ * A run over real rows: it goes on from wherever it was cut off, runs each step once, takes one side of a branch, stops when asked,
+ * and gives up on a step whose worker died. Jobs are only recorded by the queue stub; a test plays the worker.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import schema from "../schema";
+import type { WorkflowEdge, WorkflowNode } from "./core";
+import {
+    cancelRun,
+    claimStep,
+    finishStep,
+    readStepRun,
+    RESEND_AFTER_MS,
+    RUN_LIFETIME_MS,
+    startRun,
+    STEP_DEADLINE_MS,
+    STEP_MESSAGES,
+    sweepRuns,
+} from "./engine";
+
+// `member` is a `.global()` table the harness does not fill: membership is `organizationId:userId` in here.
+const { members, pause } = vi.hoisted(() => {
+    return { members: new Set<string>(), pause: { on: false } };
+});
+
+vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
+        getMemberByOrganizationAndUser: async (_ctx: unknown, organizationId: string, userId: string) =>
+            members.has(`${organizationId}:${userId}`) ? { organizationId, userId } : null,
+    };
+});
+
+vi.mock("../chat/lib/pause-scope", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../chat/lib/pause-scope")>()), pauseScopeOf: async () => (pause.on ? "all" : undefined) };
+});
+
+const USER = "user-a";
+const NOW = Date.UTC(2026, 11, 1, 12);
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const node = (id: string, type: string, data: Record<string, unknown> = {}): WorkflowNode => {
+    return { data: { label: id, ...data }, id, position: { x: 0, y: 0 }, type };
+};
+
+const edge = (source: string, target: string, sourceHandle?: string): WorkflowEdge => {
+    return { id: `${source}-${target}`, source, target, ...(sourceHandle && { sourceHandle }) };
+};
+
+const runInternal = async (reference: unknown, args: Record<string, unknown>): Promise<any> =>
+    await harness.run(async (ctx: any) => await ctx.runMutation(reference, args));
+
+const start = async (nodes: WorkflowNode[], edges: WorkflowEdge[], overrides: Record<string, unknown> = {}): Promise<string> =>
+    await runInternal(startRun, { graph: { edges, nodes }, origin: "manual", projectId: "project-1", userId: USER, ...overrides });
+
+const execution = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("workflowExecutions", id));
+
+const statuses = async (executionId: string): Promise<Record<string, string>> =>
+    await harness.run(async (ctx: any) => {
+        const rows = await ctx.db.query("nodeExecutions").collect();
+
+        return Object.fromEntries(rows.filter((row: any) => row.executionId === executionId).map((row: any) => [row.nodeId, row.status]));
+    });
+
+/** The steps that have been sent to a worker, in order. */
+const sent = (): string[] => jobsQueueMessages.map((message) => (message.body.args as { nodeId: string }).nodeId);
+
+const claim = async (executionId: string, nodeId: string): Promise<string | null> => await runInternal(claimStep, { executionId, nodeId });
+
+const finish = async (executionId: string, nodeId: string, claimId: string, result: Record<string, unknown>): Promise<void> => {
+    await runInternal(finishStep, { claimId, executionId, nodeId, result });
+};
+
+/** A worker that takes the step and answers `output`. */
+const work = async (executionId: string, nodeId: string, output: unknown, usage?: number): Promise<void> => {
+    const claimId = await claim(executionId, nodeId);
+
+    expect(claimId).toBeTypeOf("string");
+    await finish(executionId, nodeId, claimId!, {
+        output,
+        success: true,
+        ...(usage !== undefined && { usage: { completionTokens: usage, promptTokens: usage, totalTokens: usage * 2 } }),
+    });
+};
+
+/** prompt, then ai steps `first` and `second`, then out. */
+const chain = {
+    edges: [edge("prompt", "first"), edge("first", "second"), edge("second", "out")],
+    nodes: [node("prompt", "text", { content: "hello", mode: "input" }), node("first", "ai"), node("second", "ai"), node("out", "output")],
+};
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    jobsQueueMessages.length = 0;
+    members.clear();
+    pause.on = false;
+    harness = lunoraTest(schema as never);
+});
+
+afterEach(() => {
+    harness.close();
+    vi.useRealTimers();
+});
+
+describe("a run", () => {
+    it("runs the steps that only pass data on at once, and sends a job for each step that works", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await expect(statuses(id)).resolves.toStrictEqual({ first: "ready", out: "pending", prompt: "completed", second: "pending" });
+        expect(sent()).toStrictEqual(["first"]);
+
+        await work(id, "first", "one", 3);
+
+        expect(sent()).toStrictEqual(["first", "second"]);
+
+        await work(id, "second", "two", 4);
+
+        await expect(execution(id)).resolves.toMatchObject({
+            result: { out: "two" },
+            status: "completed",
+            totalUsage: { completionTokens: 7, promptTokens: 7, totalTokens: 14 },
+        });
+    });
+
+    it("finishes in one go when nothing needs a worker", async () => {
+        const id = await start([node("a", "text", { content: "x", mode: "input" }), node("out", "output")], [edge("a", "out")]);
+
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: "x" }, status: "completed" });
+        expect(sent()).toStrictEqual([]);
+    });
+
+    it("runs a step once however often its job is delivered, and lets only the claim that holds it finish it", async () => {
+        const id = await start(chain.nodes, chain.edges);
+        const claimId = await claim(id, "first");
+
+        await expect(claim(id, "first")).resolves.toBeNull();
+        await finish(id, "first", "another-claim", { output: "stolen", success: true });
+        await expect(statuses(id)).resolves.toMatchObject({ first: "running" });
+
+        await finish(id, "first", claimId!, { output: "one", success: true });
+        await finish(id, "first", claimId!, { output: "again", success: true });
+
+        expect(sent()).toStrictEqual(["first", "second"]);
+        await expect(claim(id, "first")).resolves.toBeNull();
+    });
+
+    it("gives a step its wired input last, whichever step finished last", async () => {
+        const id = await start(
+            [node("left", "ai"), node("right", "ai"), node("onRight", "ai"), node("join", "ai")],
+            [edge("right", "onRight"), edge("left", "join"), edge("onRight", "join")],
+        );
+
+        await work(id, "right", "right");
+        await work(id, "onRight", "on right");
+        await work(id, "left", "left");
+        await claim(id, "join");
+
+        const run = await harness.run(async (ctx: any) => await ctx.runQuery(readStepRun, { executionId: id, nodeId: "join" }));
+
+        expect(run.outputs.map(([source]: [string]) => source)).toStrictEqual(["right", "left", "onRight"]);
+        expect(run.variables).toMatchObject({ left: "left", onright: "on right" });
+
+        await runInternal(cancelRun, { executionId: id, userId: USER });
+    });
+
+    it("takes one side of a branch and runs a join that a live side still reaches", async () => {
+        const check = node("check", "branch", { branches: [{ id: "true", predicate: { left: "input", op: "eq", right: "yes" } }, { id: "false" }] });
+        const id = await start(
+            [node("ask", "ai"), check, node("yes", "ai"), node("no", "ai"), node("join", "output")],
+            [edge("ask", "check"), edge("check", "yes", "output-0"), edge("check", "no", "output-1"), edge("yes", "join"), edge("no", "join")],
+        );
+
+        await work(id, "ask", "no");
+
+        await expect(statuses(id)).resolves.toMatchObject({ check: "completed", no: "ready", yes: "skipped" });
+
+        await work(id, "no", "done");
+
+        await expect(execution(id)).resolves.toMatchObject({ result: { join: "done" }, status: "completed" });
+    });
+
+    it("fails with its first failed step, keeps what a parallel step still brings, and starts nothing more", async () => {
+        const id = await start([node("bad", "ai"), node("slow", "ai"), node("after", "ai")], [edge("slow", "after")]);
+        const bad = await claim(id, "bad");
+        const slow = await claim(id, "slow");
+
+        await finish(id, "bad", bad!, { error: "No model", success: false });
+
+        await expect(execution(id)).resolves.toMatchObject({ error: "No model", status: "failed" });
+
+        await finish(id, "slow", slow!, { output: "kept", success: true });
+
+        await expect(statuses(id)).resolves.toStrictEqual({ after: "cancelled", bad: "failed", slow: "completed" });
+        await expect(execution(id)).resolves.toMatchObject({ status: "failed" });
+    });
+
+    it("fails a run whose results are too large together", async () => {
+        const graph = {
+            edges: ["a", "b", "c"].map((name) => edge(name, `out-${name}`)),
+            nodes: ["a", "b", "c"].flatMap((name) => [node(name, "ai"), node(`out-${name}`, "output")]),
+        };
+        const id = await start(graph.nodes, graph.edges);
+
+        for (const name of ["a", "b", "c"]) {
+            await work(id, name, "a".repeat(190 * 1024));
+        }
+
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.resultTooLarge, status: "failed" });
+    });
+
+    it("fails a step whose result is too large to hand on", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await work(id, "first", "a".repeat(201 * 1024));
+
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.outputTooLarge, status: "failed" });
+    });
+});
+
+describe("a run that was cut off", () => {
+    it("goes on after its worker was lost between two steps", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await work(id, "first", "one");
+        // The Worker restarts here: the job of `second` is gone with it.
+        jobsQueueMessages.length = 0;
+
+        vi.setSystemTime(NOW + RESEND_AFTER_MS - 1);
+        await expect(runInternal(sweepRuns, {})).resolves.toStrictEqual({ nextDueAt: NOW + RESEND_AFTER_MS });
+        expect(sent()).toStrictEqual([]);
+
+        vi.setSystemTime(NOW + RESEND_AFTER_MS);
+        await runInternal(sweepRuns, {});
+        expect(sent()).toStrictEqual(["second"]);
+
+        await work(id, "second", "two");
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: "two" }, status: "completed" });
+    });
+
+    it("gives up on a step whose worker died, without running it again, and ignores its late answer", async () => {
+        const id = await start(chain.nodes, chain.edges);
+        const claimId = await claim(id, "first");
+
+        jobsQueueMessages.length = 0;
+        vi.setSystemTime(NOW + STEP_DEADLINE_MS);
+        await runInternal(sweepRuns, {});
+
+        expect(sent()).toStrictEqual([]);
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.lost, status: "failed" });
+
+        await finish(id, "first", claimId!, { output: "late", success: true });
+        await expect(statuses(id)).resolves.toMatchObject({ first: "failed", second: "cancelled" });
+    });
+
+    it("ends a run still open after its lifetime", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        vi.setSystemTime(NOW + RUN_LIFETIME_MS);
+        await runInternal(sweepRuns, {});
+
+        await expect(execution(id)).resolves.toMatchObject({ error: STEP_MESSAGES.runTooLong, status: "failed" });
+    });
+});
+
+describe("stopping and holding", () => {
+    it("starts nothing after a cancel, and is cancelled once the running step has finished", async () => {
+        const id = await start(chain.nodes, chain.edges);
+        const claimId = await claim(id, "first");
+
+        await expect(runInternal(cancelRun, { executionId: id, userId: "someone-else" })).resolves.toBeNull();
+        await expect(runInternal(cancelRun, { executionId: id, userId: USER })).resolves.toBe(true);
+        await expect(execution(id)).resolves.toMatchObject({ status: "cancelling" });
+
+        await finish(id, "first", claimId!, { output: "one", success: true });
+
+        await expect(execution(id)).resolves.toMatchObject({ status: "cancelled" });
+        await expect(statuses(id)).resolves.toStrictEqual({ first: "completed", out: "cancelled", prompt: "completed", second: "cancelled" });
+        expect(sent()).toStrictEqual(["first"]);
+        await expect(runInternal(cancelRun, { executionId: id, userId: USER })).resolves.toBe(false);
+    });
+
+    it("refuses the job of a step whose run was cancelled meanwhile", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await runInternal(cancelRun, { executionId: id, userId: USER });
+
+        await expect(execution(id)).resolves.toMatchObject({ status: "cancelled" });
+        await expect(claim(id, "first")).resolves.toBeNull();
+    });
+
+    it("holds a step while everything is paused, and lets it be claimed after", async () => {
+        const id = await start(chain.nodes, chain.edges);
+
+        pause.on = true;
+        await expect(claim(id, "first")).resolves.toBeNull();
+        await expect(statuses(id)).resolves.toMatchObject({ first: "ready" });
+
+        pause.on = false;
+        await expect(claim(id, "first")).resolves.toBeTypeOf("string");
+    });
+
+    it("fails at the next step once its owner has left the organization", async () => {
+        members.add(`org-1:${USER}`);
+
+        const id = await start(chain.nodes, chain.edges, { organizationId: "org-1" });
+
+        await work(id, "first", "one");
+        members.clear();
+
+        await expect(claim(id, "second")).resolves.toBeNull();
+        await expect(execution(id)).resolves.toMatchObject({ error: LEFT_ORGANIZATION_MESSAGE, status: "failed" });
+    });
+});

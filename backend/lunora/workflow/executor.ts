@@ -1076,6 +1076,87 @@ const executeAdvancedControlsNode = (node: WorkflowNode, context: ExecutionConte
     return { output: input, success: true };
 };
 
+/** The steps that call a paid image or audio model, each run with its charge (`media-billing.ts`). */
+const MEDIA_EXECUTORS: Record<
+    string,
+    (node: WorkflowNode, context: ExecutionContext, actionContext: ActionContext, userId: string, charge: MediaCharge) => Promise<NodeExecutionResult>
+> = {
+    audio: executeAudioNode,
+    "background-removal": executeBackgroundRemovalNode,
+    "character-ref": executeCharacterRefNode,
+    controlnet: executeControlNetNode,
+    image: executeImageNode,
+    img2img: executeImg2ImgNode,
+    inpaint: executeInpaintNode,
+    "object-editor": executeObjectEditorNode,
+    outpaint: executeOutpaintNode,
+    "parallel-compare": executeParallelCompareNode,
+    "style-ref": executeStyleRefNode,
+    transcription: executeTranscriptionNode,
+    upscale: executeUpscaleNode,
+};
+
+/** Every step type a run knows. */
+export const STEP_TYPES: ReadonlySet<string> = new Set([
+    ...Object.keys(MEDIA_EXECUTORS),
+    "advanced-controls",
+    "ai",
+    "branch",
+    "code",
+    "file",
+    "image-to-video",
+    "output",
+    "text",
+    "video",
+]);
+
+/** Runs one node of a run. A failure is an answer, not an exception, except where a paid call's own code throws. */
+export const runNode = async (actionContext: ActionContext, node: WorkflowNode, context: ExecutionContext, userId: string): Promise<NodeExecutionResult> => {
+    const executeMedia = Object.hasOwn(MEDIA_EXECUTORS, node.type) ? MEDIA_EXECUTORS[node.type] : undefined;
+
+    if (executeMedia) {
+        return await withMediaCharge(actionContext, context, node, userId, async (charge) => await executeMedia(node, context, actionContext, userId, charge));
+    }
+
+    switch (node.type) {
+        case "advanced-controls": {
+            return executeAdvancedControlsNode(node, context);
+        }
+        case "ai": {
+            const userProviderKeys = await actionContext.runQuery(internal.auth.functions.getDecryptedProviderKeysQuery, { userId });
+
+            return await executeAINode(
+                node,
+                context,
+                { ctx: actionContext, gateway: gatewayFetch(actionContext), orgId: context.orgId, userId },
+                userProviderKeys ?? undefined,
+            );
+        }
+        case "branch": {
+            return executeBranchNode(node, context);
+        }
+        case "code": {
+            return await executeCodeNode(node, context, actionContext, userId);
+        }
+        case "file": {
+            return executeFileNode(node);
+        }
+        case "image-to-video":
+        case "video": {
+            return await executeVideoNode(node, context, actionContext, userId);
+        }
+        case "output": {
+            return executeOutputNode(node, context);
+        }
+        case "text": {
+            return executeTextNode(node, context);
+        }
+        default: {
+            return { error: `Unknown node type: ${node.type}`, success: false };
+        }
+    }
+};
+
 // ============================================================================
 // Main Executor Action
 // ============================================================================
@@ -1137,9 +1218,7 @@ export const executeWorkflow = authAction
             throw new LunoraError("BAD_REQUEST", inputErrors.join("; "));
         }
 
-        const userProviderKeys = await context.runQuery(internal.auth.functions.getDecryptedProviderKeysQuery, { userId });
-
-        const execution = await context.runMutation(internal.agent.workflow_executions.create, {
+        const execution = await context.runMutation(internal.workflow.executions.create, {
             projectId: projectId as Id<"projects">,
             status: "running",
             userId,
@@ -1149,7 +1228,7 @@ export const executeWorkflow = authAction
         const executionId = execution._id;
 
         try {
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 executionId,
                 startedAt: Date.now(),
                 status: "running",
@@ -1169,7 +1248,7 @@ export const executeWorkflow = authAction
                 }
 
                 if (branchRouter.isSkipped(nodeId)) {
-                    await context.runMutation(internal.agent.node_executions.create, {
+                    await context.runMutation(internal.workflow.node_executions.create, {
                         executionId,
                         nodeId,
                         nodeType: node.type,
@@ -1179,7 +1258,7 @@ export const executeWorkflow = authAction
                     continue;
                 }
 
-                const nodeExecution = await context.runMutation(internal.agent.node_executions.create, {
+                const nodeExecution = await context.runMutation(internal.workflow.node_executions.create, {
                     executionId,
                     input: getNodeInput(nodeId, executionContext),
                     nodeId,
@@ -1189,188 +1268,10 @@ export const executeWorkflow = authAction
                 });
 
                 try {
-                    let result: NodeExecutionResult;
+                    const result = await runNode(context, node, executionContext, userId);
 
-                    switch (node.type) {
-                        case "advanced-controls": {
-                            result = executeAdvancedControlsNode(node, executionContext);
-                            break;
-                        }
-                        case "ai": {
-                            result = await executeAINode(
-                                node,
-                                executionContext,
-                                { ctx: context, gateway: gatewayFetch(context), orgId: account.orgId, userId },
-                                userProviderKeys ?? undefined,
-                            );
-                            break;
-                        }
-                        case "audio": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeAudioNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "background-removal": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeBackgroundRemovalNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "branch": {
-                            result = executeBranchNode(node, executionContext);
-
-                            if (result.success && result.branchId !== undefined) {
-                                branchRouter.choose(nodeId, result.branchId);
-                            }
-
-                            break;
-                        }
-                        case "character-ref": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeCharacterRefNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "code": {
-                            result = await executeCodeNode(node, executionContext, context, userId);
-                            break;
-                        }
-                        case "controlnet": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeControlNetNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "file": {
-                            result = executeFileNode(node);
-                            break;
-                        }
-                        case "image": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeImageNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "image-to-video": {
-                            result = await executeVideoNode(node, executionContext, context, userId);
-                            break;
-                        }
-                        case "img2img": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeImg2ImgNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "inpaint": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeInpaintNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "object-editor": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeObjectEditorNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "outpaint": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeOutpaintNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "output": {
-                            result = executeOutputNode(node, executionContext);
-                            break;
-                        }
-                        case "parallel-compare": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeParallelCompareNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "style-ref": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeStyleRefNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "text": {
-                            result = executeTextNode(node, executionContext);
-                            break;
-                        }
-                        case "transcription": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeTranscriptionNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "upscale": {
-                            result = await withMediaCharge(
-                                context,
-                                executionContext,
-                                node,
-                                userId,
-                                async (charge) => await executeUpscaleNode(node, executionContext, context, userId, charge),
-                            );
-                            break;
-                        }
-                        case "video": {
-                            result = await executeVideoNode(node, executionContext, context, userId);
-                            break;
-                        }
-                        default: {
-                            result = { error: `Unknown node type: ${node.type}`, success: false };
-                        }
+                    if (result.branchId !== undefined) {
+                        branchRouter.choose(nodeId, result.branchId);
                     }
 
                     if (result.success && result.output !== undefined) {
@@ -1379,7 +1280,7 @@ export const executeWorkflow = authAction
 
                     accumulateUsage(totalUsage, result.usage);
 
-                    await context.runMutation(internal.agent.node_executions.update, {
+                    await context.runMutation(internal.workflow.node_executions.update, {
                         completedAt: Date.now(),
                         error: result.error,
                         nodeExecutionId: nodeExecution._id,
@@ -1392,7 +1293,7 @@ export const executeWorkflow = authAction
                         throw new LunoraError("INTERNAL", result.error ?? "Node execution failed");
                     }
                 } catch (nodeError) {
-                    await context.runMutation(internal.agent.node_executions.update, {
+                    await context.runMutation(internal.workflow.node_executions.update, {
                         completedAt: Date.now(),
                         error: nodeError instanceof Error ? nodeError.message : "Unknown error",
                         nodeExecutionId: nodeExecution._id,
@@ -1403,7 +1304,7 @@ export const executeWorkflow = authAction
                 }
             }
 
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 completedAt: Date.now(),
                 executionId,
                 status: "completed",
@@ -1426,7 +1327,7 @@ export const executeWorkflow = authAction
                 usage: totalUsage,
             };
         } catch (error) {
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 completedAt: Date.now(),
                 error: error instanceof Error ? error.message : "Workflow execution failed",
                 executionId,

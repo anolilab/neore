@@ -238,8 +238,8 @@ for a schema table that is neither policed nor listed:
 | `agent_threads.listThreadsByUserId` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.searchThreadsByTitleAndSummary` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.searchThreadTitles` | query | query | — | identity (self-resolved); scoped to caller | ok |
-| `agent_workflow_executions.get` | query | query | workflowExecutions | identity (self-resolved); row.userId == caller | ok |
-| `agent_workflow_executions.listByProject` | query | query | projects | identity (self-resolved); row.userId == caller | ok |
+| `workflow_executions.get` | query | query | workflowExecutions | identity (self-resolved); row.userId == caller | ok |
+| `workflow_executions.listByProject` | query | query | projects | identity (self-resolved); row.userId == caller | ok |
 | `auth_admin.banUser` | mutation | adminMutation | user | admin role; row.userId == caller | ok |
 | `auth_admin.checkUserAdminStatus` | query | adminQuery | user | admin role | ok |
 | `auth_admin.getAllUsers` | query | adminQuery | user | admin role | ok |

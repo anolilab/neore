@@ -5,6 +5,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { assert } from "../lib/error-helpers";
 import { withoutUndefined } from "../lib/patch";
+import { vNodeStatus } from "./validators";
 
 export const get = internalQuery
     .input({ nodeExecutionId: v.id("nodeExecutions") })
@@ -40,7 +41,7 @@ export const create = internalMutation
         nodeId: v.string(),
         nodeType: v.string(),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
+        status: vNodeStatus,
     })
     .mutation(async ({ args, ctx }) => {
         const execution = await ctx.db.get("workflowExecutions", args.executionId);
@@ -73,7 +74,7 @@ export const update = internalMutation
         error: v.optional(v.string()),
         nodeExecutionId: v.id("nodeExecutions"),
         output: v.optional(v.any()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
+        status: vNodeStatus,
         usage: v.optional(
             v.object({
                 completionTokens: v.number(),

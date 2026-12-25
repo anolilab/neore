@@ -133,7 +133,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
 
     const userProviderKeys = await context.runQuery(internal.auth.functions.getDecryptedProviderKeysQuery, { userId });
 
-    const execution = await context.runMutation(internal.agent.workflow_executions.create, {
+    const execution = await context.runMutation(internal.workflow.executions.create, {
         projectId: projectId as Id<"projects">,
         status: "running",
         userId,
@@ -163,7 +163,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
         const branchRouter = createBranchRouter(workflowContent);
 
         try {
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 executionId,
                 startedAt: Date.now(),
                 status: "running",
@@ -181,7 +181,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                 }
 
                 if (branchRouter.isSkipped(nodeId)) {
-                    await context.runMutation(internal.agent.node_executions.create, {
+                    await context.runMutation(internal.workflow.node_executions.create, {
                         executionId,
                         nodeId,
                         nodeType: node.type,
@@ -194,7 +194,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
 
                 await sendEvent({ nodeId, nodeType: node.type, type: "node_start" });
 
-                const nodeExecution = await context.runMutation(internal.agent.node_executions.create, {
+                const nodeExecution = await context.runMutation(internal.workflow.node_executions.create, {
                     executionId,
                     nodeId,
                     nodeType: node.type,
@@ -498,7 +498,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                     storeOutput(executionContext, nodeId, output, node.data.label as string);
                     accumulateUsage(totalUsage, usage);
 
-                    await context.runMutation(internal.agent.node_executions.update, {
+                    await context.runMutation(internal.workflow.node_executions.update, {
                         completedAt: Date.now(),
                         nodeExecutionId: nodeExecution._id,
                         output,
@@ -510,7 +510,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                 } catch (nodeError) {
                     const errorMessage = nodeError instanceof Error ? nodeError.message : "Unknown error";
 
-                    await context.runMutation(internal.agent.node_executions.update, {
+                    await context.runMutation(internal.workflow.node_executions.update, {
                         completedAt: Date.now(),
                         error: errorMessage,
                         nodeExecutionId: nodeExecution._id,
@@ -522,7 +522,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                 }
             }
 
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 completedAt: Date.now(),
                 executionId,
                 status: "completed",
@@ -540,7 +540,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "Workflow execution failed";
 
-            await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+            await context.runMutation(internal.workflow.executions.updateStatus, {
                 completedAt: Date.now(),
                 error: errorMessage,
                 executionId,

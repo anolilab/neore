@@ -16169,7 +16169,25 @@
     "nodeExecutions": {
       "commitOrdered": false,
       "fields": {
+        "branchId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "claimId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "completedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "dueAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -16229,6 +16247,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"cancelled\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"completed\""
             },
             {
@@ -16250,6 +16275,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"ready\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"running\""
             },
             {
@@ -16258,6 +16290,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"skipped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"waiting\""
             }
           ]
         },
@@ -16286,6 +16325,30 @@
               "unique": false
             }
           }
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "variables": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         }
       },
       "indexes": {
@@ -16293,6 +16356,13 @@
           "fields": [
             "executionId",
             "nodeId"
+          ],
+          "unique": false
+        },
+        "by_status_and_dueAt": {
+          "fields": [
+            "status",
+            "dueAt"
           ],
           "unique": false
         }
@@ -43249,11 +43319,84 @@
           "optional": true,
           "unique": false
         },
+        "deadlineAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "error": {
           "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "frames": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "origin": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"event\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"manual\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"schedule\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"webhook\""
+            }
+          ]
         },
         "projectId": {
           "kind": "id",
@@ -43261,6 +43404,12 @@
           "optional": false,
           "unique": false,
           "ref": "projects"
+        },
+        "result": {
+          "kind": "any",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "startedAt": {
           "kind": "number",
@@ -43280,6 +43429,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"cancelled\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelling\""
             },
             {
               "kind": "literal",
@@ -43343,6 +43499,24 @@
           "optional": false,
           "unique": false
         },
+        "variables": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "workflowSnapshot": {
           "kind": "any",
           "nullable": false,
@@ -43361,6 +43535,13 @@
         "by_status": {
           "fields": [
             "status"
+          ],
+          "unique": false
+        },
+        "by_status_and_deadlineAt": {
+          "fields": [
+            "status",
+            "deadlineAt"
           ],
           "unique": false
         },

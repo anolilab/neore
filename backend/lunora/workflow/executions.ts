@@ -9,6 +9,7 @@ import { assert } from "../lib/error-helpers";
 import { paginatedDocsOf } from "../lib/output-validators";
 import { paginationOptionsValidator } from "../lib/validators";
 import { withoutUndefined } from "../lib/patch";
+import { vExecutionStatus } from "./validators";
 
 const MAX_PAGE_SIZE = 100;
 
@@ -79,7 +80,7 @@ export const listByUser = internalQuery
 export const create = internalMutation
     .input({
         projectId: v.id("projects"),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
+        status: vExecutionStatus,
         userId: v.string(),
         workflowSnapshot: v.optional(v.any()),
     })
@@ -105,7 +106,7 @@ export const updateStatus = internalMutation
         error: v.optional(v.string()),
         executionId: v.id("workflowExecutions"),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
+        status: vExecutionStatus,
         totalUsage: v.optional(
             v.object({
                 completionTokens: v.number(),

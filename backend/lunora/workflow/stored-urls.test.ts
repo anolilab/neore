@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 
-import { create as createNodeExecution, update as updateNodeExecution } from "../agent/node-executions";
+import { create as createNodeExecution, update as updateNodeExecution } from "./node-executions";
 import { signOwnedUrlFieldsForDisplay, signUrlFields, storageRefsInUrlFields, UNAVAILABLE_STORAGE_URL } from "../lib/stored-url-fields";
 import { storageKeyOf, toStorageRef } from "../lib/storage-ref";
 import { schemaWithShardedTables } from "../lib/test-schema";

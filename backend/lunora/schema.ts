@@ -35,6 +35,7 @@ import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/threa
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
+import { vExecutionStatus, vNodeStatus, vRunOrigin } from "./workflow/validators";
 import { vSnapshotMessage } from "./chat/lib/snapshot-validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
@@ -2658,8 +2659,14 @@ export const schema = defineSchema({
         .index("by_platform_and_userId", ["platform", "platformUserId"])
         .index("by_status", ["status"]),
 
+    // One step of a workflow run (`workflow/engine.ts`). `claimId` names the one delivery that may finish a running step;
+    // `dueAt` is when the sweep looks at an open step again: a queued one to send once more, a running one as lost.
     nodeExecutions: defineTable({
+        // The branch a branch step chose.
+        branchId: v.optional(v.string()),
+        claimId: v.optional(v.string()),
         completedAt: v.optional(v.number()),
+        dueAt: v.optional(v.number()),
         error: v.optional(v.string()),
         executionId: v.id("workflowExecutions"),
         input: v.optional(v.any()),
@@ -2667,9 +2674,14 @@ export const schema = defineSchema({
         nodeType: v.string(),
         output: v.optional(v.any()),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
+        status: vNodeStatus,
         usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
-    }).index("by_execution_and_node", ["executionId", "nodeId"]),
+        userId: v.optional(v.string()),
+        // What the step sets for the ones after it besides its output (an advanced-controls step's parameters).
+        variables: v.optional(v.record(v.string(), v.string())),
+    })
+        .index("by_execution_and_node", ["executionId", "nodeId"])
+        .index("by_status_and_dueAt", ["status", "dueAt"]),
 
     // The notification inbox (`notifications/`): one row per event for its
     // user, written only through `notify()`. `title` is the SUBJECT (a task's
@@ -6068,19 +6080,31 @@ export const schema = defineSchema({
         .index("by_nextPollAt", ["nextPollAt"])
         .index("by_user_and_repository", ["userId", "hostOrigin", "repository"]),
 
+    // One run of a workflow (`workflow/engine.ts`), over the graph as it was when it started.
     workflowExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // The run is failed when it is still open at this time.
+        deadlineAt: v.optional(v.number()),
         error: v.optional(v.string()),
+        // Frames cut from this run's clips, by source step and kind: a frame two steps read is cut and billed once.
+        frames: v.optional(v.record(v.string(), v.string())),
+        // The organization whose credits and rules apply; its membership is checked again at every step.
+        organizationId: v.optional(v.string()),
+        origin: v.optional(vRunOrigin),
         projectId: v.id("projects"),
+        // The output steps' results, by name.
+        result: v.optional(v.any()),
         startedAt: v.optional(v.number()),
-        status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
+        status: vExecutionStatus,
         totalUsage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
         userId: v.string(),
+        variables: v.optional(v.record(v.string(), v.string())),
         workflowSnapshot: v.optional(v.any()),
     })
         .shardBy("userId")
         .index("by_user", ["userId"])
         .index("by_status", ["status"])
+        .index("by_status_and_deadlineAt", ["status", "deadlineAt"])
         .index("by_project_and_status", ["projectId", "status"]),
 
     workflowPresence: defineTable({

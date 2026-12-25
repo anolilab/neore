@@ -20,7 +20,6 @@ export default defineModule({
         "embeddings_768",
         "followupSuggestions",
         "messages",
-        "nodeExecutions",
         "playgroundApiKeys",
         "projects",
         "streamDeltas",
@@ -36,6 +35,5 @@ export default defineModule({
         "threadPasscodes",
         "threadPurgeMarks",
         "threads",
-        "workflowExecutions",
     ],
 });

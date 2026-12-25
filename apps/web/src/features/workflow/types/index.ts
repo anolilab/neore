@@ -303,7 +303,7 @@ export type WorkflowNode = Node<WorkflowNodeData, WorkflowNodeType>;
 export type WorkflowEdge = Edge;
 
 // Execution status for nodes
-export type NodeExecutionStatus = "idle" | "pending" | "running" | "completed" | "failed" | "skipped";
+export type NodeExecutionStatus = "idle" | "pending" | "ready" | "running" | "waiting" | "completed" | "failed" | "skipped" | "cancelled";
 
 // Node execution state
 export interface NodeExecutionState {

@@ -190,7 +190,7 @@ export const createExecution = authMutation
         }
 
         // Create execution record
-        const execution = await context.runMutation(internal.agent.workflow_executions.create, {
+        const execution = await context.runMutation(internal.workflow.executions.create, {
             projectId: projectId as Id<"projects">,
             status: "pending",
             userId,
@@ -210,7 +210,7 @@ export const getExecution = authQuery
     .query(async ({ args: { executionId }, ctx: context }) => {
         const { userId } = context.user;
 
-        const execution = await context.runQuery(api.agent.workflow_executions.get, {
+        const execution = await context.runQuery(api.workflow.executions.get, {
             executionId: executionId as Id<"workflowExecutions">,
         });
 
@@ -254,7 +254,7 @@ export const listExecutions = authQuery
             throwForbidden("Cannot access another user's workflow executions");
         }
 
-        const executions = await context.runQuery(api.agent.workflow_executions.listByProject, {
+        const executions = await context.runQuery(api.workflow.executions.listByProject, {
             paginationOpts,
             projectId: projectId as Id<"projects">,
         });
@@ -281,7 +281,7 @@ export const updateExecutionStatus = authMutation
     .mutation(async ({ args: { error, executionId, status }, ctx: context }) => {
         const { userId } = context.user;
 
-        const execution = await context.runQuery(api.agent.workflow_executions.get, {
+        const execution = await context.runQuery(api.workflow.executions.get, {
             executionId: executionId as Id<"workflowExecutions">,
         });
 
@@ -293,7 +293,7 @@ export const updateExecutionStatus = authMutation
             throwForbidden("Cannot update another user's execution");
         }
 
-        await context.runMutation(internal.agent.workflow_executions.updateStatus, {
+        await context.runMutation(internal.workflow.executions.updateStatus, {
             completedAt: ["cancelled", "completed", "failed"].includes(status) ? context.now : undefined,
             error,
             executionId: executionId as Id<"workflowExecutions">,
@@ -321,7 +321,7 @@ export const createNodeExecution = authMutation
         assertJsonWithinLimit(input, "input");
         const { userId } = context.user;
 
-        const execution = await context.runQuery(api.agent.workflow_executions.get, {
+        const execution = await context.runQuery(api.workflow.executions.get, {
             executionId: executionId as Id<"workflowExecutions">,
         });
 
@@ -333,7 +333,7 @@ export const createNodeExecution = authMutation
             throwForbidden("Cannot create node execution for another user's workflow");
         }
 
-        const nodeExecution = await context.runMutation(internal.agent.node_executions.create, {
+        const nodeExecution = await context.runMutation(internal.workflow.node_executions.create, {
             executionId: executionId as Id<"workflowExecutions">,
             input,
             nodeId,
@@ -362,7 +362,7 @@ export const updateNodeExecution = authMutation
         assertJsonWithinLimit(output, "output");
         const { userId } = context.user;
 
-        const nodeExecution = await context.runQuery(internal.agent.node_executions.get, {
+        const nodeExecution = await context.runQuery(internal.workflow.node_executions.get, {
             nodeExecutionId: nodeExecutionId as Id<"nodeExecutions">,
         });
 
@@ -371,7 +371,7 @@ export const updateNodeExecution = authMutation
         }
 
         // Verify through parent execution
-        const execution = await context.runQuery(api.agent.workflow_executions.get, {
+        const execution = await context.runQuery(api.workflow.executions.get, {
             executionId: nodeExecution.executionId,
         });
 
@@ -379,7 +379,7 @@ export const updateNodeExecution = authMutation
             throwForbidden("Cannot update node execution for another user's workflow");
         }
 
-        await context.runMutation(internal.agent.node_executions.update, {
+        await context.runMutation(internal.workflow.node_executions.update, {
             completedAt: ["completed", "failed", "skipped"].includes(status) ? context.now : undefined,
             error,
             nodeExecutionId: nodeExecutionId as Id<"nodeExecutions">,
@@ -401,7 +401,7 @@ export const listNodeExecutions = authQuery
     .query(async ({ args: { executionId }, ctx: context }) => {
         const { userId } = context.user;
 
-        const execution = await context.runQuery(api.agent.workflow_executions.get, {
+        const execution = await context.runQuery(api.workflow.executions.get, {
             executionId: executionId as Id<"workflowExecutions">,
         });
 
@@ -413,7 +413,7 @@ export const listNodeExecutions = authQuery
             return [];
         }
 
-        const nodeExecutions = await context.runQuery(internal.agent.node_executions.listByExecution, {
+        const nodeExecutions = await context.runQuery(internal.workflow.node_executions.listByExecution, {
             executionId: executionId as Id<"workflowExecutions">,
         });
 
