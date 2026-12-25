@@ -43891,6 +43891,10 @@ msgstr "Toute la politique en un seul document, à conserver dans un fichier ou 
 msgid "The window goes past midnight into the next day."
 msgstr "La plage dépasse minuit et continue le jour suivant."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "La plage dépasse minuit. « En semaine » porte sur le jour de chaque exécution : le lundi elle commence à minuit, et le vendredi elle s’arrête à minuit."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Le worker est occupé. Votre message s’exécutera après les précédents."

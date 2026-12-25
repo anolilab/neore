@@ -43891,6 +43891,10 @@ msgstr "Die ganze Richtlinie als ein Dokument, zum Aufbewahren in einer Datei od
 msgid "The window goes past midnight into the next day."
 msgstr "Das Zeitfenster reicht über Mitternacht in den nächsten Tag."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "Das Zeitfenster reicht über Mitternacht. „Werktags“ bezieht sich auf den Tag jedes Laufs: Montags läuft es ab Mitternacht, freitags endet es um Mitternacht."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Der Worker ist ausgelastet. Deine Nachricht läuft nach den früheren."

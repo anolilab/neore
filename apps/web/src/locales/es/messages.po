@@ -43891,6 +43891,10 @@ msgstr "Toda la política en un solo documento, para guardarla en un archivo o c
 msgid "The window goes past midnight into the next day."
 msgstr "La franja pasa de la medianoche al día siguiente."
 
+#: src/features/tasks/components/schedule-fields.tsx
+msgid "The window goes past midnight. \"Weekdays\" is about the day each run falls on: it runs on Monday from midnight, and stops on Friday at midnight."
+msgstr "La franja pasa de la medianoche. «Entre semana» se refiere al día de cada ejecución: el lunes se ejecuta desde la medianoche y el viernes termina a medianoche."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "El worker está ocupado. Tu mensaje se ejecuta después de los anteriores."
