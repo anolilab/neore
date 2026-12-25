@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
+import type { IssueLink } from "./issue-reference";
+import { isIssueOf, issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
 
 describe("an issue link", () => {
     it.each([
         ["https://github.com/Octo/Hello/issues/12", "octo/hello#12", "https://github.com/octo/hello/issues/12"],
         ["https://www.github.com/octo/hello/issues/12/?x=1#issuecomment-2", "octo/hello#12", "https://github.com/octo/hello/issues/12"],
+        ["https://dev.azure.com/acme/My%20Shop/_workitems/edit/7", "acme/my%20shop#7", "https://dev.azure.com/acme/my%20shop/_workitems/edit/7"],
         ["https://gitlab.com/group/sub/Project/-/issues/7", "group/sub/project#7", "https://gitlab.com/group/sub/project/-/issues/7"],
         ["https://git.acme.dev:8443/group/project/-/work_items/7", "group/project#7", "https://git.acme.dev:8443/group/project/-/issues/7"],
         ["https://linear.app/Acme/issue/eng-12/fix-the-login", "ENG-12", "https://linear.app/acme/issue/ENG-12"],
@@ -65,6 +67,31 @@ describe("an issue link", () => {
     });
 });
 
+describe("the repository an issue page belongs to", () => {
+    const isOf = (link: string, repo: string): boolean => isIssueOf(parseIssueLink(link) as IssueLink, { number: 7, repository: repo });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/7", "Octo/Hello"],
+        ["https://gitlab.com/group/sub/project/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com:8443/gitlab/group/project/-/work_items/7", "git.example.com:8443/gitlab/group/project"],
+        // Work items belong to the project, whichever of its repositories is open.
+        ["https://dev.azure.com/acme/My%20Project/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is told for %s", (link, repo) => {
+        expect(isOf(link, repo)).toBe(true);
+    });
+
+    it.each([
+        ["https://github.com/octo/hello/issues/8", "octo/hello"],
+        ["https://github.com/octo/other/issues/7", "octo/hello"],
+        ["https://gitlab.com/octo/hello/-/issues/7", "octo/hello"],
+        ["https://gitlab.com/group/sub/-/issues/7", "gitlab.com/group/sub/project"],
+        ["https://git.example.com/group/project/-/issues/7", "gitlab.com/group/project"],
+        ["https://dev.azure.com/acme/Other/_workitems/edit/7", "dev.azure.com/acme/My%20Project/web"],
+    ])("is not %s for another issue's repository", (link, repo) => {
+        expect(isOf(link, repo)).toBe(false);
+    });
+});
+
 describe("a link an agent gives", () => {
     it.each([
         "https://github.com/octo/hello/issues/12",
@@ -107,8 +134,11 @@ describe("an issue search query", () => {
     it.each([
         ["12", { number: 12 }],
         [" #12 ", { number: 12 }],
+        ["Issue #12", { number: 12 }],
+        ["pr 12", null],
         ["Octo/Hello#12", { key: "octo/hello#12" }],
         ["group/sub/project#12", { key: "group/sub/project#12" }],
+        ["GitLab.com/group/sub/project#12", { hostOrigin: "https://gitlab.com", key: "group/sub/project#12" }],
         ["ENG-12", { key: "eng-12" }],
         ["https://linear.app/acme/issue/ENG-12", { key: "eng-12", url: "https://linear.app/acme/issue/ENG-12" }],
         ["fix 12", null],

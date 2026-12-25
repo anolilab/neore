@@ -57,7 +57,8 @@ Chat
   chat [prompt]                       Send a prompt and stream the reply;
                                       no prompt opens an interactive session
       -m, --model ID   -t, --thread ID   --no-stream   --reasoning
-  code [prompt] [--agent-path FILE]   Work on the files of this folder with Neore's own coding
+  code [prompt] [--plain] [--agent-path FILE]
+                                      Work on the files of this folder with Neore's own coding
                                       agent (neore-host, found on the PATH). Its file tools stay
                                       inside this folder; its shell commands run in the
                                       operating-system sandbox, which limits what they can change,
@@ -67,6 +68,10 @@ Chat
                                       denied unless you answer y at the prompt (nothing is asked,
                                       and all is denied, when input or output is piped).
                                       Ctrl-C cancels the turn, again stops the agent.
+                                      With no prompt, a terminal opens the full-screen view
+                                      (/help there lists its keys). --plain: the view of plain
+                                      lines instead, for a screen reader or a terminal the
+                                      full screen does not suit
   models                              List models
 
 Threads

@@ -55,6 +55,8 @@ const common = {
     define: {
         "process.env.NEORE_BACKEND_URL": JSON.stringify(process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL),
         "process.env.NEORE_GATEWAY_URL": JSON.stringify(process.env.NEORE_GATEWAY_URL ?? (release ? "" : DEFAULT_GATEWAY_URL)),
+        // No default: without the relay's domain the share button is not there (`site.ts#previewDomain`).
+        "process.env.NEORE_PREVIEW_DOMAIN": JSON.stringify(process.env.NEORE_PREVIEW_DOMAIN ?? ""),
         "process.env.NEORE_SITE_URL": JSON.stringify(process.env.NEORE_SITE_URL ?? DEFAULT_SITE_URL),
     },
     sourcemap: !release,

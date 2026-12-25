@@ -4,20 +4,24 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MergePanel from "./merge-panel";
 
-const { autoMerge, status } = vi.hoisted(() => {
+const { autoMerge, merge, status } = vi.hoisted(() => {
     return {
         autoMerge: {
             mutateAsync: vi.fn(async () => {
                 return { status: "ok" };
             }),
         },
+        merge: vi.fn(async (_input: unknown): Promise<object> => {
+            return { sha: "b", status: "ok" };
+        }),
         status: {
             current: {} as {
-                data?: { autoMergeAllowed: boolean; autoMergeEnabled: boolean; methods: string[]; state: string; status: string };
+                data?: { autoMergeAllowed: boolean; autoMergeEnabled: boolean; branchDeletion?: string; methods: string[]; state: string; status: string };
                 isError?: boolean;
                 isPending?: boolean;
             },
@@ -36,17 +40,30 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+interface ConfirmProps {
+    children?: ReactNode;
+    confirmDisabled?: boolean;
+    confirmLabel?: string;
+    onConfirm: () => void;
+    open: boolean;
+}
+
 vi.mock("@neore/ui/components/confirm-dialog", () => {
     return {
-        default: ({ confirmLabel, onConfirm, open }: { confirmLabel?: string; onConfirm: () => void; open: boolean }) =>
-            open ? <button onClick={onConfirm} type="button">{`confirm:${String(confirmLabel)}`}</button> : null,
+        default: ({ children, confirmDisabled, confirmLabel, onConfirm, open }: ConfirmProps) =>
+            open ? (
+                <>
+                    {children}
+                    <button disabled={confirmDisabled} onClick={onConfirm} type="button">{`confirm:${String(confirmLabel)}`}</button>
+                </>
+            ) : null,
     };
 });
 
 vi.mock("../lib/use-merge", () => {
     return {
         useChecksAndMergeActions: () => {
-            return { autoMerge: { ...autoMerge, isPending: false }, merge: { isPending: false, mutateAsync: vi.fn() } };
+            return { autoMerge: { ...autoMerge, isPending: false }, merge: { isPending: false, mutateAsync: merge } };
         },
         useMergeStatus: () => status.current,
     };
@@ -64,9 +81,9 @@ const WAITS = /Merging waits for the latest state/u;
 const CONFIRM = /^confirm:/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
-const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
+const capabilities = { groups: { merge: { auto: NATIVE, deleteSourceBranch: NATIVE, now: NATIVE, squashMessage: NATIVE } } } as never;
 
-const ready = (overrides: { autoMergeEnabled?: boolean; methods?: string[] }) => {
+const ready = (overrides: { autoMergeEnabled?: boolean; branchDeletion?: string; methods?: string[] }) => {
     status.current = {
         data: { autoMergeAllowed: true, autoMergeEnabled: false, methods: [], state: "clean", status: "ok", ...overrides },
         isError: false,
@@ -80,6 +97,7 @@ const panel = (stale: boolean) => (
         baseBranch="main"
         baseSha="base1"
         capabilities={capabilities}
+        headBranch="fix/thing"
         headSha={"a".repeat(40)}
         hostLabel="GitHub"
         requestNoun="pull request"
@@ -192,6 +210,14 @@ describe("MergePanel with no merge method allowed", () => {
         );
     });
 
+    it("says before auto-merge is turned on that the branch goes with the merge", () => {
+        ready({ branchDeletion: "chosen", methods: ["squash"] });
+        render(panel(false));
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+
+        expect(screen.getByText("is set to delete the branch", { exact: false })).toBeTruthy();
+    });
+
     it("says why merging is off whenever the page is stale, not only after a refresh failed", () => {
         ready({ methods: ["squash"] });
 
@@ -236,5 +262,68 @@ describe("MergePanel with no merge method allowed", () => {
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Merge" }).closest("section"));
+    });
+});
+
+describe("MergePanel options of a merge", () => {
+    const COMMON = {
+        expected: { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) },
+        headSha: "a".repeat(40),
+    };
+    const confirm = () => fireEvent.click(screen.getByRole("button", { name: "confirm:Merge" }));
+    const openMerge = (name: string) => {
+        render(panel(false));
+        fireEvent.click(screen.getByRole("button", { name }));
+    };
+
+    beforeEach(() => {
+        merge.mockClear();
+    });
+
+    it("sends the branch's deletion and the commit's words the person gave", async () => {
+        ready({ branchDeletion: "offered", methods: ["squash"] });
+        openMerge("Squash and merge");
+
+        fireEvent.click(screen.getByRole("checkbox", { name: "Delete the branch fix/thing after the merge" }));
+        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Why" } });
+
+        // A message alone has no title to stand under.
+        expect((screen.getByRole("button", { name: "confirm:Merge" }) as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.change(screen.getByLabelText("Commit title"), { target: { value: "What" } });
+        merge.mockResolvedValueOnce({ sha: "b", sourceBranch: "kept", status: "ok" });
+        confirm();
+
+        await vi.waitFor(() =>
+            expect(merge).toHaveBeenCalledWith({ ...COMMON, commit: { body: "Why", title: "What" }, deleteSourceBranch: true, method: "squash" }),
+        );
+        expect(await screen.findByText("Merged on GitHub. The branch fix/thing could not be deleted: delete it there.")).toBeTruthy();
+    });
+
+    it("starts from what the host is set to, and keeps the branch when the person says so", async () => {
+        ready({ branchDeletion: "chosen", methods: ["merge"] });
+        openMerge("Merge commit");
+
+        const box = screen.getByRole("checkbox", { name: "Delete the branch fix/thing after the merge" });
+
+        expect(box.getAttribute("aria-checked")).toBe("true");
+        // Only a squash makes a commit of its own words.
+        expect(screen.queryByLabelText("Commit title")).toBeNull();
+
+        fireEvent.click(box);
+        confirm();
+
+        await vi.waitFor(() => expect(merge).toHaveBeenCalledWith({ ...COMMON, deleteSourceBranch: false, method: "merge" }));
+    });
+
+    it.each(["none", "always"])("asks nothing about a branch whose deletion is %s", async (branchDeletion) => {
+        ready({ branchDeletion, methods: ["merge"] });
+        openMerge("Merge commit");
+
+        expect(screen.queryByRole("checkbox")).toBeNull();
+
+        confirm();
+
+        await vi.waitFor(() => expect(merge).toHaveBeenCalledWith({ ...COMMON, method: "merge" }));
     });
 });

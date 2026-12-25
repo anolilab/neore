@@ -12,9 +12,9 @@ export type PushEvent = "failed" | "finished" | "input";
 
 /**
  * Something is waiting for the person's say: a tool to approve (a host-run permission pause too), a question, a secret to
- * give, or a teammate's message for their running reply.
+ * give, a command on their computer that waits for them, or a teammate's message for their running reply.
  */
-const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "secret_request", "teammate_message", "tool_approval"]);
+const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "input_needed", "secret_request", "teammate_message", "tool_approval"]);
 
 /** The notifications that report how a run ended; they say so with an `outcome`. Anything else with one is not classified. */
 const RUN_RESULTS: ReadonlySet<string> = new Set(["coding_agent", "eval", "sub_agent", "task", "trigger"]);

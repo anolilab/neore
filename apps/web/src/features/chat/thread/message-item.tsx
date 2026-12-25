@@ -10,9 +10,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AgentSwitchPart } from "@neore/backend/agent/agent-switch-validators";
 import type { ContextResetPart } from "@neore/backend/agent/context-reset-shape";
+import { editableTextOf } from "@neore/backend/attached-parts";
 import type { Id } from "@neore/backend/dataModel";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
-import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import { Message, MessageAction, MessageActions, MessageContent as MessageContentWrapper } from "@neore/ui/components/ai-elements/message";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
@@ -563,7 +563,7 @@ const MessageItem: FC<MessageItemProps> = memo(
         }, [reloadMessage, message.id, t]);
 
         const handleEdit = useCallback(() => {
-            useChatUIStore.getState().startEditing(message.id, message.role === "user" ? getTypedUserText(message) : message.text);
+            useChatUIStore.getState().startEditing(message.id, message.role === "user" ? editableTextOf(message) : message.text);
         }, [message]);
 
         // Render content

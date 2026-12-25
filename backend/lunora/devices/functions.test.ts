@@ -106,7 +106,7 @@ const pairedDevice = async (userId: string) => {
     return { deviceId, secret };
 };
 
-const createCall = async (fields: { deviceId: string; threadId: string; toolCallId?: string; userId: string }) =>
+const createCall = async (fields: { deviceId: string; impersonated?: boolean; threadId: string; toolCallId?: string; userId: string }) =>
     (await harness.run(
         async (ctx: any) =>
             await ctx.runMutation(internals.createDeviceCall, { input: '{"path":"a.txt"}', taintedBy: ["web"], toolName: "fs_read", ...fields }),
@@ -1751,11 +1751,11 @@ describe("a headless machine paired by code", () => {
 
         const threadId = await insertThread(ownerId);
 
-        expect(await createCall({ deviceId: headless.deviceId, threadId, userId: ownerId })).toEqual({ error: "ineligible" });
+        expect(await createCall({ deviceId: headless.deviceId, impersonated: false, threadId, userId: ownerId })).toEqual({ error: "ineligible" });
 
         await setScope(ownerId, headless.deviceId);
 
-        expect(await createCall({ deviceId: headless.deviceId, threadId, userId: ownerId })).toHaveProperty("callId");
+        expect(await createCall({ deviceId: headless.deviceId, impersonated: false, threadId, userId: ownerId })).toHaveProperty("callId");
     });
 
     it("keeps a scope the person set when a retry of the same code finds the device", async () => {
@@ -1882,7 +1882,7 @@ describe("a headless machine paired by code", () => {
         await setScope(ownerId, headless.deviceId);
         await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(headless.deviceId, headless.secret)) as never);
 
-        const created = await createCall({ deviceId: headless.deviceId, threadId: await insertThread(ownerId), userId: ownerId });
+        const created = await createCall({ deviceId: headless.deviceId, impersonated: false, threadId: await insertThread(ownerId), userId: ownerId });
 
         expect(created).toHaveProperty("callId");
 

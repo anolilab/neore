@@ -1,31 +1,29 @@
-//! The foreground run of a paired headless machine: `neore-host run`.
-//!
-//! This slice decides ONE thing: whether a call is signed for this device. A line on stdin carries the signed
-//! envelope (`{"payload": "...", "signature": "..."}`, the shape the backend hands a relay); the answer on stdout
-//! is `accepted` with the call's id and tool, or `refused` with a reason. Nothing is executed and no listener is
-//! opened: the machine speaks only through its own pipe. Running the accepted call and fetching calls from the
-//! backend are the service slice's work, and this is its seam: [`Service::judge`] is what that loop will call.
+//! Whether a call is the paired backend's, for this machine, and new: [`Service::judge`], which `work.rs` asks before
+//! anything else is looked at. What the owner allows is judged after it (`rules.rs`).
 //!
 //! The checks are the paired side's own (`envelope::verify_call`): the HMAC under this device's secret in the
 //! `call` domain, the device id the payload names, its expiry, and a one-time nonce that survives a restart.
 
-use std::io::{BufRead, Read, Write};
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::envelope::{verify_call, NonceSet, Signed};
-
-/// A signed call is a few kilobytes; a line longer than this is not one.
-const MAX_LINE_BYTES: u64 = 1024 * 1024;
 
 /// Holds this pairing's run lock until dropped. The used-nonce history is one process's memory plus one file, so two
 /// `neore-host run` processes on the same pairing could each accept the same call; the second one is refused.
 const LOCK_FILE: &str = "run.lock";
 
 pub struct RunLock {
-    _file: std::fs::File,
+    file: std::fs::File,
+}
+
+impl Drop for RunLock {
+    fn drop(&mut self) {
+        // As for the vault's lock: a child that is just being started must not keep it.
+        let _ = self.file.unlock();
+    }
 }
 
 impl RunLock {
@@ -45,7 +43,7 @@ impl RunLock {
         // does not say which one has it.
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::WouldBlock => {
-                "another neore-host command (pair, run or unpair) is using this pairing; let it finish or stop it first"
+                "another neore-host command (pair, run or unpair) is using this pairing; let it finish or stop it first (`neore-host service status` says whether the service runs)"
                     .to_owned()
             }
             std::fs::TryLockError::Error(error) => {
@@ -53,7 +51,7 @@ impl RunLock {
             }
         })?;
 
-        Ok(RunLock { _file: file })
+        Ok(RunLock { file })
     }
 
     /// Whether a `run` holds the pairing in `dir`, found without creating anything: a missing lock file means no run
@@ -62,7 +60,12 @@ impl RunLock {
         let path = dir.join(LOCK_FILE);
 
         match std::fs::OpenOptions::new().write(true).open(&path) {
-            Ok(file) => Ok(file.try_lock().is_err()),
+            Ok(file) => {
+                let held = file.try_lock().is_err();
+                let _ = file.unlock();
+
+                Ok(held)
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(format!("{} could not be opened: {error}", path.display())),
         }
@@ -75,10 +78,16 @@ pub struct Service {
     secret: Zeroizing<String>,
 }
 
-/// A call this device accepted.
+/// A call this device accepted: signed for it, in time and never seen before. Not yet that it may run.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Accepted {
     pub call_id: String,
+    /// The chat it came from, which a write is held to (`reads.rs`).
+    pub chat: Option<String>,
+    pub expires_at: u64,
+    pub input: Value,
+    /// The chat had read content from outside before it asked.
+    pub tainted: bool,
     pub tool: String,
 }
 
@@ -105,79 +114,12 @@ impl Service {
 
         Ok(Accepted {
             call_id: call.call_id,
+            chat: call.thread_id,
+            expires_at: call.expires_at,
+            input: call.input,
+            tainted: !call.tainted_by.is_empty(),
             tool: call.tool,
         })
-    }
-
-    fn answer(&mut self, line: &str, now: u64) -> Value {
-        let Ok(signed) = serde_json::from_str::<Signed>(line) else {
-            return json!({ "accepted": false, "reason": "the request is malformed" });
-        };
-
-        match self.judge(&signed, now) {
-            Ok(accepted) => {
-                json!({ "accepted": true, "callId": accepted.call_id, "tool": accepted.tool })
-            }
-            Err(reason) => json!({ "accepted": false, "reason": reason }),
-        }
-    }
-
-    /// One answer per input line until the input ends. `now` is read per line.
-    pub fn run(
-        &mut self,
-        mut input: impl BufRead,
-        mut output: impl Write,
-        now: impl Fn() -> u64,
-    ) -> std::io::Result<()> {
-        let mut line = Vec::new();
-
-        loop {
-            line.clear();
-
-            let read = input
-                .by_ref()
-                .take(MAX_LINE_BYTES + 1)
-                .read_until(b'\n', &mut line)?;
-
-            if read == 0 {
-                return Ok(());
-            }
-
-            let too_long = read as u64 > MAX_LINE_BYTES && line.last() != Some(&b'\n');
-
-            if too_long {
-                // Drop the rest of the oversized line, then answer once.
-                let mut sink = Vec::new();
-
-                loop {
-                    sink.clear();
-
-                    let skipped = input
-                        .by_ref()
-                        .take(MAX_LINE_BYTES)
-                        .read_until(b'\n', &mut sink)?;
-
-                    if skipped == 0 || sink.last() == Some(&b'\n') {
-                        break;
-                    }
-                }
-            }
-
-            let answer = if too_long {
-                json!({ "accepted": false, "reason": "the request is too long" })
-            } else {
-                match std::str::from_utf8(&line) {
-                    Ok(text) if text.trim().is_empty() => {
-                        json!({ "accepted": false, "reason": "the request is empty" })
-                    }
-                    Ok(text) => self.answer(text.trim(), now()),
-                    Err(_) => json!({ "accepted": false, "reason": "the request is malformed" }),
-                }
-            };
-
-            writeln!(output, "{answer}")?;
-            output.flush()?;
-        }
     }
 }
 

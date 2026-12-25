@@ -32,7 +32,7 @@ import { contentProposalsExportKey } from "../../content-proposals/gdpr";
 import { workflowsExportKey } from "../../workflow/export";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
-import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
+import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "../../source-control/export-pages";
 import { issueLinksExportKey } from "../../source-control/gdpr";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
 import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExportIo, type UsagePageSummary, usageObjectKey } from "../usage-export-steps";
@@ -438,6 +438,15 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                         ),
                 );
             });
+            const viewedFileMarks = await collectAllViewedMarks(async (cursor, page) => {
+                const name = `collect-viewed-marks-${String(page)}`;
+
+                return await context.step.do(
+                    name,
+                    async () =>
+                        await context.run(internal.source_control.gdpr.collectViewedMarksForExport, { cursor, userId }, { dedupId: stepDedupId(scope, name) }),
+                );
+            });
             const watchedRepositories = await context.step.do(
                 "collect-watched-repositories",
                 // An id of its own: a replay skips finished steps, which shifts the body's positional dispatch ids.
@@ -730,6 +739,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             usageKey,
                             userEmail,
                             userId,
+                            viewedFileMarks,
                             watchedRepositories,
                             workflowsStored,
                         },

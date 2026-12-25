@@ -1,5 +1,3 @@
-import type { AgentConfig } from "@neore/ai/providers";
-
 /**
  * Prompt-to-Workflow Generator
  *
@@ -11,19 +9,9 @@ import { LunoraError, v } from "lunorash/server";
 import z from "zod/v4";
 
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
+import { getAgents } from "../lib/load-agents";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-
-// Lazy-load agents
-let _agentsPromise: Promise<Record<string, AgentConfig>> | undefined;
-
-const getAgents = (): Promise<Record<string, AgentConfig>> => {
-    if (!_agentsPromise) {
-        _agentsPromise = import("@neore/ai/providers").then(({ buildAgents }) => buildAgents());
-    }
-
-    return _agentsPromise;
-};
 
 const VALID_NODE_TYPES = [
     "text",

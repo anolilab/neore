@@ -39,7 +39,13 @@ export const getSharedSessionRead = (): SharedSessionRead | undefined => {
         const sessionUrl = `${globalThis.location.origin}${AUTH_BASE_PATH}/get-session`;
         const shared = createSharedSessionRead({
             // Through the app's own origin, with the session cookie — the read better-auth's client makes.
-            readSession: async () => await fetch(sessionUrl, { credentials: "include", method: "GET" }),
+            readSession: async () =>
+                await fetch(sessionUrl, {
+                    credentials: "include",
+                    method: "GET",
+                    // A stalled read would hold every reader of the shared promise; a timeout is a failed attempt, which `readWithRetry` retries.
+                    signal: AbortSignal.timeout(15_000),
+                }),
         });
         const instance: SharedSessionRead = {
             invalidate: () => {

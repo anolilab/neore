@@ -153,8 +153,23 @@ export const deviceFixtures = (): LunoraFixture[] => [
     ] as never),
 ];
 
-/** Connectors tab: a catalogue with one connected, one expired and one not yet connected. */
+/** Connectors tab: a catalogue with one connected, one expired and one not yet connected, and two Git servers, one with an ended token. */
 export const connectorFixtures = (): LunoraFixture[] => [
+    lunora(api.source_control.host_connections.listHostConnections, {
+        connections: [
+            {
+                basePath: "/acme",
+                expiresAt: ago(3 * DAY),
+                id: "server_1",
+                kind: "azure",
+                login: "ada@acme.test",
+                origin: "https://dev.azure.com",
+                updatedAt: ago(200 * DAY),
+            },
+            { basePath: "", expiresAt: null, id: "server_2", kind: "gitlab", login: "ada", origin: "https://gitlab.com", updatedAt: ago(20 * DAY) },
+        ],
+        limit: 10,
+    }),
     lunora(api.connectors.user_connectors.listConnectorCatalog, [
         {
             category: "developer",

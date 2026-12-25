@@ -10,7 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { filedRepoOf, hostOriginOf } from "./host-drivers";
 import { GUIDES_KEPT_PER_PULL, isRunning } from "./guide-logic";
 import { vGuideFailure, vGuideProposal, vGuideSource, vGuideStop } from "./validators";
 
@@ -20,7 +20,9 @@ const address = { number: v.number(), repository: v.string().max(MAX_LENGTH.shor
 export const guidesFor = async (ctx: Pick<QueryCtx, "db">, userId: string, repo: string, number: number): Promise<Doc<"pullRequestGuides">[]> => {
     const rows = await ctx.db
         .query("pullRequestGuides")
-        .withIndex("by_user_and_pull", (q) => q.eq("userId", userId).eq("hostOrigin", DEVELOP_DRIVER.webOrigin).eq("repository", repo).eq("number", number))
+        .withIndex("by_user_and_pull", (q) =>
+            q.eq("userId", userId).eq("hostOrigin", hostOriginOf(repo)).eq("repository", filedRepoOf(repo)).eq("number", number),
+        )
         .take(GUIDES_KEPT_PER_PULL + 5);
 
     return rows.toSorted((a, b) => b.createdAt - a.createdAt);
@@ -55,12 +57,12 @@ export const reserveGuide = async (
         createdAt: now,
         generatedAt: 0,
         headSha: row.headSha,
-        hostOrigin: DEVELOP_DRIVER.webOrigin,
+        hostOrigin: hostOriginOf(row.repository),
         instructions: row.instructions,
         leftOut: 0,
         number: row.number,
         proposals: [],
-        repository: row.repository,
+        repository: filedRepoOf(row.repository),
         source: row.source,
         status: "generating",
         stops: [],

@@ -14,6 +14,7 @@ import type { CodeSetupState } from "@/features/code/hooks/use-code-setup";
 import type { Pane } from "@/features/code/lib/layout";
 import { hostTabId, MAX_PANES } from "@/features/code/lib/layout";
 import { useCodeLayoutStore } from "@/features/code/stores/code-layout-store";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 
 const DESKTOP_QUERY = "(min-width: 768px)";
 
@@ -41,16 +42,20 @@ const runOnMiddleClick = (event: MouseEvent, action: () => void): void => {
     action();
 };
 
-const EmptyPane: FC = () => (
-    <div className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-        <h2 className="text-[15px] font-semibold">
-            <Trans>Pick a host or a pull request</Trans>
-        </h2>
-        <p className="text-muted-foreground text-sm">
-            <Trans>Choose one on the left to start.</Trans>
-        </p>
-    </div>
-);
+const EmptyPane: FC = () => {
+    const { requestNoun } = useRequestWords();
+
+    return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
+            <h2 className="text-[15px] font-semibold">
+                <Trans>Pick a host or a {requestNoun}</Trans>
+            </h2>
+            <p className="text-muted-foreground text-sm">
+                <Trans>Choose one on the left to start.</Trans>
+            </p>
+        </div>
+    );
+};
 
 type PaneViewProps = {
     canClose: boolean;

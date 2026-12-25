@@ -26,12 +26,14 @@ import fileOperationsTool from "./file-operations";
 import flightTrackerTool from "./flight-tracker";
 import githubSearchTool from "./github-search";
 import {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -40,6 +42,7 @@ import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import knowledgeSearchTool from "./knowledge-search";
 import { linkIssueTool } from "./link-issue";
+import { waitForPersonTool } from "./wait-for-person";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
 import messageWorkerTool from "./message-worker";
@@ -125,12 +128,14 @@ export { default as movieTvSearchTool } from "./movie-tv-search";
 export { default as musicGenerationTool } from "./music-generation";
 export { default as peopleSearchTool } from "./people-search";
 export {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -181,6 +186,7 @@ export {
 export { default as videoGenerationTool } from "./video-generation";
 export { default as videoSearchTool } from "./video-search";
 export { default as visionAnalysisTool } from "./vision-analysis";
+export { waitForPersonTool } from "./wait-for-person";
 export { default as weatherTool } from "./weather";
 export { default as webSearchTool } from "./web-search";
 export { default as wolframAlphaTool } from "./wolfram-alpha";
@@ -201,6 +207,8 @@ export enum ToolName {
     Browser = "browser",
     // Design Tools
     CanvasAI = "canvasAI",
+    // Pull requests linked to the thread
+    ChangeLabelsAndReviewers = "changeLabelsAndReviewers",
     // Code Execution Tools
     CodeExecution = "codeExecution",
     CodeSearch = "codeSearch",
@@ -209,16 +217,16 @@ export enum ToolName {
     CoinDataByContract = "coinDataByContract",
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
+
     // Proposing a reusable agent (a skill)
     CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
-
     // Document/Artifact Tools
     CreateDocument = "createDocument",
+
     // Presentation Tools
     CreatePresentation = "createPresentation",
-
     CurrencyConverter = "currencyConverter",
     DateTime = "dateTime",
     DeepfakeDetection = "deepfakeDetection",
@@ -228,7 +236,6 @@ export enum ToolName {
     DelegateToCodingAgent = "delegateToCodingAgent",
     // Sub-agent Delegation
     DelegateToSubAgent = "delegateToSubAgent",
-    // Pull requests linked to the thread
     EditPullRequest = "editPullRequest",
     FileOperations = "fileOperations",
     // Location Tools
@@ -252,7 +259,6 @@ export enum ToolName {
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
     ListCurrencies = "listCurrencies",
-
     ListLanguages = "listLanguages",
 
     // Pull requests linked to the thread
@@ -260,21 +266,21 @@ export enum ToolName {
 
     // Sub-agent workers
     MessageWorker = "messageWorker",
+
     // Entertainment Tools
     MovieTvSearch = "movieTvSearch",
-
     MusicGeneration = "musicGeneration",
-    NearbyPlacesSearch = "nearbyPlacesSearch",
 
+    NearbyPlacesSearch = "nearbyPlacesSearch",
     // People & Company Search Tools
     PeopleSearch = "peopleSearch",
+
     ReadFailingChecks = "readFailingChecks",
     ReadPullRequest = "readPullRequest",
-
     RedditSearch = "redditSearch",
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     Remember = "remember",
-
     // Generative UI Tools
     RenderUI = "renderUI",
 
@@ -284,9 +290,11 @@ export enum ToolName {
     RequestSecret = "requestSecret",
 
     RerunFailedChecks = "rerunFailedChecks",
+    ResolveReviewThread = "resolveReviewThread",
 
     // Content Tools
     Retrieve = "retrieve",
+
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
     ScheduleFollowUp = "scheduleFollowUp",
@@ -295,7 +303,6 @@ export enum ToolName {
     // Handing the person a secret made in the sandbox
     SendSecret = "sendSecret",
     SetMcpServerSecret = "setMcpServerSecret",
-
     // Sandbox Tools
     ShellExecution = "shellExecution",
 
@@ -303,27 +310,30 @@ export enum ToolName {
     SignInWithSavedLogin = "signInWithSavedLogin",
 
     SpotifySearch = "spotifySearch",
+
     StockChart = "stockChart",
     // Task Management Tools
     TaskList = "taskList",
-
     // Language Tools
     TextTranslate = "textTranslate",
 
     TrendingMovies = "trendingMovies",
+
     TrendingTv = "trendingTv",
-
     UnwatchPullRequest = "unwatchPullRequest",
+
     UpdateDesign = "updateDesign",
-
     UpdateDocument = "updateDocument",
-    UpdateSlide = "updateSlide",
 
+    UpdateSlide = "updateSlide",
     VideoGeneration = "videoGeneration",
 
     VideoSearch = "videoSearch",
+
     // Vision / Analysis Tools
     VisionAnalysis = "visionAnalysis",
+    // A background command on the person's computer waits for them
+    WaitForPerson = "waitForPerson",
 
     // Information Tools
     WatchPullRequest = "watchPullRequest",
@@ -372,6 +382,7 @@ export const getAllTools = () => {
         [ToolName.AskUser]: askUserTool,
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
+        [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
         [ToolName.CodeExecution]: codeExecutionTool,
         [ToolName.CodeSearch]: codeSearchTool,
         [ToolName.CoinData]: coinDataTool,
@@ -415,6 +426,7 @@ export const getAllTools = () => {
         [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
         [ToolName.RequestSecret]: requestSecretTool,
         [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+        [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
@@ -437,6 +449,7 @@ export const getAllTools = () => {
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,
         [ToolName.VisionAnalysis]: visionAnalysisTool,
+        [ToolName.WaitForPerson]: waitForPersonTool,
         [ToolName.WatchPullRequest]: watchPullRequestTool,
         [ToolName.Weather]: weatherTool,
         [ToolName.WebSearch]: webSearchTool,
