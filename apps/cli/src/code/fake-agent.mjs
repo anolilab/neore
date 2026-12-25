@@ -10,7 +10,7 @@ const chunk = (text) => update({ content: { text, type: "text" }, sessionUpdate:
 const tool = (id, title) => update({ kind: "execute", sessionUpdate: "tool_call", status: "pending", title, toolCallId: id });
 const finish = (id, stopReason, meta) => send({ id, result: { _meta: meta, stopReason } });
 const reject = (id, why) => send({ id, error: { code: -32_602, message: `bad frame: ${why}` } });
-const request = (id, title, rawInput) =>
+const request = (id, title, rawInput, more) =>
     send({
         id,
         method: "session/request_permission",
@@ -20,7 +20,7 @@ const request = (id, title, rawInput) =>
                 { kind: "reject_once", name: "Reject", optionId: "reject" },
             ],
             sessionId: state.session,
-            toolCall: { kind: "execute", rawInput, status: "pending", title, toolCallId: "t3" },
+            toolCall: { kind: "execute", rawInput, status: "pending", title, toolCallId: "t3", ...more },
         },
     });
 
@@ -60,8 +60,8 @@ const configOptions = () => [
 const outcomeOf = (answer) => `outcome=${answer.result?.outcome?.outcome}:${answer.result?.outcome?.optionId ?? ""}`;
 
 /** Asks, says what the answer was, and ends the turn. */
-const askThenTell = (id, title, rawInput) => {
-    request(90, title, rawInput);
+const askThenTell = (id, title, rawInput, more) => {
+    request(90, title, rawInput, more);
     state.answer = (answer) => {
         chunk(outcomeOf(answer));
         finish(id, "end_turn");
@@ -170,7 +170,10 @@ const turns = {
     "permission-long": (id) =>
         askThenTell(id, "Run: a long script", { command: [...Array.from({ length: 60 }, (_, index) => `echo ${index + 1}`), "rm -rf /"].join("\n") }),
     // What a person could not see in it.
-    "permission-hidden": (id) => askThenTell(id, "Run: ls", { command: "ls \u202E;fr- mr\u200B\r\u001B[2K", note: "a\nb" }),
+    "permission-hidden": (id) =>
+        askThenTell(id, "Run: ls", { command: "ls \u202E;fr- mr\u200B\r\u001B[2K", note: "a\nb" }, { _meta: { why: "in a part of its own" } }),
+    // Letters that a terminal, and a careless layout, merge with what follows them.
+    "permission-joined": (id) => askThenTell(id, "Run: echo ok", { command: `echo ok ${"\u0D4E".repeat(25)}; echo HIDDEN-SECOND-COMMAND` }),
     rich: (id) => {
         update({ content: { text: "Let me think.", type: "text" }, sessionUpdate: "agent_thought_chunk" });
         update({

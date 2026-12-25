@@ -320,6 +320,49 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             expect(run.screen).toContain("* You declined it.");
         });
 
+        it("shows a command that hides behind letters which join it", async () => {
+            const run = await open();
+
+            run.type("permission-joined\r");
+            await run.sees("; echo HID");
+            expect(run.screen).toContain("Careful: 25 hidden or unusual characters");
+        });
+
+        it("is laid out for the window that is there, not for the size the system says", async () => {
+            const run = await open({ columns: 100, real: { columns: 70, rows: 25 }, rows: 30 });
+            const theirs = (): string => {
+                const rows = run.rows.filter((row) => row.startsWith("|"));
+
+                return rows.map((row) => row.slice(6)).join("");
+            };
+
+            run.type("permission-joined\r");
+            await run.sees("Ctrl-Y  allow this once");
+            expect(theirs()).toContain(`echo ok ${"<U+0D4E>".repeat(25)}; echo HIDDEN-SECOND-COMMAND`);
+            run.type(CTRL_N);
+            await run.sees("outcome=selected:reject");
+            // Smaller still, and nobody was told: the terminal's own answer says so.
+            run.shrinkUntold(50, 24);
+            run.type("permission-joined\r");
+            await run.until(() => run.screen.includes("Ctrl-Y  allow this once") && run.rows[2] === "-".repeat(50));
+            expect(theirs()).toContain(`echo ok ${"<U+0D4E>".repeat(25)}; echo HIDDEN-SECOND-COMMAND`);
+        });
+
+        it("does not take an allow that comes right after pasted text, in a read of its own", async () => {
+            const run = await open();
+
+            run.type("permission\r");
+            await run.sees("Ctrl-Y  allow this once");
+            run.type("pasted");
+            // The view says so once it has read the text: only then does the key follow.
+            await run.sees("A moment, then you can answer");
+            run.type(CTRL_Y);
+            await run.sees("Ctrl-Y  allow this once");
+            expect(run.screen).toContain("PERMISSION NEEDED");
+            run.type(CTRL_Y);
+            await run.sees("outcome=selected:allow");
+        });
+
         it("is declined without asking when it is too long to be shown whole", async () => {
             const run = await open();
 

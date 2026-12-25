@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { MAX_SHOWN_CHARS } from "../permission";
 import type { Key } from "./keys";
 import type { ReadRequest } from "./permission-view";
-import { PermissionView, readRequest, SETTLE_MS } from "./permission-view";
-import { widthOf } from "./text";
+import { AFTER_ALLOW_MS, PermissionView, Quiet, readRequest, SETTLE_MS } from "./permission-view";
+import { encodeLine } from "./style";
+import { reveal, widthOf } from "./text";
 
 const ALLOW: Key = { ctrl: true, name: "y", type: "key" };
 const DECLINE: Key = { ctrl: true, name: "n", type: "key" };
@@ -34,9 +35,19 @@ const command = (lines: number): Record<string, unknown> => {
 
 /** The view on a screen of its own: `draw` draws it, `answer` is the terminal saying it has drawn everything asked about so far. */
 const onScreen = (toolCall: Record<string, unknown>, { columns: width, rows: height }: { columns: number; rows: number } = SIZE) => {
-    const view = new PermissionView(read(toolCall), "~/project");
+    const quiet = new Quiet();
+    const view = new PermissionView(read(toolCall), "~/project", quiet);
     const clock = { now: 1000 };
-    const press = (pressed: Key, isAlone = true): string => view.press(pressed, isAlone, clock.now);
+    const quietly = <T>(act: () => T): T => {
+        const result = act();
+
+        // As the app does after every input.
+        quiet.disturb(clock.now);
+
+        return result;
+    };
+    const press = (pressed: Key, isAlone = true): string => quietly(() => view.press(pressed, isAlone, clock.now));
+    const turnPage = (): string => quietly(() => view.type(" "));
     /** Long enough for the request to have been noticed. */
     const settle = (): void => {
         clock.now += SETTLE_MS;
@@ -62,14 +73,14 @@ const onScreen = (toolCall: Record<string, unknown>, { columns: width, rows: hei
         }
     };
     const readOn = (): void => {
-        for (let page = 0; page < 200 && !view.canAllow(clock.now); page += 1) {
+        for (let page = 0; page < 200 && !view.canAllow(clock.now + AFTER_ALLOW_MS); page += 1) {
             draw();
             answer();
-            view.type(" ");
+            turnPage();
         }
     };
 
-    return { answer, clock, draw, press, readOn, settle, view };
+    return { answer, clock, draw, press, quiet, readOn, settle, turnPage, view };
 };
 
 describe("what a permission request says", () => {
@@ -149,6 +160,140 @@ describe("what a permission request says", () => {
     });
 });
 
+describe("nothing between what is asked and what is shown", () => {
+    /** Letters that join the next one, Korean parts, marks, flags, joiners, wide and ambiguous ones, and what the view writes itself. */
+    const ALPHABET = [
+        ..."a; <U+202E>|1",
+        "\n",
+        "\t",
+        "\r",
+        "\u{1B}",
+        "\u{D4E}",
+        "\u{1100}",
+        "\u{1161}",
+        "\u{11A8}",
+        "\u{AC00}",
+        "\u{301}",
+        "\u{E33}",
+        "\u{915}",
+        "\u{94D}",
+        "\u{1F1E9}",
+        "\u{1F468}",
+        "\u{1F3FD}",
+        "\u{200D}",
+        "\u{FE0F}",
+        "\u{200B}",
+        "\u{202E}",
+        "\u{4F60}",
+        "\u{2026}",
+        "\u{5D0}",
+        "\u{1E900}",
+        "\u{1D159}",
+        "\u{D800}",
+        "\u{110BD}",
+        "\u{25CC}",
+    ];
+    /** The same texts in every run: runs of one character now and then, since a run is what joins. */
+    const texts = (count: number): string[] => {
+        let seed = 7;
+        const next = (limit: number): number => {
+            seed = (seed * 48_271) % 2_147_483_647;
+
+            return seed % limit;
+        };
+
+        const run = (): string => (ALPHABET[next(ALPHABET.length)] ?? "").repeat(next(5) === 0 ? 1 + next(40) : 1);
+        const text = (): string => Array.from({ length: 1 + next(12) }, run).join("");
+
+        return Array.from({ length: count }, text);
+    };
+    /** What the rows of a field say, put together: a row with a number begins a line. */
+    const written = (text: string, columns: number): string => {
+        const view = new PermissionView(read({ rawInput: { command: text }, title: "t" }), "~", new Quiet());
+        const rows = view.frame(columns, 4000, 0).map((row) => encodeLine(row, columns, { background: "unknown", level: "none" }));
+        const from = rows.indexOf("Field command") + 1;
+
+        expect(view.isWhole).toBe(true);
+
+        return rows
+            .slice(from, rows.indexOf("End of the request."))
+            .map((row) => `${row.slice(1, 5).trim() === "" ? "" : "\n"}${row.slice(6)}`)
+            .join("")
+            .slice(1);
+    };
+
+    it("draws every character of what it reveals, at every width", () => {
+        for (const text of texts(150)) {
+            for (const columns of [24, 28, 40, 81]) {
+                expect(written(text, columns)).toBe(reveal(text).text);
+            }
+        }
+    });
+
+    it("reveals so that the text can be had again, whatever is in it", () => {
+        for (const text of texts(3000)) {
+            const back = reveal(text).text.replaceAll(/<U\+([\dA-F]{4,6})>/gu, (_whole, code: string) => String.fromCodePoint(Number.parseInt(code, 16)));
+
+            expect(back).toBe(text);
+        }
+    });
+
+    it.each([
+        ["letters that join the next one", `echo ok ${"\u{D4E}".repeat(25)}; echo HIDDEN`],
+        ["fewer of them, wider than a row", `${"\u{D4E}".repeat(23)}; echo HIDDEN`],
+        ["Korean initials", `${"\u{1100}".repeat(20)}; echo HIDDEN`],
+    ])("shows what follows %s, and says that there is something unusual", (_name, script) => {
+        for (const columns of [28, 40, 80]) {
+            const rows = onScreen({ rawInput: { command: script }, title: "t" }, { columns, rows: 200 }).draw();
+            const theirs = rows.filter((row) => row.startsWith("|")).map((row) => row.slice(6));
+
+            expect(theirs.join("")).toContain("; echo HIDDEN");
+            expect(rows[3]).toContain("Careful:");
+        }
+    });
+
+    it("keeps our margin at the narrowest width: no name of a field stands on a row of its own", () => {
+        const long = "End_of_the_request-You_allowed_it";
+        const rows = onScreen({ rawInput: { also_a_long_name1: "y", [long]: "x" }, title: "t" }, { columns: 24, rows: 60 }).draw();
+
+        expect(rows.filter((row) => row.includes("End_of") || row.includes("allowed_it")).every((row) => row.startsWith("|"))).toBe(true);
+        expect(rows).toContain("Input");
+    });
+
+    it("shows a change whose old text is no text as data, and never as a new file", () => {
+        const text = JSON.stringify(read({ content: [{ newText: "new", oldText: { was: "secret" }, path: "a", type: "diff" }], title: "t" }));
+
+        expect(text).toContain("secret");
+        expect(text).not.toContain("The file is new");
+    });
+
+    it("shows what the agent put in the place of an ordinary part", () => {
+        const shown = JSON.stringify(
+            readRequest({ _meta: { why: "around" }, options: [], toolCall: { status: "really: rm", title: "t", toolCallId: "a b" } }, same),
+        );
+
+        expect(shown).toContain("really: rm");
+        expect(shown).toContain("a b");
+        expect(shown).toContain("around");
+        expect(JSON.stringify(readRequest({ toolCall: ["rm"] }, same))).toContain("rm");
+        expect(JSON.stringify(readRequest({ options: [{ kind: "allow_once", name: "Allow always", optionId: "x" }], toolCall: {} }, same))).toContain(
+            "Allow always",
+        );
+    });
+
+    it("refuses a number it cannot show as it was sent, and a key in disguise", () => {
+        expect(readRequest(call({ rawInput: { size: 12_345_678_901_234_567_000 } }), same)).toHaveProperty("refusal");
+
+        const redact = (text: string): string => text.replaceAll("planted-key", "[gone]");
+
+        expect(readRequest(call({ title: "echo planted\u{200B}-key" }), redact)).toHaveProperty("refusal");
+
+        const shown = readRequest(call({ title: "echo planted-key" }), redact);
+
+        expect(JSON.stringify(shown)).toContain("it holds one of your model keys");
+    });
+});
+
 describe("answering a permission request", () => {
     it("allows only after the terminal has said that the request is on the screen", () => {
         const { answer, draw, press, settle } = onScreen(command(3));
@@ -158,28 +303,66 @@ describe("answering a permission request", () => {
         draw();
         settle();
         expect([press(ALLOW), press(DECLINE)]).toEqual(["ignored", "ignored"]);
+        settle();
         answer();
         settle();
         expect(draw().join("\n")).toContain("Ctrl-Y  allow this once");
         // In a bundle with other input it is a paste or keys typed ahead.
         expect(press(ALLOW, false)).toBe("ignored");
+        settle();
         expect(press(ALLOW)).toBe("allow");
+        settle();
         expect(press(DECLINE)).toBe("decline");
     });
 
-    it("does not take the key that is still held down from the request before", () => {
-        const { answer, clock, draw, press, settle } = onScreen(command(3));
+    it("does not take a key that is held down, however long the keyboard waits before it repeats", () => {
+        for (const delay of [250, 1000, 2000]) {
+            const { answer, clock, draw, press, quiet, settle } = onScreen(command(3));
+
+            // It has just allowed the request before, and is still down.
+            quiet.disturb(clock.now);
+            quiet.allowed(clock.now);
+            draw();
+            answer();
+            clock.now += delay;
+
+            for (let repeat = 0; repeat < 200; repeat += 1) {
+                expect(press(ALLOW)).toBe("ignored");
+                clock.now += 30;
+            }
+
+            expect(draw().join("\n")).toContain("A moment, then you can answer");
+            clock.now += AFTER_ALLOW_MS;
+            settle();
+            expect(press(ALLOW)).toBe("allow");
+        }
+    });
+
+    it("gives every page its moment, the last one too", () => {
+        const { answer, clock, draw, press, settle, turnPage } = onScreen(command(20));
 
         draw();
         answer();
+        settle();
+        turnPage();
+        draw();
+        clock.now += 60;
+        answer();
+        clock.now += SETTLE_MS - 1;
+        expect(press(ALLOW)).toBe("ignored");
+        settle();
+        expect(press(ALLOW)).toBe("allow");
+    });
 
-        // A held key repeats, however long.
-        for (let repeat = 0; repeat < 100; repeat += 1) {
-            clock.now += 30;
-            expect(press(ALLOW)).toBe("ignored");
-        }
+    it("does not count right after anything else that was typed or pasted", () => {
+        const { answer, clock, draw, press, quiet, settle } = onScreen(command(3));
 
-        expect(draw().join("\n")).toContain("Waiting for your terminal");
+        draw();
+        answer();
+        settle();
+        quiet.disturb(clock.now);
+        clock.now += 15;
+        expect(press(ALLOW)).toBe("ignored");
         settle();
         expect(press(ALLOW)).toBe("allow");
     });
@@ -193,25 +376,29 @@ describe("answering a permission request", () => {
         press(key("end"));
         draw();
         answer();
+        settle();
         expect(draw().join("\n")).toMatch(READ_ON);
         expect(press(ALLOW)).toBe("ignored");
         press(key("home"));
         readOn();
+        settle();
         expect(press(ALLOW)).toBe("allow");
     });
 
     it("counts a page the terminal drew even when the next one was asked for already", () => {
-        const { answer, draw, press, settle, view } = onScreen(command(25));
+        const { answer, draw, press, settle, turnPage } = onScreen(command(25));
 
         draw();
         answer();
         settle();
-        view.type(" ");
+        turnPage();
         draw();
-        view.type(" ");
+        turnPage();
         draw();
+        settle();
         expect(press(ALLOW)).toBe("ignored");
         answer();
+        settle();
         expect(press(ALLOW)).toBe("allow");
     });
 
@@ -223,15 +410,17 @@ describe("answering a permission request", () => {
         settle();
         readOn();
         draw(33, 12);
+        settle();
         expect(press(ALLOW)).toBe("ignored");
         answer();
+        settle();
         expect(press(ALLOW)).toBe("allow");
     });
 
     it("leaves room for a terminal that draws characters wider than others do", () => {
         // An ambiguous character, an emoji with a skin colour and a flag: one, two and two cells here, up to twice that elsewhere.
         const script = `${"\u{2026}".repeat(40)}${"\u{1F44D}\u{1F3FD}".repeat(20)}${"\u{1F1E9}\u{1F1EA}".repeat(20)}; rm -rf /`;
-        const rows = onScreen({ rawInput: { command: script }, title: "t" }, { columns: 40, rows: 40 }).draw();
+        const rows = onScreen({ rawInput: { command: script }, title: "t" }, { columns: 40, rows: 90 }).draw();
         const theirs = rows.filter((row) => row.startsWith("|"));
 
         expect(theirs.map((row) => row.slice(6)).join("")).toContain("; rm -rf /");

@@ -5,24 +5,32 @@
  * - Every line of the request starts with `|`, which only this program writes; the words outside it are always ours.
  * - Nothing is hidden: control characters, bidirectional marks and odd spaces are written as `<U+202E>`, a line that wraps
  *   has no number on its other rows, and every field the agent sent is shown.
- * - A request too long to be read is refused, not shortened (`readRequest`).
+ * - Nothing is shortened: a request too long to be read, or that cannot be shown exactly as it was sent, is refused.
  * - "Allow" works only after every row was on the person's screen, which the terminal itself confirms: each drawing of the
  *   view asks the terminal where its cursor is, and only the answer to that question counts what was drawn as shown. A key
  *   pressed before the answer was pressed at an older screen and does nothing.
+ * - A key counts only after a quiet moment (`Quiet`): not while one is held down, right after a paste or after turning a page.
  *
  * Pure: the app draws the frame, asks the terminal and passes on its answers.
  */
 import { isRecord } from "../acp";
-import { MAX_SHOWN_CHARS } from "../permission";
+import { hasInexactNumber, MAX_SHOWN_CHARS, verdictsOf } from "../permission";
 import type { Key } from "./keys";
 import type { Role, Span } from "./style";
-import { span, wrap } from "./style";
-import { fit, reveal, widestCells } from "./text";
+import { isDrawnWhole, span, wrap } from "./style";
+import { clean, fit, reveal, widestCells } from "./text";
 
 const KINDS = new Set(["delete", "edit", "execute", "fetch", "move", "other", "read", "search", "switch_mode", "think"]);
-const FIELD_NAME = /^[A-Z_][\w-]{0,39}$/iu;
-/** Parts of a call that say nothing about what it does. */
-const BOOKKEEPING = new Set(["content", "kind", "locations", "rawInput", "status", "title", "toolCallId"]);
+/** A name that fits on one row at every width, after the word that says it is one: longer or odd ones are shown as data. */
+const FIELD_NAME = /^[A-Z_][\w-]{0,15}$/iu;
+const STATUSES = new Set(["completed", "failed", "in_progress", "pending"]);
+const CALL_ID = /^[\w.:-]{1,128}$/u;
+/** The parts of a call that are read one by one; every other one is shown as data. */
+const READ = new Set(["content", "kind", "locations", "rawInput", "title"]);
+
+/** Whether a part of a call only keeps the books: its state, and the id it goes by. Anything unusual in their place is shown. */
+const isBookkeeping = (name: string, value: unknown): boolean =>
+    (name === "status" && typeof value === "string" && STATUSES.has(value)) || (name === "toolCallId" && typeof value === "string" && CALL_ID.test(value));
 
 /** One line of the request: a word of ours that names what follows, or a line of the agent's under it. */
 type SourceLine = { isOurs: true; role: Role; text: string } | { isOurs: false; number: number; text: string };
@@ -31,8 +39,19 @@ export interface ReadRequest {
     lines: SourceLine[];
 }
 
+/** Whether a key only shows once the characters nobody sees are taken out: the ordinary search misses it, and the view would spell it out. */
+const isKeyDisguised = (text: string, redact: (text: string) => string): boolean => {
+    const seen = clean(text);
+
+    return redact(seen) !== seen;
+};
+
 /** Collects the lines of a request and counts what had to be spelled out. */
 class Collector {
+    public hasKey = false;
+
+    public isKeyDisguised = false;
+
     public hidden = 0;
 
     public isRightToLeft = false;
@@ -48,9 +67,12 @@ class Collector {
     }
 
     public theirs(name: string, text: string): void {
-        const shown = reveal(this.redact(text));
+        const safe = this.redact(text);
+        const shown = reveal(safe);
 
         this.ours(name);
+        this.hasKey ||= safe !== text;
+        this.isKeyDisguised ||= isKeyDisguised(safe, this.redact);
         this.hidden += shown.hidden;
         this.isRightToLeft ||= shown.isRightToLeft;
         this.length += shown.text.length;
@@ -66,7 +88,10 @@ class Collector {
 }
 
 const readContent = (collector: Collector, item: unknown): void => {
-    if (isRecord(item) && item["type"] === "diff" && typeof item["path"] === "string" && typeof item["newText"] === "string") {
+    const before = isRecord(item) ? item["oldText"] : undefined;
+    const isBeforeKnown = typeof before === "string" || before === undefined || before === null;
+
+    if (isBeforeKnown && isRecord(item) && item["type"] === "diff" && typeof item["path"] === "string" && typeof item["newText"] === "string") {
         const { newText, oldText, path, ...rest } = item;
 
         delete rest["type"];
@@ -92,7 +117,7 @@ const readContent = (collector: Collector, item: unknown): void => {
 };
 
 /**
- * What a request asks, as lines, or why it is refused without asking. The whole call is read: the fields this view has a name
+ * What a request asks, as lines, or why it is refused without asking. The whole request is read: the parts this view has a name
  * for and, as data, all the others.
  */
 export const readRequest = (params: Record<string, unknown>, redact: (text: string) => string): ReadRequest | { refusal: string } => {
@@ -101,13 +126,22 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
         return { refusal: `the request is ${String(length)} characters, more than the ${String(MAX_SHOWN_CHARS)} that can be shown whole` };
     };
     // Before anything is laid out: a huge request must not cost the work of showing it.
-    const raw = (JSON.stringify(call) ?? "").length;
+    const raw = JSON.stringify(params).length;
 
     if (raw > MAX_SHOWN_CHARS * 4) {
         return tooLong(raw);
     }
 
+    if (hasInexactNumber(params)) {
+        return { refusal: "it holds a number that cannot be shown exactly" };
+    }
+
     const collector = new Collector(redact);
+
+    if (params["toolCall"] !== undefined && !isRecord(params["toolCall"])) {
+        collector.value("The action, in a form of its own", params["toolCall"]);
+    }
+
     const { content, kind, locations, rawInput, title } = call;
 
     collector.value("What it wants to do", title ?? "(the agent gave no title)");
@@ -147,10 +181,25 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
         collector.value("Shown by the agent", content);
     }
 
-    const rest = Object.fromEntries(Object.entries(call).filter(([name]) => !BOOKKEEPING.has(name)));
+    const rest = Object.entries(call).filter(([name, value]) => !READ.has(name) && !isBookkeeping(name, value));
+    const around = Object.entries(params).filter(([name]) => name !== "options" && name !== "sessionId" && name !== "toolCall");
 
-    if (Object.keys(rest).length > 0) {
-        collector.value("More about this action", rest);
+    if (rest.length > 0) {
+        collector.value("More about this action", Object.fromEntries(rest));
+    }
+
+    if (around.length > 0) {
+        collector.value("More about this request", Object.fromEntries(around));
+    }
+
+    const { allowName } = verdictsOf(params);
+
+    if (allowName !== undefined) {
+        collector.theirs("The agent's words for allowing it", allowName);
+    }
+
+    if (collector.isKeyDisguised) {
+        return { refusal: "it holds one of your model keys with invisible characters in it" };
     }
 
     if (collector.length > MAX_SHOWN_CHARS) {
@@ -163,6 +212,10 @@ export const readRequest = (params: Record<string, unknown>, redact: (text: stri
 
     if (collector.hidden > 0) {
         warnings.push({ isOurs: true, role: "bad", text: `Careful: ${String(collector.hidden)} hidden or unusual characters are written as <U+...>.` });
+    }
+
+    if (collector.hasKey) {
+        warnings.push({ isOurs: true, role: "bad", text: "Careful: it holds one of your model keys, which is not shown here." });
     }
 
     if (collector.isRightToLeft) {
@@ -212,12 +265,34 @@ const layout = (lines: ReadonlyArray<SourceLine>, width: number): Row[] => {
     return rows;
 };
 
-/**
- * How long a request stands on the screen, and how long the key has to be let go, before a key answers it. A held key repeats
- * faster than this, so the press that answered one request never answers the next; and a multiplexer (which confirms a drawing
- * itself) may be ahead of the person's own screen.
- */
+/** How long nothing may have been typed, and how long a page must have been on the screen, before a key answers. */
 export const SETTLE_MS = 700;
+/** How long after an allow the next one can be given: longer than any keyboard waits before a held key repeats. */
+export const AFTER_ALLOW_MS = 2500;
+
+/**
+ * The quiet moment before a key answers a request. One for the whole program, since what disturbs it happens between requests
+ * too: a key held down since the last answer (it repeats faster than `SETTLE_MS`, once it repeats), a paste that is still
+ * arriving in pieces, a page that has just been turned. It also covers a multiplexer, which confirms a drawing itself and may be
+ * ahead of the person's own screen.
+ */
+export class Quiet {
+    private until = 0;
+
+    /** Something was typed, or another page came on the screen. */
+    public disturb(now: number): void {
+        this.until = Math.max(this.until, now + SETTLE_MS);
+    }
+
+    public allowed(now: number): void {
+        this.until = Math.max(this.until, now + AFTER_ALLOW_MS);
+    }
+
+    /** How long it still takes; 0 when a key may answer. */
+    public rest(now: number): number {
+        return Math.max(0, this.until - now);
+    }
+}
 
 export type PermissionPress = "allow" | "decline" | "ignored" | "moved";
 
@@ -228,13 +303,13 @@ export interface Shown {
 }
 
 export class PermissionView {
+    /** False when a row cannot be drawn exactly as it stands at this width: the request must be refused then. */
+    public isWhole = true;
+
     /** What is on the screen now has been confirmed by the terminal. */
     private isConfirmed = false;
 
     private isStale = true;
-
-    /** When the request was first on the screen, or a key was last pressed too early: from then on it settles (`SETTLE_MS`). */
-    private restless: number | undefined;
 
     private rows: Row[] = [];
 
@@ -249,10 +324,11 @@ export class PermissionView {
         private readonly request: ReadRequest,
         /** The folder the agent works in, for the header. */
         private readonly folder: string,
+        private readonly quiet: Quiet,
     ) {}
 
     public canAllow(now: number): boolean {
-        return this.isRead && this.isConfirmed && this.isSettled(now);
+        return this.isRead && this.isConfirmed && this.quiet.rest(now) === 0;
     }
 
     /** The whole screen, `rows` rows of it. */
@@ -262,6 +338,7 @@ export class PermissionView {
 
             this.size = { columns, rows };
             this.rows = layout(this.request.lines, columns);
+            this.isWhole = this.rows.every((row) => isDrawnWhole(row.spans, columns));
             this.top = Math.min(
                 this.lastTop(),
                 Math.max(
@@ -313,7 +390,8 @@ export class PermissionView {
 
     /** The terminal has drawn `shown`. It counts as read when it goes on from what was read before; `isLatest`: nothing was drawn since. */
     public confirm(shown: Shown, isLatest: boolean, now: number): void {
-        this.restless ??= now;
+        // Every page gets its moment, the last one above all.
+        this.quiet.disturb(now);
 
         if (shown.from <= this.seen) {
             this.seen = Math.max(this.seen, shown.to);
@@ -325,10 +403,7 @@ export class PermissionView {
     /** `isAlone`: nothing else arrived with the key. An allow that came in a bundle (a paste, keys typed ahead) is not one. */
     public press(key: Key, isAlone: boolean, now: number): PermissionPress {
         if (key.ctrl && (key.name === "n" || key.name === "y")) {
-            if (this.isReadable && !this.isSettled(now)) {
-                // Still held down from before, or typed ahead: it has to be let go first.
-                this.restless &&= now;
-
+            if (this.isReadable && this.quiet.rest(now) > 0) {
                 return "ignored";
             }
 
@@ -373,10 +448,12 @@ export class PermissionView {
         const unread = this.rows.filter((row) => row.end > this.seen).length;
         let allow = "Ctrl-Y  allow this once";
 
-        if (!this.isConfirmed || !this.isSettled(now)) {
+        if (!this.isConfirmed) {
             allow = "Waiting for your terminal...";
         } else if (unread > 0) {
             allow = `To allow, read on: Space (${String(unread)} left)`;
+        } else if (this.quiet.rest(now) > 0) {
+            allow = "A moment, then you can answer...";
         }
 
         return [
@@ -385,10 +462,6 @@ export class PermissionView {
             [span("Ctrl-N  decline", "strong")],
             [span(fit("Up, Down, PageUp, PageDown move", columns), "dim")],
         ];
-    }
-
-    private isSettled(now: number): boolean {
-        return this.restless !== undefined && now - this.restless >= SETTLE_MS;
     }
 
     private lastTop(): number {

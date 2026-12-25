@@ -27,8 +27,9 @@ import type { InputEvent, Key } from "./keys";
 import { KeyDecoder, MAX_PASTE } from "./keys";
 import type { PanelPress } from "./panel";
 import { Panel } from "./panel";
-import { PermissionView, readRequest, SETTLE_MS } from "./permission-view";
+import { PermissionView, Quiet, readRequest } from "./permission-view";
 import { readProcesses } from "./processes";
+import type { Size } from "./questions";
 import { Questions } from "./questions";
 import { ASK_BACKGROUND, Screen } from "./screen";
 import type { SavedSession } from "./store";
@@ -85,7 +86,8 @@ interface OpenSession {
 }
 
 interface OpenRequest {
-    answer: (verdict: "allow" | "cancelled" | "decline") => void;
+    /** `note` stands in the transcript for the words of a person who answered. */
+    answer: (verdict: "allow" | "cancelled" | "decline", note?: string) => void;
     view: PermissionView;
 }
 
@@ -173,14 +175,20 @@ export class CodeApp {
 
     private lastFrameAt = 0;
 
+    /** The size the terminal itself has reported, when a question was answered since the last resize. The system's may be wrong. */
+    private measured: Size | undefined;
+
     /** Waits for the terminal's first answer; nothing once it came. */
-    private onProbed: (() => void) | undefined;
+    private onProbed: ((isLatest: boolean, size: Size | undefined) => void) | undefined;
 
     private panel: { kind: "effort" | "mode" | "model" | "processes" | "sessions"; list: Panel } | undefined;
 
     private phase: "gone" | "leaving" | "ready" | "starting" = "starting";
 
     private readonly questions: Questions;
+
+    /** What a key has to wait for before it answers a permission request. */
+    private readonly quiet = new Quiet();
 
     private queue: string[] = [];
 
@@ -248,6 +256,7 @@ export class CodeApp {
                 this.onInput(text);
             },
             onResize: () => {
+                this.measured = undefined;
                 this.plan();
             },
             onStop: (signal) => {
@@ -310,8 +319,9 @@ export class CodeApp {
 
     private get size(): { columns: number; rows: number } {
         const { columns, rows } = this.terminal.size();
+        const { columns: realColumns, rows: realRows } = this.measured ?? { columns: Infinity, rows: Infinity };
 
-        return { columns: Math.max(4, columns || 80), rows: Math.max(3, rows || 24) };
+        return { columns: Math.max(4, Math.min(columns || 80, realColumns)), rows: Math.max(3, Math.min(rows || 24, realRows)) };
     }
 
     /** Whether the terminal says where its cursor is. Without that a permission request cannot be known to be on the screen. */
@@ -321,13 +331,14 @@ export class CodeApp {
             answered.resolve(false);
         });
 
-        this.onProbed = () => {
+        this.onProbed = (_isLatest, size) => {
             this.onProbed = undefined;
+            this.measured = size;
             answered.resolve(true);
         };
         this.terminal.write(ASK_BACKGROUND);
         this.questions.put(this.onProbed);
-        this.exit.promise.then(this.onProbed).catch(() => {});
+        this.exit.promise.then(() => answered.resolve(true)).catch(() => {});
 
         const isAnswered = await answered.promise;
 
@@ -515,6 +526,8 @@ export class CodeApp {
         this.onEvents(this.decoder.read(text));
 
         if (this.decoder.isWaiting) {
+            // Half of something that is still arriving: no moment for an answer.
+            this.quiet.disturb(this.context.now());
             this.stopFlush = this.context.code.after(this.decoder.isPasting ? PASTE_MS : ESCAPE_MS, () => {
                 this.onEvents(this.decoder.flush());
             });
@@ -534,21 +547,32 @@ export class CodeApp {
             } else if (event.type === "background") {
                 this.theme.background = event.lightness > 0.5 ? "light" : "dark";
                 this.plan();
-            } else if (!this.onGlobalKey(event)) {
-                const [request] = this.requests;
-
-                if (request) {
-                    this.onRequestInput(request, event, typed.length === 1);
-                } else {
-                    this.flash = undefined;
-                    this.isLeaveArmed = false;
-                    // A terminal that does not mark a paste sends its lines as typed ones: an Enter with more text right behind it is a line break.
-                    this.onMainInput(event, typed.indexOf(event) < typed.length - 1);
-                }
-
+            } else {
+                this.onTyped(event, typed);
+                // After it was judged: an answer has to come after a quiet moment, and disturbs the one before the next.
+                this.quiet.disturb(this.context.now());
                 this.plan();
             }
         }
+    }
+
+    private onTyped(event: InputEvent, typed: ReadonlyArray<InputEvent>): void {
+        if (this.onGlobalKey(event)) {
+            return;
+        }
+
+        const [request] = this.requests;
+
+        if (request) {
+            this.onRequestInput(request, event, typed.length === 1);
+
+            return;
+        }
+
+        this.flash = undefined;
+        this.isLeaveArmed = false;
+        // A terminal that does not mark a paste sends its lines as typed ones: an Enter with more text right behind it is a line break.
+        this.onMainInput(event, typed.indexOf(event) < typed.length - 1);
     }
 
     /** The keys that mean the same everywhere. */
@@ -591,8 +615,6 @@ export class CodeApp {
         } else if (press === "moved") {
             // At once and not with the next frame: a page that is never drawn is a page not read.
             this.draw();
-        } else {
-            this.planSettled();
         }
     }
 
@@ -1121,8 +1143,15 @@ export class CodeApp {
         const { conversation } = this.session;
         const verdicts = verdictsOf(params);
 
-        // Only the turn that runs may ask, only for its own session, and only with an option that allows once.
-        if (!verdicts.allow || !this.turn || this.turn.isCancelled || params["sessionId"] !== conversation.sessionId) {
+        // Only the turn that runs may ask, and only for its own session.
+        if (!this.turn || this.turn.isCancelled || params["sessionId"] !== conversation.sessionId) {
+            return verdicts.decline;
+        }
+
+        if (!verdicts.allow) {
+            conversation.note("Declined without asking: the agent offered no way to allow it once, or more than one.", true);
+            this.plan();
+
             return verdicts.decline;
         }
 
@@ -1135,13 +1164,13 @@ export class CodeApp {
             return verdicts.decline;
         }
 
-        return await this.askPerson(conversation, new PermissionView(request, shortFolder(this.context.code.cwd)), { ...verdicts, allow: verdicts.allow });
+        return await this.askPerson(conversation, new PermissionView(request, shortFolder(this.context.code.cwd), this.quiet), verdicts);
     }
 
-    private async askPerson(conversation: Conversation, view: PermissionView, verdicts: Required<Verdict>): Promise<unknown> {
+    private async askPerson(conversation: Conversation, view: PermissionView, verdicts: Verdict): Promise<unknown> {
         const answered = Promise.withResolvers<unknown>();
         const request: OpenRequest = {
-            answer: (verdict) => {
+            answer: (verdict, note) => {
                 const index = this.requests.indexOf(request);
 
                 if (index === -1) {
@@ -1151,7 +1180,13 @@ export class CodeApp {
                 this.requests.splice(index, 1);
                 stop();
 
-                if (verdict !== "cancelled") {
+                if (verdict === "allow") {
+                    this.quiet.allowed(this.context.now());
+                }
+
+                if (note !== undefined) {
+                    conversation.note(note, true);
+                } else if (verdict !== "cancelled") {
                     conversation.note(verdict === "allow" ? "You allowed it once." : "You declined it.");
                 }
 
@@ -1162,8 +1197,7 @@ export class CodeApp {
             view,
         };
         const stop = this.context.code.after(QUESTION_TIMEOUT_MS, () => {
-            request.answer("cancelled");
-            conversation.note("Declined: there was no answer within 5 minutes.", true);
+            request.answer("cancelled", "Declined: there was no answer within 5 minutes.");
         });
 
         this.requests.push(request);
@@ -1219,13 +1253,7 @@ export class CodeApp {
         const before = performance.now();
 
         if (request) {
-            // The cursor stands at the line that says how to allow, where a screen reader looks.
-            this.screen.draw(
-                { cursor: { column: 0, row: Math.max(0, rows - 3) }, rows: request.view.frame(columns, rows, this.context.now()) },
-                columns,
-                this.theme,
-            );
-            this.askTerminal(request.view);
+            this.drawRequest(request, columns, rows);
         } else {
             this.screen.draw(viewFrame(this.viewState(), columns, rows), columns, this.theme);
         }
@@ -1233,6 +1261,30 @@ export class CodeApp {
         // Writing to a terminal waits for a slow line, so the time a frame took says how fast this one is.
         this.frameMs = Math.min(MAX_FRAME_MS, Math.max(MIN_FRAME_MS, (performance.now() - before) * 3));
         this.lastFrameAt = this.context.now();
+    }
+
+    private drawRequest({ answer, view }: OpenRequest, columns: number, rows: number): void {
+        const now = this.context.now();
+        const frame = view.frame(columns, rows, now);
+
+        if (!view.isWhole) {
+            answer("decline", "Declined without asking: the request has characters that cannot be shown as they are in this window.");
+
+            return;
+        }
+
+        // The cursor stands at the line that says how to allow, where a screen reader looks.
+        this.screen.draw({ cursor: { column: 0, row: Math.max(0, rows - 3) }, rows: frame }, columns, this.theme);
+        this.askTerminal(view);
+
+        const rest = this.quiet.rest(now);
+
+        // Only after that do the keys answer, and the view says so.
+        if (rest > 0) {
+            this.context.code.after(rest, () => {
+                this.plan();
+            });
+        }
     }
 
     /** Has the terminal confirm what the permission view shows; asks again when no answer comes. */
@@ -1245,11 +1297,19 @@ export class CodeApp {
 
         let isAnswered = false;
 
-        this.questions.put((isLatest) => {
-            isAnswered = true;
-            view.confirm(shown, isLatest, this.context.now());
+        const drawn = this.size;
+
+        this.questions.put((isLatest, size) => {
+            if (size && size.columns >= drawn.columns && size.rows >= drawn.rows) {
+                isAnswered = true;
+                view.confirm(shown, isLatest, this.context.now());
+            } else {
+                // Drawn for a window larger than the one that is there: a part was cut. It is laid out for the real one, and asked about again.
+                this.measured = size;
+                view.invalidate();
+            }
+
             this.plan();
-            this.planSettled();
         });
         this.context.code.after(ASK_AGAIN_MS, () => {
             if (isAnswered || this.requests[0]?.view !== view || view.canAllow(this.context.now())) {
@@ -1257,13 +1317,6 @@ export class CodeApp {
             }
 
             view.invalidate();
-            this.plan();
-        });
-    }
-
-    /** Draws once the request has settled: only then do the keys answer, and the view says so. */
-    private planSettled(): void {
-        this.context.code.after(SETTLE_MS, () => {
             this.plan();
         });
     }

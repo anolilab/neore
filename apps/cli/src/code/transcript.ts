@@ -7,6 +7,7 @@
 import type { Writer } from "../render";
 import { oneLine, terminalText } from "../render";
 import { isRecord } from "./acp";
+import { reveal } from "./tui/text";
 
 export const GUTTER = "| ";
 
@@ -160,9 +161,12 @@ export class Transcript {
         this.options.stderr.write(`${line}\n`);
     }
 
-    /** Agent text shown on standard error for the person to read before answering, each line marked by the gutter. */
+    /**
+     * Agent text shown on standard error for the person to read before answering, each line marked by the gutter. Nothing is
+     * taken out of it but the keys: a character nobody could see is spelled out.
+     */
     public quote(text: string): void {
-        const lines = this.redactor.whole(terminalText(text)).split("\n");
+        const lines = reveal(this.redactor.whole(text)).text.split("\n");
 
         for (const line of lines) {
             this.options.stderr.write(`${GUTTER}${line}\n`);

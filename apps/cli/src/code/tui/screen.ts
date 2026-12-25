@@ -104,9 +104,12 @@ export class Screen {
         this.write(`\u{1B}[?2026h\u{1B}[?25l${out}${cursor}\u{1B}[?2026l`);
     }
 
-    /** Asks where the cursor is, from a place of the question's own, and puts it back: the answer names the question it belongs to. */
+    /**
+     * Asks where the cursor is, first from as far as it can go, then from a place of the question's own, and puts it back. The
+     * first answer is the terminal's real size, the second names the question it belongs to.
+     */
     public ask(row: number, column: number): void {
-        this.write(`${moveTo(row - 1, column - 1)}\u{1B}[6n${this.cursor}`);
+        this.write(`\u{1B}[999;999H\u{1B}[6n${moveTo(row - 1, column - 1)}\u{1B}[6n${this.cursor}`);
     }
 
     /** The clipboard of the person's own terminal, also over SSH. The text travels encoded, so nothing in it is a command. */

@@ -235,6 +235,13 @@ describe("neore code", () => {
         expect(stdout).toContain("outcome=selected:reject");
     });
 
+    it("spells out what nobody could see in a request, and shows all of what the agent sent", async () => {
+        const { merged } = await runCode(["permission-hidden"], { answers: ["n"], isTTY: true });
+
+        expect(merged).toContain("ls <U+202E>;fr- mr<U+200B>");
+        expect(merged).toContain('"why": "in a part of its own"');
+    });
+
     it("shows the whole command it asks about, however it ends", async () => {
         const { asked, merged } = await runCode(["long"], { answers: ["n"], isTTY: true });
 

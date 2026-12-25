@@ -102,6 +102,8 @@ export interface RunOptions {
     env?: Record<string, string>;
     /** False: a terminal that never answers a question. */
     isAnswering?: boolean;
+    /** The window is smaller than the system says it is. */
+    real?: { columns: number; rows: number };
     rows?: number;
     /** Run this shell command instead, with the command line of the program in `NEORE` (for `eval`). */
     shell?: string;
@@ -136,7 +138,12 @@ export class TerminalRun {
         };
         const [file, args] = options.shell === undefined ? [line[0] ?? "", line.slice(1)] : ["/bin/bash", ["--noprofile", "--norc", "-i", "-c", options.shell]];
 
-        this.terminal = new headless.Terminal({ allowProposedApi: true, cols: columns, rows, scrollback: 0 });
+        this.terminal = new headless.Terminal({
+            allowProposedApi: true,
+            cols: options.real?.columns ?? columns,
+            rows: options.real?.rows ?? rows,
+            scrollback: 0,
+        });
         this.pty = spawn(file, args, {
             cols: columns,
             cwd: bench.project,
@@ -207,6 +214,11 @@ export class TerminalRun {
     public resize(columns: number, rows: number): void {
         this.terminal.resize(columns, rows);
         this.pty.resize(columns, rows);
+    }
+
+    /** The window gets smaller and the system is not told, so neither is the program. */
+    public shrinkUntold(columns: number, rows: number): void {
+        this.terminal.resize(columns, rows);
     }
 
     /** The terminal goes away, as when an SSH connection drops. */
