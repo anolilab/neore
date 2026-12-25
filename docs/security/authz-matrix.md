@@ -936,6 +936,7 @@ for a schema table that is neither policed nor listed:
 | `workflow_functions.listExecutions` | query | authQuery | projects | row.userId == caller | ok |
 | `workflow_functions.listNodeExecutions` | query | authQuery | workflowExecutions | row.userId == caller | ok |
 | `workflow_functions.listWorkflows` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (high) — via `agent_projects.listProjects`; the machine and folder are owner-only |
+| `workflow_functions.repeatFromStep` | action | authAction + RL | workflowExecutions, nodeExecutions | row.userId == caller | ok — the earlier run is read by its owner and never changed; the new run passes the checks of `startWorkflow` |
 | `workflow_functions.startWorkflow` | action | authAction + RL | projects, workflowExecutions, nodeExecutions | row.userId == caller | ok — guests are refused paid media nodes, and paid-plan video models need a paid plan or an admin of the run's account, before a row is written; membership of the run's organization is checked again at every step |
 | `workflow_functions.updateWorkflowContent` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_gallery.browseGallery` | query | publicQuery | projects | none (public rows) | **fixed** (low) — explicit projection without owner id; page size clamped to 50 |

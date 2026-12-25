@@ -37,7 +37,18 @@ import { MAX_LENGTH } from "../lib/validators";
 import { notifyQuietly } from "../notifications/notify";
 import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWindowEnds } from "../tasks/account";
 import { accumulateUsage, createBranchRouter, createEmptyUsage, type ExecutionContext, getExecutionOrder, getLastOutput, getSourceNodes } from "./core";
-import { contextOf, MAX_RUN_NODES, resultOf, type RunGraph, runInlineNode, runsInline, type StepResult, type StepState, WAITING_TYPES } from "./graph";
+import {
+    contextOf,
+    MAX_RUN_NODES,
+    resultOf,
+    type RunGraph,
+    runInlineNode,
+    runsInline,
+    stepsFrom,
+    type StepResult,
+    type StepState,
+    WAITING_TYPES,
+} from "./graph";
 import { MAX_ACTIVE_RUNS, MAX_QUEUED_RUNS, MAX_RUNNING_AGENT_STEPS, poolOf, UNKNOWN_POOL_LIMIT } from "./limits";
 import { placeholderValues } from "./placeholder-values";
 import { vRunOrigin, vTokenUsage } from "./validators";
@@ -383,6 +394,39 @@ const inlineResult = (
     }
 };
 
+/** The finished steps a repeated run takes over: all but the steps it works again. Their usage stays with the run that paid it. */
+const keptSteps = async (
+    ctx: MutationCtx,
+    userId: string,
+    graph: RunGraph,
+    repeat: { executionId: Id<"workflowExecutions">; nodeId: string; output?: unknown },
+): Promise<Map<string, Partial<Step>>> => {
+    const again = stepsFrom(repeat.nodeId, graph.edges);
+    const kept = new Map<string, Partial<Step>>();
+
+    const earlier = await stepsOf(ctx.db, repeat.executionId);
+
+    for (const step of earlier) {
+        if (again.has(step.nodeId) || !isSettled(step)) {
+            continue;
+        }
+
+        const { branchId, output, status, variables } = step;
+
+        kept.set(step.nodeId, withoutUndefined({ branchId, completedAt: ctx.now, output, status, variables }));
+    }
+
+    if (repeat.output !== undefined) {
+        kept.set(repeat.nodeId, {
+            completedAt: ctx.now,
+            output: await ownedStorageRefsInUrlFields(ctx, userId, repeat.output),
+            status: "completed",
+        });
+    }
+
+    return kept;
+};
+
 /** Writes a run over `graph` and starts it. The caller has checked who may run it and that it can run (`launch.ts`). */
 export const startRun = internalMutation
     .input({
@@ -391,12 +435,14 @@ export const startRun = internalMutation
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         origin: vRunOrigin,
         projectId: v.id("projects"),
+        /** Take over the results of an earlier run of the same graph, and work again from one step; with `output`, from the steps after it. */
+        repeat: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string().max(MAX_LENGTH.id), output: v.optional(v.any()) })),
         userId: v.string().max(MAX_LENGTH.id),
         variables: v.optional(v.record(v.string(), v.string())),
     })
     .output(v.id("workflowExecutions"))
     .mutation(async ({ args, ctx }) => {
-        const { inputs, organizationId, origin, projectId, userId, variables } = args;
+        const { inputs, organizationId, origin, projectId, repeat, userId, variables } = args;
         const graph = (await ownedStorageRefsInUrlFields(ctx, userId, args.graph)) as RunGraph;
         const active = await activeRunsOf(ctx, userId);
         const queued = active < MAX_ACTIVE_RUNS ? [] : await queuedRunsOf(ctx, userId, MAX_QUEUED_RUNS);
@@ -406,6 +452,9 @@ export const startRun = internalMutation
         }
 
         const starts = active < MAX_ACTIVE_RUNS;
+        // A run repeated from one a stranger's data started still holds that data, whoever repeats it.
+        const earlier = repeat ? await ctx.db.get("workflowExecutions", repeat.executionId) : null;
+        const untrustedInputs = origin === "webhook" || origin === "event" || earlier?.untrustedInputs === true;
         const executionId = (await ctx.db.insert("workflowExecutions", {
             origin,
             projectId,
@@ -414,14 +463,26 @@ export const startRun = internalMutation
             userId,
             workflowSnapshot: graph,
             ...(inputs && { inputs }),
+            ...(untrustedInputs && { untrustedInputs }),
+            ...(repeat && { repeatOf: { executionId: repeat.executionId, nodeId: repeat.nodeId } }),
             ...(organizationId && { organizationId }),
             ...(variables && { variables }),
         })) as Id<"workflowExecutions">;
 
+        const kept = repeat ? await keptSteps(ctx, userId, graph, repeat) : new Map<string, Partial<Step>>();
+
         for (const node of graph.nodes) {
             const pool = poolOf(node.data);
 
-            await ctx.db.insert("nodeExecutions", { executionId, nodeId: node.id, nodeType: node.type, status: "pending", userId, ...(pool && { pool }) });
+            await ctx.db.insert("nodeExecutions", {
+                executionId,
+                nodeId: node.id,
+                nodeType: node.type,
+                status: "pending",
+                userId,
+                ...(pool && { pool }),
+                ...kept.get(node.id),
+            });
         }
 
         await advanceRun(ctx, executionId);

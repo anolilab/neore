@@ -464,6 +464,69 @@ describe("the charge of an agent step", () => {
     });
 });
 
+describe("a run repeated from a step", () => {
+    const finishedChain = async (): Promise<string> => {
+        const id = await start(chain.nodes, chain.edges);
+
+        await work(id, "first", "one", 3);
+        await work(id, "second", "two", 4);
+        jobsQueueMessages.length = 0;
+
+        return id;
+    };
+
+    it("keeps the results before the step, works again from it, and leaves the earlier run as it was", async () => {
+        const earlier = await finishedChain();
+        const id = await start(chain.nodes, chain.edges, { repeat: { executionId: earlier, nodeId: "second" } });
+
+        await expect(statuses(id)).resolves.toStrictEqual({ first: "completed", out: "pending", prompt: "completed", second: "ready" });
+        expect(sent()).toStrictEqual(["second"]);
+
+        await work(id, "second", "two again", 5);
+
+        await expect(execution(id)).resolves.toMatchObject({ result: { out: "two again" }, status: "completed", totalUsage: { totalTokens: 10 } });
+        await expect(execution(earlier)).resolves.toMatchObject({ result: { out: "two" }, totalUsage: { totalTokens: 14 } });
+    });
+
+    it("still takes the inputs of a webhook's run for a stranger's when a person repeats it", async () => {
+        const single = [node("first", "ai")];
+        const earlier = await start(single, [], { inputs: { topic: "tides" }, origin: "webhook" });
+
+        await work(earlier, "first", "one");
+
+        const id = await start(single, [], { inputs: { topic: "tides" }, repeat: { executionId: earlier, nodeId: "first" } });
+        const run = await harness.run(async (ctx: any) => await ctx.runQuery(readStepRun, { executionId: id, nodeId: "first" }));
+
+        expect(run.untrustedInputs).toBe(true);
+    });
+
+    it("goes on from the person's version of a result without running that step", async () => {
+        const id = await start(chain.nodes, chain.edges, { repeat: { executionId: await finishedChain(), nodeId: "first", output: "my own" } });
+
+        await expect(statuses(id)).resolves.toMatchObject({ first: "completed", second: "ready" });
+
+        const run = await harness.run(async (ctx: any) => await ctx.runQuery(readStepRun, { executionId: id, nodeId: "second" }));
+
+        expect(run.outputs.at(-1)).toStrictEqual(["first", "my own"]);
+    });
+
+    it("decides a branch again only when the step is before it", async () => {
+        const check = node("check", "branch", { branches: [{ id: "true", predicate: { left: "ask", op: "eq", right: "yes" } }, { id: "false" }] });
+        const nodes = [node("ask", "ai"), check, node("yes", "ai"), node("no", "ai")];
+        const edges = [edge("ask", "check"), edge("check", "yes", "output-0"), edge("check", "no", "output-1")];
+        const earlier = await start(nodes, edges);
+
+        await work(earlier, "ask", "no");
+        await work(earlier, "no", "done");
+
+        const same = await start(nodes, edges, { repeat: { executionId: earlier, nodeId: "no" } });
+        const turned = await start(nodes, edges, { repeat: { executionId: earlier, nodeId: "ask", output: "yes" } });
+
+        await expect(statuses(same)).resolves.toMatchObject({ no: "ready", yes: "skipped" });
+        await expect(statuses(turned)).resolves.toMatchObject({ no: "skipped", yes: "ready" });
+    });
+});
+
 describe("limits", () => {
     const single = { edges: [], nodes: [node("first", "ai")] };
     const open = async (id: string): Promise<string> => {

@@ -116,6 +116,15 @@ export const ancestorsOf = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>):
     return ancestors;
 };
 
+/** The steps a run started again from `nodeId` does anew: that step and everything after it. */
+export const stepsFrom = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>): Set<string> =>
+    ancestorsOf(
+        nodeId,
+        edges.map((edge) => {
+            return { ...edge, source: edge.target, target: edge.source };
+        }),
+    ).add(nodeId);
+
 /** What a finished step left for the ones after it. */
 export interface StepState {
     output?: unknown;

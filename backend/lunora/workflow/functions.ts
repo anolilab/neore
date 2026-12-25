@@ -5,7 +5,7 @@ import { bytesOf, stepsOf } from "./engine";
 import { MAX_ANSWER_LENGTH, MAX_CHOICE_LENGTH } from "./wait-shape";
 import type { RunGraph } from "./graph";
 import { signWorkflowImages } from "./images";
-import { launchRun } from "./launch";
+import { launchRun, repeatRun } from "./launch";
 import { resolveRunAccount } from "./run-setup";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
@@ -197,6 +197,31 @@ export const startWorkflow = authAction
         context.log.event("workflow.start", { origin: "manual" });
 
         return { executionId };
+    });
+
+/** Starts a new run from one step of an ended one, keeping the results before it; with `output`, from the person's version of that result. */
+export const repeatFromStep = authAction
+    .use(rateLimit("workflow/execute"))
+    .input({
+        executionId: v.id("workflowExecutions"),
+        nodeId: v.string().max(MAX_LENGTH.id),
+        output: v.optional(vJsonValue),
+    })
+    .output(v.object({ executionId: v.string() }))
+    .action(async ({ args: { executionId, nodeId, output }, ctx: context }) => {
+        assertJsonWithinLimit(output, "output");
+
+        const { userId } = context.user;
+
+        return {
+            executionId: await repeatRun(context, {
+                account: await resolveRunAccount(context, userId),
+                executionId: executionId as Id<"workflowExecutions">,
+                nodeId,
+                output,
+                userId,
+            }),
+        };
     });
 
 /** Answers a run's open question. Its owner alone, and only the first answer counts. */

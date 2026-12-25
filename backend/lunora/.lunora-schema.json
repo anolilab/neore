@@ -43511,6 +43511,27 @@
           "unique": false,
           "ref": "projects"
         },
+        "repeatOf": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "executionId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "workflowExecutions"
+            },
+            "nodeId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "result": {
           "kind": "any",
           "nullable": false,
@@ -43598,6 +43619,12 @@
               "unique": false
             }
           }
+        },
+        "untrustedInputs": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "userId": {
           "kind": "string",

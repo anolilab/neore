@@ -6106,11 +6106,15 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         origin: v.optional(vRunOrigin),
         projectId: v.id("projects"),
+        // The run this one repeats, and the step it starts again from.
+        repeatOf: v.optional(v.object({ executionId: v.id("workflowExecutions"), nodeId: v.string() })),
         // The output steps' results, by name.
         result: v.optional(v.any()),
         startedAt: v.optional(v.number()),
         status: vExecutionStatus,
         totalUsage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
+        // The inputs came with a webhook or an event, or this run repeats one whose did: an agent is given them as data.
+        untrustedInputs: v.optional(v.boolean()),
         userId: v.string(),
         variables: v.optional(v.record(v.string(), v.string())),
         workflowSnapshot: v.optional(v.any()),
