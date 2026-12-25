@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runTool, toolEnvironment } from "./run-tool.js";
-import { findTools } from "./tools.js";
+import { findTools, isShared } from "./tools.js";
 
 let folder = "";
 
@@ -57,6 +57,21 @@ describe(findTools, () => {
         symlinkSync(path.join(folder, "project"), path.join(folder, "link"));
         env.ANDROID_HOME = path.join(folder, "link");
         expect(findTools(options({ env, shared })).adb).toBeUndefined();
+    });
+});
+
+describe(isShared, () => {
+    it("knows a folder whose name begins with two dots from the way out of one", () => {
+        for (const [file, is] of [
+            ["/shared/..sdk/platform-tools/adb", true],
+            ["/shared/...", true],
+            ["/shared", true],
+            ["/", false],
+            ["/other", false],
+            ["/shared2/adb", false],
+        ] as const) {
+            expect(isShared(file, ["/shared"], (given) => given)).toBe(is);
+        }
     });
 });
 

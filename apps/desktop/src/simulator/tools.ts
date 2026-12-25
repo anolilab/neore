@@ -73,7 +73,8 @@ export const isShared = (file: string, folders: string[], realpath: (file: strin
 const isInside = (folder: string, file: string): boolean => {
     const relative = path.relative(folder, file);
 
-    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+    // A folder may be called `..sdk`: only `..` itself leads out.
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 };
 
 export const findTools = (options: PlaceOptions): ToolPlaces => {
