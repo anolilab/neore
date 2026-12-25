@@ -3041,6 +3041,10 @@ msgstr "一个登录信息最多可指定 {MAX_TEAMMATES} 个机器人。"
 msgid "A maintainer hid this comment."
 msgstr "维护者隐藏了此评论。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A menu or a list of choices is open"
+msgstr "菜单或选项列表已打开"
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "消息从聊天应用发出，一个小圆点传递给智能体，回复随即出现在同一个聊天中。"
@@ -8419,6 +8423,14 @@ msgstr "聊天已设为私密"
 msgid "Chat made public"
 msgstr "聊天已设为公开"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as read"
+msgstr "聊天已标为已读"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as unread"
+msgstr "聊天已标为未读"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
 msgstr "聊天模式上限"
@@ -11035,6 +11047,10 @@ msgstr "已复制到你的聊天"
 msgid "Copied!"
 msgstr "已复制！"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "copy"
+msgstr "复制"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
@@ -11765,6 +11781,14 @@ msgstr "无法查找包含 {shown} 的项目。聊天将在项目之外开始。
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "无法获取此仓库所属的项目。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as read. Please try again."
+msgstr "无法将聊天标为已读。请重试。"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as unread. Please try again."
+msgstr "无法将聊天标为未读。请重试。"
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Could not move the page"
@@ -19729,6 +19753,14 @@ msgstr "转到第 {slideNumber} 张幻灯片"
 msgid "Go to step {0}"
 msgstr "前往第 {0} 步"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the next prompt"
+msgstr "跳转到下一条提示"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the previous prompt"
+msgstr "跳转到上一条提示"
+
 #: src/features/chat/requests/request-card.tsx
 msgid "Go to the request"
 msgstr "前往请求"
@@ -24922,9 +24954,25 @@ msgstr "全部标为已读"
 msgid "Mark as favorite"
 msgstr "标记为收藏"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as read"
+msgstr "标为已读"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as unread"
+msgstr "标为未读"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Mark done"
 msgstr "标记为完成"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark open chat as unread or read"
+msgstr "将当前聊天标为未读或已读"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark Open Chat as Unread or Read"
+msgstr "将当前聊天标为未读或已读"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the area to edit in white"
@@ -24933,6 +24981,10 @@ msgstr "用白色标记要编辑的区域"
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the object to remove in white"
 msgstr "用白色标记要移除的物体"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark the open chat as unread, or as read when it is unread. Not bound by default."
+msgstr "将当前聊天标为未读;如果已是未读,则标为已读。默认未绑定。"
 
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "Markdown"
@@ -26303,6 +26355,10 @@ msgstr "上移 {name}"
 msgid "Move down"
 msgstr "下移"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+msgstr "在打开的菜单或列表中向下移动。向下箭头和 Control+N 始终有效。默认未绑定。"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move down one page"
 msgstr "向下移动一页"
@@ -26386,6 +26442,10 @@ msgstr "移动到项目"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Move up"
 msgstr "上移"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
+msgstr "在打开的菜单或列表中向上移动。向上箭头和 Control+P 始终有效。默认未绑定。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move up one page"
@@ -27266,6 +27326,14 @@ msgstr "下一张图像"
 msgid "Next item"
 msgstr "下一项"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next item in a menu"
+msgstr "菜单中的下一项"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Item in Menus"
+msgstr "菜单中的下一项"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -27284,6 +27352,10 @@ msgstr "下一页"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next prompt"
+msgstr "下一条提示"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Prompt"
 msgstr "下一条提示"
 
 #: src/features/settings/lib/settings-keywords.ts
@@ -31410,6 +31482,10 @@ msgstr "Pika Labs 2.2——专注叙事的生成"
 msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 msgstr "Pika Labs 2.2 — 注重叙事的视频模型，具备出色的故事表现力和运动控制"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "pin"
+msgstr "固定"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
@@ -32093,6 +32169,14 @@ msgstr "上一张图像"
 msgid "Previous item"
 msgstr "上一项"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous item in a menu"
+msgstr "菜单中的上一项"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Item in Menus"
+msgstr "菜单中的上一项"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -32112,6 +32196,10 @@ msgstr "用于长时间编程和知识工作的上一代 Opus"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
 msgstr "上一页"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Prompt"
+msgstr "上一条提示"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -32997,6 +33085,10 @@ msgstr "来自字节跳动 Seedance 1.5 系列的快速、实惠的日常视频�
 #: src/features/marketing/data/models-data.ts
 msgid "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 msgstr "使用阿里巴巴 Wan 模型快速、低质量级别的实惠视频生成"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "quote"
+msgstr "引用"
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
@@ -36146,6 +36238,14 @@ msgstr "向左滚动一页列"
 msgid "Scroll right one page of columns"
 msgstr "向右滚动一页列"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your next prompt. Not bound by default."
+msgstr "将当前聊天滚动到你的下一条提示。默认未绑定。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your previous prompt. Not bound by default."
+msgstr "将当前聊天滚动到你的上一条提示。默认未绑定。"
+
 #: src/features/chat/thread/thread.tsx
 msgid "Scroll to bottom"
 msgstr "滚动到底部"
@@ -36844,6 +36944,14 @@ msgstr "已选参考"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Selecting or moving through the chat list"
 msgstr "在聊天列表中选择或移动时"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+msgid "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+msgstr "选中消息中的文本时会显示一个小工具栏,用于固定、引用或复制。关闭后选择文本时不再显示。仅保存在此浏览器中。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "selection"
+msgstr "选择"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -37650,6 +37758,11 @@ msgstr "聊天回复完成时在应用内显示提醒。"
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat waits for your answer or your approval."
 msgstr "聊天等待你的回复或批准时在应用内显示提醒。"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Show actions for selected text"
+msgstr "显示所选文本的操作"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
@@ -45875,6 +45988,10 @@ msgstr "工具提供商密钥"
 msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "闲置至少 {0} 天的聊天中 64 KB 及以上的工具结果"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "toolbar"
+msgstr "工具栏"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -50698,6 +50815,10 @@ msgstr "你自己的"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "你自己的 Anthropic 密钥。将工作委派给 Claude Code 时必需。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open"
+msgstr "已打开你自己的聊天"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Your own chat is open, not typing in a field"

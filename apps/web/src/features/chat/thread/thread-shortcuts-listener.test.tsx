@@ -17,6 +17,8 @@ const state = vi.hoisted(() => {
         confirmBeforeDelete: true,
         handleDeleteThread: vi.fn(),
         handlerThreadId: undefined as string | undefined,
+        markRead: vi.fn(),
+        markUnread: vi.fn(),
         optimistic: new Map<string, string>(),
         impersonating: false,
         threadId: "t1" as string | undefined,
@@ -78,6 +80,14 @@ vi.mock("@/features/chat/thread-list/hooks/use-thread-handlers", () => {
     };
 });
 
+vi.mock("@/features/chat/thread-list/hooks/use-thread-state-actions", () => {
+    return {
+        useThreadStateActions: () => {
+            return { markRead: state.markRead, markUnread: state.markUnread };
+        },
+    };
+});
+
 // The real dialog is a portal over the app; the stand-in shows its confirm button only while open.
 vi.mock("@/components/delete-confirmation-dialog", () => {
     return {
@@ -94,13 +104,16 @@ const Shortcuts = ({ children }: { children?: ReactNode }) => {
     const onShortcut = useKeyboardShortcutHandler();
 
     return (
-        <KeyboardShortcutsManager onShortcut={onShortcut} shortcuts={{ archiveThread: "ctrl+shift+a", deleteThread: "ctrl+shift+backspace" }}>
+        <KeyboardShortcutsManager
+            onShortcut={onShortcut}
+            shortcuts={{ archiveThread: "ctrl+shift+a", deleteThread: "ctrl+shift+backspace", toggleThreadRead: "ctrl+shift+u" }}
+        >
             {children}
         </KeyboardShortcutsManager>
     );
 };
 
-const listener = (props: { isOwner?: boolean; model?: string; status?: string } = {}) => (
+const listener = (props: { isOwner?: boolean; isUnseen?: boolean; lastReplyAt?: number; model?: string; status?: string } = {}) => (
     <Shortcuts>
         <ThreadShortcutsListener isOwner {...props} />
     </Shortcuts>
@@ -123,6 +136,25 @@ describe("thread shortcuts", () => {
         state.impersonating = false;
         state.handlerThreadId = undefined;
         state.confirmBeforeDelete = true;
+    });
+
+    it("the read shortcut turns the open chat's mark around, for its owner and only once it was answered", () => {
+        const press = () => fireEvent.keyDown(document.body, { code: "KeyU", ctrlKey: true, key: "U", shiftKey: true });
+        const { rerender } = render(listener({ isUnseen: false, lastReplyAt: 20 }));
+
+        press();
+        expect(state.markUnread).toHaveBeenCalledWith("t1", 20);
+
+        rerender(listener({ isUnseen: true, lastReplyAt: 20 }));
+        press();
+        expect(state.markRead).toHaveBeenCalledWith("t1");
+
+        rerender(listener({ isOwner: false, lastReplyAt: 20 }));
+        press();
+        rerender(listener());
+        press();
+        expect(state.markUnread).toHaveBeenCalledTimes(1);
+        expect(state.markRead).toHaveBeenCalledTimes(1);
     });
 
     it("the archive shortcut archives the open thread on the global model when the thread has none", () => {

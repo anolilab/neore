@@ -70,12 +70,17 @@ const keyboardShortcutSchema = z
         focusSearch: shortcutValueSchema,
         help: shortcutValueSchema,
         increaseEffort: shortcutValueSchema,
+        listNext: shortcutValueSchema,
+        listPrevious: shortcutValueSchema,
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
+        nextTurn: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
+        previousTurn: shortcutValueSchema,
         sendAndNextThread: sendAndNextValueSchema,
         sidebarLeft: shortcutValueSchema,
         sidebarRight: shortcutValueSchema,
+        toggleThreadRead: shortcutValueSchema,
     })
     .check((context) => {
         const owners = new Map<string, string[]>();
@@ -260,12 +265,17 @@ const KeyboardShortcutsSettings: FC = () => {
         focusSearch: t`Focus Search`,
         help: t`Help`,
         increaseEffort: t`Increase Reasoning Effort`,
+        listNext: t`Next Item in Menus`,
+        listPrevious: t`Previous Item in Menus`,
         newChat: t`New Chat`,
         newTemporaryChat: t`New Temporary Chat`,
+        nextTurn: t`Next Prompt`,
         openModelPicker: t`Open Model Picker`,
+        previousTurn: t`Previous Prompt`,
         sendAndNextThread: t`Send and Open Next Chat`,
         sidebarLeft: t`Sidebar Left`,
         sidebarRight: t`Sidebar Right`,
+        toggleThreadRead: t`Mark Open Chat as Unread or Read`,
     };
 
     const shortcutDescriptions: Record<keyof KeyboardShortcutForm, string> = {
@@ -280,12 +290,17 @@ const KeyboardShortcutsSettings: FC = () => {
         focusSearch: t`Open the chat list search and focus it (${defaultShortcut("focusSearch")})`,
         help: t`Show help dialog (${defaultShortcut("help")})`,
         increaseEffort: t`Raise the composer's reasoning effort by one step. Not bound by default.`,
+        listNext: t`Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default.`,
+        listPrevious: t`Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default.`,
         newChat: t`Start a new chat (${defaultShortcut("newChat")})`,
         newTemporaryChat: t`Start a new temporary chat (${defaultShortcut("newTemporaryChat")})`,
+        nextTurn: t`Scroll the open chat to your next prompt. Not bound by default.`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
+        previousTurn: t`Scroll the open chat to your previous prompt. Not bound by default.`,
         sendAndNextThread: t`Send the message, then open the next chat in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the chat. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends.`,
         sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
+        toggleThreadRead: t`Mark the open chat as unread, or as read when it is unread. Not bound by default.`,
     };
     const reservedChordNotes: Record<ReservedChordReason, string> = {
         "app-menu": t`The desktop app's menu may take this key combination before Neore sees it, so the shortcut might not run. You can still save it.`,

@@ -5,10 +5,15 @@ import { isSnoozed, isSnoozedWithoutEnd, nextSnoozeChoiceAt, snoozeUntil } from 
 import { useMutation } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { keepUnread, releaseUnread } from "@/features/chat/core/utils/kept-unread";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
 interface ThreadStateActions {
+    /** Marks the chat's latest reply as seen. */
+    markRead: (threadId: string) => void;
+    /** Shows the chat as unread again, also when it is the open one. `replyAt` is its latest reply (`lastReplyAt`). */
+    markUnread: (threadId: string, replyAt: number) => void;
     /** Hides the thread until the choice's time, or until it is woken; the toast offers an undo that restores the previous snooze, if any. */
     snooze: (threadId: string, choice: SnoozeChoice, previousUntil: number | undefined) => void;
     /** Hides the thread until an exact time (the "Snooze until…" dialog); same toast and undo as `snooze`. */
@@ -25,6 +30,8 @@ export const useThreadStateActions = (): ThreadStateActions => {
     const crpc = useCRPC();
     const { mutateAsync: snoozeMutation } = useMutation(crpc.chat.thread_state.snoozeThread.mutationOptions());
     const { mutateAsync: unsnoozeMutation } = useMutation(crpc.chat.thread_state.unsnoozeThread.mutationOptions());
+    const { mutateAsync: viewedMutation } = useMutation(crpc.chat.thread_state.markThreadViewed.mutationOptions());
+    const { mutateAsync: unreadMutation } = useMutation(crpc.chat.thread_state.markThreadUnread.mutationOptions());
     const superseded = useCallback(() => showError(t`This chat changed since, so this was not applied.`), [t]);
 
     // Every write is stamped when the owner makes the choice, not when it is sent: a write queued offline keeps that stamp.
@@ -105,5 +112,33 @@ export const useThreadStateActions = (): ThreadStateActions => {
         [unsnoozeMutation, restore, superseded, t],
     );
 
-    return { snooze, snoozeAt, unsnooze };
+    const markRead = useCallback(
+        (threadId: string) => {
+            releaseUnread(threadId);
+            viewedMutation({ threadId: threadId as Id<"threads"> })
+                .then(() => showSuccess(t`Chat marked as read`))
+                .catch((error) => {
+                    console.error("Failed to mark the chat as read:", error);
+                    showError(t`Could not mark the chat as read. Please try again.`);
+                });
+        },
+        [viewedMutation, t],
+    );
+
+    const markUnread = useCallback(
+        (threadId: string, replyAt: number) => {
+            // Before the write: the open chat sees the change as soon as the server pushes it, which can be before this call answers.
+            keepUnread(threadId, replyAt);
+            unreadMutation({ threadId: threadId as Id<"threads"> })
+                .then(() => showSuccess(t`Chat marked as unread`))
+                .catch((error) => {
+                    releaseUnread(threadId);
+                    console.error("Failed to mark the chat as unread:", error);
+                    showError(t`Could not mark the chat as unread. Please try again.`);
+                });
+        },
+        [unreadMutation, t],
+    );
+
+    return { markRead, markUnread, snooze, snoozeAt, unsnooze };
 };

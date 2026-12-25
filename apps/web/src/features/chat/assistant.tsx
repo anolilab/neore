@@ -19,6 +19,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import usePromptLoader from "@/features/prompts/hooks/use-prompt-loader";
 
 import ChatSiteHeader from "./header/chat-header";
+import { CHAT_MIN, SIDE_PANEL_MIN, useSidePanelSize } from "./side-panel-size";
 import ThreadSidebar from "./sidebar/thread-sidebar";
 import { focusedThreadIdOf } from "./split/split-layout";
 import { useSplitLayoutStore } from "./split/split-layout-store";
@@ -77,6 +78,7 @@ const AssistantContent: FC<{
     // Load prompt if promptId is provided (must be inside ChatProvider)
     usePromptLoader(promptId);
     const { isPanelOpen, label: panelLabel, panel } = useCanvasPanel(threadId);
+    const { chatSize, onLayoutChanged, panelSize } = useSidePanelSize(50);
     const rightSidebarWidth = useUIStateStore((s) => s.rightSidebarWidth);
 
     return (
@@ -85,13 +87,20 @@ const AssistantContent: FC<{
                 <ChatSiteHeader threadId={threadId} />
                 {/* The thread keeps its place in the group whether or not the side panel is open: moving it would remount it,
                     which scrolls it to the bottom and reloads every attachment preview in it. */}
-                <ResizablePanelGroup className="h-[calc(100%-var(--header-height))]">
-                    <ResizablePanel defaultSize={isPanelOpen ? "50%" : "100%"} id="thread" minSize={isPanelOpen ? "30%" : undefined}>
+                <ResizablePanelGroup className="h-[calc(100%-var(--header-height))]" onLayoutChanged={onLayoutChanged}>
+                    <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
                         <Thread className="h-full" initialMessage={initialMessage} />
                     </ResizablePanel>
                     {isPanelOpen && <ResizableHandle withHandle />}
                     {isPanelOpen && (
-                        <ResizablePanel aria-label={panelLabel} data-focus-area="canvas" defaultSize="50%" id="canvas" minSize="25%" role="region">
+                        <ResizablePanel
+                            aria-label={panelLabel}
+                            data-focus-area="canvas"
+                            defaultSize={panelSize}
+                            id="canvas"
+                            minSize={`${SIDE_PANEL_MIN}%`}
+                            role="region"
+                        >
                             {panel}
                         </ResizablePanel>
                     )}
@@ -135,13 +144,14 @@ const SplitAssistantContent: FC<{
         return paneThreadId;
     }, []);
     const { isPanelOpen, isParked, keepAlive, label: panelLabel, panel } = useCanvasPanel(focusedThreadId, { resolveOpenThreadId });
+    const { chatSize, onLayoutChanged, panelSize } = useSidePanelSize(40);
 
     return (
         <ShellFrame>
             <SidebarInset className={shellPanelClass} data-focus-area="thread">
                 {/* No header row: each pane's tab strip is its header, and the focused pane draws its chat's actions into its strip. */}
-                <ResizablePanelGroup className="h-full">
-                    <ResizablePanel defaultSize={isPanelOpen ? "60%" : "100%"} id="thread" minSize={isPanelOpen ? "30%" : undefined}>
+                <ResizablePanelGroup className="h-full" onLayoutChanged={onLayoutChanged}>
+                    <ResizablePanel defaultSize={isPanelOpen ? chatSize : "100%"} id="thread" minSize={isPanelOpen ? `${CHAT_MIN}%` : undefined}>
                         <Suspense fallback={null}>
                             <ChatSplitView
                                 initialMessage={initialMessage}
@@ -154,7 +164,14 @@ const SplitAssistantContent: FC<{
                     </ResizablePanel>
                     {isPanelOpen && <ResizableHandle withHandle />}
                     {isPanelOpen && (
-                        <ResizablePanel aria-label={panelLabel} data-focus-area="canvas" defaultSize="40%" id="canvas" minSize="25%" role="region">
+                        <ResizablePanel
+                            aria-label={panelLabel}
+                            data-focus-area="canvas"
+                            defaultSize={panelSize}
+                            id="canvas"
+                            minSize={`${SIDE_PANEL_MIN}%`}
+                            role="region"
+                        >
                             {panel}
                         </ResizablePanel>
                     )}

@@ -111,12 +111,17 @@ describe("KeyboardShortcutsSettings", () => {
             "focusSearch",
             "help",
             "increaseEffort",
+            "listNext",
+            "listPrevious",
             "newChat",
             "newTemporaryChat",
+            "nextTurn",
             "openModelPicker",
+            "previousTurn",
             "sendAndNextThread",
             "sidebarLeft",
             "sidebarRight",
+            "toggleThreadRead",
         ]);
         expect(Object.values(keyboardShortcuts).every((value) => isValidShortcut(value))).toBe(true);
         await waitFor(() => {
