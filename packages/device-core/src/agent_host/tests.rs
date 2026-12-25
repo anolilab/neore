@@ -234,6 +234,45 @@ fn agent_output(name: &str, script: &str) -> String {
 }
 
 #[cfg(unix)]
+#[test]
+fn an_agent_that_is_not_there_is_refused_by_name_before_anything_starts() {
+    let (_base, root, _outside) = scratch_roots("agent-missing");
+
+    for command in ["/no/such/agent", "no-such-agent-anywhere"] {
+        let mut params = params_in(&root, &root.join("inside"));
+
+        params.command = command.into();
+
+        let (outbox, writer) = crate::outbox::Outbox::new(std::io::sink(), 1 << 20);
+        let (_sender, bytes) = std::sync::mpsc::channel();
+        let input = AgentInput {
+            bytes,
+            queued: Arc::default(),
+        };
+        let error = run_agent(&params, 1, &outbox, input, &AtomicBool::new(false)).unwrap_err();
+
+        assert!(
+            error.starts_with(&format!("could not start {command}: ")),
+            "{error}"
+        );
+        outbox.close();
+        writer.join().unwrap();
+    }
+}
+
+/// The agent gets neither the lifeline's descriptor nor what the shell in front of it adds to an environment, and keeps a `PWD` the person set.
+#[cfg(unix)]
+#[test]
+fn an_agent_sees_nothing_of_the_shell_that_started_it() {
+    let seen = agent_output(
+        "agent-shell",
+        "if ( : <&3 ) 2>/dev/null; then fd=open; else fd=closed; fi; echo \"$fd ${NEORE_LAUNCH_PWD-none}\" > out",
+    );
+
+    assert_eq!(seen, "closed none");
+}
+
+#[cfg(unix)]
 fn own_niceness() -> libc::c_int {
     // SAFETY: `getpriority` takes no pointers.
     unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }
