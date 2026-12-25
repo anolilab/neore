@@ -659,6 +659,36 @@ describe("plugin update: early removal", () => {
         expect(await setAsideRows()).toHaveLength(0);
     });
 
+    it("restores a wanted set-aside skill that sits past the first 25 rows of the install's set-aside skills", async () => {
+        const install = (await installRow()) as { _id: string };
+        const wanted = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+            const { _creationTime, _id, ...fields } = page[0];
+            const aside = async (key: string) =>
+                await context.db.insert("skills", {
+                    ...fields,
+                    name: key,
+                    pluginInstallId: install._id,
+                    pluginMarker: `${install._id}:${key}`,
+                    pluginSetAsideAt: 1,
+                    pluginSetAsideSlug: key,
+                    slug: `${key}-aside`,
+                });
+
+            for (let index = 0; index < 26; index += 1) {
+                await aside(`other-${String(index)}`);
+            }
+
+            return await aside("wanted");
+        });
+
+        await expect(run(async (context) => await restoreSetAsideBatch(context, install._id, new Set(["wanted"])))).resolves.toStrictEqual({ more: false });
+
+        const rows = await run(async (context) => await context.db.skills.findFirst({ where: { _id: wanted } }));
+
+        expect(rows?.pluginSetAsideAt).toBeUndefined();
+    });
+
     it("the moved slug never ends in a hyphen before the suffix, so it stays a valid slug", () => {
         const slug = `${"a".repeat(39)}-bcd`;
         const moved = setAsideSlug(slug, 123_456, "01HZABCDEF123456");

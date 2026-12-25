@@ -195,6 +195,33 @@ const addUnique = async (filename: string, storageId: string, userId = OWNER) =>
         storageId: string;
     };
 
+describe("reusing a row for the same bytes", () => {
+    it("finds the row stored without a name among more than 50 rows of the same bytes under other names", async () => {
+        const store = async (storageId: string, filename?: string) =>
+            (await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(addFile, {
+                        ...(filename !== undefined && { filename }),
+                        hash: HASH,
+                        mediaType: "image/png",
+                        storageId,
+                        userId: OWNER,
+                    }),
+            )) as { fileId: string };
+
+        for (let index = 0; index < 51; index += 1) {
+            await store(`agent-files/named-${String(index)}`, `named-${String(index)}.png`);
+        }
+
+        const { fileId } = await store("agent-files/unnamed");
+        const reused = (await harness.run(async (ctx: any) => await ctx.runMutation(useExistingFile, { hash: HASH, userId: "user-other" }))) as {
+            fileId: string;
+        } | null;
+
+        expect(reused?.fileId).toBe(fileId);
+    });
+});
+
 describe("per-upload storage keys", () => {
     it("records the key before the upload and drops the record once a row names it", async () => {
         const { storageId } = await storeUnique("a.png");
