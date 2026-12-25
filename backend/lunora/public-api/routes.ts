@@ -56,6 +56,8 @@ import {
     zTriggerExecutionSchema,
     zTriggerSchema,
     zTriggerUpdateRequestSchema,
+    zUsageQuerySchema,
+    zUsageSchema,
     zWorkflowRunDetailSchema,
     zWorkflowRunRequestSchema,
     zWorkflowRunSchema,
@@ -67,12 +69,15 @@ import type { CollectedStream, StreamSource } from "./stream";
 import { collectStream, INTERRUPTED, pollStream, toNdjsonStream } from "./stream";
 import { shardContext } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
+import type { TimeZoneMode } from "../lib/schedule-zone";
 import { threadShardFor } from "../lib/thread-shard";
 import { PAUSED_CODE } from "../chat/lib/paused-code";
 import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
+import type { TaskScope } from "../tasks/scope";
 import { collectUnlockedThreads } from "./thread-page";
+import { readUsage } from "./usage";
 
 export interface RouteInput {
     body: unknown;
@@ -465,9 +470,12 @@ interface BoardTask {
     model: string | null;
     nextRunAt: number | null;
     resultSummary: string | null;
+    scope: TaskScope | null;
     skillId: unknown;
     status: string;
     successCriteria: string | null;
+    timezone: string | null;
+    timezoneMode: TimeZoneMode | null;
     title: string;
     updatedAt: number;
 }
@@ -487,9 +495,12 @@ const toPublicTask = (task: BoardTask) => {
         model: task.model,
         nextRunAt: task.nextRunAt,
         resultSummary: task.resultSummary,
+        scope: task.scope,
         skillId: task.skillId as string | null,
         status: task.status,
         successCriteria: task.successCriteria,
+        timezone: task.timezone,
+        timezoneMode: task.timezoneMode,
         title: task.title,
         updatedAt: task.updatedAt,
     };
@@ -513,6 +524,7 @@ interface StoredTrigger {
     quietWhenEmpty: boolean;
     systemPrompt: string | null;
     timezone: string | null;
+    timezoneMode: TimeZoneMode | null;
     triggerCount: number;
     type: string;
     updatedAt: number;
@@ -571,6 +583,7 @@ const toPublicTrigger = (trigger: StoredTrigger) => {
         quietWhenEmpty: trigger.quietWhenEmpty,
         systemPrompt: trigger.systemPrompt,
         timezone: trigger.timezone,
+        timezoneMode: trigger.timezoneMode,
         triggerCount: trigger.triggerCount,
         type: trigger.type,
         updatedAt: trigger.updatedAt,
@@ -671,6 +684,27 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         tag: "Account",
     },
     {
+        description:
+            "Replies, tokens and cost of the account over a period, day by day, with what is left of today's limits. The same figures as Settings > Usage: a reply counts on the day it was made, and usage of an organization's other members is never included.",
+        handler: async ({ ctx, query }) => {
+            return { data: await readUsage(ctx, query, Date.now()) };
+        },
+        mcp: [
+            {
+                description: `Read this account's Neore usage: replies, tokens and cost (in millionths of a US dollar) per day over a period, an optional breakdown by model, project or skill, and what is left of today's limits. ${USER_DATA_NOTE}`,
+                tool: "get_usage",
+            },
+        ],
+        method: "get",
+        operationId: "getUsage",
+        path: "/usage",
+        query: zUsageQuerySchema,
+        response: zUsageSchema,
+        scopes: [["usage", "read"]],
+        summary: "Read usage and limits",
+        tag: "Account",
+    },
+    {
         handler: async () => {
             const models = MODEL_REGISTRY.filter(
                 (definition) => definition.enabled !== false && definition.provider !== "external" && !definition.featureFlag && definition.listed === true,
@@ -698,7 +732,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling and the managed settings. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
+            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling, the managed settings and the telemetry switch. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
         handler: async ({ ctx, identity, query }) => {
             const { organization } = query;
 
@@ -1082,6 +1116,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                 ...request,
                 dependsOn: (request.dependsOn ?? []) as Id<"tasks">[],
                 goalId: request.goalId as Id<"goals"> | undefined,
+                scope: request.scope as TaskScope | undefined,
                 skillId: request.skillId as Id<"skills"> | undefined,
             });
 

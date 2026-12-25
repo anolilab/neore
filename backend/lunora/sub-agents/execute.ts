@@ -42,6 +42,7 @@ import {
     SUB_AGENT_SYSTEM,
     SUB_AGENT_SYSTEM_CAN_ASK,
     SUB_AGENT_TOOL_NAME,
+    taskIdOfChainSource,
     WORKER_SYSTEM,
 } from "./logic";
 import { isRoleModelAllowed, roleSystemText } from "./roles";
@@ -94,6 +95,17 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
             throw new SubAgentRunError(`Skill "${claim.skillSlug}" was not found or is not enabled.`);
         }
 
+        const taskId = taskIdOfChainSource(claim.chainSource);
+
+        // A task may name the skills its sub-agents run as. Read now, not when the run was admitted: the task can change while it waits.
+        if (claim.skillSlug && taskId !== undefined) {
+            const { skillIds } = await ctx.runQuery(internal.tasks.scope.getTaskRunLimits, { taskId, userId });
+
+            if (skillIds && !skillIds.includes(skillRun?.invocation?.skillId ?? "")) {
+                throw new SubAgentRunError(`This task does not allow the skill "${claim.skillSlug}".`);
+            }
+        }
+
         const skill = skillRun?.invocation ? { config: skillRun.invocation.config, instructions: skillRun.invocation.instructions } : undefined;
         const worker = claim.mode === "worker" && claim.childThreadId !== undefined ? claim.childThreadId : undefined;
         const { role } = claim;
@@ -136,6 +148,7 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
         }
 
         const { paused, text } = await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             organizationId: claim.organizationId ?? null,
             // The parent's `delegateToSubAgent` call only ran past its permission
             // check (approved, or set to `auto`), so that consent carries into
@@ -144,6 +157,7 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
             ...(canNest(claim.depth) && { approvedTools: [SUB_AGENT_TOOL_NAME, MESSAGE_WORKER_TOOL_NAME] }),
             beforeThread: assertCanRun,
             ...(claim.chainSource !== undefined && { chainSource: claim.chainSource }),
+            ...(claim.chainTaskRunId !== undefined && { chainTaskRunId: claim.chainTaskRunId }),
             keepThreadStatus: worker !== undefined,
             memory: false,
             model,
