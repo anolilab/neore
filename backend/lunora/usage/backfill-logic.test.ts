@@ -97,6 +97,12 @@ describe("backfillIncrement", () => {
         return { providerMetadata: { [GATEWAY_COST_METADATA_KEY]: { costMicrodollars: cost } }, usage: { totalTokens: tokens } };
     };
 
+    it("carries the thinking its steps reported", () => {
+        const thinking = row(0, "assistant", { usage: { reasoningTokens: 3, totalTokens: 5 } });
+
+        expect(backfillIncrement({ rows: [thinking, row(0, "assistant", priced(5, 50))] }, window)).toMatchObject({ reasoningTokens: 3, tokens: 10 });
+    });
+
     it("adds a finished reply of the user's under its day and skill", () => {
         expect(backfillIncrement({ rows: [row(0, "assistant", priced(5, 50)), row(0, "tool", priced(1, 10))] }, window)).toStrictEqual({
             costMicrodollars: 60,

@@ -1881,6 +1881,10 @@ msgstr "{success, plural, other {已关联 # 个拉取请求。}}"
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（尝试 {attempts} 次后放弃）"
 
+#: src/features/settings/components/chat/usage-tokens.tsx
+msgid "{thinking} thinking"
+msgstr "其中思考 {thinking}"
+
 #: src/features/code/components/git-host-step.tsx
 msgid "{title} could not be checked."
 msgstr "{title}：无法检查。"
@@ -40533,6 +40537,14 @@ msgstr "DeepSeek 最新聊天模型上的思考模式"
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Google 快速 Flash 模型上的思考模式"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking Tokens"
+msgstr "思考 token"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking tokens are part of the completion tokens. They count only replies whose model reports them."
+msgstr "思考 token 是输出 token 的一部分。仅统计模型有报告的回复。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"

@@ -1881,6 +1881,10 @@ msgstr "{success, plural, other {# 件のプルリクエストをリンクしま
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（{attempts} 回試行して断念しました）"
 
+#: src/features/settings/components/chat/usage-tokens.tsx
+msgid "{thinking} thinking"
+msgstr "うち思考 {thinking}"
+
 #: src/features/code/components/git-host-step.tsx
 msgid "{title} could not be checked."
 msgstr "{title} を確認できませんでした。"
@@ -40533,6 +40537,14 @@ msgstr "DeepSeek の最新チャットモデルの思考モード"
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Google の高速 Flash モデルの思考モード"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking Tokens"
+msgstr "思考トークン"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking tokens are part of the completion tokens. They count only replies whose model reports them."
+msgstr "思考トークンは出力トークンの一部です。モデルが報告した返信のみを数えます。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"

@@ -14,7 +14,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neore/ui/components/table";
 import { formatDateTime, formatNumber } from "@neore/ui/utils/locale-format";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertCircle, Bell, BellOff, ChevronDown, ChevronRight, DollarSign, Loader2, Trash2, TrendingUp, Zap } from "lucide-react";
+import { Activity, AlertCircle, Bell, BellOff, Brain, ChevronDown, ChevronRight, DollarSign, Loader2, Trash2, TrendingUp, Zap } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -22,7 +22,9 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import { useAction } from "@/lib/lunora/crpc";
 
+import { useActivityDaysQuery } from "../../hooks/use-activity-days";
 import { useUsageBackfill } from "../../hooks/use-usage-backfill";
+import { periodStart, thinkingSince } from "../../lib/usage-activity";
 import UsageActivityHeatmap from "./usage-activity-heatmap";
 import UsageProjectBreakdown from "./usage-project-breakdown";
 import UsageSkillBreakdown from "./usage-skill-breakdown";
@@ -168,6 +170,12 @@ const UsageSettings: FC = () => {
         retry: 1,
         staleTime: 2 * 60_000,
     });
+    // The gateway's figures above have no thinking part; the recorded replies do. Unset while no model reported one, or the read failed
+    // (the heatmap under this says so).
+    const { failed: daysFailed, query: daysQuery, today } = useActivityDaysQuery();
+    const { data: activity, isPending: activityPending } = useQuery(daysQuery);
+    const thinkingTokens = today === undefined ? undefined : thinkingSince(activity?.days ?? [], periodStart(today, days));
+    const thinkingLabel = thinkingTokens === undefined ? "—" : formatTokens(thinkingTokens);
     const totalRequests = usage ? formatNumber(usage.totalRequests, i18n.locale) : "—";
 
     const {
@@ -281,7 +289,7 @@ const UsageSettings: FC = () => {
                     )}
 
                     {/* Overview stats */}
-                    <div className="divide-border/50 grid grid-cols-2 gap-y-px md:grid-cols-4 md:divide-x">
+                    <div className="divide-border/50 grid grid-cols-2 gap-y-px md:grid-cols-5 md:divide-x">
                         <OverviewCard
                             icon={<TrendingUp aria-hidden="true" className="size-4" />}
                             label={t`Requests`}
@@ -302,7 +310,15 @@ const UsageSettings: FC = () => {
                             label={t`Completion Tokens`}
                             value={usagePending ? null : formatTokens(usage?.totalCompletionTokens ?? 0)}
                         />
+                        <OverviewCard
+                            icon={<Brain aria-hidden="true" className="size-4" />}
+                            label={t`Thinking Tokens`}
+                            value={activityPending && !daysFailed ? null : thinkingLabel}
+                        />
                     </div>
+                    <p className="text-muted-foreground pb-3 text-xs">
+                        {t`Thinking tokens are part of the completion tokens. They count only replies whose model reports them.`}
+                    </p>
                 </SettingsCard>
 
                 {/* Activity heatmap (last 53 weeks, independent of the period selector) */}

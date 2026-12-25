@@ -161,6 +161,7 @@ export const backfillIncrement = ({ promptUserId, rows }: ReplyGroup, window: Ba
         replies: 1,
         skillKey: first.speakerSkillId ?? DEFAULT_SKILL_KEY,
         tokens: usage.tokens,
+        ...(usage.reasoningTokens !== undefined && { reasoningTokens: usage.reasoningTokens }),
         ...(first.speakerSkillId !== undefined && first.agentName !== undefined && { skillName: first.agentName }),
     };
 };

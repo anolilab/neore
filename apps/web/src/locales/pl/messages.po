@@ -1881,6 +1881,10 @@ msgstr "{success, plural, one {Połączono # pull request.} few {Połączono # p
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (zrezygnowano po {attempts} próbach)"
 
+#: src/features/settings/components/chat/usage-tokens.tsx
+msgid "{thinking} thinking"
+msgstr "{thinking} myślenia"
+
 #: src/features/code/components/git-host-step.tsx
 msgid "{title} could not be checked."
 msgstr "Nie udało się sprawdzić: {title}."
@@ -40533,6 +40537,14 @@ msgstr "Tryb myślenia w najnowszym modelu czatu DeepSeek"
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Tryb myślenia w szybkim modelu Flash od Google"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking Tokens"
+msgstr "Tokeny myślenia"
+
+#: src/features/settings/components/chat/usage-settings.tsx
+msgid "Thinking tokens are part of the completion tokens. They count only replies whose model reports them."
+msgstr "Tokeny myślenia są częścią tokenów odpowiedzi. Liczone są tylko odpowiedzi, których model je zgłasza."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"
