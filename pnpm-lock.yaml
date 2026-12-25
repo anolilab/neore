@@ -2587,6 +2587,9 @@ importers:
       '@neore/ai':
         specifier: workspace:*
         version: link:../packages/ai
+      '@neore/preview-wire':
+        specifier: workspace:*
+        version: link:../packages/preview-wire
       '@neore/service-sdk':
         specifier: workspace:*
         version: link:../packages/service-sdk

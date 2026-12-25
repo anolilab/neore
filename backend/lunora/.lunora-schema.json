@@ -4345,6 +4345,52 @@
             }
           }
         },
+        "preview": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "openedAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "port": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "previewId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            },
+            "seenAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "share": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "refined": true
+            }
+          }
+        },
+        "previewUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "reopenInFolder": {
           "kind": "boolean",
           "nullable": false,
@@ -4568,6 +4614,13 @@
             "userId",
             "agentKey",
             "nativeSessionId"
+          ],
+          "unique": false
+        },
+        "by_userId_previewUntil": {
+          "fields": [
+            "userId",
+            "previewUntil"
           ],
           "unique": false
         },

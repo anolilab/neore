@@ -279,6 +279,10 @@ app.post("/hosts/service", httpAction(lazy(async () => await import("./devices/s
 app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
 app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
 
+// The same computer shares a dev server with its owner's other devices, keeps the share going and ends it (signed under a domain of its own).
+// `acp/preview-http.ts`.
+app.post("/hosts/preview", httpAction(lazy(async () => await import("./acp/preview-http"), "hostPreviewHttpAction")));
+
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.
 app.post("/hosts/send", httpAction(onCallerShard(lazy(async () => await import("./acp/send"), "hostSendHttpAction"))));

@@ -1315,6 +1315,56 @@ impl DeviceState {
         ))
     }
 
+    /// Signs one post about a shared dev server (hex HMAC under the `preview` domain): that it begins, goes on or ends. Only a payload that names
+    /// itself for THIS device and holds nothing but the ids of the session and the share, and for a beginning the port, is signed: no address, no
+    /// path, and no general signing oracle.
+    pub fn sign_preview(&self, payload: &str) -> Result<String, String> {
+        let pairing = usable_pairing(&self.settings())?;
+        let refused = || "the request is not about a preview of this computer".to_string();
+        let parsed: Value = serde_json::from_str(payload).map_err(|_| refused())?;
+        let fields = parsed.as_object().ok_or_else(refused)?;
+        let text = |key: &str| fields.get(key).and_then(Value::as_str).unwrap_or_default();
+        let op = text("op");
+        let port = fields.get("port").and_then(Value::as_u64);
+        let has = |key: &str| fields.contains_key(key);
+        let is_id =
+            |id: &str| id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+
+        let valid = fields.get("v") == Some(&json!(1))
+            && text("kind") == "preview"
+            && text("deviceId") == pairing.device_id
+            && fields.get("issuedAt").is_some_and(Value::is_u64)
+            && !text("sessionId").is_empty()
+            && is_id(text("previewId"))
+            && match op {
+                "share" => port.is_some_and(|port| (1024..=65_535).contains(&port)),
+                "connect" => is_id(text("connectId")),
+                "beat" | "stop" => true,
+                _ => false,
+            }
+            && has("port") == (op == "share")
+            && has("connectId") == (op == "connect")
+            && fields.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "v" | "kind"
+                        | "deviceId"
+                        | "issuedAt"
+                        | "sessionId"
+                        | "previewId"
+                        | "op"
+                        | "port"
+                        | "connectId"
+                )
+            });
+
+        if !valid {
+            return Err(refused());
+        }
+
+        Ok(envelope::sign(&pairing.secret, Domain::Preview, payload))
+    }
+
     /// A manifest time later than every one issued before, so the backend never sees one go backwards.
     fn next_manifest_time(&self) -> u64 {
         let mut last = self.last_manifest_at.lock().unwrap();
@@ -2406,6 +2456,62 @@ mod tests {
             .sign_turn(r#"{"kind":"turn","deviceId":"dev1"}"#)
             .is_err());
         assert!(state.sign_turn("not json").is_err());
+    }
+
+    #[test]
+    fn signs_a_preview_post_of_this_computer_and_nothing_else() {
+        let (state, _dir, _events) = paired_state("preview-sign");
+        let post = json!({
+            "v": 1, "kind": "preview", "deviceId": "dev1", "issuedAt": 1, "op": "share", "sessionId": "s1",
+            "previewId": "0123456789abcdef0123456789abcdef", "port": 5173
+        });
+        let with = |key: &str, value: Value| {
+            let mut changed = post.clone();
+
+            if value.is_null() {
+                changed.as_object_mut().unwrap().remove(key);
+            } else {
+                changed[key] = value;
+            }
+
+            changed.to_string()
+        };
+
+        assert_eq!(
+            state.sign_preview(&post.to_string()).unwrap(),
+            envelope::sign(&turn_secret(), Domain::Preview, &post.to_string())
+        );
+
+        let mut beat = post.clone();
+
+        beat["op"] = json!("beat");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat.as_object_mut().unwrap().remove("port");
+        assert!(state.sign_preview(&beat.to_string()).is_ok());
+
+        // Another connection, by an id of its own that is good once.
+        beat["op"] = json!("connect");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+        beat["connectId"] = json!("fedcba9876543210fedcba9876543210");
+        assert!(state.sign_preview(&beat.to_string()).is_ok());
+        beat["op"] = json!("beat");
+        assert!(state.sign_preview(&beat.to_string()).is_err());
+
+        for refused in [
+            with("kind", json!("turn")),
+            with("deviceId", json!("dev2")),
+            with("issuedAt", json!("1")),
+            with("op", json!("open")),
+            with("sessionId", json!("")),
+            with("previewId", json!("../x")),
+            with("port", json!(80)),
+            with("port", json!(70_000)),
+            with("port", Value::Null),
+            with("url", json!("http://127.0.0.1:5173/")),
+            "not json".to_owned(),
+        ] {
+            assert!(state.sign_preview(&refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

@@ -892,8 +892,9 @@ export default Alchemy.Stack(
         const website = yield* Website;
         const storybook = stage === "production" ? undefined : yield* Storybook;
 
+        const previewRelay = preview === undefined ? undefined : yield* PreviewRelay(preview);
+
         if (preview !== undefined) {
-            yield* PreviewRelay(preview);
             yield* Cloudflare.DNS.Record("preview-relay-hosts", {
                 comment: "Shared port previews (services/preview-relay)",
                 content: "100::",
@@ -1071,6 +1072,14 @@ export default Alchemy.Stack(
                 SERVICE_DOCUMENT_PARSER: DocumentParser,
                 SERVICE_LLM_GATEWAY: Cloudflare.WorkerEntrypoint(gateway, "InternalApi"),
                 SERVICE_NSFW_CHECKER: NsfwChecker,
+                // Shared port previews, where they are set up: without the relay's domain and key the backend answers as if there were none.
+                ...(previewRelay === undefined || preview === undefined
+                    ? {}
+                    : {
+                          PREVIEW_DOMAIN: preview.domain,
+                          PREVIEW_TICKET_KEY: secret(preview.ticketKey),
+                          SERVICE_PREVIEW_RELAY: Cloudflare.WorkerEntrypoint(previewRelay, "RelayControl"),
+                      }),
                 // Lunora's own binding, not a `services` key: the backend forwards the
                 // hosted Studio's advisor route to it. Unbound, that route answers 404 and
                 // the Studio says the companion is not deployed.

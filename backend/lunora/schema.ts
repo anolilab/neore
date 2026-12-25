@@ -25,6 +25,7 @@ import {
     vHostState,
     vLastRestore,
     vMoveMarker,
+    vPreviewShare,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -366,6 +367,11 @@ export const schema = defineSchema({
         openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The dev server the computer shares with its owner's other devices (`acp/lib/preview.ts`), only while it does: its port, the computer's and the
+        // relay's random names for the share, when it began and when the computer was last heard of. Never an address, a path or a title.
+        preview: v.optional(vPreviewShare),
+        // When the share ends at the latest. Apart from it for the index: only a session that shares carries it.
+        previewUntil: v.optional(v.number()),
         // Marks a session that never opened for a reopen that runs in the folder itself, not in this row's worktree: the reopened session asks for none, and
         // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
         reopenInFolder: v.optional(v.boolean()),
@@ -399,6 +405,8 @@ export const schema = defineSchema({
         // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
         .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
+        // The sessions of one person that share a dev server now (`acp/preview.ts`).
+        .index("by_userId_previewUntil", ["userId", "previewUntil"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
         // The sessions of one worktree on one computer, by the id the computer names (`acp/worktree-state.ts`): only rows that carry a worktree.

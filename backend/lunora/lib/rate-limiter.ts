@@ -335,6 +335,15 @@ export const RATE_LIMIT_CONFIGS = {
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),
     "hosts/ingest:premium": Ratelimit.fixedWindow(3000, MINUTE),
+    // A paired computer's posts about its shared dev servers (`acp/preview.ts`), per verified device: two shares that each ask four times a minute
+    // whether they may go on, and a few that begin.
+    "hosts/preview": Ratelimit.fixedWindow(30, MINUTE),
+    // Its end: apart, so opening the card often never keeps anybody from stopping it.
+    "hosts/preview-stop:free": Ratelimit.fixedWindow(30, MINUTE),
+    "hosts/preview-stop:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // A ticket to look at a shared dev server: once per time the card is opened.
+    "hosts/preview-view:free": Ratelimit.fixedWindow(20, MINUTE),
+    "hosts/preview-view:premium": Ratelimit.fixedWindow(20, MINUTE),
     "hosts/send:free": Ratelimit.fixedWindow(30, MINUTE),
     "hosts/send:premium": Ratelimit.fixedWindow(30, MINUTE),
     // What a machine paired by code sends (`devices/service-http.ts`), per verified device: a poll every two seconds while it is in use, and
