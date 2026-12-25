@@ -837,3 +837,47 @@ fixed path, `status --json`, only on that click, shown in that window only).
 - **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
 - **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
 - ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.
+
+## `sudo` for coding agents
+
+A coding agent has no terminal, so `sudo` in one of its commands used to fail, and the way round it was to paste the password in
+the chat. With the switch on, an agent on this computer starts with a folder in front of its `PATH` whose `sudo` is
+`neore-host sudo-run`. That hands its arguments, folder and three standard streams to the app over a private Unix socket. The app
+asks the person in the device window and runs `sudo` itself. The agent's command gets the output and the exit code.
+
+- **Why the app runs it.** The first version let the agent's own `sudo` call an askpass program of ours. The agent owns that
+  `sudo`'s environment: it could name an askpass script of its own that ran ours and kept what it printed. Now nothing an agent
+  chooses is between `sudo` and the password. Do not go back to an askpass program in an agent's environment; the one there
+  (`neore-sudo-hint`) only says what to use instead.
+- **The two steps.** For each command the app starts `neore-host sudo-exec`: an environment of its own, a session of its own, no
+  terminal. It runs `sudo -A -v`, which checks the password and runs nothing. The askpass program is `neore-host` by its path, known
+  by `NEORE_SUDO_ANSWER`. The app then takes its answer back and says go, and the process runs `sudo -n <args>` with the caller's
+  folder and streams and a short list of its variables. This works because `sudo` without a terminal remembers a password for the
+  children of one process, and that process is ours. It forgets it at the end (`sudo -k`).
+- **Who gets what.** A command is taken only from a process that descends from the agent of that session, by the kernel's word
+  (`SO_PEERCRED`, `LOCAL_PEERPID`, and the parents of that process). The desktop names the agent's process after the start
+  (`sudoSessionStarted`). So the session's id, which any program of the same user can read, is worth nothing to another agent. The
+  password goes once, to a child of a root process whose parent is the process the app started for that question.
+- **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
+  over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
+  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
+  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
+  that the agent decides what is written.
+- **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
+  the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+- **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
+  could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
+  file.) And the command itself: it runs as root, and a script it names can change between the question and the run.
+- **On record.** Every command is a line in the audit log, also when the kept password was used without a question: the agent, the folder,
+  the program and how many arguments it had. Never the arguments, since one can be a password and the log stays.
+- **Where it does not work.** Neore's own agent and the commands an agent hands back to the app run in the shell sandbox, where no
+  `sudo` can work (`PR_SET_NO_NEW_PRIVS`). An agent on a server would need its question carried over SSH; it is not offered there.
+  A command that left its agent (`nohup … &` after its shell ended) is refused. A login shell that sets `PATH` again (macOS's
+  `path_helper`) puts the system's `sudo` first: `neore-sudo` is the same program under a name nothing else has. A sudoers file with
+  `timestamp_timeout=0` lets no password carry over to the second step: the command is refused with sudo's own words.
+  `timestamp_type=global` lets sudo itself remember the password for every program of the user while a command runs; that is the
+  administrator's choice and the same in a terminal. A rule that spares one command the password is only seen with `sudo -n`.
+- **Tests.** `tests/sudo.rs` goes the whole way with the built host and a stand-in for `sudo`; CI also runs the installed one with a
+  throwaway user (`.github/scripts/sudo-prompt-test.sh`). Never point a test at the `sudo` of the computer you work on: a wrong
+  password there is logged and can alert its administrator.
