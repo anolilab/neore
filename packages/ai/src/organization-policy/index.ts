@@ -57,7 +57,6 @@ export type MaxThreadMode = (typeof MAX_THREAD_MODES)[number];
  */
 export const MANAGED_SETTINGS = {
     autoApproveLowRisk: "boolean",
-    dailyBriefEnabled: "boolean",
     memoryEnabled: "boolean",
     resumeInterruptedRuns: "boolean",
     sensitiveTermsInMedia: "boolean",
@@ -65,6 +64,16 @@ export const MANAGED_SETTINGS = {
 } as const satisfies Record<string, "boolean">;
 
 export type ManagedSettingKey = keyof typeof MANAGED_SETTINGS;
+
+/**
+ * Setting keys that were once managed and no longer are. A stored document may still carry one (an owner saved it while it
+ * existed), and it must stay readable with every other restriction intact: the key is accepted, read as nothing and dropped
+ * from the canonical text of the next save. Never rejected, so a retired key cannot turn a policy into an unreadable one.
+ * `dailyBriefEnabled`: the daily brief is a personal choice, never an organization's.
+ */
+export const RETIRED_SETTINGS: ReadonlySet<string> = new Set(["dailyBriefEnabled"]);
+
+export const isRetiredSetting = (key: string): boolean => RETIRED_SETTINGS.has(key);
 
 export type SettingPolicy = {
     /** `false`: a default members may change. `true`: a value they may not change. */
@@ -81,7 +90,8 @@ export type OrganizationPolicy = {
     settings?: Record<string, SettingPolicy>;
 };
 
-export type PolicyParseResult = { error: string; ok: false } | { ok: true; policy: OrganizationPolicy };
+/** `ignoredSettings`: retired setting keys the document still carried (`RETIRED_SETTINGS`); they are not in `policy` and not in what is saved. */
+export type PolicyParseResult = { error: string; ok: false } | { ignoredSettings?: string[]; ok: true; policy: OrganizationPolicy };
 
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["maxThreadMode", "models", "permissionCap", "providers", "schemaVersion", "settings"]);
 const ALLOW_LIST_KEYS: ReadonlySet<string> = new Set(["allowed"]);
@@ -145,14 +155,22 @@ const parseAllowList = (value: unknown, key: "models" | "providers", noun: strin
     return { list: { allowed: [...allowed] as string[] } };
 };
 
-const parseSettings = (value: unknown): { error: string } | { settings: Record<string, SettingPolicy> } => {
+const parseSettings = (value: unknown): { error: string } | { ignored: string[]; settings: Record<string, SettingPolicy> } => {
     if (!isRecord(value)) {
         return { error: "settings must be an object" };
     }
 
     const settings: Record<string, SettingPolicy> = {};
+    const ignored: string[] = [];
 
     for (const key of Object.keys(value).toSorted(compareStrings)) {
+        // Whatever shape a retired entry has, it says nothing now: it must not make the rest of the document unreadable.
+        if (isRetiredSetting(key)) {
+            ignored.push(key);
+
+            continue;
+        }
+
         if (!isManagedSetting(key)) {
             return { error: `settings.${show(key)} is not a managed setting` };
         }
@@ -182,7 +200,7 @@ const parseSettings = (value: unknown): { error: string } | { settings: Record<s
         settings[key] = { locked, value: settingValue as boolean };
     }
 
-    return { settings };
+    return { ignored, settings };
 };
 
 /**
@@ -305,6 +323,8 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         policy.providers = providers.list;
     }
 
+    let ignoredSettings: string[] = [];
+
     if (Object.hasOwn(parsed, "settings")) {
         const settings = parseSettings(parsed["settings"]);
 
@@ -313,6 +333,7 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         }
 
         policy.settings = settings.settings;
+        ignoredSettings = settings.ignored;
     }
 
     if (Object.hasOwn(parsed, "permissionCap")) {
@@ -335,7 +356,7 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         policy.maxThreadMode = ceiling as MaxThreadMode;
     }
 
-    return { ok: true, policy };
+    return ignoredSettings.length > 0 ? { ignoredSettings, ok: true, policy } : { ok: true, policy };
 };
 
 /**
