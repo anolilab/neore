@@ -17,6 +17,10 @@ import type { ActionCtx } from "../../_generated/server";
 import { internalAction } from "../../_generated/server";
 import { storeFile } from "../../agent/client/files";
 import { E2B_API_KEY } from "../../env";
+import { encryptKey } from "../../lib/encryption";
+import { readSecretFile } from "../lib/secret-file";
+import type { SendSecretOutput, SentSecretProblem } from "./send-secret-constants";
+import { SENT_SECRET_PROBLEMS } from "./send-secret-constants";
 import type { OutputSnapshot, SandboxOutputs } from "./sandbox-outputs";
 import { collectSandboxOutputs, MAX_OUTPUT_FILE_BYTES, sandboxOutputContentTypes, snapshotSandboxOutputs } from "./sandbox-outputs";
 
@@ -432,6 +436,60 @@ export const executeCode = internalAction
                 stdout: "",
             };
         }
+    });
+
+/**
+ * The file `sendSecret` names, handed to the chat's owner (`chat/sent-secrets.ts`). The value is read, encrypted and stored in this
+ * one action, so it never crosses a call, a job or a log: only the ciphertext leaves. The file is deleted once the value is stored.
+ */
+export const sendSecretFile = internalAction
+    .input({
+        label: v.string(),
+        note: v.optional(v.string()),
+        path: v.string(),
+        threadId: v.id("threads"),
+        toolCallId: v.string(),
+        userId: v.string(),
+    })
+    .action(async ({ args: { label, note, path: file, threadId, toolCallId, userId }, ctx }): Promise<SendSecretOutput> => {
+        const refused = (problem: SentSecretProblem): SendSecretOutput => {
+            return { message: SENT_SECRET_PROBLEMS[problem], status: "not_sent" };
+        };
+        const safePath = sanitizePath(file);
+        const target = { threadId, toolCallId, userId };
+        // Before the file: a call delivered again finds it gone, though the secret was sent.
+        const earlier = await ctx.runQuery(internal.chat.sent_secrets.findSentSecret, target);
+
+        if (earlier.status !== "none") {
+            return earlier.status === "sent" ? earlier : refused(earlier.status);
+        }
+
+        const { sandbox } = await getOrCreateSandbox(ctx, userId, threadId);
+        const read = await readSecretFile(sandbox, safePath);
+
+        if (!read.ok) {
+            return refused(read.problem);
+        }
+
+        if (label.includes(read.value) || note?.includes(read.value)) {
+            return refused("exposed");
+        }
+
+        const stored = await ctx.runMutation(internal.chat.sent_secrets.storeSentSecret, {
+            encryptedValue: await encryptKey(read.value, "sent-secrets"),
+            label,
+            ...(note !== undefined && { note }),
+            ...target,
+        });
+
+        if (stored.status !== "sent") {
+            return refused(stored.status);
+        }
+
+        // Best effort: a file that stays is in the person's own sandbox, and the secret has been handed over.
+        await sandbox.files.remove(safePath).catch(() => undefined);
+
+        return stored;
     });
 
 /**

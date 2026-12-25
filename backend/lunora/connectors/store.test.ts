@@ -16,6 +16,7 @@ import {
     consumeOAuthState,
     createOAuthState,
     deleteMcpServerGrant,
+    dropGrantsOfUser,
     getOwnedConnectorGrant,
     listGrantsForRevocation,
     listMcpServerGrants,
@@ -23,6 +24,14 @@ import {
     saveMcpServerGrant,
     storeRefreshedTokens,
 } from "./store";
+
+const { enqueueJob } = vi.hoisted(() => {
+    return { enqueueJob: vi.fn(async () => {}) };
+});
+
+vi.mock("../lib/job-queue", () => {
+    return { enqueueJob };
+});
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -37,6 +46,7 @@ const oauthClient = {
     clientSource: "dcr" as const,
     issuer: "https://mcp.notion.com",
     resource: "https://mcp.notion.com/mcp",
+    revocationEndpoint: "https://mcp.notion.com/revoke",
     tokenEndpoint: "https://mcp.notion.com/token",
     tokenEndpointAuthMethod: "none" as const,
 };
@@ -44,6 +54,7 @@ const oauthClient = {
 let harness: Harness;
 
 beforeEach(() => {
+    enqueueJob.mockClear();
     harness = lunoraTest(schema as never);
 });
 
@@ -197,7 +208,9 @@ describe("grant lifecycle", () => {
         await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBe(false);
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "mallory" })).resolves.toBeNull();
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ encryptedTokens: "c1:first" });
-        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, revokedTokens: "c1:first", userId: "alice" })).resolves.toBe(true);
+        // The caller revoked the pair that was dropped: nothing is left to revoke.
+        expect(enqueueJob).not.toHaveBeenCalled();
 
         const row = await rowOf(connectorId);
 
@@ -206,6 +219,46 @@ describe("grant lifecycle", () => {
         expect(row.oauthClient).toBeUndefined();
         expect(row.tokenExpiresAt).toBeUndefined();
         await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([]);
+    });
+
+    it("queues the revocation of a pair it drops that was renewed after the caller read it", async () => {
+        const connectorId = await seedGrant();
+
+        await mutate(harness, clearConnectorGrant, { connectorId, revokedTokens: "c1:before-the-refresh", userId: "alice" });
+
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+            attempt: 0,
+            encryptedTokens: "c1:first",
+            grant: { id: connectorId, table: "userConnectors" },
+            oauthClient,
+        });
+    });
+
+    it("drops every credential of an erased account at once, and queues the revocation of what was renewed since", async () => {
+        const connectorId = await seedGrant();
+
+        await mutate(harness, saveMcpServerGrant, {
+            encryptedTokens: "c1:linear",
+            hasRefreshToken: true,
+            oauthClient,
+            scopes: [],
+            serverName: "Linear",
+            serverUrl: "https://mcp.linear.app",
+            userId: "alice",
+        });
+        await mutate(harness, dropGrantsOfUser, { revokedTokens: ["c1:first", "c1:linear-before-the-refresh"], userId: "alice" });
+
+        const row = await rowOf(connectorId);
+
+        expect(row.encryptedTokens).toBeUndefined();
+        await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([]);
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+            attempt: 0,
+            encryptedTokens: "c1:linear",
+            grant: expect.objectContaining({ table: "mcpServerGrants" }),
+            oauthClient,
+            server: { clientId: oauthClient.clientId, issuer: oauthClient.issuer, serverName: "Linear", userId: "alice" },
+        });
     });
 
     it("lists grants for GDPR revocation per user", async () => {
@@ -288,11 +341,10 @@ describe("MCP server grants", () => {
         await saveServer();
 
         await expect(read(harness, listGrantsForRevocation, { userId: "alice" })).resolves.toStrictEqual([{ encryptedTokens: "c1:linear", oauthClient }]);
-        await expect(mutate(harness, deleteMcpServerGrant, { serverName: "Linear", userId: "mallory" })).resolves.toBeNull();
-        await expect(mutate(harness, deleteMcpServerGrant, { serverName: "Linear", userId: "alice" })).resolves.toStrictEqual({
-            encryptedTokens: "c1:linear",
-            oauthClient,
-        });
+        await expect(mutate(harness, deleteMcpServerGrant, { serverName: "Linear", userId: "mallory" })).resolves.toBe(false);
+        // Without the pair's revocation confirmed, the delete sees to it.
+        await expect(mutate(harness, deleteMcpServerGrant, { serverName: "Linear", userId: "alice" })).resolves.toBe(true);
+        expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ encryptedTokens: "c1:linear", oauthClient }));
         await expect(read(harness, listMcpServerGrants, { userId: "alice" })).resolves.toStrictEqual([]);
     });
 });

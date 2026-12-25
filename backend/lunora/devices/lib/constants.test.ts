@@ -3,7 +3,10 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { ATTEMPT_REASONS } from "./auth-document";
 import {
+    ACP_AUTH_TOOLS,
+    MIN_AUTH_PROTOCOL,
     MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
@@ -14,9 +17,12 @@ import {
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
-import { isCheckpointCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
+import { isAuthCapable, isCheckpointCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
+const RUST_REASONS = /pub const REASONS: \[&str; \d+\] = \[([^\]]*)\]/u;
+const QUOTED_WORD = /"([a-z_]+)"/gu;
+const alphabetical = (left: string, right: string): number => left.localeCompare(right);
 
 describe("background command errors", () => {
     it("matches the sentence the computer answers with, so the job is forgotten only for that one", () => {
@@ -144,5 +150,35 @@ describe("move protocol floor", () => {
         expect(isMoveCapable({})).toBe(false);
         expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
         expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL, transport: "headless" })).toBe(false);
+    });
+});
+
+describe("sign-in calls", () => {
+    const rust = (name: string): string => readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src", name), "utf8");
+
+    it("name the calls the core knows, and the reasons it signs", () => {
+        const calls = rust("acp_call.rs");
+
+        for (const tool of ACP_AUTH_TOOLS) {
+            expect(calls).toContain(`"${tool}"`);
+        }
+
+        const reasons = RUST_REASONS.exec(rust("acp_auth.rs"))?.[1] ?? "";
+
+        expect([...ATTEMPT_REASONS].toSorted(alphabetical)).toStrictEqual(
+            [...reasons.matchAll(QUOTED_WORD)].map((word) => String(word[1])).toSorted(alphabetical),
+        );
+    });
+
+    it("go only to a computer whose app reports a protocol that answers them, above the move release", () => {
+        const reported = Number(REPORTED.exec(rust("envelope.rs"))?.[1]);
+
+        expect(MIN_AUTH_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_AUTH_PROTOCOL).toBeGreaterThan(MIN_MOVE_PROTOCOL);
+        expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL })).toBe(true);
+        expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL - 1 })).toBe(false);
+        expect(isAuthCapable({})).toBe(false);
+        expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
+        expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });

@@ -96,7 +96,8 @@ export class BrowserPanel {
         if (this.tabs.length === 0) {
             this.newTab();
         } else {
-            this.refresh();
+            // The tab may have been put away while the panel was closed: looking at it brings its page back.
+            this.activate(this.activeId ?? this.tabs[0]?.id ?? "");
         }
     }
 
@@ -159,6 +160,8 @@ export class BrowserPanel {
         if (tab !== undefined) {
             this.load(tab, url);
             this.refresh();
+            // The address is given: the keyboard goes on in the page.
+            tab.page?.focus();
         }
     }
 

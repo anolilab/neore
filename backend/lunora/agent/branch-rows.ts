@@ -5,8 +5,7 @@ import { MAX_LENGTH } from "../lib/validators";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
-import type { BranchTree } from "./branch-tree";
-import { BRANCH_ROOT, buildBranchTree, compareBranchRows, resolveActivePath } from "./branch-tree";
+import { BRANCH_ROOT, compareBranchRows } from "./branch-tree";
 
 /**
  * In-thread branching over the DB: the tree of `branch-tree.ts`, read
@@ -15,14 +14,22 @@ import { BRANCH_ROOT, buildBranchTree, compareBranchRows, resolveActivePath } fr
  * Everything walks through two indexes — the storage order (implicit parents,
  * one batched range read per straight run) and `by_threadId_parentMessageId`
  * (explicit children) — so its cost scales with what it returns, not with the
- * thread. `loadBranchTree` reads every row instead, and is only for a stored
- * leaf that no longer exists (a copy uses `descendLeafMetered`).
+ * thread. No reader loads the whole thread: every walk has a row, step or byte limit.
  */
 
 type Row = Doc<"messages">;
 type Reader = Pick<QueryContext, "db">;
 
 const MAX_BATCH = 100;
+
+/** Parent ids one read of the explicit children names: a statement takes at most 100 bound values. */
+const PARENT_IDS_PER_READ = 50;
+
+/** The rows {@link candidatesOnActivePath} walks up from the leaf unless its caller sets a limit. */
+export const ACTIVE_PATH_WALK_ROWS = 1000;
+
+/** The most rows walked up from a prompt to find its context window: failed and skipped rows sit between the ones it holds. */
+const CONTEXT_WALK_ROWS = 1000;
 
 /** A Durable Object's SQLite row holds at most 2 MB, so no row this walk reads is larger. */
 export const ROW_MAX_BYTES = MAX_LENGTH.document;
@@ -62,22 +69,13 @@ const charge = (meter: ByteMeter | undefined, rows: ReadonlyArray<unknown>): voi
 const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }, { _id: "desc" }] as const;
 const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] as const;
 
-export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): Promise<{ rows: Row[]; tree: BranchTree }> => {
-    const rows = await context.db
-        .query("messages")
-        .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", threadId))
-        .collect();
-
-    return { rows, tree: buildBranchTree(rows) };
-};
-
 const isBefore = (a: Row, b: Row): boolean => compareBranchRows(a, b) < 0;
 
 /*
  * A page boundary is a cursor on the whole storage position `(order, stepOrder, _creationTime, _id)`, never on `(order, stepOrder)`
  * alone: a chat import gives consecutive replies the same `order` and `stepOrder`, and a cursor that skips every row sharing the
  * position it stopped at drops the rest of the group. `_creationTime` then `_id` is the tie-break the index itself reads in, so the
- * rows come back in the order a cursor read of the index (`loadActivePath`, the copy) gives them. No new index: the existing one is
+ * rows come back in the order a cursor read of the index (the message list, the copy) gives them. No new index: the existing one is
  * read in a range (`order` fixed, then `stepOrder`), and the two tie-break fields are conditions on the rows of that range.
  */
 
@@ -238,38 +236,58 @@ export const childrenOf = async (context: Reader, threadId: Id<"threads">, paren
     return children.toSorted(compareBranchRows);
 };
 
-/** Follows the latest child down from `row` to a leaf. */
-export const descendFrom = async (context: Reader, threadId: Id<"threads">, row: Row): Promise<Row> => {
-    let current = row;
+/**
+ * Which of `parentIds` (`BRANCH_ROOT` for the top level) at least one row names as its parent: where a page of a path can have
+ * alternatives beside the row it shows. One indexed read a chunk, of the rows a regenerate or an edit wrote and no others.
+ */
+export const parentsWithExplicitChildren = async (context: Reader, threadId: Id<"threads">, parentIds: ReadonlyArray<string>): Promise<Set<string>> => {
+    const found = new Set<string>();
 
-    for (;;) {
-        const children = await childrenOf(context, threadId, current);
-        const latest = children.at(-1);
+    for (let at = 0; at < parentIds.length; at += PARENT_IDS_PER_READ) {
+        const { page } = (await context.db.messages.findMany({
+            select: ["parentMessageId"],
+            where: { parentMessageId: { in: parentIds.slice(at, at + PARENT_IDS_PER_READ) }, threadId },
+        })) as { page: Pick<Row, "parentMessageId">[] };
 
-        if (!latest) {
-            return current;
+        for (const { parentMessageId } of page) {
+            if (parentMessageId) {
+                found.add(parentMessageId);
+            }
         }
-
-        current = latest;
     }
+
+    return found;
 };
 
+/** The newest row of the thread in storage order. */
+const newestRow = async (context: Reader, threadId: Id<"threads">): Promise<Row | null> =>
+    (await context.db.messages.findFirst({ orderBy: [...STORAGE_ORDER_DESC], where: { threadId } })) as Row | null;
+
+/** The steps {@link resolveLeafRow} follows down from a stored leaf that rows were added below. */
+export const STALE_LEAF_MAX_STEPS = 50;
+
 /**
- * The displayed leaf: the stored one, descended by latest child. The stored
- * leaf advances as replies land on it (`addMessagesHandler`), so the descent
- * is normally zero steps. A deleted leaf falls back to the whole tree.
+ * The displayed leaf: the stored one, descended by latest child. The stored leaf advances as replies land on it
+ * (`addMessagesHandler`), so the descent is normally zero steps. More than {@link STALE_LEAF_MAX_STEPS} rows below it are rows
+ * written after it one by one, which end at the thread's newest row, so that row is read instead of following them. A leaf that is
+ * gone is found from the top as a fork finds it ({@link LEAF_DESCENT_MAX_STEPS}); a thread too long for that opens at its newest
+ * row rather than not at all.
  */
 export const resolveLeafRow = async (context: Reader, threadId: Id<"threads">, storedLeafId: string): Promise<Row | null> => {
     const stored = await getThreadRow(context, threadId, storedLeafId);
 
-    if (stored) {
-        return await descendFrom(context, threadId, stored);
+    try {
+        const found = await descendLeafMetered(context, threadId, stored, { maxSteps: stored ? STALE_LEAF_MAX_STEPS : LEAF_DESCENT_MAX_STEPS });
+
+        // Without a meter the descent always ends at the leaf.
+        return "leaf" in found ? found.leaf : null;
+    } catch (error) {
+        if (!isPathTooLong(error)) {
+            throw error;
+        }
+
+        return await newestRow(context, threadId);
     }
-
-    const { tree } = await loadBranchTree(context, threadId);
-    const leafId = resolveActivePath(tree, storedLeafId).at(-1);
-
-    return leafId ? await getThreadRow(context, threadId, leafId) : null;
 };
 
 /** The most steps `resolveLeafRowBounded` takes down from the top of a thread before it gives up (about 3 reads a step). */
@@ -315,7 +333,7 @@ const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: R
 
 /**
  * `resolveLeafRow` for a copy: the same displayed leaf, read a bounded amount at a time. A stored leaf that exists is descended by
- * latest child (`descendFrom`'s answer); one that no longer exists is not answered by loading the whole thread, but found from the top
+ * latest child; one that no longer exists is not answered by loading the whole thread, but found from the top
  * as `resolveActivePath` finds it. Either way a step is one read of the explicit children (at most `LATEST_CHILD_CANDIDATES`), one
  * `rowAfter` and one parent check, so sibling replies and inactive branches are never read, and at most `maxSteps` steps are taken;
  * a longer descent throws `pathTooLongError`.
@@ -333,7 +351,7 @@ export const resolveLeafRowBounded = async (
     maxSteps: number = LEAF_DESCENT_MAX_STEPS,
     meter?: ByteMeter,
 ): Promise<Row | null> => {
-    // A stored leaf is descended from by the same bounded step as the walk from the top: `descendFrom` would read every sibling reply
+    // A stored leaf is descended from by the same bounded step as the walk from the top, never by reading every sibling reply
     // under each row on the way down. A gone leaf starts from the top of the thread.
     const from = await getThreadRow(context, threadId, storedLeafId);
 
@@ -460,54 +478,67 @@ export const loadActivePathTail = async (context: Reader, threadId: Id<"threads"
     return rows;
 };
 
+/** The rows a context window counts: what the newest `rows` of a thread's list are filtered down to (`agent/client/search.ts`). */
+export interface ContextWindow {
+    excludeToolMessages?: boolean;
+    /** Successful rows the window holds. */
+    rows: number;
+}
+
 /**
- * The ids an agent may read as history when generating for `prompt`, top first.
+ * The ids an agent may read as history when generating for `prompt`, top first, as far back as `window` reaches: its caller
+ * keeps the newest `window.rows` successful rows of the thread that are on this path, and none of those can sit above the
+ * `window.rows`-th successful row of the path itself.
  *
  * Always the prompt's ancestors. A USER prompt stops there: anything already
  * hanging off it is a sibling reply the user asked to replace. Any other
  * prompt (a tool result resumed after approval) also keeps the reply it is
  * continuing — the latest chain below it.
  */
-export const contextPathIds = async (context: Reader, threadId: Id<"threads">, prompt: Row): Promise<string[]> => {
-    const { rows: ancestors } = await walkPath(context, threadId, prompt, { limit: Infinity });
-    const ids = ancestors.toReversed().map((row) => row._id as string);
+export const contextPathIds = async (context: Reader, threadId: Id<"threads">, prompt: Row, window: ContextWindow): Promise<string[]> => {
+    const newestFirst: string[] = [];
+    let cursor: Row | null = prompt;
+    let counted = 0;
+
+    while (cursor && counted < window.rows && newestFirst.length < CONTEXT_WALK_ROWS) {
+        const { next, rows }: { next: Row | null; rows: Row[] } = await walkPath(context, threadId, cursor, {
+            limit: Math.min(window.rows - counted, MAX_BATCH),
+        });
+
+        newestFirst.push(...rows.map((row) => row._id as string));
+        counted += rows.filter((row) => row.status === "success" && !(window.excludeToolMessages === true && row.tool)).length;
+        cursor = next;
+    }
+
+    const ids = newestFirst.toReversed();
 
     if ((prompt.message as { role?: string } | undefined)?.role === "user") {
         return ids;
     }
 
-    const leaf = await descendFrom(context, threadId, prompt);
-    const { rows: continuation } = await walkPath(context, threadId, leaf, { limit: Infinity, stopAtId: prompt._id });
+    // The window ends with the prompt's own turn, so the chain below it is followed no further than that.
+    let below: Row | null = await latestChildOf(context, threadId, prompt);
 
-    return [...ids, ...continuation.toReversed().map((row) => row._id as string)];
-};
-
-/** The whole displayed path, top first: every row for a thread that never branched. */
-export const loadActivePath = async (context: Reader, threadId: Id<"threads">, storedLeafId: string | null | undefined): Promise<Row[]> => {
-    if (storedLeafId) {
-        const tail = await loadActivePathTail(context, threadId, storedLeafId, Infinity);
-
-        return tail.toReversed();
+    for (let step = 0; below && below.order <= prompt.order && step < LEAF_DESCENT_MAX_STEPS; step += 1) {
+        ids.push(below._id);
+        below = await latestChildOf(context, threadId, below);
     }
 
-    return await context.db
-        .query("messages")
-        .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", threadId))
-        .collect();
+    return ids;
 };
 
 /**
  * Which of `candidates` sit on the thread's displayed path. The walk starts at
  * the leaf and ends at the oldest candidate, so it costs what lies between the
- * two rather than the whole thread; `limit` caps it, and a candidate past the
- * cap reads as off the path.
+ * two rather than the whole thread. `limit` caps it; for a candidate past the cap,
+ * `beyond` says what the caller gets: off the path, on it, or a `pathTooLongError`.
  */
 export const candidatesOnActivePath = async (
     context: Reader,
     threadId: Id<"threads">,
     storedLeafId: string,
     candidates: ReadonlyArray<{ _id: string; order: number }>,
-    { limit = Infinity }: { limit?: number } = {},
+    { beyond = "off", limit = ACTIVE_PATH_WALK_ROWS }: { beyond?: "off" | "on" | "throw"; limit?: number } = {},
 ): Promise<Set<string>> => {
     const leaf = candidates.length > 0 ? await resolveLeafRow(context, threadId, storedLeafId) : null;
 
@@ -515,11 +546,15 @@ export const candidatesOnActivePath = async (
         return new Set();
     }
 
-    const wanted = new Set(candidates.map((row) => row._id));
-    const { rows } = await walkPath(context, threadId, leaf, {
-        limit,
-        stopBelowOrder: Math.min(...candidates.map((row) => row.order)),
-    });
+    const oldest = Math.min(...candidates.map((row) => row.order));
+    const { next, rows } = await walkPath(context, threadId, leaf, { limit, stopBelowOrder: oldest });
+    const walked = new Set(rows.map((row) => row._id as string));
+    // The row the walk stopped before, when the cap ended it: candidates at or above it were not looked at.
+    const unread = next && next.order >= oldest ? next : undefined;
 
-    return new Set(rows.map((row) => row._id as string).filter((id) => wanted.has(id)));
+    if (unread && beyond === "throw") {
+        throw pathTooLongError();
+    }
+
+    return new Set(candidates.filter((row) => walked.has(row._id) || (beyond === "on" && unread && row.order <= unread.order)).map((row) => row._id));
 };

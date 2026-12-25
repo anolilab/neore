@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { peekComposerDraft, saveComposerDraft } from "../../split/composer-drafts";
+import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
 import useComparisonChat from "./use-comparison-chat";
@@ -11,9 +12,11 @@ const settings = { newChatsTemporary: false };
 const mutations: { args: Record<string, unknown>; name: string }[] = [];
 // Holds the comparison link write open (or fails it) so a test can see what the column's first request waits for.
 const linkGate: { pending?: Promise<void> } = {};
+// Makes one link write fail: asked for each, answers whether this one throws.
+const mutationFailure: { createThread?: () => boolean; once?: () => boolean } = {};
 
 const harness = vi.hoisted(() => {
-    return { navigate: vi.fn(async () => {}), showError: vi.fn() };
+    return { navigate: vi.fn(async () => {}), session: { userId: undefined as string | undefined }, showError: vi.fn() };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -39,7 +42,7 @@ vi.mock("@lingui/react/macro", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: undefined };
+            return { data: harness.session.userId ? { user: { id: harness.session.userId } } : undefined };
         },
     };
 });
@@ -92,6 +95,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return { name: "createThreadRelationshipPublic" };
                             },
                         },
+                        softDeleteThread: {
+                            mutationOptions: () => {
+                                return { name: "softDeleteThread" };
+                            },
+                        },
                     },
                 },
             };
@@ -111,6 +119,14 @@ vi.mock("@tanstack/react-query", () => {
 
                     if (options.name === "createThreadRelationshipPublic") {
                         await linkGate.pending;
+
+                        if (mutationFailure.once?.()) {
+                            throw new Error("link refused");
+                        }
+                    }
+
+                    if (options.name === "createThread" && mutationFailure.createThread?.()) {
+                        throw new Error("create refused");
                     }
 
                     return options.name === "createThread" ? `thread-${mutations.length}` : undefined;
@@ -130,6 +146,8 @@ const createdThreads = () => mutations.filter((entry) => entry.name === "createT
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mutationFailure.once = undefined;
+    mutationFailure.createThread = undefined;
     mutations.length = 0;
     useChatUIStore.getState().clearComposer();
     saveComposerDraft("thread-1", {});
@@ -375,27 +393,34 @@ describe("useComparisonChat first send refused by a child", () => {
             }),
         );
     };
-    const send = async (draftFrom?: "promptLink") => {
+    const send = async (draftFrom?: "promptLink", attachments: PendingAttachment[] = []) => {
         const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
 
         useChatUIStore.getState().setComposerText("compare these");
 
         await act(async () => {
-            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"], [], draftFrom);
+            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"], attachments, draftFrom);
         });
 
         return result;
     };
     // The parent is the first thread the mocked mutation creates.
     const parentDraft = () => peekComposerDraft("thread-1");
+    const deletedIds = () => mutations.filter((entry) => entry.name === "softDeleteThread").map((entry) => entry.args.threadId);
 
     beforeEach(() => {
+        harness.session.userId = undefined;
+        harness.navigate.mockImplementation(async () => {});
         vi.spyOn(console, "error").mockImplementation(() => {});
     });
 
     it("clears the composer and shows nothing when every model took it", async () => {
         answerBy({});
         await send();
+        // The hand-over is asynchronous: give it the chance it would need before saying nothing arrived.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
 
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-1" }, to: "/chat/$threadId" });
         expect(harness.showError).not.toHaveBeenCalled();
@@ -450,5 +475,140 @@ describe("useComparisonChat first send refused by a child", () => {
         expect(harness.showError).toHaveBeenCalledOnce();
         expect(useChatUIStore.getState().composerText).toBe("compare these");
         expect(parentDraft()).toBeUndefined();
+    });
+
+    it("settles and keeps the draft when the navigation never resolves", async () => {
+        answerBy({ "model-b": () => Response.json({ error: "PAUSED" }, { status: 409 }) });
+        harness.navigate.mockImplementation(() => new Promise<void>(() => {}));
+        await send();
+
+        expect(harness.showError).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+        expect(useChatUIStore.getState().composerText).toBe("");
+    });
+
+    it("hands a signed-in person's draft, mark and files to the parent's stored draft", async () => {
+        harness.session.userId = "user-1";
+        answerBy({ "model-b": () => Response.json({ error: "PAUSED" }, { status: 409 }) });
+
+        const file = { file: new File([""], "a.png"), fileId: "file-1", id: "att-1", name: "a.png", status: "complete", type: "image" } as PendingAttachment;
+
+        await send("promptLink", [file]);
+
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+        expect(parentDraft()).toMatchObject({ composerDraftFrom: "promptLink" });
+        expect(parentDraft()?.composerAttachments.map((attachment) => attachment.fileId)).toStrictEqual(["file-1"]);
+        expect(localStorage.getItem("neore-draft:user-1:thread-1")).not.toBeNull();
+    });
+
+    it("names a column whose link could not be written, and hands over no draft when the others took it", async () => {
+        answerBy({});
+
+        let links = 0;
+
+        // The second child's link write fails; the first child's goes through.
+        mutationFailure.once = () => {
+            links += 1;
+
+            return links === 2;
+        };
+        await send();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe("model-b could not be added to the comparison.");
+        expect(useChatUIStore.getState().composerText).toBe("");
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        // A resend from the parent reaches only the linked column, so the draft is not handed over.
+        expect(parentDraft()).toBeUndefined();
+        // The thread made for the column whose link failed stays: the link may have been saved.
+        expect(deletedIds()).toStrictEqual([]);
+    });
+
+    it("names both groups and hands the draft over when one column was refused and another was never added", async () => {
+        const paused = () => Response.json({ error: "PAUSED" }, { status: 409 });
+
+        answerBy({ "model-a": paused });
+
+        let links = 0;
+
+        mutationFailure.once = () => {
+            links += 1;
+
+            return links === 2;
+        };
+        await send();
+
+        // No "sending again repeats it" note: the only column that joined is the one that refused.
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe(
+            "Not sent to Model A. This is paused, so nothing new starts. Your message is still in the composer. model-b could not be added to the comparison.",
+        );
+        await vi.waitFor(() => expect(parentDraft()?.composerText).toBe("compare these"));
+    });
+
+    it("removes the parent this send made, keeps the draft and does not navigate when no column was created", async () => {
+        answerBy({});
+        mutationFailure.once = () => true;
+        await send();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        // Only the parent this send made; the children whose links failed stay.
+        expect(deletedIds()).toStrictEqual(["thread-1"]);
+        expect(parentDraft()).toBeUndefined();
+    });
+
+    it("never removes a parent that was there before", async () => {
+        answerBy({});
+        mutationFailure.once = () => true;
+
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt", parentThreadId: "existing" }));
+
+        useChatUIStore.getState().setComposerText("compare these");
+        await act(async () => {
+            await result.current.sendComparisonMessage("compare these", ["model-a", "model-b"]);
+        });
+
+        // The parent from props stays.
+        expect(deletedIds()).toStrictEqual([]);
+        expect(useChatUIStore.getState().composerText).toBe("compare these");
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("names a column whose thread could not be created, and trashes nothing for it", async () => {
+        answerBy({});
+
+        let creates = 0;
+
+        // The parent is the first create; the second child's thread (the third create) fails.
+        mutationFailure.createThread = () => {
+            creates += 1;
+
+            return creates === 3;
+        };
+        await send();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(String(harness.showError.mock.calls[0]?.[0])).toBe("model-b could not be added to the comparison.");
+        expect(deletedIds()).toStrictEqual([]);
+    });
+
+    it("never removes a parent kept in the hook's state from an earlier send", async () => {
+        answerBy({});
+
+        const { result } = renderHook(() => useComparisonChat({ jwtToken: "jwt" }));
+
+        await act(async () => {
+            await result.current.sendComparisonMessage("first", ["model-a", "model-b"]);
+        });
+        mutationFailure.once = () => true;
+        useChatUIStore.getState().setComposerText("second");
+        await act(async () => {
+            await result.current.sendComparisonMessage("second", ["model-a", "model-b"]);
+        });
+
+        expect(deletedIds()).not.toContain("thread-1");
+        expect(useChatUIStore.getState().composerText).toBe("second");
     });
 });

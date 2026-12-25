@@ -84,7 +84,7 @@ export const PREVIEW_MESSAGE_MAX_LENGTH = 2000;
 /**
  * Runs inside the frame. Forwards `console.error`/`console.warn`, uncaught
  * errors, unhandled rejections and CSP violations to the parent, and gives the
- * page `neore.reply(text)`, which asks the parent to put `text` in the thread's
+ * page the app's colours as `--neore-*` variables (`preview-theme.ts`) and `neore.reply(text)`, which asks the parent to put `text` in the thread's
  * composer (`preview-reply.ts` says what the parent takes). Target origin
  * is `*` because the frame's own origin is opaque; the payload is only text the
  * artifact already contains, and the parent authenticates by `event.source`.
@@ -124,6 +124,13 @@ const BRIDGE_SCRIPT = `(function () {
   addEventListener("securitypolicyviolation", function (event) {
     send("warn", ["Blocked by preview policy (" + event.effectiveDirective + "):", event.blockedURI || "inline"]);
   });
+  // The app's colours (preview-theme.ts), sent again when the person changes the theme: the page is not reloaded for it.
+  addEventListener("message", function (event) {
+    var data = event.data;
+    if (parent === window || event.source !== parent || !data || data.source !== SOURCE || data.type !== "theme" || typeof data.css !== "string") return;
+    var style = document.getElementById("neore-theme");
+    if (style) style.textContent = data.css;
+  });
   // Opened on its own (a new tab) the page has no parent to answer to, so it gets no reply function to offer a control for.
   if (parent !== window) {
     window.neore = Object.freeze({
@@ -136,6 +143,12 @@ const BRIDGE_SCRIPT = `(function () {
     });
   }
 })();`;
+
+/** Where the app's colours go: empty until the document is handed to a frame (`withPreviewTheme`), so a theme change is no new document. */
+const THEME_SLOT = '<style id="neore-theme"></style>';
+
+/** The document with the app's colours in it, for the frame about to render it. `css` comes from `previewThemeCss`, which lets no markup through. */
+export const withPreviewTheme = (html: string, css: string): string => html.replace(THEME_SLOT, () => `<style id="neore-theme">${css}</style>`);
 
 const SVG_FRAME_STYLE = "<style>html,body{margin:0;height:100%}body{display:grid;place-items:center}body>svg{max-width:100%;max-height:100vh}</style>";
 
@@ -152,6 +165,7 @@ export const buildPreviewSrcdoc = (content: string, language: PreviewLanguage): 
         '<meta charset="utf-8">',
         '<base target="_blank">',
         `<script>${BRIDGE_SCRIPT}</script>`,
+        THEME_SLOT,
         language === "svg" ? SVG_FRAME_STYLE : "",
     ].join("");
 

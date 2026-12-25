@@ -39,6 +39,24 @@ describe("isToolAvailable", () => {
         vi.unstubAllEnvs();
     });
 
+    it("offers sendSecret only where it is switched on and there is a sandbox to read from", () => {
+        vi.stubEnv("E2B_API_KEY", "key");
+
+        expect(isToolAvailable("sendSecret")).toBe(false);
+
+        vi.stubEnv("AGENT_SENDS_SECRETS", "false");
+
+        expect(isToolAvailable("sendSecret")).toBe(false);
+
+        vi.stubEnv("AGENT_SENDS_SECRETS", "true");
+
+        expect(isToolAvailable("sendSecret")).toBe(true);
+
+        vi.stubEnv("E2B_API_KEY", "");
+
+        expect(isToolAvailable("sendSecret")).toBe(false);
+    });
+
     it("should return true for tools with no env requirements", () => {
         expect(isToolAvailable("dateTime")).toBe(true);
         expect(isToolAvailable("createDocument")).toBe(true);

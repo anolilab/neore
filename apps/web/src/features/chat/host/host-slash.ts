@@ -3,6 +3,8 @@
  * the composer's keyboard and the tests read the same rules. Matching is by prefix, as the cloud composer's menu does.
  */
 
+import { skillTriggerAtCursor } from "../thread/skill-trigger";
+
 export interface AgentCommand {
     description?: string;
     hint?: string;
@@ -17,29 +19,34 @@ export interface SlashContext {
     end: number;
     /** The text typed after the `/`, up to the cursor. */
     query: string;
-    /** Where the `/` sits in the text. */
+    /** Where the `/` (or `$`) sits in the text. */
     start: number;
+    /** What opened the menu. `$` lists the agent's own commands and skills only, not the app's. */
+    trigger: "$" | "/";
 }
 
 const SLASH_BEFORE_CURSOR = /(?:^|\s)\/(\S*)$/u;
 
 /**
  * The `/` the cursor is in: a `/` at the start of the text or after a whitespace, with no whitespace between it and the
- * cursor. Null when the cursor is not in one.
+ * cursor. A `$` opens the same menu (`skill-trigger.ts`), since agents list their skills as commands. Null when the cursor is in neither.
  */
 export const slashAtCursor = (text: string, cursor: number): SlashContext | null => {
     const before = text.slice(0, cursor);
     const match = SLASH_BEFORE_CURSOR.exec(before);
 
+    const rest = WORD_AFTER_CURSOR.exec(text.slice(cursor))?.[0] ?? "";
+    const end = cursor + rest.length;
+
     if (match === null) {
-        return null;
+        const skill = skillTriggerAtCursor(text, cursor);
+
+        return skill && { ...skill, end, trigger: "$" };
     }
 
     const query = match[1] ?? "";
-    const start = before.length - query.length - 1;
-    const rest = WORD_AFTER_CURSOR.exec(text.slice(cursor))?.[0] ?? "";
 
-    return { end: cursor + rest.length, query, start };
+    return { end, query, start: before.length - query.length - 1, trigger: "/" };
 };
 
 /**

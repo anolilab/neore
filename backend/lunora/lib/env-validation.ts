@@ -110,6 +110,8 @@ const toolApiEnvSchema = z.object({
 // signed-storage base and the scheduler's callback origin), so a second
 // required-ness check would only produce a different message for one cause.
 const optionalEnvSchema = z.object({
+    // "true"/"1" offers the agent `sendSecret` (`env.ts`).
+    AGENT_SENDS_SECRETS: z.string().trim().optional(),
     // Android kill switch for the data-only phone push (`notifications/native-push-config.ts`). `off` sends every Android phone
     // the notification-style push again; unset keeps the data-only push on.
     ANDROID_DATA_ONLY_PUSH: z.string().trim().optional(),
