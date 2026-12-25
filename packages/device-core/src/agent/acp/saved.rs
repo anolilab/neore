@@ -88,18 +88,18 @@ fn sealed(scrub: &Scrubber, record: &Record) -> Value {
 impl Agent {
     /// Adds one line to the session's record: **the one writer**. The session is saved from its first prompt; a write that
     /// fails, a file at its size limit and a record the person deleted all end the saving of that session (it goes on, and is
-    /// said once), and the record then says so in a last line, which `session/load` refuses.
-    pub(super) fn save(&mut self, session_id: &str, record: Record) {
+    /// said once), and the record then says so in a last line, which `session/load` refuses. Whether the line was written.
+    pub(super) fn save(&mut self, session_id: &str, record: Record) -> bool {
         let Some(folder) = self.cfg.sessions.clone() else {
-            return;
+            return false;
         };
         let scrub = &self.cfg.scrub;
         let Some(session) = self.sessions.get_mut(session_id) else {
-            return;
+            return false;
         };
 
         if session.saving == Saving::Off {
-            return;
+            return false;
         }
 
         let mut lines = vec![record];
@@ -123,7 +123,7 @@ impl Agent {
                 );
                 session.saving = Saving::Off;
 
-                return;
+                return false;
             }
 
             session.saving = Saving::On;
@@ -139,7 +139,7 @@ impl Agent {
                     session.saving = Saving::Off;
                     eprintln!("neore-host agent: this session is not saved any more: its record was deleted");
 
-                    return;
+                    return false;
                 }
                 Err(error) => format!("its record could not be written ({})", error.kind()),
             };
@@ -150,8 +150,10 @@ impl Agent {
             // The record says it is not complete, so a later load is refused instead of answering with an old conversation.
             let _ = folder.append_last(session_id, &sealed(scrub, &Record::Stopped { why }));
 
-            return;
+            return false;
         }
+
+        true
     }
 
     /// The session's settings changed.
@@ -274,6 +276,8 @@ impl Agent {
         session.join_next_prompt = restored.join_next_prompt;
         session.turn_start = restored.turn_start;
         session.fold.lead = restored.lead;
+        session.fold.handles = restored.handles;
+        session.fold.last_handle = restored.next_handle.saturating_sub(1);
         // The reasoning blocks were not saved: what is sent never carries them, as after a compaction.
         session.fold.edited_at = session.history.len();
 
@@ -481,6 +485,7 @@ mod tests {
         for record in [
             prompt(&long),
             Record::Result {
+                handle: None,
                 id: "c".into(),
                 content: long.clone(),
                 is_error: false,

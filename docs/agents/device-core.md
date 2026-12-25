@@ -577,7 +577,7 @@ that `looks_secret` is never opened for a note and never named (a command that c
 tool's own output is unchanged by the arm, so its names are still bare.
 ## The `s3a` arm
 
-Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds one read-only tool, `recall` (below), only when the agent also has a folder for saved sessions. `equip` (`agent/mod.rs`) turns it into `Config::context_policy`
 (`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
 share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
 the window together refuses a prompt over it.
@@ -601,6 +601,24 @@ the work is on. The swap is made only if every call still pairs with its result 
 room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
 call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
 50 calls of a prompt and in the usage and cost.
+
+**Reading a result back** (`acp/recall.rs`, `agent_sessions::Folder::result_of`). A note that says "run the tool again" is wrong for a
+command that cannot safely be repeated: its output is gone from the conversation and a second run may differ or repeat what it did.
+With the arm, the record and the tool, each result of more than `fold_floor` bytes gets a **handle** (`T7`) when it is made: one
+more key (`"h"`) on the `result` line the record already writes (scrubbed and cut at `MAX_FIELD` like every line), so nothing is
+stored twice and a result whose line could not be written has no handle (`Agent::save` says whether it wrote). The session keeps
+the handle by where the result sits (`FoldState::handles`, moved by a compaction and dropped with the messages a refused turn
+takes out; a load derives it from the lines, `saved/record.rs`, and carries on from the highest handle written). A fold note
+names the handle ("Call recall with T7 to read it again."); one with no handle says the output is gone and that running the tool
+again may differ or repeat its effect, and no note tells a model to run a tool again. A compaction's summary is followed by a list
+that the agent writes, not the model (`fold::with_index`: `T7 Read big.txt (7200 bytes)`, at most 60 entries, the newest kept,
+earlier lists carried into the next summary), and the text the summary is made from tags each result with its handle. `recall`
+takes a `handle` and an `offset` (bytes) and nothing else: it reads the one record of the session the call is made in
+(`Ctx::session`, an id of the exact shape, a regular file, never a link), reads it without repairing a line the writer may be in
+the middle of, scrubs what it returns again and cuts it to the result cap (`Ctx::result_cap`, else 30 KiB) with the offset of
+the rest. It asks nothing (`needs_permission` false: it can read nothing the person's folders hold) and holds no file
+(`Footprint::Free`). It is registered only with the arm and a folder for saved sessions; without them there is no handle and no
+tool, and the history is sent as it was.
 
 **Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
 (never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
