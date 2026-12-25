@@ -628,6 +628,24 @@ describe("the relay", () => {
             await expect(object.storedKeys()).resolves.toEqual([]);
         });
 
+        it("waits for an app that shows the page past the relay and says that somebody looks at it", async () => {
+            const { computer, host, id } = await relay.share();
+            const cookie = await relay.enter(id);
+            const object = await relay.object(id);
+            const before = await object.lastLook();
+
+            expect((await relay.fetch(`${host}/__neore/here`)).status).toBe(401);
+            await new Promise((resolve) => {
+                setTimeout(resolve, 5);
+            });
+            await expect(object.lastLook()).resolves.toBe(before);
+            // As an app asks, which is no browser.
+            expect((await relay.fetch(`${host}/__neore/here`, { headers: { Cookie: cookie } })).status).toBe(204);
+            await expect(object.lastLook()).resolves.toBeGreaterThan(before);
+            // The computer is not asked.
+            expect(computer.opened).toEqual([]);
+        });
+
         it("comes for a computer that breaks the agreement", async () => {
             for (const bytes of [new Uint8Array([99, 0, 0, 0, 1]), new Uint8Array(3), encodeFrame("open", 1, encoder.encode("{}"))]) {
                 const { computer } = await relay.share();

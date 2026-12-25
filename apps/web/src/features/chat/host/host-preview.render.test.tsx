@@ -15,6 +15,7 @@ const state = vi.hoisted(() => {
         ask: vi.fn(),
         capabilities: undefined as string[] | undefined,
         entered: [] as unknown[][],
+        openWindow: vi.fn(),
         share: undefined as { port: number; seenAt: number; until: number } | null | undefined,
         stop: vi.fn(),
         stopFailed: false,
@@ -63,6 +64,7 @@ vi.mock("@/lib/native/bridge", () => {
     return {
         hasNativeCapability: (name: string) => state.capabilities?.includes(name) === true,
         isNativeShell: () => state.capabilities !== undefined,
+        openNativeSharedPreview: state.openWindow,
     };
 });
 
@@ -195,6 +197,22 @@ describe("a shared preview in its chat", () => {
         state.stopFailed = true;
         rerender(<HostPreview threadId="t1" />);
         expect(screen.getByRole("alert").textContent).toContain("Could not stop sharing");
+    });
+
+    it("opens in a window of the desktop app, with what it needs to go straight to the other computer", async () => {
+        // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a computer on a private network
+        const direct = { key: "k", places: [{ address: "10.0.0.1", port: 40_000 }] };
+
+        state.capabilities = ["preview-frames", "preview-window"];
+        state.ask.mockResolvedValue({ action: "https://good.example/", direct, open: true, ticket: "ticket-1" });
+        state.openWindow.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        shown();
+        await click("Open in a window");
+        expect(state.ask).toHaveBeenCalledWith({ direct: true, threadId: "t1" });
+        expect(state.openWindow).toHaveBeenCalledWith({ action: "https://good.example/", direct, port: 5173, ticket: "ticket-1" });
+        expect(screen.queryByRole("alert")).toBeNull();
+        await click("Open in a window");
+        expect(screen.getByRole("alert").textContent).toContain("could not be opened");
     });
 
     it("offers what the desktop app can do: a frame where it knows of previews, and never a tab", () => {

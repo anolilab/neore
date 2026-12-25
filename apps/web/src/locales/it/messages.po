@@ -29009,6 +29009,10 @@ msgstr "Apri la home"
 msgid "Open in a new tab"
 msgstr "Apri in una nuova scheda"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "Apri in una finestra"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"

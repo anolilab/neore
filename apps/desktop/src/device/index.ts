@@ -35,6 +35,7 @@ import { AcpManager } from "../acp/manager";
 import { MoveRefused, runMove } from "../acp/move";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
+import type { DirectSetting } from "../acp/preview/direct/setting";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, agentSpawner } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
@@ -547,6 +548,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             connect: (url, ticket) =>
                 new WebSocket(url, { allowSynchronousEvents: false, followRedirects: false, handshakeTimeout: 15_000, headers: { Authorization: `Bearer ${ticket}` }, maxPayload: 256 * 1024, perMessageDeflate: false }),
             domain,
+            isDirectOn: () => options.directPreviews?.get() === true,
             post: async (claims) => {
                 const { deviceId } = JSON.parse(core.status()) as { deviceId: string | null };
 
@@ -2272,6 +2274,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPreviewClose, (id) => requireAcp().closePreview(readSessionId(id)));
 
     // Sharing an open preview: this window only, like opening it, and a question of the system's on top (`sharePreview`).
+    // `null` in a build without a relay, where there is nothing to switch.
+    local(LOCAL_CHANNEL.previewDirectGet, () => (previewDomain() === undefined ? null : options.directPreviews?.get() === true));
+    local(LOCAL_CHANNEL.previewDirectSet, (isOn) => {
+        if (typeof isOn !== "boolean") {
+            throw new TypeError("the switch for direct connections must be on or off");
+        }
+
+        options.directPreviews?.set(isOn);
+        // Not waited for: what is shared now changes at once, and the switch is saved either way.
+        state.acp?.directPreviewsChanged();
+    });
     local(LOCAL_CHANNEL.acpPreviewShareOffered, () => requireAcp().canSharePreviews);
     local(LOCAL_CHANNEL.acpPreviewShare, async (id) => await requireAcp().sharePreview(readSessionId(id)));
     local(LOCAL_CHANNEL.acpPreviewUnshare, (id) => requireAcp().unsharePreview(readSessionId(id)));
@@ -2399,6 +2412,8 @@ const promptSummary = ({ body }: Prompt): string => {
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
     browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "recordings" | "setEnabled">;
+    /** Whether this computer and the person's others connect directly for a shared preview. */
+    directPreviews?: DirectSetting;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */

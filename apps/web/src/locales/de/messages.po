@@ -29009,6 +29009,10 @@ msgstr "Startseite öffnen"
 msgid "Open in a new tab"
 msgstr "In neuem Tab öffnen"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a window"
+msgstr "In einem Fenster öffnen"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"

@@ -16,6 +16,7 @@
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
+    "add-preview-places-acp-sessions",
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
     "add-pull-request-watch-notes",
@@ -4358,6 +4359,33 @@
               "nullable": false,
               "optional": false,
               "unique": false
+            },
+            "places": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "object",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "fields": {
+                  "address": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "refined": true
+                  },
+                  "port": {
+                    "kind": "number",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              }
             },
             "port": {
               "kind": "number",

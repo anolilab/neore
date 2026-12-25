@@ -161,6 +161,15 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
             : undefined,
         /** Opens a page in its own window. The site checks the `page-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openPageWindow: (pageId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openPageWindow, pageId),
+
+        /**
+         * Opens a page that another computer of the person's shares, in a window of its own: directly from that computer where the two reach each other, else
+         * through the relay. `false` when neither is there. Exposed only with the `preview-window` capability.
+         */
+        openSharedPreview: capabilities.includes("preview-window")
+            ? (request: { action: string; direct?: { key: string; places: { address: string; port: number }[] }; port: number; ticket: string }): Promise<boolean> =>
+                ipcRenderer.invoke(CHANNEL.openSharedPreview, { action: request.action, direct: request.direct, port: request.port, ticket: request.ticket })
+            : undefined,
         /** Opens a thread in its own window. The site checks the `thread-windows` capability first (`bridge.ts`); the main process checks the sender and the id. */
         openThreadWindow: (threadId: string): Promise<void> => ipcRenderer.invoke(CHANNEL.openThreadWindow, threadId),
         /** Number of chats waiting for the person, for the dock / launcher badge; the main process clamps it to 0..999. */
