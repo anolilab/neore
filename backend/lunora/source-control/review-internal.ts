@@ -5,13 +5,29 @@
  */
 import { v } from "lunorash/server";
 
-import { internalMutation } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSubmitting, withoutSent } from "./draft-logic";
 import { draftFor } from "./review-drafts";
 import { vDraftComment, vReviewVerdict } from "./validators";
 
 const address = { number: v.number(), repository: v.string().max(MAX_LENGTH.short), userId: v.string().max(MAX_LENGTH.id) };
+
+/**
+ * Whether the person has a review of this pull request under way: comments, a summary, or a verdict that is no approval. One being
+ * posted right now counts as well. An approval sent on its own must not go past any of these.
+ */
+export const hasReviewUnderWay = internalQuery
+    .input(address)
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const draft = await draftFor(ctx, args.userId, args.repository, args.number);
+
+        return (
+            draft !== null &&
+            (draft.comments.length > 0 || draft.body.trim() !== "" || (draft.verdict !== null && draft.verdict !== "approve") || isSubmitting(draft, ctx.now))
+        );
+    });
 
 /** Takes the draft for one submit. A claim whose lease ran out is taken over: its submitter died. */
 export const claimDraftForSubmit = internalMutation

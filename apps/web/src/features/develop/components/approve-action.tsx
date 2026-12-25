@@ -7,21 +7,19 @@ import { VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Check } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 
-import { hasQueuedSaves, queueSave, reviewQueueKey } from "../lib/review-saves";
-import { isSessionUnder } from "../lib/session-live";
+import { hasQueuedSaves, reviewQueueKey } from "../lib/review-saves";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
-import { useDraftMutations, useReviewActions, useReviewDraft, useReviewStanding } from "../lib/use-review";
+import { useReviewActions, useReviewDraft, useReviewStanding } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
-import type { ReviewFeedback } from "../lib/use-submit-feedback";
-import { useSubmitFeedback } from "../lib/use-submit-feedback";
 
 /**
  * Approves a change from its header in two clicks: the first asks, the second posts an approval of the version on screen. Offered to a
  * person who did not write the change and has not approved this version yet, once the host has said both. A review already started is
- * never sent by it: the button then leads to the review panel, where its comments and summary are.
+ * never sent by it: the button then leads to the review panel, where its comments and summary are, and the server refuses an approval that
+ * would go past one this page has not heard of yet (`approvePullRequest`).
  *
  * Mounted anew for each version of the change (`key`), so a first click never confirms a version that came after it.
  */
@@ -54,30 +52,13 @@ const ApproveAction = ({
     const canApprove = isHostCapabilityAvailable(capabilities, VERDICT_CAPABILITIES.approve) && isHostCapabilityAvailable(capabilities, "review.read");
     const standing = useReviewStanding(address, headSha, canApprove);
     const draft = useReviewDraft(canApprove ? address : undefined);
-    const { setReview } = useDraftMutations();
-    const { submit } = useReviewActions(address);
+    const { approve: post } = useReviewActions(address);
     const messages = useReviewMessages(hostLabel);
-    const submitFeedback = useSubmitFeedback(hostLabel);
     const userId = useDevelopUser();
     const grant = useDevelopGrant(userId);
     const [confirming, setConfirming] = useState(false);
     const [approving, setApproving] = useState(false);
-    const [feedback, setFeedback] = useState<ReviewFeedback | null>(null);
-    const mounted = useRef(true);
-    const staleNow = useRef(stale);
-
-    useLayoutEffect(() => {
-        staleNow.current = stale;
-    }, [stale]);
-
-    useLayoutEffect(() => {
-        mounted.current = true;
-
-        return () => {
-            mounted.current = false;
-        };
-    }, []);
-
+    const [feedback, setFeedback] = useState<string | null>(null);
     const viewer = !standing.isError && standing.data?.status === "ok" ? standing.data.viewer : null;
 
     // `undefined` while the draft loads: whether a review was started is not known yet, so nothing is offered.
@@ -106,14 +87,12 @@ const ApproveAction = ({
         (stored !== null && (stored.comments.length > 0 || stored.body.trim() !== "" || (stored.verdict !== null && stored.verdict !== "approve")));
 
     const approve = async () => {
-        const queueKey = reviewQueueKey(userId, address);
-
         setConfirming(false);
         setFeedback(null);
 
         // A save from the review panel is on its way: what it stores is a review started there.
-        if (userId === undefined || stale || hasQueuedSaves(queueKey) || !navigator.onLine) {
-            setFeedback({ kind: "error", text: messages.edit("failed") });
+        if (userId === undefined || stale || hasQueuedSaves(reviewQueueKey(userId, address))) {
+            setFeedback(t`Nothing was posted. Try again in a moment.`);
 
             return;
         }
@@ -121,44 +100,33 @@ const ApproveAction = ({
         setApproving(true);
 
         try {
-            const saved = await queueSave(queueKey, async () => {
-                if (!isSessionUnder(userId, grant)) {
-                    return false;
+            const outcome = await post.mutateAsync({ confirmedBy: userId, expected: { baseBranch, baseSha, headSha }, grant });
+
+            switch (outcome.status) {
+                case "account_changed":
+                case "grant_ended": {
+                    setFeedback(t`Your sign-in changed before the approval was sent. Nothing was posted.`);
+
+                    break;
                 }
-
-                const outcome = await setReview.mutateAsync({ ...address, body: "", commitId: headSha, verdict: "approve" });
-
-                if (outcome.status !== "ok") {
-                    setFeedback({ kind: "error", text: messages.edit(outcome.status) });
+                case "ok": {
+                    break;
                 }
+                case "review_started": {
+                    setFeedback(t`You have a review of this change under way. Finish or discard it first. Nothing was posted.`);
 
-                return outcome.status === "ok";
-            });
-
-            if (!saved || !mounted.current) {
-                return;
+                    break;
+                }
+                default: {
+                    setFeedback(messages.write(outcome));
+                }
             }
-
-            // The page was read again while the verdict was saved, and is not confirmed yet: the approval waits in the review panel.
-            if (staleNow.current) {
-                setFeedback({ kind: "error", text: messages.edit("failed") });
-
-                return;
-            }
-
-            const outcome = await submit.mutateAsync({
-                confirmedBy: userId,
-                expected: { baseBranch, baseSha, headSha },
-                grant,
-                stillOpen: () => mounted.current,
-            });
-
-            setFeedback(submitFeedback.of(outcome) ?? null);
         } catch {
-            setFeedback(submitFeedback.lost);
-        } finally {
-            setApproving(false);
+            // The action may have run to the host before the answer was lost.
+            setFeedback(t`Could not confirm that the approval was posted. Check on ${hostLabel} before you try again.`);
         }
+
+        setApproving(false);
     };
 
     const idleLabel = confirming ? t`Confirm approval` : t`Approve`;
@@ -166,9 +134,9 @@ const ApproveAction = ({
 
     return (
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {feedback !== null && feedback.kind !== "success" && (
-                <p className={feedback.kind === "error" ? "text-destructive text-xs" : "text-muted-foreground text-xs"} role="alert">
-                    {feedback.text}
+            {feedback !== null && (
+                <p className="text-destructive text-xs" role="alert">
+                    {feedback}
                 </p>
             )}
             {started ? (
@@ -180,11 +148,12 @@ const ApproveAction = ({
                     disabled={approving || stale || stored?.submitting === true}
                     focusableWhenDisabled
                     onBlur={() => setConfirming(false)}
-                    onClick={() => {
-                        if (confirming) {
-                            void approve();
-                        } else {
+                    onClick={(event) => {
+                        if (!confirming) {
                             setConfirming(true);
+                        } else if (event.detail <= 1) {
+                            // The second press of a double-click confirms nothing: the question was not read yet. A key press has no count.
+                            void approve();
                         }
                     }}
                     size="sm"

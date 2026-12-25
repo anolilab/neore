@@ -11469,6 +11469,10 @@ msgstr "Die Unterhaltung konnte nicht komprimiert werden. Bitte versuche es erne
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "Es ließ sich nicht bestätigen, dass {0} erneut gestartet wurde. Prüfe {hostLabel}, bevor du es erneut versuchst."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+msgstr "Es konnte nicht bestätigt werden, dass die Genehmigung gesendet wurde. Prüfe es auf {hostLabel}, bevor du es erneut versuchst."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "Es konnte nicht bestätigt werden, dass die Tools des Bots gespeichert wurden. Prüfe sie und versuche es erneut."
@@ -28884,6 +28888,10 @@ msgstr "Nichts zu stoppen: Diese Ausführung war bereits beendet."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Es wurde nichts archiviert. Versuche es erneut."
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Nothing was posted. Try again in a moment."
+msgstr "Es wurde nichts gesendet. Versuche es gleich noch einmal."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
@@ -50259,6 +50267,10 @@ msgstr "Du erhältst eine Benachrichtigung, wenn ein Lauf endet, deine Prüfung 
 msgid "You handed the browser back to the agent."
 msgstr "Du hast den Browser an den Agenten zurückgegeben."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+msgstr "Du hast ein Review dieser Änderung begonnen. Schließe es erst ab oder verwirf es. Es wurde nichts gesendet."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "Du hast so viele offene Vorschläge wie möglich. Nimm zuerst einen zurück."
@@ -51064,6 +51076,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "Deine Nebenfrage"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Your sign-in changed before the approval was sent. Nothing was posted."
+msgstr "Deine Anmeldung hat sich geändert, bevor die Genehmigung gesendet wurde. Es wurde nichts gesendet."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."
