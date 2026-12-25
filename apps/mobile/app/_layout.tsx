@@ -23,6 +23,7 @@ import { routeAfterSignIn } from "@/notifications/pending-tap";
 import { usePhonePush } from "@/notifications/use-phone-push";
 import { OfflineProvider } from "@/offline/offline-provider";
 import { settleQuietly } from "@/offline/quietly";
+import { pullRequestText } from "@/pull-requests/text";
 import { useShareIn } from "@/share-in/use-share-in";
 
 /** The splash stays up at most this long: a session that is still not known by then shows the app anyway. */
@@ -129,6 +130,8 @@ const SignInGate = () => {
             <Stack.Screen name="projects/[projectId]" options={{ title: "Project" }} />
             <Stack.Screen name="projects/tools/[projectId]" options={{ title: "Servers and apps" }} />
             <Stack.Screen name="skills/index" options={{ title: "Skills" }} />
+            <Stack.Screen name="pull-requests/index" options={{ title: pullRequestText().title }} />
+            <Stack.Screen name="pull-requests/[...address]" options={{ title: pullRequestText().pullRequest }} />
         </Stack>
     );
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { numberDiffLines, parseDiffLines } from "./diff";
+import { numberDiffLines, parseDiffLines } from "./pull-request-diff";
 
 describe("parseDiffLines", () => {
     it("tags each line of a patch", () => {
