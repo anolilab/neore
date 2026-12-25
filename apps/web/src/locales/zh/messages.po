@@ -2366,6 +2366,10 @@ msgstr "一个对话"
 msgid "A chat in stateless mode cannot be filed."
 msgstr "无状态模式的对话无法添加到集合。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat is open, not a comparison"
+msgstr "已打开聊天(非对比)"
+
 #: src/features/home/components/home-page.tsx
 msgid "A chat is waiting for your answer"
 msgstr "有一个对话在等待你的回复"
@@ -2389,6 +2393,10 @@ msgstr "聊天回复已完成"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "在你的电脑上运行的聊天无法开启侧边聊天。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A chat, a side question or the thread list is on the page"
+msgstr "页面上有聊天、旁支问题或会话列表"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -2879,6 +2887,10 @@ msgstr "临时聊天无法移到工作树。"
 #: src/features/chat/move/move-copy.ts
 msgid "A temporary chat cannot move."
 msgstr "临时聊天无法移动。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A text chat is open, not a comparison"
+msgstr "已打开文本聊天(非对比)"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -3898,6 +3910,10 @@ msgstr "在此激活连接后，你将获得一个 webhook URL，需在 Discord 
 msgid "After activating the connection here, you'll get a webhook URL to set as the Request URL in your Slack App's Event Subscriptions."
 msgstr "在此激活连接后，你将获得一个 webhook URL，需在 Slack 应用的 Event Subscriptions 中将其设为 Request URL。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "After moving through the thread list with the arrow keys"
+msgstr "用方向键在会话列表中移动之后"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "After outside content"
 msgstr "在外部内容之后"
@@ -4480,6 +4496,7 @@ msgstr "另外添加这些"
 msgid "Also viewing"
 msgstr "同时在看"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
@@ -5228,7 +5245,7 @@ msgstr "当关联的拉取请求（PR）合并后归档该聊天。已归档的�
 msgid "Archive all"
 msgstr "全部归档"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Archive open thread"
 msgstr "归档当前对话"
 
@@ -5454,6 +5471,7 @@ msgid "Ask a quick question…"
 msgstr "快速提个问题…"
 
 #: src/features/chat/aside/composer-ask-aside.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Ask a side question"
 msgstr "提出旁支问题"
 
@@ -7146,7 +7164,7 @@ msgstr "取消导入"
 msgid "Cancel Invitation"
 msgstr "取消邀请"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Cancel or close"
 msgstr "取消或关闭"
 
@@ -7496,7 +7514,7 @@ msgstr "聊天"
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -8345,7 +8363,7 @@ msgstr "关闭"
 msgid "Close {0}"
 msgstr "关闭 {0}"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Close chat tab (split view)"
 msgstr "关闭对话标签页(分屏视图)"
 
@@ -8753,6 +8771,7 @@ msgid "Comfortable (default)"
 msgstr "舒适（默认）"
 
 #: src/features/devices/components/device-tool-call.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -9160,7 +9179,7 @@ msgstr "需要 Moonshot AI 最新多模态模型的复杂视觉与推理任务"
 msgid "Complex visual reasoning requiring transparent thinking over visual inputs"
 msgstr "需要对视觉输入进行透明思考的复杂视觉推理"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Composer"
 msgstr "输入框"
 
@@ -10056,7 +10075,7 @@ msgstr "复制邀请链接"
 msgid "Copy it now — it is not shown again."
 msgstr "请立即复制——它不会再次显示。"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Copy last code block"
 msgstr "复制最后一个代码块"
 
@@ -12246,7 +12265,7 @@ msgstr "删除模型？"
 msgid "Delete node"
 msgstr "删除节点"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Delete open thread"
 msgstr "删除当前打开的线程"
 
@@ -16959,6 +16978,7 @@ msgid "Filter rules updated"
 msgstr "筛选规则已更新"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Filter shortcuts"
 msgstr "筛选快捷键"
 
@@ -17018,7 +17038,7 @@ msgid "Find in table..."
 msgstr "在表格中查找..."
 
 #: src/features/chat/thread/find/thread-find-bar.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Find in thread"
 msgstr "在对话中查找"
 
@@ -17128,6 +17148,10 @@ msgstr "修复“{step}”步骤"
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Fix the failing checks on pull request {address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass."
 msgstr "修复拉取请求 {address} 中未通过的检查项。阅读每个未通过检查项的日志，找出原因，并在拉取请求的分支上修复。推送之前，在本地运行未通过的测试或构建，并证明它们已通过；推送之后，确认拉取请求上的检查项均为绿色。告诉我你修复了哪些检查项，以及你如何确认它们已通过。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Fixed"
+msgstr "固定"
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Flagged for review"
@@ -18145,7 +18169,7 @@ msgstr "前往聊天"
 msgid "Go to Chat"
 msgstr "前往聊天"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to chat tab 1 to 9 (split view)"
 msgstr "转到对话标签页 1 至 9(分屏视图)"
 
@@ -18153,11 +18177,11 @@ msgstr "转到对话标签页 1 至 9(分屏视图)"
 msgid "Go to commented text: "
 msgstr "跳转到被评论的文本： "
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to first item"
 msgstr "转到第一项"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Go to last item"
 msgstr "转到最后一项"
 
@@ -20794,7 +20818,7 @@ msgid "Judge: {0}"
 msgstr "评委：{0}"
 
 #: src/features/chat/thread/thread.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Jump to my last message"
 msgstr "跳转到我的上一条消息"
 
@@ -20957,6 +20981,10 @@ msgstr "键盘快捷键已恢复默认"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Keyboard shortcuts updated successfully"
 msgstr "键盘快捷键已更新"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Keys"
+msgstr "按键"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Keys are encrypted at rest using AES-256-GCM with HKDF-derived per-purpose keys. They are never exposed to the client after being saved. All key operations are audit-logged and rate-limited."
@@ -21529,7 +21557,7 @@ msgstr "留空则使用已连接节点的输入"
 msgid "Leave Organization"
 msgstr "离开组织"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "退出选择或导航"
 
@@ -22669,7 +22697,7 @@ msgstr "越低 = 细微变化，越高 = 大幅转换"
 msgid "Lower cost than Wan 2.5"
 msgstr "成本低于 Wan 2.5"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Lower reasoning effort"
 msgstr "降低推理强度"
 
@@ -24732,7 +24760,7 @@ msgstr "导航 → {url}"
 msgid "Navigate between cells"
 msgstr "在单元格之间导航"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Navigate threads"
 msgstr "浏览对话"
 
@@ -24750,7 +24778,7 @@ msgstr "正在导航到 {target}..."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/components/command-palette.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 msgid "Navigation"
 msgstr "导航"
@@ -24998,7 +25026,7 @@ msgid "New case"
 msgstr "新建用例"
 
 #: src/components/not-found.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New chat"
 msgstr "新聊天"
 
@@ -25088,7 +25116,7 @@ msgstr "新建群聊"
 msgid "New high quality model for photorealism and text rendering"
 msgstr "擅长照片级写实和文字渲染的新款高质量模型"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New line in message"
 msgstr "消息中换行"
 
@@ -25151,7 +25179,7 @@ msgstr "新建任务"
 msgid "New task run · earlier messages were not sent to the model"
 msgstr "新的任务运行 · 之前的消息未发送给模型"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "New temporary chat"
 msgstr "新建临时聊天"
 
@@ -25221,7 +25249,7 @@ msgstr "下一个分支"
 msgid "Next chapter"
 msgstr "下一章"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next chat tab (split view)"
 msgstr "下一个对话标签页(分屏视图)"
 
@@ -25233,7 +25261,7 @@ msgstr "新一代"
 msgid "Next image"
 msgstr "下一张图像"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next item"
 msgstr "下一项"
 
@@ -26025,6 +26053,7 @@ msgid "No shortcuts found"
 msgstr "未找到快捷键"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "No shortcuts match \"{query}\"."
 msgstr "没有与“{query}”匹配的快捷键。"
 
@@ -26457,6 +26486,10 @@ msgstr "未提交"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Not these"
 msgstr "排除这些"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Not typing in a field"
+msgstr "未在输入框中输入时"
 
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/workflow/components/nodes/comment-node.tsx
@@ -27279,7 +27312,7 @@ msgstr "已打开的对话"
 msgid "Open Code"
 msgstr "打开“代码”"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open command palette"
 msgstr "打开命令面板"
 
@@ -27371,7 +27404,7 @@ msgstr "打开消息"
 msgid "Open messages"
 msgstr "打开消息"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open model picker"
 msgstr "打开模型选择器"
 
@@ -27556,7 +27589,7 @@ msgstr "请在桌面应用中打开此聊天"
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "请单独打开此模型的聊天，以接管它的浏览器。"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Open thread"
 msgstr "打开对话"
 
@@ -29719,7 +29752,7 @@ msgstr "上一个分支"
 msgid "Previous chapter"
 msgstr "上一章"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous chat tab (split view)"
 msgstr "上一个对话标签页(分屏视图)"
 
@@ -29735,7 +29768,7 @@ msgstr "适用于复杂场景的上一代高质量模型"
 msgid "Previous image"
 msgstr "上一张图像"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Previous item"
 msgstr "上一项"
 
@@ -30684,7 +30717,7 @@ msgstr "半径"
 msgid "rag"
 msgstr "rag"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Raise reasoning effort"
 msgstr "提高推理强度"
 
@@ -31114,7 +31147,7 @@ msgstr "录制"
 msgid "Record {0}"
 msgstr "录制{0}"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Record audio"
 msgstr "录音"
 
@@ -33737,7 +33770,7 @@ msgstr "搜索结果（{0}）"
 msgid "Search sent prompts"
 msgstr "搜索已发送的提示词"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search sent prompts (in the composer)"
 msgstr "搜索已发送的提示词（在输入框中）"
 
@@ -33795,7 +33828,7 @@ msgid "Search thread titles and summaries"
 msgstr "搜索对话标题和摘要"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Search threads"
 msgstr "搜索对话"
 
@@ -33970,7 +34003,7 @@ msgstr "选择语音"
 msgid "Select all"
 msgstr "全选"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Select all (in selection mode)"
 msgstr "全选（在选择模式下）"
 
@@ -34180,6 +34213,10 @@ msgstr "已选参考"
 msgid "Selected thread"
 msgstr "已选对话"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Selecting or moving through the thread list"
+msgstr "在会话列表中选择或移动时"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
 msgstr "选择"
@@ -34255,7 +34292,7 @@ msgstr "发送一条消息以重新启动智能体，然后重新加载。"
 msgid "Send a new verification link"
 msgstr "发送新的验证链接"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send and open next thread"
 msgstr "发送并打开下一个对话"
 
@@ -34293,7 +34330,7 @@ msgstr "在编程代理的轮次中发送"
 msgid "Send feedback"
 msgstr "发送反馈"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send from any mode"
 msgstr "在任何模式下发送"
 
@@ -34313,7 +34350,7 @@ msgstr "发送魔法链接"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 #: src/features/chat/thread/composer-input-area.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Send message"
 msgstr "发送消息"
 
@@ -34987,11 +35024,11 @@ msgid "Show installed models in picker"
 msgstr "在选择器中显示已安装的模型"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts"
 msgstr "显示键盘快捷键"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Show keyboard shortcuts (outside text fields)"
 msgstr "显示键盘快捷键（文本框之外）"
 
@@ -36235,6 +36272,10 @@ msgstr "已启用分屏视图"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Split view is full. Close a chat first."
 msgstr "分屏视图已满。请先关闭一个聊天。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Split view is on, not typing in a field"
+msgstr "已开启分屏视图,且未在输入框中输入"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Spotify"
@@ -39664,6 +39705,18 @@ msgstr "MCP 注册表当前不可用，改为显示热门服务器。"
 msgid "The member list could not be loaded."
 msgstr "无法加载成员列表。"
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page"
+msgstr "页面上显示消息框"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page and the model has reasoning effort"
+msgstr "页面上显示消息框,且模型支持推理强度"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The message box is on the page, not typing in a field"
+msgstr "页面上显示消息框,且未在输入框中输入"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "消息无法发送。请检查网络连接后重试。"
@@ -40221,6 +40274,14 @@ msgstr "正文过长。上限为 {bodyLimit} 字节。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "在此之前，该对话会从你的活跃列表中移出。审批、提问或运行失败会让它更早回来。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is in selection mode, not typing in a field"
+msgstr "会话列表处于选择模式,且未在输入框中输入"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "The thread list is on the page, not typing in a field"
+msgstr "页面上显示会话列表,且未在输入框中输入"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
@@ -41828,7 +41889,7 @@ msgstr "对话详情"
 msgid "Thread is now permanent"
 msgstr "对话已设为永久"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Thread list"
 msgstr "对话列表"
 
@@ -42072,7 +42133,7 @@ msgstr "切换元素面板"
 msgid "Toggle interactivity"
 msgstr "切换交互性"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle left sidebar"
 msgstr "切换左侧边栏"
 
@@ -42085,7 +42146,7 @@ msgstr "切换左侧边栏（{0}）"
 msgid "Toggle property panel"
 msgstr "切换属性面板"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Toggle right sidebar"
 msgstr "切换右侧边栏"
 
@@ -42945,6 +43006,14 @@ msgstr "输入你的消息..."
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Typeface for the whole interface. Code blocks always stay monospace."
 msgstr "整个界面的字体。代码块始终保持等宽。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box"
+msgstr "在消息框中输入时"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Typing in the message box of a chat, while the send setting leaves the key free"
+msgstr "在聊天的消息框中输入,且发送设置未占用该按键时"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Typing text..."
@@ -45239,6 +45308,7 @@ msgid "WhatsApp Verify Token"
 msgstr "WhatsApp 验证令牌"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "When"
 msgstr "何时"
 
@@ -45316,6 +45386,11 @@ msgstr "何时使用"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "When to use: {0}"
 msgstr "何时使用：{0}"
+
+#. placeholder {0}: row.when
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "When: {0}"
+msgstr "条件:{0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Where a sub-agent or side chat opens"
@@ -46600,6 +46675,10 @@ msgstr "你自己的"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "你自己的 Anthropic 密钥。将工作委派给 Claude Code 时必需。"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open, not typing in a field"
+msgstr "已打开你自己的聊天,且未在输入框中输入"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "Your own chats can always use it. A bot's chats can use it only when you tick that bot here. Shared, public, group and messenger chats never can."

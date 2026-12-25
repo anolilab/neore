@@ -72,12 +72,23 @@ export const Customization: Story = {
     },
 };
 
-/** Sixteen shortcut rows, each with a recorder and a clear button, and the reset and save actions last. */
+/** The keybinding table: every command with its keys and when it runs. A row that can be changed has a recorder and a clear button. */
 export const Keyboard: Story = {
     args: openAt("app-keyboard"),
     play: async () => {
         await settingsDialog();
         await expect(await screen.findAllByRole("textbox", undefined, PAGE_WAIT)).not.toHaveLength(0);
+    },
+};
+
+/** The table filtered by its When column: only the commands that need the split view. */
+export const KeyboardFiltered: Story = {
+    args: openAt("app-keyboard"),
+    play: async () => {
+        await settingsDialog();
+        await userEvent.type(await screen.findByRole("searchbox", { name: "Filter shortcuts" }, PAGE_WAIT), "split view");
+        await expect(await screen.findByText("Next chat tab (split view)")).toBeVisible();
+        await expect(screen.queryByRole("button", { name: "Record New Chat" })).not.toBeInTheDocument();
     },
 };
 
