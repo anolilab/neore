@@ -2,14 +2,15 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
+import { developHostName } from "@neore/backend/source-control/develop-hosts";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
 
-import type { DevelopHost } from "../lib/hosts";
-import { hostNameOf } from "../lib/hosts";
 import { useRequestWords } from "../lib/use-request-noun";
+import type { HostInfo } from "./host-info";
 
 /** The connector's host in the picker: it has no address of its own. */
 const CONNECTOR = "connector";
@@ -23,8 +24,8 @@ const DevelopHeader = ({
     onHostChange,
     repository,
 }: {
-    current: DevelopHost;
-    hosts: ReadonlyArray<DevelopHost>;
+    current: DevelopHost<HostInfo>;
+    hosts: ReadonlyArray<DevelopHost<HostInfo>>;
     /** Another host's lists were asked for: its address, or `null` for the connector's host. */
     onHostChange: (address: string | null) => void;
     repository?: string;
@@ -36,7 +37,7 @@ const DevelopHeader = ({
         // The one shown stays in the list while it is not connected (a link into it), so the picker can say which it is.
         .filter((candidate) => candidate.connected || candidate === current)
         .map((candidate) => {
-            return { label: hostNameOf(candidate), value: candidate.address ?? CONNECTOR };
+            return { label: developHostName(candidate), value: candidate.address ?? CONNECTOR };
         });
 
     const { requestTitles } = useRequestWords(host.requestNoun);

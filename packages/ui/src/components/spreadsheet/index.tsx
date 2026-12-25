@@ -1,5 +1,5 @@
 export { CsvRenderer, type CsvRendererLabels, type CsvRendererProps } from "./csv-renderer";
-export { CsvTable, type CsvTableLabels, type CsvTableProps, type SortConfig } from "./csv-table";
+export { CsvTable, type CsvTableLabels, type CsvTableProps } from "./csv-table";
 export { default as SpreadsheetThumbnail, type SpreadsheetThumbnailProps } from "./spreadsheet-thumbnail";
 export { csvToUniverWorkbook, type UniverWorkbookData, univerWorkbookToCsv } from "./univer-utilities";
 export { XlsxRenderer, type XlsxRendererLabels, type XlsxRendererProps } from "./xlsx-renderer";

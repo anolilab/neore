@@ -238,9 +238,17 @@ describe("archiveIfStillIdle and linked pull requests", () => {
     type PullState = "open" | "closed" | "merged";
 
     /** An idle thread, with a pull request link in `state` (absent = the refresh has not read it yet), and the setting as given (absent = never set). */
-    const archiveWithPullRequest = (options: { keepSetting?: boolean; link: boolean; state?: PullState }) =>
+    const archiveWithPullRequest = (options: { keepAfterMerge?: boolean; keepSetting?: boolean; link: boolean; state?: PullState }) =>
         harness.run(async (ctx: any) => {
-            const threadId = await ctx.db.insert("threads", { mode: "text", model: "gpt-4o", status: "active", title: "Old", updatedAt: 1, userId: OWNER });
+            const threadId = await ctx.db.insert("threads", {
+                ...(options.keepAfterMerge && { keepAfterMerge: { by: "agent", keep: true } }),
+                mode: "text",
+                model: "gpt-4o",
+                status: "active",
+                title: "Old",
+                updatedAt: 1,
+                userId: OWNER,
+            });
 
             if (options.keepSetting !== undefined) {
                 await ctx.db.insert("userSettings", { keepOpenPullRequestChats: options.keepSetting, userId: OWNER });
@@ -283,6 +291,8 @@ describe("archiveIfStillIdle and linked pull requests", () => {
     it("archives an idle chat whose pull request is closed or merged", async () => {
         expect(await archiveWithPullRequest({ link: true, state: "closed" })).toBe(true);
         expect(await archiveWithPullRequest({ link: true, state: "merged" })).toBe(true);
+        // The mark that keeps a chat past its merge says nothing about a chat gone idle.
+        expect(await archiveWithPullRequest({ keepAfterMerge: true, link: true, state: "merged" })).toBe(true);
     });
 
     it("keeps an idle chat whose pull request state the refresh has not read yet", async () => {

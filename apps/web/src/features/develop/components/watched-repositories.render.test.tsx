@@ -3,10 +3,11 @@
  * backend refuses says why, and a stop button names its repository.
  */
 
+import type { DevelopHost } from "@neore/backend/source-control/develop-hosts";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DevelopHost } from "../lib/hosts";
+import type { HostInfo } from "./host-info";
 import WatchedRepositories from "./watched-repositories";
 
 const { calls, state } = vi.hoisted(() => {
@@ -72,7 +73,7 @@ vi.mock("../lib/use-watched", async () => {
 const WEBHOOK_URL = /api\.example\/source-control\/webhook\/w1/u;
 
 /** The connector's host, which offers webhooks or not. */
-const hostsWith = (webhooks: boolean): DevelopHost[] => {
+const hostsWith = (webhooks: boolean): DevelopHost<HostInfo>[] => {
     const capability = webhooks ? ({ degradation: "none", supported: true } as const) : ({ reason: "not_offered", supported: false } as const);
 
     return [

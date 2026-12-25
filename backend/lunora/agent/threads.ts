@@ -106,6 +106,7 @@ const OWNER_STATE_KEYS = [
     // The servers the owner turned off for this chat (`chat/thread-servers.ts`): their choice of accounts, not a reader's to see.
     "disabledConnectors",
     "inputNeededUntil",
+    "keepAfterMerge",
     "lastReplyAt",
     "lastViewedAt",
     "permissionMode",

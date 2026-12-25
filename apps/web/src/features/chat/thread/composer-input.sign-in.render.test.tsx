@@ -29,6 +29,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap/composer-tiptap-editor";
+import PromptChip from "./composer-tiptap/extensions/prompt-chip";
 import QuoteChip from "./composer-tiptap/extensions/quote-chip";
 import { appendPlainText, composerCoreExtensionOptions, pastePlainText } from "./composer-tiptap/paste-plain-text";
 
@@ -425,6 +426,7 @@ describe("ComposerInput paste into an editor with a quote chip", () => {
                         return { goToReply: "Go to reply" };
                     },
                 }),
+                PromptChip,
             ],
         });
 
@@ -448,6 +450,34 @@ describe("ComposerInput paste into an editor with a quote chip", () => {
 
         fireEvent.paste(screen.getByLabelText("Draft"), { clipboardData: { getData: (type: string) => data[type] ?? "", items: [] } });
     };
+
+    it("takes a named prompt as a chip whose text is the draft, and puts its long copy back as a chip instead of a file", async () => {
+        const prompt = `Fix the failing checks.\n${"evidence ".repeat(100)}`;
+
+        harness.mustSignIn = false;
+        harness.threadId = "thread-1";
+        setDraftBound("thread-1", true);
+        renderComposer();
+
+        const instance = editorWith([{ content: [{ text: "hi", type: "text" }], type: "paragraph" }]);
+
+        act(() => {
+            prefillComposer("thread-1", prompt, "1 failing check · octo/hello#7");
+        });
+
+        expect(useChatUIStore.getState().composerText).toBe(`hi\n\n${prompt}\n\n`);
+        expect(instance.state.doc.child(2).type.name).toBe("promptChip");
+
+        const { dom, text } = instance.view.serializeForClipboard(instance.state.doc.slice(0, instance.state.doc.content.size));
+        // eslint-disable-next-line unicorn/prefer-dom-node-html-methods -- jsdom has no `getHTML`
+        const data: Record<string, string> = { "text/html": dom.innerHTML, "text/plain": text };
+        const taken = !fireEvent.paste(screen.getByLabelText("Draft"), { clipboardData: { getData: (type: string) => data[type] ?? "", items: [] } });
+
+        // Left to the editor, which rebuilds the chip (`prompt-chip.test.ts`).
+        expect(taken).toBe(false);
+        expect(useChatUIStore.getState().composerAttachments).toEqual([]);
+        harness.threadId = undefined;
+    });
 
     it("keeps the chip when the document changed but its text did not while the paste was converted", async () => {
         harness.mustSignIn = false;

@@ -599,6 +599,39 @@ impl DeviceCore {
         })
     }
 
+    /// Makes a port the server serves to itself reachable from this computer alone; resolves the port here.
+    #[napi]
+    pub fn host_forward<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        port: u32,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let port = u16::try_from(port).map_err(|_| "that is not a port".to_owned())?;
+
+            state.host_forward(&device_id, port).map(u32::from)
+        })
+    }
+
+    /// Ends every forward to a server.
+    #[napi]
+    pub fn host_forward_close<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+    ) -> Result<PromiseRaw<'env, ()>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.host_forward_close(&device_id);
+
+            Ok(())
+        })
+    }
+
     /// Installs the pinned `neore-host` on a paired server and removes its other versions; refused while a session
     /// is open to it. Resolves `{ alreadyCurrent, version }` (JSON).
     #[napi]
@@ -1611,7 +1644,7 @@ impl DeviceCore {
         to_json(&check)
     }
 
-    /// One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+    /// One list, read, save or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
     /// judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
     #[napi]
     pub fn folder_files<'env>(
