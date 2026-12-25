@@ -3,7 +3,7 @@
 //! One job per instance is the deployment model (plan 041, decision 1a), and the API is shaped
 //! for a Durable Object driving it:
 //!
-//! - `GET /health`
+//! - `GET /health`: also `placement` (country, location, region from the runtime's `CLOUDFLARE_*` variables, or null).
 //! - `PUT /jobs/{id}/parts/{n}`: one part of the file (at most 64 MiB), streamed to disk.
 //! - `POST /jobs/{id}/extract?format=plain|markdown&mime=…&ocr=0|1&parts=N`: assembles the parts
 //!   and streams NDJSON events: `meta`, one `slice` per slice, then `done` or `error`.
@@ -485,13 +485,36 @@ fn refuse(status: StatusCode, error: &str) -> Response {
         .into_response()
 }
 
+/// Where the runtime put this container, from the variables Cloudflare sets inside it
+/// (`CLOUDFLARE_COUNTRY_A2`, `CLOUDFLARE_LOCATION`, `CLOUDFLARE_REGION`). `None` when none is set, as
+/// on a laptop. Read from the server's own environment, which the child's `env_clear` does not touch.
+fn placement(var: impl Fn(&str) -> Option<String>) -> Option<serde_json::Value> {
+    let get = |name: &str| var(name).filter(|value| !value.is_empty());
+    let (country, location, region) = (
+        get("CLOUDFLARE_COUNTRY_A2"),
+        get("CLOUDFLARE_LOCATION"),
+        get("CLOUDFLARE_REGION"),
+    );
+
+    if country.is_none() && location.is_none() && region.is_none() {
+        return None;
+    }
+
+    Some(serde_json::json!({ "country": country, "location": location, "region": region }))
+}
+
 async fn health(State(state): State<AppState>) -> Response {
     let active = state.running.lock().map_or(0, |running| running.len());
 
     (
         [(header::CONTENT_TYPE, "application/json")],
-        serde_json::json!({ "status": "ok", "activeJobs": active, "ocr": cfg!(feature = "ocr") })
-            .to_string(),
+        serde_json::json!({
+            "status": "ok",
+            "activeJobs": active,
+            "ocr": cfg!(feature = "ocr"),
+            "placement": placement(|name| std::env::var(name).ok()),
+        })
+        .to_string(),
     )
         .into_response()
 }
@@ -1120,6 +1143,27 @@ pub(crate) fn format_arg(format: ContentFormat) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_placement_from_the_runtime_variables_or_null() {
+        let set = |name: &str| match name {
+            "CLOUDFLARE_COUNTRY_A2" => Some("DE".to_owned()),
+            "CLOUDFLARE_LOCATION" => Some("fra".to_owned()),
+            "CLOUDFLARE_REGION" => Some("WEUR".to_owned()),
+            _ => None,
+        };
+
+        assert_eq!(
+            placement(set),
+            Some(serde_json::json!({ "country": "DE", "location": "fra", "region": "WEUR" }))
+        );
+        assert_eq!(placement(|_| None), None);
+        assert_eq!(placement(|_| Some(String::new())), None);
+        assert_eq!(
+            placement(|name| (name == "CLOUDFLARE_COUNTRY_A2").then(|| "FR".to_owned())),
+            Some(serde_json::json!({ "country": "FR", "location": null, "region": null }))
+        );
+    }
 
     #[test]
     fn refuses_a_jobs_dir_the_server_must_not_empty() {
