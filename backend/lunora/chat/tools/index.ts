@@ -8,6 +8,7 @@ import academicSearchTool from "./academic-search";
 import askUserTool from "./ask-user";
 import browserTool from "./browser";
 import canvasAITool from "./canvas-ai";
+import checkLimitsTool from "./check-limits";
 import codeExecutionTool from "./code-execution";
 import codeSearchTool from "./code-search";
 import companySearchTool from "./company-search";
@@ -95,6 +96,7 @@ export { default as askUserTool } from "./ask-user";
 export type { BrowserResult } from "./browser";
 export { default as browserTool } from "./browser";
 export { default as canvasAITool } from "./canvas-ai";
+export { default as checkLimitsTool } from "./check-limits";
 export { default as codeExecutionTool } from "./code-execution";
 export type { StackOverflowAnswer, StackOverflowQuestion } from "./code-search";
 export { default as codeSearchTool } from "./code-search";
@@ -217,6 +219,8 @@ export enum ToolName {
     CanvasAI = "canvasAI",
     // Pull requests linked to the thread
     ChangeLabelsAndReviewers = "changeLabelsAndReviewers",
+    // What is left of the person's limits and credits
+    CheckLimits = "checkLimits",
     // Code Execution Tools
     CodeExecution = "codeExecution",
     CodeSearch = "codeSearch",
@@ -398,6 +402,7 @@ export const getAllTools = () => {
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
         [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
+        [ToolName.CheckLimits]: checkLimitsTool,
         [ToolName.CodeExecution]: codeExecutionTool,
         [ToolName.CodeSearch]: codeSearchTool,
         [ToolName.CoinData]: coinDataTool,
@@ -535,6 +540,7 @@ export const getLocationTools = () => {
  */
 export const getUtilityTools = () => {
     return {
+        [ToolName.CheckLimits]: checkLimitsTool,
         [ToolName.DateTime]: datetimeTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
         [ToolName.ListLanguages]: listLanguagesTool,

@@ -36,6 +36,7 @@ export const isThreadPermissionMode = (value: unknown): value is ThreadPermissio
  * here asks. `waitForPerson` only marks the chat for its own owner. A search, a lookup, or a memory query that reaches a provider (even one of the app's own, billed per request) asks.
  */
 export const BUILTIN_TOOLS_READ_ONLY: ReadonlySet<string> = new Set([
+    "checkLimits",
     "dateTime",
     "instruction_read",
     "listChats",

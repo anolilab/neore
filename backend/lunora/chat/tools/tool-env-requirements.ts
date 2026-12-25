@@ -71,6 +71,7 @@ export const ALWAYS_AVAILABLE_TOOLS = [
     "setMcpServerSecret",
     "delegateToSubAgent",
     "messageWorker",
+    "checkLimits",
     "dateTime",
     "textTranslate",
     "listLanguages",

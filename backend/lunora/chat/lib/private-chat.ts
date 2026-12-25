@@ -6,6 +6,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { threadSharedWithOthers } from "../../agent/live-grant";
 import { isDeviceEligibleThread } from "../../devices/internal";
+import { SUB_AGENT_MAX_DEPTH } from "../../sub-agents/logic";
 import { isThreadLocked } from "../../lib/thread-lock";
 import type { WithheldReason } from "./person-tools";
 import { isChildRunThread, isTypedChatKind } from "./typed-chat-kind";
@@ -61,4 +62,38 @@ export const requestedChatRefusal = async (
     }
 
     return (await threadSharedWithOthers(ctx, thread, userId, now)) ? "shared" : undefined;
+};
+
+/**
+ * Whether the person's own numbers (what is left of their limits and credits) may be written in `thread`: only when they alone read
+ * it, and, for a sub-agent's or worker's chat, only when they alone read the chats above it, where its answer is posted. Also re-read
+ * when a `checkLimits` result is saved (`private-tool-results.ts`).
+ */
+export const ownNumbersRefusal = async (
+    ctx: Pick<QueryCtx, "db">,
+    thread: Doc<"threads"> | null,
+    userId: string,
+    now: number,
+): Promise<"not_private" | undefined> => {
+    let current = thread;
+
+    for (let depth = 0; depth <= SUB_AGENT_MAX_DEPTH; depth += 1) {
+        if (!current || !isDeviceEligibleThread(current, userId, await threadSharedWithOthers(ctx, current, userId, now))) {
+            return "not_private";
+        }
+
+        const child = String(current._id);
+        const run = await ctx.db
+            .query("subAgentRuns")
+            .withIndex("by_childThreadId", (q) => q.eq("childThreadId", child))
+            .first();
+
+        if (!run) {
+            return undefined;
+        }
+
+        current = await ctx.db.get("threads", run.parentThreadId as Doc<"threads">["_id"]);
+    }
+
+    return "not_private";
 };

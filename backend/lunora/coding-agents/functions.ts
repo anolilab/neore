@@ -28,7 +28,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { patchById, patchRow } from "../lib/patch";
-import { createRatelimit } from "../lib/rate-limiter";
+import { createRatelimit, type RateLimitKey } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { pullRequestAccessOf, serversOf } from "../source-control/host-drivers";
 import { loadTaskAccount } from "../tasks/account";
@@ -311,20 +311,22 @@ export const hasProviderKey = internalQuery
     .output(v.boolean())
     .query(async ({ args, ctx }) => await storedProviderKey(ctx, args.userId, args.provider));
 
-/** Why `userId` may not start a run now, or `undefined`. Charges the rate limit when it may. */
-const startProblem = async (ctx: MutationCtx, userId: string): Promise<string | undefined> => {
+export const TOO_MANY_RUNS_MESSAGE = "You have started too many coding agent runs recently. Try again later.";
+
+/** Why `userId` may not start a run now, or the hourly limit a start takes one unit of. Charges nothing. */
+const startStanding = async (ctx: QueryCtx, userId: string): Promise<{ limitKey: RateLimitKey } | { problem: string }> => {
     const account = await loadTaskAccount(ctx, userId);
 
     if (!account) {
-        return "Your account no longer exists.";
+        return { problem: "Your account no longer exists." };
     }
 
     if (account.isAnonymous) {
-        return "Coding agents need an account. Sign up to delegate work to one.";
+        return { problem: "Coding agents need an account. Sign up to delegate work to one." };
     }
 
     if (await isAccountDeletionUnderway(ctx, userId)) {
-        return "This account is being deleted.";
+        return { problem: "This account is being deleted." };
     }
 
     for (const status of ACTIVE_STATUSES) {
@@ -334,13 +336,24 @@ const startProblem = async (ctx: MutationCtx, userId: string): Promise<string | 
             .first();
 
         if (active) {
-            return "A coding agent is already running for you. Wait for it to finish or cancel it first.";
+            return { problem: "A coding agent is already running for you. Wait for it to finish or cancel it first." };
         }
     }
 
-    const { ok } = await createRatelimit(`codingAgent/run:${account.tier}`, ctx.db as never).limit(userId);
+    return { limitKey: `codingAgent/run:${account.tier}` };
+};
 
-    return ok ? undefined : "You have started too many coding agent runs recently. Try again later.";
+/** Why `userId` may not start a run now, or `undefined`. Charges the rate limit when it may. */
+const startProblem = async (ctx: MutationCtx, userId: string): Promise<string | undefined> => {
+    const standing = await startStanding(ctx, userId);
+
+    if ("problem" in standing) {
+        return standing.problem;
+    }
+
+    const { ok } = await createRatelimit(standing.limitKey, ctx.db as never).limit(userId);
+
+    return ok ? undefined : TOO_MANY_RUNS_MESSAGE;
 };
 
 interface NewRun {
@@ -363,7 +376,7 @@ export const CODING_AGENT_MODEL_LIST_MESSAGE =
     "Your organization allows only the models and providers its policy lists, so coding agents on your own key are not allowed in it.";
 
 /** The organization a run belongs to: its chat's (else the one a temporary chat started in), else its task's. */
-const runOrganization = async (ctx: MutationCtx, args: Pick<NewRun, "taskId" | "threadId">): Promise<string | null> => {
+const runOrganization = async (ctx: Pick<QueryCtx, "db">, args: Pick<NewRun, "taskId" | "threadId">): Promise<string | null> => {
     if (args.threadId !== undefined) {
         const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
 
@@ -375,6 +388,26 @@ const runOrganization = async (ctx: MutationCtx, args: Pick<NewRun, "taskId" | "
     const task = args.taskId === undefined ? null : await ctx.db.get("tasks", args.taskId);
 
     return task?.organizationId ?? null;
+};
+
+/**
+ * The agent calls its own provider with the person's key, out of the backend's reach: an organization that lists the models its
+ * members may use allows no such run. The space is the chat's or the task's; a policy that cannot be read counts as a list.
+ */
+const organizationProblem = async (ctx: Pick<QueryCtx, "db">, args: Pick<NewRun, "taskId" | "threadId" | "userId">): Promise<string | undefined> => {
+    const space = await runOrganization(ctx, args);
+
+    return space !== null && modelListOf(await readRunPolicy(ctx, args.userId, space)).kind !== "none" ? CODING_AGENT_MODEL_LIST_MESSAGE : undefined;
+};
+
+/** Whether `userId` may start a run from this chat now, by the checks of {@link insertRun} and with nothing charged. */
+export const readCodingAgentStanding = async (
+    ctx: QueryCtx,
+    args: Pick<NewRun, "threadId" | "userId">,
+): Promise<{ limitKey: RateLimitKey } | { problem: string }> => {
+    const problem = await organizationProblem(ctx, args);
+
+    return problem === undefined ? await startStanding(ctx, args.userId) : { problem };
 };
 
 /**
@@ -404,18 +437,10 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
         return { error: `The task must be between 1 and ${String(PROMPT_MAX)} characters` };
     }
 
-    const problem = await startProblem(ctx, args.userId);
+    const problem = (await startProblem(ctx, args.userId)) ?? (await organizationProblem(ctx, args));
 
     if (problem) {
         return { error: problem };
-    }
-
-    // The agent calls its own provider with the person's key, out of the backend's reach: an organization that lists the models its
-    // members may use allows no such run. The space is the chat's or the task's; a policy that cannot be read counts as a list.
-    const space = await runOrganization(ctx, args);
-
-    if (space !== null && modelListOf(await readRunPolicy(ctx, args.userId, space)).kind !== "none") {
-        return { error: CODING_AGENT_MODEL_LIST_MESSAGE };
     }
 
     const { now } = ctx;
