@@ -55,6 +55,7 @@ import {
 import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { attachmentContentPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart, unreadDocumentPart } from "./lib/attached-text";
 import { readDocumentTexts } from "../lib/extracted-text";
+import { documentBudgetBytes } from "./lib/document-budget";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
 import type { ChatStartRequest, StartClaim } from "./start-claim";
@@ -1153,7 +1154,7 @@ const runChatStartOnShard = async (
                     );
 
                     return {
-                        columns: { extractedChars, extractedText, extractedTextKey, filename: file.filename },
+                        columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
                         filename: file.filename,
                         filePart,
                         imagePart,
@@ -1165,6 +1166,8 @@ const runChatStartOnShard = async (
             const texts = await readDocumentTexts(
                 context,
                 fileResults.map(({ columns }) => columns),
+                0,
+                documentBudgetBytes(effectiveModel),
             );
 
             for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {
@@ -2441,7 +2444,7 @@ const editMessageAttached = async (
                             });
 
                         return {
-                            columns: { extractedChars, extractedText, extractedTextKey, filename: file.filename },
+                            columns: { extractedChars, extractedText, extractedTextKey, fileId, filename: file.filename },
                             fileId,
                             filename: file.filename,
                             filePart,
@@ -2457,6 +2460,8 @@ const editMessageAttached = async (
                 const texts = await readDocumentTexts(
                     context,
                     fileResults.map(({ columns }) => columns),
+                    0,
+                    documentBudgetBytes(model),
                 );
 
                 for (const [index, { filename, filePart, imagePart, unread }] of fileResults.entries()) {

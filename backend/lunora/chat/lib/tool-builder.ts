@@ -10,6 +10,8 @@ import { INSTRUCTION_READ_TOOL } from "../../projects/rule-files";
 import { instructionReadTool } from "../tools/instruction-read";
 import { procedureReadTool } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { READ_DOCUMENT_TOOL } from "../../lib/extracted-text";
+import { readDocumentTool } from "../tools/read-document";
 import {
     academicSearchTool,
     askUserTool,
@@ -510,6 +512,10 @@ export const builtInToolNamed = (name: string): Tool | undefined => {
 
     if (name === PROCEDURE_READ_TOOL) {
         return procedureReadTool({} as never, { listed: [], scopes: [], threadId: "", userId: "" }) as Tool;
+    }
+
+    if (name === READ_DOCUMENT_TOOL) {
+        return readDocumentTool({} as never, { threadId: "", userId: "" }) as Tool;
     }
 
     return Object.hasOwn(ALL_TOOLS, name) ? (ALL_TOOLS[name as ToolName] as Tool) : undefined;
