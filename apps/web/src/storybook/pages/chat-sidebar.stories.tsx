@@ -113,6 +113,14 @@ export const AllSections: Story = {
     },
 };
 
+const INPUT_NEEDED_THREAD = thread({
+    _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+    inputNeededUntil: ago(-20 * MINUTE),
+    status: "running",
+    title: "Publish the package",
+    updatedAt: ago(MINUTE),
+});
+
 /** A command the assistant left running waits for the person: the chat says so while its reply goes on. */
 export const InputNeeded: Story = {
     parameters: {
@@ -121,18 +129,7 @@ export const InputNeeded: Story = {
                 lunora: lunoraHandlers(
                     ...userFixtures(),
                     ...shellFixtures(),
-                    ...chatFixtures({
-                        threads: [
-                            THREADS.main,
-                            thread({
-                                _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
-                                inputNeededUntil: ago(-20 * MINUTE),
-                                status: "running",
-                                title: "Publish the package",
-                                updatedAt: ago(MINUTE),
-                            }),
-                        ],
-                    }),
+                    ...chatFixtures({ threads: [THREADS.main, INPUT_NEEDED_THREAD] }),
                 ),
             },
         },

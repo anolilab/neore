@@ -27,6 +27,8 @@ const NEEDS_YOU_BLINK = {
 
 const NEEDS_YOU_ICONS: Record<NeedsYouKind, LucideIcon> = { action: Hand, approval: ShieldQuestion, question: MessageCircleQuestion };
 
+const isNeedsYou = (status: ThreadStatus): status is NeedsYouKind => Object.hasOwn(NEEDS_YOU_ICONS, status);
+
 /** The attention token: it holds 3:1 (icon) and 4.5:1 (text) on the sidebar canvas and on the card surfaces in both modes. */
 export const NEEDS_YOU_TEXT_CLASS = "text-attention";
 
@@ -74,7 +76,7 @@ const NeedsYouIcon: FC<{ kind: NeedsYouKind; threadId: string }> = ({ kind, thre
 const ThreadStatusIcon: FC<{ status: ThreadStatus; threadId: string }> = ({ status, threadId }) => {
     const { t } = useLingui();
 
-    if (status === "action" || status === "approval" || status === "question") {
+    if (isNeedsYou(status)) {
         return <NeedsYouIcon key={`${threadId}:${status}`} kind={status} threadId={threadId} />;
     }
 
