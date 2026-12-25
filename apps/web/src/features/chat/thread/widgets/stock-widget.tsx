@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { formatNumber } from "@neore/ui/utils/locale-format";
+import { formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
 import { ArrowDown, ArrowUp, BarChart3, Minus } from "lucide-react";
 import type { FC } from "react";
 
@@ -134,7 +134,7 @@ const StockWidget: FC<StockWidgetProps> = ({ output }) => {
                             {isNeutral && <Minus aria-hidden="true" className="size-2.5" />}
                             {!isNeutral &&
                                 (isPositive ? <ArrowUp aria-hidden="true" className="size-2.5" /> : <ArrowDown aria-hidden="true" className="size-2.5" />)}
-                            {Math.abs(quote.changePercent).toFixed(2)}%
+                            {formatFixed(Math.abs(quote.changePercent), i18n.locale, 2)}%
                         </span>
                     </div>
                     {quote.name && <p className="text-muted-foreground truncate text-xs">{quote.name}</p>}

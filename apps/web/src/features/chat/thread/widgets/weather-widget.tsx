@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { formatDate } from "@neore/ui/utils/locale-format";
+import { formatDate, formatFixed } from "@neore/ui/utils/locale-format";
 import { Droplets, Eye, Wind } from "lucide-react";
 import type { FC } from "react";
 import { memo } from "react";
@@ -203,7 +203,9 @@ const WeatherWidget: FC<WeatherWidgetProps> = memo(({ output }) => {
                 </span>
                 <span className="flex items-center gap-1">
                     <Eye aria-hidden="true" className="size-3.5 text-gray-500" />
-                    {units === "imperial" ? `${(current.visibility / 1609.344).toFixed(1)} mi` : `${(current.visibility / 1000).toFixed(1)} km`}
+                    {units === "imperial"
+                        ? `${formatFixed(current.visibility / 1609.344, i18n.locale, 1)} mi`
+                        : `${formatFixed(current.visibility / 1000, i18n.locale, 1)} km`}
                 </span>
                 {airQuality && (
                     <span

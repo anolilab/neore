@@ -2,7 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
-import { formatNumber } from "@neore/ui/utils/locale-format";
+import { formatFixed, formatNumber } from "@neore/ui/utils/locale-format";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import type { FC } from "react";
 import { memo } from "react";
@@ -58,7 +58,7 @@ const getTrendTextClass = (isNeutral: boolean, isPositive: boolean): string => {
     return isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
 };
 
-const ChangeChip: FC<{ label: string; value?: number }> = ({ label, value }) => {
+const ChangeChip: FC<{ label: string; locale: string; value?: number }> = ({ label, locale, value }) => {
     if (value == null) {
         return null;
     }
@@ -72,7 +72,7 @@ const ChangeChip: FC<{ label: string; value?: number }> = ({ label, value }) => 
             <span className={cn("flex items-center gap-0.5 text-[11px] font-semibold tabular-nums", getTrendTextClass(isNeutral, isPositive))}>
                 {isNeutral && <Minus aria-hidden="true" className="size-2.5" />}
                 {!isNeutral && (isPositive ? <ArrowUp aria-hidden="true" className="size-2.5" /> : <ArrowDown aria-hidden="true" className="size-2.5" />)}
-                {Math.abs(value).toFixed(2)}%
+                {formatFixed(Math.abs(value), locale, 2)}%
             </span>
         </div>
     );
@@ -136,7 +136,7 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
                         )}
                     >
                         {isPositive ? <ArrowUp aria-hidden="true" className="size-3" /> : <ArrowDown aria-hidden="true" className="size-3" />}
-                        {Math.abs(change24h).toFixed(2)}%
+                        {formatFixed(Math.abs(change24h), i18n.locale, 2)}%
                     </span>
                 )}
             </div>
@@ -151,9 +151,9 @@ const CryptoWidget: FC<CryptoWidgetProps> = memo(({ output }) => {
             {/* Change periods */}
             {md && (md.priceChangePercentage24h != null || md.priceChangePercentage7d != null || md.priceChangePercentage30d != null) && (
                 <div className="flex justify-around border-t px-4 py-2.5">
-                    <ChangeChip label={t`24h`} value={md.priceChangePercentage24h} />
-                    <ChangeChip label={t`7d`} value={md.priceChangePercentage7d} />
-                    <ChangeChip label={t`30d`} value={md.priceChangePercentage30d} />
+                    <ChangeChip label={t`24h`} locale={i18n.locale} value={md.priceChangePercentage24h} />
+                    <ChangeChip label={t`7d`} locale={i18n.locale} value={md.priceChangePercentage7d} />
+                    <ChangeChip label={t`30d`} locale={i18n.locale} value={md.priceChangePercentage30d} />
                 </div>
             )}
 

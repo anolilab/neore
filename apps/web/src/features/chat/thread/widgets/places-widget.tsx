@@ -2,6 +2,7 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
+import { formatFixed } from "@neore/ui/utils/locale-format";
 import { ExternalLink, MapPin, Star } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
@@ -31,6 +32,8 @@ interface FindPlaceWidgetProps {
 }
 
 export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
+    const { i18n } = useLingui();
+
     if (!output.success || !output.results || output.results.length === 0) {
         return null;
     }
@@ -47,7 +50,7 @@ export const FindPlaceWidget: FC<FindPlaceWidgetProps> = ({ output }) => {
                 <div className="min-w-0 flex-1">
                     <p className="text-sm leading-tight font-medium">{place.formattedAddress}</p>
                     <p className="text-muted-foreground mt-0.5 text-xs">
-                        {place.coordinates.lat.toFixed(4)}, {place.coordinates.lng.toFixed(4)}
+                        {formatFixed(place.coordinates.lat, i18n.locale, 4)}, {formatFixed(place.coordinates.lng, i18n.locale, 4)}
                     </p>
                     {place.types.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
@@ -108,7 +111,7 @@ const MAX_VISIBLE = 5;
 
 export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
     const [expanded, setExpanded] = useState(false);
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
 
     if (!output.success || !output.places || output.places.length === 0) {
         return null;
@@ -171,13 +174,13 @@ export const NearbyPlacesWidget: FC<NearbyPlacesWidgetProps> = ({ output }) => {
                                     {place.rating != null && (
                                         <span className="flex items-center gap-0.5">
                                             <Star aria-hidden="true" className="size-3 fill-amber-400 text-amber-400" />
-                                            <span className="font-medium">{place.rating.toFixed(1)}</span>
+                                            <span className="font-medium">{formatFixed(place.rating, i18n.locale, 1)}</span>
                                             {place.userRatingsTotal != null && <span className="text-muted-foreground">({place.userRatingsTotal})</span>}
                                         </span>
                                     )}
                                     {place.distance != null && (
                                         <span className="text-muted-foreground">
-                                            {place.distance < 1 ? `${Math.round(place.distance * 1000)}m` : `${place.distance.toFixed(1)}km`}
+                                            {place.distance < 1 ? `${Math.round(place.distance * 1000)}m` : `${formatFixed(place.distance, i18n.locale, 1)}km`}
                                         </span>
                                     )}
                                 </div>

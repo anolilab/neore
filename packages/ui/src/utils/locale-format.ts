@@ -21,3 +21,7 @@ export const formatTime = (value: DateInput, locale: string, options?: Intl.Date
 
 /** A number with the locale's grouping and decimal separators — `toLocaleString`. */
 export const formatNumber = (value: number, locale: string, options?: Intl.NumberFormatOptions): string => value.toLocaleString(locale, options);
+
+/** A number with exactly `digits` decimals and the locale's decimal separator: `toFixed`, in the reader's language. */
+export const formatFixed = (value: number, locale: string, digits: number): string =>
+    formatNumber(value, locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });

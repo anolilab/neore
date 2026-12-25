@@ -15,7 +15,7 @@ import {
     rawControlCharacter,
     realDelayInTest,
 } from "./general-rules.mjs";
-import { leadingImportantModifier } from "./web-rules.mjs";
+import { leadingImportantModifier, numberShownWithToFixed } from "./web-rules.mjs";
 
 /** Every rule of this repository. A new one needs a case in `rules.test.mjs`; `check.mjs --update` records what it finds today. */
 export default [
@@ -36,6 +36,7 @@ export default [
     longAgentsItem,
     missingRateLimitTier,
     nestedRun,
+    numberShownWithToFixed,
     pipeToQuietGrep,
     privatePlanPath("neore"),
     rawControlCharacter,
