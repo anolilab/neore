@@ -623,6 +623,7 @@ pub fn warning_message(source: &str) -> &'static str {
         }
         "text" => "Some bytes were not valid text and were replaced.",
         "comments" => "The comments of this document were cut short.",
+        "notes" => "The speaker notes of this presentation were cut short.",
         "ocr" | "paddle-ocr" => "Text recognition did not fully succeed.",
         "chunking" | "embedding" | "language_detection" | "token_reduction" => {
             "An optional processing step was skipped."
@@ -699,6 +700,15 @@ impl ExtractResponse {
         for table in &mut self.tables {
             table.page_number += by;
         }
+    }
+}
+
+/// `strip_heading_attributes` that hands the text back as it is when it has no attributes to cut.
+pub fn strip_heading_attributes_owned(content: String) -> String {
+    if content.contains("style_name") {
+        strip_heading_attributes(&content)
+    } else {
+        content
     }
 }
 
