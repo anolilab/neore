@@ -6,6 +6,7 @@ import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -406,9 +407,9 @@ const McpImportDialog: FC<McpImportDialogProps> = ({ servers }) => {
                     </DialogPanel>
                     <DialogFooter>
                         {step === "pick" && (
-                            <Button aria-busy={isAsking} disabled={isAsking || tools.size === 0} onClick={ask}>
+                            <DialogAction aria-busy={isAsking} disabled={isAsking || tools.size === 0} onClick={ask}>
                                 {isAsking ? t`Waiting for this computer…` : t`Look on this computer`}
-                            </Button>
+                            </DialogAction>
                         )}
                         {step === "review" && (
                             <>
@@ -424,10 +425,10 @@ const McpImportDialog: FC<McpImportDialogProps> = ({ servers }) => {
                                 >
                                     {t`Back`}
                                 </Button>
-                                <Button aria-busy={isSaving} disabled={isSaving || toSend.length === 0} onClick={() => addServers(toSend)}>
+                                <DialogAction aria-busy={isSaving} disabled={isSaving || toSend.length === 0} onClick={() => addServers(toSend)}>
                                     {/* eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion */}
                                     {t`${plural(toSend.length, { one: "Add # server switched off", other: "Add # servers switched off" })}`}
-                                </Button>
+                                </DialogAction>
                             </>
                         )}
                         {step === "done" && <Button onClick={() => changeOpen(false)}>{t`Done`}</Button>}

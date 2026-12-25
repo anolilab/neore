@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
@@ -281,9 +282,9 @@ const RunDialogBody = ({ dataset, onClose, onStarted }: Omit<RunDialogProps, "op
                     <Button onClick={onClose} type="button" variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button aria-busy={startRun.isPending} disabled={startRun.isPending || dataset.caseCount === 0} type="submit">
+                    <DialogAction aria-busy={startRun.isPending} disabled={startRun.isPending || dataset.caseCount === 0} shortcut="mod-enter" type="submit">
                         {t`Start run`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </form>
         </DialogContent>

@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import cn from "@neore/ui/utils/cn";
 import type { User } from "better-auth";
 import type { Member } from "better-auth/plugins/organization";
@@ -83,7 +84,7 @@ const RemoveMemberDialog = ({ classNames, member, onOpenChange, ...properties }:
                         {t`Cancel`}
                     </Button>
 
-                    <Button
+                    <DialogAction
                         className={cn(classNames?.button, classNames?.destructiveButton)}
                         disabled={isRemoving}
                         onClick={removeMember}
@@ -92,7 +93,7 @@ const RemoveMemberDialog = ({ classNames, member, onOpenChange, ...properties }:
                     >
                         {isRemoving && <Loader2 className="animate-spin" />}
                         {t`Remove Member`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

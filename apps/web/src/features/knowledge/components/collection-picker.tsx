@@ -111,8 +111,12 @@ export const CollectionPicker: FC<CollectionPickerProps> = ({ collections, count
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
                                         <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                        <AlertDialogAction onClick={() => onDelete(true)} variant="destructive">{t`Delete with files`}</AlertDialogAction>
-                                        <AlertDialogAction onClick={() => onDelete(false)}>{t`Keep files`}</AlertDialogAction>
+                                        <AlertDialogAction
+                                            onClick={() => onDelete(true)}
+                                            shortcut="none"
+                                            variant="destructive"
+                                        >{t`Delete with files`}</AlertDialogAction>
+                                        <AlertDialogAction onClick={() => onDelete(false)} shortcut="mod-enter">{t`Keep files`}</AlertDialogAction>
                                     </AlertDialogFooter>
                                 </AlertDialogContent>
                             </AlertDialog>

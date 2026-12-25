@@ -1,0 +1,41 @@
+/**
+ * What each coding agent of this computer last said is used of its account's plan (`apps/desktop/src/acp/quota.ts`, capability
+ * `agent-quotas`). The answer comes from the shell and stays in this page. Apart from `bridge.ts` so it stays off the first load.
+ */
+import * as z from "zod";
+
+import { getNative, hasNativeCapability } from "./bridge";
+
+const meterSchema = z.object({
+    label: z.string().optional(),
+    resetsAt: z.number().optional(),
+    status: z.enum(["exceeded", "ok", "warning"]).optional().catch(undefined),
+    usedPercent: z.number().min(0).max(100).optional(),
+});
+
+const poolSchema = z.object({ label: z.string().optional(), meters: z.array(meterSchema) });
+
+const quotaSchema = z.object({
+    agentKey: z.string(),
+    agentLabel: z.string(),
+    at: z.number(),
+    /** Tells the same agent on two computers apart. */
+    id: z.string(),
+    place: z.string().optional(),
+    pools: z.array(poolSchema),
+});
+
+export type NativeAgentQuota = z.infer<typeof quotaSchema>;
+
+/** Throws when the shell's call fails, so the view can say so; an entry of a newer shell that this page cannot read is left out. */
+export const readAgentQuotas = async (): Promise<NativeAgentQuota[]> => {
+    const native = getNative();
+
+    if (!hasNativeCapability("agent-quotas") || typeof native?.agentQuotas !== "function") {
+        return [];
+    }
+
+    const answer = await native.agentQuotas();
+
+    return Array.isArray(answer) ? answer.flatMap((entry: unknown) => quotaSchema.safeParse(entry).data ?? []) : [];
+};

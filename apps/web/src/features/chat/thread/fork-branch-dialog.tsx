@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
@@ -90,9 +91,9 @@ const ForkBranchDialog: FC<ForkBranchDialogProps> = ({ onCancel, onCreate, open 
                     <Button disabled={isCreating} onClick={onCancel} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    <Button disabled={isCreating} onClick={handleCreate}>
+                    <DialogAction disabled={isCreating} onClick={handleCreate}>
                         {isCreating ? t`Creating...` : t`Create Branch`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

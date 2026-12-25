@@ -1,7 +1,18 @@
 import { toScriptLiteral } from "@/lib/inline-script";
 
 import { ACCENT_IDS, DEFAULT_ACCENT } from "./accent-presets";
-import { CONTRAST_ATTRIBUTE, DEFAULT_DENSITY, DEFAULT_MAIN_FONT, DENSITY_ATTRIBUTE, DENSITY_IDS, FONT_ATTRIBUTE, MAIN_FONT_IDS } from "./display-preferences";
+import {
+    CONTRAST_ATTRIBUTE,
+    DARK_STYLE_ATTRIBUTE,
+    DARK_STYLE_IDS,
+    DEFAULT_DARK_STYLE,
+    DEFAULT_DENSITY,
+    DEFAULT_MAIN_FONT,
+    DENSITY_ATTRIBUTE,
+    DENSITY_IDS,
+    FONT_ATTRIBUTE,
+    MAIN_FONT_IDS,
+} from "./display-preferences";
 import { EXPLICIT_MARKS, SYSTEM_ACCENT, SYSTEM_ACCENT_CACHE_KEY, SYSTEM_ACCENT_PROPERTIES } from "./native-appearance";
 
 /** The `persist` key of `useUIStateStore` (`features/layout/stores/ui-state-store.ts`). */
@@ -12,6 +23,7 @@ export const ACCENT_ATTRIBUTE = "data-accent";
 /** Each appearance value that reaches the DOM: the stored key, its allow-list, and the value that leaves the default tokens in place. */
 const BOOT_ATTRIBUTES = [
     { attribute: ACCENT_ATTRIBUTE, fallback: DEFAULT_ACCENT, ids: ACCENT_IDS, key: "accentColor" },
+    { attribute: DARK_STYLE_ATTRIBUTE, fallback: DEFAULT_DARK_STYLE, ids: DARK_STYLE_IDS, key: "darkStyle" },
     { attribute: DENSITY_ATTRIBUTE, fallback: DEFAULT_DENSITY, ids: DENSITY_IDS, key: "density" },
     { attribute: FONT_ATTRIBUTE, fallback: DEFAULT_MAIN_FONT, ids: MAIN_FONT_IDS, key: "mainFont" },
 ] as const;
@@ -53,7 +65,7 @@ const NATIVE_BOOT = [
 ].join("");
 
 /**
- * Inline `<head>` script that puts the stored accent, density and font on
+ * Inline `<head>` script that puts the stored accent, dark style, density and font on
  * `<html>` BEFORE first paint, the way next-themes applies the theme class: the
  * store only rehydrates after the JS bundle runs, which would flash the default
  * first. Rendered through the root route's `head().scripts`, so it carries the

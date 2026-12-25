@@ -143,7 +143,10 @@ const SwUpdatePrompt = () => {
                     <AlertDialogDescription>{t`A new version of the app has been installed. Please reload the page to continue.`}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogAction onClick={() => updateServiceWorker()}>{t`Reload now`}</AlertDialogAction>
+                    {/* It opens by itself, over whatever the person is typing: a plain Enter must not reload the page. */}
+                    <AlertDialogAction onClick={() => updateServiceWorker()} shortcut="mod-enter">
+                        {t`Reload now`}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

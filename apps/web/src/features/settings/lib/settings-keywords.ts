@@ -25,6 +25,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
     "app-customization": [
         { keywords: [msg`privacy`, msg`name`, msg`email`, msg`mask`], label: msg`Hide Personal Information`, section: msg`Privacy` },
         { keywords: [msg`rtl`, msg`ltr`, msg`right to left`, msg`layout`], label: msg`Text Direction`, section: msg`Appearance` },
+        { keywords: [msg`oled`, msg`amoled`, msg`true black`, msg`theme`], label: msg`Dark mode background`, section: msg`Appearance` },
         { keywords: [msg`enter`, msg`submit`, msg`shift+enter`, msg`send button`], label: msg`Send Message Behavior`, section: msg`Behavior` },
         {
             keywords: [msg`tab`, msg`suggestion`, msg`suggested prompt`, msg`next prompt`, msg`ghost text`],

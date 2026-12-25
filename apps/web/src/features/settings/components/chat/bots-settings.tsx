@@ -9,6 +9,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Input } from "@neore/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
@@ -646,9 +647,9 @@ const BotsSettings = () => {
                         <Button onClick={() => setEditingTools(null)} type="button" variant="outline">
                             {t`Cancel`}
                         </Button>
-                        <Button disabled={updateMutation.isPending} onClick={handleToolsSave} type="button">
+                        <DialogAction disabled={updateMutation.isPending} onClick={handleToolsSave} shortcut="mod-enter" type="button">
                             {updateMutation.isPending ? t`Saving tools…` : t`Save tools`}
-                        </Button>
+                        </DialogAction>
                         <p className="sr-only" role="status">
                             {updateMutation.isPending && t`Saving tools…`}
                         </p>
@@ -676,6 +677,7 @@ const BotsSettings = () => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`The bot and its computer are removed. Its chats stay, as plain chats.`}
+                destructive
                 loading={deleteMutation.isPending}
                 onConfirm={handleDelete}
                 onOpenChange={(open) => {

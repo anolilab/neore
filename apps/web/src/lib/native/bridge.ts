@@ -21,6 +21,8 @@ export interface NativeDroppedFile {
 
 /** What the Electron preload exposes (`apps/desktop/src/preload.ts`). */
 export interface NativeBridge {
+    /** What each coding agent last said is used of its plan (`agent-quotas.ts`). Only with the `agent-quotas` capability. */
+    agentQuotas?: () => Promise<unknown>;
     capabilities: ReadonlyArray<string>;
     /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
     copyFile?: (request: { name: string; url: string }) => Promise<unknown>;

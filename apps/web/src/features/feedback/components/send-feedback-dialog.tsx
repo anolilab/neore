@@ -6,6 +6,7 @@ import { api } from "@neore/backend/api";
 import { FEEDBACK_IMAGE_TYPES, MAX_FEEDBACK_IMAGE_BYTES, MAX_FEEDBACK_IMAGES, MAX_FEEDBACK_MESSAGE_LENGTH } from "@neore/backend/feedback-limits";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Textarea } from "@neore/ui/components/textarea";
@@ -384,10 +385,10 @@ const SendFeedbackDialog: FC<SendFeedbackDialogProperties> = ({ onOpenChange, op
                             <Button disabled={sending} onClick={() => onOpenChange(false)} type="button" variant="outline">
                                 {t`Cancel`}
                             </Button>
-                            <Button disabled={!canSend} type="submit">
+                            <DialogAction disabled={!canSend} shortcut="mod-enter" type="submit">
                                 {sending ? <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin" /> : null}
                                 {sending ? t`Sending…` : t`Send`}
-                            </Button>
+                            </DialogAction>
                         </DialogFooter>
                     </form>
                 </div>

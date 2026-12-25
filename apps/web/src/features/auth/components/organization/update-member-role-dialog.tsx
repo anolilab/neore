@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/dialog";
+import { DialogAction } from "@neore/ui/components/dialog-action";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import cn from "@neore/ui/utils/cn";
 import type { User } from "better-auth";
@@ -141,11 +142,11 @@ const UpdateMemberRoleDialog = ({ classNames, member, onOpenChange, ...propertie
                         {t`Cancel`}
                     </Button>
 
-                    <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={isUpdating} onClick={updateMemberRole} type="button">
+                    <DialogAction className={cn(classNames?.button, classNames?.primaryButton)} disabled={isUpdating} onClick={updateMemberRole} type="button">
                         {isUpdating && <Loader2 className="animate-spin" />}
 
                         {t`Update Role`}
-                    </Button>
+                    </DialogAction>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

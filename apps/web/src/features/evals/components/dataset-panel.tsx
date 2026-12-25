@@ -321,6 +321,7 @@ const DatasetPanel = ({ dataset, onDelete, onEdit }: DatasetPanelProps) => {
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`Past runs keep their results for this case.`}
+                destructive
                 loading={deleteCase.isPending}
                 onConfirm={() => confirmCaseDelete()}
                 onOpenChange={(open) => !open && setPendingCaseDelete(null)}

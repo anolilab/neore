@@ -27,6 +27,7 @@ const TrustServerDialog: FC<TrustServerDialogProps> = ({ loading, onCancel, onCo
     return (
         <ConfirmDialog
             confirmLabel={t`I trust this server`}
+            confirmShortcut="mod-enter"
             description={t`${serverName} (${request?.mcpServerHost ?? ""}) asks you to sign in at ${trustHosts}, which is a different site. The access you grant there will be sent to ${request?.mcpServerHost ?? ""}. Continue only if you trust this server with that account.`}
             loading={loading}
             onConfirm={onConfirm}

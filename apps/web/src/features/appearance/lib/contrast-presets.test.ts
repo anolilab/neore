@@ -116,6 +116,29 @@ describe.each([
     });
 });
 
+describe("pure black dark mode", () => {
+    const css = readRelative("../dark-style-presets.css");
+    const surfaces = [
+        ...css.matchAll(/^ {4}(--(?:background|card|popover|secondary|muted|accent|sidebar|sidebar-accent|surface-[a-z-]+)): (#[0-9a-f]{6});$/gmu),
+    ];
+
+    it("is black where the page shows through", () => {
+        const values = new Map(surfaces.map(([, name, value]) => [name, value]));
+
+        for (const name of ["--background", "--sidebar", "--surface-main", "--surface-panel", "--surface-rail"]) {
+            expect(values.get(name), name).toBe("#000000");
+        }
+    });
+
+    it("keeps the dark theme's text and secondary text readable on every surface", () => {
+        // `--brand-frost` and `--brand-steel` of packages/ui/src/global.css.
+        for (const [, name, value] of surfaces) {
+            expect(contrastRatio("#f2f2f2", value!), name).toBeGreaterThanOrEqual(AAA_TEXT);
+            expect(contrastRatio("#c2c2c2", value!), name).toBeGreaterThanOrEqual(NON_TEXT);
+        }
+    });
+});
+
 describe("contrast setting", () => {
     it("follows the system unless the user chose", () => {
         expect(effectiveContrast("system", true)).toBe("high");
