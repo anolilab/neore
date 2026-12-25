@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { JOB_TIMEOUT_MS, MAX_ATTEMPTS, MAX_JOB_BYTES, PART_BYTES, PROGRESS_INTERVAL_MS } from "./constants";
+import { JOB_TIMEOUT_MS, MAX_ATTEMPTS, MAX_JOB_BYTES, MAX_PROBLEM_PAGES_PER_JOB, PART_BYTES, PROGRESS_INTERVAL_MS } from "./constants";
 import type { Harness } from "./harness";
 import { container, makeHarness, MIB, ndjson, sixPages, slice, spec } from "./harness";
 import type { JobRecord, Manifest } from "./messages";
@@ -598,6 +598,108 @@ describe("scoping and safety", () => {
 
         expect(manifest.warnings).toHaveLength(60);
         expect(new Set(manifest.warnings.map((warning) => warning.message)).size).toBe(60);
+    });
+});
+
+describe("page outcomes", () => {
+    const manifestOf = (harness: Harness): Manifest => JSON.parse(harness.written.get("extracted/file-1/job-1/manifest.json") ?? "") as Manifest;
+    const outcomes = (counts: { degraded?: number; empty?: number; failed?: number; succeeded?: number }, pages: unknown[] = []) => {
+        return { pageOutcomes: { degraded: 0, empty: 0, failed: 0, succeeded: 0, ...counts, pages } };
+    };
+
+    it("adds up the slices' counts and lists the degraded and failed pages in page order", async () => {
+        const harness = makeHarness({
+            script: container((_call, init) =>
+                ndjson(
+                    [
+                        { pages: 6, slices: 3, type: "meta" },
+                        slice(1, 2, outcomes({ empty: 1, succeeded: 1 }, [{ outcome: "empty", page: 2, reason: "blank" }])),
+                        slice(
+                            3,
+                            4,
+                            outcomes({ degraded: 1, failed: 1 }, [
+                                { outcome: "degraded", page: 3, reason: "doubtful_words" },
+                                { outcome: "failed", page: 4, reason: "dropped" },
+                            ]),
+                        ),
+                        slice(5, 6, outcomes({ succeeded: 2 })),
+                        { pages: 6, readPages: 6, type: "done" },
+                    ],
+                    "close",
+                    init?.signal,
+                ),
+            ),
+        });
+
+        await run(harness);
+
+        const manifest = manifestOf(harness);
+
+        // Blank pages are counted, not listed.
+        expect(manifest.pageOutcomes).toStrictEqual({ degraded: 1, empty: 1, failed: 1, succeeded: 3 });
+        expect(manifest.problemPages).toStrictEqual([
+            { outcome: "degraded", page: 3, reason: "doubtful_words" },
+            { outcome: "failed", page: 4, reason: "dropped" },
+        ]);
+        // The slice list keeps its shape.
+        expect(manifest.slices[0]).toStrictEqual({ chars: 12, from: 1, key: "extracted/file-1/job-1/slices/1-2.json", to: 2 });
+    });
+
+    it("leaves the fields out for a server that reports none, and ignores what it cannot read", async () => {
+        const harness = makeHarness({
+            script: container((_call, init) =>
+                ndjson(
+                    [
+                        { pages: 6, slices: 3, type: "meta" },
+                        slice(1, 2),
+                        slice(3, 4, { pageOutcomes: { degraded: "many", empty: 0, failed: 0, pages: [], succeeded: 2 } }),
+                        slice(5, 6, { pageOutcomes: { degraded: -1, empty: 0, failed: 0, succeeded: 2 } }),
+                        { pages: 6, readPages: 6, type: "done" },
+                    ],
+                    "close",
+                    init?.signal,
+                ),
+            ),
+        });
+
+        await run(harness);
+
+        expect(manifestOf(harness)).not.toHaveProperty("pageOutcomes");
+        expect(manifestOf(harness)).not.toHaveProperty("problemPages");
+    });
+
+    it("drops listed pages that are not valid or not in the slice, and caps the list but not the counts", async () => {
+        const many = Array.from({ length: MAX_PROBLEM_PAGES_PER_JOB + 30 }, (_, index) => ({ outcome: "failed", page: 1 + index, reason: "dropped" }));
+        const harness = makeHarness({
+            script: container((_call, init) =>
+                ndjson(
+                    [
+                        { pages: 2, slices: 1, type: "meta" },
+                        slice(1, 600, {
+                            ...outcomes({ failed: 530 }, [
+                                ...many,
+                                { outcome: "failed", page: 9999, reason: "dropped" },
+                                { outcome: "failed", page: 2, reason: "Not a Reason!" },
+                                { outcome: "succeeded", page: 3, reason: "x" },
+                            ]),
+                            pages: [{ content: "text", pageNumber: 1 }],
+                        }),
+                        { pages: 600, readPages: 600, type: "done" },
+                    ],
+                    "close",
+                    init?.signal,
+                ),
+            ),
+        });
+
+        await run(harness);
+
+        const manifest = manifestOf(harness);
+
+        expect(manifest.pageOutcomes?.failed).toBe(530);
+        expect(manifest.problemPages).toHaveLength(MAX_PROBLEM_PAGES_PER_JOB);
+        expect(manifest.problemPages?.at(0)).toStrictEqual({ outcome: "failed", page: 1, reason: "dropped" });
+        expect(manifest.problemPages?.every((problem) => problem.page <= 600 && problem.reason === "dropped")).toBe(true);
     });
 });
 
