@@ -81,22 +81,28 @@ ingestion.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.
-- A failure carries a status a caller can branch on, never xberg's own wording
-  (that stays in the Worker log): `400` for an empty body or an unknown `format`,
-  `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
+- A failure carries a status a caller can branch on, never xberg's own wording: that can
+  quote the document, so the Worker does not log it either, only the kind of error (a
+  panic is still logged as it is, by the `worker` crate's own hook). `400` for an empty body
+  or an unknown `format`, `413` over the size cap (`maxBytes`), `415` for a format it cannot read, `422` for a
   document that is corrupt or refused, `422` with `reason: "no_text"` when the
   document reads but holds no text (a PDF with pages adds `scanned: true`),
   `422` with `reason: "too_many_pages"` (and `maxPages: 600`) for a document of more than 600
   pages, and `500` only for what was not expected. xberg's `processing_warnings` come back
   as `warnings: [{ source, message }]`, absent when empty. `message` is fixed wording
-  per source, never xberg's text (that goes to the log).
+  per source, never xberg's text; the log gets the same two.
 - Plain text is decoded before xberg sees it (`shape::decode_text`), for `text/plain`
   and for a `text/*` type xberg has no reader for (read as plain text): by
   byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
   mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
   mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
   the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
-  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes).
+  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes). Decoded text
+  past `MAX_TEXT_BYTES` (32 MB, also xberg's `max_content_size`) is a `413` with
+  `reason: "text_too_large"`: Windows-1252 can triple in UTF-8, which the cap on the body
+  does not bound. The native server applies its own `max_content_size` instead. HTML, XML,
+  CSV and Markdown are decoded inside xberg, which this cap
+  does not reach.
 - Limits, as they stand:
     - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to
       5 MiB (`MARKDOWN_EXTRACTION_MAX_BYTES`); a larger file is read as plain text.

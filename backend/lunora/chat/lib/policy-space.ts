@@ -98,20 +98,25 @@ export const threadPolicySpace = async (
  * the owner's, on the owner's shard). A chat found on this shard decides, as for any run: its own organization first, and `given` (the
  * organization the run STARTED in, which only fills a chat with none) after it. A chat that is not here is on another shard, so the
  * space the run resolved and handed the job (`given`: `organizationId`, and `policyUserId` the chat's owner) is used as it is, and with
- * none the chat was personal. Only a read that fails is refused.
+ * none the chat was personal, unless the run could not confirm its session's organization (`sessionOrganizationUnknown`): a chat with
+ * none of its own is then unplaced, and the job is refused. Only a read that fails is refused.
  */
 export const jobPolicySpace = async (
     ctx: Pick<ActionCtx, "runQuery">,
     threadId: string,
-    given: { organizationId?: string | null; policyUserId?: string },
+    given: { organizationId?: string | null; policyUserId?: string; sessionOrganizationUnknown?: boolean },
 ): Promise<PolicySpace> => {
     const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }).catch(() => {
         throw new OrganizationModelPolicyError();
     });
 
     if (thread) {
-        return spaceOfThread(thread, given.organizationId);
+        return spaceOfThread(thread, given.organizationId, given.sessionOrganizationUnknown);
     }
 
-    return { organizationId: given.organizationId ?? null, ...(given.organizationId && given.policyUserId && { policyUserId: given.policyUserId }) };
+    return {
+        organizationId: given.organizationId ?? null,
+        ...(!given.organizationId && given.sessionOrganizationUnknown === true && { organizationUnknown: true as const }),
+        ...(given.organizationId && given.policyUserId && { policyUserId: given.policyUserId }),
+    };
 };

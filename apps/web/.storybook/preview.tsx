@@ -3,6 +3,7 @@ import "./preview.css";
 import type { Decorator, Preview, StoryContext } from "@storybook/react-vite";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { useEffect } from "react";
+import { toast } from "sonner";
 
 import { ACCENT_IDS } from "@/features/appearance/lib/accent-presets";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -156,6 +157,9 @@ const preview: Preview = {
             pinClock((context.parameters.now as number | undefined) ?? STORY_NOW);
             setActivePersona(personaOf(context));
             resetLunoraAnswers();
+            // sonner's toast store is module-wide, so a toast an earlier story raised is still on the page (or leaving it) when the
+            // next story looks for the same text, and a `play` would hold the old element until it detaches.
+            toast.dismiss();
             await loadStoryLocale(context.globals.locale as string);
         },
         mswLoader(async () => worker),

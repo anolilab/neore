@@ -905,7 +905,8 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   that the agent decides what is written.
 - **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
-  ends. A stopped command gets a TERM through `sudo`, since only root may signal it.
+  ends. A stopped command gets a TERM through `sudo`, since only root may signal it. That `sudo` passes on no signal sent by a
+  process of its own group, so the one that sends it (`sudo -n /bin/kill`) runs in a group of its own (`sudo_client.rs#wait`).
 - **What it does not protect from.** A program of the same user that reads the app's memory or replaces the app's own files, which
   could as well read a password typed in a terminal. (The two programs that touch the password refuse a debugger and leave no core
   file.) And the command itself: it runs as root, and a script it names can change between the question and the run.

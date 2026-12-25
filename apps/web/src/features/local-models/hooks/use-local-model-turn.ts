@@ -27,6 +27,9 @@ import type { HistoryMessage } from "../lib/run-local-turn";
 import { runLocalTurn } from "../lib/run-local-turn";
 
 export interface LocalTurnSendOptions {
+    /** Text attached to the prompt an edit replaces: the model reads it, and the backend keeps it with the edited prompt. */
+    attachedText?: string;
+
     /**
      * Regenerate the reply to prompt `messageId`, or answer an edit of it. The
      * backend saves either as a sibling branch, as the gateway path does.
@@ -147,6 +150,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
 
     const send = useCallback(
         async ({
+            attachedText,
             branch,
             draftFrom,
             fileIds,
@@ -200,6 +204,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
                 }
 
                 const result = await runLocalTurn({
+                    ...(attachedText && { attachedText }),
                     baseUrl,
                     describeError: (info) => i18n._(describeLocalError(info)),
                     history,

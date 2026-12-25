@@ -39,8 +39,9 @@ vi.mock("../chat/lib/policy-space", async (importOriginal) => {
         },
     };
 });
-vi.mock("../chat/lib/model-filter-rules", () => {
+vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
     return {
+        ...(await importOriginal<Record<string, unknown>>()),
         loadModelFilterRules: async () => {
             return {};
         },
@@ -49,12 +50,12 @@ vi.mock("../chat/lib/model-filter-rules", () => {
         },
     };
 });
-vi.mock("../lib/utility-model", () => {
+vi.mock("../lib/utility-model", async (importOriginal) => {
     return {
+        ...(await importOriginal<Record<string, unknown>>()),
         getUtilityModel: async () => {
             return {};
         },
-        NoAllowedUtilityModelError: class extends Error {},
     };
 });
 vi.mock("../lib/services", () => {
@@ -88,6 +89,11 @@ beforeEach(async () => {
 
     threadId = await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
+
+        // The person belongs to both organizations, as a fact is filed only under one they belong to.
+        for (const organizationId of [ORG_A, ORG_B]) {
+            await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId: USER });
+        }
 
         return await ctx.db.insert("threads", { status: "active", title: "Vases", updatedAt: Date.now(), userId: USER });
     });
@@ -144,12 +150,13 @@ describe("what an extraction stamps", () => {
 });
 
 describe("which organization a fact is stamped with", () => {
-    const extractIn = async (startedIn: string | undefined) =>
+    const extractIn = async (startedIn: string | undefined, unknown = false) =>
         await harness.action(
             async (ctx: any) =>
                 await ctx.runAction(extractMemories, {
                     assistantResponse: "A lovely vase.",
                     ...(startedIn && { organizationId: startedIn }),
+                    ...(unknown && { sessionOrganizationUnknown: true }),
                     quotablePrompt: "I bought a blue vase in Lisbon, please remember that about me",
                     threadId,
                     userId: USER,
@@ -178,6 +185,49 @@ describe("which organization a fact is stamped with", () => {
         await extractIn(undefined);
 
         expect(await textsWithOrganizations()).toEqual([[FACT, undefined]]);
+    });
+
+    it("learns nothing when the run's organization cannot be told and the chat is filed in none", async () => {
+        await extractIn(undefined, true);
+
+        expect(await textsWithOrganizations()).toEqual([]);
+        expect(generateText).not.toHaveBeenCalled();
+    });
+
+    it("still learns in a chat that names its own organization, whatever the run could confirm", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { organizationId: ORG_B }));
+        await extractIn(undefined, true);
+
+        expect(await textsWithOrganizations()).toEqual([[FACT, ORG_B]]);
+    });
+});
+
+describe("who a fact may be filed for", () => {
+    it("learns nothing for a person who is not a member of the chat's organization, and leaves the turn extractable", async () => {
+        space.current = "org-left";
+
+        await extract();
+
+        expect(await textsWithOrganizations()).toEqual([]);
+
+        // The membership comes back (or was only unreadable): the same turn learns it.
+        await harness.run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 0, organizationId: "org-left", role: "member", userId: USER }));
+        await extract();
+
+        expect(await textsWithOrganizations()).toEqual([[FACT, "org-left"]]);
+    });
+
+    it("learns nothing for a person who left, however the chat reached the job", async () => {
+        space.current = ORG_A;
+
+        await harness.run(async (ctx: any) => {
+            const member = await ctx.db.member.findFirst({ where: { organizationId: ORG_A, userId: USER } });
+
+            await ctx.db.delete("member", member._id);
+        });
+        await extract();
+
+        expect(await textsWithOrganizations()).toEqual([]);
     });
 });
 
