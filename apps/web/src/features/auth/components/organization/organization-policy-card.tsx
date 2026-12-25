@@ -223,10 +223,6 @@ const OrganizationPolicyEditor = ({ canEdit, className, classNames, latest, load
             description: t`Whether a short model check may approve low-risk tool calls.`,
             title: t`Let a quick check approve low-risk calls`,
         },
-        dailyBriefEnabled: {
-            description: t`A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage.`,
-            title: t`Daily Brief`,
-        },
         memoryEnabled: { description: t`Whether chats read and write memory.`, title: t`Enable memory` },
         resumeInterruptedRuns: { description: t`Whether a reply cut off by an update or an outage continues.`, title: t`Continue interrupted replies` },
         sensitiveTermsInMedia: {
