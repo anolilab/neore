@@ -140,7 +140,7 @@ impl Agent {
         // What is sent: the stored conversation, with the results the arm folded shown as their notes (none without it).
         let sent = fold::view(
             &session.history,
-            &session.fold.spots,
+            (&session.fold.spots, &session.fold.handles),
             session.fold.edited_at,
             &title,
         );
