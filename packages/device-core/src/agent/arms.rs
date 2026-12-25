@@ -27,6 +27,11 @@ pub struct Arms {
     /// project's own build or test command. Adds no tool; `equip` turns it into `Config::closing_check`. Judged on success, not on
     /// turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s7: bool,
+    /// The project's instruction files read again: at the start of a turn the files `AGENTS.md` / `CLAUDE.md` found at open are
+    /// stat'ed again, and when one changed (or one appeared or went) the context is rebuilt and the system prompt says in one
+    /// line which files changed. Adds no tool; `equip` turns it into `Config::instruction_stamp` (`acp/refresh.rs`). Judged on
+    /// success, not on turns (`apps/desktop/src/acp/eval/arms.ts`).
+    pub s10: bool,
 }
 
 impl Arms {
@@ -57,6 +62,7 @@ impl Arms {
                 "s3a" => arms.s3a = true,
                 "s6" => arms.s6 = true,
                 "s7" => arms.s7 = true,
+                "s10" => arms.s10 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -89,14 +95,15 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s10")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
                 s4a: true,
                 s4b: true,
                 s6: true,
-                s7: true
+                s7: true,
+                s10: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
