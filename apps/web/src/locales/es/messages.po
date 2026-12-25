@@ -1486,6 +1486,10 @@ msgstr "{label} quitado de destacados"
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "{LAST_SECONDS} seconds left"
+msgstr "Quedan {LAST_SECONDS} segundos"
+
 #: src/features/develop/components/issue-parts.tsx
 msgid "{left} more"
 msgstr "{left} más"
@@ -1534,6 +1538,22 @@ msgstr "hace {minutes} min"
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{minutes}m remaining"
 msgstr "Quedan {minutes} min"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings, and this note has no transcript. Type what you said, or pick a model that hears."
+msgstr "{model} no puede oír grabaciones y esta nota no tiene transcripción. Escribe lo que dijiste o elige un modelo que pueda oír."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} cannot hear recordings. It gets the transcript instead, so check it before you send."
+msgstr "{model} no puede oír grabaciones. Recibe la transcripción en su lugar, así que revísala antes de enviar."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording and reads the transcript."
+msgstr "{model} oye la grabación y lee la transcripción."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "{model} hears the recording. It has no transcript yet; add one for people who cannot listen."
+msgstr "{model} oye la grabación. Aún no tiene transcripción; añade una para quienes no puedan escucharla."
 
 #: src/features/chat/thread/thread.tsx
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
@@ -2632,6 +2652,14 @@ msgstr "un modo se cambia en el ordenador, no desde aquí"
 msgid "A model list must include <0>{EMBEDDING_MODEL_ID}</0> and <1>{RERANK_MODEL_ID}</1>, and a provider list must include <2>{WORKERS_AI_PROVIDER}</2>, or memory and knowledge search falls back to keywords. Claude models come through the <3>{CLAUDE_PROVIDER}</3> provider."
 msgstr "Una lista de modelos debe incluir <0>{EMBEDDING_MODEL_ID}</0> y <1>{RERANK_MODEL_ID}</1>, y una lista de proveedores debe incluir <2>{WORKERS_AI_PROVIDER}</2>; de lo contrario, la búsqueda en memoria y conocimiento vuelve a palabras clave. Los modelos de Claude se sirven a través del proveedor <3>{CLAUDE_PROVIDER}</3>."
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead, and this note has none. Type what you said."
+msgstr "Un modelo que no puede oír grabaciones recibe la transcripción en su lugar, y esta nota no tiene. Escribe lo que dijiste."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A model that cannot hear recordings gets the transcript instead."
+msgstr "Un modelo que no puede oír grabaciones recibe la transcripción en su lugar."
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "A model with a system prompt"
 msgstr "Un modelo con un prompt de sistema"
@@ -2973,6 +3001,11 @@ msgstr "Un valor no tiene el formato que pide esta solicitud, así que no se gua
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A verifier model judges the answer. A pass counts as done. A failed check is retried automatically while repair rounds remain, then goes to your review. If the verifier cannot run, the run goes to your review."
 msgstr "Un modelo verificador juzga la respuesta. Una comprobación superada cuenta como hecho. Una comprobación fallida se reintenta automáticamente mientras queden rondas de reparación; después pasa a tu revisión. Si el verificador no puede ejecutarse, la ejecución pasa a tu revisión."
+
+#: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note."
+msgstr "Esta solicitud no admite una nota de voz. Usa un chat de texto con un modelo en la nube o quita la nota."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "A webhook only tells Neore to look again sooner. Polling keeps working without one."
@@ -4451,6 +4484,10 @@ msgstr "Permitir durante hoy"
 #: src/features/chat/host/host-composer.tsx
 msgid "Allow once"
 msgstr "Permitir una vez"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Allow the microphone if your browser asks."
+msgstr "Permite el micrófono si el navegador lo pide."
 
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
@@ -8383,6 +8420,7 @@ msgstr "Tu ordenador está clonando. Puede tardar un minuto."
 #: src/features/chat/host/host-clone.tsx
 #: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -11074,6 +11112,10 @@ msgstr "No se pudo actualizar el comentario"
 msgid "Could not update the participants"
 msgstr "No se pudieron actualizar los participantes"
 
+#: src/features/chat/thread/composer-input.tsx
+msgid "Could not upload the voice note"
+msgstr "No se pudo subir la nota de voz"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Couldn't load follow state"
 msgstr "No se pudo cargar el estado de seguimiento"
@@ -12986,6 +13028,10 @@ msgstr "Descartar cambios"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Discard comments"
 msgstr "Descartar comentarios"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Discard recording"
+msgstr "Descartar grabación"
 
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Discard rule file changes?"
@@ -17152,6 +17198,10 @@ msgstr "Ajusta con precisión la escala CFG, el sampler, el scheduler y la semil
 msgid "Finish setting up \"{0}\""
 msgstr "Termina de configurar \"{0}\""
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Finishing the transcript…"
+msgstr "Terminando la transcripción…"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
 msgstr "Terminando la transcripción…"
@@ -20080,6 +20130,14 @@ msgstr "En Configuración > Claves de API, añade el App ID, el App Secret, el V
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "En Configuración > Claves de API, añade el AppID, el AppSecret, el Token y la EncodingAESKey en \"Messenger Bot Keys\"."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only, and this note has none. Type what you said."
+msgstr "En el modo sin estado los modelos solo reciben la transcripción, y esta nota no tiene. Escribe lo que dijiste."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "In stateless mode models get the transcript only."
+msgstr "En el modo sin estado los modelos solo reciben la transcripción."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
@@ -23880,6 +23938,10 @@ msgstr "Micrófono {shortId}"
 msgid "Microphone access denied. Please allow microphone access in your browser settings."
 msgstr "Acceso al micrófono denegado. Permite el acceso al micrófono en los ajustes del navegador."
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Microphone access is blocked. Allow the microphone for this site in your browser's site settings, then try again."
+msgstr "El acceso al micrófono está bloqueado. Permite el micrófono para este sitio en los ajustes del sitio del navegador y vuelve a intentarlo."
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "Microsoft App ID de tu Azure Bot"
@@ -25921,6 +25983,10 @@ msgstr "Sin micrófono"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "No se encontró ningún micrófono."
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "No microphone found. Connect one, then try again."
+msgstr "No se encontró ningún micrófono. Conecta uno y vuelve a intentarlo."
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -31325,6 +31391,14 @@ msgstr "Grabar {0}"
 msgid "Record audio"
 msgstr "Grabar audio"
 
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Record voice note"
+msgstr "Grabar nota de voz"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Recording"
+msgstr "Grabando"
+
 #: ../../packages/ui/src/components/elevenlabs/voice-button.tsx
 msgid "Recording voice input"
 msgstr "Grabando la entrada de voz"
@@ -31994,6 +32068,10 @@ msgstr "Quitar usuario"
 #: src/features/prompts/components/variable-definitions.tsx
 msgid "Remove variable {0}"
 msgstr "Quitar la variable {0}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Remove voice note"
+msgstr "Quitar nota de voz"
 
 #: src/features/chat/host/diff-comments-draft.tsx
 #: src/features/chat/thread/host-diff-viewer.tsx
@@ -32688,6 +32766,7 @@ msgid "Retry the device check"
 msgstr "Reintentar la comprobación del dispositivo"
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Retry upload"
 msgstr "Reintentar subida"
 
@@ -39975,6 +40054,14 @@ msgstr "No se pudo enviar el mensaje. Comprueba tu conexión e inténtalo de nue
 msgid "The message or the file names are not ones the computer will take."
 msgstr "El mensaje o los nombres de archivo no son de los que acepta el ordenador."
 
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The microphone could not be opened. Another app may be using it."
+msgstr "No se pudo abrir el micrófono. Puede que otra aplicación lo esté usando."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The microphone was disconnected. What was recorded until then is kept."
+msgstr "El micrófono se desconectó. Se conserva lo grabado hasta entonces."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "El modo en el que empieza cada chat nuevo con este bot. Puedes seguir cambiándolo en cada chat. Las ejecuciones programadas lo usan solo cuando pide más confirmaciones."
@@ -39994,6 +40081,10 @@ msgstr "La lista de modelos no incluye {EMBEDDING_MODEL_ID}, el modelo de embedd
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "The model list does not include {RERANK_MODEL_ID}, the search reranker. Search results are not reranked."
 msgstr "La lista de modelos no incluye {RERANK_MODEL_ID}, el reordenador de la búsqueda. Los resultados de búsqueda no se reordenan."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "The model may not hear this recording, and it has no transcript. Type what you said, then send."
+msgstr "Puede que el modelo no oiga esta grabación, y no tiene transcripción. Escribe lo que dijiste y luego envía."
 
 #. placeholder {0}: modelIds.length
 #. placeholder {1}: provider.name
@@ -40252,6 +40343,23 @@ msgstr "La cita permanece oculta mientras no puedas abrir su chat."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The reason is too long. The limit is {whyLimit} bytes."
 msgstr "El motivo es demasiado largo. El límite es de {whyLimit} bytes."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recorder could not load. Check your connection and try again."
+msgstr "No se pudo cargar la grabadora. Comprueba tu conexión y vuelve a intentarlo."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "The recording could not start. Try again."
+msgstr "No se pudo iniciar la grabación. Vuelve a intentarlo."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording stopped at the longest length for a voice note."
+msgstr "La grabación se detuvo al alcanzar la duración máxima de una nota de voz."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The recording was too short to keep."
+msgstr "La grabación era demasiado corta para conservarla."
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "The refinement did not change any field."
@@ -40573,6 +40681,10 @@ msgstr "El Token que introdujiste en la configuración del servidor"
 msgid "The tool does not run. The agent is told, and goes on without it."
 msgstr "La herramienta no se ejecuta. El agente lo sabe y sigue sin ella."
 
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "The transcript stopped early, so words may be missing."
+msgstr "La transcripción se detuvo antes de tiempo, así que pueden faltar palabras."
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "El disparador deja de ejecutarse y se elimina su historial de ejecuciones. Esta acción no se puede deshacer."
@@ -40609,6 +40721,14 @@ msgstr "El verificador solo aprueba el resultado si se cumplen todos los criteri
 #: src/features/settings/components/account/account-settings.tsx
 msgid "The voice hands-free mode reads replies in. A skill with its own voice uses that instead. Spoken replies count against a daily allowance; after it, your browser's voice takes over."
 msgstr "La voz con la que el modo manos libres lee las respuestas. Una habilidad con voz propia usa la suya. Las respuestas habladas cuentan para un límite diario; después, la voz de tu navegador toma el relevo."
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "The voice note stays with this message."
+msgstr "La nota de voz se queda con este mensaje."
+
+#: src/features/chat/thread/voice-note/use-voice-note-recording.ts
+msgid "The voice note was discarded because you left the chat."
+msgstr "La nota de voz se descartó porque saliste del chat."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The whole answer, exactly"
@@ -41704,6 +41824,10 @@ msgstr "Este mensaje es demasiado largo para copiarlo como enlace de prompt."
 #: ../../packages/ui/src/components/countdown-toast-card.tsx
 msgid "This message will close in {value, plural, one {# second} other {# seconds}}"
 msgstr "Este mensaje se cerrará en {value, plural, one {# segundo} other {# segundos}}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "This model"
+msgstr "Este modelo"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "This model cannot run for you, so the role is not offered to the assistant. Pick another one."
@@ -42833,6 +42957,11 @@ msgstr "Entrenado con RL sobre trazas de razonamiento"
 msgid "Transcribe an audio file, summarize the text with AI, then convert back to speech"
 msgstr "Transcribe un archivo de audio, resume el texto con IA y vuelve a convertirlo en voz"
 
+#: ../../packages/chat-ui/src/chat/voice-transcript.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Transcript"
+msgstr "Transcripción"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "transcription"
 msgstr "transcripción"
@@ -43056,6 +43185,7 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
@@ -43316,6 +43446,10 @@ msgstr "Escribe para buscar"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "Type to search the prompts you have sent."
 msgstr "Escribe para buscar en los prompts que has enviado."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Type what you said"
+msgstr "Escribe lo que dijiste"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx
@@ -43969,6 +44103,7 @@ msgid "Upload documents to your knowledge base and group them into collections. 
 msgstr "Sube documentos a tu base de conocimiento y agrúpalos en colecciones. La IA busca en ellos contexto relevante y cita los pasajes que utilizó."
 
 #: src/features/chat/thread/composer-input.tsx
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
 msgid "Upload failed"
 msgstr "Error al subir"
 
@@ -44025,6 +44160,10 @@ msgstr "{fileName} subido"
 #: src/features/chat/thread/composer-input.tsx
 msgid "Uploading {attachmentName}"
 msgstr "Subiendo {attachmentName}"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Uploading {percent}%"
+msgstr "Subiendo: {percent} %"
 
 #. placeholder {0}: PROVIDER_LABELS[state.provider]
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
@@ -45051,6 +45190,14 @@ msgstr "Error en la entrada de voz"
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Voice must be {SKILL_VOICE_MAX} characters or less"
 msgstr "La voz debe tener {SKILL_VOICE_MAX} caracteres o menos"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Voice note"
+msgstr "Nota de voz"
+
+#: src/features/chat/thread/voice-note/voice-note-bar.tsx
+msgid "Voice note recording"
+msgstr "Grabación de la nota de voz"
 
 #: src/features/chat/thread/widgets/stock-widget.tsx
 msgid "Volume"
@@ -47095,6 +47242,14 @@ msgstr "No se pudieron cargar tus servidores MCP guardados, así que esto aún n
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms"
 msgstr "Tus términos sensibles"
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only, and this note has none. Type what you said."
+msgstr "Tus términos sensibles no se pueden quitar de una grabación, así que los modelos solo reciben la transcripción, y esta nota no tiene. Escribe lo que dijiste."
+
+#: src/features/chat/thread/voice-note/voice-note-card.tsx
+msgid "Your sensitive terms cannot be taken out of a recording, so models get the transcript only."
+msgstr "Tus términos sensibles no se pueden quitar de una grabación, así que los modelos solo reciben la transcripción."
 
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 msgid "Your sensitive terms could not be loaded, so they cannot be changed yet."
