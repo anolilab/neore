@@ -648,9 +648,19 @@ const listThreads = async (request: HostRequest, ref: PullRequestRef, after: str
 
 const replySchema = z.object({ id: z.number() });
 
+/** What a write is told that names a comment or a thread of another pull request. */
+const ANOTHER_PULL_REQUEST = "That comment is not on this pull request";
+
 const replyToThread = async (request: HostRequest, ref: PullRequestRef, commentId: string, body: string): Promise<{ id: string }> => {
     if (!COMMENT_ID.test(commentId)) {
         throw new HostApiError("Not a comment id", 404);
+    }
+
+    // Read first: an id is the repository's, and nothing GitHub documents says that the reply's address refuses one of another pull request.
+    const comment = parse(z.object({ pull_request_url: z.string() }), await readJson(await request(`${repoPath(ref)}/pulls/comments/${commentId}`)));
+
+    if (!comment.pull_request_url.endsWith(`/${String(ref.number)}`)) {
+        throw new HostApiError(ANOTHER_PULL_REQUEST, 404);
     }
 
     const response = await request(`${repoPath(ref)}/pulls/${ref.number}/comments/${commentId}/replies`, { json: { body }, method: "POST" });
@@ -896,11 +906,32 @@ const listReviews = async (request: HostRequest, ref: PullRequestRef, options?: 
 const RESOLVE_MUTATION = `mutation ($threadId: ID!) { resolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }`;
 const UNRESOLVE_MUTATION = `mutation ($threadId: ID!) { unresolveReviewThread(input: { threadId: $threadId }) { thread { id isResolved } } }`;
 
+/** Both by id, so a repository that was renamed since still matches. */
+const THREAD_PLACE_QUERY = `query ($threadId: ID!, $owner: String!, $name: String!, $number: Int!) {
+  node(id: $threadId) { ... on PullRequestReviewThread { pullRequest { id } } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { id } }
+}`;
+
+const pullRequestIdSchema = z.object({ pullRequest: z.object({ id: z.string() }).nullish() }).nullable();
+const threadPlaceSchema = z.object({ node: pullRequestIdSchema, repository: pullRequestIdSchema });
+
 const resolvedSchema = z.object({ thread: z.object({ isResolved: z.boolean() }) });
 
-const setThreadResolved = async (request: HostRequest, _ref: PullRequestRef, threadId: string, resolved: boolean): Promise<void> => {
+const setThreadResolved = async (request: HostRequest, ref: PullRequestRef, threadId: string, resolved: boolean): Promise<void> => {
     if (!NODE_ID.test(threadId)) {
         throw new HostApiError("Not a thread id", 404);
+    }
+
+    // The mutation takes the id alone, and an id is good for every repository the account can write to. An earlier client of the app names no
+    // pull request (`review-functions.ts`): there is nothing to hold the thread to.
+    if (ref.repository !== "") {
+        const [owner, name] = ref.repository.split("/", 2);
+        const place = await graphqlRequest(request, THREAD_PLACE_QUERY, { name, number: ref.number, owner, threadId }, threadPlaceSchema);
+        const threadOn = place.node?.pullRequest?.id;
+
+        if (threadOn === undefined || threadOn !== place.repository?.pullRequest?.id) {
+            throw new HostApiError(ANOTHER_PULL_REQUEST, 404);
+        }
     }
 
     const data = await graphqlRequest(
