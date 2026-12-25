@@ -13,7 +13,7 @@ const TaskRunNotice = ({ notice }: { notice: RunNotice }) => {
         project_unwritable: t`filed in no project: you can no longer add chats to the task's project`,
         thread_busy: t`started a new chat: a reply was running in the one it continues`,
         thread_locked: t`started a new chat: the one it continues is locked`,
-        thread_shared: t`started a new chat: the one it continues is shared by public link`,
+        thread_shared: t`started a new chat: other people can open the one it continues`,
         thread_unavailable: t`started a new chat: the one it continues was moved, deleted or changed`,
     };
     const date = i18n.date(new Date(notice.at), { dateStyle: "medium", timeStyle: "short" });

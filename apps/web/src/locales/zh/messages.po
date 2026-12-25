@@ -2731,6 +2731,7 @@ msgstr "对项目的更改正在等待聊天所有者批准。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/tasks/components/task-check-first.tsx
 msgid "A chat"
 msgstr "一个对话"
 
@@ -2801,6 +2802,10 @@ msgstr "能带走聊天记录的 ChatGPT 替代品：导入你的导出文件，
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
 msgstr "编码代理无法遵守此任务对工具、文件和技能的限制。保存后这些限制会被移除。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check."
+msgstr "编码代理无法先查看页面或对话：其中的文本绝不能驱动 shell。保存后此检查会被移除。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -3333,6 +3338,10 @@ msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该�
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
+msgstr "标签、#id、.class、tag.class 或 tag#id。留空则为整个页面。只读取页面的前 1 MiB，运行只会看到所读内容的前 2,000 个字符：页面较长时，请用选择器缩小范围。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
@@ -8724,6 +8733,10 @@ msgstr "正在检查…"
 #: src/features/evals/components/run-detail.tsx
 msgid "Checks"
 msgstr "检查项"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Checks first"
+msgstr "先查看"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -18316,6 +18329,10 @@ msgstr "填充颜色"
 msgid "Fill in a name, a valid command, a description and instructions before saving."
 msgstr "保存前请填写名称、有效的命令、描述和指令。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Fill in every source to check first, or turn the check off"
+msgstr "请填写每个要先查看的来源，或关闭此检查"
+
 #: src/features/workflow/components/nodes/inpaint-node.tsx
 msgid "Fill Prompt"
 msgstr "填充提示词"
@@ -23000,6 +23017,10 @@ msgstr "最近一次收到消息"
 msgid "Last import: {0} conversations from {1} on {2}"
 msgstr "上次导入：{2} 从 {1} 导入了 {0} 个对话"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Last looked: {lookedAt}"
+msgstr "上次查看：{lookedAt}"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Last message from the customer"
 msgstr "客户的最后一条消息"
@@ -24536,6 +24557,10 @@ msgstr "正在查找..."
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
+msgstr "每次任务到期时先查看下面的来源，没有新内容就跳过运行。跳过的运行不会创建对话、不会发送通知，也不产生费用。无法读取的来源绝不算作“没有新内容”：任务会照常运行。开启后，该任务的运行无法使用 shell、文件、代码或编码代理工具。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
@@ -28563,6 +28588,10 @@ msgstr "未关联"
 msgid "Not loaded: the diffs on this page were already large."
 msgstr "未加载：此页面上的差异已经很大。"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Not looked at yet"
+msgstr "尚未查看"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Not managed"
 msgstr "不管理"
@@ -29210,6 +29239,10 @@ msgstr "每行一个模型 ID。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "每行一个模型或推理配置文件 ID，例如 us.anthropic.claude-sonnet-4-20250514-v1:0。该模型必须已在此区域启用。"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "One of these could not be read several times in a row. The task still runs without it: fix or remove it in the task's form."
+msgstr "其中一个来源连续多次无法读取。任务仍会在没有它的情况下运行：请在任务表单中修正或移除它。"
 
 #: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "One per line"
@@ -38417,9 +38450,21 @@ msgstr "已跳过 {tooLarge} 份文档：编码后超过 {REQUEST_DOCUMENT_KB} K
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "已跳过不是对话导出的文件：{0}"
 
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: a change it had nothing to do for"
+msgstr "已跳过：有变化，但无事可做"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: another server has this name"
 msgstr "已跳过：已有另一个服务器使用此名称"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: its sources could not be checked, it looks again at the next run"
+msgstr "已跳过：无法查看其来源，下次运行时会再次查看"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: nothing new in what it checks first"
+msgstr "已跳过：先查看的内容没有更新"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: paused"
@@ -38436,6 +38481,10 @@ msgstr "已跳过：仍在运行"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: the address may carry a key"
 msgstr "已跳过：该地址可能包含密钥"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the task was edited while it was being checked"
+msgstr "已跳过：检查期间任务被编辑"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -39425,12 +39474,12 @@ msgid "started a new chat: a reply was running in the one it continues"
 msgstr "已开始新对话：所延续的对话中有回复正在进行"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is locked"
-msgstr "已开始新对话：所延续的对话已锁定"
+msgid "started a new chat: other people can open the one it continues"
+msgstr "已开始新对话：所延续的对话其他人也能打开"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is shared by public link"
-msgstr "已开始新对话：所延续的对话已通过公开链接分享"
+msgid "started a new chat: the one it continues is locked"
+msgstr "已开始新对话：所延续的对话已锁定"
 
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "started a new chat: the one it continues was moved, deleted or changed"
@@ -42291,8 +42340,8 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "无法读取这台电脑的回复。请重试，或更新 {name} 上的桌面应用。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
-msgstr ""
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers, and routines and tasks that check first, switched on at a time."
+msgstr "检查条件时不会询问模型；只有条件成立时代理才会运行。事件触发器以及先查看的例程和任务合计最多可同时开启 {MAX_ACTIVE_EVENT_WATCHERS} 个。"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection could not be completed."
@@ -48849,6 +48898,10 @@ msgstr "它能做什么？"
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
+msgstr "发生的变化会作为数据放在任务之前交给运行。您自己启动任务或退回结果时，绝不会先查看。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What comes along?"
 msgstr "哪些内容会带过来？"
@@ -49099,6 +49152,10 @@ msgstr "当新事实与旧事实冲突时，旧记忆会被更新、取代，或
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."
+msgstr "页面有变化时，对后台模型的一次简短调用可以判断此任务无事可做。它只判断能完整展示给它的页面；页面较长或来源为对话时，任务总会运行。该调用免费，计入每日上限；超出后任务直接运行。您的模型筛选规则同样适用。"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued."

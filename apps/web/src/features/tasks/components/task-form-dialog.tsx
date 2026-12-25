@@ -23,6 +23,7 @@ import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
+import PrecheckFields from "@/features/settings/components/chat/precheck-fields";
 import ScheduleZoneField from "@/features/time-zone/components/schedule-zone-field";
 import { usePersonZone } from "@/features/time-zone/hooks/use-person-zone";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -133,6 +134,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
             }
             case "instructionsTooLong": {
                 return t`Instructions must be ${INSTRUCTIONS_MAX} characters or less`;
+            }
+            case "precheckIncomplete": {
+                return t`Fill in every source to check first, or turn the check off`;
             }
             case "repoInvalid": {
                 return t`Use an https:// git URL or GitHub owner/repo`;
@@ -749,6 +753,22 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 </p>
                             </div>
                         </div>
+
+                        {preset !== "none" && isCodingAgent && values.precheck.enabled && (
+                            <p className="text-muted-foreground text-xs" role="status">
+                                {t`A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check.`}
+                            </p>
+                        )}
+                        {preset !== "none" && !isCodingAgent && (
+                            <div>
+                                <PrecheckFields
+                                    onChange={(precheck) => set("precheck", precheck)}
+                                    precheck={values.precheck}
+                                    problem={fieldError("precheck")}
+                                    subject="task"
+                                />
+                            </div>
+                        )}
                     </div>
                 </DialogPanel>
                 <DialogFooter className="border-border/50 border-t" variant="bare">

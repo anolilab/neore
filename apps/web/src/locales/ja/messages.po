@@ -2731,6 +2731,7 @@ msgstr "プロジェクトの変更が、チャットの所有者の承認を待
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/tasks/components/task-check-first.tsx
 msgid "A chat"
 msgstr "チャット"
 
@@ -2801,6 +2802,10 @@ msgstr "チャットをそのまま持ってこられる ChatGPT の代替。エ
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
 msgstr "コーディングエージェントには、このタスクのツール・ファイル・スキルの制限を適用できません。保存すると制限は削除されます。"
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check."
+msgstr "コーディングエージェントは、ページやチャットを先に確認できません。それらのテキストでシェルを動かしてはならないためです。保存すると確認は削除されます。"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -3333,6 +3338,10 @@ msgstr "あくまで提案です。同意する場合は、{hostLabel} で自分
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
+msgstr "タグ、#id、.class、tag.class、tag#id のいずれか。空のままにするとページ全体が対象です。ページは最初の 1 MiB だけが読み取られ、実行に渡されるのはそのうち最初の 2,000 文字だけです。長いページはセレクターで絞り込んでください。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
@@ -8724,6 +8733,10 @@ msgstr "確認中…"
 #: src/features/evals/components/run-detail.tsx
 msgid "Checks"
 msgstr "チェック"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Checks first"
+msgstr "先に確認"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -18316,6 +18329,10 @@ msgstr "塗りつぶしの色"
 msgid "Fill in a name, a valid command, a description and instructions before saving."
 msgstr "保存する前に、名前、有効なコマンド、説明、指示を入力してください。"
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Fill in every source to check first, or turn the check off"
+msgstr "先に確認するソースをすべて入力するか、確認をオフにしてください"
+
 #: src/features/workflow/components/nodes/inpaint-node.tsx
 msgid "Fill Prompt"
 msgstr "塗りつぶしプロンプト"
@@ -23000,6 +23017,10 @@ msgstr "最後に応答があった日時"
 msgid "Last import: {0} conversations from {1} on {2}"
 msgstr "前回のインポート：{2} に {1} から {0} 件の会話"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Last looked: {lookedAt}"
+msgstr "最終確認: {lookedAt}"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Last message from the customer"
 msgstr "顧客からの最後のメッセージ"
@@ -24536,6 +24557,10 @@ msgstr "検索中..."
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
+msgstr "タスクの予定時刻になるたびに下のソースを確認し、新しい内容がなければ実行をスキップします。スキップされた実行はチャットを作成せず、通知も送らず、費用もかかりません。読み取れないソースは「新着なし」とは見なされず、タスクは実行されます。オンの間、このタスクの実行ではシェル、ファイル、コード、コーディングエージェントのツールは使えません。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
@@ -28563,6 +28588,10 @@ msgstr "リンクされていません"
 msgid "Not loaded: the diffs on this page were already large."
 msgstr "読み込まれませんでした: このページの差分はすでに大きかったためです。"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Not looked at yet"
+msgstr "まだ確認していません"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Not managed"
 msgstr "管理しない"
@@ -29210,6 +29239,10 @@ msgstr "モデル ID は 1 行に 1 つ。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "モデル ID または推論プロファイル ID を 1 行に 1 つ入力してください（例：us.anthropic.claude-sonnet-4-20250514-v1:0）。モデルはこのリージョンで有効化されている必要があります。"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "One of these could not be read several times in a row. The task still runs without it: fix or remove it in the task's form."
+msgstr "このうち 1 つが続けて何度か読み取れませんでした。タスクはそれなしで引き続き実行されます。タスクのフォームで修正するか削除してください。"
 
 #: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "One per line"
@@ -38417,9 +38450,21 @@ msgstr "{tooLarge} 件のドキュメントをスキップしました（エン�
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "チャットのエクスポートではないファイルをスキップしました：{0}"
 
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: a change it had nothing to do for"
+msgstr "スキップ: 変更はありましたが、することがありませんでした"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: another server has this name"
 msgstr "スキップ：同じ名前の別のサーバーがあります"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: its sources could not be checked, it looks again at the next run"
+msgstr "スキップ: ソースを確認できませんでした。次回の実行時にもう一度確認します"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: nothing new in what it checks first"
+msgstr "スキップ: 先に確認する内容に新着なし"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: paused"
@@ -38436,6 +38481,10 @@ msgstr "スキップ: まだ実行中"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: the address may carry a key"
 msgstr "スキップ：アドレスにキーが含まれている可能性があります"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the task was edited while it was being checked"
+msgstr "スキップ: 確認中にタスクが編集されました"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -39425,12 +39474,12 @@ msgid "started a new chat: a reply was running in the one it continues"
 msgstr "新しいチャットを開始: 続行先のチャットで応答が実行中でした"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is locked"
-msgstr "新しいチャットを開始: 続行先のチャットはロックされています"
+msgid "started a new chat: other people can open the one it continues"
+msgstr "新しいチャットを開始: 続行先のチャットは他の人も開けます"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is shared by public link"
-msgstr "新しいチャットを開始: 続行先のチャットは公開リンクで共有されています"
+msgid "started a new chat: the one it continues is locked"
+msgstr "新しいチャットを開始: 続行先のチャットはロックされています"
 
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "started a new chat: the one it continues was moved, deleted or changed"
@@ -42291,8 +42340,8 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "コンピューターからの応答を読み取れませんでした。もう一度試すか、{name} のデスクトップアプリを更新してください。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
-msgstr ""
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers, and routines and tasks that check first, switched on at a time."
+msgstr "条件はモデルに問い合わせずに確認され、満たされたときだけエージェントが実行されます。イベントトリガーと、先に確認するルーティンおよびタスクは、合わせて {MAX_ACTIVE_EVENT_WATCHERS} 個まで同時にオンにできます。"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection could not be completed."
@@ -48849,6 +48898,10 @@ msgstr "何を作れますか？"
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
+msgstr "変更点はデータとして、タスクの前に実行へ渡されます。自分でタスクを開始したときや結果を差し戻したときは確認しません。"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What comes along?"
 msgstr "何を持ってこられますか？"
@@ -49099,6 +49152,10 @@ msgstr "新しい事実が古い事実と矛盾する場合、古いメモリは
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."
+msgstr "ページが変わったとき、バックグラウンドモデルを一度だけ短く呼び出し、このタスクですることがないと判断できます。判断するのは全体を見せられるページだけで、長いページやチャットでは必ずタスクを実行します。無料で、1 日の上限に数えられます。上限を超えるとタスクはそのまま実行されます。モデルフィルターのルールが適用されます。"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued."

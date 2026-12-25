@@ -18,6 +18,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { useScheduleLabel } from "../hooks/use-schedule-label";
 import type { BoardTask } from "../lib/task-board";
 import { limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
+import TaskCheckFirst from "./task-check-first";
 import TaskRunNotice from "./task-run-notice";
 import TaskScopeSummary from "./task-scope-summary";
 import TaskSkippedSlot from "./task-skipped-slot";
@@ -257,6 +258,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                     <dd className="text-muted-foreground whitespace-pre-wrap">{task.instructions}</dd>
                                 </div>
                                 {task.cronExpression && <TaskSchedule cronExpression={task.cronExpression} task={task} />}
+                                <TaskCheckFirst task={task} />
                                 {limitsAnything(task.scope) && <TaskScopeSummary scope={task.scope} />}
                                 {task.successCriteria && (
                                     <div>
@@ -284,7 +286,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                 )}
                                 {task.lastRunNotice && <TaskRunNotice notice={task.lastRunNotice} />}
                                 {task.cronExpression && task.lastSkippedAt !== null && task.lastSkipReason && (
-                                    <TaskSkippedSlot at={task.lastSkippedAt} reason={task.lastSkipReason} />
+                                    <TaskSkippedSlot at={task.lastSkippedAt} note={task.lastSkipNote} reason={task.lastSkipReason} />
                                 )}
                             </dl>
 

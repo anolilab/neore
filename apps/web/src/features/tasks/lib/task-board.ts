@@ -8,6 +8,8 @@ import type { ReturnOf } from "@lunora/react";
 import type { ApiTypes } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
+import type { PrecheckFormState } from "@/features/settings/components/chat/precheck-form";
+import { precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "@/features/settings/components/chat/precheck-form";
 import type { TimeZoneMode } from "@/features/time-zone/lib/zones";
 import { isKnownTimeZone } from "@/features/time-zone/lib/zones";
 
@@ -92,6 +94,8 @@ export interface TaskFormValues {
     /** Coding-agent assignee only. */
     openPr: boolean;
     parentTaskId: Id<"tasks"> | "";
+    /** "Check first": read only while the task repeats, and by the chat agent alone. */
+    precheck: PrecheckFormState;
     projectId: Id<"projects"> | "";
     /** Chat agent only, on the chat's 0-100 scale; unset leaves it to the skill or the model. */
     reasoningEffort: number | undefined;
@@ -132,6 +136,7 @@ export const getTaskFormDefaults = (
         model: task?.model ?? undefined,
         openPr: task?.codingAgent?.openPr ?? false,
         parentTaskId: task?.parentTaskId ?? "",
+        precheck: precheckFormFromRow(task?.precheck ?? null),
         projectId: task?.projectId ?? "",
         reasoningEffort: task?.reasoningEffort ?? undefined,
         repoUrl: task?.codingAgent?.repoUrl ?? "",
@@ -150,6 +155,7 @@ export type TaskFormErrorKey =
     | "cronInvalid"
     | "instructionsRequired"
     | "instructionsTooLong"
+    | "precheckIncomplete"
     | "titleRequired"
     | "titleTooLong"
     | "criteriaTooLong"
@@ -171,6 +177,10 @@ export const looksLikeCron = (expression: string): boolean => {
 
     return fields.length === 5 && fields.every((field) => field.split(",").every((part) => CRON_PART_RE.test(part)));
 };
+
+/** Whether the form's check is one the task can have: a coding agent has a shell, which no text of a page or a chat may reach, and only a schedule has slots to look at. */
+export const takesCheck = (values: Pick<TaskFormValues, "assignee" | "cronExpression">): boolean =>
+    values.assignee === "chat" && values.cronExpression.trim() !== "";
 
 export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> => {
     const errors: Partial<Record<keyof TaskFormValues, TaskFormErrorKey>> = {};
@@ -199,6 +209,10 @@ export const validateTaskForm = (values: TaskFormValues): Partial<Record<keyof T
 
     if (values.cronExpression.trim() && values.timezoneMode === "fixed" && !isKnownTimeZone(values.timezone.trim())) {
         errors.timezone = "timezoneUnknown";
+    }
+
+    if (takesCheck(values) && precheckIsIncomplete(values.precheck)) {
+        errors.precheck = "precheckIncomplete";
     }
 
     if (values.assignee !== "chat") {
@@ -271,6 +285,8 @@ export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, sa
         maxRepairRounds: values.maxRepairRounds,
         model: isCodingAgent ? undefined : values.model || undefined,
         parentTaskId: values.parentTaskId || undefined,
+        // `null` removes the check; a payload without it would leave the saved one in force.
+        precheck: takesCheck(values) ? (precheckFromForm(values.precheck) ?? null) : null,
         // A coding agent works a repository, not a thread: it takes no project, effort or destination.
         projectId: isCodingAgent ? undefined : values.projectId || undefined,
         // Only for a model that reasons (`effortApplies`): an effort the form no longer shows is never sent.
