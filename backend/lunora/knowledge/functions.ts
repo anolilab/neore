@@ -18,7 +18,8 @@ import { withoutUndefined } from "../lib/patch";
 import { admitKnowledgeFiles } from "../lib/rls/scope";
 import { vSource } from "../agent/validators";
 import { type KnowledgeSource, mergeKnowledgeSources } from "./citations";
-import { deleteKnowledgeFile, DELETING_STATUS } from "./file-removal";
+import { deleteKnowledgeFile, deleteKnowledgeFileChunks, DELETING_STATUS } from "./file-removal";
+import { isStuckIngest } from "./housekeeping";
 import { normalizeRelativePath, requireOwnCollectionId } from "./documents-shared";
 import { assertKnowledgeQuota, knowledgeTierOf } from "./quota";
 import { MAX_LENGTH } from "../lib/validators";
@@ -350,6 +351,61 @@ const chunkMetadata = ({ pageNumber, sectionHeading }: { pageNumber?: number; se
 
     return Object.keys(metadata).length > 0 ? metadata : undefined;
 };
+
+/**
+ * Claims a file for an ingest run. `false` when the file is gone or being removed, or another run holds it: a file still
+ * `processing` belongs to that run until it has been stuck as long as housekeeping waits before giving up on it. A redelivered
+ * or repeated run therefore never writes chunks beside the first one's.
+ */
+export const claimFileIngest = internalMutation
+    .input({ fileId: v.id("knowledgeFiles") })
+    .output(v.boolean())
+    .mutation(async ({ args: { fileId }, ctx }) => {
+        const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
+
+        if (!file || file.status === DELETING_STATUS || (file.status === "processing" && !isStuckIngest({ ...file, status: "pending" }, ctx.now))) {
+            return false;
+        }
+
+        await ctx.db.patch("knowledgeFiles", fileId, { status: "processing", updatedAt: ctx.now });
+
+        return true;
+    });
+
+/** How many of the file's chunks are stored, up to `limit`: what an unchanged file's skip checks its `chunkCount` against. */
+export const countFileChunks = internalQuery
+    .input({ fileId: v.id("knowledgeFiles"), limit: v.number() })
+    .output(v.number())
+    .query(async ({ args: { fileId, limit }, ctx }) => {
+        const chunks = await ctx.db
+            .query("knowledgeChunks")
+            .withIndex("by_fileId_chunkIndex", (q) => q.eq("fileId", fileId))
+            .take(limit);
+
+        return chunks.length;
+    });
+
+/** Chunks one {@link clearFileChunks} call deletes. */
+const CLEAR_BATCH = 100;
+
+/**
+ * Deletes a batch of the file's chunks and schedules their vectors' deletion; `done: false` while more remain. The first call
+ * also voids the file's digest and chunk count, so a re-ingest that fails after this never passes for an indexed file.
+ */
+export const clearFileChunks = internalMutation
+    .input({ fileId: v.id("knowledgeFiles") })
+    .output(v.object({ done: v.boolean() }))
+    .mutation(async ({ args: { fileId }, ctx }) => {
+        const file = await ctx.db.knowledgeFiles.findFirst({ where: { _id: fileId } });
+
+        if (file && (file.ingestDigest || file.chunkCount)) {
+            await ctx.db.patch("knowledgeFiles", fileId, { chunkCount: 0, ingestDigest: "" });
+        }
+
+        const { done } = await deleteKnowledgeFileChunks(ctx, fileId, CLEAR_BATCH);
+
+        return { done };
+    });
 
 export const saveChunks = internalMutation
     .input({

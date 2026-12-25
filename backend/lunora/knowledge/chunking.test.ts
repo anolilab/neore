@@ -8,7 +8,6 @@ import {
     estimateTokens,
     markPage,
     OVERSIZE_OVERLAP_RATIO,
-    TABLE_RANGE_ROWS,
     TABLE_SAMPLE_ROWS,
     TABLE_WHOLE_MAX_ROWS,
     withoutPageLines,
@@ -484,8 +483,8 @@ describe("structure-aware chunks", () => {
         expect(OVERSIZE_OVERLAP_RATIO).toBeGreaterThan(0);
     });
 
-    it("keeps a table that is within the row limit in one piece", () => {
-        const table = tableOf(TABLE_WHOLE_MAX_ROWS);
+    it("keeps a table that fits the chunk size in one piece", () => {
+        const table = tableOf(40);
         const chunks = chunkText(`# Data\n\nBefore.\n\n${table}\n\nAfter.`, MARKDOWN);
         const holding = chunks.filter((chunk) => chunk.content.includes("| 1 | item1 |"));
 
@@ -501,7 +500,14 @@ describe("structure-aware chunks", () => {
         expect(summary!.content).toContain("250 rows × 3 columns");
         expect(summary!.content).toContain(`| ${String(TABLE_SAMPLE_ROWS)} | item${String(TABLE_SAMPLE_ROWS)} |`);
         expect(summary!.content).not.toContain(`| ${String(TABLE_SAMPLE_ROWS + 1)} | item`);
-        expect(ranges).toHaveLength(Math.ceil(250 / TABLE_RANGE_ROWS));
+        // The ranges start where the sample ended: no row is stored in two chunks.
+        expect(ranges[0]!.content).toContain(`| ${String(TABLE_SAMPLE_ROWS + 1)} | item${String(TABLE_SAMPLE_ROWS + 1)} |`);
+        expect(
+            ranges
+                .map((range) => range.content)
+                .join("\n")
+                .match(/\| item\d+ \|/gu),
+        ).toHaveLength(250 - TABLE_SAMPLE_ROWS);
 
         for (const range of ranges) {
             expect(range.content.startsWith("| id | name | note |\n| --- | --- | --- |\n")).toBe(true);
@@ -538,5 +544,114 @@ describe("short tall tables", () => {
         const chunks = chunkText(["| n |", "| - |", ...rows].join("\n"), MARKDOWN);
 
         expect(chunks[0]!.content).toContain(`${String(TABLE_WHOLE_MAX_ROWS + 1)} rows × 1 columns`);
+    });
+});
+
+const WIDE = (i: number): string => `| ${String(i)} | ${"w".repeat(80)} | ${"v".repeat(80)} |`;
+const wideTable = (rows: number): string => ["| id | a | b |", "| --- | --- | --- |", ...Array.from({ length: rows }, (_, i) => WIDE(i + 1))].join("\n");
+const LIMIT_CHARS = CHUNK_TARGET_TOKENS * 4;
+const CSV_LINE_RE = /^(?:id|\d+),/u;
+const MD_ONLY = { headings: true, pages: false } as const;
+
+describe("tables in Markdown without pages", () => {
+    it("keeps a 60-row table out of the middle of a row", () => {
+        const chunks = chunkText(`# T\n\n${tableOf(60)}`, MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(0);
+
+        for (const chunk of chunks) {
+            expect(
+                chunk.content
+                    .split("\n")
+                    .filter((line) => line.startsWith("|"))
+                    .every((line) => line.endsWith("|")),
+            ).toBe(true);
+        }
+    });
+
+    it("gives a 150-row table a summary and ranges, as in paged Markdown", () => {
+        const chunks = chunkText(`# T\n\n${tableOf(150)}`, MD_ONLY);
+
+        expect(chunks[0]!.content).toContain("150 rows × 3 columns");
+
+        for (const chunk of chunks) {
+            expect(chunk.content).toContain("| id | name | note |\n| --- | --- | --- |");
+        }
+    });
+
+    it("sizes row ranges by the chunk size, so a wide table does not make one huge chunk", () => {
+        const chunks = chunkText(wideTable(250), MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(10);
+
+        for (const chunk of chunks) {
+            expect(chunk.content.length).toBeLessThanOrEqual(LIMIT_CHARS + 50);
+            expect(chunk.content.startsWith("| id | a | b |\n| --- | --- | --- |")).toBe(true);
+        }
+
+        expect(chunks[0]!.content).toContain("250 rows × 3 columns");
+        expect(
+            chunks
+                .map((chunk) => chunk.content)
+                .join("\n")
+                .match(/\| 7 \| w/gu),
+        ).toHaveLength(1);
+    });
+
+    it("splits a 100-row wide table that is over the chunk size at row ends", () => {
+        const chunks = chunkText(wideTable(100), MD_ONLY);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.length <= LIMIT_CHARS + 50)).toBe(true);
+    });
+
+    it("reads a table without outer pipes and counts a cell with an escaped pipe once", () => {
+        const rows = Array.from({ length: 120 }, (_, i) => String.raw`${String(i)} | a\|b`);
+        const chunks = chunkText(`a | b\n--- | ---\n${rows.join("\n")}`, MD_ONLY);
+
+        expect(chunks[0]!.content).toContain("120 rows × 2 columns");
+    });
+
+    it("finds a table under a heading line with no blank line between", () => {
+        const chunks = chunkText(`### Table 1\n${tableOf(150)}`, { headings: true, pages: true });
+
+        expect(chunks[0]!.content.startsWith("### Table 1")).toBe(true);
+        expect(chunks[0]!.content).toContain("150 rows × 3 columns");
+    });
+
+    it("gives a table on an earlier page its own page, not the one before it", () => {
+        const text = `${markPage(9, "Body text.")}\n\n${markPage(2, tableOf(150))}`;
+        const [first, ...rest] = chunkText(text, { headings: true, pages: true });
+
+        expect(first).toMatchObject({ pageNumber: 9, pageTo: 9 });
+        expect(rest.every((chunk) => chunk.pageNumber === 2 && chunk.pageTo === 2)).toBe(true);
+    });
+});
+
+describe("oversized paragraphs keep their line breaks", () => {
+    it("keeps the lines of code with no blank line", () => {
+        const code = Array.from({ length: 120 }, (_, i) => `const value${String(i)} = compute(${String(i)});`).join("\n");
+        const chunks = chunkText(code);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.includes("\n"))).toBe(true);
+        expect(chunks.every((chunk) => chunk.content.split("\n").every((line) => line.startsWith("const ")))).toBe(true);
+    });
+
+    it("keeps CSV rows whole", () => {
+        const csv = ["id,name,note", ...Array.from({ length: 300 }, (_, i) => `${String(i)},name${String(i)},note ${String(i)}`)].join("\n");
+        const chunks = chunkText(csv);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.split("\n").every((line) => CSV_LINE_RE.test(line)))).toBe(true);
+    });
+
+    it("cuts a long prose paragraph at sentence ends and keeps its spaces", () => {
+        const prose = Array.from({ length: 120 }, (_, i) => `Sentence ${String(i)} says something useful.`).join(" ");
+        const chunks = chunkText(prose);
+
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.content.endsWith("."))).toBe(true);
+        expect(chunks[0]!.content).toContain("Sentence 0 says something useful. Sentence 1 says");
     });
 });

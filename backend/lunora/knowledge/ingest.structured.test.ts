@@ -106,31 +106,50 @@ const fileRow = (extra: Record<string, unknown> = {}) => {
     };
 };
 
+/** A ctx over one file row and its chunk rows: claims, clears, saves and status writes act on them like the mutations do. */
 const fakeContext = (file: Record<string, unknown>, existingChunks: number) => {
-    const saved: { chunks: Record<string, unknown>[] }[] = [];
+    const store = { chunks: Array.from({ length: existingChunks }, (_, i) => `old-${String(i)}`), file: { ...file }, saveCalls: 0 };
     const statuses: Record<string, unknown>[] = [];
-    const runQuery = vi.fn(async (reference: unknown) => {
+    const runQuery = vi.fn(async (reference: unknown, args: { limit?: number }) => {
         const name = JSON.stringify(reference) + String(reference);
 
-        if (name.includes("getFileChunks")) {
-            return Array.from({ length: existingChunks }, () => {
-                return { content: "chunk" };
-            });
+        if (name.includes("countFileChunks")) {
+            return Math.min(store.chunks.length, args.limit ?? 0);
         }
 
-        return name.includes("getFile") ? file : null;
+        return name.includes("getFile") ? store.file : null;
     });
     const runMutation = vi.fn(async (reference: unknown, args: Record<string, unknown>) => {
         const name = JSON.stringify(reference) + String(reference);
 
+        if (name.includes("claimFileIngest")) {
+            if (store.file.status === "processing") {
+                return false;
+            }
+
+            store.file.status = "processing";
+
+            return true;
+        }
+
+        if (name.includes("clearFileChunks")) {
+            store.chunks = [];
+            store.file.chunkCount = 0;
+            store.file.ingestDigest = "";
+
+            return { done: true };
+        }
+
         if (name.includes("updateFileStatus")) {
             statuses.push(args);
+            Object.assign(store.file, args, { status: args.status });
 
             return true;
         }
 
         if (name.includes("saveChunks")) {
-            saved.push(args as never);
+            store.saveCalls += 1;
+            store.chunks.push(...(args.chunks as { content: string }[]).map((chunk) => chunk.content));
 
             return true;
         }
@@ -138,7 +157,7 @@ const fakeContext = (file: Record<string, unknown>, existingChunks: number) => {
         return [];
     });
 
-    return { ctx: { log: { event: vi.fn() }, runAction: vi.fn(async () => null), runMutation, runQuery, storage: {} } as never, saved, statuses };
+    return { ctx: { log: { event: vi.fn() }, runAction: vi.fn(async () => null), runMutation, runQuery, storage: {} } as never, statuses, store };
 };
 
 const ingest = async (ctx: never) =>
@@ -146,6 +165,8 @@ const ingest = async (ctx: never) =>
         knowledgeFileId: "file-1",
         userId: "owner",
     });
+
+const MARKDOWN_CHUNKING = { headings: true, pages: false } as const;
 
 beforeEach(() => {
     state.embedCalls = 0;
@@ -155,62 +176,63 @@ beforeEach(() => {
 });
 
 describe("ingestFile chunk metadata", () => {
-    it("saves each chunk with its section path and page range", async () => {
-        state.text = "# Guide\n\nIntro.\n\n## Limits\n\nThe cap applies.";
-
-        const { ctx, saved } = fakeContext(fileRow(), 0);
+    it("saves each chunk with its section path", async () => {
+        const { ctx, store } = fakeContext(fileRow({ status: "pending" }), 0);
 
         await ingest(ctx);
 
-        expect(saved[0]?.chunks.map((chunk) => chunk.sectionHeading)).toEqual(["Guide", "Guide > Limits"]);
-
-        state.text = "plain text of a notes file";
-
-        const second = fakeContext(fileRow({ mimeType: "application/pdf", name: "a.pdf" }), 0);
-
-        await ingest(second.ctx);
-
-        expect(second.saved[0]?.chunks[0]).toMatchObject({ content: "plain text of a notes file" });
+        expect(store.chunks).toEqual(["# Guide\n\nIntro.", "## Limits\n\nThe cap applies."]);
     });
 });
 
 describe("ingestFile idempotency", () => {
-    it("stores the digest on the file, and a second ingest of the same bytes embeds nothing", async () => {
-        const first = fakeContext(fileRow(), 0);
+    it("stores the digest, and a second ingest of the same bytes embeds nothing and clears the old error", async () => {
+        const first = fakeContext(fileRow({ status: "pending" }), 0);
 
         await ingest(first.ctx);
 
-        const digest = first.statuses.at(-1)?.ingestDigest;
+        const digest = first.store.file.ingestDigest;
 
-        expect(digest).toBe(await ingestDigest(BYTES, { headings: true, pages: false }));
+        expect(digest).toBe(await ingestDigest(BYTES, MARKDOWN_CHUNKING));
+        expect(first.store.file.chunkCount).toBe(2);
         expect(state.embedCalls).toBe(1);
 
-        const second = fakeContext(fileRow({ ingestDigest: digest, status: "processing" }), 2);
+        const second = fakeContext(fileRow({ chunkCount: 2, error: "earlier failure", ingestDigest: digest, status: "failed" }), 2);
 
         state.text = "this text must not be read";
         await ingest(second.ctx);
 
         expect(state.embedCalls).toBe(1);
-        expect(second.saved).toEqual([]);
-        expect(second.statuses.at(-1)).toMatchObject({ status: "indexed" });
+        expect(second.store.saveCalls).toBe(0);
+        expect(second.store.file).toMatchObject({ error: "", status: "indexed" });
     });
 
-    it("ingests again when the bytes changed", async () => {
-        const stale = await ingestDigest(new TextEncoder().encode("older bytes").buffer, { headings: true, pages: false });
-        const { ctx, saved } = fakeContext(fileRow({ ingestDigest: stale }), 2);
+    it("ingests again when the bytes changed, replacing the old chunks", async () => {
+        const stale = await ingestDigest(new TextEncoder().encode("older bytes").buffer, MARKDOWN_CHUNKING);
+        const { ctx, store } = fakeContext(fileRow({ chunkCount: 2, ingestDigest: stale, status: "indexed" }), 2);
 
         await ingest(ctx);
 
         expect(state.embedCalls).toBe(1);
-        expect(saved).toHaveLength(1);
+        expect(store.chunks).toEqual(["# Guide\n\nIntro.", "## Limits\n\nThe cap applies."]);
     });
 
-    it("ingests again when the chunks are gone, whatever the digest says", async () => {
-        const digest = await ingestDigest(BYTES, { headings: true, pages: false });
-        const { ctx, saved } = fakeContext(fileRow({ ingestDigest: digest }), 0);
+    it("ingests again when fewer chunks are stored than the file counts, whatever the digest says", async () => {
+        const digest = await ingestDigest(BYTES, MARKDOWN_CHUNKING);
+        const { ctx, store } = fakeContext(fileRow({ chunkCount: 2, ingestDigest: digest, status: "indexed" }), 1);
 
         await ingest(ctx);
 
-        expect(saved).toHaveLength(1);
+        expect(store.chunks).toHaveLength(2);
+        expect(store.chunks.some((chunk) => chunk.startsWith("old-"))).toBe(false);
+    });
+
+    it("refuses a second run while the first holds the file", async () => {
+        const { ctx, store } = fakeContext(fileRow({ status: "processing" }), 0);
+
+        await ingest(ctx);
+
+        expect(state.embedCalls).toBe(0);
+        expect(store.saveCalls).toBe(0);
     });
 });

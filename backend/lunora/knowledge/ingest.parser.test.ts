@@ -207,7 +207,7 @@ describe("documentParser", () => {
 
             const text = await parse(1024);
 
-            expect(text).toContain("PAGE 2\n\n### Table 1\n| a |");
+            expect(text).toContain("PAGE 2\n\n### Table 1\n\n| a |");
             expect(text.indexOf("PAGE 2")).toBeGreaterThan(text.indexOf("PAGE 3"));
         });
 
@@ -233,7 +233,7 @@ describe("documentParser", () => {
 
             const text = await parse(1024);
 
-            expect(text).toContain("### Table 2\n| missing |");
+            expect(text).toContain("### Table 2\n\n| missing |");
             expect(text).not.toContain("### Table 1");
         });
 
@@ -246,7 +246,7 @@ describe("documentParser", () => {
         it("appends a table whose Markdown is only quoted on another page", async () => {
             withTables([{ markdown: "End", pageNumber: 1 }]);
 
-            expect(await parse(1024)).toContain("### Table 1\nEnd");
+            expect(await parse(1024)).toContain("### Table 1\n\nEnd");
         });
 
         it("strips a forged page line from the table of a format without pages", async () => {

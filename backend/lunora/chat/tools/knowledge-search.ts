@@ -47,7 +47,7 @@ const makeKnowledgeSearchTool = (admittedRun: boolean) =>
             "Use this when the user has uploaded documents to their knowledge base and you need to " +
             "find specific facts, data, or context from those files. " +
             "Results are ranked by relevance using semantic similarity. " +
-            "Each result may carry `section` (its heading path) and `pages` (its page range): cite them when you answer from it.",
+            "Each result may carry `section` (its heading path) and `pages` (its page range): cite them when you answer from it, only when present; never invent pages.",
         execute: async (context, { fileIds, query }) => {
             if (!context.userId) {
                 return { results: [] };
