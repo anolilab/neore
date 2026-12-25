@@ -10,7 +10,10 @@
 //! `comments`): its compressed size, the bytes inflated, the nesting depth, the slide count and the
 //! text kept. A part over a cap yields what was read before it, and `cut` says so.
 
-use std::io::{Cursor, Read};
+use std::{
+    collections::HashSet,
+    io::{Cursor, Read},
+};
 
 use quick_xml::{
     NsReader,
@@ -103,12 +106,20 @@ fn squash(text: &str) -> String {
         .collect()
 }
 
+/// The most bytes the whole-text fallbacks of `merge` may scan: a line that is not a line of
+/// xberg's text may still sit inside one (a table row that joins cells), which costs a scan of
+/// the text, so the scans of a presentation of many odd lines are bounded.
+const MERGE_SCAN_BUDGET: usize = 64 * 1024 * 1024;
+
 /// xberg's text for the presentation, completed with `slides` when it lost slide text. xberg 1.5.5
 /// reads a LibreOffice-made ODP as `page1`, `page2` markers and, at best, the speaker notes: the
 /// text of a `draw:custom-shape` is not read. When every line of the slides is in xberg's text it
 /// read them all and `None` is returned. Otherwise the slides' text comes first, and what xberg
-/// has beyond it (the notes) follows under `Notes:`, as a presentation's notes are given.
-pub fn merge(xberg: &str, slides: &OdpText) -> Option<String> {
+/// has beyond it (the notes) follows under `Notes:`, as a presentation's notes are given. The
+/// result is cut, at a character boundary, to `max_bytes`; `cut` says whether it was.
+///
+/// Every comparison is a hash lookup on the squashed line, so the work is linear in the text.
+pub fn merge(xberg: &str, slides: &OdpText, max_bytes: usize) -> Option<(String, bool)> {
     let ours: Vec<&str> = slides
         .slides
         .iter()
@@ -121,21 +132,48 @@ pub fn merge(xberg: &str, slides: &OdpText) -> Option<String> {
         return None;
     }
 
-    let theirs = squash(xberg);
+    let their_lines: Vec<(&str, String)> = xberg
+        .lines()
+        .map(|line| line.trim().trim_start_matches('#').trim())
+        .map(|line| (line, squash(line)))
+        .collect();
+    let theirs: HashSet<&str> = their_lines.iter().map(|(_, bare)| bare.as_str()).collect();
+    let our_bare: HashSet<String> = ours.iter().map(|line| squash(line)).collect();
+    let mut budget = MERGE_SCAN_BUDGET;
+    let mut joined: Option<String> = None;
 
-    if ours.iter().all(|line| theirs.contains(&squash(line))) {
+    // A line xberg wrote inside another (a table row of cells) is found in the whole text.
+    let complete = our_bare.iter().all(|bare| {
+        if theirs.contains(bare.as_str()) {
+            return true;
+        }
+
+        let whole = joined.get_or_insert_with(|| {
+            their_lines
+                .iter()
+                .map(|(_, bare)| bare.as_str())
+                .collect::<String>()
+        });
+
+        match budget.checked_sub(whole.len()) {
+            Some(left) => {
+                budget = left;
+
+                whole.contains(bare.as_str())
+            }
+            None => false,
+        }
+    });
+
+    if complete {
         return None;
     }
 
-    let known = squash(&ours.join(""));
-    let names: Vec<String> = slides.names.iter().map(|name| squash(name)).collect();
+    let names: HashSet<String> = slides.names.iter().map(|name| squash(name)).collect();
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut notes: Vec<&str> = Vec::new();
 
-    for line in xberg
-        .lines()
-        .map(|line| line.trim().trim_start_matches('#').trim())
-    {
-        let bare = squash(line);
+    for (line, bare) in &their_lines {
         let marker = line
             .get(..4)
             .is_some_and(|head| head.eq_ignore_ascii_case("page"))
@@ -143,9 +181,9 @@ pub fn merge(xberg: &str, slides: &OdpText) -> Option<String> {
 
         if !bare.is_empty()
             && !marker
-            && !names.contains(&bare)
-            && !known.contains(&bare)
-            && !notes.contains(&line)
+            && !names.contains(bare)
+            && !our_bare.contains(bare)
+            && seen.insert(line)
         {
             notes.push(line);
         }
@@ -158,7 +196,13 @@ pub fn merge(xberg: &str, slides: &OdpText) -> Option<String> {
         text.push_str(&notes.join("\n"));
     }
 
-    Some(text)
+    let cut = text.len() > max_bytes;
+
+    if cut {
+        text.truncate(text.floor_char_boundary(max_bytes));
+    }
+
+    Some((text, cut))
 }
 
 fn is(namespace: &ResolveResult<'_>, uri: &str) -> bool {
@@ -286,6 +330,13 @@ fn collect_slides(xml: &str, max_slides: usize) -> OdpText {
                 Some(Open::Paragraph) if slide.is_some() && skipped == 0 => {
                     paragraphs = paragraphs.saturating_sub(1);
                     end_line(&mut slide, &mut line, &mut out.cut);
+
+                    // The deck's cap holds while a slide is read, not only when it ends.
+                    if total + slide.as_ref().map_or(0, String::len) > MAX_TEXT_CHARS {
+                        out.cut = true;
+
+                        break;
+                    }
                 }
                 _ => {}
             },
@@ -306,7 +357,7 @@ fn collect_slides(xml: &str, max_slides: usize) -> OdpText {
 
         if line.len() > MAX_SLIDE_CHARS {
             out.cut = true;
-            line.truncate(MAX_SLIDE_CHARS);
+            line.truncate(line.floor_char_boundary(MAX_SLIDE_CHARS));
             end_line(&mut slide, &mut line, &mut out.cut);
         }
     }
@@ -357,6 +408,8 @@ mod tests {
     use super::super::test_fixtures::{block_on, writer};
     use super::super::{ContentFormat, extract_document, shape::ODP};
     use super::*;
+
+    const MAX: usize = 1 << 20;
 
     const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0""#;
 
@@ -487,8 +540,8 @@ mod tests {
             10,
         );
 
-        assert_eq!(merge("## page1\n\n**Launch** plan\n", &slides), None);
-        assert_eq!(merge("", &OdpText::default()), None);
+        assert_eq!(merge("## page1\n\n**Launch** plan\n", &slides, MAX), None);
+        assert_eq!(merge("", &OdpText::default(), MAX), None);
     }
 
     #[test]
@@ -500,9 +553,20 @@ mod tests {
             10,
         );
 
-        assert_eq!(merge("page1\n", &slides).as_deref(), Some("Launch plan"));
         assert_eq!(
-            merge("-----\n\n## page1\n\nCall the pilot customers.\n", &slides).as_deref(),
+            merge("page1\n", &slides, MAX)
+                .map(|merged| merged.0)
+                .as_deref(),
+            Some("Launch plan")
+        );
+        assert_eq!(
+            merge(
+                "-----\n\n## page1\n\nCall the pilot customers.\n",
+                &slides,
+                MAX
+            )
+            .map(|merged| merged.0)
+            .as_deref(),
             Some("Launch plan\n\nNotes:\nCall the pilot customers.")
         );
     }
@@ -539,7 +603,9 @@ mod tests {
 
         assert_eq!(slides.names, ["Intro"]);
         assert_eq!(
-            merge("## Intro\n\nCall the pilot customers.\n", &slides).as_deref(),
+            merge("## Intro\n\nCall the pilot customers.\n", &slides, MAX)
+                .map(|merged| merged.0)
+                .as_deref(),
             Some("Launch plan\n\nNotes:\nCall the pilot customers.")
         );
     }
@@ -560,5 +626,53 @@ mod tests {
             );
             assert!(response.warnings.is_empty());
         }
+    }
+
+    #[test]
+    fn a_multibyte_paragraph_over_the_slide_cap_is_cut_at_a_character() {
+        let text = "\u{20ac}".repeat(MAX_SLIDE_CHARS / 3 + 100_000);
+        let slides = collect_slides(
+            &content(&format!(
+                "<draw:page><draw:custom-shape><text:p>{text}</text:p></draw:custom-shape></draw:page>"
+            )),
+            10,
+        );
+
+        assert!(slides.cut);
+        assert!(slides.slides[0].len() <= MAX_SLIDE_CHARS);
+        assert!(slides.slides[0].chars().all(|c| c == '\u{20ac}'));
+    }
+
+    #[test]
+    fn the_merged_text_is_cut_at_the_limit_on_a_character() {
+        let slides = collect_slides(
+            &content(
+                "<draw:page><draw:custom-shape><text:p>\u{e9}\u{e9}\u{e9}</text:p></draw:custom-shape></draw:page>",
+            ),
+            10,
+        );
+        let (text, cut) = merge("page1\n", &slides, 5).unwrap();
+
+        assert!(cut);
+        assert_eq!(text, "\u{e9}\u{e9}");
+    }
+
+    #[test]
+    fn many_distinct_lines_merge_in_linear_time() {
+        let pages: String = (0..60)
+            .map(|slide| {
+                let lines: String = (0..1_000)
+                    .map(|n| format!("<text:p>line number {}</text:p>", slide * 1_000 + n))
+                    .collect();
+
+                format!("<draw:page><draw:custom-shape>{lines}</draw:custom-shape></draw:page>")
+            })
+            .collect();
+        let slides = collect_slides(&content(&pages), 100);
+        let start = std::time::Instant::now();
+        let merged = merge("page1\n", &slides, usize::MAX).unwrap();
+
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        assert!(merged.0.contains("line number 59999"));
     }
 }

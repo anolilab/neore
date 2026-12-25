@@ -43,60 +43,83 @@ fn header_name(line: &str) -> Option<&str> {
     HEADERS.iter().copied().find(|header| *header == name)
 }
 
-/// `content` without the dropped headers, which are only looked for in the block at its start.
+/// `content` with only the headers a reader sees (Subject, From, To, CC, Date) in its header
+/// block. A header value can hold a newline (an encoded `=0A` in a Subject), and xberg writes what
+/// follows it as a line of its own, so the block is not "the lines that start with a known name":
+/// it is everything up to the first blank line (plain), or every paragraph at the start that begins
+/// with a header (Markdown). Of each header only its first line is kept. Text after the block is
+/// the body and is returned as it is, even when it starts with a name like `BCC:`.
 pub fn trim_headers(content: String) -> String {
-    let mut kept = String::with_capacity(content.len());
-    let mut rest = content.as_str();
-    let mut in_block = true;
-    // Markdown writes each header as a paragraph, so blank lines sit inside the block; plain text
-    // writes them on consecutive lines, and the first blank line ends the block.
     let markdown = content.starts_with("**");
+    let first = content.lines().next().unwrap_or_default();
 
-    // The block is made of lines (plain) or of paragraphs a blank line apart (Markdown): either
-    // way, a unit is the text up to the next newline, and blank lines between them are kept.
-    while in_block && !rest.is_empty() {
-        let (line, tail) = rest.split_once('\n').unwrap_or((rest, ""));
+    if header_name(first).is_none() {
+        return content;
+    }
 
+    let mut kept: Vec<&str> = Vec::new();
+    let mut rest = content.as_str();
+
+    if markdown {
+        while let Some((paragraph, tail)) = split_paragraph(rest) {
+            let head = paragraph.lines().next().unwrap_or_default();
+
+            if !head.starts_with("**") || header_name(head).is_none() {
+                break;
+            }
+
+            kept.push(head);
+            rest = tail;
+        }
+    } else {
+        let (block, tail) = split_paragraph(rest).unwrap_or((rest, ""));
+
+        kept.extend(block.lines());
+        rest = tail;
+    }
+
+    // Plain: of the block's lines only those that are a header; a value's extra lines go.
+    let mut kept: Vec<&str> = kept
+        .into_iter()
+        .filter(|line| header_name(line).is_some_and(|name| !DROPPED.contains(&name)))
+        .collect();
+    let separator = if markdown { "\n\n" } else { "\n" };
+
+    if markdown {
+        kept.retain(|line| !line.is_empty());
+    }
+
+    let mut out = kept.join(separator);
+
+    if rest.is_empty() {
+        out.push('\n');
+    } else {
+        out.push_str("\n\n");
+        out.push_str(rest);
+    }
+
+    out
+}
+
+/// The text up to the first blank line, and what follows the blank lines after it.
+fn split_paragraph(text: &str) -> Option<(&str, &str)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let mut offset = 0;
+
+    for line in text.split_inclusive('\n') {
         if line.trim().is_empty() {
-            // Inside a Markdown block a blank line only spaces two paragraphs.
-            let next = tail.lines().find(|line| !line.trim().is_empty());
+            let tail = text[offset + line.len()..].trim_start_matches(['\n', '\r']);
 
-            if markdown && next.is_some_and(|next| header_name(next).is_some()) {
-                kept.push('\n');
-                rest = tail;
-
-                continue;
-            }
-
-            break;
+            return Some((text[..offset].trim_end(), tail));
         }
 
-        match header_name(line) {
-            Some(name) if DROPPED.contains(&name) => {
-                // Its blank line goes with it, so the block does not gain a gap.
-                rest = if markdown {
-                    tail.strip_prefix('\n').unwrap_or(tail)
-                } else {
-                    tail
-                };
-            }
-            Some(_) => {
-                kept.push_str(line);
-                kept.push('\n');
-                rest = tail;
-            }
-            None => in_block = false,
-        }
+        offset += line.len();
     }
 
-    kept.push_str(rest);
-
-    // A dropped last header leaves the blank line before the body doubled.
-    while kept.contains("\n\n\n") {
-        kept = kept.replace("\n\n\n", "\n\n");
-    }
-
-    kept
+    Some((text.trim_end(), ""))
 }
 
 /// `metadata` without the dropped fields.
@@ -158,5 +181,48 @@ mod tests {
             "Hello\n\nBCC: x\n"
         );
         assert_eq!(trim_headers(String::new()), "");
+    }
+
+    #[test]
+    fn an_encoded_newline_in_a_value_does_not_leave_bcc_or_message_id_behind() {
+        let plain = "Subject: Agenda\nTime: 10am\nFrom: a@x.org\nBCC: d@x.org\nMessage-ID: m@x.org\nDate: Tue\n\nbody\n";
+
+        assert_eq!(
+            trim_headers(plain.to_owned()),
+            "Subject: Agenda\nFrom: a@x.org\nDate: Tue\n\nbody\n"
+        );
+
+        let markdown = "**Subject**: Agenda\nTime: 10am\n\n**From**: a@x.org\n\n**BCC**: d@x.org\nMessage-ID: m\n\n**Message-ID**: m\n\nbody\n";
+
+        assert_eq!(
+            trim_headers(markdown.to_owned()),
+            "**Subject**: Agenda\n\n**From**: a@x.org\n\nbody\n"
+        );
+    }
+
+    #[test]
+    fn a_body_that_starts_with_a_header_name_is_kept() {
+        assert_eq!(
+            trim_headers(
+                "Subject: S\nBCC: x\n\nReferences: [1] the list\n\nBCC: mine\n".to_owned()
+            ),
+            "Subject: S\n\nReferences: [1] the list\n\nBCC: mine\n"
+        );
+        assert_eq!(
+            trim_headers(
+                "**Subject**: S\n\n**BCC**: x\n\nReferences: [1]\n\n**BCC**: mine\n".to_owned()
+            ),
+            "**Subject**: S\n\nReferences: [1]\n\n**BCC**: mine\n"
+        );
+    }
+
+    #[test]
+    fn the_body_is_not_rewritten() {
+        let text = "Subject: S\nBCC: x\n\n```\na\n\n\nb\n```\n";
+
+        assert_eq!(
+            trim_headers(text.to_owned()),
+            "Subject: S\n\n```\na\n\n\nb\n```\n"
+        );
     }
 }

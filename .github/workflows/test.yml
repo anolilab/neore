@@ -440,6 +440,16 @@ jobs:
               working-directory: "services/document-parser"
               run: "cargo clippy --locked --no-default-features --features native,ocr --all-targets -- -D warnings"
 
+            # The OCR tests read real scans: they skip without Tesseract and its English and German data.
+            - name: "Install Tesseract"
+              shell: "bash"
+              run: "sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu libtesseract-dev libleptonica-dev"
+
+            - name: "OCR tests (native, ocr)"
+              shell: "bash"
+              working-directory: "services/document-parser"
+              run: "cargo test --locked --no-default-features --features native,ocr --lib"
+
             - name: "Native server tests"
               shell: "bash"
               working-directory: "services/document-parser"

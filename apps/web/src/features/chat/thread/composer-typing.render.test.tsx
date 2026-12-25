@@ -80,14 +80,6 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-vi.mock("@/hooks/use-relay-flags", () => {
-    return {
-        useRelayFlag: () => {
-            return { isChecking: false, isOn: false };
-        },
-    };
-});
-
 vi.mock("@/lib/auth/server-functions", () => {
     return { default: vi.fn() };
 });
