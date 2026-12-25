@@ -8308,6 +8308,10 @@ msgstr "Zmień wyświetlaną nazwę organizacji"
 msgid "Change your organization's unique identifier"
 msgstr "Zmień unikalny identyfikator organizacji"
 
+#: src/features/develop/lib/use-hunk-row.ts
+msgid "Change: {text}"
+msgstr "Zmiana: {text}"
+
 #: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
@@ -8321,6 +8325,11 @@ msgstr "Zmieniany przez filtr git, na przykład szyfrowanie"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Changed by an admin"
 msgstr "Zmienione przez administratora"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/develop/components/files-tab.tsx
+msgid "Changed files"
+msgstr "Zmienione pliki"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Changed in Neore since"
@@ -14270,6 +14279,10 @@ msgstr "Nie zaliczono"
 msgid "Did you mean: {suggestion}?"
 msgstr "Czy chodziło ci o: {suggestion}?"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Diff review (focus in the files)"
+msgstr "Przegląd różnic (fokus w plikach)"
+
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Diff view"
 msgstr "Widok różnic"
@@ -18855,6 +18868,14 @@ msgstr "Ogniskowa"
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Focus chat: {title}"
 msgstr "Przejdź do czatu: {title}"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+msgstr "Fokus jest w plikach ({requestNoun}) lub w różnicach agenta, a nie w polu"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "Fokus jest w plikach ({requestNoun}), a nie w polu, i pliki można oznaczać jako obejrzane"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -25168,6 +25189,10 @@ msgid "Mark done"
 msgstr "Oznacz jako gotowe"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark file as viewed or not viewed"
+msgstr "Oznacz plik jako obejrzany lub nieobejrzany"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Mark open chat as unread or read"
 msgstr "Oznacz otwarty czat jako nieprzeczytany lub przeczytany"
 
@@ -27517,6 +27542,10 @@ msgstr "Dalej"
 msgid "Next branch"
 msgstr "Następna gałąź"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next change"
+msgstr "Następna zmiana"
+
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Next chapter"
 msgstr "Następny rozdział"
@@ -27524,6 +27553,14 @@ msgstr "Następny rozdział"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next chat tab (split view)"
 msgstr "Następna karta czatu (widok podzielony)"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next file"
+msgstr "Następny plik"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next file not viewed"
+msgstr "Następny nieobejrzany plik"
 
 #: src/features/marketing/data/models-data.ts
 msgid "next gen"
@@ -32311,6 +32348,15 @@ msgstr "Naciśnij Enter, aby wysłać, Shift+Enter, aby dodać nowy wiersz"
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
 msgstr "Naciśnij Escape, aby wyjść z trybu pisania, a potem edytuj klawiszami h j k l, w b, 0 $, i a I A, o O, x, dd, D i u. Enter nadal wysyła. Domyślnie wyłączone."
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed."
+msgstr "Naciśnij J lub K, aby przejść do następnej lub poprzedniej zmiany, N lub P – do następnego lub poprzedniego pliku, V, aby oznaczyć plik jako obejrzany, U – do następnego nieobejrzanego pliku."
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/develop/components/files-tab.tsx
+msgid "Press J or K for the next or previous change, N or P for the next or previous file."
+msgstr "Naciśnij J lub K, aby przejść do następnej lub poprzedniej zmiany, N lub P – do następnego lub poprzedniego pliku."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Press keys..."
 msgstr "Naciśnij klawisze..."
@@ -32412,6 +32458,10 @@ msgstr "Poprzedni"
 msgid "Previous branch"
 msgstr "Poprzednia gałąź"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous change"
+msgstr "Poprzednia zmiana"
+
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Previous chapter"
 msgstr "Poprzedni rozdział"
@@ -32423,6 +32473,10 @@ msgstr "Poprzednia karta czatu (widok podzielony)"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Previous export was cancelled"
 msgstr "Poprzedni eksport został anulowany"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous file"
+msgstr "Poprzedni plik"
 
 #: src/lib/model-descriptions.ts
 msgid "Previous generation high-quality model for complex scenes"

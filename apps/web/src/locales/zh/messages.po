@@ -8308,6 +8308,10 @@ msgstr "修改组织的显示名称"
 msgid "Change your organization's unique identifier"
 msgstr "修改组织的唯一标识符"
 
+#: src/features/develop/lib/use-hunk-row.ts
+msgid "Change: {text}"
+msgstr "更改：{text}"
+
 #: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
@@ -8321,6 +8325,11 @@ msgstr "由 git 过滤器更改，例如加密"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Changed by an admin"
 msgstr "已由管理员更改"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/develop/components/files-tab.tsx
+msgid "Changed files"
+msgstr "已更改的文件"
 
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Changed in Neore since"
@@ -14270,6 +14279,10 @@ msgstr "未通过"
 msgid "Did you mean: {suggestion}?"
 msgstr "你是不是想找：{suggestion}？"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Diff review (focus in the files)"
+msgstr "差异审阅（焦点位于文件中）"
+
 #: src/features/develop/components/diff-toolbar.tsx
 msgid "Diff view"
 msgstr "差异视图"
@@ -18855,6 +18868,14 @@ msgstr "焦距"
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Focus chat: {title}"
 msgstr "聚焦聊天：{title}"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
+msgstr "焦点位于{requestNoun}的文件或智能体的差异中，且不在输入框中"
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"
+msgstr "焦点位于{requestNoun}的文件中，且不在输入框中，并且可以标记文件为已查看"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -25168,6 +25189,10 @@ msgid "Mark done"
 msgstr "标记为完成"
 
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark file as viewed or not viewed"
+msgstr "将文件标记为已查看或未查看"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Mark open chat as unread or read"
 msgstr "将当前聊天标为未读或已读"
 
@@ -27517,6 +27542,10 @@ msgstr "下一步"
 msgid "Next branch"
 msgstr "下一个分支"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next change"
+msgstr "下一处更改"
+
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Next chapter"
 msgstr "下一章"
@@ -27524,6 +27553,14 @@ msgstr "下一章"
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Next chat tab (split view)"
 msgstr "下一个对话标签页(分屏视图)"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next file"
+msgstr "下一个文件"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next file not viewed"
+msgstr "下一个未查看的文件"
 
 #: src/features/marketing/data/models-data.ts
 msgid "next gen"
@@ -32311,6 +32348,15 @@ msgstr "按 Enter 发送，Shift+Enter 换行"
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
 msgstr "按 Esc 退出输入模式，然后用 h j k l、w b、0 $、i a I A、o O、x、dd、D 和 u 编辑。Enter 仍然发送。默认关闭。"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Press J or K for the next or previous change, N or P for the next or previous file, V to mark a file as viewed, U for the next file not viewed."
+msgstr "按 J 或 K 转到下一处或上一处更改，按 N 或 P 转到下一个或上一个文件，按 V 将文件标记为已查看，按 U 转到下一个未查看的文件。"
+
+#: src/features/chat/thread/host-diff-viewer.tsx
+#: src/features/develop/components/files-tab.tsx
+msgid "Press J or K for the next or previous change, N or P for the next or previous file."
+msgstr "按 J 或 K 转到下一处或上一处更改，按 N 或 P 转到下一个或上一个文件。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Press keys..."
 msgstr "请按键..."
@@ -32412,6 +32458,10 @@ msgstr "上一个"
 msgid "Previous branch"
 msgstr "上一个分支"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous change"
+msgstr "上一处更改"
+
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Previous chapter"
 msgstr "上一章"
@@ -32423,6 +32473,10 @@ msgstr "上一个对话标签页(分屏视图)"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Previous export was cancelled"
 msgstr "上次导出已取消"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous file"
+msgstr "上一个文件"
 
 #: src/lib/model-descriptions.ts
 msgid "Previous generation high-quality model for complex scenes"

@@ -164,7 +164,8 @@ const keyboardShortcutSchema = z
                 runtime.prevItem,
                 runtime.firstItem,
                 runtime.lastItem,
-                ...SHORTCUT_ENTRIES.flatMap((entry) => ("fixed" in entry && !isListCommand(entry.id) ? [entry.fixed] : [])),
+                // The review keys run only inside a diff and keep the press from every other command, as the list keys do.
+                ...SHORTCUT_ENTRIES.flatMap((entry) => ("fixed" in entry && !isListCommand(entry.id) && entry.group !== "review" ? [entry.fixed] : [])),
             ].flatMap((value) => [shortcutIdentity(value), shortcutIdentity(value.replace(CTRL_MODIFIER, "meta"))]),
         );
 
