@@ -11681,6 +11681,10 @@ msgstr "No se pudo guardar el ajuste"
 msgid "Could not save the summary, so nothing was submitted. Try again."
 msgstr "No se pudo guardar el resumen, así que no se envió nada. Inténtalo de nuevo."
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Could not save this for the chat. Try again."
+msgstr "No se pudo guardar esto para el chat. Inténtalo de nuevo."
+
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "Could not save this. Try again."
@@ -22103,6 +22107,10 @@ msgstr "Conserva los archivos sin categoría o elimínalos junto con la colecci�
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep the full history"
 msgstr "Conservar el historial completo"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Keep this chat open after the merge"
+msgstr "Mantener este chat abierto tras la fusión"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kenya"
@@ -41012,6 +41020,10 @@ msgstr "El asistente necesita un secreto"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "El asistente guarda los pasos que ha deducido, usando solo lo que escribiste, y los propone en chats posteriores. Puedes ver, editar, archivar o eliminar cada uno."
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "The assistant turned this on because work is left to do here."
+msgstr "El asistente lo activó porque aquí queda trabajo por hacer."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "La rama base ha avanzado desde que abriste esta página, así que no se fusionó nada. Revisa la lista de nuevo."
@@ -48137,6 +48149,10 @@ msgstr "¿Qué proveedores son compatibles?"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Which settings?"
 msgstr "¿Qué ajustes?"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "While this is on, a merged pull request does not archive this chat. It can still be archived for inactivity."
+msgstr "Mientras esté activado, una pull request fusionada no archiva este chat. Aun así, puede archivarse por inactividad."
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Who a {requestNoun}'s commits are made as"

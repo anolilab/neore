@@ -52,6 +52,7 @@ import {
     imageGenerationTool,
     imageSearchTool,
     isToolAvailable,
+    keepChatAfterMergeTool,
     knowledgeSearchTool,
     linkIssueTool,
     listChatsTool,
@@ -452,9 +453,12 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.ImageGeneration]: imageGenerationTool,
     // Image/Video Search Tools
     [ToolName.ImageSearch]: imageSearchTool,
+
+    // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
+    [ToolName.KeepChatAfterMerge]: keepChatAfterMergeTool,
+
     // Knowledge Base Tools
     [ToolName.KnowledgeSearch]: knowledgeSearchTool,
-
     // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
     [ToolName.LinkIssue]: linkIssueTool,
     [ToolName.ListChats]: listChatsTool,
@@ -563,6 +567,7 @@ export const builtInToolNamed = (name: string): Tool | undefined => {
  * Tools grouped by category
  */
 const TOOLS_BY_CATEGORY = {
+    archive: [ToolName.KeepChatAfterMerge],
     browser: [ToolName.Browser, ToolName.SignInWithSavedLogin],
     codeExecution: [ToolName.CodeExecution],
     codingAgent: [ToolName.DelegateToCodingAgent],

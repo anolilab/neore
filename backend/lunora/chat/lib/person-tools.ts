@@ -15,7 +15,8 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
  * `createAgent` stores instructions for later runs, only on the card its owner approves. `linkIssue` puts a link the owner will
  * click into their chat, and with nobody there its address could come from any page the run read. `sendSecret` hands a secret to
- * the person at the chat for a day, so a run nobody is at has nobody to hand it to.
+ * the person at the chat for a day, so a run nobody is at has nobody to hand it to. `keepChatAfterMerge` changes what the owner's
+ * archive setting does to their chat, in a turn they started.
  * `waitForPerson` says that a command on the person's computer needs them: a run nobody is at has no such command.
  * `listChats` and `arrangeChats` read and move the chats of the owner's sidebar, for the owner who asked.
  */
@@ -23,6 +24,7 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
     "arrangeChats",
     "createAgent",
     "forget",
+    "keepChatAfterMerge",
     "linkIssue",
     "listChats",
     "remember",
@@ -64,3 +66,7 @@ export const WITHHELD_REASON_NOTES: Record<WithheldReason, string> = {
     not_private: "the chat is no longer the user's alone",
     shared: "the chat was shared with someone else",
 };
+
+/** Whether the chat's owner started this turn themselves: not a collaborator, a guest or an admin acting as them. */
+export const isOwnersOwnTurn = (run: { runTurn?: { impersonated?: boolean }; startedBy?: string; userId?: string }): boolean =>
+    run.runTurn?.impersonated !== true && (run.startedBy === undefined || run.startedBy === run.userId);

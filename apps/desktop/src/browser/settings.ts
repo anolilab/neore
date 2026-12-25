@@ -9,11 +9,13 @@ export interface BrowserSettings {
     agents: Record<string, string>;
     /** The browser panel is there at all. Opt-in: anything but `true` means off. */
     enabled: boolean;
+    /** What agents do in the panel is recorded. Opt-in: anything but `true` means off. */
+    record: boolean;
     /** The panel's width as the person last dragged it. */
     width: number;
 }
 
-export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, width: DEFAULT_PANEL_WIDTH };
+export const DEFAULT_SETTINGS: BrowserSettings = { agents: {}, enabled: false, record: false, width: DEFAULT_PANEL_WIDTH };
 
 const MAX_WIDTH = 10_000;
 
@@ -29,7 +31,7 @@ export const parseSettings = (raw: string): BrowserSettings => {
         return DEFAULT_SETTINGS;
     }
 
-    const { agents, enabled, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+    const { agents, enabled, record, width } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
 
     return {
         agents: Object.fromEntries(
@@ -38,6 +40,7 @@ export const parseSettings = (raw: string): BrowserSettings => {
                 .slice(0, MAX_AGENTS),
         ),
         enabled: enabled === true,
+        record: record === true,
         width: typeof width === "number" && width >= MIN_PANEL_WIDTH && width <= MAX_WIDTH ? Math.round(width) : DEFAULT_PANEL_WIDTH,
     };
 };
