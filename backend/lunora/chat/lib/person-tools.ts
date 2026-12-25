@@ -39,10 +39,11 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set([
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
  * runs. A chat shared or locked after that check would still store the result, so the step save checks the chat again and
  * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
- * refusal there.
+ * refusal there. `checkLimits` answers in any chat, but tells the person's numbers only in one that is theirs alone.
  */
 export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = [
     "arrangeChats",
+    "checkLimits",
     "createAgent",
     "forget",
     "listChats",

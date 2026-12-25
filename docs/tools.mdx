@@ -294,10 +294,24 @@ The AI can create and manage structured task lists within conversations to track
 
 - **Text Translation** — Translate text between 100+ languages
 - **Date & Time** — Date and time calculations and conversions
+- **Check Limits** — Read what is left of your limits before the assistant delegates work or starts something expensive, or when you ask. See [Your limits in a chat](#your-limits-in-a-chat)
 - **File Operations** — Read, write, and manage files in a sandbox
 - **Shell Execution** — Run shell commands in a sandboxed environment
 - **Send Secret** — Where it is switched on: hand you a password or key the assistant made in the sandbox, on a card only you can open, without putting it in the chat. You can show, copy or delete it for 24 hours; after that it is gone
 - **URL Retrieval** — Fetch and read the contents of a specific web page
+
+## Your Limits in a Chat
+
+Ask "how much do I have left today?" and the assistant reads it with **Check Limits**. It also reads it by itself before it starts several sub-agents or paid tools, in chats, tasks, routines, goals and sub-agents. Reading takes nothing from any limit.
+
+- **What it covers:** text messages, images, videos, music clips, code runs, browser actions and task rounds: what is used, what is left and when it resets. Deep research has no limit of its own.
+- **Sub-agents and coding agents:** how many sub-agents may start in this chat now, and whether a cloud coding agent may start. When none may, it says why.
+- **Credits:** in a chat of an organization, your own balance there. It never shows another member's balance or the organization's total. Credits pay for voice, workflow videos and coding agents on your computer that run on the organization; replies, sub-agents and the other tools do not use them.
+- **Whose limits:** those of the person whose message the assistant answers. In a chat someone shared with you, that is you.
+- **Shared chats:** where other people can read the chat, it only says whether each limit still has room, never your numbers.
+- **Your coding agent's own plan** (for example a Claude or ChatGPT plan) is known only on your computer. The desktop app shows it under **Usage → Limits**.
+
+A limit that could not be read is shown as unknown. You can switch the tool off, or have it ask first, in your tool permissions.
 
 ## Tools on Your Own Endpoint
 

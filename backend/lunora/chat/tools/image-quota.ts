@@ -43,20 +43,30 @@ const limitReached = (retryAfter?: number): ImageQuotaResult => {
 };
 
 /**
+ * The user as their daily limits judge them in this run: the tier is the run's plan, read on the server. `checkLimits` reads the
+ * same user, so what it says is left is what the charge draws on.
+ *
+ * The plan `/chat/media` charges on comes from its session's active organization, and a paid organization counts for its
+ * members. The run's organization is that same organization (the chat was started in it), so the run's plan answers it.
+ * A run that never set one has no session organization, and gets the user's own plan, as a sessionless media request does.
+ * The user's row and memberships live on the user's own shard, so these reads go there too (a shared thread runs on its owner's).
+ */
+export const readDailyLimitUser = async (context: Pick<ToolContext, "organizationId" | "runQuery">, userId: string) => {
+    const flags = onUserShard(userId)
+        ? await context.runQuery(internal.auth.functions.getUserAuthFlagsQuery, { userId })
+        : await callOnShard(internal.auth.functions.getUserAuthFlagsQuery, { userId }, { shardKey: userId });
+    const runPlan = context.organizationId === undefined ? undefined : await runPlanQuery(context, userId, context.organizationId);
+
+    return { _id: userId, isAnonymous: flags.isAnonymous, plan: runPlan ? runPlan.plan : flags.plan, role: flags.role };
+};
+
+/**
  * Charges `count` images to `userId`'s daily image allowance. Call it after the request is validated and before the provider
  * call, so a refused request costs nothing.
  */
 export const takeImageQuota = async (context: ToolContext, userId: string, count: number): Promise<ImageQuotaResult> => {
     try {
-        // The plan `/chat/media` charges on comes from its session's active organization, and a paid organization counts for its
-        // members. The run's organization is that same organization (the chat was started in it), so the run's plan answers it.
-        // A run that never set one has no session organization, and gets the user's own plan, as a sessionless media request does.
-        // The user's row and memberships live on the user's own shard, so these reads go there too (a shared thread runs on its owner's).
-        const flags = onUserShard(userId)
-            ? await context.runQuery(internal.auth.functions.getUserAuthFlagsQuery, { userId })
-            : await callOnShard(internal.auth.functions.getUserAuthFlagsQuery, { userId }, { shardKey: userId });
-        const runPlan = context.organizationId === undefined ? undefined : await runPlanQuery(context, userId, context.organizationId);
-        const user = { _id: userId, isAnonymous: flags.isAnonymous, plan: runPlan ? runPlan.plan : flags.plan, role: flags.role };
+        const user = await readDailyLimitUser(context, userId);
 
         // A request bigger than the whole bucket can never fit, and the limiter throws on it instead of refusing it, so it is
         // refused here, uncharged, rather than reported as a failed check.
