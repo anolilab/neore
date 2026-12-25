@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { readBuild, withBuildCopy } from "./build-copy.js";
+import { readBuild, readListed, withBuildCopy } from "./build-copy.js";
 
 let folder = "";
 let copies = "";
@@ -64,6 +64,27 @@ describe.skipIf(process.platform === "win32")("the build an agent asks to instal
             renameSync(apk, `${apk}.old`);
             symlinkSync(`${apk}.old`, apk);
         });
+    });
+
+    it("is read as it was listed, also when its folder is swapped for that moment", async () => {
+        const project = path.join(folder, "project");
+        const swapped = path.join(folder, "swapped");
+
+        for (const [parent, text] of [
+            [project, "real"],
+            [swapped, "fake"],
+        ] as const) {
+            mkdirSync(parent);
+            writeFileSync(path.join(parent, "demo.apk"), text);
+        }
+
+        const build = await readBuild(path.join(project, "demo.apk"));
+        const read = async (): Promise<string> => await readListed(build, "", async (file) => await file.readFile("utf8"));
+
+        await expect(read()).resolves.toBe("real");
+        renameSync(project, `${project}.old`);
+        renameSync(swapped, project);
+        await expect(read()).rejects.toThrow("changed after the user was asked");
     });
 
     it("has no link in it, which could lead out of the shared folder", async () => {

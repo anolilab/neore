@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { constants, rmSync } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { chmod, lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -66,43 +67,66 @@ export const readBuild = async (root: string): Promise<Build> => {
     return { ...build, bytes: Number(bytes) };
 };
 
-const copyFile = async (from: string, to: string, { identity, isExecutable }: BuildFile): Promise<void> => {
-    // eslint-disable-next-line no-bitwise -- the flags of open(2)
-    const source = await open(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+/** Opens a file of the build as it was listed, and no other that took its place: before `use` and after it. */
+export const readListed = async <Result>(build: Build, name: string, use: (file: FileHandle, size: number) => Promise<Result>): Promise<Result> => {
+    const listed = build.files.find((file) => file.name === name);
+
+    if (listed === undefined) {
+        throw new Error("no such file in the build");
+    }
+
+    const file = await openFile(path.join(build.path, name));
 
     try {
-        const check = async (): Promise<void> => {
-            if (identityOf(await source.stat({ bigint: true })) !== identity) {
+        const check = async (): Promise<number> => {
+            const stats = await file.stat({ bigint: true });
+
+            if (identityOf(stats) !== listed.identity) {
                 throw new SimulatorError(CHANGED);
             }
+
+            return Number(stats.size);
         };
-
-        await check();
-
-        const target = await open(to, "wx", isExecutable ? 0o700 : 0o600);
-
-        try {
-            const buffer = Buffer.alloc(CHUNK);
-
-            for (;;) {
-                // eslint-disable-next-line no-await-in-loop -- one piece after the other
-                const { bytesRead } = await source.read(buffer, 0, CHUNK);
-
-                if (bytesRead === 0) {
-                    break;
-                }
-
-                // eslint-disable-next-line no-await-in-loop -- as above
-                await target.writeFile(buffer.subarray(0, bytesRead));
-            }
-        } finally {
-            await target.close();
-        }
+        const result = await use(file, await check());
 
         // Once more: what was written while it was read shows here.
         await check();
+
+        return result;
     } finally {
-        await source.close();
+        await file.close();
+    }
+};
+
+const openFile = async (file: string): Promise<FileHandle> => {
+    try {
+        // Never through a link, and never waiting for a pipe.
+        // eslint-disable-next-line no-bitwise -- the flags of open(2)
+        return await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    } catch {
+        throw new SimulatorError(CHANGED);
+    }
+};
+
+const copyTo = async (source: FileHandle, to: string, isExecutable: boolean): Promise<void> => {
+    const target = await open(to, "wx", isExecutable ? 0o700 : 0o600);
+
+    try {
+        const buffer = Buffer.alloc(CHUNK);
+
+        for (;;) {
+            // eslint-disable-next-line no-await-in-loop -- one piece after the other
+            const { bytesRead } = await source.read(buffer, 0, CHUNK);
+
+            if (bytesRead === 0) {
+                break;
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await target.writeFile(buffer.subarray(0, bytesRead));
+        }
+    } finally {
+        await target.close();
     }
 };
 
@@ -121,13 +145,9 @@ export const withBuildCopy = async (build: Build, folder: string, use: (copy: st
             await mkdir(path.join(copy, name), { mode: 0o700, recursive: true });
         }
 
-        for (const file of build.files) {
-            try {
-                // eslint-disable-next-line no-await-in-loop -- one at a time, or a large build opens thousands of files
-                await copyFile(path.join(build.path, file.name), path.join(copy, file.name), file);
-            } catch (error) {
-                throw error instanceof SimulatorError ? error : new SimulatorError(CHANGED);
-            }
+        for (const { isExecutable, name } of build.files) {
+            // eslint-disable-next-line no-await-in-loop -- one at a time, or a large build opens thousands of files
+            await readListed(build, name, async (source) => await copyTo(source, path.join(copy, name), isExecutable));
         }
 
         await use(copy);

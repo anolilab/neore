@@ -3,12 +3,10 @@
  * of `PATH` or the current folder, and never inside a folder an agent may write in: its commands run in a sandbox, and these tools do
  * not, so a tool it could replace would be its way out.
  */
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 export interface ToolPlaces {
-    /** Tells which app is in an `.apk`. */
-    aapt?: string;
     adb?: string;
     /** AXe, a helper some people have, which can touch an iOS simulator. Neore never installs it. */
     axe?: string;
@@ -79,19 +77,6 @@ const isInside = (folder: string, file: string): boolean => {
     return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 };
 
-/** The `aapt2` of each version of the build tools in an SDK, newest first. */
-const aaptsOf = (sdk: string, suffix: string): string[] => {
-    const folder = path.join(sdk, "build-tools");
-
-    try {
-        return readdirSync(folder)
-            .toSorted((left, right) => right.localeCompare(left, "en", { numeric: true }))
-            .map((version) => path.join(folder, version, `aapt2${suffix}`));
-    } catch {
-        return [];
-    }
-};
-
 export const findTools = (options: PlaceOptions): ToolPlaces => {
     const exists = options.exists ?? existsSync;
     const realpath = options.realpath ?? realpathSync.native;
@@ -119,17 +104,15 @@ export const findTools = (options: PlaceOptions): ToolPlaces => {
     const sdks = sdkFolders(options);
     const adb = first(sdks.map((sdk) => path.join(sdk, "platform-tools", `adb${suffix}`)));
     const emulator = first(sdks.map((sdk) => path.join(sdk, "emulator", `emulator${suffix}`)));
-    const aapt = first(sdks.flatMap((sdk) => aaptsOf(sdk, suffix)));
 
     if (options.platform !== "darwin") {
-        return { aapt, adb, emulator };
+        return { adb, emulator };
     }
 
     const platforms = xcodeFolders(options).map((folder) => path.join(folder, "Platforms/iPhoneSimulator.platform"));
     const platform = first(platforms);
 
     return {
-        aapt,
         adb,
         axe: first(["/opt/homebrew/bin/axe", "/usr/local/bin/axe"]),
         emulator,
