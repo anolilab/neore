@@ -279,6 +279,7 @@ const OWNER_TABLES = [
     "viewedFileMarks",
     "watchedRepositories",
     "workflowExecutions",
+    "workflowPools",
     "workflowPresence",
     "workflowVersions",
 ] as const;

@@ -74,6 +74,7 @@ import type { ToolRunConfig } from "./tool-run-config";
 import { getMaxSteps } from "./auto-continue";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
+import { LastModelRequest, type ModelRequest } from "./last-model-request";
 import { closeMCPClients } from "./mcp-tools";
 import { modelSupportsTools, type SearchMode } from "./tool-builder";
 import { servesUser } from "../../lib/shard-context";
@@ -178,6 +179,8 @@ export interface HeadlessRunOptions {
      * `generateText`. The rounds run inside this call, so they also stop at a time budget (`headless.ts`).
      */
     goal?: { maxRounds?: number; text: string };
+    /** Hands back the last request the run's model answered ({@link HeadlessRunResult.lastRequest}), for a caller that continues it. */
+    keepLastRequest?: boolean;
     /** Leave an existing thread's status as it is, instead of marking it active when the run ends. */
     keepThreadStatus?: boolean;
     /**
@@ -248,6 +251,11 @@ export interface HeadlessRunOptions {
     prompt?: string;
     /** The prompt is what a person typed into the thread (a message to a worker): saved as typed, not as the app's text. */
     promptTyped?: true;
+    /**
+     * Offers only the tools that read and change nothing (`repeatable-tools.ts`), whatever their permission: a step of a workflow
+     * runs on text a stranger may have written, with nobody there. The {@link HeadlessRunOptions.toolAllowlist} narrows what is left.
+     */
+    readOnlyTools?: boolean;
     /** Reasoning effort on the chat's 0-100 scale; wins over the skill's. Unset leaves it to the skill, then the model. */
     reasoningEffort?: number;
     /**
@@ -302,6 +310,8 @@ export interface HeadlessRunResult {
     costMicrodollars?: number;
     /** With {@link HeadlessRunOptions.goal}: how the goal ended. */
     goal?: Pick<HeadlessGoalOutcome, "ended" | "reason" | "rounds">;
+    /** With {@link HeadlessRunOptions.keepLastRequest}, on a run that ended without a goal or a pause: that request, and the row its answer was saved as. */
+    lastRequest?: { messageId: string; request: ModelRequest };
     /** With {@link HeadlessRunOptions.pauseForApproval}: the run stopped on an approval request; `text` is not an answer. */
     paused?: boolean;
     text: string;
@@ -438,6 +448,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               mcpToolFingerprints: NO_PERMISSION_KEYS,
               mcpToolOrigins: {},
               permissionKeys: NO_PERMISSION_KEYS,
+              repeatable: [],
               requiresApproval: [],
               tools: {},
               unattendedSendOrPay: [],
@@ -494,15 +505,18 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const personal = options.personalization === "full";
         const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, modelFilterRules);
         // The tools the call carries: after the allowlist, so a run it strips bare is sized for a backup that cannot call tools.
-        const runTools = applyToolAllowlist(toolResult.tools, toolAllowlist);
+        const readable = options.readOnlyTools ? applyToolAllowlist(toolResult.tools, toolResult.repeatable) : toolResult.tools;
+        const runTools = applyToolAllowlist(readable, toolAllowlist);
         // Listed only while the run still offers `instruction_read`: the cap, the bot's selection, a skill, the permissions or the
         // allowlist may have removed it like any other tool.
         const instructions = Object.hasOwn(runTools, INSTRUCTION_READ_TOOL) ? (options.projectInstructions?.instructions ?? []) : [];
+        const lastRequest = options.keepLastRequest ? new LastModelRequest() : undefined;
         const agent = await getAgent(model, {
             backupModelIds,
             customProvider,
             gateway: gatewayFetch(ctx),
             language: prefs.language,
+            lastRequest,
             location: personal ? prefs.location : undefined,
             maxSteps: options.maxSteps ?? getMaxSteps(true),
             modelFilterRules,
@@ -804,7 +818,16 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
             reportEnd(stopped ? "stopped" : "completed");
 
-            return { costMicrodollars: first.priced, text, threadId, totalTokens: result.totalUsage?.totalTokens };
+            const request = lastRequest?.get();
+            const messageId = savedMessages?.at(-1)?._id;
+
+            return {
+                costMicrodollars: first.priced,
+                ...(request && messageId !== undefined && { lastRequest: { messageId, request } }),
+                text,
+                threadId,
+                totalTokens: result.totalUsage?.totalTokens,
+            };
         }
 
         const goalText = options.goal.text;

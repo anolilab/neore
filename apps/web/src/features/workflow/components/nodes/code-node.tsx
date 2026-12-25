@@ -10,10 +10,11 @@ import type { CodeNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import CodemirrorCompact from "../codemirror-compact";
 import BaseNode from "./base-node";
+import PoolSelect from "./pool-select";
+import ResultTypeSection from "./result-type-section";
 
 const LANGUAGES = [
     { label: "JavaScript", value: "javascript" },
-    { label: "TypeScript", value: "typescript" },
     { label: "Python", value: "python" },
 ] as const;
 
@@ -41,7 +42,7 @@ const CodeNodeComponent = (props: NodeProps<Node<CodeNodeData>>) => {
                     <Label className="text-muted-foreground text-xs" htmlFor={`${id}-language`}>
                         <Trans>Language</Trans>
                     </Label>
-                    <Select items={LANGUAGES} onValueChange={handleLanguageChange} value={data.language}>
+                    <Select items={LANGUAGES} onValueChange={handleLanguageChange} value={data.language === "python" ? "python" : "javascript"}>
                         <SelectTrigger className="nodrag h-8 text-sm" id={`${id}-language`}>
                             <SelectValue />
                         </SelectTrigger>
@@ -53,6 +54,17 @@ const CodeNodeComponent = (props: NodeProps<Node<CodeNodeData>>) => {
                             ))}
                         </SelectContent>
                     </Select>
+                    <p className="text-muted-foreground text-xs">
+                        {data.language === "python" ? (
+                            <Trans>
+                                Runs in an isolated sandbox. Read <code>input</code> and set <code>output</code> to the result.
+                            </Trans>
+                        ) : (
+                            <Trans>
+                                Runs in an isolated sandbox. Read <code>input</code> and <code>return</code> the result.
+                            </Trans>
+                        )}
+                    </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -70,6 +82,19 @@ const CodeNodeComponent = (props: NodeProps<Node<CodeNodeData>>) => {
                         />
                     </div>
                 </div>
+                <ResultTypeSection
+                    hint={<Trans>The code must return these fields.</Trans>}
+                    onChange={(outputSchema) => {
+                        updateNode(id, { outputSchema });
+                    }}
+                    schema={data.outputSchema}
+                />
+                <PoolSelect
+                    onChange={(pool) => {
+                        updateNode(id, { pool });
+                    }}
+                    pool={data.pool}
+                />
             </div>
         </BaseNode>
     );

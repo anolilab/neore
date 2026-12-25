@@ -36,7 +36,7 @@ import { type Infer, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import { type ActionCtx, internalMutation, type QueryCtx } from "../_generated/server";
+import { type ActionCtx, internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { MAX_LENGTH } from "../lib/validators";
 import { isLocalBrowserModel, loadCustomProviders } from "../chat/lib/local-turn";
 import { getThreadRow, walkPath } from "./branch-rows";
@@ -50,6 +50,7 @@ import {
     foldedTaint,
     hardBlockerOf,
     idleSummaryAbove,
+    isStanding,
     leafOf,
     ownedBy,
     type OwnedThread,
@@ -80,6 +81,8 @@ export const vCompactionSkip = v.union(
 
 export type CompactionSkip = Infer<typeof vCompactionSkip>;
 
+type PreparedJob = Infer<typeof preparedValidator>;
+
 /** Rows of the path looked at for the last step's reported usage. */
 const USAGE_LOOKBACK_ROWS = 40;
 
@@ -104,7 +107,7 @@ export const estimateContext = async (
 }> => {
     const optedIn = await summariesOptedIn(ctx, thread, startedIn);
     const summaries = await summariesOf(ctx, thread._id);
-    const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
+    const usable = summaries.filter((row) => isStanding(row, optedIn));
     // After a context reset (`/clear`) the request holds neither the turns before it nor a summary of them.
     const reset = await resetForTip(ctx, thread, tip);
     const onPath = await summariesOnPath(ctx, thread._id, tip, usable, SUMMARY_READ_REACH_ROWS, reset);
@@ -161,12 +164,207 @@ export const reportedUsageTokens = (rows: ReadonlyArray<Row>, compactedAt?: numb
     return reportedTokens + estimateTokensFromCharacters(newer);
 };
 
+interface CompactionPlan {
+    anchorMessageId?: Id<"messages">;
+    minTokens?: number;
+    organizationId?: string;
+    threadId: Id<"threads">;
+    userId: string;
+    /**
+     * A caller that summarises from the whole request the model was sent, not from this job's transcript: the cut then takes every row
+     * up to the keep point, however long, and the job carries no transcript. `leafId` is the row the path must still end at, and
+     * `isWorth` gets the estimated tokens the cut takes out of the context.
+     */
+    whole?: { isWorth: (foldedTokens: number) => boolean; leafId: string };
+}
+
 /**
  * Everything one compaction pass needs, or why there is nothing to do. Claims the cut, so a second delivery or a
  * double click gets `busy`. `anchorMessageId` names the prompt a reply is about to answer (auto-compact, inside
  * that reply's run): the path is read up to it and a running stream is expected. Without it the path ends at the
  * thread's leaf and a running stream refuses. `minTokens` makes the pass a no-op below that estimate.
  */
+export const planCompaction = async (ctx: MutationCtx, args: CompactionPlan): Promise<{ job?: PreparedJob; reason?: CompactionSkip }> => {
+    const thread = ownedBy(await ctx.db.get("threads", args.threadId));
+
+    if (!thread || hardBlockerOf(thread) !== null) {
+        return { reason: "unavailable" as const };
+    }
+
+    // The compaction becomes what later runs read as the thread's history, so only the owner makes one.
+    if (thread.userId !== args.userId) {
+        return { reason: "not_owner" as const };
+    }
+
+    // A chat on the user's own browser-run endpoint keeps its history there: nothing here may send it to a hosted model.
+    if (isLocalBrowserModel(thread.model, await loadCustomProviders(ctx, thread.userId))) {
+        return { reason: "unavailable" as const };
+    }
+
+    // An edit's reply streams through the delta stream, not `persistentStreams`: both count as a reply in progress.
+    if (
+        !args.anchorMessageId &&
+        ((await ctx.db.persistentStreams.findFirst({
+            where: { expiresAt: { gt: ctx.now }, status: { in: ["pending", "streaming"] }, threadId: thread._id },
+        })) ||
+            (await hasLiveDeltaStream(ctx, thread._id)))
+    ) {
+        return { reason: "busy" as const };
+    }
+
+    const latest = thread.activeLeafMessageId
+        ? null
+        : ((await ctx.db.messages.findFirst({ orderBy: [...STORAGE_ORDER_DESC], where: { threadId: thread._id } })) as Row | null);
+    const tip = args.anchorMessageId ? await getThreadRow(ctx, thread._id, args.anchorMessageId) : await leafOf(ctx, thread, latest);
+
+    if (!tip || (args.whole && tip._id !== args.whole.leafId)) {
+        return { reason: "nothing" as const };
+    }
+
+    if (args.minTokens !== undefined) {
+        const { tokens } = await estimateContext(ctx, thread, tip, args.organizationId);
+
+        if (tokens < args.minTokens) {
+            return { reason: "within_threshold" as const };
+        }
+    }
+
+    // Only a compaction the reader still reaches is extended. An idle summary's text must not land in a row that
+    // outlives the idle-summary opt-out, and a cover beyond the read reach is not sent to the model anyway.
+    const summaries = await summariesOf(ctx, thread._id);
+    const optedIn = await summariesOptedIn(ctx, thread, args.organizationId);
+    const compactions = summaries.filter((row) => row.kind === "compact" && isStanding(row, optedIn));
+    // A context reset (`/clear`) starts the context the model is sent: nothing before it is folded, and a compaction
+    // or idle summary made before it is neither extended nor read.
+    const reset = await resetForTip(ctx, thread, tip);
+    const [base] = await summariesOnPath(ctx, thread._id, tip, compactions, SUMMARY_READ_REACH_ROWS, reset);
+    // Without one, an idle summary the reader sends (opted in, within reach) keeps standing in for the turns it
+    // covers: the reader sends it beside the compaction, so the fold starts right after it.
+    const [idle] =
+        base || !optedIn
+            ? []
+            : await summariesOnPath(
+                  ctx,
+                  thread._id,
+                  tip,
+                  summaries.filter((row) => row.kind !== "compact"),
+                  SUMMARY_READ_REACH_ROWS,
+                  reset,
+              );
+    // Without a compaction to extend, the walk reads only the reader's reach: the fold below starts at the window and
+    // never needs the rest of a long path, and reading it on every reply (then refusing) cost the reply and the chip.
+    const { next, rows } = await walkPath(ctx, thread._id, tip, {
+        limit: base ? SUMMARY_MAX_PATH_ROWS : SUMMARY_READ_REACH_ROWS,
+        ...(base && { stopAtId: base.covered._id as string, stopBelowOrder: base.covered.order }),
+        // Without a compaction to extend, the fold stops at the reset: the row itself is not a turn.
+        ...(!base && reset && { stopBelowOrder: reset.order + 1 }),
+    });
+
+    // Only an extension can reach too far: a cover at the top of a long path is not read, so it is refused.
+    if (base && rows.length >= SUMMARY_MAX_PATH_ROWS) {
+        return { reason: "too_long" as const };
+    }
+
+    // The walk did not reach the previous cover.
+    if (base && next?._id !== base.covered._id) {
+        return { reason: "nothing" as const };
+    }
+
+    // The window shows the last SUMMARY_RECENT_ROWS successful rows (`fetchRecentAndSearchMessages`), so the cut
+    // counts those. Without a compaction to extend, the fold starts where that window does (the rows above it are
+    // not sent, and a cover folded from the top of a long path could end beyond the read reach, unread), or after
+    // the idle summary's cover when that lies further down.
+    const successful = rows.toReversed().filter((row) => row.status === "success");
+
+    // The run read that window up to its own prompt, the path's last user row. A cover on rows above it would stand for turns the
+    // summary never saw.
+    if (args.whole && base && successful.findLastIndex((row) => rowRole(row) === "user") > SUMMARY_RECENT_ROWS) {
+        return { reason: "too_long" as const };
+    }
+
+    const afterIdle = idle ? successful.findIndex((row) => row._id === idle.covered._id) + 1 : 0;
+    const skipped = base ? 0 : Math.max(0, successful.length - SUMMARY_RECENT_ROWS, afterIdle);
+    const after = successful.slice(skipped);
+    // An auto-compact anchors on the prompt it answers, which has no reply yet: the verbatim exchanges are the ones
+    // before it, as a manual compaction's are the last ones up to the leaf. The prompt is the last row, so leaving it
+    // out of the count does not move the indexes of the rows before it.
+    const fold = compactionFoldCount(
+        after
+            .filter((row) => !args.anchorMessageId || row._id !== tip._id)
+            .map((row) => {
+                return { order: row.order, role: rowRole(row) };
+            }),
+    );
+
+    if (fold === 0) {
+        return { reason: "nothing" as const };
+    }
+
+    const slice = after.slice(0, fold);
+
+    const transcriptRows = slice.map((row) => {
+        return { role: rowRole(row), text: transcriptTextOf(row), typedText: quotableTypedText(row, thread.userId) };
+    });
+
+    if (args.whole) {
+        // A tool row's result is in its transcript text only, media only in the row's own count.
+        const characters = slice.reduce((total, row, index) => total + Math.max(rowCharacters(row), transcriptRows[index]?.text?.length ?? 0), 0);
+
+        if (!args.whole.isWorth(estimateTokensFromCharacters(characters))) {
+            return { reason: "within_threshold" as const };
+        }
+    }
+
+    let { consumed, text } = renderTranscript(transcriptRows);
+
+    if (args.whole) {
+        consumed = transcriptRows.length;
+    }
+
+    // A cut between a tool call and its result would cover the call and leave the result to be dropped as orphaned:
+    // the boundary steps back until the next uncovered row is not a result.
+    while (consumed > 0 && rowRole(slice[consumed] ?? {}) === "tool") {
+        consumed -= 1;
+    }
+
+    if (consumed !== transcriptRows.length) {
+        text = renderTranscript(transcriptRows.slice(0, consumed)).text;
+    }
+
+    const covered = slice[consumed - 1];
+
+    // Without a previous summary, a fold with no text would store an empty summary and drop the rows from the model's
+    // context with nothing in their place, so it does not move the boundary.
+    if (!covered || (text === "" && !base)) {
+        return { reason: "nothing" as const };
+    }
+
+    const claims = await claimCut(ctx, thread._id, covered._id, thread.userId);
+
+    if (claims === null) {
+        return { reason: "busy" as const };
+    }
+
+    return {
+        job: {
+            // Absolute, as an idle summary's is: the reader ranks the summaries on a path by it.
+            coveredCount: (base?.summary.coveredCount ?? skipped) + consumed,
+            coveredUpToMessageId: covered._id,
+            epoch: thread.summaryEpoch ?? 0,
+            ...claims,
+            ...(base && { previousSummary: base.summary.summary, previousSummaryId: base.summary._id }),
+            // Whatever untrusted content the folded rows held, and the previous summary already carried.
+            taintedBy: mergeTaint(
+                foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })),
+                base && (await summaryRowTaint(ctx, base.summary)),
+            ),
+            transcript: args.whole ? "" : text,
+            userId: thread.userId,
+        },
+    };
+};
+
+/** {@link planCompaction} for the callers that summarise its transcript. */
 export const prepareThreadCompaction = internalMutation
     .input({
         anchorMessageId: v.optional(v.id("messages")),
@@ -177,162 +375,7 @@ export const prepareThreadCompaction = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ job: v.optional(preparedValidator), reason: v.optional(vCompactionSkip) }))
-    .mutation(async ({ args, ctx }) => {
-        const thread = ownedBy(await ctx.db.get("threads", args.threadId));
-
-        if (!thread || hardBlockerOf(thread) !== null) {
-            return { reason: "unavailable" as const };
-        }
-
-        // The compaction becomes what later runs read as the thread's history, so only the owner makes one.
-        if (thread.userId !== args.userId) {
-            return { reason: "not_owner" as const };
-        }
-
-        // A chat on the user's own browser-run endpoint keeps its history there: nothing here may send it to a hosted model.
-        if (isLocalBrowserModel(thread.model, await loadCustomProviders(ctx, thread.userId))) {
-            return { reason: "unavailable" as const };
-        }
-
-        // An edit's reply streams through the delta stream, not `persistentStreams`: both count as a reply in progress.
-        if (
-            !args.anchorMessageId &&
-            ((await ctx.db.persistentStreams.findFirst({
-                where: { expiresAt: { gt: ctx.now }, status: { in: ["pending", "streaming"] }, threadId: thread._id },
-            })) ||
-                (await hasLiveDeltaStream(ctx, thread._id)))
-        ) {
-            return { reason: "busy" as const };
-        }
-
-        const latest = thread.activeLeafMessageId
-            ? null
-            : ((await ctx.db.messages.findFirst({ orderBy: [...STORAGE_ORDER_DESC], where: { threadId: thread._id } })) as Row | null);
-        const tip = args.anchorMessageId ? await getThreadRow(ctx, thread._id, args.anchorMessageId) : await leafOf(ctx, thread, latest);
-
-        if (!tip) {
-            return { reason: "nothing" as const };
-        }
-
-        if (args.minTokens !== undefined) {
-            const { tokens } = await estimateContext(ctx, thread, tip, args.organizationId);
-
-            if (tokens < args.minTokens) {
-                return { reason: "within_threshold" as const };
-            }
-        }
-
-        // Only a compaction the reader still reaches is extended. An idle summary's text must not land in a row that
-        // outlives the idle-summary opt-out, and a cover beyond the read reach is not sent to the model anyway.
-        const summaries = await summariesOf(ctx, thread._id);
-        const compactions = summaries.filter((row) => row.kind === "compact");
-        // A context reset (`/clear`) starts the context the model is sent: nothing before it is folded, and a compaction
-        // or idle summary made before it is neither extended nor read.
-        const reset = await resetForTip(ctx, thread, tip);
-        const [base] = await summariesOnPath(ctx, thread._id, tip, compactions, SUMMARY_READ_REACH_ROWS, reset);
-        // Without one, an idle summary the reader sends (opted in, within reach) keeps standing in for the turns it
-        // covers: the reader sends it beside the compaction, so the fold starts right after it.
-        const [idle] =
-            base || !(await summariesOptedIn(ctx, thread, args.organizationId))
-                ? []
-                : await summariesOnPath(
-                      ctx,
-                      thread._id,
-                      tip,
-                      summaries.filter((row) => row.kind !== "compact"),
-                      SUMMARY_READ_REACH_ROWS,
-                      reset,
-                  );
-        // Without a compaction to extend, the walk reads only the reader's reach: the fold below starts at the window and
-        // never needs the rest of a long path, and reading it on every reply (then refusing) cost the reply and the chip.
-        const { next, rows } = await walkPath(ctx, thread._id, tip, {
-            limit: base ? SUMMARY_MAX_PATH_ROWS : SUMMARY_READ_REACH_ROWS,
-            ...(base && { stopAtId: base.covered._id as string, stopBelowOrder: base.covered.order }),
-            // Without a compaction to extend, the fold stops at the reset: the row itself is not a turn.
-            ...(!base && reset && { stopBelowOrder: reset.order + 1 }),
-        });
-
-        // Only an extension can reach too far: a cover at the top of a long path is not read, so it is refused.
-        if (base && rows.length >= SUMMARY_MAX_PATH_ROWS) {
-            return { reason: "too_long" as const };
-        }
-
-        // The walk did not reach the previous cover.
-        if (base && next?._id !== base.covered._id) {
-            return { reason: "nothing" as const };
-        }
-
-        // The window shows the last SUMMARY_RECENT_ROWS successful rows (`fetchRecentAndSearchMessages`), so the cut
-        // counts those. Without a compaction to extend, the fold starts where that window does (the rows above it are
-        // not sent, and a cover folded from the top of a long path could end beyond the read reach, unread), or after
-        // the idle summary's cover when that lies further down.
-        const successful = rows.toReversed().filter((row) => row.status === "success");
-        const afterIdle = idle ? successful.findIndex((row) => row._id === idle.covered._id) + 1 : 0;
-        const skipped = base ? 0 : Math.max(0, successful.length - SUMMARY_RECENT_ROWS, afterIdle);
-        const after = successful.slice(skipped);
-        // An auto-compact anchors on the prompt it answers, which has no reply yet: the verbatim exchanges are the ones
-        // before it, as a manual compaction's are the last ones up to the leaf. The prompt is the last row, so leaving it
-        // out of the count does not move the indexes of the rows before it.
-        const fold = compactionFoldCount(
-            after
-                .filter((row) => !args.anchorMessageId || row._id !== tip._id)
-                .map((row) => {
-                    return { order: row.order, role: rowRole(row) };
-                }),
-        );
-
-        if (fold === 0) {
-            return { reason: "nothing" as const };
-        }
-
-        const slice = after.slice(0, fold);
-        const transcriptRows = slice.map((row) => {
-            return { role: rowRole(row), text: transcriptTextOf(row), typedText: quotableTypedText(row, thread.userId) };
-        });
-        let { consumed, text } = renderTranscript(transcriptRows);
-
-        // A cut between a tool call and its result would cover the call and leave the result to be dropped as orphaned:
-        // the boundary steps back until the next uncovered row is not a result.
-        while (consumed > 0 && rowRole(slice[consumed] ?? {}) === "tool") {
-            consumed -= 1;
-        }
-
-        if (consumed !== transcriptRows.length) {
-            text = renderTranscript(transcriptRows.slice(0, consumed)).text;
-        }
-
-        const covered = slice[consumed - 1];
-
-        // Without a previous summary, a fold with no text would store an empty summary and drop the rows from the model's
-        // context with nothing in their place, so it does not move the boundary.
-        if (!covered || (text === "" && !base)) {
-            return { reason: "nothing" as const };
-        }
-
-        const claims = await claimCut(ctx, thread._id, covered._id, thread.userId);
-
-        if (claims === null) {
-            return { reason: "busy" as const };
-        }
-
-        return {
-            job: {
-                // Absolute, as an idle summary's is: the reader ranks the summaries on a path by it.
-                coveredCount: (base?.summary.coveredCount ?? skipped) + consumed,
-                coveredUpToMessageId: covered._id,
-                epoch: thread.summaryEpoch ?? 0,
-                ...claims,
-                ...(base && { previousSummary: base.summary.summary, previousSummaryId: base.summary._id }),
-                // Whatever untrusted content the folded rows held, and the previous summary already carried.
-                taintedBy: mergeTaint(
-                    foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })),
-                    base && (await summaryRowTaint(ctx, base.summary)),
-                ),
-                transcript: text,
-                userId: thread.userId,
-            },
-        };
-    });
+    .mutation(async ({ args, ctx }) => await planCompaction(ctx, args));
 
 export interface CompactionOutcome {
     /** Whether the context changed: at least one pass stored a compaction. */
@@ -340,8 +383,6 @@ export interface CompactionOutcome {
     /** Why it stopped short; absent when it reached the keep point. */
     reason?: CompactionSkip;
 }
-
-type PreparedJob = Infer<typeof preparedValidator>;
 
 /**
  * Folds ONE prepared cut into the stored summary: a model call, then the row. `true` = stored (or the cut had no

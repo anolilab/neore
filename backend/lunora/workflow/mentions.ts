@@ -20,7 +20,7 @@ export interface MentionTarget {
 }
 
 /** Node types whose output is text. */
-export const TEXT_MENTION_NODE_TYPES: ReadonlyArray<string> = ["text", "ai"];
+export const TEXT_MENTION_NODE_TYPES: ReadonlyArray<string> = ["text", "agent", "ai"];
 
 /** Node types whose output is an image, and so whose output can fill a reference array. */
 export const IMAGE_OUTPUT_NODE_TYPES: ReadonlyArray<string> = [

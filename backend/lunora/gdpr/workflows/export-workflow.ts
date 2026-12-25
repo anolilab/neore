@@ -29,6 +29,7 @@ import { type RevocationResume, revocationsExportObjectKey, revocationsExportPag
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { projectNotesExportKey } from "../../project-notes/limits";
 import { contentProposalsExportKey } from "../../content-proposals/gdpr";
+import { workflowsExportKey } from "../../workflow/export";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "../../source-control/export-pages";
@@ -646,6 +647,17 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     ),
             )) as { stored: boolean };
 
+            // The workflow runs with their steps' results, stored the same way.
+            const { stored: workflowsStored } = (await context.step.do(
+                "store-workflows",
+                async () =>
+                    await context.run(
+                        internal.workflow.export.storeWorkflowsExport,
+                        { key: workflowsExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-workflows") },
+                    ),
+            )) as { stored: boolean };
+
             // The issues pasted into the user's chats, stored the same way: a long history of addresses can pass it too.
             const { stored: threadIssueLinksStored } = (await context.step.do(
                 "store-thread-issue-links",
@@ -729,6 +741,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             userId,
                             viewedFileMarks,
                             watchedRepositories,
+                            workflowsStored,
                         },
                         { dedupId: stepDedupId(scope, "generate-export-file") },
                     ),

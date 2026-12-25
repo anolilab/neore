@@ -8,22 +8,22 @@
  * U7: Proper typed interfaces instead of Record&lt;string, any>.
  * U8: ARIA attributes for expand/collapse and status regions.
  */
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Loader2, MinusCircle, X, XCircle } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, History, Loader2, X } from "lucide-react";
 import { useState } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useWorkflowStore } from "../../stores/workflow-store";
+import { formatDuration, statusViewOf } from "../../utils/run-status";
 
 interface ExecutionHistoryPanelProps {
     onClose: () => void;
@@ -50,26 +50,6 @@ interface NodeExecutionRecord {
     status: string;
 }
 
-interface StatusConfigEntry {
-    color: string;
-    icon: React.ReactNode;
-    label: MessageDescriptor;
-}
-
-const pendingStatusConfig: StatusConfigEntry = { color: "text-yellow-500", icon: <Clock aria-hidden="true" className="size-3.5" />, label: msg`Pending` };
-
-const statusConfig: Record<string, StatusConfigEntry> = {
-    cancelled: { color: "text-yellow-500", icon: <XCircle aria-hidden="true" className="size-3.5" />, label: msg`Cancelled` },
-    completed: { color: "text-green-500", icon: <CheckCircle2 aria-hidden="true" className="size-3.5" />, label: msg`Completed` },
-    failed: { color: "text-red-500", icon: <AlertCircle aria-hidden="true" className="size-3.5" />, label: msg`Failed` },
-    pending: pendingStatusConfig,
-    running: { color: "text-blue-500", icon: <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Running` },
-    skipped: { color: "text-muted-foreground", icon: <MinusCircle aria-hidden="true" className="size-3.5" />, label: msg`Skipped` },
-};
-
-/** `status` is a free-form string from the backend; unknown values render as "Pending". */
-const getStatusConfig = (status: string): StatusConfigEntry => statusConfig[status] ?? pendingStatusConfig;
-
 const STATUS_BADGE_VARIANTS: Record<string, "default" | "destructive"> = {
     completed: "default",
     failed: "destructive",
@@ -87,20 +67,8 @@ const formatExecutionTime = (timestamp: number | undefined | null, locale: strin
     });
 };
 
-const formatDuration = (start: number | undefined | null, end: number | undefined | null) => {
-    if (!start || !end) return "\u{2014}";
-
-    const durationMs = end - start;
-
-    if (durationMs < 1000) return `${durationMs}ms`;
-
-    if (durationMs < 60_000) return `${(durationMs / 1000).toFixed(1)}s`;
-
-    return `${Math.floor(durationMs / 60_000)}m ${Math.floor((durationMs % 60_000) / 1000)}s`;
-};
-
 /** Single execution row with expandable node details. */
-const ExecutionRow = ({ execution }: { execution: ExecutionRecord }) => {
+const ExecutionRow = ({ execution, projectId }: { execution: ExecutionRecord; projectId: string }) => {
     const { i18n } = useLingui();
     const [expanded, setExpanded] = useState(false);
     const crpc = useCRPC();
@@ -110,7 +78,7 @@ const ExecutionRow = ({ execution }: { execution: ExecutionRecord }) => {
         crpc.workflow.functions.listNodeExecutions.queryOptions(expanded && isAuthenticated && execution._id ? { executionId: execution._id } : skipToken),
     );
 
-    const config = getStatusConfig(execution.status);
+    const config = statusViewOf(execution.status);
 
     return (
         <div className="border-border/50 border-b last:border-b-0">
@@ -140,13 +108,20 @@ const ExecutionRow = ({ execution }: { execution: ExecutionRecord }) => {
                             {execution.error}
                         </div>
                     )}
+                    <Link
+                        className="text-primary mb-2 inline-block text-xs underline-offset-4 hover:underline"
+                        params={{ runId: execution._id, workflowId: projectId }}
+                        to="/workflow/$workflowId/runs/$runId"
+                    >
+                        <Trans>Open this run</Trans>
+                    </Link>
                     {Array.isArray(nodeExecutions) && nodeExecutions.length > 0 && (
                         <div className="space-y-1">
                             <p className="text-muted-foreground mb-1.5 font-mono text-xs">
                                 <Trans>Node Results</Trans>
                             </p>
                             {(nodeExecutions as NodeExecutionRecord[]).map((ne) => {
-                                const nodeConfig = getStatusConfig(ne.status);
+                                const nodeConfig = statusViewOf(ne.status);
 
                                 return (
                                     <div className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs" key={ne._id}>
@@ -246,7 +221,7 @@ const ExecutionHistoryPanel = ({ onClose }: ExecutionHistoryPanelProps) => {
                 {!isLoading && executions.length > 0 && (
                     <div>
                         {executions.map((exec) => (
-                            <ExecutionRow execution={exec} key={exec._id} />
+                            <ExecutionRow execution={exec} key={exec._id} projectId={projectId ?? ""} />
                         ))}
                     </div>
                 )}

@@ -5,8 +5,22 @@
  */
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import { branchRuleOf } from "@neore/backend/workflow/predicates";
+import { parseValueSchema } from "@neore/backend/workflow/value-schema";
+import { waitSetupProblem } from "@neore/backend/workflow/wait-shape";
 
-import type { AINodeData, BranchNodeData, CodeNodeData, ImageNodeData, InpaintNodeData, WorkflowEdge, WorkflowNode, WorkflowNodeType } from "../types";
+import type {
+    AgentNodeData,
+    AINodeData,
+    AskNodeData,
+    BranchNodeData,
+    CodeNodeData,
+    ImageNodeData,
+    InpaintNodeData,
+    WorkflowEdge,
+    WorkflowNode,
+    WorkflowNodeType,
+} from "../types";
 
 export interface ValidationError {
     /** Translatable — resolve with `i18n._(error.message)` where it is shown. */
@@ -14,6 +28,23 @@ export interface ValidationError {
     nodeId: string;
     nodeLabel: string;
 }
+
+/** Where a step declares the fields it takes or gives. */
+const TYPE_FIELDS: Readonly<Record<string, string>> = { agent: "outputSchema", code: "outputSchema", input: "schema", output: "schema" };
+
+/** Why the fields a step declares cannot be used, if a run would refuse them. */
+const typeProblemOf = (node: WorkflowNode): MessageDescriptor | undefined => {
+    const raw = node.data[TYPE_FIELDS[node.type ?? ""] ?? ""];
+    const parsed = raw === undefined ? undefined : parseValueSchema(raw);
+
+    if (!parsed || parsed.ok) {
+        return undefined;
+    }
+
+    const problem = parsed.error;
+
+    return msg`Its fields cannot be used: ${problem}`;
+};
 
 /**
  * Validate all nodes have their required fields filled in before execution.
@@ -26,7 +57,20 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
 
         const label = (node.data as { label?: string }).label ?? node.type ?? "Unknown";
 
+        const typeProblem = typeProblemOf(node);
+
+        if (typeProblem) {
+            errors.push({ message: typeProblem, nodeId: node.id, nodeLabel: label });
+        }
+
         switch (node.type as WorkflowNodeType) {
+            case "agent": {
+                if (!(node.data as AgentNodeData).prompt?.trim()) {
+                    errors.push({ message: msg`The agent needs instructions`, nodeId: node.id, nodeLabel: label });
+                }
+
+                break;
+            }
             case "ai": {
                 const data = node.data as AINodeData;
 
@@ -36,10 +80,31 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
 
                 break;
             }
+            case "ask": {
+                if (!(node.data as AskNodeData).question?.trim()) {
+                    errors.push({ message: msg`The question is empty`, nodeId: node.id, nodeLabel: label });
+                } else if (waitSetupProblem("ask", node.data) !== undefined) {
+                    errors.push({
+                        message: msg`Offer at most 10 different answers, and wait at most 30 days for one`,
+                        nodeId: node.id,
+                        nodeLabel: label,
+                    });
+                }
+
+                break;
+            }
             case "branch": {
                 const data = node.data as BranchNodeData;
 
-                if (!data.condition?.trim()) {
+                const rule = data.branches?.length ? branchRuleOf(data, 0) : {};
+
+                if (rule.unsupported !== undefined) {
+                    errors.push({
+                        message: msg`This branch's condition is written as code, which no longer runs. Choose a rule instead.`,
+                        nodeId: node.id,
+                        nodeLabel: label,
+                    });
+                } else if (!rule.predicate) {
                     errors.push({ message: msg`Branch condition is required`, nodeId: node.id, nodeLabel: label });
                 }
 
@@ -72,6 +137,13 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
 
                 if (!data.prompt?.trim()) {
                     errors.push({ message: msg`Prompt is required for inpainting`, nodeId: node.id, nodeLabel: label });
+                }
+
+                break;
+            }
+            case "wait": {
+                if (waitSetupProblem("wait", node.data) !== undefined) {
+                    errors.push({ message: msg`Set how long to wait, at most 30 days`, nodeId: node.id, nodeLabel: label });
                 }
 
                 break;

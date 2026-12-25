@@ -62,6 +62,8 @@ import type { PrecheckConfig, PrecheckFormState } from "./precheck-fields";
 import PrecheckFields, { EMPTY_PRECHECK, precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "./precheck-fields";
 import RotateWebhookSecretDialog from "./rotate-webhook-secret-dialog";
 import TriggerTypePicker from "./trigger-type-picker";
+import type { TriggerWorkflowState } from "./trigger-workflow-fields";
+import TriggerWorkflowFields, { NO_WORKFLOW, workflowFromForm } from "./trigger-workflow-fields";
 import type { WebhookFormState } from "./webhook-trigger-fields";
 import {
     EMPTY_WEBHOOK,
@@ -101,6 +103,8 @@ interface TriggerFormData {
     timezoneMode: TimeZoneMode;
     type: TriggerType;
     webhook: WebhookFormState;
+    /** The workflow it starts instead of an agent. */
+    workflow: TriggerWorkflowState;
 }
 
 /**
@@ -146,6 +150,7 @@ interface TriggerRow {
     updatedAt: number;
     webhookPreviousSecretExpiresAt: number | null;
     webhookSignatureScheme: WebhookSignatureScheme | null;
+    workflow: { inputs?: Record<string, string>; projectId: string } | null;
 }
 
 interface TriggerExecutionRow {
@@ -156,6 +161,7 @@ interface TriggerExecutionRow {
     startedAt: number;
     status: string;
     threadId: string | null;
+    workflowExecutionId: string | null;
 }
 
 /** Stands in for "no bot" in the picker: a select value cannot be empty. */
@@ -177,6 +183,7 @@ const EMPTY_FORM: TriggerFormData = {
     timezoneMode: "fixed",
     type: "schedule",
     webhook: EMPTY_WEBHOOK,
+    workflow: NO_WORKFLOW,
 };
 
 /**
@@ -211,6 +218,10 @@ const zoneChange = (form: ZoneChoice, start: ZoneChoice): { timezone?: string; t
  */
 const withBotOptions = (form: TriggerFormData): TriggerFormData =>
     form.type === "schedule" && form.botId !== "" ? form : { ...form, botComputer: false, quietWhenEmpty: false };
+
+/** The options of an agent's run do not go with a workflow, so choosing one clears them. */
+const withWorkflow = (form: TriggerFormData, workflow: TriggerWorkflowState): TriggerFormData =>
+    workflow.projectId === "" ? { ...form, workflow } : { ...withBotOptions({ ...form, botId: "", precheck: EMPTY_PRECHECK }), workflow };
 
 const CRON_PRESETS: { expression: string; label: MessageDescriptor }[] = [
     { expression: "0 8 * * *", label: msg`Every day at 8 AM` },
@@ -260,6 +271,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
     const bodyLimit = i18n.number(MAX_PAYLOAD_LENGTH);
     const fieldLimit = i18n.number(MAX_RENDERED_VALUE_LENGTH);
     const promptLimit = i18n.number(MAX_RENDERED_PROMPT_LENGTH);
+    const startsWorkflow = formData.workflow.projectId !== "";
 
     const fields = (
         <>
@@ -273,35 +285,48 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                 />
             </SettingsRow>
 
+            {/* A mail trigger starts no workflow: the run would keep a copy of other people's mail. */}
+            {(startsWorkflow || formData.type !== "event" || formData.event.kind !== "connector") && (
+                <TriggerWorkflowFields
+                    onChange={(workflow) => onChange(withWorkflow(formData, workflow))}
+                    triggerType={formData.type}
+                    workflow={formData.workflow}
+                />
+            )}
+
             {/* Bot: a routine that names a bot runs on the bot's model and instructions */}
-            <SettingsRow
-                control={
-                    <Select
-                        items={[
-                            { label: t`No bot`, value: NO_BOT },
-                            ...bots.map((bot) => {
-                                return { label: bot.name, value: bot._id };
-                            }),
-                        ]}
-                        onValueChange={(value) => onChange(withBotOptions({ ...formData, botComputer: false, botId: value === NO_BOT ? "" : (value ?? "") }))}
-                        value={formData.botId || NO_BOT}
-                    >
-                        <SelectTrigger id={botPickerId}>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value={NO_BOT}>{t`No bot`}</SelectItem>
-                            {bots.map((bot) => (
-                                <SelectItem key={bot._id} value={bot._id}>
-                                    {bot.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                }
-                htmlFor={botPickerId}
-                title={t`Run as bot (optional)`}
-            />
+            {!startsWorkflow && (
+                <SettingsRow
+                    control={
+                        <Select
+                            items={[
+                                { label: t`No bot`, value: NO_BOT },
+                                ...bots.map((bot) => {
+                                    return { label: bot.name, value: bot._id };
+                                }),
+                            ]}
+                            onValueChange={(value) =>
+                                onChange(withBotOptions({ ...formData, botComputer: false, botId: value === NO_BOT ? "" : (value ?? "") }))
+                            }
+                            value={formData.botId || NO_BOT}
+                        >
+                            <SelectTrigger id={botPickerId}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={NO_BOT}>{t`No bot`}</SelectItem>
+                                {bots.map((bot) => (
+                                    <SelectItem key={bot._id} value={bot._id}>
+                                        {bot.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    }
+                    htmlFor={botPickerId}
+                    title={t`Run as bot (optional)`}
+                />
+            )}
             {formData.type === "schedule" && bots.some((bot) => bot._id === formData.botId && bot.computerEnabled) && (
                 <SettingsRow
                     control={
@@ -392,14 +417,16 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
                             timezone={formData.timezone}
                         />
                     </div>
-                    <PrecheckFields
-                        conflict={precheckConflict(
-                            formData,
-                            bots.some((bot) => bot._id === formData.botId && bot.computerEnabled),
-                        )}
-                        onChange={(precheck) => onChange({ ...formData, precheck })}
-                        precheck={formData.precheck}
-                    />
+                    {!startsWorkflow && (
+                        <PrecheckFields
+                            conflict={precheckConflict(
+                                formData,
+                                bots.some((bot) => bot._id === formData.botId && bot.computerEnabled),
+                            )}
+                            onChange={(precheck) => onChange({ ...formData, precheck })}
+                            precheck={formData.precheck}
+                        />
+                    )}
                 </>
             )}
 
@@ -424,31 +451,35 @@ const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false,
             )}
 
             {/* Agent config */}
-            <SettingsRow htmlFor="trigger-prompt" title={t`System Prompt (optional)`}>
-                <Textarea
-                    id="trigger-prompt"
-                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
-                    placeholder={t`You are a helpful assistant that summarizes emails...`}
-                    rows={3}
-                    value={formData.systemPrompt}
-                />
-            </SettingsRow>
+            {!startsWorkflow && (
+                <>
+                    <SettingsRow htmlFor="trigger-prompt" title={t`System Prompt (optional)`}>
+                        <Textarea
+                            id="trigger-prompt"
+                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, systemPrompt: e.target.value })}
+                            placeholder={t`You are a helpful assistant that summarizes emails...`}
+                            rows={3}
+                            value={formData.systemPrompt}
+                        />
+                    </SettingsRow>
 
-            <SettingsRow htmlFor="trigger-input" title={t`Input Template`}>
-                <Textarea
-                    aria-describedby={formData.type === "webhook" ? "trigger-input-hint" : undefined}
-                    id="trigger-input"
-                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, inputTemplate: e.target.value })}
-                    placeholder={t`Summarize my inbox and highlight urgent items. Use ${PAYLOAD_TOKEN} for webhook data.`}
-                    rows={2}
-                    value={formData.inputTemplate}
-                />
-                {formData.type === "webhook" && (
-                    <p className="text-muted-foreground mt-1.5 text-xs" id="trigger-input-hint">
-                        {t`Placeholders: ${PAYLOAD_TOKEN} inserts the whole body, framed as raw text. ${WEBHOOK_BODY_TOKEN} inserts a JSON field, ${WEBHOOK_HEADER_TOKEN} a header and ${WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest (${bodyLimit} characters for the body, ${fieldLimit} for a field), a template must fit in ${promptLimit} characters.`}
-                    </p>
-                )}
-            </SettingsRow>
+                    <SettingsRow htmlFor="trigger-input" title={t`Input Template`}>
+                        <Textarea
+                            aria-describedby={formData.type === "webhook" ? "trigger-input-hint" : undefined}
+                            id="trigger-input"
+                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onChange({ ...formData, inputTemplate: e.target.value })}
+                            placeholder={t`Summarize my inbox and highlight urgent items. Use ${PAYLOAD_TOKEN} for webhook data.`}
+                            rows={2}
+                            value={formData.inputTemplate}
+                        />
+                        {formData.type === "webhook" && (
+                            <p className="text-muted-foreground mt-1.5 text-xs" id="trigger-input-hint">
+                                {t`Placeholders: ${PAYLOAD_TOKEN} inserts the whole body, framed as raw text. ${WEBHOOK_BODY_TOKEN} inserts a JSON field, ${WEBHOOK_HEADER_TOKEN} a header and ${WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest (${bodyLimit} characters for the body, ${fieldLimit} for a field), a template must fit in ${promptLimit} characters.`}
+                            </p>
+                        )}
+                    </SettingsRow>
+                </>
+            )}
 
             {/* Actions */}
             <div className="border-border/50 flex justify-end gap-2 py-3 not-first:border-t">
@@ -644,6 +675,7 @@ const TriggerSettings: FC = () => {
                     type: formData.type,
                     // A provider sends its event and the server compiles the filters and the scheme; a custom trigger sends its own.
                     ...webhookCreateArgs(formData.type, formData.webhook),
+                    workflow: workflowFromForm(formData.workflow),
                 },
                 {
                     onError: () => toast.error(t`Failed to create trigger`),
@@ -689,6 +721,8 @@ const TriggerSettings: FC = () => {
                     systemPrompt: editFormData.systemPrompt || undefined,
                     ...(editFormData.type === "schedule" && zoneChange(editFormData, editStart)),
                     triggerId: editingTriggerId,
+                    // `null` turns the trigger back to its agent; the form always carries the stored choice.
+                    workflow: workflowFromForm(editFormData.workflow) ?? null,
                 },
                 {
                     onError: () => toast.error(t`Failed to update trigger`),
@@ -812,6 +846,7 @@ const TriggerSettings: FC = () => {
             timezone: zone,
             timezoneMode: trigger.timezoneMode ?? "fixed",
             type: trigger.type as TriggerType,
+            workflow: { inputs: trigger.workflow?.inputs ?? {}, projectId: trigger.workflow?.projectId ?? "" },
             // A stored trigger keeps its own filters and scheme; the provider it came from is not stored.
             webhook: {
                 filters: trigger.filters.map((filter) => {
@@ -1127,6 +1162,15 @@ const TriggerSettings: FC = () => {
                                                                     >
                                                                         <ExternalLink aria-hidden="true" className="size-3" />
                                                                         {t`Thread`}
+                                                                    </a>
+                                                                )}
+                                                                {exec.workflowExecutionId && trigger.workflow && (
+                                                                    <a
+                                                                        className="text-primary-text flex items-center gap-0.5 hover:underline"
+                                                                        href={`/workflow/${trigger.workflow.projectId}/runs/${exec.workflowExecutionId}`}
+                                                                    >
+                                                                        <ExternalLink aria-hidden="true" className="size-3" />
+                                                                        {t`Workflow run`}
                                                                     </a>
                                                                 )}
                                                             </div>

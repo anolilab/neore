@@ -26,12 +26,15 @@ export interface BaseNodeProps extends ReactFlowNodeProps<ReactFlowNode<Workflow
 }
 
 const statusColors: Record<NodeExecutionStatus, string> = {
+    cancelled: "border-gray-400",
     completed: "border-green-500",
     failed: "border-red-500",
     idle: "border-border/50",
     pending: "border-yellow-500/50",
+    ready: "border-blue-500/50",
     running: "border-blue-500 animate-pulse",
     skipped: "border-gray-400",
+    waiting: "border-yellow-500 animate-pulse",
 };
 
 /**
