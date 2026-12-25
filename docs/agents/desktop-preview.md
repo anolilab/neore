@@ -118,6 +118,7 @@ All of it once, and none of it before: without these values no relay is deployed
 4. In the GitHub environment (production, staging or preview; the stages of pull requests never get a relay): variables `PREVIEW_DOMAIN` (`example.net`) and `PREVIEW_ZONE_ID` (32 characters, on the zone's overview page), secret
    `PREVIEW_TICKET_KEY` (`openssl rand -hex 32`). Each environment
    needs a domain of its own: two would fight over one route. The next deploy makes the Worker, its wildcard route and the DNS record.
+   The web app takes the same `PREVIEW_DOMAIN` at its build, for its content policy and to offer the card.
 5. Set the repository variable `DESKTOP_PREVIEW_DOMAIN` to production's domain. The desktop app is built with it (`NEORE_PREVIEW_DOMAIN`) and connects to
    nothing else, so sharing appears in the next desktop release, not with the deploy.
 6. Worth doing: ask for the domain to be listed as a [public suffix](https://publicsuffix.org/submit/). Until then a script on one share can set a
@@ -133,6 +134,25 @@ relay with the ticket it was given. `tunnel.ts` answers the relay's requests fro
   come back as a "no". `connect`, with an id of its own, is the only thing that gives a new ticket after the first.
 - Four beats without an answer end it: nobody could stop the share any more.
 - The preview's guard looks at the server every 5 seconds. A request that comes when the last look is over 10 seconds old (the computer slept) waits for a new one.
+
+## The viewer's side
+
+A card above the composer of the chat (`apps/web/src/features/chat/host/host-preview.tsx`), for the owner alone and only in a build with
+`VITE_PREVIEW_DOMAIN`. It asks the backend for a ticket and posts it as a form (`host-preview-entry.ts`), into its frame or a new tab.
+
+- **The frame**: `allow-scripts allow-same-origin allow-forms`, and `allow=""`. Never add a way out of it (top navigation, popups, downloads), nor dialogs.
+  `frame-src` holds the preview domain's hosts, `form-action` their entry, and nothing wider.
+- **What the page tried from in there** (a review's attacks, all of which worked first): it sent its frame to an address of the app between the two clicks of a
+  double click, so the second landed on a button of ours: the app's pages can no longer be framed by anyone, itself included. It pulled the cursor out of the
+  composer and read what was typed: `use-keep-focus.ts` keeps the frame inert until the person goes there, by pointer, tap or Tab. In the desktop app its redirects opened windows:
+  one from a preview's frame now goes nowhere else.
+- **The tab** is opened during the click, empty, because a browser blocks one that is opened after waiting for the ticket. Its `opener` is cut before anything
+  is loaded into it.
+- **The app's referrer policy matters**: the relay takes a ticket only with the app's own `Origin`, which a browser replaces with `null` on a page whose policy
+  is `no-referrer`. A chat reached inside the app from a page that holds a bearer address (`lib/snapshot-link.ts`) has that policy until it is reloaded, so
+  the entry sets `strict-origin` first: the origin, never a path.
+- **Inside the desktop app** the frame's first answer is a redirect, which the shell would send to the system browser: `trust.ts#isPreviewFrame` keeps one on
+  the preview domain in its frame. A build that knows of it says so (`preview-frames`), and the card offers no frame in one that does not.
 
 To check: `https://aaaaaaaaaaaaaaaaaaaaaaaaaa.<domain>/` answers 401 and `https://www.<domain>/` 404, both with the relay's own page.
 

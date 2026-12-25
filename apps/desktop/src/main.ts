@@ -68,11 +68,11 @@ import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
-import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, SCHEME, siteOrigin } from "./site.js";
+import { backendOrigin, clampText, MAX_COMPOSE_CHARS, newChatUrl, parseDeepLink, previewDomain, SCHEME, siteOrigin } from "./site.js";
 import type { TerminalController } from "./terminal/index.js";
 import { registerTerminalIpc } from "./terminal/index.js";
 import { pageWindowUrl, threadWindowUrl } from "./thread-window.js";
-import { classifyUrl, isDraftTarget, isLocalPage, isTrustedUrl } from "./trust.js";
+import { classifyUrl, isDraftTarget, isLocalPage, isPreviewFrame, isTrustedUrl } from "./trust.js";
 import {
     clearPendingUpdate,
     createUpdateStart,
@@ -340,6 +340,11 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
  */
 const siteCapabilities = (isMain: boolean): string[] => {
     const capabilities = ["notifications", "compose", "sign-in", "thread-windows", "page-windows", "menu-commands"];
+
+    if (previewDomain() !== undefined) {
+        // A shared preview may load in a frame of the site (`isPreviewFrame`).
+        capabilities.push("preview-frames");
+    }
 
     if (supportsFileCopy(process.platform)) {
         capabilities.push("copy-file");
@@ -654,6 +659,18 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
         }
     });
     contents.on("will-redirect", (event, url) => {
+        // The way into a shared preview is a redirect (`services/preview-relay`): it stays in its frame.
+        if (!event.isMainFrame && isPreviewFrame(url, previewDomain())) {
+            return;
+        }
+
+        // From there on the page is not ours: what it redirects to opens nothing, or it could open windows without a click.
+        if (!event.isMainFrame && isPreviewFrame(event.frame?.url ?? "", previewDomain())) {
+            event.preventDefault();
+
+            return;
+        }
+
         if (guardNavigation(event, url) && event.isMainFrame) {
             menuDelivery.navigationCancelled(win);
         }

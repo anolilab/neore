@@ -105,6 +105,9 @@ export class ShareController {
 
     private readonly starting = new Set<string>();
 
+    /** Counts the ends of everything: a share that was only beginning then comes to nothing. */
+    private generation = 0;
+
     public constructor(private readonly dependencies: ShareDependencies) {}
 
     /** Shares the preview, once the person has said yes. `isOpen` says whether the preview is still there after the waits. */
@@ -121,6 +124,7 @@ export class ShareController {
         this.ended.delete(sessionId);
 
         const previewId = randomBytes(16).toString("hex");
+        const { generation } = this;
 
         try {
             if (!(await this.dependencies.confirm(subject.target.port))) {
@@ -138,7 +142,7 @@ export class ShareController {
             }
 
             // Closed while the server answered: it is told that nothing came of it.
-            if (!isOpen()) {
+            if (generation !== this.generation || !isOpen()) {
                 this.tellStopped(sessionId, previewId);
 
                 return { reason: SHARE_REASON.previewEnded, shared: false };
@@ -172,6 +176,8 @@ export class ShareController {
     }
 
     public stopAll(reason: string): void {
+        this.generation += 1;
+
         for (const sessionId of this.shares.keys()) {
             this.stop(sessionId, reason);
         }

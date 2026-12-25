@@ -156,6 +156,18 @@ describe("beginning a share", () => {
         expect(sockets).toEqual([]);
     });
 
+    it("comes to nothing when everything ended meanwhile, as with an unpair", async () => {
+        const controller = createController();
+
+        answers.push(yes());
+
+        const starting = controller.start("s1", subject(), () => true);
+
+        controller.stopAll(SHARE_REASON.unpaired);
+        await expect(starting).resolves.toMatchObject({ shared: false });
+        expect(sockets).toEqual([]);
+    });
+
     it("lasts an hour at most, whatever it is told", async () => {
         const controller = createController();
 
