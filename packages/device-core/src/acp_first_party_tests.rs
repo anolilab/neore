@@ -191,6 +191,52 @@ fn another_agent_starts_in_a_project_with_settings_of_its_own_only_once_it_is_tr
     assert!(start("other").is_err());
 }
 
+/// The person's ssh agent is on no list of what an agent gets: only their switch gives it, never to Neore's own agent or a version probe.
+#[cfg(unix)]
+#[test]
+fn an_agent_gets_the_ssh_agent_only_with_the_persons_switch() {
+    let (state, dir, _data, work) = with_agent("ssh-switch", "neore");
+    let socket = dir.join("s");
+    let _agent = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let socket = socket.to_string_lossy().into_owned();
+
+    // What this process was started with: an agent of the person's own, not the default of macOS.
+    std::env::set_var("SSH_AUTH_SOCK", &socket);
+    state
+        .acp_update(update(
+            r#"{"op":"saveAgent","key":"other","label":"Other","command":"other-agent","args":[]}"#,
+        ))
+        .unwrap();
+    state
+        .acp_update(AcpUpdate::Grant {
+            agent_key: "other".into(),
+            folder: work.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+
+    let given = |key: &str, folder: Option<&str>| {
+        let plan = state.acp_spawn_plan(key, folder).unwrap();
+
+        plan.env.0.get("SSH_AUTH_SOCK").cloned()
+    };
+
+    assert_eq!(given("other", work.to_str()), None);
+
+    state
+        .settings_update(serde_json::from_str(r#"{"acpSshAgent":true}"#).unwrap())
+        .unwrap();
+    assert_eq!(given("other", work.to_str()), Some(socket));
+    assert_eq!(given("other", None), None);
+    assert_eq!(given("neore", work.to_str()), None);
+
+    state
+        .acp_update(update(
+            r#"{"op":"setEnv","agentKey":"other","name":"SSH_AUTH_SOCK","value":"/run/mine"}"#,
+        ))
+        .unwrap();
+    assert_eq!(given("other", work.to_str()).as_deref(), Some("/run/mine"));
+}
+
 /// The window's folder switches cannot set the trust: it has a question of its own.
 #[test]
 fn the_folder_switches_do_not_trust_a_project() {

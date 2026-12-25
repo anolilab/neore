@@ -73,6 +73,7 @@ const view: SettingsView = {
     accountLabel: "ada@example.com",
     acpContext: false,
     acpRemoteSignIn: false,
+    acpSshAgent: false,
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",

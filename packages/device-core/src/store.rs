@@ -99,6 +99,12 @@ pub struct Settings {
     /// the local window; a signed call cannot change it, and a pairing or an unpair switches it off.
     #[serde(default)]
     pub acp_remote_sign_in: bool,
+    /// The person lets the coding agents on this computer use their ssh agent, so `git` over ssh and signed commits work in a chat: an agent's
+    /// environment gets `SSH_AUTH_SOCK` (`login_path::agent_socket`). It lets every command an agent runs log in with every key loaded there,
+    /// so it is off unless switched on in the local window; a signed call cannot change it, and a pairing or an unpair switches it off. For a
+    /// server it is `forward_agent`.
+    #[serde(default)]
+    pub acp_ssh_agent: bool,
     /// The git worktrees the desktop made for threads of the approved folders, by this computer's registry
     /// (`acp_worktree.rs`). Only the main process writes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
