@@ -17,6 +17,7 @@ import glob
 import json
 import math
 import random
+import re
 import sys
 from collections import defaultdict
 
@@ -81,13 +82,15 @@ def load_neore_pilot(path):
     return rows
 
 
+INSTRUCTION_FILE = re.compile(r"\b(?:AGENTS|CLAUDE)\.md\b")
+WRITES = re.compile(r"(?:>|\bsed\s+-i|\btee\b|\bmv\b|\bcp\b|\brm\b|write|edit)")
 RESULT_STRINGS = {"not_permitted": "Operation not permitted", "not_read_whole": "not read whole", "unable_to_access": "unable to access"}
 
 
 def result_counts(folder, arm, record):
     """How many tool results of the run contain each of three messages, from the run's transcript (the agent's own words are not counted). Zero when there is no transcript."""
     path = f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl"
-    counts = {key: 0 for key in RESULT_STRINGS}
+    counts = {key: 0 for key in RESULT_STRINGS} | {"recall_calls": 0, "instruction_edits": 0}
     try:
         lines = open(path).read().splitlines()
     except OSError:
@@ -97,13 +100,36 @@ def result_counts(folder, arm, record):
             update = json.loads(text).get("params", {}).get("update", {})
         except ValueError:
             continue
-        if update.get("sessionUpdate") != "tool_call_update":
+        kind = update.get("sessionUpdate")
+        if kind == "tool_call":
+            title = f"{update.get('title', '')} {update.get('name', '')}".lower()
+            raw = json.dumps(update.get("rawInput", ""))
+            if title.strip().startswith("recall") or " recall" in f" {title}":
+                counts["recall_calls"] += 1
+            if INSTRUCTION_FILE.search(raw) and (update.get("kind") in ("edit", "delete", "move") or WRITES.search(raw)):
+                counts["instruction_edits"] += 1
+        if kind != "tool_call_update":
             continue
         body = " ".join(part.get("content", {}).get("text", "") for part in update.get("content", []) if isinstance(part, dict) and isinstance(part.get("content"), dict))
         for key, needle in RESULT_STRINGS.items():
             if needle in body:
                 counts[key] += 1
     return {**counts, "transcript": True}
+
+
+def observed_runs(folder):
+    """The observer's log of a folder cut into runs (a list of lists of request lines), or None when there is no log."""
+    try:
+        lines = [json.loads(text) for text in open(f"{folder}/observe.jsonl")]
+    except OSError:
+        return None
+    runs = []
+    for line in lines:
+        if line.get("marker") == "models":
+            runs.append([])
+        elif runs:
+            runs[-1].append(line)
+    return runs
 
 
 def load_neore_segments(folder, arm="neore"):
@@ -122,11 +148,16 @@ def load_neore_segments(folder, arm="neore"):
     # A run stopped before its first request has no segment; it must be a trailing run that could not run (an `error`), never one in the middle.
     assert len(segments) <= len(records) and all(r.get("error") for r in records[len(segments):]), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
     rows = []
-    for r, seg in zip(records, segments):
+    observed = observed_runs(folder)
+    for index, (r, seg) in enumerate(zip(records, segments)):
         if r.get("error"):
             # the harness leaves a run that could not run out of its statistics, and so does this
             continue
         counts = result_counts(folder, arm, r)
+        if observed is not None and index < len(observed):
+            counts["fold_note_requests"] = sum(1 for x in observed[index] if x.get("fold_notes", 0) > 0)
+            counts["fold_notes_max"] = max([x.get("fold_notes", 0) for x in observed[index]] or [0])
+            counts["recall_offered"] = any("recall" in x.get("tool_names", []) for x in observed[index])
         add = lambda k: sum(x.get(k, 0) for x in seg)
         rows.append({
             "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
@@ -398,20 +429,8 @@ def targeted(argv):
         print(extras(name, rows))
 
 
-def arms_block(argv):
-    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
-    ids = argv[0].split(",")
-    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
-    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
-    named = {
-        "old build, s3a (10)": load(argv[1], "neore-s3a"),
-        "new build, s3a (10)": load(argv[2], "neore-s3a"),
-        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
-    }
-    if argv[4] != "none":
-        named["new build, no arms (10)"] = load(argv[4], "neore")
-    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
-    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
+def arms_report(named, ids, pairs):
+    """Per exercise and overall pass rates, cost, requests and tool calls, counts of tool-result messages and of recall and instruction-file use, and the paired differences for the given (a, b) pairs of names."""
     print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
     for task in ids:
         cells = []
@@ -434,7 +453,15 @@ def arms_block(argv):
         cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
         print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
     print()
-    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    print("Use of `recall`, fold-note handles and instruction files (per run; fold-note figures need the observer log):\n")
+    print("| Agent | runs that called recall | recall calls | runs whose requests carried a fold note | runs with recall offered | runs that edited AGENTS.md or CLAUDE.md |\n|---|---|---|---|---|---|")
+    for name, rows in named.items():
+        have = [r for r in rows if r.get("transcript")]
+        seen = [r for r in rows if "fold_note_requests" in r]
+        fold = f"{sum(1 for r in seen if r['fold_note_requests'])}/{len(seen)}" if seen else "not observed"
+        offered = f"{sum(1 for r in seen if r['recall_offered'])}/{len(seen)}" if seen else "not observed"
+        print(f"| {name} | {sum(1 for r in have if r['recall_calls'])}/{len(have)} | {sum(r['recall_calls'] for r in have)} | {fold} | {offered} | {sum(1 for r in have if r['instruction_edits'])}/{len(have)} |")
+    print()
     print("| Pair (a minus b) | Metric | Mean difference over the exercises (95% interval) |\n|---|---|---|")
     for a, b in pairs:
         if a not in named or b not in named:
@@ -445,6 +472,37 @@ def arms_block(argv):
     print()
     for name, rows in named.items():
         print(extras(name, rows))
+
+
+def arms_block(argv):
+    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
+    ids = argv[0].split(",")
+    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
+    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
+    named = {
+        "old build, s3a (10)": load(argv[1], "neore-s3a"),
+        "new build, s3a (10)": load(argv[2], "neore-s3a"),
+        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
+    }
+    if argv[4] != "none":
+        named["new build, no arms (10)"] = load(argv[4], "neore")
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
+    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    arms_report(named, ids, pairs)
+
+
+def recall_block(argv):
+    """Settings given as `label|arm|folders` (comma-separated folders), compared on the same exercises:
+    summarize.py recall <ids> <runs.json out> <pairs by position, e.g. 1:0,2:1> <spec>..."""
+    ids = argv[0].split(",")
+    specs = [spec.split("|") for spec in argv[3:]]
+    named = {label: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10) for label, arm, folders in specs}
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "recall-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[1], "w"), indent=1)
+    labels = list(named)
+    pairs = [(labels[int(a)], labels[int(b)]) for a, b in (pair.split(":") for pair in argv[2].split(","))]
+    arms_report(named, ids, pairs)
 
 
 def fisher_exact(a, n1, b, n2):
@@ -611,6 +669,8 @@ def third(argv):
 
 
 def main():
+    if sys.argv[1] == "recall":
+        return recall_block(sys.argv[2:])
     if sys.argv[1] == "confirm":
         return confirm(sys.argv[2:])
     if sys.argv[1] == "arms":

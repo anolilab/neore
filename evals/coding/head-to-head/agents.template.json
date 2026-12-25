@@ -84,6 +84,20 @@
                 "price": [2, 10],
                 "cachePrice": [0.1, 2.5]
             }
+        },
+        {
+            "id": "neore-s3a-s10",
+            "kind": "first-party",
+            "label": "Neore, cache marks and instruction re-read (s3a+s10)",
+            "arms": ["s3a", "s10"],
+            "route": {
+                "provider": "anthropic",
+                "model": "claude-sonnet-5-6",
+                "keyEnv": "H2H_PLACEHOLDER_KEY",
+                "baseUrl": "__PROXY_LOCAL__/r/neore-s3a-s10",
+                "price": [2, 10],
+                "cachePrice": [0.1, 2.5]
+            }
         }
     ]
 }
