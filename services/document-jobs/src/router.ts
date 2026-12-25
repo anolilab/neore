@@ -36,18 +36,33 @@ const createJob = async (request: Request, env: Env): Promise<Response> => {
     return json(result.job, result.status === "created" ? 202 : 200);
 };
 
+// Staging check of where the container really runs (README, "Location"). A fixed object, in the same EU jurisdiction as the jobs,
+// so the answer is for the placement a job gets. The Worker has a public URL only while `DOCUMENT_JOBS_PROBE` is on.
+const placement = async (env: Env): Promise<Response> => {
+    try {
+        return json(await jobObject(env, "placement-probe").probePlacement());
+    } catch (error) {
+        return json({ error: error instanceof Error ? error.message : "the probe failed" }, 502);
+    }
+};
+
 // The front of the document container. Private: no route and no workers.dev URL (`workersDev: false`), and every call
 // must carry the shared secret. Nothing here reads the document: it names a Durable Object per job and lets it run.
 //
 //   POST   /jobs      { jobId, key, fileId, mime, format, ocr }   202 with the job's status (200 when it already existed)
 //   GET    /jobs/:id                                              the status
 //   DELETE /jobs/:id                                              cancels the job
+//   GET    /placement                                             where the container runs: { country, location, region, durableObjectId }
 export const handle = async (request: Request, env: Env): Promise<Response> => {
     if (!(await secretMatches(request.headers.get("x-internal-secret"), env.INTERNAL_SECRET))) {
         return json({ error: "unauthorized" }, 401);
     }
 
     const { pathname } = new URL(request.url);
+
+    if (pathname === "/placement") {
+        return request.method === "GET" ? placement(env) : json({ error: "method not allowed" }, 405);
+    }
 
     if (pathname === "/jobs") {
         return request.method === "POST" ? createJob(request, env) : json({ error: "method not allowed" }, 405);

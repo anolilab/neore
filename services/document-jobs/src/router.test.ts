@@ -4,7 +4,7 @@ import { secretMatches } from "./auth";
 import type { Env } from "./env";
 import type { JobSpec, JobStatus } from "./messages";
 import { handle } from "./router";
-import { resolveContainer } from "./transport";
+import { readPlacement, resolveContainer } from "./transport";
 
 const SECRET = "s3cret-value";
 const spec: JobSpec = {
@@ -44,6 +44,68 @@ const call = (env: Env, path: string, init: RequestInit = {}, secret: string | n
     );
 
 const post = (body: unknown): RequestInit => ({ body: JSON.stringify(body), method: "POST" });
+
+describe("GET /placement", () => {
+    const placed = { country: "DE", durableObjectId: "do-1", location: "fra", region: "WEUR" };
+
+    it("asks a fixed EU-jurisdiction object where its container runs", async () => {
+        const { env, getByName, jurisdiction, objects } = makeEnv();
+
+        getByName.mockImplementationOnce(() => ({ probePlacement: vi.fn(() => Promise.resolve(placed)) }) as never);
+
+        const response = await call(env, "/placement");
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(placed);
+        expect(jurisdiction).toHaveBeenCalledWith("eu");
+        expect(getByName).toHaveBeenCalledWith("placement-probe");
+        expect(objects.size).toBe(0);
+    });
+
+    it("needs the secret, and only answers GET", async () => {
+        const { env, getByName } = makeEnv();
+
+        expect((await call(env, "/placement", {}, null)).status).toBe(401);
+        expect((await call(env, "/placement", {}, "wrong")).status).toBe(401);
+        expect((await call(env, "/placement", { method: "POST" })).status).toBe(405);
+        expect(getByName).not.toHaveBeenCalled();
+    });
+
+    it("answers 502 when the container does not", async () => {
+        const { env, getByName } = makeEnv();
+
+        getByName.mockImplementationOnce(() => ({ probePlacement: () => Promise.reject(new Error("no container")) }) as never);
+
+        const response = await call(env, "/placement");
+
+        expect(response.status).toBe(502);
+        expect(await response.json()).toEqual({ error: "no container" });
+    });
+});
+
+describe("readPlacement", () => {
+    const health = (body: unknown, code = 200) => ({ fetch: vi.fn((_path: string) => Promise.resolve(Response.json(body, { status: code }))) });
+
+    it("reads the placement from the container's /health", async () => {
+        const container = health({ activeJobs: 0, placement: { country: "NL", location: "ams", region: "WEUR" }, status: "ok" });
+
+        expect(await readPlacement(container, "do-1")).toEqual({ country: "NL", durableObjectId: "do-1", location: "ams", region: "WEUR" });
+        expect(container.fetch).toHaveBeenCalledWith("/health");
+    });
+
+    it("gives null fields when the container reports none", async () => {
+        expect(await readPlacement(health({ placement: null, status: "ok" }), "do-1")).toEqual({
+            country: null,
+            durableObjectId: "do-1",
+            location: null,
+            region: null,
+        });
+    });
+
+    it("throws when /health is not answered", async () => {
+        await expect(readPlacement(health({}, 503), "do-1")).rejects.toThrow("503");
+    });
+});
 
 describe("auth", () => {
     it("refuses every route without the secret, with a wrong one, and when the Worker has none", async () => {

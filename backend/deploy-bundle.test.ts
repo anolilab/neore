@@ -118,7 +118,8 @@ describe("deployed Worker bundles", () => {
         const jobs = workerCalls.find(({ name }) => name === "document-jobs");
         const dockerignore = readFileSync(join(REPO_ROOT, "services/document-parser/.dockerignore"), "utf8");
 
-        expect(jobs?.options).toContain("workersDev: false,");
+        // Private, except behind the staging probe switch (pinned in the test below).
+        expect(jobs?.options).toContain("workersDev: documentJobsProbe,");
         expect(jobs?.options).toContain('main: "./services/document-jobs/src/index.ts",');
         // The Worker's class is the one the container is bound under, built from the OCR Dockerfile (Alchemy passes no build args).
         expect(jobs?.options).toContain('ExtractionJob: Cloudflare.Container("ExtractionJob", {');
@@ -154,7 +155,19 @@ describe("deployed Worker bundles", () => {
             expect(text, workflow).toContain('DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"');
             // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
             expect(text, workflow).toContain('DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"');
+            // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
+            expect(text, workflow).toContain('DOCUMENT_JOBS_PROBE: "${{ vars.DOCUMENT_JOBS_PROBE }}"');
         }
+    });
+
+    it("pins the container to the EU and gives document-jobs a public URL only for the staging probe", () => {
+        expect(alchemyScript).toContain('{ jurisdiction: "eu"; tier?: number } = { jurisdiction: "eu" }');
+        expect(alchemyScript).toContain("constraints: DOCUMENT_JOBS_CONSTRAINTS,");
+        expect(alchemyScript).toContain('schedulingPolicy: "default",');
+        // The probe needs both switches, so it is off whenever document-jobs is.
+        expect(alchemyScript).toContain('const documentJobsProbe = documentJobsEnabled && process.env.DOCUMENT_JOBS_PROBE === "true";');
+
+        expect(workerCalls.find((worker) => worker.name === "document-jobs")?.options).not.toContain("workersDev: true");
     });
 
     it("builds what wrangler.jsonc loads", () => {
