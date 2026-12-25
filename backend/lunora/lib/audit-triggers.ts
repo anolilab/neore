@@ -33,6 +33,8 @@ const REDACTED_FIELDS = new Set([
     "backupCodes",
     // Setup approvals and their audit outbox: the outbox publishes its own history entries after the commit
     // (`coding-agents/functions.ts#publishSetupApprovalAudit`), so a snapshot of the row does not carry them.
+    // `userSettings.codingAgentServers`: server keys, which carry the servers' addresses (see `projectToolChoices` below).
+    "codingAgentServers",
     "codingAgentSetupApprovalAudit",
     "codingAgentSetupApprovals",
     "encryptedTokens",

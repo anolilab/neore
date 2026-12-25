@@ -135,7 +135,7 @@ impl Agent {
         calls: Vec<Call>,
     ) -> (Vec<Block>, Option<End>) {
         // A new reply: what a tool budgets across its calls starts over.
-        for tool in &self.cfg.tools {
+        for tool in &self.session(turn).tools {
             tool.begin_batch();
         }
 
@@ -269,8 +269,9 @@ impl Agent {
         name: &str,
         input: &Result<Value, String>,
     ) -> Lookup {
-        let Some(tool) = tools::find(&self.cfg.tools, name).cloned() else {
-            let known: Vec<String> = self.cfg.tools.iter().map(|tool| tool.spec().name).collect();
+        let offered = &self.session(turn).tools;
+        let Some(tool) = tools::find(offered, name).cloned() else {
+            let known: Vec<String> = offered.iter().map(|tool| tool.spec().name).collect();
             let message = format!(
                 "there is no tool named {name}; the tools are: {}",
                 known.join(", ")

@@ -129,6 +129,20 @@ open:
 The files are on your computer, so they open in the desktop app, in your own
 chats. The diff is kept with the reply and opens everywhere.
 
+### Use your connected apps and MCP servers
+
+A coding agent on your own computer can use the apps and MCP servers you are signed in to in Neore, such as your issue tracker or your wiki. No agent can use one until you allow it:
+
+1. Open **Settings → Connectors** for a connected app, or **Settings → Chat → MCP Servers** for a server you added
+2. Switch on **Use in coding agents on my computers**
+3. Start a new chat with the agent. A chat that is already open keeps the list it started with, but a server you switch off stops at once
+
+Your sign-in stays with Neore: the agent asks, Neore makes the call, and the agent gets only the result.
+
+- A tool its server marks as read-only runs without a question. Everything else asks you first, in the desktop app and on your other devices, with the whole call shown. You can set a tool to **Ask** or **Off** under **Settings → Chat → Tool permissions**
+- A server you turned off for a chat, or left out of a project, is left out for coding agents too
+- Agents on an SSH server and in a cloud sandbox do not get your servers
+
 ### Sign in with your Claude or ChatGPT plan
 
 On your own computer, Claude and Codex can use the plan you already

@@ -37,6 +37,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 ## TOOLS (`toolkit/`)
 
 - **Five tools**: `read_file`, `write_file`, `edit_file`, `list`, `bash`, through `actions` with `Confinement { clear_env, hide_processes, protect, refuse_hard_links }`.
+- **The person's MCP servers** (`connected.rs`; `docs/agents/acp-mcp-proxy.md`): tools beside the five, only from a `mcpServers` entry that is this very binary as `mcp-bridge` with the desktop app's address; any other entry is left out, and no program is started for one. They belong to the session (`Session.tools`), not the agent. They ask nothing here (the app asks), and in plan mode only one marked read-only runs.
 - **Policy only from the policy**: the tools read their folders and shell policy from `src/agent_policy.rs` (ungated, `deny_unknown_fields`), an argument the model and the folder cannot set.
 - **Refusals**: an invalid `--policy` means every tool refuses (`dataDir` must be present, `null` where there is no settings file). A launch with no usable folder does not start, and a shared folder that holds the app's data folder is refused.
 - **A model-supplied `cwd` or root is ignored.**
@@ -67,7 +68,6 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).
 - **`s7`** adds no tool ("The closing check arm"): one paragraph in the system prompt (`session.rs#CLOSING_CHECK`, `Config::closing_check`); with it off the prompt is byte for byte as before.
 - **`s10`** adds no tool ("The instruction refresh arm"): at the start of a turn the `AGENTS.md`/`CLAUDE.md` chain is `stat`ed again (`context.rs#instruction_stamp`, `acp/refresh.rs`); on a change the context is rebuilt by the same reader as at open and the prompt gets one line naming the files; no change, no bytes.
-
 - **The agent's own folder** (`agent_sessions::agent_data_dir`: `~/.neore/agent`, `%LOCALAPPDATA%\Neore\agent` on Windows; resolved once into `launch_policy::Dirs::data_dir`): a `--root` that holds it or lies inside it is refused on every platform.
 ## WINDOWS (CI runs it on `windows-latest` and `windows-11-arm`; measured by hand on x64 Windows 10 and 11: `docs/agents/windows-confinement-measurements.md`; reasoning: "The agent on Windows")
 

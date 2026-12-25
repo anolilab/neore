@@ -62,6 +62,7 @@ mod acp;
 mod anthropic;
 mod arms;
 mod catalog;
+mod connected;
 mod context;
 mod gateway;
 mod git;
