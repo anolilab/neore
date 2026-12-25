@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!-- Strict: the page's own script and stylesheet, and pictures the main process hands over. No network. -->
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Neore — recording</title>
+        <link rel="stylesheet" href="player.css" />
+        <script src="player.js" defer></script>
+    </head>
+    <body>
+        <main>
+            <h1 id="title">Recording</h1>
+            <canvas id="screen" role="img" aria-describedby="caption"></canvas>
+            <p id="caption" role="status" aria-live="polite"></p>
+            <div id="controls">
+                <button type="button" id="play">Play</button>
+                <button type="button" id="previous">Previous step</button>
+                <button type="button" id="next">Next step</button>
+                <input type="range" id="position" min="0" step="50" aria-label="Position in the recording" />
+                <button type="button" id="save">Save as video…</button>
+            </div>
+            <p id="status" role="status" aria-live="polite"></p>
+        </main>
+    </body>
+</html>
