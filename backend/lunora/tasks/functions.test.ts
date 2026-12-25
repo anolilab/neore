@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { selectableTextModels } from "../skills/builder-logic";
 import { ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { cancelTask, createTask, reviewTask, runTask, updateTask } from "./functions";
+import { cancelTask, createTask, getTaskBoard, reviewTask, runTask, updateTask } from "./functions";
 import { checkDueTasks } from "./internal";
 import { MAX_RECURRING_TASKS_PER_USER } from "./logic";
 
@@ -87,6 +87,64 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("the space a task is created in", () => {
+    const SESSION_ORG = "org-session";
+    const HOUR_MS = 60 * 60 * 1000;
+
+    /** A session of USER, active in `organizationId` (a member of it), and the id it was stored under. */
+    const signIn = async (organizationId?: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            if (organizationId) {
+                await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId: USER });
+            }
+
+            return await ctx.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + HOUR_MS,
+                token: "token-1",
+                updatedAt: 0,
+                userId: USER,
+                ...(organizationId && { activeOrganizationId: organizationId }),
+            });
+        });
+
+    const taskRow = async () => await harness.run(async (ctx: any) => await ctx.db.tasks.findFirst({ where: { userId: USER } }));
+
+    it("is the organization of an app's grant sign-in, which has no `activeOrganization` of its own", async () => {
+        const grantSessionId = await signIn(SESSION_ORG);
+
+        await harness.withIdentity({ grantSessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
+
+        expect(await taskRow()).toMatchObject({ organizationId: SESSION_ORG });
+        expect(await taskRow()).not.toHaveProperty("organizationUnknown");
+    });
+
+    it("is personal, and marked so by nothing, for a verified session with no organization", async () => {
+        const sessionId = await signIn();
+
+        await harness.withIdentity({ sessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
+
+        const row = await taskRow();
+
+        expect(row.organizationId).toBeUndefined();
+        expect(row).not.toHaveProperty("organizationUnknown");
+    });
+
+    it("is marked unplaced, never personal, when the sign-in names no session the server can confirm", async () => {
+        await as(USER).mutation(createTask as never, definition() as never);
+
+        const row = await taskRow();
+
+        expect(row.organizationId).toBeUndefined();
+        expect(row.organizationUnknown).toBe(true);
+
+        // The marker is stored, never answered: the board still reads the task.
+        const board = (await as(USER).query(getTaskBoard as never, {} as never)) as { tasks: { title: string }[] };
+
+        expect(board.tasks.map((task) => task.title)).toEqual(["News"]);
+    });
 });
 
 describe("anonymous accounts", () => {

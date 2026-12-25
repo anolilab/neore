@@ -16,6 +16,8 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import type { CallerPlace } from "../auth/session-organization";
+import { callerPlace } from "../auth/session-organization";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchById, patchRow } from "../lib/patch";
@@ -279,6 +281,15 @@ const resolveCodingAgent = (input: TaskDefinitionInput): TaskDefinitionInput["co
     return { agent: input.codingAgent.agent, ...(branch && { branch }), openPr: input.codingAgent.openPr === true, repoUrl };
 };
 
+/** What `insertTask` is handed of the caller's place: its organization, or that the sign-in could not be placed (never read as personal). */
+export const placeOf = (place: CallerPlace): { organizationId?: string; organizationUnknown?: true } => {
+    if (place.kind === "organization") {
+        return { organizationId: place.organizationId };
+    }
+
+    return place.kind === "unknown" ? { organizationUnknown: true } : {};
+};
+
 /**
  * Validates a task definition against the caller's other tasks and returns the
  * columns to write. `taskId` is the task being edited (undefined on create).
@@ -445,8 +456,16 @@ export const insertTask = async (
         agentOrigin,
         now,
         organizationId,
+        organizationUnknown,
         userId,
-    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; now: number; organizationId?: string; userId: string },
+    }: {
+        agentOrigin?: { sourceThreadId: string; sourceToolCallId: string };
+        now: number;
+        organizationId?: string;
+        /** The caller's sign-in could not be placed (`callerPlace`): stored, so the task is never read as personal. */
+        organizationUnknown?: boolean;
+        userId: string;
+    },
     input: TaskDefinitionInput,
 ): Promise<{ recurring: boolean; taskId: Id<"tasks"> }> => {
     await requireTaskAccount(ctx, userId);
@@ -465,6 +484,7 @@ export const insertTask = async (
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         createdAt: now,
         nextRunAt: definition.cronExpression ? nextRecurrenceAt(definition.cronExpression, now) : undefined,
+        ...(organizationUnknown && organizationId === undefined && { organizationUnknown: true as const }),
         status: "todo",
         updatedAt: now,
         userId,
@@ -709,7 +729,9 @@ export const createTask = authMutation
     })
     .output(v.object({ taskId: v.id("tasks") }))
     .mutation(async ({ args, ctx }) => {
-        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, organizationId: ctx.user.activeOrganization?.id, userId: ctx.user.userId }, args);
+        // Placed from the request's own sign-in, which a grant (the phone, the desktop app, the extension) has as well as a web session.
+        const place = await callerPlace(ctx, ctx.user.userId);
+        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, ...placeOf(place), userId: ctx.user.userId }, args);
 
         ctx.log.event("tasks.create_task", { recurring, taskId });
 
@@ -781,6 +803,7 @@ export const updateTask = authMutation
             model: definition.model,
             nextRunAt,
             organizationId: task.organizationId ?? undefined,
+            organizationUnknown: task.organizationUnknown,
             parentTaskId: definition.parentTaskId,
             projectId: definition.projectId,
             reasoningEffort: definition.reasoningEffort,

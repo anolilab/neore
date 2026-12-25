@@ -1560,7 +1560,8 @@ export const regenerateMemoryEmbedding = internalAction
             }
         } catch (error) {
             // A policy read that failed is no answer: it ends the job as a failure, which the scheduler retries (`REEMBED_RETRY`).
-            if (error instanceof OrganizationPolicyUnreadableError) {
+            // The owner's own model rules that could not be read are the same: no answer, so the job is retried, never dropped.
+            if (error instanceof OrganizationPolicyUnreadableError || error instanceof ModelFilterRulesUnavailableError) {
                 throw error;
             }
 

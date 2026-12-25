@@ -4659,6 +4659,9 @@ export const schema = defineSchema({
         // server-side, never from args. Lets a headless run resolve a skill
         // shared with that organization, after re-checking membership.
         organizationId: v.optional(v.string()),
+        // Set when the sign-in that saved the task could not be placed in any space (no session or grant the server could confirm): the
+        // task is then NOT known to be personal, and the daily brief leaves it out like any item it cannot place. Absent = placed.
+        organizationUnknown: v.optional(v.literal(true)),
         parentTaskId: v.optional(v.id("tasks")),
         // The project a run's new thread is filed in; a run continues a thread only while it is still in this project.
         projectId: v.optional(v.id("projects")),

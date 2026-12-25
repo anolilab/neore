@@ -120,6 +120,19 @@ describe("the sub-agent question card", () => {
         expect(document.body.textContent).toContain(text.sent);
     });
 
+    it("sends one answer for two presses in one frame", async () => {
+        mount(single);
+
+        // Both presses land inside one act scope, as two presses in a frame do on the phone: no render lands between them.
+        act(() => {
+            button("Red").click();
+            button("Blue").click();
+        });
+        await act(async () => undefined);
+
+        expect(mutation).toHaveBeenCalledTimes(1);
+    });
+
     it("dismisses with `answer: null`, never `answers`", async () => {
         mount(single);
 

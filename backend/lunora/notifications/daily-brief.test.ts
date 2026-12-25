@@ -350,6 +350,32 @@ describe("what an organization that limits models owns", () => {
         expect(result.running).toEqual([]);
     });
 
+    it("leaves out a task saved by a sign-in that could not be placed when an organization of the person lists models, and keeps it otherwise", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("tasks", {
+                createdAt: NOW,
+                instructions: "i",
+                nextRunAt: NOW,
+                organizationUnknown: true,
+                status: "running",
+                title: "Unplaced job",
+                updatedAt: NOW,
+                userId: USER,
+            });
+        });
+        await joinOrganization(LIST);
+
+        expect(everything(await inputs())).not.toContain("Unplaced job");
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
+
+            await ctx.db.delete("organizationPolicies", row._id);
+        });
+
+        expect(everything(await inputs())).toContain("Unplaced job");
+    });
+
     it("leaves out what it owns when its policy cannot be read", async () => {
         await seedContent();
         await joinOrganization("{not json");

@@ -99,6 +99,7 @@ import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { keepOwnerRunCode, ownerRequestOpen, protectedOwnerOf } from "./lib/owner-run-guard";
 import { cancelSubAgentRunsForStop, isWorkerThread } from "../sub-agents/functions";
 import { storedRetentionHours } from "../lib/temporary-retention";
+import type { ServerKeep } from "../connectors/lib/user-mcp-servers";
 import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
@@ -113,6 +114,8 @@ import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId, setRunSessionOrganizationUnknown } from "./lib/agent-run";
+import { sharedServerKeys } from "../projects/tool-choice-rules";
+import { readRunProjectToolChoice } from "./lib/project-tool-choice";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import type { PolicySpace } from "./lib/policy-space";
@@ -8789,6 +8792,8 @@ export const listMCPToolsMeta = authAction
     .use(rateLimit("mcp/proxy"))
     .input({
         serverNames: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+        /** The chat the tool results are shown in: its project's choice of servers (the caller's own) narrows what is connected. Read server-side, never a project id from the client. */
+        threadId: v.optional(v.string().max(MAX_LENGTH.id)),
     })
     .output(
         v.object({
@@ -8801,11 +8806,38 @@ export const listMCPToolsMeta = authAction
             ),
         }),
     )
-    .action(async ({ args: { serverNames }, ctx: context }) => {
+    .action(async ({ args: { serverNames, threadId }, ctx: context }) => {
         // The user's servers (with their sign-in tokens) AND connected connectors,
         // so connector tools with ui:// resources render as MCP Apps too.
         const { resolveUserMcpServers } = await import("../connectors/lib/user-mcp-servers");
-        const allServers = await resolveUserMcpServers(context, context.user.userId);
+        const { userId } = context.user;
+        // The person's own choice of servers for the chat's project, as the MCP app proxy applies it: decided before any server's token is
+        // read or refreshed, so a server it leaves out is never connected. A call naming no chat cannot tell its project, so it lists nothing
+        // while the person keeps a choice for a project they can still read; a failed read lists nothing too.
+        let keep: ServerKeep | undefined;
+
+        if (threadId === undefined) {
+            const keepsChoice = await context.runQuery(internal.projects.tool_choice.hasProjectToolChoice, { userId }).catch(() => true);
+
+            if (keepsChoice) {
+                return { servers: [] };
+            }
+        } else {
+            const filter = await readRunProjectToolChoice(context, { threadId, userId });
+
+            keep = filter.narrows ? { connector: filter.keepsConnector, server: filter.keepsServer } : undefined;
+        }
+
+        const resolved = await resolveUserMcpServers(context, userId, keep);
+        // The lookup only withholds the token of a server the choice leaves out and returns it as saved, so the list is narrowed here too:
+        // a left-out server is never connected. A saved address shared by two servers names neither (`sharedServerKeys`, of the list read).
+        const sharedAddresses = sharedServerKeys(resolved.filter((server) => server.connectorSlug === undefined).map((server) => server.url));
+        const allServers = keep
+            ? resolved.filter(
+                  (server) =>
+                      (server.connectorSlug === undefined ? keep?.server?.(server, sharedAddresses) : keep?.connector?.(server.connectorSlug)) !== false,
+              )
+            : resolved;
 
         const servers =
             serverNames && serverNames.length > 0 ? allServers.filter((s) => s.enabled && serverNames.includes(s.name)) : allServers.filter((s) => s.enabled);

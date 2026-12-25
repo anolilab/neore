@@ -1,9 +1,11 @@
 import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
 import { MAX_LENGTH } from "../lib/validators";
+import { requestSignIn, requestSignInIsGrant } from "./lib/request-sign-in";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { signInStanding } from "./lib/sign-in-standing";
 
@@ -42,33 +44,78 @@ export const getSessionOrganizationForCap = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args: { sessionId, userId, viaGrant }, ctx }) => {
-        // Both reads from the primary: a replica can still hold a session just signed out or a membership just revoked.
-        const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: sessionId as Id<"session"> } });
-        // `ctx.now`, not the wall clock: a query re-run on the same data must give the same answer.
-        const standing = signInStanding(session, { now: ctx.now, userId, viaGrant });
+    .query(async ({ args, ctx }) => await placeSignIn(ctx, args));
 
-        if (!session || standing === null) {
-            return null;
+/** What {@link placeSignIn} says of a verified sign-in. */
+export interface PlacedSignIn {
+    extension?: true;
+    impersonating?: boolean;
+    organizationId: string | null;
+}
+
+/**
+ * The placement `getSessionOrganizationForCap` answers, over any context that reads the database, so a mutation can place its caller the
+ * same way an action or an HTTP route does: `null` when the sign-in cannot be verified as the user's.
+ */
+export const placeSignIn = async (
+    ctx: MutationCtx | QueryCtx,
+    { sessionId, userId, viaGrant }: { sessionId: string; userId: string; viaGrant: boolean },
+): Promise<PlacedSignIn | null> => {
+    // Both reads from the primary: a replica can still hold a session just signed out or a membership just revoked.
+    const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: sessionId as Id<"session"> } });
+    // `ctx.now`, not the wall clock: a query re-run on the same data must give the same answer.
+    const standing = signInStanding(session, { now: ctx.now, userId, viaGrant });
+
+    if (!session || standing === null) {
+        return null;
+    }
+
+    // Set when an admin opened this session to act as the user, for the writes refused to them (a guest note's send,
+    // an app's sign-in: `extension-grant-http.ts`), and for a browser extension's grant, whose text is not typed.
+    const marks = {
+        ...(standing === "impersonated" && { impersonating: true }),
+        ...(standing === "extension" && { extension: true as const }),
+    };
+
+    if (!session.activeOrganizationId) {
+        return { ...marks, organizationId: null };
+    }
+
+    // Membership is read directly, not through `resolveActiveMembership`: that helper checks expiry again with the
+    // wall clock, so a session expiring between the two checks would read as the personal space and be uncapped.
+    // A session that still names an organization its user has left (nothing clears the field on removal) is in the
+    // personal space, as `crpc-auth-helpers` reads it: refusing it would lock a removed member out until they switch
+    // spaces. A chat filed under that organization is still capped by it (the thread's own organization wins).
+    const membership = await getMemberByOrganizationAndUser(ctx, session.activeOrganizationId, userId, "primary");
+
+    return { ...marks, organizationId: membership ? session.activeOrganizationId : null };
+};
+
+/** The space a mutation's caller works in, from the request's own sign-in. `unknown`: none the server could confirm, never read as personal. */
+export type CallerPlace = { kind: "organization"; organizationId: string } | { kind: "personal" } | { kind: "unknown" };
+
+/**
+ * Where the caller of a cRPC mutation works, read from the request's own sign-in (the web app's session or an app's grant: the phone,
+ * the desktop app, the browser extension) and not from `ctx.user.activeOrganization`, which reads a grant sign-in as personal.
+ * A sign-in that names no session, or one that cannot be verified, is `unknown`.
+ */
+export const callerPlace = async (ctx: MutationCtx | QueryCtx, userId: string): Promise<CallerPlace> => {
+    try {
+        const identity = await ctx.auth.getIdentity();
+        const sessionId = requestSignIn(identity);
+
+        if (sessionId === undefined) {
+            return { kind: "unknown" };
         }
 
-        // Set when an admin opened this session to act as the user, for the writes refused to them (a guest note's send,
-        // an app's sign-in: `extension-grant-http.ts`), and for a browser extension's grant, whose text is not typed.
-        const marks = {
-            ...(standing === "impersonated" && { impersonating: true }),
-            ...(standing === "extension" && { extension: true as const }),
-        };
+        const placed = await placeSignIn(ctx, { sessionId, userId, viaGrant: requestSignInIsGrant(identity) });
 
-        if (!session.activeOrganizationId) {
-            return { ...marks, organizationId: null };
+        if (placed === null) {
+            return { kind: "unknown" };
         }
 
-        // Membership is read directly, not through `resolveActiveMembership`: that helper checks expiry again with the
-        // wall clock, so a session expiring between the two checks would read as the personal space and be uncapped.
-        // A session that still names an organization its user has left (nothing clears the field on removal) is in the
-        // personal space, as `crpc-auth-helpers` reads it: refusing it would lock a removed member out until they switch
-        // spaces. A chat filed under that organization is still capped by it (the thread's own organization wins).
-        const membership = await getMemberByOrganizationAndUser(ctx, session.activeOrganizationId, userId, "primary");
-
-        return { ...marks, organizationId: membership ? session.activeOrganizationId : null };
-    });
+        return placed.organizationId === null ? { kind: "personal" } : { kind: "organization", organizationId: placed.organizationId };
+    } catch {
+        return { kind: "unknown" };
+    }
+};

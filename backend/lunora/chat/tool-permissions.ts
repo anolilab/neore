@@ -337,7 +337,7 @@ export const modeInheritedFrom = async (ctx: QueryCtx, thread: Doc<"threads">, u
  * (`maxThreadMode`). A run reads this, never `modeOfThread`; a path that only COPIES a mode (a switch, a branch) keeps the raw one, so
  * lifting the ceiling restores what was stored. The ceiling is the thread OWNER's (`userId` can be a collaborator, or empty on a
  * continuation), in the thread's space or, for a thread with none, the one the run started in (`startedIn`). A host thread has no mode
- * and no ceiling. One read of the policy, so the caller gets both without a second.
+ * but a run on it is held at the ceiling like any other. One read of the policy, so the caller gets both without a second.
  */
 export const effectiveThreadMode = async (
     ctx: QueryCtx,
@@ -346,12 +346,12 @@ export const effectiveThreadMode = async (
     startedIn?: string | null,
 ): Promise<{ ceiling: MaxThreadMode | null; mode: ThreadPermissionMode | null }> => {
     const mode = await modeOfThread(ctx, thread, userId);
-
-    if (thread?.runner === "host") {
-        return { ceiling: null, mode };
-    }
-
     const ceiling = maxThreadModeOf(await readRunPolicy(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn))) ?? null;
+
+    // A host thread has no mode to hold, but a run on it still meets the ceiling (the tools it builds, a coding agent's tool among them).
+    if (thread?.runner === "host") {
+        return { ceiling, mode };
+    }
 
     return { ceiling, mode: clampThreadMode(mode, ceiling ?? undefined) };
 };
@@ -370,7 +370,7 @@ export const effectiveModeOfThread = async (
 
 /**
  * The permission mode a run on this thread builds its tools under (`lib/thread-permission-mode.ts`), or `null` for the
- * default, and the organization's ceiling that held it (`null`: none). A host thread has neither. In a thread someone else owns only
+ * default, and the organization's ceiling that held it (`null`: none). A host thread has no mode, but the ceiling applies. In a thread someone else owns only
  * the modes that ask MORE apply: `full` is the owner's to give, so a collaborator's turn is not run under it.
  */
 export const getThreadPermissionMode = internalQuery
@@ -381,10 +381,14 @@ export const getThreadPermissionMode = internalQuery
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
         }),
     )
-    .query(
-        async ({ args: { organizationId, threadId, userId }, ctx }) =>
-            await effectiveThreadMode(ctx, await ctx.db.get("threads", threadId), userId, organizationId),
-    );
+    .query(async ({ args: { organizationId, threadId, userId }, ctx }) => {
+        const thread = await ctx.db.get("threads", threadId);
+        const read = await effectiveThreadMode(ctx, thread, userId, organizationId);
+
+        // A run on a host thread builds its tools under the ceiling too: with no mode of its own it is held at the ceiling, as a chat with no
+        // stored mode is. The composer and the app proxy read `effectiveModeOfThread`, which keeps a host thread's mode empty.
+        return thread?.runner === "host" ? { ceiling: read.ceiling, mode: clampThreadMode(read.mode, read.ceiling ?? undefined) } : read;
+    });
 
 /**
  * The mode of the thread an app call runs under, and the connection levels of the teammate it belongs to. The levels are read
