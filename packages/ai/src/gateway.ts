@@ -178,7 +178,8 @@ export const isAwsAccessKeyId = (value: string): boolean => AWS_ACCESS_KEY_ID_RE
 const AZURE_KEY_RE = /^[A-Z0-9]{32,128}$/i;
 const AWS_SECRET_ACCESS_KEY_RE = /^[A-Z0-9/+]{40}$/i;
 const BEDROCK_API_KEY_RE = /^(?:ABSK|bedrock-api-key-)[\w+/=.-]{20,}$/;
-const GEMINI_KEY_RE = /^AIza[\w-]{35}$/;
+// `AIza` + 35 is the long-standing key; AI Studio now issues `AQ.` + about 50. Google publishes no regex for the new one, so its body is a range.
+const GEMINI_KEY_RE = /^(?:AIza[\w-]{35}|AQ\.[\w-]{30,128})$/;
 const MISTRAL_KEY_RE = /^[A-Z0-9]{24,64}$/i;
 const KEY_RULES: Record<NativeProviderFormat, { message: string; test: (key: string, options: { accessKeyId?: string }) => boolean }> = {
     azure: { message: "An Azure OpenAI key is 32 or 84 letters and digits (Keys and Endpoint in the Azure portal)", test: (key) => AZURE_KEY_RE.test(key) },
@@ -186,7 +187,7 @@ const KEY_RULES: Record<NativeProviderFormat, { message: string; test: (key: str
         message: "Expected a Bedrock API key (ABSK…) — or, with an access key id, its 40-character secret access key",
         test: (key, { accessKeyId }) => (accessKeyId ? AWS_SECRET_ACCESS_KEY_RE.test(key) : BEDROCK_API_KEY_RE.test(key)),
     },
-    google: { message: "A Gemini API key starts with AIza and is 39 characters (Google AI Studio → Get API key)", test: (key) => GEMINI_KEY_RE.test(key) },
+    google: { message: "A Gemini API key starts with AIza (39 characters) or AQ. (Google AI Studio → Get API key)", test: (key) => GEMINI_KEY_RE.test(key) },
     mistral: { message: "A Mistral API key is letters and digits only (console.mistral.ai → API keys)", test: (key) => MISTRAL_KEY_RE.test(key) },
 };
 

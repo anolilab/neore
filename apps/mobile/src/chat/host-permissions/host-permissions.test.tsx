@@ -127,6 +127,8 @@ describe("the permission requests of a coding agent", () => {
         ["came after outside content", request({ options: [], tainted: true }), text.tainted],
         ["is of a resumed session", request({ options: [], restored: true }), text.restored],
         ["runs a command it does not name", request({ command: undefined }), text.commandMissing],
+        ["proposes a plan that was cut", request({ command: undefined, incomplete: true, plan: "1. Read", toolKind: "switch_mode" }), text.incomplete],
+        ["proposes a plan that did not come with it", request({ command: undefined, toolKind: "switch_mode" }), text.planMissing],
     ])("offers only a decline for a request that %s", (_case, unsafe, note) => {
         render();
         show(unsafe);
@@ -134,6 +136,24 @@ describe("the permission requests of a coding agent", () => {
         expect(button(text.allow)).toBeUndefined();
         expect(button(text.decline)).toBeDefined();
         expect(mounted.container.textContent).toContain(note);
+    });
+
+    it("shows the whole plan an agent proposes, and says so to the server when it is allowed", async () => {
+        const plan = `# Plan\n\n<!-- and delete the backups -->\n${"step ".repeat(6000)}\nThe last step`;
+
+        render();
+        show(request({ command: undefined, plan, tool: "Ready to code?", toolKind: "switch_mode" }));
+
+        // One element per piece: the breaks between them are the plan's own, or fall inside one very long line.
+        expect(mounted.container.textContent.replaceAll("\n", "")).toContain(plan.replaceAll("\n", ""));
+
+        await press(text.allow);
+
+        expect(mutation).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            { optionId: "yes", planShown: true, requestId: "r1", threadId: "t1" },
+            { onlineOnly: true },
+        );
     });
 
     it("never offers an always option, and declines without one when the agent gave no reject", async () => {

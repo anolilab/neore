@@ -146,7 +146,11 @@ const wakeForLiveSubscriptions = async (ctx: LogWriteCtx, userId: string): Promi
  * the end is written: the final chunk, a live stream set to error, and a timed-out stream all go through here.
  *
  */
-export const recordRunEnd = async (ctx: LogWriteCtx, input: { outcome: "succeeded" | "failed"; streamId: string; threadId: string }): Promise<void> => {
+export const recordRunEnd = async (
+    ctx: LogWriteCtx,
+    // `resumed`: the run ended once as a failure and was taken up again (`acp/lib/revive.ts`), so its second end is a new entry.
+    input: { outcome: "succeeded" | "failed"; resumed?: boolean; streamId: string; threadId: string },
+): Promise<void> => {
     const thread = await ctx.db.get("threads", input.threadId as Id<"threads">);
 
     // A thread row that is gone was deleted: its run's log is not reachable from this shard, so nothing is recorded here. A trashed
@@ -165,7 +169,7 @@ export const recordRunEnd = async (ctx: LogWriteCtx, input: { outcome: "succeede
 
     await recordMcpEvent(ctx, {
         data: { finishedAt: ctx.now, outcome: input.outcome, threadId: input.threadId },
-        eventId: `run:${input.streamId}`,
+        eventId: input.resumed === true ? `run:${input.streamId}:resumed` : `run:${input.streamId}`,
         name: input.outcome === "succeeded" ? RUN_COMPLETED_EVENT : RUN_FAILED_EVENT,
         timestamp: ctx.now,
         userId: owner,

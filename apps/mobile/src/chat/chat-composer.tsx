@@ -19,6 +19,8 @@ import { stopText } from "./stop-text";
 import { SuggestedPrompt } from "./suggested-prompt/suggested-prompt";
 import { suggestionText } from "./suggested-prompt/text";
 import type { Suggestion } from "./suggested-prompt/use-suggested-prompt";
+import type { SavedDraftSource } from "./use-saved-draft";
+import { useSavedDraft } from "./use-saved-draft";
 
 interface ChatComposerProps {
     /** Adds a photo or a file to the message. Unset in a chat that takes text only. */
@@ -36,6 +38,8 @@ interface ChatComposerProps {
     onSend: () => void;
     /** The home indicator's inset, which the open keyboard already covers. */
     safeBottom: number;
+    /** Keeps the box's words across leaving the chat and a restart; none for a box that is not saved (a share's). */
+    savedDraft?: SavedDraftSource;
     /** Why sending waits, if it does; shown under the composer and given as the send control's hint. */
     sendReason: string | undefined;
     /** Set while a reply runs in the chat: the Stop, its write control, and whether a press is still out. */
@@ -69,12 +73,16 @@ const hasContent = (text: string, hasFiles: boolean): boolean => hasFiles || tex
  * The message box, voice input and send. It owns the draft's subscription, so typing and dictation re-render this and
  * nothing above it: the chat screen and its message list stay as they are on every keystroke.
  */
-export const ChatComposer = ({ attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, sendReason, stop, suggestion }: ChatComposerProps) => {
+export const ChatComposer = ({ attach, client, control, draft, hasFiles = false, isSendBlocked, isShown, onSend, safeBottom, savedDraft, sendReason, stop, suggestion }: ChatComposerProps) => {
     const text = useDraft(draft);
     // Stop takes Send's place while a reply runs; Send stays beside it only while there is something it could send.
     const isSendShown = stop === undefined || (!isSendBlocked && hasContent(text, hasFiles));
     // A secret stays out of the draft, and a send with one undecided opens its review first.
     const secrets = useComposerSecrets({ draft, isShown, onSend });
+
+    // What is written has its secrets as tokens, and a token's value is gone after a restart: Send then asks (`secrets.read` says missing).
+    useSavedDraft(draft, savedDraft, secrets.storable);
+
     const words = secretText();
     const attachMenu = useAttachMenu(attach, control.reason);
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.

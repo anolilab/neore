@@ -161,10 +161,10 @@ const stable = vi.hoisted(() => {
     };
 });
 
-// The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- the lock asks through a native module; nothing leaves the app here
 vi.mock(import("@/app-lock/phone-lock"), () => ({ appLock: { handOff: async <T,>(work: () => Promise<T>) => await work() } } as never));
 
+// The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
 vi.mock(import("react-native"), () => ({
     AccessibilityInfo: {

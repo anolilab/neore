@@ -15,6 +15,7 @@ import { useId, useState } from "react";
 import { Streamdown } from "streamdown";
 
 import { useChatIsRunning } from "@/features/chat/core/context/chat-context";
+import isImeKey from "@/lib/is-ime-key";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
 import type { AsideEntry } from "./aside-store";
@@ -249,7 +250,7 @@ const AsidePanel: FC<{ threadId?: string }> = ({ threadId }) => {
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+        if (event.key !== "Enter" || event.shiftKey || isImeKey(event.nativeEvent)) {
             return;
         }
 

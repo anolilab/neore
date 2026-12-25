@@ -38,6 +38,7 @@ const ENGLISH_REGISTERED_DIRECTLY = /import en from "\.\.\/locales\/en\.js";[\s\
 const DOCKERIGNORE_TARGET = /^\*\*\/target$/mu;
 const DOCUMENT_JOBS_GUARD = /if \(documentJobsEnabled\) \{([^}]*)\}/u;
 const DOCUMENT_JOBS_BINDING = /SERVICE_DOCUMENT_JOBS/u;
+const DOCUMENT_JOBS_PROBE = /const documentJobsProbe = (.+);/u;
 
 const WORKER_CALL_START = /Cloudflare\.Worker\("([^"]+)",\s*\{/u;
 const ENGLISH_ONLY_RE_EXPORT = /^export \{ default as en \} from "[^"]+\/en\.js";$/u;
@@ -167,7 +168,7 @@ describe("deployed Worker bundles", () => {
         // The probe needs both switches, so it is off whenever document-jobs is.
         expect(alchemyScript).toContain('registryId: "eu.registry.cloudflare.com",');
 
-        const probeGuard = /const documentJobsProbe = (.+);/u.exec(alchemyScript)?.[1] ?? "";
+        const probeGuard = DOCUMENT_JOBS_PROBE.exec(alchemyScript)?.[1] ?? "";
 
         expect(probeGuard).toBe('documentJobsEnabled && stage !== "production" && process.env.DOCUMENT_JOBS_PROBE === "true"');
 

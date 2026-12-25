@@ -30,6 +30,7 @@ import {
     PERSON_HAS_CONTROL,
     sanitizeBrowserError,
 } from "./browser-node";
+import { toolLimitKey } from "./tool-limits";
 import { validateDomain } from "./utilities";
 
 /** What the model hears back. Never the username or the password. */
@@ -258,7 +259,7 @@ export const fillSavedLogin = internalAction
         }
 
         const startTime = Date.now();
-        const rateKey = `browser/action:${args.userTier ?? "free"}`;
+        const rateKey = toolLimitKey("browser/action", args.userTier);
         let held: { reaped?: boolean; sessionId: Id<"browserSessions">; until: number } | undefined;
         let returned: BrowserReturn | undefined;
         let callEndsBy: number | undefined;

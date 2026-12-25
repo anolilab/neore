@@ -6,7 +6,6 @@ import { useAuth } from "@/auth/auth-state";
 import { fill } from "@/chat/collections/text";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { COLORS } from "@/lib/colors";
-import { isAgentSignInRelayOn } from "@/lib/config";
 import { getClient } from "@/lib/lunora";
 import { isDefiniteRefusal } from "@/notifications/host-permission-answer";
 import { useWriteControl } from "@/offline/offline-context";
@@ -18,6 +17,7 @@ import { agentStarts } from "./agent-starts";
 import type { StartChoice } from "./api";
 import { startableComputers, startAgent } from "./api";
 import { signInText } from "./sign-in/text";
+import { useSignInRelay } from "./sign-in/use-sign-in-relay";
 import type { ComputersText } from "./text";
 import { computersText } from "./text";
 import { useComputersRead } from "./use-computers-read";
@@ -84,6 +84,7 @@ export const ComputersScreen = () => {
         }
     };
 
+    const { isOn: isSignInOn } = useSignInRelay();
     const { computers, hasOnline } = startableComputers(read?.computers ?? [], { now: read?.at ?? 0, projectId });
     const isBlocked = startControl.disabled || startingKey !== undefined;
     let notice: string | undefined;
@@ -100,7 +101,7 @@ export const ComputersScreen = () => {
             {error === undefined ? null : <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{error}</Text>}
             {startControl.reason === undefined ? null : <Text style={{ fontSize: 12 }}>{startControl.reason}</Text>}
             {notice === undefined ? null : <Text accessibilityLiveRegion="polite">{notice}</Text>}
-            {isAgentSignInRelayOn()
+            {isSignInOn
                 ? (
                 <Link asChild href="/computer-sign-in">
                     <Pressable accessibilityRole="link" style={{ justifyContent: "center", minHeight: 44 }}>

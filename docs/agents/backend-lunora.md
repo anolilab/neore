@@ -418,6 +418,14 @@ The rules are in `backend/lunora/agent/AGENTS.md`; the reasoning behind the long
   existing grant needs no check: a patch of a purged row misses, and only an insert makes a row again. The mark names no
   user and is dropped a day after the purge finishes (`dropThreadPurgeMark`), past any write still in flight; one a
   lost job leaves is harmless.
+- The delete's first page cannot write that mark itself: a `.global()` write stays when the page is rolled back, and the
+  live chat could never be shared again. It writes a CLAIM instead (`claimThreadPurge`, the same row with
+  `claimedUntil`), before it stamps `deletingAt`; `isThreadPurged` counts a claim until it lapses (ten minutes). A chat with no pending invite takes no claim. A pass that
+  throws gives its claim and its stamp back (`orUndoDeleteStart`: a caller may swallow the error and commit), and the job it schedules (`markThreadDeleting`) turns the claim into the mark. So a
+  redemption on another shard is refused from the first page on. `acceptThreadInvite` asks again after its writes and
+  takes back what it wrote, a raise included. A grant from before the claim stands until the purge, but reads nothing:
+  `resolveThreadReadAccess` and the public link answer only the owner once the chat has `deletingAt`. An account's erasure
+  stamps every chat (`deleteUserThreadCascade`), and `acceptThreadInvite` refuses while the owner is being erased.
 - The rows stop growing with their chats and people: a chat deleted for good purges its counts (`revokeThreadGrantsPage`
   with `purge`), account erasure drains the user's held and given ones (`eraseGrantRevisionsForUser`). The export holds
   only the ones the user held (chat and revision); the counts on the user's own chats name other people and stay out.

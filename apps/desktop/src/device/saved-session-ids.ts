@@ -13,8 +13,10 @@
  * `pending` holds the ids of this computer that an unpair has taken out of the list and not yet deleted: written BEFORE the
  * unpair, deleted after it and removed once they are gone, so an app that quits in between deletes them at its next start.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+
+import { writeFileAtomicSync } from "../atomic-file";
 
 /** The most ids kept for one place: the newest. Older ones are past the 30 days the agent keeps a record anyway. */
 const MAX_PER_PLACE = 2000;
@@ -145,11 +147,9 @@ export class SavedSessionIds {
             pending: Object.fromEntries(Object.entries(this.stored.pending).filter(([, ids]) => ids.length > 0)),
             version: 1,
         };
-        const temporary = `${this.file}.${String(process.pid)}.tmp`;
 
         this.stored = stored;
         mkdirSync(path.dirname(this.file), { recursive: true });
-        writeFileSync(temporary, JSON.stringify(stored), { mode: 0o600 });
-        renameSync(temporary, this.file);
+        writeFileAtomicSync(this.file, JSON.stringify(stored), { mode: 0o600 });
     }
 }

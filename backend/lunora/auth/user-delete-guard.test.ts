@@ -18,7 +18,9 @@ const PASSWORD = "a-long-enough-password"; // secret-scanner:allow
 const fakeShardNamespace = () => {
     const stub = { fetch: async () => Response.json({ result: null }) };
 
-    return { get: () => stub, idFromName: (name: string) => name };
+    const namespace = { get: () => stub, idFromName: (name: string) => name, jurisdiction: () => namespace };
+
+    return namespace;
 };
 
 const post = (path: string, body: object, cookie?: string) =>

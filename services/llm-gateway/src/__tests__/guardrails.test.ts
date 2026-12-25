@@ -45,6 +45,11 @@ describe("scanInput — PII detection", () => {
     it.each([
         { input: "My SSN is 123-45-6789.", label: "SSNs", redaction: "[REDACTED:SSN]" },
         { input: "Use this key: sk-abcdefghijklmnop1234567890 to call the API.", label: "API keys", redaction: "[REDACTED:API_KEY]" },
+        {
+            input: `Gemini key: ${["AQ", ".Ab8RN6Jx", "Kq3tZpV9mYw2LdCfH7sUeXoB5nIaTg1rQyP4"].join("")} for the API.`,
+            label: "Gemini AQ. keys",
+            redaction: "[REDACTED:API_KEY]",
+        },
         { input: "Token: gk_AbcDefGhiJklMnoPqrStuvWxYzAbCdEf", label: "gk_ virtual API keys", redaction: "[REDACTED:API_KEY]" },
     ])("detects and masks $label", ({ input, redaction }) => {
         const result = scanInput([userMessage(input)]);

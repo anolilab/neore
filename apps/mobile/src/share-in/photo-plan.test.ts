@@ -1,18 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_PHOTO_BYTES, photoFormatOf, photoSizeOf } from "./photo-plan";
+import { isSavedAgain, MAX_PHOTO_BYTES, photoFormatOf, photoSizeOf } from "./photo-plan";
 
 describe(photoFormatOf, () => {
     it.each([
-        ["IMG_1.HEIC", "image/heic", 10, "jpeg"],
-        ["IMG_1.HEIC", "application/octet-stream", 10, "jpeg"],
-        ["a.jpg", "image/jpeg", MAX_PHOTO_BYTES, undefined],
-        ["a.jpg", "image/jpeg", MAX_PHOTO_BYTES + 1, "jpeg"],
-        ["a.png", "image/png", MAX_PHOTO_BYTES + 1, "png"],
-        ["a.gif", "image/gif", MAX_PHOTO_BYTES + 1, undefined],
-        ["a.pdf", "application/pdf", MAX_PHOTO_BYTES + 1, undefined],
-    ])("saves %s (%s, %d bytes) as %s", (name, type, size, expected) => {
-        expect(photoFormatOf({ name, size, type })).toBe(expected);
+        ["IMG_1.HEIC", "image/heic", "jpeg"],
+        ["IMG_1.HEIC", "application/octet-stream", "jpeg"],
+        ["a.jpg", "image/jpeg", "jpeg"],
+        ["a.png", "image/png", "png"],
+        ["a.gif", "image/gif", undefined],
+        ["a.pdf", "application/pdf", undefined],
+    ])("would save %s (%s) as %s", (name, type, expected) => {
+        expect(photoFormatOf({ name, type })).toBe(expected);
+    });
+});
+
+describe(isSavedAgain, () => {
+    const photo = { height: 3024, width: 4032 };
+
+    it.each([
+        ["an iPhone's own format", { name: "IMG_1.HEIC", size: 10, type: "image/heic" }, photo, true],
+        ["a light photo", { name: "a.jpg", size: MAX_PHOTO_BYTES, type: "image/jpeg" }, photo, false],
+        ["a heavy photo", { name: "a.jpg", size: MAX_PHOTO_BYTES + 1, type: "image/jpeg" }, photo, true],
+        ["a light screenshot of a long page", { name: "a.png", size: 10, type: "image/png" }, { height: 12_000, width: 1179 }, true],
+    ])("decides on %s", (_case, file, size, expected) => {
+        expect(isSavedAgain(file, size)).toBe(expected);
     });
 });
 
