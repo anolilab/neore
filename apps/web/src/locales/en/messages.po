@@ -29577,6 +29577,10 @@ msgstr "Open {modelName} in full chat"
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
 msgstr "Open a {requestNoun} with the change (needs the repository's host connected)"
 
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open a page outside this chat?"
+msgstr "Open a page outside this chat?"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "Open a revert of this {requestNoun}?"
@@ -29726,6 +29730,10 @@ msgstr "Open on {0}"
 #: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "Open on {hostLabel}"
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "Open page"
+msgstr "Open page"
 
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "Open PDF"
@@ -41933,6 +41941,10 @@ msgstr "The agent's own settings on this computer"
 msgid "The agent's plan"
 msgstr "The agent's plan"
 
+#: src/features/chat/host/host-permission-card.tsx
+msgid "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+msgstr "The agent's plan did not come with this request. You can decline it here; to allow it, answer on your computer."
+
 #: src/features/chat/thread/host-activity.tsx
 msgid "The agent's tool calls"
 msgstr "The agent's tool calls"
@@ -41961,6 +41973,10 @@ msgstr "The answer did not match what was sent. Check the list of servers."
 #: src/features/marketing/search-pages/compare-page.tsx
 msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
 msgstr "The answers stand side by side. Ask the next question to all of them, or open one in full."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
+msgstr "The app of {serverName} wants to open this page in a new tab. Open it only if you expected that."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
@@ -44099,6 +44115,14 @@ msgstr "This answer is too long."
 #: src/features/chat/host/host-question-card.tsx
 msgid "This answer is too short or too long."
 msgstr "This answer is too short or too long."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app could not be loaded."
+msgstr "This app could not be loaded."
+
+#: ../../packages/chat-ui/src/chat/mcp-app-view.tsx
+msgid "This app tried to load another page, so it was closed."
+msgstr "This app tried to load another page, so it was closed."
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."

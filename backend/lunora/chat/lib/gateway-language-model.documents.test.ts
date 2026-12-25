@@ -5,7 +5,7 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 
-import { withoutUnreadableDocuments } from "./gateway-language-model";
+import { withoutUnreadableDocuments, withProviderToolNames } from "./gateway-language-model";
 
 const options = {
     prompt: [
@@ -34,5 +34,25 @@ describe(withoutUnreadableDocuments, () => {
 
     it("leaves the call alone for a provider that reads documents", () => {
         expect(withoutUnreadableDocuments(options, "openrouter")).toBe(options);
+    });
+});
+
+describe(withProviderToolNames, () => {
+    it("cleans the name of a call and of its result alike, and leaves a good name", () => {
+        const call = (toolName: string) => {
+            return { input: {}, toolCallId: "c1", toolName, type: "tool-call" };
+        };
+        const result = (toolName: string) => {
+            return { output: { type: "text", value: "ok" }, toolCallId: "c1", toolName, type: "tool-result" };
+        };
+        const prompt = [
+            { content: [{ text: "Listing.", type: "text" }, call("mcp_Files__files.list"), call("webSearch")], role: "assistant" },
+            { content: [result("mcp_Files__files.list")], role: "tool" },
+        ] as unknown as LanguageModelV3CallOptions["prompt"];
+
+        expect(withProviderToolNames(prompt)).toStrictEqual([
+            { content: [{ text: "Listing.", type: "text" }, call("mcp_Files__files_list"), call("webSearch")], role: "assistant" },
+            { content: [result("mcp_Files__files_list")], role: "tool" },
+        ]);
     });
 });

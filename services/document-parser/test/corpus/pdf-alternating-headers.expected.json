@@ -1,0 +1,6 @@
+{
+    "mustContain": ["The estuary floods twice a day.", "Herons fish along the channel."],
+    "mustNotContain": ["The Long River", "Page 1", "Page 2"],
+    "pages": 6,
+    "tables": 0
+}

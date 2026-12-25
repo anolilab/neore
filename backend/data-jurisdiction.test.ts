@@ -7,12 +7,12 @@
  * a jurisdiction receives the one setting, that the setting defaults to `eu`, and that the
  * Durable Objects (pinned by the schema, not by this setting) agree with that default.
  */
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { DATA_JURISDICTION_ENV, resolveDataJurisdiction } from "./lunora/lib/data-jurisdiction";
+import { DATA_JURISDICTION_ENV, resolveDataJurisdiction, SHARD_JURISDICTION } from "./lunora/lib/data-jurisdiction";
 
 const REPO_ROOT = join(import.meta.dirname, "..");
 const read = (path: string): string => readFileSync(join(REPO_ROOT, path), "utf8");
@@ -83,7 +83,16 @@ describe("data jurisdiction", () => {
     it("pins the Durable Objects to eu in the schema, the generated app and the baseline", () => {
         expect(read("backend/lunora/schema.ts")).toMatch(RE_5);
         expect(read("backend/lunora/_generated/app.ts")).toContain('declareAppJurisdiction("eu");');
-        expect(JSON.parse(read("backend/lunora/.lunora-schema.json")).jurisdiction).toBe("eu");
+        expect(JSON.parse(read("backend/lunora/.lunora-schema.json")).jurisdiction).toBe(SHARD_JURISDICTION);
+    });
+
+    it("makes a shard client in one place, which pins it", () => {
+        const sources = globSync(["lunora/**/*.ts", "src/**/*.ts"], { cwd: import.meta.dirname }).filter(
+            (path) => !path.includes("_generated") && !path.endsWith(".test.ts"),
+        );
+        const makers = sources.filter((path) => read(`backend/${path}`).includes("createShardClient("));
+
+        expect(makers).toStrictEqual(["lunora/lib/app-shard-client.ts"]);
     });
 
     it("reaches the Alchemy step from the workflow", () => {

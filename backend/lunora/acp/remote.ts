@@ -1351,6 +1351,8 @@ export const answerHostPermission = authMutation
         channel: v.optional(v.literal("push-action")),
         decline: v.optional(v.boolean()),
         optionId: v.optional(v.string().max(128)),
+        // The client's word that it showed the request's plan whole. An app from before plans were shown cannot say so, and its allow is refused.
+        planShown: v.optional(v.literal(true)),
         requestId: v.string().max(128),
         threadId: v.id("threads"),
     })
@@ -1390,6 +1392,10 @@ export const answerHostPermission = authMutation
 
         // Only an option the agent offered, and only allow-once or reject-once: `waitingRequests` lists no other.
         if (!declining && request.options.every((option) => option.optionId !== args.optionId)) {
+            if (request.planMissing === true) {
+                throw new LunoraError("BAD_REQUEST", "This request proposes a plan that only your computer shows. Read it and allow it there.");
+            }
+
             throw new LunoraError(
                 "BAD_REQUEST",
                 request.tainted === true || request.restored === true
@@ -1410,6 +1416,13 @@ export const answerHostPermission = authMutation
 
         if (channelProblem !== undefined) {
             throw new LunoraError("BAD_REQUEST", channelProblem);
+        }
+
+        if (allowing && request.plan !== undefined && args.planShown !== true) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                "This request proposes a plan that this version of the app does not show. Update or reload the app, or allow it on your computer.",
+            );
         }
 
         // One answer per request: a second tap, or the phone and the web at once, finds the first still on its way.

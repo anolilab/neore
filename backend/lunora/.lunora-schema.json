@@ -27638,6 +27638,18 @@
           "optional": true,
           "unique": false
         },
+        "hostReplyId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "hostRevivedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostState": {
           "kind": "union",
           "nullable": false,
@@ -39382,6 +39394,12 @@
     "threadPurgeMarks": {
       "commitOrdered": false,
       "fields": {
+        "claimedUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "purgedAt": {
           "kind": "number",
           "nullable": false,

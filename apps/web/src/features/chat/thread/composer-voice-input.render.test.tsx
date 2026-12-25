@@ -167,6 +167,65 @@ describe("ComposerVoiceInput", () => {
         expect(scribe.startScribeSession).toHaveBeenCalledTimes(2);
     });
 
+    it("adds the words to what is in the box now: text typed before and after them while dictating stays", async () => {
+        render(<ComposerVoiceInput />);
+        await startTake();
+        hear("first", true);
+        act(() => useChatUIStore.getState().setComposerText(`Intro. ${composerText()} and more typed`));
+        hear("second", true);
+
+        expect(composerText()).toBe("Intro. Dear team, first second and more typed");
+
+        // The person emptied the box and wrote something else: the next words follow it, and nothing typed is lost.
+        act(() => useChatUIStore.getState().setComposerText("Something else"));
+        hear("third", true);
+
+        expect(composerText()).toBe("Something else third");
+    });
+
+    it("lets a take go when the chat changes: the microphone stops and nothing reaches the next chat's draft", async () => {
+        const view = render(<ComposerVoiceInput threadId="chat-a" />);
+
+        await startTake();
+        hear("for chat a", true);
+        expect(composerText()).toBe("Dear team, for chat a");
+
+        const spoken = recognition.current;
+
+        view.rerender(<ComposerVoiceInput threadId="chat-b" />);
+        act(() => useChatUIStore.getState().setComposerText("chat b draft"));
+
+        expect(spoken?.abort).toHaveBeenCalledOnce();
+
+        act(() => spoken?.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "late words" }, isFinal: true }] }));
+        expect(composerText()).toBe("chat b draft");
+        expect(button("Voice input")).toBeTruthy();
+    });
+
+    it("releases a microphone that was still being asked for when the composer goes", async () => {
+        stubRealtime();
+
+        const cancel = vi.fn();
+        let open: (session: { cancel: () => void; stop: () => Promise<void> }) => void = () => {};
+
+        scribe.fetchScribeToken.mockResolvedValue("token");
+        scribe.startScribeSession.mockReturnValueOnce(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in the compiler's `lib` yet
+            new Promise((resolve) => {
+                open = resolve;
+            }),
+        );
+
+        const view = render(<ComposerVoiceInput />);
+
+        await userEvent.click(button("Voice input"));
+        await waitFor(() => expect(scribe.startScribeSession).toHaveBeenCalledOnce());
+        view.unmount();
+
+        await act(async () => open({ cancel, stop: async () => {} }));
+        expect(cancel).toHaveBeenCalledOnce();
+    });
+
     describe("a button that cannot start", () => {
         /** The reason the button gives, once it has refused a click and the keyboard shortcut. */
         const refusal = async (): Promise<string | undefined> => {

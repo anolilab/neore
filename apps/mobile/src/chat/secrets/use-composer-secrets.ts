@@ -127,5 +127,7 @@ export const useComposerSecrets = ({ draft, isShown, onSend }: { draft: DraftSto
                 draft.set(withSecretLine(draft.get(), containsSecret(value) ? [value] : [], decision.line));
             }
         },
+        /** The draft as it may be written to disk: tokens for every secret, no value. */
+        storable: held.forStorage,
     };
 };

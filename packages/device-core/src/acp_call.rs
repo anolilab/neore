@@ -2353,6 +2353,7 @@ mod tests {
                 details_complete: true,
                 folder: "neore".into(),
                 local_only: false,
+                plan: None,
                 options: vec![OfferedOption {
                     kind: "allow_once".into(),
                     name: "Yes".into(),
@@ -2480,6 +2481,7 @@ mod tests {
             details_complete: true,
             folder: "neore".into(),
             local_only: false,
+            plan: None,
             options: options
                 .iter()
                 .map(|(kind, option_id)| OfferedOption {

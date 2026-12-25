@@ -1,8 +1,8 @@
 /**
  * POST /internal/transcription — speech-to-text for the backend, nothing persisted.
  *
- * The mobile composer's voice input sends one recorded clip through the backend
- * (`voice/transcription.ts:transcribeClip`) to here. The clip arrives as base64,
+ * The mobile composer's voice input sends one recording through the backend
+ * (`backend/lunora/voice/lib/transcribe.ts`) to here. It arrives as base64,
  * goes to the provider, and only the text comes back; the audio is never
  * written anywhere. The cost is per second of audio, from the duration the
  * provider reports (the client's own figure only when the provider gives
@@ -33,14 +33,18 @@ const TRANSCRIPTION_MODEL_API_ID = "whisper-1";
 /** $0.006 per minute of audio. */
 export const TRANSCRIPTION_COST_PER_SECOND_MICRODOLLARS = 100;
 
-/** Longest base64 clip accepted: about a minute of the app's compressed mono recording, with room to spare. */
-export const MAX_TRANSCRIPTION_AUDIO_BASE64 = 2_000_000;
+/**
+ * Longest base64 recording accepted: the 3 MiB the backend's route takes (`MAX_RECORDING_BODY_BYTES`), as base64, with room to spare.
+ * About ten minutes of the app's compressed mono recording.
+ */
+export const MAX_TRANSCRIPTION_AUDIO_BASE64 = 4_500_000;
 
-const TRANSCRIPTION_TIMEOUT_MS = 45_000;
+/** The provider's deadline: a longer recording takes it longer. The backend waits a little more (`voice/lib/transcribe.ts`). */
+const transcriptionTimeoutMs = (seconds: number): number => 45_000 + seconds * 150;
 
 const transcriptionRequestSchema = z.object({
     audio: z.string().min(1).max(MAX_TRANSCRIPTION_AUDIO_BASE64),
-    durationSeconds: z.number().positive().max(120),
+    durationSeconds: z.number().positive().max(660),
     orgId: z.string().max(200).optional(),
     providerApiKey: z.string().min(1).max(500).optional(),
     requestId: z.string().min(1).max(200),
@@ -84,7 +88,7 @@ transcriptionRouter.post("/internal/transcription", async (c) => {
     try {
         const { createOpenAI } = await import("@ai-sdk/openai");
         const result = await experimental_transcribe({
-            abortSignal: AbortSignal.timeout(TRANSCRIPTION_TIMEOUT_MS),
+            abortSignal: AbortSignal.timeout(transcriptionTimeoutMs(body.durationSeconds)),
             audio: body.audio,
             model: createOpenAI({ apiKey }).transcription(TRANSCRIPTION_MODEL_API_ID),
         });

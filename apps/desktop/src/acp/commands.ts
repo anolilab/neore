@@ -26,9 +26,10 @@
  * that has been acted on has its envelope removed, so the prompt text does not stay on disk. The window between a
  * command being acted on and that write is not atomic: a process killed inside it acts on the command twice.
  */
-import { mkdir, open, readFile, rename } from "node:fs/promises";
+import { mkdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
+import { ReplacedNotSyncedError, writeFileAtomic } from "../atomic-file";
 import type { Signed } from "../device/types";
 import type { HandoffRequest } from "./handoff/types";
 import type { HostAnswer } from "./question";
@@ -280,21 +281,6 @@ interface Receipt {
     held?: { envelope: string; signature: string };
     refusal?: string;
 }
-
-/** Makes the rename itself durable. Windows cannot open a folder to sync it, and does not need to. */
-const syncDirectory = async (directory: string): Promise<void> => {
-    if (process.platform === "win32") {
-        return;
-    }
-
-    const handle = await open(directory, "r");
-
-    try {
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
-};
 
 const parsedEnvelope = (envelope: string): Record<string, unknown> => {
     try {
@@ -923,22 +909,12 @@ export class HostCommands {
 
         await mkdir(path.dirname(receiptFile), { recursive: true });
         const content = JSON.stringify({ receipts: [...this.receipts].map(([callId, receipt]) => entryOf(callId, receipt)) });
-        const handle = await open(`${receiptFile}.tmp`, "w", 0o600);
 
         try {
-            await handle.writeFile(content);
-            // On disk, not in the page cache: the receipt is the only thing that stops a redelivered command running twice.
-            await handle.sync();
-        } finally {
-            await handle.close();
-        }
-
-        await rename(`${receiptFile}.tmp`, receiptFile);
-
-        try {
-            await syncDirectory(path.dirname(receiptFile));
+            // Synced before the rename and the folder after it: the receipt is the only thing that stops a redelivered command running twice.
+            await writeFileAtomic(receiptFile, content, { mode: 0o600 });
         } catch (error) {
-            throw renamedError(error);
+            throw error instanceof ReplacedNotSyncedError ? renamedError(error.cause) : error;
         }
     }
 }
