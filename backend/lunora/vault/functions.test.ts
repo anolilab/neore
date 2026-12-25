@@ -81,7 +81,9 @@ describe("deleteAttachments", () => {
     it("refuses a list of more than 100 ids, so one call reads a bounded number of rows", async () => {
         const attachmentIds = Array.from({ length: 101 }, (_, index) => `id-${String(index)}`);
 
-        await expect(harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds } as never)).rejects.toThrow();
+        await expect(harness.withIdentity({ userId: OWNER } as never).mutation(deleteAttachments as never, { attachmentIds } as never)).rejects.toThrow(
+            /array length <= 100/u,
+        );
     });
 
     it("leaves another user's attachment and a malformed id alone", async () => {
