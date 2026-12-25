@@ -82,26 +82,28 @@ const CommentItem = ({
                     {comment.bodyTruncated === true && <p className="text-muted-foreground mt-1 text-xs">{t`This comment is cut short.`}</p>}
                 </>
             ) : (
-                <CommentComposer
-                    initial={box.text}
-                    label={t`Edit your comment`}
-                    onCancel={finish}
-                    onChange={change}
-                    onSubmit={async (body) => {
-                        const outcome = await edit.mutateAsync({ body, commentId: comment.id, original: box.original });
+                <div className="pt-1.5">
+                    <CommentComposer
+                        initial={box.text}
+                        label={t`Edit your comment`}
+                        onCancel={finish}
+                        onChange={change}
+                        onSubmit={async (body) => {
+                            const outcome = await edit.mutateAsync({ body, commentId: comment.id, original: box.original });
 
-                        if (outcome.status === "ok") {
-                            finish();
+                            if (outcome.status === "ok") {
+                                finish();
 
-                            return null;
-                        }
+                                return null;
+                            }
 
-                        return outcome.status === "changed"
-                            ? t`This comment changed on ${hostLabel} since you opened it. Copy your text, cancel, and edit the new version.`
-                            : messages.write(outcome);
-                    }}
-                    submitLabel={t`Save`}
-                />
+                            return outcome.status === "changed"
+                                ? t`This comment changed on ${hostLabel} since you opened it. Copy your text, cancel, and edit the new version.`
+                                : messages.write(outcome);
+                        }}
+                        submitLabel={t`Save`}
+                    />
+                </div>
             )}
         </>
     );

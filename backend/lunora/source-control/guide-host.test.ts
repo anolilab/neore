@@ -221,8 +221,8 @@ describe("beginHostGuide", () => {
     describe("on a computer limited to some projects", () => {
         const insertProject = async (title: string, userId = ownerId): Promise<string> =>
             (await run(async (ctx) => await ctx.db.insert("projects", { createdAt: 0, title, userId }))) as string;
-        const addRepo = async (projectId: string, userId = ownerId): Promise<void> => {
-            await run(async (ctx) => await ctx.db.insert("projectRepositories", { createdAt: 0, projectId, url: "https://github.com/octo/hello.git", userId }));
+        const addRepo = async (projectId: string, userId = ownerId, url = "https://github.com/octo/hello.git"): Promise<void> => {
+            await run(async (ctx) => await ctx.db.insert("projectRepositories", { createdAt: 0, projectId, url, userId }));
         };
         const limitTo = async (deviceId: string, projectIds: string[]): Promise<void> => {
             await run(async (ctx) => await ctx.db.patch("devices", deviceId, { projectIds }));
@@ -243,6 +243,20 @@ describe("beginHostGuide", () => {
 
             expect(started).toMatchObject({ status: "started" });
             expect(thread).toMatchObject({ _id: started.threadId, projectId });
+        });
+
+        it.each([
+            ["gitlab.com/octo/hello", "https://gitlab.com/octo/hello"],
+            ["gitlab.com/octo/hello", "https://gitlab.com/octo/hello.git"],
+            ["dev.azure.com/octo/shop/hello", "https://dev.azure.com/octo/shop/_git/hello"],
+        ])("finds the project that lists %s as %s", async (repo, url) => {
+            const deviceId = await pairedDevice(ownerId);
+            const projectId = await insertProject("Hello");
+
+            await addRepo(projectId, ownerId, url);
+            await limitTo(deviceId, [projectId]);
+
+            await expect(begin(deviceId, { repository: repo })).resolves.toMatchObject({ status: "started" });
         });
 
         it("never starts in a worktree, even when the project's option is on: the guide works on the pull request's own branch", async () => {

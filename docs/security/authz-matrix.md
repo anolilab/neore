@@ -509,10 +509,10 @@ for a schema table that is neither policed nor listed:
 | `chat_tool_permissions.setLowRiskTrustedServer` | mutation | authMutation + RL | — | caller-scoped (ctx.user); an MCP server must be one the caller saved | ok |
 | `chat_tool_permissions.setToolPermission` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_translate.translateMessage` | action | authAction + RL | actionCache | caller-scoped (ctx.user); cache key includes the caller id, text comes from the caller; guests refused; a cache miss is charged to the daily text quota, output budget scaled to the text | ok |
-| `coding_agents_execute.createPullRequest` | action | authAction + RL | codingAgentRuns | caller-scoped (ctx.user) | ok |
+| `coding_agents_execute.createPullRequest` | action | authAction + RL | codingAgentRuns, connector grants, sourceControlConnections | caller-scoped (ctx.user): with the caller's own sign-in for the server the run's repository is on | ok |
 | `coding_agents_functions.cancelRun` | mutation | authMutation + RL | codingAgentRuns | row.userId == caller | ok |
 | `coding_agents_functions.getLatestRunForTask` | query | authQuery | tasks | row.userId == caller | ok |
-| `coding_agents_functions.getRun` | query | authQuery | codingAgentRuns | row.userId == caller | ok |
+| `coding_agents_functions.getRun` | query | authQuery | codingAgentRuns, sourceControlConnections | row.userId == caller | ok |
 | `coding_agents_functions.startSetupFix` | mutation | authMutation + RL | codingAgentRuns | row.userId == caller | ok — new; starts a run on the caller's own failed run's repository and branch, only for a fixable setup step, one fix at a time (a retry only after the newest fix ended failed or cancelled) |
 | `coding_agents_functions.setCodingAgentCommitIdentity` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok — new; chooses the agent or the person as the commit author for the caller's own runs |
 | `coding_agents_functions.approveRepoSetup` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok — new; records that the caller approved running one repository's `.neore/setup` at one commit, so the caller's own runs may execute it; refused unless the request's own sign-in is the owner's live session (an admin acting as them, a browser extension's grant, a token with no session are refused), for a deleting account, for a malformed id, a bad or over-long repository, and for a run that is not the caller's, or did not ask for that repository and commit; capped |

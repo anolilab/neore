@@ -160,6 +160,8 @@ const FORBIDDEN_REASON = /^403 Forbidden - (?<reason>\S.*)$/u;
 export interface GitlabHost {
     api: string;
     askGraphql: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
+    /** With its `.git`: GitLab redirects a clone without it. */
+    cloneUrl: (address: string) => string;
     mergeRequestPath: (ref: PullRequestRef) => string;
     /** A GraphQL write. Its answer that cannot be read is unconfirmed: the host has taken it. */
     mutate: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
@@ -215,6 +217,7 @@ export const createGitlabHost = ({ basePath = "", origin }: GitlabServer): Gitla
     return {
         api,
         askGraphql,
+        cloneUrl: (address) => `${webRoot}/${projectOf(address)}.git`,
         mergeRequestPath,
         mutate: async (request, query, variables, schema) => {
             try {

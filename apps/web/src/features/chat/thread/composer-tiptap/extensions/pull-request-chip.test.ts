@@ -135,7 +135,7 @@ describe("a pasted pull request link", () => {
         ["a link with text around it", "see https://github.com/octo/hello/pull/12 now"],
         ["a link on a second line of the paste", `${LINK}\nnext`],
         ["an issue link", "https://github.com/octo/hello/issues/12"],
-        ["another host", "https://gitlab.com/octo/hello/-/merge_requests/12"],
+        ["a host that is no Git server", "https://example.com/octo/hello/pull/12"],
         ["a link to a comment", `${LINK}#issuecomment-1`],
     ])("stays text for %s", (_label, pasted) => {
         const instance = create();

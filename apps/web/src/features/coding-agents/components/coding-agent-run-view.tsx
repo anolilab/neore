@@ -23,6 +23,7 @@ import { ChevronRight, CircleStop, ExternalLink, GitPullRequest, Loader2, Square
 import type { FC } from "react";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { repoLabel } from "@/features/projects/lib/repositories";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
@@ -108,11 +109,6 @@ const RunLog: FC<{ isLive: boolean; log: string }> = ({ isLive, log }) => {
 };
 
 const AGENT_LABEL: Record<CodingAgentRun["agent"], string> = { claude_code: "Claude Code", codex: "OpenAI Codex" };
-
-const GITHUB_PREFIX = /^https:\/\/(?:www\.)?github\.com\//u;
-const DOT_GIT_SUFFIX = /\.git$/u;
-
-const repoLabel = (repoUrl: string): string => repoUrl.replace(GITHUB_PREFIX, "").replace(DOT_GIT_SUFFIX, "");
 
 const STATUS_VARIANT: Record<CodingAgentRun["status"], "default" | "destructive" | "secondary"> = {
     cancelled: "secondary",
@@ -270,7 +266,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                     />
                 )}
                 <SetupApprovalButton approval={run.setupApprovalNeeded} key={run._id} runId={run._id} />
-                {run.prUrl?.startsWith("https://github.com/") && (
+                {run.prUrl?.startsWith("https://") && (
                     <a className={buttonVariants({ size: "sm", variant: "outline" })} href={run.prUrl} rel="noopener noreferrer" target="_blank">
                         <ExternalLink aria-hidden="true" />
                         {t`View pull request`}

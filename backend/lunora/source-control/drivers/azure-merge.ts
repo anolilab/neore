@@ -15,7 +15,7 @@ import { branchOf, loginOf, mergedHeadOf, pullSchema, refOf, requireSha, sameId,
 import type { AzurePolicies } from "./azure-policies";
 
 /** The host refuses a longer description. */
-const DESCRIPTION_MAX_CHARS = 4000;
+export const DESCRIPTION_MAX_CHARS = 4000;
 const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 /** How often, and how far apart, a merge or revert the host runs in the background is looked at. */
