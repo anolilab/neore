@@ -27,8 +27,11 @@ import {
 } from "../../devices/lib/constants";
 import type { DeviceManifestTool } from "../../devices/lib/manifest";
 import { capUtf8 } from "../../devices/lib/signing";
+import { parseSimulatorOutput } from "../../devices/lib/simulator-output";
 import { computeTaint, computeUnattendedTaint, mergeTaint } from "../../devices/lib/taint";
 import { toolsLogger } from "../../lib/logger";
+import { type ScreenshotFields, screenshotModelOutput } from "../tools/screenshot-output";
+import toonEncodeOutput from "../tools/toon-encode";
 import { sleep } from "../tools/utilities";
 
 /** Where a device runtime tool goes. The runtime name alone cannot say. */
@@ -74,7 +77,7 @@ export const deviceRuntimeToolName = (deviceId: string, toolName: string, taken:
  */
 export type DeviceToolOutput =
     | { error: string; ok: false; output?: string; status?: "denied" | "expired" | "failed" }
-    | { backgrounded?: boolean; exitCode?: number; ok: true; output: string; truncated?: boolean };
+    | { backgrounded?: boolean; exitCode?: number; ok: true; output: string; screenshot?: string; screenshotFormat?: string; truncated?: boolean };
 
 interface CallState {
     createdAt: number;
@@ -130,6 +133,17 @@ export const toDeviceToolOutput = (state: CallState | null): DeviceToolOutput =>
 /** What the model is told of a machine nobody sits at: it is refused there after outside content, so it asks for everything it needs at once. */
 const unattendedNote = (name: string): string =>
     `Runs on the user's own machine "${name}" without asking anyone, under rules its owner set there. It is refused once this chat has read outside content, the result of a device tool included, so ask for everything you need from the machine in one step.`;
+
+/** A simulator's answer, with the picture of its screen in the fields the browser tool has its own in: it is stored, shown and given to the model the same way. */
+const withScreenshot = (output: DeviceToolOutput): DeviceToolOutput => {
+    if (!output.ok) {
+        return output;
+    }
+
+    const { text, ...screenshot } = parseSimulatorOutput(output.output);
+
+    return { ...output, ...screenshot, output: text };
+};
 
 type DeviceCtx = Pick<ActionCtx, "runMutation" | "runQuery">;
 
@@ -194,6 +208,7 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
 
     for (const device of context.devices) {
         for (const manifestTool of device.tools as DeviceManifestTool[]) {
+            const isSimulator = manifestTool.kind === "simulator";
             const runtimeName = deviceRuntimeToolName(device.deviceId, manifestTool.name, descriptors);
 
             descriptors.set(runtimeName, { deviceId: device.deviceId, deviceName: device.name, toolName: manifestTool.name });
@@ -221,9 +236,28 @@ export const buildDeviceTools = async (ctx: DeviceCtx, options: { impersonated?:
 
                     toolsLogger.debug(`[DEVICE] Call ${created.callId} → ${device.name}:${manifestTool.name}`);
 
-                    return toDeviceToolOutput(await awaitDeviceCall(ctx, created.callId as Id<"deviceCalls">, { abortSignal }));
+                    const callId = created.callId as Id<"deviceCalls">;
+                    const output = toDeviceToolOutput(await awaitDeviceCall(ctx, callId, { abortSignal }));
+
+                    if (!isSimulator) {
+                        return output;
+                    }
+
+                    const shown = withScreenshot(output);
+
+                    if (shown.ok && shown.screenshot !== undefined) {
+                        // The run has its answer whether or not this works; a row that keeps its picture goes with the sweep.
+                        await ctx.runMutation(internal.devices.internal.dropDeviceCallPicture, { callId }).catch((error: unknown) => {
+                            toolsLogger.warn("[DEVICE] A picture stayed in its call", { callId, error: String(error) });
+                        });
+                    }
+
+                    return shown;
                 },
                 inputSchema: jsonSchema(manifestTool.inputSchema as Parameters<typeof jsonSchema>[0]),
+                ...(isSimulator && {
+                    toModelOutput: ({ output }: { output: unknown }) => screenshotModelOutput(output as ScreenshotFields) ?? toonEncodeOutput(output),
+                }),
             }) as ToolSet[string];
         }
     }

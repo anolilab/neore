@@ -66,3 +66,6 @@
   there is no such field. Reasoning: `docs/agents/desktop-agent-sign-in.md`.
 - **Browser tools** (`kind: "browser"`): the one kind whose envelope carries `agentId` and `agentName` (`createDeviceCall`), taken from the
   thread's agent and only when that agent is the device owner's own: they choose the browser profile, so never take either from a request.
+- **Simulator tools** (`kind: "simulator"`, `lib/simulator-output.ts`): their signed output is JSON with words and a small JPEG, and only that is taken
+  for a picture. `chat/lib/device-tools.ts` puts it in the browser tool's `screenshot` fields, so it is stored as a chat file, signed for its owner and hidden
+  in a snapshot as that one is (`agent/tool-output-media.ts`: always stored, never kept in a row), and takes it out of the `deviceCalls` row once the run has it.

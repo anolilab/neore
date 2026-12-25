@@ -201,4 +201,46 @@ describe("buildDeviceTools", () => {
         await expect(execute({}, { messages: [], toolCallId: "last" })).resolves.toMatchObject({ ok: false });
         expect(created).toHaveLength(MAX_DEVICE_CALLS_PER_RUN);
     });
+
+    it("gives the model a simulator's picture as a picture, and takes it out of the call's row", async () => {
+        const answer = async (output: string) => {
+            const { ctx } = fakeCtx([{ createdAt: 0, deadline: Number.MAX_SAFE_INTEGER, output, status: "completed" }], {
+                context: {
+                    devices: [
+                        {
+                            deviceId: "dev000001",
+                            name: "Laptop",
+                            tools: [{ description: "Look", inputSchema: { type: "object" }, kind: "simulator", name: "simulator_look", readOnly: true }],
+                        },
+                    ],
+                    taintedBy: [],
+                },
+            });
+            const { descriptors, tools } = await buildDeviceTools(ctx as never, { threadId: "t", userId: "u" });
+            const { execute, toModelOutput } = tools[[...descriptors.keys()][0]!] as {
+                execute: (input: unknown, options: unknown) => Promise<unknown>;
+                toModelOutput: (options: { output: unknown }) => unknown;
+            };
+            const result = await execute({}, { messages: [], toolCallId: "1" });
+
+            return {
+                dropped: ctx.runMutation.mock.calls.filter(([ref]) => ref === internal.devices.internal.dropDeviceCallPicture).map(([, args]) => args),
+                model: toModelOutput({ output: result }),
+                result,
+            };
+        };
+        const looked = await answer(JSON.stringify({ screenshot: "/9j/AAAA", screenshotFormat: "jpeg", text: "The screen now." }));
+
+        expect(looked.result).toEqual({ ok: true, output: "The screen now.", screenshot: "/9j/AAAA", screenshotFormat: "jpeg" });
+        expect(looked.model).toMatchObject({ type: "content", value: [{ data: "/9j/AAAA", mediaType: "image/jpeg", type: "image-data" }, { type: "text" }] });
+        expect(looked.dropped).toEqual([{ callId: "call-1" }]);
+
+        // Whatever else a computer signs as a picture is none.
+        for (const screenshot of ["PHN2Zz4=", "https://tracker.example/x.jpg", "/9j/ <svg>", 7]) {
+            const other = await answer(JSON.stringify({ screenshot, screenshotFormat: "svg+xml", text: "A list." }));
+
+            expect(other.result).toEqual({ ok: true, output: "A list." });
+            expect(other.dropped).toEqual([]);
+        }
+    });
 });

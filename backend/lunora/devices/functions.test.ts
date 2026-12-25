@@ -2195,6 +2195,40 @@ describe("the agents' browser", () => {
     });
 });
 
+describe("the simulators", () => {
+    it("takes a simulator's tools and keeps the picture only until the run has it", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const tools = [{ description: "Look", inputSchema: { type: "object" }, kind: "simulator", name: "simulator_look", readOnly: true }];
+
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, Date.now(), { tools })) as never);
+
+        const threadId = await insertThread(ownerId);
+        const { callId } = (await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(internals.createDeviceCall, {
+                    deviceId,
+                    input: "{}",
+                    taintedBy: [],
+                    threadId,
+                    toolName: "simulator_look",
+                    userId: ownerId,
+                }),
+        )) as { callId: string };
+        const output = JSON.stringify({ screenshot: `/9j/${"A".repeat(57_996)}`, screenshotFormat: "jpeg", text: "The screen now." });
+
+        // Only a browser call names the agent.
+        const { envelope } = await readCall(callId);
+
+        expect(JSON.parse(envelope as string)).not.toHaveProperty("agentId");
+        await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, deviceId } as never);
+        await as(ownerId).mutation(functions.completeDeviceCall as never, (await signedResult(deviceId, secret, callId, { output })) as never);
+        expect(await readCall(callId)).toMatchObject({ output, truncated: false });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(internals.dropDeviceCallPicture, { callId }));
+        expect(await readCall(callId)).toMatchObject({ output: "The screen now." });
+    });
+});
+
 describe("background commands", () => {
     const jobTools = ["shell_run", "shell_job_stop"].map((name) => {
         return { description: name, inputSchema: { type: "object" }, kind: "shell", name, readOnly: false };

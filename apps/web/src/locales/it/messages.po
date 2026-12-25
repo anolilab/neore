@@ -38100,6 +38100,10 @@ msgstr "Scheda centrata semplice"
 msgid "Simplify"
 msgstr "Semplifica"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Simulator screen on {device}"
+msgstr "Schermo del simulatore su {device}"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "poi sostituito"

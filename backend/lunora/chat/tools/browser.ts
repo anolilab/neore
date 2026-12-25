@@ -27,6 +27,7 @@ import {
 } from "../../browser/human-check";
 import { toolsLogger } from "../../lib/logger";
 import { approvedToolCallIds, browserActionNeedsPurchaseApproval, type ClickTargetLook, purchaseTargetNeedsApproval } from "../lib/purchase-gate";
+import { screenshotModelOutput } from "./screenshot-output";
 import toonEncodeOutput from "./toon-encode";
 
 /** A click that reads as a purchase, or whose target cannot be read, runs only once the person has said yes to it. */
@@ -78,9 +79,6 @@ export interface BrowserResult {
     typedText?: string;
     url?: string;
 }
-
-/** A screenshot reference signed for the run (`agent/stored-media.ts`); an unsigned one is an empty string. */
-const SIGNED_URL = /^https?:\/\//u;
 
 /** `result` without its ask's reply key, which is for the card's read only, never the model. */
 const withoutAskRun = (result: BrowserResult): BrowserResult => {
@@ -510,43 +508,8 @@ Use this tool when you need to visit websites, fill forms, scrape data, or inter
     toModelOutput: (_context, { output: saved }) => {
         const output = withoutAskRun(saved);
 
-        // For screenshots, return as image content part
-        if (output.screenshot && output.screenshotFormat) {
-            const { screenshot, screenshotFormat, ...rest } = output;
-            const textPart = toonEncodeOutput(rest);
-
-            return {
-                type: "content" as const,
-                value: [
-                    {
-                        data: screenshot,
-                        mediaType: `image/${screenshotFormat}` as `image/${string}`,
-                        type: "image-data" as const,
-                    },
-                    {
-                        text: textPart.value,
-                        type: "text" as const,
-                    },
-                ],
-            };
-        }
-
-        // A saved result's screenshot moved to storage (`agent/tool-output-media.ts`, the only writer of `screenshotUrl`),
-        // signed for the run only when the row's owner owns it (`agent/stored-media.ts`): the model sees it as an image.
-        const { screenshotUrl, ...unsigned } = output as BrowserResult & { screenshotUrl?: unknown };
-
-        if (typeof screenshotUrl === "string" && SIGNED_URL.test(screenshotUrl)) {
-            return {
-                type: "content" as const,
-                value: [
-                    { type: "image-url" as const, url: screenshotUrl },
-                    { text: toonEncodeOutput(unsigned).value, type: "text" as const },
-                ],
-            };
-        }
-
-        // For text results, use TOON encoding for token efficiency
-        return toonEncodeOutput(output);
+        // Text results use TOON encoding for token efficiency.
+        return screenshotModelOutput(output) ?? toonEncodeOutput(output);
     },
 });
 

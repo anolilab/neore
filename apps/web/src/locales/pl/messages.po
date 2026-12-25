@@ -38100,6 +38100,10 @@ msgstr "Prosta wyśrodkowana karta"
 msgid "Simplify"
 msgstr "Uprość"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Simulator screen on {device}"
+msgstr "Ekran symulatora na {device}"
+
 #: src/features/chat/thread/memory-usage-action.tsx
 msgid "since replaced"
 msgstr "od tego czasu zastąpione"
