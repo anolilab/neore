@@ -99,6 +99,7 @@ import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
+import { READ_DOCUMENT_NOTE, READ_DOCUMENT_TOOL } from "../lib/extracted-text";
 import { pauseOnRateLimit } from "./lib/pause-run";
 import { chatFeatureOf } from "./lib/measured-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
@@ -796,7 +797,13 @@ export const runStreamingAgent = internalAction
                 // Memory, knowledge base, project context and the thread's own
                 // instructions — then a note about attached documents.
                 const instructionList = renderInstructionList(instructions);
-                const additionalParts = [...contextParts, ...(instructionList ? [instructionList] : []), ...(proceduresBlock ? [proceduresBlock] : [])];
+                const additionalParts = [
+                    ...contextParts,
+                    ...(instructionList ? [instructionList] : []),
+                    ...(proceduresBlock ? [proceduresBlock] : []),
+                    // Only while the run still offers `readDocument`: a cut document's marker names a file id, and this says what to do with it.
+                    ...(Object.hasOwn(toolResult.tools, READ_DOCUMENT_TOOL) ? [READ_DOCUMENT_NOTE] : []),
+                ];
 
                 if (runContext.roleCatalog && SUB_AGENT_TOOL_NAME in tools) {
                     additionalParts.push(runContext.roleCatalog);
