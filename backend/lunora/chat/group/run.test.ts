@@ -15,6 +15,7 @@
  * - the session, read straight off the harness identity (`user` is D1 too).
  */
 import { lunoraTest } from "@lunora/testing";
+import { MockLanguageModelV3 } from "ai/test";
 import type { ToolSet } from "ai";
 import { tool } from "ai";
 import { v } from "lunorash/server";
@@ -63,6 +64,10 @@ vi.mock("../../_generated/internal", async (importOriginal) => mappedReferences(
 
 /** `skills` rows by id — the D1 table the harness cannot hold. */
 const skillRows = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+
+vi.mock("../../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../../usage/run-analytics")>()), reportRunEnd: vi.fn() };
+});
 
 vi.mock("./skill-reader", () => {
     return {
@@ -176,6 +181,7 @@ vi.mock("../../lib/utility-model", async (importOriginal) => {
 });
 
 const { continueGroupAfterToolApproval, runGroupTurn } = await import("./run");
+const { reportRunEnd } = await import("../../usage/run-analytics");
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -229,6 +235,7 @@ const fakeProcedures = () => {
             .query(async () => []),
     );
     registry.set("auth_functions:getUserPreferencesQuery", prefs);
+    registry.set("auth_functions:getManagedPreferencesQuery", prefs);
     registry.set("auth_functions:getAgentModulePreferencesQuery", agentPrefs);
     registry.set("auth_functions:getDecryptedProviderKeysQuery", keys);
     registry.set("chat_functions:getThreadSettings", threadSettings);
@@ -379,6 +386,7 @@ const streamStatus = async () => await statusOf(streamId);
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
     skillRows.clear();
+    vi.mocked(reportRunEnd).mockClear();
     speakerModels.clear();
     speakerTools.clear();
     progressProbe.on = false;
@@ -429,6 +437,23 @@ afterEach(() => {
 });
 
 describe("runGroupTurn — supervisor with two routed speakers", () => {
+    it("reports a speaker that failed after another finished as one failed run", async () => {
+        await setGroup("supervisor", ["writer", "checker"]);
+        routerScript.speakers = ["p1", "p2"];
+        speakerModels.set(
+            "INSTR:checker",
+            new MockLanguageModelV3({
+                doStream: async () => {
+                    throw new Error("provider exploded");
+                },
+            }),
+        );
+
+        await expect(runTurn()).rejects.toThrow();
+
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2].outcome)).toEqual(["completed", "failed"]);
+    });
+
     it("falls back to the rotation, without asking the router, when the model filter rules cannot be read", async () => {
         await setGroup("supervisor", ["writer", "checker", "reviewer"]);
         routerScript.speakers = ["p2", "p1"];
@@ -455,6 +480,11 @@ describe("runGroupTurn — supervisor with two routed speakers", () => {
         expect(replies.map((row) => [row.agentName, row.speakerSkillId, row.text])).toStrictEqual([
             ["CHECKER", skillIds.checker, "checker says hi."],
             ["WRITER", skillIds.writer, "writer says hi."],
+        ]);
+        // Each speaker is a run of its own for product analytics.
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => [call[2].feature, call[2].outcome])).toEqual([
+            ["group", "completed"],
+            ["group", "completed"],
         ]);
         // Speaker 2 is a new turn order, explicitly parented on speaker 1's row…
         expect(replies[1].order).toBeGreaterThan(replies[0].order);
@@ -1205,6 +1235,9 @@ describe("runGroupTurn — debate", () => {
             return approval;
         });
 
+        // The speaker that waits is reported by its continuation, not here.
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => call[2].outcome)).toEqual(["completed"]);
+        expect(row.config).toMatchObject({ measured: { feature: "group" }, startedBy: OWNER });
         expect(row.config.group).toMatchObject({
             queue: [skillIds.reviewer],
             skillId: skillIds.checker,
@@ -1231,12 +1264,19 @@ describe("runGroupTurn — debate", () => {
                 await continueGroupAfterToolApproval(ctx, {
                     approvalId: row.approvalId,
                     approved: true,
-                    config: row.config,
+                    config: { ...row.config, startedBy: "collaborator-1" },
                     streamId: resumeStreamId,
                     threadId,
                     userId: OWNER,
                 }),
         );
+
+        // The turn goes on as the owner, but its runs are still those of the person who started it.
+        expect(vi.mocked(reportRunEnd).mock.calls.map((call) => [call[1], call[2].feature, call[2].outcome])).toEqual([
+            [OWNER, "group", "completed"],
+            ["collaborator-1", "group", "completed"],
+            ["collaborator-1", "group", "completed"],
+        ]);
 
         const said = await speakersSaid();
 

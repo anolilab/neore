@@ -6,6 +6,7 @@
  */
 import type { QueryCtx } from "../../_generated/server";
 import { getMembersByUserId } from "./better-auth-queries";
+import { readPolicyState } from "./organization-policy";
 import type { RunPolicy } from "./run-settings";
 import { readRunPolicy } from "./run-settings";
 
@@ -15,6 +16,25 @@ export const isTelemetryOff = (policy: RunPolicy): boolean => {
     }
 
     return policy.kind === "unreadable" || policy.policy.telemetry === "off";
+};
+
+/**
+ * Whether an organization's space has telemetry off, whoever works in it: a collaborator from outside included, whom no membership ties
+ * to its policy. `null` is the personal space.
+ */
+export const isTelemetryOffInOrganization = async (context: Pick<QueryCtx, "db">, organizationId: string | null): Promise<boolean> => {
+    if (organizationId === null) {
+        return false;
+    }
+
+    try {
+        const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
+        const state = readPolicyState(row?.document);
+
+        return state.kind === "unreadable" || (state.kind === "policy" && state.policy.telemetry === "off");
+    } catch {
+        return true;
+    }
 };
 
 /** Whether any organization the person belongs to turned telemetry off: for a sender that cannot say which space it reports from. */
