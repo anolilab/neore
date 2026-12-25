@@ -29,7 +29,7 @@ export const listProfiles = (userData: string, labels: Readonly<Record<string, s
     const ids = new Set([PERSON_PROFILE, ...onDisk, ...Object.keys(labels)].filter((id) => isProfileId(id)));
 
     return [...ids].map((id) => {
-        return { id, label: id === PERSON_PROFILE ? "You" : (labels[id] ?? `Agent ${id.slice("agent-".length)}`) };
+        return { id, label: id === PERSON_PROFILE ? "You" : `Agent: ${labels[id] ?? id.slice("agent-".length)}` };
     });
 };
 

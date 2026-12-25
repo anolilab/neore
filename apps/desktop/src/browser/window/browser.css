@@ -149,6 +149,7 @@ button:disabled {
 }
 
 #find-bar,
+#agent,
 #access {
     align-items: center;
     display: flex;
@@ -213,6 +214,7 @@ button:disabled {
 }
 
 .actions button,
+#agent button,
 #access button {
     border: 1px solid var(--border);
     padding: 2px 12px;

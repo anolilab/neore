@@ -287,6 +287,66 @@ describe("creating a worker on a computer", () => {
         expect(jobsQueueMessages.filter((queued) => queued.body.functionPath.includes("runSubAgent"))).toHaveLength(0);
     });
 
+    describe("the person's account guidance", () => {
+        const sharing = async (device: Device) =>
+            await run(async (context) => await context.db.patch("devices", device.deviceId, { contextPush: true, hostProtocol: MIN_DEVICE_PROTOCOL + 1 }));
+
+        /** An own skill of `userId`, switched on for the owner. */
+        const skillOf = async (userId: string, slug: string) =>
+            await run(async (context) => {
+                const skillId = await context.db.insert("skills", {
+                    category: "general",
+                    description: "How to review",
+                    instructions: `Follow ${slug}.`,
+                    name: slug,
+                    slug,
+                    source: { type: "editor" },
+                    tags: [],
+                    userId,
+                    visibility: "private",
+                });
+
+                await context.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: OWNER });
+            });
+        const contexts = async (): Promise<(string | undefined)[]> =>
+            (await sendCalls()).map((call) => (JSON.parse(call.envelope as string).input as { context?: string }).context);
+
+        it("goes with a worker's first brief and not with the next one", async () => {
+            const device = await pairedDevice();
+
+            await sharing(device);
+            await skillOf(OWNER, "review");
+            await skillOf("someone-else", "theirs");
+
+            const { workerId } = await createHostWorker(device);
+
+            expect(await contexts()).toStrictEqual([expect.stringContaining("Follow review.")]);
+            // The worker's owner's own guidance, never another person's text.
+            expect((await contexts())[0]).not.toContain("Follow theirs.");
+
+            await sessionOpen(device, workerId);
+            await finishTurn(device, workerId);
+            await dispatchFromLead(workerId, "call-2");
+
+            expect(await sendCalls()).toHaveLength(2);
+            expect((await contexts()).filter((context) => context !== undefined)).toHaveLength(1);
+        });
+
+        it("stays home when the computer's owner did not switch sharing on, or an admin acts as the person", async () => {
+            const device = await pairedDevice();
+
+            await skillOf(OWNER, "review");
+            await createHostWorker(device);
+            expect(await contexts()).toStrictEqual([undefined]);
+
+            const other = await pairedDevice();
+
+            await sharing(other);
+            await dispatchFromLead(undefined as never, "call-3", { impersonated: true, name: "Second", runner: { ...hostWorker(other).host, kind: "host" } });
+            expect(await contexts()).toStrictEqual([undefined, undefined]);
+        });
+    });
+
     it("refuses a tool allowlist or a skill, which a coding agent on a computer would never receive", async () => {
         const device = await pairedDevice();
 

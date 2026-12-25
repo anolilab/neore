@@ -11,7 +11,7 @@ import { clearComposerDrafts, saveComposerDraft } from "@/features/chat/split/co
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { GroupProjectContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
+import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
 
 const LINKED_PULL_REQUESTS = /Linked pull requests/u;
 const COPY_AS_MARKDOWN = /^Copy as Markdown/u;
@@ -25,6 +25,14 @@ const linkedPullRequests = vi.hoisted(() => {
 });
 
 // The options menu reads the follow state; these tests are about the row, not the follow items.
+vi.mock("./use-regenerate-title", () => {
+    return {
+        default: () => {
+            return { isLocal: false, isPending: false, regenerate: () => {} };
+        },
+    };
+});
+
 vi.mock("../follows/use-thread-follow", () => {
     return {
         useThreadFollow: () => {
@@ -89,15 +97,17 @@ vi.mock("@tanstack/react-router", () => {
         Link: ({
             "aria-describedby": describedBy,
             children,
+            className,
             onAuxClick,
             to,
         }: {
             "aria-describedby"?: string;
             children: unknown;
+            className?: string;
             onAuxClick?: MouseEventHandler;
             to: string;
         }) => (
-            <a aria-describedby={describedBy} href={to} onAuxClick={onAuxClick}>
+            <a aria-describedby={describedBy} className={className} href={to} onAuxClick={onAuxClick}>
                 {children as never}
             </a>
         ),
@@ -498,6 +508,39 @@ describe("ThreadNode", () => {
         for (const action of ["Pin thread", "Snooze thread", "Archive thread"]) {
             expect(screen.getByRole("button", { name: `${action}: Quarterly plan` })).toBeTruthy();
         }
+    });
+
+    describe("with a reply nobody has read", () => {
+        const unread = { ...baseProps.node, children: [], lastReplyAt: 1 };
+        // eslint-disable-next-line testing-library/no-node-access -- the dot has no role or text: it is the decoration before the "Unread" text
+        const dotOf = () => screen.getByText("Unread").previousElementSibling;
+
+        it("marks the row with a dot and the hidden word", () => {
+            render(<ThreadNode {...baseProps} node={unread} />);
+
+            expect(dotOf()).toBeTruthy();
+        });
+
+        it("drops the dot but keeps the hidden word inside To review, where every chat is unread", () => {
+            render(
+                <GroupToReviewContext value>
+                    <ThreadNode {...baseProps} node={unread} />
+                </GroupToReviewContext>,
+            );
+
+            expect(screen.getByText("Unread")).toBeTruthy();
+            expect(dotOf()).toBeNull();
+        });
+
+        it("keeps the dot on a branch below a chat in To review, which may not have been read", () => {
+            render(
+                <GroupToReviewContext value>
+                    <ThreadNode {...baseProps} node={{ ...unread, branchType: "branch", depth: 1 }} />
+                </GroupToReviewContext>,
+            );
+
+            expect(dotOf()).toBeTruthy();
+        });
     });
 
     describe("with its options menu open", () => {
