@@ -1,6 +1,7 @@
 /**
  * Revoking a host session's gateway token when its owner stops being allowed to run agents for the organization it is billed to: the member
- * left or was removed, the organization was deleted, or its permission cap is no longer `auto`. The mint checks all of these once
+ * left or was removed, the organization was deleted, its permission cap is no longer `auto`, or
+ * its sign-in rule (or a suspension) shuts the account out. The mint checks all of these once
  * (`acp/gateway-token.ts`), and the gateway admits a token on its own row alone, so without this an ex-member keeps calling on the
  * organization's account for the token's 8 hours, up to its budget.
  *
@@ -20,6 +21,7 @@ import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
+import { judgeAccount } from "../organization-security/access-rows";
 import { revokeTokensOfMember } from "./lib/gateway-token";
 import { hostOrganizationRefusalCode } from "./lib/organization-cap";
 
@@ -45,9 +47,12 @@ export const revokeIneligibleHostTokens = internalMutation
             return { revoked: 0 };
         }
 
+        const account = await judgeAccount(ctx, args.userId);
         // A deleted organization has no members left to find, which is what the refusal reads, and no record either.
         const eligible =
-            (await getOrganization(ctx, args.organizationId)) !== null && (await hostOrganizationRefusalCode(ctx, args.organizationId, args.userId)) === null;
+            (await getOrganization(ctx, args.organizationId)) !== null &&
+            (await hostOrganizationRefusalCode(ctx, args.organizationId, args.userId)) === null &&
+            account.status === "ok";
 
         return { revoked: eligible ? 0 : await revokeTokensOfMember(ctx, args.userId, args.organizationId, Date.now()) };
     });

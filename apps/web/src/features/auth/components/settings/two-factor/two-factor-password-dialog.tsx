@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DialogAction } from "@neore/ui/components/dialog-action";
 import { useAppForm } from "@neore/ui/components/form";
 import PasswordInput from "@neore/ui/components/form/password-input";
+import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
 import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -14,6 +15,7 @@ import * as z from "zod";
 
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import twoFactorPassword from "@/features/auth/lib/two-factor-password";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
 import BackupCodesDialog from "./backup-codes-dialog";
@@ -30,10 +32,12 @@ const ENROLLMENT_REDIRECT = "/";
 
 interface TwoFactorPasswordDialogProperties extends ComponentProps<typeof Dialog> {
     classNames?: SettingsCardClassNames;
+    /** Without a password, turning it on needs nothing more here (the server asks for a recent sign-in) and turning it off needs a code. */
+    hasPassword?: boolean;
     isTwoFactorEnabled: boolean;
 }
 
-const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange, ...properties }: TwoFactorPasswordDialogProperties) => {
+const TwoFactorPasswordDialog = ({ classNames, hasPassword = true, isTwoFactorEnabled, onOpenChange, ...properties }: TwoFactorPasswordDialogProperties) => {
     const { authClient, basePath, replace, toast, twoFactor, viewPaths } = useAuth();
     const [showBackupCodesDialog, setShowBackupCodesDialog] = useState(false);
     const [backupCodes, setBackupCodes] = useState<string[]>([]);
@@ -42,15 +46,30 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
     const totpUriRef = useRef<string | null>(null);
     const { t } = useLingui();
 
+    const asksForCode = !hasPassword && isTwoFactorEnabled;
+    const asksForNothing = !hasPassword && !isTwoFactorEnabled;
+
     const formSchema = z.strictObject({
-        password: z.string().min(1, { message: t`Password is required` }),
+        password: asksForNothing ? z.string() : z.string().min(1, { message: asksForCode ? t`One-time password is required` : t`Password is required` }),
     });
+
+    const describeStep = () => {
+        if (asksForNothing) {
+            return t`Add an authenticator app to your account. You need to have signed in within the last 15 minutes.`;
+        }
+
+        if (asksForCode) {
+            return t`Enter a code from your authenticator app to disable two-factor authentication`;
+        }
+
+        return isTwoFactorEnabled ? t`Enter your password to disable two-factor authentication` : t`Enter your password to enable two-factor authentication`;
+    };
 
     const enableTwoFactor = async ({ password }: z.infer<typeof formSchema>) => {
         try {
             const response = await authClient.twoFactor.enable({
                 fetchOptions: { throw: true },
-                password,
+                password: twoFactorPassword(hasPassword, password),
             });
 
             onOpenChange?.(false);
@@ -83,9 +102,13 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
 
     const disableTwoFactor = async ({ password }: z.infer<typeof formSchema>) => {
         try {
+            if (asksForCode) {
+                await authClient.twoFactor.verifyTotp({ code: password, fetchOptions: { throw: true } });
+            }
+
             await authClient.twoFactor.disable({
                 fetchOptions: { throw: true },
-                password,
+                password: twoFactorPassword(hasPassword, password),
             });
 
             toast({
@@ -129,11 +152,7 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
                     <DialogHeader className={classNames?.dialog?.header}>
                         <DialogTitle className={classNames?.title}>{t`Two-Factor Authentication`}</DialogTitle>
 
-                        <DialogDescription className={classNames?.description}>
-                            {isTwoFactorEnabled
-                                ? t`Enter your password to disable two-factor authentication`
-                                : t`Enter your password to enable two-factor authentication`}
-                        </DialogDescription>
+                        <DialogDescription className={classNames?.description}>{describeStep()}</DialogDescription>
                     </DialogHeader>
 
                     <form.AppForm>
@@ -145,28 +164,45 @@ const TwoFactorPasswordDialog = ({ classNames, isTwoFactorEnabled, onOpenChange,
                                 form.handleSubmit();
                             }}
                         >
-                            <form.AppField name="password">
-                                {(field) => (
-                                    <field.FormItem>
-                                        <field.FormLabel className={classNames?.label}>{t`Password`}</field.FormLabel>
+                            {!asksForNothing && (
+                                <form.AppField name="password">
+                                    {(field) => (
+                                        <field.FormItem>
+                                            <field.FormLabel className={classNames?.label}>
+                                                {asksForCode ? t`Code from your authenticator app` : t`Password`}
+                                            </field.FormLabel>
 
-                                        <field.FormControl>
-                                            <PasswordInput
-                                                autoComplete="current-password"
-                                                className={classNames?.input}
-                                                onBlur={field.handleBlur}
-                                                onChange={(e) => {
-                                                    field.handleChange(e.target.value);
-                                                }}
-                                                placeholder={t`Enter your password`}
-                                                value={field.state.value}
-                                            />
-                                        </field.FormControl>
+                                            <field.FormControl>
+                                                {asksForCode ? (
+                                                    <Input
+                                                        autoComplete="one-time-code"
+                                                        className={classNames?.input}
+                                                        inputMode="numeric"
+                                                        onBlur={field.handleBlur}
+                                                        onChange={(e) => {
+                                                            field.handleChange(e.target.value);
+                                                        }}
+                                                        value={field.state.value}
+                                                    />
+                                                ) : (
+                                                    <PasswordInput
+                                                        autoComplete="current-password"
+                                                        className={classNames?.input}
+                                                        onBlur={field.handleBlur}
+                                                        onChange={(e) => {
+                                                            field.handleChange(e.target.value);
+                                                        }}
+                                                        placeholder={t`Enter your password`}
+                                                        value={field.state.value}
+                                                    />
+                                                )}
+                                            </field.FormControl>
 
-                                        <field.FormMessage className={classNames?.error} />
-                                    </field.FormItem>
-                                )}
-                            </form.AppField>
+                                            <field.FormMessage className={classNames?.error} />
+                                        </field.FormItem>
+                                    )}
+                                </form.AppField>
+                            )}
 
                             <DialogFooter className={classNames?.dialog?.footer}>
                                 <Button

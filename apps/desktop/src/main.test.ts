@@ -1058,13 +1058,15 @@ describe("look and application menu", () => {
             .find((item) => item.label === label);
     const menuPayloads = () => fake().payloads.filter((sent) => sent.channel === "neore:menu-command");
 
-    it("creates the site windows hidden, on the dark background, and shows one at its first paint", () => {
+    it("creates the site windows hidden, on the dark background or clear for the macOS material, and shows one at its first paint", () => {
+        const backgroundColor = process.platform === "darwin" ? "#00000000" : "#0e0f11";
+
         fake().ipc.get("neore:open-thread-window")?.(siteSender(), "thread-ready");
 
         const win = fake().windows.at(-1) as FakeWindow;
 
-        expect(mainWindow().options).toMatchObject({ backgroundColor: "#0e0f11", show: false });
-        expect(win.options).toMatchObject({ backgroundColor: "#0e0f11", show: false });
+        expect(mainWindow().options).toMatchObject({ backgroundColor, show: false });
+        expect(win.options).toMatchObject({ backgroundColor, show: false });
         expect(win.shown).toBe(false);
         (win.handlers.get("ready-to-show") as unknown as () => void)();
         expect(win.shown).toBe(true);

@@ -6,6 +6,8 @@
  * vitest in node. The Expo glue lives in sign-in.ts and secure-store.ts.
  */
 
+import { GRANT_REFUSED_BY_ORGANIZATION } from "@neore/client-runtime";
+
 import { trimTrailing } from "../lib/trim-trailing";
 import { StoredGrantNotClearedError } from "./stored-grant-error";
 
@@ -303,13 +305,28 @@ const clearGrantIfCurrent = async (store: GrantStore, token: string): Promise<vo
     }
 };
 
+/** What a refusal's body says, or nothing for one that cannot be read. */
+const readRefusal = async (response: Response): Promise<{ message?: string; reason?: string }> => {
+    try {
+        return (await response.json()) as { message?: string; reason?: string };
+    } catch {
+        return {};
+    }
+};
+
 /**
  * A short-lived JWT for the stored grant, or `null` when the user is signed out:
  * no grant, a 401 (the session is gone), or a 403 (the account is refused, as a
  * guest or a suspended account is). Either drops the grant it sent, so the provider does not
  * retry a session the server will not accept, but never a newer one stored meanwhile. Any other failure throws and keeps the grant.
  */
-export const fetchAccessToken = async (input: { fetch: Fetch; lunoraUrl: string; store: GrantStore }): Promise<string | null> => {
+export const fetchAccessToken = async (input: {
+    fetch: Fetch;
+    lunoraUrl: string;
+    /** Told the server's words when an organization's sign-in rule ended the session. */
+    onRefusedByOrganization?: (message: string) => void;
+    store: GrantStore;
+}): Promise<string | null> => {
     const grant = await input.store.get();
 
     if (!grant) {
@@ -326,7 +343,13 @@ export const fetchAccessToken = async (input: { fetch: Fetch; lunoraUrl: string;
     }
 
     if (response.status === 401 || response.status === 403) {
+        const refusal = await readRefusal(response);
+
         await clearGrantIfCurrent(input.store, grant.token);
+
+        if (refusal.reason === GRANT_REFUSED_BY_ORGANIZATION && refusal.message) {
+            input.onRefusedByOrganization?.(refusal.message);
+        }
 
         // eslint-disable-next-line unicorn/no-null -- a signed-out result is null by contract; auth-context compares with null
         return null;

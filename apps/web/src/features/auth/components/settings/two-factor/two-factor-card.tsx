@@ -16,10 +16,12 @@ import type { User } from "@/features/auth/types/auth-core-types";
 import TwoFactorPasswordDialog from "./two-factor-password-dialog";
 
 export interface TwoFactorCardProperties extends SettingsCardProperties {
+    /** Whether the account signs in with a password, which then guards the switch. Without one, a recent sign-in or a code does. */
+    hasPassword?: boolean;
     onShowBackupCodes?: () => void;
 }
 
-const TwoFactorCard = ({ onShowBackupCodes, ...properties }: TwoFactorCardProperties) => {
+const TwoFactorCard = ({ hasPassword = true, onShowBackupCodes, ...properties }: TwoFactorCardProperties) => {
     const [showPasswordDialog, setShowPasswordDialog] = useState(false);
     const { authClient } = useAuth();
     const { t } = useLingui();
@@ -81,6 +83,7 @@ const TwoFactorCard = ({ onShowBackupCodes, ...properties }: TwoFactorCardProper
 
             <TwoFactorPasswordDialog
                 classNames={properties.classNames}
+                hasPassword={hasPassword}
                 isTwoFactorEnabled={isEnabled ?? false}
                 onOpenChange={handlePasswordDialogClose}
                 open={showPasswordDialog}

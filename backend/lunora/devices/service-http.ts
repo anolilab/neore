@@ -21,7 +21,7 @@
 import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { json, readDevicePost } from "../acp/http";
+import { deviceAccessRefusal, json, readDevicePost } from "../acp/http";
 import { HEADLESS_HOST_SERVICE } from "../env";
 import { inSystemShard, systemRunners } from "../lib/http-shard";
 import { MAX_RESULT_PAYLOAD_CHARS } from "./functions";
@@ -66,6 +66,12 @@ export const hostServiceHttpAction = async (context: HttpActionCtx, request: Req
 
     if (!(await systemRunners(ownerId).runQuery(internal.devices.service.verifyServiceRequest, { deviceId, now: Date.now(), payload, signature }))) {
         return unauthorized();
+    }
+
+    const refused = await deviceAccessRefusal(ownerId);
+
+    if (refused) {
+        return refused;
     }
 
     const result = await inSystemShard(
