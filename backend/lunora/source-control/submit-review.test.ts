@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { DraftComment } from "./draft-logic";
-import type { Claim, ClaimedDraft, SentReview, SubmitPorts } from "./submit-review";
+import { HostApiError } from "./origin-fetch";
+import type { Claim, ClaimedDraft, SentComment, SentReview, SubmitPorts } from "./submit-review";
 import { submitDraft } from "./submit-review";
 import type { ReviewSubmission, SubmittedReview } from "./types";
 import type { WriteOutcome } from "./write-host";
@@ -25,10 +26,12 @@ const ports = (
     claim: Claim,
     post: (submission: ReviewSubmission) => Promise<WriteOutcome<{ review: SubmittedReview }>>,
     finish: () => Promise<void> = async () => {},
+    release: () => Promise<void> = async () => {},
 ) => {
     const calls: string[] = [];
     const finished: { lease: number; revision: number; sent: SentReview }[] = [];
     const released: number[] = [];
+    const landed: (SentComment[] | undefined)[] = [];
     const posted: ReviewSubmission[] = [];
     const value: SubmitPorts = {
         claim: async () => {
@@ -47,13 +50,15 @@ const ports = (
 
             return await post(submission);
         },
-        release: async (lease) => {
+        release: async (lease, sent) => {
             calls.push("release");
             released.push(lease);
+            landed.push(sent);
+            await release();
         },
     };
 
-    return { calls, finished, posted, released, value };
+    return { calls, finished, landed, posted, released, value };
 };
 
 const accepted = async (): Promise<WriteOutcome<{ review: SubmittedReview }>> => {
@@ -141,6 +146,43 @@ describe("submitDraft", () => {
         await expect(submitDraft(value)).rejects.toBeInstanceOf(RangeError);
         expect(calls).toEqual(["claim", "post", "release"]);
         expect(finished).toEqual([]);
+    });
+
+    describe("a review the host takes in parts", () => {
+        const stoppedBy = (error: HostApiError) => async (): Promise<WriteOutcome<{ review: SubmittedReview }>> => {
+            return { review: { id: "9", stopped: { error, postedComments: [1] }, url: null }, status: "ok" };
+        };
+
+        it.each([
+            ["a refusal", new HostApiError("no", 422, false, { detail: "The file is locked." }), "The file is locked."],
+            ["a rate limit", new HostApiError("slow down", 429, true), "The host asked to wait before the next part."],
+            ["a lost sign-in", new HostApiError("no", 401), "Your sign-in ended before the next part."],
+        ])("names the comments that landed when %s stops it, and never says the review went out", async (_name, error, why) => {
+            const { calls, landed, value } = ports(claimed(), stoppedBy(error));
+
+            expect(await submitDraft(value)).toEqual({
+                reason: `1 of 2 comments were posted. The rest of the review is still in your draft. ${why}`,
+                status: "rejected",
+            });
+            expect(calls).toEqual(["claim", "post", "release"]);
+            expect(landed).toEqual([[{ body: "nit", id: "c2" }]]);
+        });
+
+        it("says that the host may hold one more when an answer never came", async () => {
+            const { landed, value } = ports(claimed(), stoppedBy(new HostApiError("gone", 0, false, { unconfirmed: true })));
+
+            expect(await submitDraft(value)).toEqual({ status: "unconfirmed" });
+            expect(landed).toEqual([[{ body: "nit", id: "c2" }]]);
+        });
+
+        it("keeps trying to take what landed off the draft, and then leaves the draft locked rather than open to post it twice", async () => {
+            const { calls, value } = ports(claimed(), stoppedBy(new HostApiError("no", 422)), undefined, async () => {
+                throw new Error("database unavailable");
+            });
+
+            expect(await submitDraft(value)).toMatchObject({ status: "rejected" });
+            expect(calls).toEqual(["claim", "post", "release", "release", "release"]);
+        });
     });
 
     it("asks the host for nothing while another submit holds the draft, or there is none", async () => {

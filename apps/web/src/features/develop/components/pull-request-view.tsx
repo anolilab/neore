@@ -259,8 +259,13 @@ const PullRequestView = ({
                     {t`${detail.authorLogin} wants to merge ${plural(detail.commitCount, { one: "# commit", other: "# commits" })} into ${detail.baseBranch} from ${detail.headBranch}`}
                 </p>
                 <p className="text-sm">
-                    <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
-                    <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
+                    {/* A host that gives no totals leaves only the number of files. */}
+                    {detail.lineCountsUnknown !== true && (
+                        <>
+                            <span className="text-success-foreground font-mono">+{detail.additions}</span>{" "}
+                            <span className="text-destructive font-mono">−{detail.deletions}</span>{" "}
+                        </>
+                    )}
                     <span className="text-muted-foreground">{t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}</span>
                 </p>
             </header>

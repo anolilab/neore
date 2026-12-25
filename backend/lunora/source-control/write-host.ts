@@ -27,7 +27,7 @@ const REFUSAL_STATUSES = new Set([400, 405, 409, 422]);
 const REASON_MAX_CHARS = 300;
 
 /** What a write the host answered with an error comes to; a 401 is the caller's to retry. */
-const outcomeOfFailure = (error: HostApiError): WriteOutcome<never> => {
+export const outcomeOfFailure = (error: HostApiError): Exclude<WriteOutcome<object>, { status: "ok" }> => {
     if (error.unconfirmed) {
         return { status: "unconfirmed" };
     }

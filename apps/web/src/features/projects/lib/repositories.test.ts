@@ -26,6 +26,9 @@ describe("storedRepoUrl", () => {
         ["https://github.com/acme/web.git/", "https://github.com/acme/web.git"],
         [" https://www.GitHub.com/acme/web.git ", "https://github.com/acme/web.git"],
         ["https://git.example.com/team/api.git", "https://git.example.com/team/api.git"],
+        ["https://git.example.com/team/api/", "https://git.example.com/team/api"],
+        ["https://acme@dev.azure.com/Acme/shop/_git/web", "https://dev.azure.com/Acme/shop/_git/web"],
+        ["https://token@dev.azure.com/acme/shop/_git/web", undefined],
         ["acme", undefined],
         // What the backend refuses never matches a listed repository.
         ["https://github.com/acme/web?x=1", undefined],
