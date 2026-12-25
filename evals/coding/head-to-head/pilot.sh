@@ -39,10 +39,17 @@ invoke() {
     H2H_OUT="$out/$stage_name/$agent" H2H_AGENT_IDS="$agent" H2H_CLOSED_NET=1 H2H_WINDOW_TOKENS="$(plan window)" EVAL_ACP_WINDOW="$(plan window)" \
         H2H_TOTAL_MAX_USD="$left" H2H_RUN_MAX_USD=4 EVAL_ACP_RUN_MAX_COST_USD=4 EVAL_ACP_MAX_COST_USD="$left" EVAL_ACP_MAX_RUNS="$((runs * count))" \
         EVAL_ACP_REAL_TRACK=a,b,c EVAL_ACP_TASKS="$tasks" EVAL_ACP_RUNS="$count" \
-        "$here/run.sh"
+        "$here/run.sh" || status=$?
+    # run.sh answers 1 whenever the eval's file is not a valid baseline, which a stage of a few tasks always is; 2 and up are its own refusals (bad agent, proxy not started, network not closed).
+    if [ "${status:-0}" -gt 1 ]; then
+        echo "pilot.sh: run.sh refused ($status): the stage stops" >&2
+        return "$status"
+    fi
+    status=0
 }
 
-agents="$(node -e 'process.stdout.write(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).agents).join(" "))' "$here/pilot.json")"
+# PILOT_AGENTS (a space-separated list from pilot.json) runs only those agents: to go on after one agent's invocation of a stage has finished.
+agents="${PILOT_AGENTS:-$(node -e 'process.stdout.write(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).agents).join(" "))' "$here/pilot.json")}"
 
 case "$stage" in
     stage1)
