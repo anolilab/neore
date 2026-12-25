@@ -22,6 +22,7 @@ import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
+import { reviewStandingOf } from "./pr-status";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vThreadComment, vWriteFailed } from "./validators";
@@ -89,6 +90,43 @@ export const getReviewThreads = authAction
         });
 
         ctx.log.event("source_control.get_threads", { status: outcome.status });
+
+        return outcome;
+    });
+
+/** Where the reviews stand at the head on screen: how many reviewers approve it and how many ask for changes, from the newest submitted reviews. */
+export const getReviewStanding = authAction
+    .use(rateLimit("sourceControl/read"))
+    .input({ ...vRef, headSha: v.string().max(MAX_LENGTH.short) })
+    .output(
+        v.union(
+            v.object({
+                approvals: v.number(),
+                changesRequested: v.number(),
+                /** `false` when the host has reviews this read did not list: an earlier verdict may be among them. */
+                complete: v.boolean(),
+                /** Approvals of an earlier commit. */
+                earlierApprovals: v.number(),
+                status: v.literal("ok"),
+                /** Approvals the host names no commit for: of this one or of an earlier one. */
+                undatedApprovals: v.number(),
+            }),
+            vFailed,
+        ),
+    )
+    .action(async ({ args, ctx }) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
+
+        requireCapability(driver, "review.read");
+
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const reviews = await driver.listReviews(request, args, { commits: true });
+
+            return { ...reviewStandingOf(reviews.items, args.headSha), complete: reviews.total <= reviews.items.length };
+        });
+
+        ctx.log.event("source_control.get_review_standing", { status: outcome.status });
 
         return outcome;
     });

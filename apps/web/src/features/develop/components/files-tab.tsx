@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
+import { useReadToEnd } from "../lib/use-read-to-end";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
@@ -497,17 +498,9 @@ const FilesTabContent = ({
         listRoot.current?.focus();
     }, []);
 
-    // The host's pages are bounded by its own ceilings, so reading them to the end is bounded too.
-    // A page that failed stays failed: asking again at once would only spend the read budget.
-    useEffect(() => {
-        if (threads.hasNextPage && !threads.isFetchingNextPage && !threads.isError) {
-            threads.fetchNextPage();
-        }
+    useReadToEnd(threads);
+    useReadToEnd(viewed);
 
-        if (viewed.hasNextPage && !viewed.isFetchingNextPage && !viewed.isError) {
-            viewed.fetchNextPage();
-        }
-    }, [threads, viewed]);
     const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
     // Pages are read one after another, so a push in between can move a file onto a second page: keep its first place.
     const listed = useMemo(

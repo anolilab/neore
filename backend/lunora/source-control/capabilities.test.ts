@@ -39,6 +39,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "review.batchedSubmit": true,
     "review.editComments": true,
     "review.lineComments": true,
+    "review.read": true,
     "review.replies": true,
     "review.resolveDiscussions": true,
     "review.resolveThreads": true,

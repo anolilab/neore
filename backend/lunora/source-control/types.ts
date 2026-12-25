@@ -383,6 +383,8 @@ export interface PullRequestReview {
     /** Empty when the host names no reviewer (a deleted account). */
     authorLogin: string;
     body: string;
+    /** The head commit the verdict was given on. Left out when the host does not say, or no longer has that commit. */
+    commitSha?: string;
     id: string;
     state: ReviewState;
     submittedAt: number;

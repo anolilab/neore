@@ -74,6 +74,8 @@ export interface CreatedPullRequest {
 
 /** What a reviews read may be asked for beyond the newest ones. */
 export interface ListReviewsOptions {
+    /** Name the commit of each verdict (`commitSha`) even where that takes the host another request. */
+    commits?: boolean;
     /**
      * Read every page of reviews, up to the driver's bound, instead of the newest ones only. A PR with more pages than the bound
      * falls back to the newest-and-seen reading, so `total` then exceeds what was listed.

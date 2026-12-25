@@ -313,12 +313,12 @@ msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again fr
 msgstr "{0, plural, other {# 件のチャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
 msgstr "{0, plural, other {# 件のチェックが失敗しています}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, other {# 件のチェックがまだ実行中です}}"
 
@@ -417,7 +417,7 @@ msgid "{0, plural, one {# node} other {# nodes}}"
 msgstr "{0, plural, other {# 個のノード}}"
 
 #. placeholder {0}: rollup.optionalFailing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# optional check failed.} other {# optional checks failed.}}"
 msgstr "{0, plural, other {# 件の任意チェックが失敗しました。}}"
 
@@ -448,22 +448,22 @@ msgid "{0, plural, one {# reply} other {# replies}}"
 msgstr "{0, plural, other {#件の返信}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is failing} other {# required checks are failing}}"
 msgstr "{0, plural, other {# 件の必須チェックが失敗しています}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is still running} other {# required checks are still running}}"
 msgstr "{0, plural, other {# 件の必須チェックがまだ実行中です}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is failing} other {# required or unknown checks are failing}}"
 msgstr "{0, plural, other {# 件の必須または不明なチェックが失敗しています}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is still running} other {# required or unknown checks are still running}}"
 msgstr "{0, plural, other {# 件の必須または不明なチェックがまだ実行中です}}"
 
@@ -1028,6 +1028,10 @@ msgstr "{agentName} は使用量の上限に達しました。別のエージェ
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} 件を追加、{refused} 件は追加できませんでした: {reason}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{approvals, plural, one {# approval.} other {# approvals.}}"
+msgstr "{approvals, plural, other {承認 # 件。}}"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "{asker} has a few questions"
 msgstr "{asker} からいくつか質問があります"
@@ -1059,6 +1063,10 @@ msgstr "{cellsUpdated, plural, other {# 個のセルを貼り付け、{cellsSkip
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
 msgstr "{cellsUpdated, plural, other {# 個のセルを貼り付けました}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{changesRequested, plural, one {# reviewer asks for changes.} other {# reviewers ask for changes.}}"
+msgstr "{changesRequested, plural, other {# 人のレビュアーが変更をリクエストしています。}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{characterCount, plural, one {# character} other {# characters}}"
@@ -1245,6 +1253,10 @@ msgstr "{duplicates, plural, other {# 件のファイルは、選択した別の
 msgid "{duration, plural, one {Thought for # second} other {Thought for # seconds}}"
 msgstr "{duration, plural, other {# 秒間思考しました}}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{earlierApprovals, plural, one {# approval on an earlier commit.} other {# approvals on an earlier commit.}}"
+msgstr "{earlierApprovals, plural, other {以前のコミットへの承認 # 件。}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, other {# 本のエッジ}}"
@@ -1386,6 +1398,10 @@ msgstr "{hostLabel} は次のものを受け付けませんでした: {names}。
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
 msgstr "{hostLabel}はこの{requestNoun}をスタックに含めていないため、ここからマージできません。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{hostLabel} does not say yet whether this merges cleanly into {baseBranch}."
+msgstr "{baseBranch} に競合なくマージできるかどうか、{hostLabel} はまだ示していません。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1855,6 +1871,14 @@ msgstr "{nodeCount, plural, other {# 個のノード}}"
 msgid "{onlineCount} online"
 msgstr "{onlineCount} 人がオンライン"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {# unresolved thread.} other {# unresolved threads.}}"
+msgstr "{open, plural, other {未解決のスレッド # 件。}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {At least # unresolved thread.} other {At least # unresolved threads.}}"
+msgstr "{open, plural, other {未解決のスレッド # 件以上。}}"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "未解決のコメント {openCount} 件"
@@ -2123,6 +2147,10 @@ msgstr "{total, plural, other {# 個のツールを使用 · {tail}}}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "過去 1 年間、{activeDays}で{totalReplies}、支出 {totalCost}。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
+msgstr "{undatedApprovals, plural, other {承認 # 件（どのコミットに対するものかは不明）。}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4535,7 +4563,7 @@ msgstr "すべてのチャット"
 msgid "All chats in this pane"
 msgstr "このペインのすべてのチャット"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All checks passed."
 msgstr "すべてのチェックに合格しました。"
 
@@ -4635,11 +4663,11 @@ msgstr "すべてのプロバイダー + BYOK"
 msgid "All real {0} work goes to this model, even quick work."
 msgstr "{0}の実作業はすべて、短いものも含めてこのモデルに任されます。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required checks passed."
 msgstr "すべての必須チェックに合格しました。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required or unknown checks passed."
 msgstr "すべての必須または不明なチェックに合格しました。"
 
@@ -6505,6 +6533,10 @@ msgstr "ベース"
 msgid "Base (agent loop only): ~2,300 tokens"
 msgstr "ベース（エージェントループのみ）: 約 2,300 トークン"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Base branch"
+msgstr "ベースブランチ"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "base url"
 msgstr "ベース URL"
@@ -8227,6 +8259,7 @@ msgid "Checking…"
 msgstr "確認中…"
 
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -9559,6 +9592,10 @@ msgstr "ノートパソコン 3 台を比べる"
 msgid "Comparing \"{0}\" (baseline) with \"{1}\""
 msgstr "「{0}」（ベースライン）と「{1}」を比較中"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Comparing with {baseBranch}…"
+msgstr "{baseBranch} と比較中…"
+
 #: src/features/workflow/templates/index.ts
 msgid "comparison"
 msgstr "比較"
@@ -9861,6 +9898,10 @@ msgstr "確認済み"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Conflicts with {base}"
 msgstr "{base} とのコンフリクト"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Conflicts with {baseBranch}."
+msgstr "{baseBranch} と競合しています。"
 
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/settings/connectors/git-servers.tsx
@@ -11324,6 +11365,10 @@ msgstr "そのチャットを読み込めませんでした"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "そのチャットを読み込めませんでした。ロックされている場合は、先にロックを解除してください。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the checks."
+msgstr "チェックを読み込めませんでした。"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the file."
 msgstr "ファイルを読み込めませんでした。"
@@ -11336,6 +11381,14 @@ msgstr "インポートの進行状況を読み込めませんでした。"
 msgid "Could not read the pasted list"
 msgstr "貼り付けられた一覧を読み取れませんでした"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the review threads."
+msgstr "レビューのスレッドを読み込めませんでした。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the reviews."
+msgstr "レビューを読み込めませんでした。"
+
 #: src/features/chat/thread/queue-chip-options.tsx
 msgid "Could not read this skill's settings."
 msgstr "このスキルの設定を読み込めませんでした。"
@@ -11347,6 +11400,10 @@ msgstr "{name} をブロックしている内容を読み取れませんでし�
 #: src/features/develop/components/stack-merge.tsx
 msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
 msgstr "このマージの状況を読み取れませんでした。もう一度確認するか、{hostLabel}で確認してください。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read whether this merges cleanly into {baseBranch}."
+msgstr "{baseBranch} に競合なくマージできるかどうかを読み込めませんでした。"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
@@ -14323,6 +14380,10 @@ msgstr "タスクの実行は、それぞれメッセージとしても数えら
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
 msgstr "各トリガーは新しいスレッドを作成し、最大 25 回の反復（ディープワークモード）でエージェントを実行します。結果はスレッド一覧で確認できます。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Earlier reviews could not all be read."
+msgstr "以前のレビューの一部を読み込めませんでした。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early access to Alibaba's upcoming model capabilities"
@@ -26554,6 +26615,7 @@ msgid "No chats yet. Start one above."
 msgstr "まだチャットはありません。上から始めましょう。"
 
 #: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "No checks have run for this commit."
 msgstr "このコミットに対して実行されたチェックはありません。"
 
@@ -26589,6 +26651,22 @@ msgstr "このカテゴリにはまだコミュニティワークフローがあ
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
 msgstr "ペアリングされたコンピューターがありません。デスクトップアプリをインストールし、設定 → デバイスでペアリングしてください。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, {behindBy, plural, one {# commit} other {# commits}} behind {baseBranch}."
+msgstr "競合はありません。{baseBranch} より{behindBy, plural, other { # 件のコミット}}遅れています。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, and up to date with {baseBranch}."
+msgstr "競合はなく、{baseBranch} に対して最新です。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, but behind {baseBranch}."
+msgstr "競合はありませんが、{baseBranch} より遅れています。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts. Could not read how far this is behind {baseBranch}."
+msgstr "競合はありません。{baseBranch} からどれだけ遅れているかを読み込めませんでした。"
 
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
@@ -26686,7 +26764,7 @@ msgstr "このプロジェクトには追加の指示がありません。リセ
 msgid "No facts found in the pasted text."
 msgstr "貼り付けられたテキストに事実が見つかりませんでした。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "No failures in the checks shown."
 msgstr "表示されているチェックに失敗はありません。"
 
@@ -26934,6 +27012,10 @@ msgstr "ノードの実行データがありません。"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "No notes or decisions yet."
 msgstr "メモや決定事項はまだありません。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No one has approved this yet."
+msgstr "まだ誰も承認していません。"
 
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "No optimized prompt received"
@@ -27554,6 +27636,10 @@ msgstr "すべてのアーカイブ済みチャットをまだ検索していま
 msgid "Not every shared chat is listed."
 msgstr "すべての共有チャットが表示されているわけではありません。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not everything could be read"
+msgstr "一部を読み込めませんでした"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "見つかりません"
@@ -27606,6 +27692,14 @@ msgstr "再実行されませんでした"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Not read yet."
 msgstr "未読です。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready"
+msgstr "準備ができていません"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready yet"
+msgstr "まだ準備ができていません"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -27695,6 +27789,10 @@ msgstr "ここには何もありません。"
 #: src/features/develop/components/issue-list.tsx
 msgid "Nothing in {repo} matches these filters."
 msgstr "{repo} には、この条件に一致するものがありません。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Nothing in the way"
+msgstr "妨げるものはありません"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -28330,6 +28428,10 @@ msgstr "ここには最初の {0} 件のプロジェクトのみが表示され�
 msgid "Only the first {MAX_DOCUMENTS_PER_IMPORT} documents were imported."
 msgstr "最初の {MAX_DOCUMENTS_PER_IMPORT} 件のドキュメントのみインポートされました。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Only the first review threads were read."
+msgstr "最初のレビュースレッドのみ読み込みました。"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "この期間の直近の日のみが含まれます。"
@@ -28513,6 +28615,10 @@ msgstr "チャットを開く"
 msgid "Open chats"
 msgstr "開いているチャット"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open checks"
+msgstr "チェックを開く"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "コードを開く"
@@ -28616,6 +28722,7 @@ msgid "Open on {0}"
 msgstr "{0} で開く"
 
 #: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "{hostLabel} で開く"
 
@@ -28634,6 +28741,10 @@ msgstr "新しいタブでプレビューを開く"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
 msgstr "リバートを開く"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open review"
+msgstr "レビューを開く"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Open run thread"
@@ -32199,9 +32310,17 @@ msgstr "「{attachmentName}」を読み込んでいます…"
 msgid "Reading order"
 msgstr "読む順序"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the checks…"
+msgstr "チェックを読み込み中…"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "お使いのコンピュータのフォルダーを読み取り中…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the reviews…"
+msgstr "レビューを読み込み中…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document took too long."
@@ -32218,6 +32337,10 @@ msgstr "準備完了"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Ready to merge"
 msgstr "マージ可能"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Ready to merge?"
+msgstr "マージの準備はできていますか？"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Real clicks for everything"
@@ -32603,6 +32726,7 @@ msgstr "下書きを改善しています…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "更新"
 
@@ -33583,6 +33707,10 @@ msgstr "解決"
 msgid "Resolve conflicts"
 msgstr "コンフリクトを解消"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Resolve on {hostLabel}"
+msgstr "{hostLabel} で解決"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Resolve the merge conflicts between {requestNoun} {address} and its base branch. Bring the base branch into the {requestNoun}'s branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the {requestNoun} no longer reports a conflict and its checks are green."
 msgstr "{requestNoun} {address} とそのベースブランチとのマージコンフリクトを解消してください。ベースブランチを{requestNoun}のブランチに取り込み、双方の変更が引き続き動作するように各コンフリクトを解消して、プッシュしてください。解消後にテストをローカルで実行し、成功することを示してください。その後、{requestNoun}でコンフリクトが報告されなくなり、チェックがグリーンになったことを確認してください。"
@@ -33973,6 +34101,10 @@ msgstr "レビュアー"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Reviewers: {reviewers}"
 msgstr "レビュアー: {reviewers}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reviews"
+msgstr "レビュー"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -42318,6 +42450,7 @@ msgid "This {requestNoun} is not open."
 msgstr "この{requestNoun}は開いていません。"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "この{requestNoun}はまだドラフトです。"
 
@@ -42398,12 +42531,12 @@ msgid "This branch has commits that are not on a remote yet, and only a commit f
 msgstr "このブランチには、まだリモートにないコミットがあります。ここでプッシュされるのは、このチャットのコミットだけです。"
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch has conflicts with its base branch."
-msgstr "このブランチはベースブランチとコンフリクトしています。"
+#~ msgid "This branch has conflicts with its base branch."
+#~ msgstr "このブランチはベースブランチとコンフリクトしています。"
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch is behind its base branch."
-msgstr "このブランチはベースブランチより遅れています。"
+#~ msgid "This branch is behind its base branch."
+#~ msgstr "このブランチはベースブランチより遅れています。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This branch was changed meanwhile. Check it and save again."
@@ -46725,7 +46858,7 @@ msgid "Waiting for {0} to come back"
 msgstr "{0} の復帰を待っています"
 
 #. placeholder {0}: rollup.waiting.join(", ")
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "Waiting for {0}."
 msgstr "{0} を待っています。"
 
@@ -46764,6 +46897,10 @@ msgstr "エージェントを待っています…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "エージェントのサインインリンクを待っています…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Waiting for the latest state"
+msgstr "最新の状態を待っています"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
@@ -47774,6 +47911,10 @@ msgstr "このフォルダーではワークツリーがオフです。そのコ
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "世界知識"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Worth a look"
+msgstr "要確認"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"

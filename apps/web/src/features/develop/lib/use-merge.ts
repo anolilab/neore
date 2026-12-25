@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { MergeMethod } from "@neore/backend/source-control/types";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { partialMatchKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createLunoraActionQueryOptions, useAction, useLunora } from "@/lib/lunora/crpc";
 
@@ -16,17 +16,23 @@ export interface MergeComparison {
     headSha: string;
 }
 
-/** The methods, auto-merge setting and mergeability the host reports; read once the merge panel is on screen. */
-export const useMergeStatus = (address: PullRequestAddress | undefined, enabled: boolean) => {
+/**
+ * The methods, auto-merge setting and mergeability the host reports; read once the merge panel is on screen. Keyed by the comparison on
+ * screen: after a push or a retarget the earlier answer is only a placeholder (`isPlaceholderData`), which keeps the panel in its place
+ * and answers for nothing.
+ */
+export const useMergeStatus = (address: PullRequestAddress, { baseBranch, baseSha, headSha }: MergeComparison, enabled: boolean) => {
     const client = useLunora();
     const userId = useDevelopUser();
-    const options = createLunoraActionQueryOptions(client, api.source_control.merge_functions.getMergeStatus, address as PullRequestAddress);
+    const options = createLunoraActionQueryOptions(client, api.source_control.merge_functions.getMergeStatus, address);
+    const key = [DEVELOP_QUERY_ROOT, userId, "merge", address];
 
     return useQuery({
         ...READ,
         ...options,
-        enabled: enabled && address !== undefined && userId !== undefined,
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "merge", address],
+        enabled: enabled && userId !== undefined,
+        placeholderData: (previous, query) => (query !== undefined && partialMatchKey(query.queryKey, key) ? previous : undefined),
+        queryKey: [...key, baseBranch, baseSha, headSha],
         staleTime: MINUTE_MS,
     });
 };
@@ -63,7 +69,8 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
         }),
         rerun: useMutation({
             mutationFn: async (checkId: string) => await rerun({ ...address, checkId }),
-            onSettled: async () => await refresh("checks"),
+            // The host may hold the merge for this check.
+            onSettled: async () => await refresh("checks", "merge"),
         }),
     };
 };

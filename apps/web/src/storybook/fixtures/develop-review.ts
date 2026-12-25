@@ -37,6 +37,7 @@ const HOST = {
                 batchedSubmit: supported,
                 editComments: supported,
                 lineComments: supported,
+                read: supported,
                 replies: supported,
                 resolveThreads: supported,
                 verdictApprove: supported,
@@ -377,6 +378,7 @@ export interface DevelopReviewOptions {
     heldRuns?: HeldRuns;
     merge?: Merge;
     pull?: ReturnOf<typeof api.source_control.functions.getPullRequest>;
+    standing?: Extract<ReturnOf<typeof api.source_control.review_functions.getReviewStanding>, { status: "ok" }>;
     systemNotes?: number;
     threads?: Threads;
 }
@@ -410,6 +412,7 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
         lunora(api.source_control.conversation_functions.getMediaTicket, { expiresAt: ago(-HOUR), ticket: "ticket" }),
         lunora(api.source_control.conversation_functions.getRunsAwaitingApproval, { runs: options.heldRuns ?? [], status: "ok" }),
         lunora(api.source_control.review_functions.getReviewThreads, { endCursor: null, hasMore: false, status: "ok", threads: options.threads ?? THREADS }),
+        ...(options.standing === undefined ? [] : [lunora(api.source_control.review_functions.getReviewStanding, options.standing)]),
         lunora(api.source_control.review_functions.getViewedFiles, VIEWED),
         lunora(api.source_control.review_drafts.getReviewDraft, options.draft === undefined ? null : options.draft),
         lunora(api.source_control.merge_functions.getMergeStatus, options.merge ?? MERGE_CLEAN),

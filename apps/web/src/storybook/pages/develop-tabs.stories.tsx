@@ -228,7 +228,10 @@ export const ChecksEmpty: Story = {
     args: { levels: LEVELS, url: at("checks") },
     parameters: { msw: { handlers: handlers({ checks: CHECKS_EMPTY }) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
+        // The readiness card above the tabs says the same.
+        const panel = await canvas.findByRole("tabpanel", undefined, PAGE_WAIT);
+
+        await expect(await within(panel).findByText("No checks have run for this commit.", undefined, PAGE_WAIT)).toBeVisible();
         await showTabs(canvas);
     },
 };
@@ -300,6 +303,48 @@ export const MergeReady: Story = {
     args: { levels: LEVELS, url: at("description") },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Squash and merge" }, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+/** Every row holds the merge: a failing check, a reviewer who asks for changes, and a conflict with the base branch. */
+export const ReadinessBlocked: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                merge: { ...MERGE_BLOCKED, autoMergeEnabled: false, state: "conflicting" },
+                standing: { approvals: 0, changesRequested: 1, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 },
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+
+        await expect(await within(card).findByText("Not ready", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText(/1 reviewer asks for changes\. 1 approval on an earlier commit\./u, undefined, PAGE_WAIT)).toBeVisible();
+        await userEvent.click(within(card).getByRole("button", { name: "Open checks" }));
+        await expect(await canvas.findByText("unit tests (ubuntu)", undefined, PAGE_WAIT)).toBeVisible();
+        card.scrollIntoView({ block: "start" });
+    },
+};
+
+/** Reads the host refused are shown as unread, never as ready. */
+export const ReadinessUnread: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: {
+        msw: {
+            handlers: handlers(
+                { checks: { ...CHECKS_EMPTY, rollup: { ...CHECKS_EMPTY.rollup, state: "passing" }, total: 0 } },
+                lunora(api.source_control.review_functions.getReviewStanding, { status: "rate_limited" } as never),
+            ),
+        },
+    },
+    play: async ({ canvas }) => {
+        const card = await canvas.findByRole("region", { name: "Ready to merge?" }, PAGE_WAIT);
+
+        await expect(await within(card).findByText("Could not read the reviews.", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await within(card).findByText("Not everything could be read", undefined, PAGE_WAIT)).toBeVisible();
+        card.scrollIntoView({ block: "start" });
     },
 };
 

@@ -313,12 +313,12 @@ msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again fr
 msgstr "{0, plural, one {# czat nie będzie już przypięty. Możesz go ponownie przypiąć z listy.} few {# czaty nie będą już przypięte. Możesz je ponownie przypiąć z listy.} many {# czatów nie będzie już przypiętych. Możesz je ponownie przypiąć z listy.} other {# czatu nie będzie już przypiętego. Możesz go ponownie przypiąć z listy.}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
 msgstr "{0, plural, one {# kontrola kończy się niepowodzeniem} few {# kontrole kończą się niepowodzeniem} many {# kontroli kończy się niepowodzeniem} other {# kontroli kończy się niepowodzeniem}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, one {# kontrola nadal trwa} few {# kontrole nadal trwają} many {# kontroli nadal trwa} other {# kontroli nadal trwa}}"
 
@@ -417,7 +417,7 @@ msgid "{0, plural, one {# node} other {# nodes}}"
 msgstr "{0, plural, one {# węzeł} few {# węzły} many {# węzłów} other {# węzła}}"
 
 #. placeholder {0}: rollup.optionalFailing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# optional check failed.} other {# optional checks failed.}}"
 msgstr "{0, plural, one {# opcjonalna kontrola nie powiodła się.} few {# opcjonalne kontrole nie powiodły się.} many {# opcjonalnych kontroli nie powiodło się.} other {# opcjonalnych kontroli nie powiodło się.}}"
 
@@ -448,22 +448,22 @@ msgid "{0, plural, one {# reply} other {# replies}}"
 msgstr "{0, plural, one {# odpowiedź} few {# odpowiedzi} many {# odpowiedzi} other {# odpowiedzi}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is failing} other {# required checks are failing}}"
 msgstr "{0, plural, one {# wymagana kontrola kończy się niepowodzeniem} few {# wymagane kontrole kończą się niepowodzeniem} many {# wymaganych kontroli kończy się niepowodzeniem} other {# wymaganych kontroli kończy się niepowodzeniem}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is still running} other {# required checks are still running}}"
 msgstr "{0, plural, one {# wymagana kontrola nadal trwa} few {# wymagane kontrole nadal trwają} many {# wymaganych kontroli nadal trwa} other {# wymaganych kontroli nadal trwa}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is failing} other {# required or unknown checks are failing}}"
 msgstr "{0, plural, one {# wymagana lub nieznana kontrola kończy się niepowodzeniem} few {# wymagane lub nieznane kontrole kończą się niepowodzeniem} many {# wymaganych lub nieznanych kontroli kończy się niepowodzeniem} other {# wymaganych lub nieznanych kontroli kończy się niepowodzeniem}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is still running} other {# required or unknown checks are still running}}"
 msgstr "{0, plural, one {# wymagana lub nieznana kontrola nadal trwa} few {# wymagane lub nieznane kontrole nadal trwają} many {# wymaganych lub nieznanych kontroli nadal trwa} other {# wymaganych lub nieznanych kontroli nadal trwa}}"
 
@@ -1028,6 +1028,10 @@ msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agen
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "Dodano: {applied}, nie dodano: {refused}. {reason}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{approvals, plural, one {# approval.} other {# approvals.}}"
+msgstr "{approvals, plural, one {# zatwierdzenie.} few {# zatwierdzenia.} many {# zatwierdzeń.} other {# zatwierdzenia.}}"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "{asker} has a few questions"
 msgstr "{asker} ma kilka pytań"
@@ -1059,6 +1063,10 @@ msgstr "{cellsUpdated, plural, one {Wklejono # komórkę, pominięto {cellsSkipp
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
 msgstr "{cellsUpdated, plural, one {Wklejono # komórkę} few {Wklejono # komórki} many {Wklejono # komórek} other {Wklejono # komórki}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{changesRequested, plural, one {# reviewer asks for changes.} other {# reviewers ask for changes.}}"
+msgstr "{changesRequested, plural, one {# recenzent prosi o zmiany.} few {# recenzentów prosi o zmiany.} many {# recenzentów prosi o zmiany.} other {# recenzenta prosi o zmiany.}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{characterCount, plural, one {# character} other {# characters}}"
@@ -1245,6 +1253,10 @@ msgstr "{duplicates, plural, one {# plik pominięto, bo to ten sam plik co inny 
 msgid "{duration, plural, one {Thought for # second} other {Thought for # seconds}}"
 msgstr "{duration, plural, one {Myślenie przez # sekundę} few {Myślenie przez # sekundy} many {Myślenie przez # sekund} other {Myślenie przez # sekundy}}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{earlierApprovals, plural, one {# approval on an earlier commit.} other {# approvals on an earlier commit.}}"
+msgstr "{earlierApprovals, plural, one {# zatwierdzenie wcześniejszego commita.} few {# zatwierdzenia wcześniejszego commita.} many {# zatwierdzeń wcześniejszego commita.} other {# zatwierdzenia wcześniejszego commita.}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, one {# krawędź} few {# krawędzie} many {# krawędzi} other {# krawędzi}}"
@@ -1386,6 +1398,10 @@ msgstr "{hostLabel} nie przyjął: {names}. Teraz widzisz to, co jest tam zapisa
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
 msgstr "{hostLabel} nie wymienia tego {requestNoun} w jego stosie, więc nie można go tu scalić."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{hostLabel} does not say yet whether this merges cleanly into {baseBranch}."
+msgstr "{hostLabel} nie podaje jeszcze, czy da się to scalić z {baseBranch} bez konfliktów."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1855,6 +1871,14 @@ msgstr "{nodeCount, plural, one {# węzeł} few {# węzły} many {# węzłów} o
 msgid "{onlineCount} online"
 msgstr "Online: {onlineCount}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {# unresolved thread.} other {# unresolved threads.}}"
+msgstr "{open, plural, one {# nierozwiązany wątek.} few {# nierozwiązane wątki.} many {# nierozwiązanych wątków.} other {# nierozwiązanego wątku.}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {At least # unresolved thread.} other {At least # unresolved threads.}}"
+msgstr "{open, plural, one {Co najmniej # nierozwiązany wątek.} few {Co najmniej # nierozwiązane wątki.} many {Co najmniej # nierozwiązanych wątków.} other {Co najmniej # nierozwiązanego wątku.}}"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "Otwarte komentarze: {openCount}"
@@ -2123,6 +2147,10 @@ msgstr "{total, plural, one {Użyto # narzędzia · {tail}} few {Użyto # narzę
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} w ostatnim roku ({activeDays}), wydano {totalCost}."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
+msgstr "{undatedApprovals, plural, one {# zatwierdzenie, ale nie wiadomo, dla którego commita.} few {# zatwierdzenia, ale nie wiadomo, dla którego commita.} many {# zatwierdzeń, ale nie wiadomo, dla którego commita.} other {# zatwierdzenia, ale nie wiadomo, dla którego commita.}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4535,7 +4563,7 @@ msgstr "Wszystkie czaty"
 msgid "All chats in this pane"
 msgstr "Wszystkie czaty w tym panelu"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All checks passed."
 msgstr "Wszystkie kontrole zakończyły się powodzeniem."
 
@@ -4635,11 +4663,11 @@ msgstr "Wszyscy dostawcy + BYOK"
 msgid "All real {0} work goes to this model, even quick work."
 msgstr "Cała właściwa praca z zakresu {0} trafia do tego modelu, nawet szybka."
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required checks passed."
 msgstr "Wszystkie wymagane kontrole zakończyły się powodzeniem."
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required or unknown checks passed."
 msgstr "Wszystkie wymagane lub nieznane kontrole zakończyły się powodzeniem."
 
@@ -6505,6 +6533,10 @@ msgstr "Podstawowy"
 msgid "Base (agent loop only): ~2,300 tokens"
 msgstr "Podstawa (tylko pętla agenta): ~2300 tokenów"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Base branch"
+msgstr "Gałąź bazowa"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "base url"
 msgstr "bazowy adres url"
@@ -8227,6 +8259,7 @@ msgid "Checking…"
 msgstr "Sprawdzanie…"
 
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -9559,6 +9592,10 @@ msgstr "Porównać trzy laptopy"
 msgid "Comparing \"{0}\" (baseline) with \"{1}\""
 msgstr "Porównanie „{0}” (punkt odniesienia) z „{1}”"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Comparing with {baseBranch}…"
+msgstr "Porównywanie z {baseBranch}…"
+
 #: src/features/workflow/templates/index.ts
 msgid "comparison"
 msgstr "porównanie"
@@ -9861,6 +9898,10 @@ msgstr "Potwierdzone"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Conflicts with {base}"
 msgstr "Konflikty z {base}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Conflicts with {baseBranch}."
+msgstr "Konflikty z {baseBranch}."
 
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/settings/connectors/git-servers.tsx
@@ -11324,6 +11365,10 @@ msgstr "Nie udało się odczytać tego czatu"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "Nie udało się odczytać tego czatu. Jeśli jest zablokowany, najpierw go odblokuj."
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the checks."
+msgstr "Nie udało się odczytać kontroli."
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the file."
 msgstr "Nie udało się odczytać pliku."
@@ -11336,6 +11381,14 @@ msgstr "Nie udało się odczytać postępu importu."
 msgid "Could not read the pasted list"
 msgstr "Nie udało się odczytać wklejonej listy"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the review threads."
+msgstr "Nie udało się odczytać wątków recenzji."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the reviews."
+msgstr "Nie udało się odczytać recenzji."
+
 #: src/features/chat/thread/queue-chip-options.tsx
 msgid "Could not read this skill's settings."
 msgstr "Nie udało się odczytać ustawień tej umiejętności."
@@ -11347,6 +11400,10 @@ msgstr "Nie udało się odczytać, co blokuje {name}. Spróbuj ponownie"
 #: src/features/develop/components/stack-merge.tsx
 msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
 msgstr "Nie udało się odczytać stanu tego scalania. Sprawdź ponownie albo zajrzyj na {hostLabel}."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read whether this merges cleanly into {baseBranch}."
+msgstr "Nie udało się odczytać, czy da się to scalić z {baseBranch} bez konfliktów."
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
@@ -14323,6 +14380,10 @@ msgstr "Każde uruchomienie zadania liczy się też jako wiadomość. Uruchomien
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
 msgstr "Każdy wyzwalacz tworzy nowy wątek i uruchamia twojego agenta z maksymalnie 25 iteracjami (tryb głębokiej pracy). Wyniki są widoczne na liście wątków."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Earlier reviews could not all be read."
+msgstr "Nie udało się odczytać wszystkich wcześniejszych recenzji."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early access to Alibaba's upcoming model capabilities"
@@ -26554,6 +26615,7 @@ msgid "No chats yet. Start one above."
 msgstr "Brak czatów. Rozpocznij jeden powyżej."
 
 #: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "No checks have run for this commit."
 msgstr "Dla tego commita nie uruchomiono żadnych kontroli."
 
@@ -26589,6 +26651,22 @@ msgstr "Brak przepływów pracy społeczności w tej kategorii."
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
 msgstr "Żaden komputer nie jest sparowany. Zainstaluj aplikację na komputer i sparuj go w Ustawienia → Urządzenia."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, {behindBy, plural, one {# commit} other {# commits}} behind {baseBranch}."
+msgstr "Brak konfliktów, {behindBy, plural, one {# commit} few {# commity} many {# commitów} other {# commita}} za {baseBranch}."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, and up to date with {baseBranch}."
+msgstr "Brak konfliktów, aktualne względem {baseBranch}."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, but behind {baseBranch}."
+msgstr "Brak konfliktów, ale w tyle za {baseBranch}."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts. Could not read how far this is behind {baseBranch}."
+msgstr "Brak konfliktów. Nie udało się odczytać, jak daleko jest to za {baseBranch}."
 
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
@@ -26686,7 +26764,7 @@ msgstr "Brak dodatkowych instrukcji w tym projekcie. Zresetuj, aby znów używa�
 msgid "No facts found in the pasted text."
 msgstr "We wklejonym tekście nie znaleziono faktów."
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "No failures in the checks shown."
 msgstr "Brak niepowodzeń w pokazanych kontrolach."
 
@@ -26934,6 +27012,10 @@ msgstr "Brak danych o wykonaniu węzłów."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "No notes or decisions yet."
 msgstr "Nie ma jeszcze notatek ani decyzji."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No one has approved this yet."
+msgstr "Nikt jeszcze tego nie zatwierdził."
 
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "No optimized prompt received"
@@ -27554,6 +27636,10 @@ msgstr "Nie przeszukano jeszcze wszystkich zarchiwizowanych czatów."
 msgid "Not every shared chat is listed."
 msgstr "Nie wszystkie udostępnione czaty są wyświetlane."
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not everything could be read"
+msgstr "Nie wszystko udało się odczytać"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "Nie znaleziono"
@@ -27606,6 +27692,14 @@ msgstr "Nie uruchomiono ponownie"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Not read yet."
 msgstr "Jeszcze nie odczytano."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready"
+msgstr "Niegotowe"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready yet"
+msgstr "Jeszcze niegotowe"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -27695,6 +27789,10 @@ msgstr "Nic tu nie ma."
 #: src/features/develop/components/issue-list.tsx
 msgid "Nothing in {repo} matches these filters."
 msgstr "Nic w {repo} nie pasuje do tych filtrów."
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Nothing in the way"
+msgstr "Nic nie stoi na przeszkodzie"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -28330,6 +28428,10 @@ msgstr "Wyświetlane są tu tylko pierwsze projekty ({0})."
 msgid "Only the first {MAX_DOCUMENTS_PER_IMPORT} documents were imported."
 msgstr "Zaimportowano tylko pierwsze {MAX_DOCUMENTS_PER_IMPORT} dokumentów."
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Only the first review threads were read."
+msgstr "Odczytano tylko pierwsze wątki recenzji."
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "Uwzględniono tylko najnowsze dni tego okresu."
@@ -28513,6 +28615,10 @@ msgstr "Otwórz czat"
 msgid "Open chats"
 msgstr "Otwarte czaty"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open checks"
+msgstr "Otwórz kontrole"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "Otwórz Kod"
@@ -28616,6 +28722,7 @@ msgid "Open on {0}"
 msgstr "Otwórz w {0}"
 
 #: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "Otwórz w {hostLabel}"
 
@@ -28634,6 +28741,10 @@ msgstr "Otwórz podgląd w nowej karcie"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
 msgstr "Otwórz cofnięcie"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open review"
+msgstr "Otwórz recenzję"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Open run thread"
@@ -32199,9 +32310,17 @@ msgstr "Odczytywanie „{attachmentName}”…"
 msgid "Reading order"
 msgstr "Kolejność czytania"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the checks…"
+msgstr "Odczytywanie kontroli…"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "Odczytywanie folderu na Twoim komputerze…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the reviews…"
+msgstr "Odczytywanie recenzji…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document took too long."
@@ -32218,6 +32337,10 @@ msgstr "Gotowe"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Ready to merge"
 msgstr "Gotowe do scalenia"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Ready to merge?"
+msgstr "Gotowe do scalenia?"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Real clicks for everything"
@@ -32603,6 +32726,7 @@ msgstr "Dopracowywanie szkicu…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "Odśwież"
 
@@ -33583,6 +33707,10 @@ msgstr "Rozwiąż"
 msgid "Resolve conflicts"
 msgstr "Rozwiąż konflikty"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Resolve on {hostLabel}"
+msgstr "Rozwiąż w {hostLabel}"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Resolve the merge conflicts between {requestNoun} {address} and its base branch. Bring the base branch into the {requestNoun}'s branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the {requestNoun} no longer reports a conflict and its checks are green."
 msgstr "Rozwiąż konflikty scalania między {requestNoun} {address} a jego gałęzią bazową. Wprowadź gałąź bazową do gałęzi {requestNoun}, rozwiąż każdy konflikt tak, aby zmiany obu stron nadal działały, i wypchnij. Po rozwiązaniu uruchom testy lokalnie i pokaż, że przechodzą; następnie potwierdź, że {requestNoun} nie zgłasza już konfliktu, a jego sprawdzenia są zielone."
@@ -33973,6 +34101,10 @@ msgstr "Recenzenci"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Reviewers: {reviewers}"
 msgstr "Recenzenci: {reviewers}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reviews"
+msgstr "Recenzje"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -42318,6 +42450,7 @@ msgid "This {requestNoun} is not open."
 msgstr "Ten {requestNoun} nie jest otwarty."
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Ten {requestNoun} jest nadal wersją roboczą."
 
@@ -42398,12 +42531,12 @@ msgid "This branch has commits that are not on a remote yet, and only a commit f
 msgstr "Ta gałąź ma commity, których nie ma jeszcze na zdalnym repozytorium, a tutaj wypychany jest tylko commit z tego czatu."
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch has conflicts with its base branch."
-msgstr "Ta gałąź ma konflikty ze swoją gałęzią bazową."
+#~ msgid "This branch has conflicts with its base branch."
+#~ msgstr "Ta gałąź ma konflikty ze swoją gałęzią bazową."
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch is behind its base branch."
-msgstr "Ta gałąź jest w tyle za swoją gałęzią bazową."
+#~ msgid "This branch is behind its base branch."
+#~ msgstr "Ta gałąź jest w tyle za swoją gałęzią bazową."
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This branch was changed meanwhile. Check it and save again."
@@ -46725,7 +46858,7 @@ msgid "Waiting for {0} to come back"
 msgstr "Oczekiwanie na powrót {0}"
 
 #. placeholder {0}: rollup.waiting.join(", ")
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "Waiting for {0}."
 msgstr "Oczekiwanie na: {0}."
 
@@ -46764,6 +46897,10 @@ msgstr "Oczekiwanie na agenta…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "Czekam na link logowania agenta…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Waiting for the latest state"
+msgstr "Oczekiwanie na najnowszy stan"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
@@ -47774,6 +47911,10 @@ msgstr "Worktree są wyłączone dla tego folderu. Włącz Worktree dla niego w 
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "wiedza o świecie"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Worth a look"
+msgstr "Warto sprawdzić"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"
