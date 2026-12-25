@@ -32,7 +32,7 @@ export const USE_CASES: UseCase[] = [
         seoTitle: msg`Routines — scheduled agent tasks`,
         slug: "routines",
         steps: [
-            msg`Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC.`,
+            msg`Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick.`,
             msg`Each minute the scheduler starts the due runs for the current slot, oldest first. A sweep takes a limited number, so the rest start in a later minute. After an outage it starts one catch-up run, not a burst of missed runs.`,
             msg`The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context.`,
             msg`A verifier model judges the answer. A pass counts as done. A failed check is retried automatically while repair rounds remain, then goes to your review. If the verifier cannot run, the run goes to your review.`,
