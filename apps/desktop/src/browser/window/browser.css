@@ -24,13 +24,20 @@
     box-sizing: border-box;
 }
 
-body {
+html {
     background: var(--bg);
-    border-bottom: 1px solid var(--border);
-    border-left: 1px solid var(--border);
-    height: 100vh;
+}
+
+body {
     margin: 0;
     overflow: hidden;
+}
+
+#root {
+    border-bottom: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    min-height: 84px;
+    position: relative;
     padding: 6px 8px 4px 10px;
 }
 
@@ -135,4 +142,88 @@ button:disabled {
 
 #status[data-error] {
     color: var(--error);
+}
+
+[hidden] {
+    display: none !important;
+}
+
+#find-bar,
+#access {
+    align-items: center;
+    display: flex;
+    gap: 4px;
+    margin: 4px 0;
+}
+
+#find,
+#question-login input:not([type="checkbox"]) {
+    background: var(--field);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: inherit;
+    flex: 1;
+    font: inherit;
+    min-width: 0;
+    padding: 4px 8px;
+}
+
+#find-count {
+    color: var(--muted);
+    min-width: 48px;
+    text-align: end;
+}
+
+#question {
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding: 8px 2px 6px;
+}
+
+#question h1 {
+    font-size: 13px;
+    max-height: 72px;
+    overflow-y: auto;
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+}
+
+#question p {
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+#question-login {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.check {
+    align-items: center;
+    display: flex;
+    gap: 6px;
+}
+
+.actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.actions button,
+#access button {
+    border: 1px solid var(--border);
+    padding: 2px 12px;
+}
+
+.primary {
+    font-weight: 600;
+}
+
+/* A page can write as much as it likes: its words scroll, and the buttons stay in view. */
+#question-detail {
+    max-height: 140px;
+    overflow-y: auto;
 }
