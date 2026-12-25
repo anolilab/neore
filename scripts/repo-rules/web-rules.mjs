@@ -46,7 +46,7 @@ export const leadingImportantModifier = {
     message: "Tailwind 4 writes the important modifier at the end: `bg-muted!`, not `!bg-muted`.",
 };
 
-const NOT_TEXT_ATTRIBUTE = /^(?:cx|cy|d|height|points|r|strokeDasharray|strokeDashoffset|style|transform|viewBox|width|x|y)$/u;
+const NOT_TEXT_ATTRIBUTE = /^(?:cx|cy|d|height|points|r|rx|ry|strokeDasharray|strokeDashoffset|strokeWidth|style|transform|viewBox|width|x|x1|x2|y|y1|y2)$/u;
 
 /** `toFixed` writes a decimal point whatever the reader's language is. */
 export const numberShownWithToFixed = {
@@ -63,7 +63,12 @@ export const numberShownWithToFixed = {
         }
 
         const reversed = [...parents].reverse();
-        const container = reversed.find((entry) => entry.type === "JSXExpressionContainer" || isFunction(entry));
+        // The callback of a `.map(…)` in the markup returns what is shown; any other function (an event handler) does not.
+        const container = reversed.find(
+            (entry, index) =>
+                entry.type === "JSXExpressionContainer" ||
+                (isFunction(entry) && !(isCall(reversed[index + 1]) && memberName(reversed[index + 1].callee) === "map")),
+        );
 
         // Only what is written into the markup; a number kept in a variable is judged where it is shown.
         if (
