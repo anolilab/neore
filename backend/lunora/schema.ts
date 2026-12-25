@@ -2953,6 +2953,22 @@ export const schema = defineSchema({
         .global()
         .index("organizationId", ["organizationId"], { unique: true }),
 
+    /**
+     * What an organization asks of its members' sign-ins (`organization-security/`). One row per organization that set any
+     * rule: the unique key is what refuses a second owner's first save. Read raw from D1 by the Worker on every request of a
+     * member, so a column's name is part of `access-reader.ts` too.
+     */
+    organizationSecurity: defineTable({
+        organizationId: v.string(),
+        // Moves on every write, so a screen never overwrites a change it did not see.
+        revision: v.number(),
+        /** `strong`: a second factor or single sign-on. */
+        signInRule: v.optional(v.literal("strong")),
+        updatedAt: v.number(),
+    })
+        .global()
+        .index("organizationId", ["organizationId"], { unique: true }),
+
     // The outbox for opt-in task-outcome mail (`notifications/task-email.ts`): written
     // in `notify()`'s own transaction, one row per inbox row, sent by the housekeeping
     // sweep. Sent rows are pruned after 7 days; failed ones (attempt cap) likewise.
@@ -4270,6 +4286,9 @@ export const schema = defineSchema({
     session: defineTable({
         activeOrganizationId: v.optional(v.string()),
         activeTeamId: v.optional(v.string()),
+        // How the sign-in was made (`auth/organization-access-guard.ts`): when it was proved, by which method, and whether a second
+        // factor was shown in it. An app's grant inherits them from the web sign-in that approved it. Unset on older rows.
+        authenticatedAt: v.optional(v.number()),
         // Which app a grant's session was made for (`auth/lib/sign-in-standing.ts#ClientGrantKind`), set only by the code
         // exchange from the code's redirect URI; unset on a web session. A browser extension's text is not the owner's typing.
         clientGrant: v.optional(v.string()),
@@ -4277,6 +4296,10 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         impersonatedBy: v.optional(v.string()),
         ipAddress: v.optional(v.string()),
+        secondFactorAt: v.optional(v.number()),
+        /** `totp` or `passkey`. */
+        secondFactorKind: v.optional(v.string()),
+        signInMethod: v.optional(v.string()),
         token: v.string(),
         updatedAt: v.number(),
         userAgent: v.optional(v.string()),

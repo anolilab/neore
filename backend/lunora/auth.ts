@@ -31,6 +31,10 @@ import { clientGrantCookie } from "./auth/client-grant-cookie";
 import type { HostPairingOptions } from "./auth/cli-device-auth";
 import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
+import { organizationAccessGuard, rememberPasskeyVerification, SESSION_PROOF_FIELDS } from "./auth/organization-access-guard";
+import type { AccessReader } from "./organization-security/access-reader";
+import { accessReaderFor } from "./organization-security/access-reader";
+import { INSTALLATION_SSO_METHOD } from "./organization-security/rules";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
 import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { withoutBearerDestinations } from "./auth/bearer-destination";
@@ -42,6 +46,7 @@ import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
 import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
+import { queueOrganizationSecurityErase } from "./organization-security/erase";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
 import { adminEmails } from "./auth/hooks";
@@ -49,7 +54,7 @@ import { inviteOnly } from "@lunora/auth/plugins";
 import { ac, roles } from "./auth/permissions";
 import type { SignInMethods } from "./auth/sign-in-methods";
 import { signInMethods } from "./auth/sign-in-methods";
-import { sendEmailVerification, sendMagicLink, sendOrganizationInvite, sendOTPVerification, sendResetPassword } from "./email/functions";
+import { sendEmailVerification, sendMagicLink, sendOrganizationInvite, sendOTPVerification, sendResetPassword, sendTwoFactorChanged } from "./email/functions";
 import { deliversMail } from "./email/mailer";
 import {
     AUTH_GITHUB_CLIENT_ID,
@@ -80,7 +85,7 @@ import { CLI_DEVICE_SCOPES, DEFAULT_API_SCOPES } from "./public-api/scopes";
 import { INVITATION_EXPIRATION_SECONDS, MEMBERSHIP_LIMIT, ORGANIZATION_LIMIT } from "./lib/constants";
 
 /** The enterprise OIDC provider's id — its callback is `/api/auth/callback/oidc`. */
-export const OIDC_PROVIDER_ID = "oidc";
+export const OIDC_PROVIDER_ID = INSTALLATION_SSO_METHOD;
 
 /** How long the OIDC discovery fetch may hold auth initialisation. */
 const OIDC_DISCOVERY_DEADLINE_MS = 5000;
@@ -208,6 +213,8 @@ const passkeyRelyingParty = (): { origin: string | null; rpID: string } => {
  */
 /** Callbacks `buildAuthOptions` wires into plugins; `buildAuth` supplies them from the Worker env. */
 interface AuthOptionHooks {
+    /** Whether a session may use its account, by the rules of the organizations the person is in (`organization-security/`). */
+    accessReader?: AccessReader;
     /** A headless machine pairing itself by code (`auth/cli-device-auth.ts`); both run on the account's shard. */
     hostPairing?: HostPairingOptions;
     /** An anonymous user converted to a real account (a NEW user). See `lib/account-merge.ts`. */
@@ -468,6 +475,8 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
              */
             passkey({
                 ...passkeyRelyingParty(),
+                // A passkey whose authenticator checked the person (PIN, face, finger) counts as a second factor.
+                authentication: { afterVerification: rememberPasskeyVerification },
                 registration: { requireSession: true },
                 rpName: "Neore",
             }),
@@ -562,7 +571,21 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                     });
                 },
             }),
-            twoFactor(),
+            // A person who signs in without a password can set it up too: an organization may require it of every member.
+            // What the password would have protected is held by the guard below.
+            twoFactor({ allowPasswordless: true }),
+            // Records how each session was made, and closes the account to one an organization refuses.
+            organizationAccessGuard({
+                ...(hooks.accessReader && { read: hooks.accessReader }),
+                onTwoFactorChanged: async ({ email, enabled }) => {
+                    try {
+                        await sendTwoFactorChanged({ enabled, to: email });
+                    } catch (error) {
+                        // The change is made; a mail that could not be queued must not turn its answer into a failure.
+                        authLogger.error("[auth] the mail about a two-factor change could not be queued", { error });
+                    }
+                },
+            }),
             // Lunora resolves identity in the worker, so only the JWT/JWKS half is
             // needed — better-auth ships that as `jwt()`.
             jwt({
@@ -598,6 +621,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 // The app a grant's session was made for (`auth/lib/sign-in-standing.ts`): written by the code exchange
                 // through `createSession`'s override, never by a client (`input: false`).
                 clientGrant: { input: false, required: false, type: "string" },
+                ...SESSION_PROOF_FIELDS,
             },
         },
         // Every social provider is optional — email+password always works.
@@ -718,6 +742,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
 
     const config = {
         ...buildAuthOptions({
+            accessReader: accessReaderFor(env.DB as unknown as Parameters<typeof accessReaderFor>[0]),
             // A machine that pairs itself by code is registered on its owner's shard. BOTH steps carry
             // `{ shardKey: userId }`: a revocation (`devicePairingRevocations`) only stops a registration that
             // runs on the same shard as the revoke.
@@ -808,6 +833,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                 if (deletedOrganizationId) {
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
+                    await queueOrganizationSecurityErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);

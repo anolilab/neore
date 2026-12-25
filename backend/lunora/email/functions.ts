@@ -44,6 +44,17 @@ export const sendResetPassword = async ({ to, url }: { to: string; url: string }
     await queueEmail({ react: createElement(ResetPasswordEmail, { url }), subject: "Reset your password", to });
 };
 
+/** Tells an account's address that two-factor sign-in was turned on or off, in case someone else did it. */
+export const sendTwoFactorChanged = async ({ enabled, to }: { enabled: boolean; to: string }) => {
+    const { default: TwoFactorChangedEmail } = await import("./templates/two-factor-changed");
+
+    await queueEmail({
+        react: createElement(TwoFactorChangedEmail, { enabled }),
+        subject: enabled ? "Two-factor sign-in was turned on" : "Two-factor sign-in was turned off",
+        to,
+    });
+};
+
 export const sendOrganizationInvite = async ({
     acceptUrl,
     inviterEmail,

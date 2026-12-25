@@ -57,6 +57,17 @@ vi.mock("../lib/shard-scheduler", async (importOriginal) => {
     };
 });
 
+const access = vi.hoisted(() => {
+    return { status: "ok" as "ok" | "refused" };
+});
+
+vi.mock("../organization-security/access-worker", () => {
+    return {
+        credentialAccess: async () => {
+            return { refusals: [], status: access.status };
+        },
+    };
+});
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
@@ -1001,6 +1012,20 @@ describe("a paused connection", () => {
 
         expect(await statusOf(whatsapp(context, await pausedConnection("whatsapp"), "sha256=00"))).toBe(401);
         expect(await statusOf(whatsapp(context, await pausedConnection("whatsapp", "disconnected")))).toBe(401);
+    });
+
+    it("drops the message of an owner whose account an organization's rule or a suspension shuts out, after checking its signature", async () => {
+        const connectionId = await pausedConnection("telegram", "active");
+        const { context, replies } = httpContext(TELEGRAM_KEYS);
+
+        access.status = "refused";
+        expect(await statusOf(telegram(context, connectionId, "wrong"))).toBe(401);
+        expect(await statusOf(telegram(context, connectionId))).toBe(200);
+        expect(replies()).toHaveLength(0);
+
+        access.status = "ok";
+        expect(await statusOf(telegram(context, connectionId))).toBe(200);
+        expect(replies()).toHaveLength(1);
     });
 
     it("accepts the same update once the connection is resumed", async () => {
