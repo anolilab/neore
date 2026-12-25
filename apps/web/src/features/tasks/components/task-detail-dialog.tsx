@@ -17,8 +17,9 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { useScheduleLabel } from "../hooks/use-schedule-label";
 import type { BoardTask } from "../lib/task-board";
-import { NOTE_MAX, reviewReason } from "../lib/task-board";
+import { limitsAnything, NOTE_MAX, reviewReason } from "../lib/task-board";
 import TaskRunNotice from "./task-run-notice";
+import TaskScopeSummary from "./task-scope-summary";
 import TaskSkippedSlot from "./task-skipped-slot";
 import { TaskStatusBadge } from "./task-status";
 import TaskUnavailableTools from "./task-unavailable-tools";
@@ -256,6 +257,7 @@ const TaskDetailDialog = ({ onClose, task }: TaskDetailDialogProps) => {
                                     <dd className="text-muted-foreground whitespace-pre-wrap">{task.instructions}</dd>
                                 </div>
                                 {task.cronExpression && <TaskSchedule cronExpression={task.cronExpression} task={task} />}
+                                {limitsAnything(task.scope) && <TaskScopeSummary scope={task.scope} />}
                                 {task.successCriteria && (
                                     <div>
                                         <dt className="text-xs font-medium">{t`Success criteria`}</dt>
