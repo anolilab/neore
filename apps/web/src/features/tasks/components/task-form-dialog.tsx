@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { findNextRecurrenceAt } from "@neore/backend/triggers/cron";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Input } from "@neore/ui/components/input";
@@ -63,7 +64,7 @@ interface TaskFormDialogProps {
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
 const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
@@ -71,6 +72,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [openedAt] = useState(() => Date.now());
     // The destination is saved by its own control, not with the form: this keeps what it saved, as the task row opened here is a snapshot.
     const [deliverTo, setDeliverTo] = useState(editingTask?.deliverTo ?? null);
 
@@ -220,6 +222,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     const titleError = fieldError("title");
     const instructionsError = fieldError("instructions");
     const cronError = fieldError("cronExpression");
+    // The schedule is in UTC: the first run in the person's own time says what it means for them.
+    const nextRunAt = values.cronExpression.trim() === "" || errors.cronExpression ? undefined : findNextRecurrenceAt(values.cronExpression, openedAt);
+    const nextRun =
+        nextRunAt === undefined
+            ? undefined
+            : new Intl.DateTimeFormat(i18n.locale, { day: "numeric", hour: "2-digit", minute: "2-digit", month: "long", weekday: "long" }).format(nextRunAt);
     const repoError = fieldError("repoUrl");
 
     return (
@@ -626,6 +634,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                             </p>
                                         )}
                                     </div>
+                                )}
+                                {nextRun && (
+                                    <p className="text-muted-foreground text-xs">
+                                        {t`First run: ${nextRun}, your time. The schedule keeps to UTC when the clocks change.`}
+                                    </p>
                                 )}
                                 {preset !== "none" && !isCodingAgent && (
                                     <div className="space-y-1">
