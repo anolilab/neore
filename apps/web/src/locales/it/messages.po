@@ -3546,7 +3546,7 @@ msgid "Add picked frame as image node"
 msgstr "Aggiungi il fotogramma scelto come nodo immagine"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "Aggiungi progetto"
@@ -5568,10 +5568,6 @@ msgstr "Chiedi"
 msgctxt "step with a coding agent"
 msgid "Ask"
 msgstr "Chiedi"
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
-#~ msgstr "Fai una domanda, <0>crea immagini</0> e <1>video</1>, o <2>modifica codice</2>. Scegli tu chi lo fa."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
@@ -17715,10 +17711,6 @@ msgstr "Gli account gratuiti possono creare fino a 5 skill. Passa a Pro per aver
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Inizia con il piano gratuito. Cresci quando ne hai bisogno. I costi dei provider vengono riaddebitati al prezzo di costo: paghi solo il gateway."
 
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Free to start, with 20 messages a day. No credit card."
-#~ msgstr "Gratis per iniziare, con 20 messaggi al giorno. Senza carta di credito."
-
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
 msgstr "Disegno a mano libera"
@@ -23262,14 +23254,6 @@ msgstr "Modifica manuale"
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Tanti modelli in una sola chat. Fai una domanda, crea immagini e video o modifica codice, e scegli il modello che lo fa. Si inizia gratis."
 
-#: src/routes/(public)/index.tsx
-#~ msgid "Many models. One chat."
-#~ msgstr "Tanti modelli. Una chat."
-
-#: src/features/marketing/landing-chat/landing-chat-page.tsx
-#~ msgid "Many models.<0/>One chat."
-#~ msgstr "Tanti modelli.<0/>Una chat."
-
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Many quick tries"
 msgstr "Tante prove veloci"
@@ -25056,7 +25040,6 @@ msgstr "Richiede questo computer: solo questo computer può raggiungere l’indi
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
@@ -42722,7 +42705,7 @@ msgstr "Per installare Neore su iPhone o iPad, tocca Condividi in Safari, poi Ag
 
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 msgid "To review"
-msgstr ""
+msgstr "Da rivedere"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
