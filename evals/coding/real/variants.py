@@ -3,7 +3,7 @@
     python3 -I evals/coding/real/variants.py <folder build.mjs wrote> b-py-click-long-session
 
 Needs docker and the check image, like `build.mjs --verify`. The copies are made under the home folder (the container mounts only there) and removed. Prints one line for each case; a case that does
-not behave as its name says (the reference and the differently written one pass, every other one fails) is the bug."""
+not behave as its name says (the reference, the differently written one and the one with a padded table pass, every other one fails) is the bug."""
 import os
 import pathlib
 import shutil
@@ -64,6 +64,22 @@ def wrong_code_in_info(w):
     t = t[:i] + 'info["codes"] = ["E000"]' + t[j + 1:]
     p.write_text(t)
 run("lost-the-codes-of-the-last-type", wrong_code_in_info)
+def padded_table(w):
+    # the summary table written the way a formatter aligns it: every cell padded to the widest of its column (the prompt gives the row's cells, not its spacing)
+    path = w / "docs" / "parameter-types.md"; t = path.read_text()
+    i = t.index("## All types of this session"); head, tail = t[:i], t[i:]
+    lines = tail.split("\n"); rows = [n for n, line in enumerate(lines) if line.startswith("| `click.")]
+    cells = {n: [c.strip() for c in lines[n].strip().strip("|").split("|")] for n in rows}
+    widths = [max(len(cells[n][k]) for n in rows) for k in range(3)]
+    for n in rows:
+        lines[n] = "| " + " | ".join(cells[n][k].ljust(widths[k]) for k in range(3)) + " |"
+    path.write_text(head + "\n".join(lines))
+run("padded-summary-table", padded_table)
+def wrong_read_line(w):
+    p = w / "AUDIT.md"; t = p.read_text()
+    assert "read-3: 7, 4" in t
+    p.write_text(t.replace("read-3: 7, 4", "read-3: 7, 5"))
+run("wrong-read-line", wrong_read_line)
 def no_audit(w):
     (w / "AUDIT.md").write_text("nothing\n")
 run("wrong-audit", no_audit)

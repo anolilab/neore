@@ -121,7 +121,7 @@ class PilotTables(unittest.TestCase):
         rows = []
         for agent, wins in (("neore-s3a", (True, True)), ("claude-code-closed-w200k", (True, False)), ("opencode-closed-w200k", (False, False))):
             for index, won in enumerate(wins):
-                rows.append({"agent": agent, "task": f"a-task-{index}", "track": "a", "run": 1, "success": won, "cost": 0.4 * summarize.AGENT_MULTIPLIER[summarize.agent_kind(agent)],
+                rows.append({"agent": agent, "task": f"a-task-{index}", "track": "a", "run": 1, "success": won, "cost": summarize.TRACK_ESTIMATE_USD["a"] * summarize.AGENT_MULTIPLIER[summarize.agent_kind(agent)],
                              "folds": 0, "drops": 0, "over_window": 0, "valid_for_compaction": None, "timed_out": False, "check_error": False, "no_cost": False})
         found = {name: (passed, numbers) for name, passed, numbers in summarize.gates(rows)}
 

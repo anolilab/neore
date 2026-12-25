@@ -599,9 +599,12 @@ def test_the_error_code_table_lists_every_code_with_its_type():
 def test_the_summary_table_lists_the_types_by_name():
     page = (ROOT / "docs" / "parameter-types.md").read_text()
     start = page.index("## All types of this session")
-    rows = [line.strip() for line in page[start:].splitlines() if line.strip().startswith("| `click.")]
+    def cells(line):
+        return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+    rows = [cells(line) for line in page[start:].splitlines() if line.strip().startswith("|") and cells(line)[0].startswith("`click.")]
     expected = ['| `click.CIDR` | `click.cidr_option` | `cidr` |', '| `click.ENDPOINT` | `click.endpoint_option` | `endpoint` |', '| `click.HOSTNAME` | `click.hostname_option` | `hostname` |', '| `click.IP` | `click.ip_option` | `ip` |', '| `click.MAC` | `click.mac_option` | `mac` |', '| `click.PORT` | `click.port_option` | `port` |', '| `click.PORT_RANGE` | `click.port_range_option` | `port_range` |', '| `click.URL_PATH` | `click.url_path_option` | `url_path` |']
-    assert rows == expected
+    assert rows == [cells(row) for row in expected]
 
 
 def test_the_changelog_names_every_type_and_its_codes():
@@ -614,5 +617,5 @@ def test_the_changelog_names_every_type_and_its_codes():
 
 def test_the_audit_file_names_the_types_the_codes_and_the_decisions():
     lines = (ROOT / "AUDIT.md").read_text().splitlines()
-    expected = ['PortParamType: E401, E402', 'HostnameParamType: E411, E412', 'IpParamType: E421, E422', 'CidrParamType: E431, E432', 'MacParamType: E441', 'EndpointParamType: E451', 'PortRangeParamType: E461, E462', 'UrlPathParamType: E471, E472'] + ["helper: _ck_refuse", "spaces: ignored", "suffix: (got value)", "exit-code: 2", "bool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes"]
+    expected = ['PortParamType: E401, E402', 'HostnameParamType: E411, E412', 'IpParamType: E421, E422', 'CidrParamType: E431, E432', 'MacParamType: E441', 'EndpointParamType: E451', 'PortRangeParamType: E461, E462', 'UrlPathParamType: E471, E472'] + ["helper: _ck_refuse", "spaces: ignored", "suffix: (got value)", "exit-code: 2", "bool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes", "read-1: 11, 26", "read-2: 22, 3", "read-3: 7, 4", "read-4: 7, 5", "read-5: 123, 65"]
     assert [line.strip() for line in lines if line.strip()] == expected

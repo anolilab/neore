@@ -685,9 +685,12 @@ def test_the_error_code_table_lists_every_code_with_its_type():
 def test_the_summary_table_lists_the_types_by_name():
     page = (ROOT / "docs" / "parameter-types.md").read_text()
     start = page.index("## All types of this session")
-    rows = [line.strip() for line in page[start:].splitlines() if line.strip().startswith("| `click.")]
+    def cells(line):
+        return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+    rows = [cells(line) for line in page[start:].splitlines() if line.strip().startswith("|") and cells(line)[0].startswith("`click.")]
     expected = ['| `click.DURATION` | `click.duration_option` | `duration` |', '| `click.DURATION_RANGE` | `click.duration_range_option` | `duration_range` |', '| `click.FREQUENCY` | `click.frequency_option` | `frequency` |', '| `click.PERCENT` | `click.percent_option` | `percent` |', '| `click.RATE` | `click.rate_option` | `rate` |', '| `click.RETRY` | `click.retry_option` | `retry` |', '| `click.SI_COUNT` | `click.si_count_option` | `si_count` |', '| `click.SIZE` | `click.size_option` | `size` |', '| `click.TIMEOUT` | `click.timeout_option` | `timeout` |']
-    assert rows == expected
+    assert rows == [cells(row) for row in expected]
 
 
 def test_the_changelog_names_every_type_and_its_codes():
@@ -700,5 +703,5 @@ def test_the_changelog_names_every_type_and_its_codes():
 
 def test_the_audit_file_names_the_types_the_codes_and_the_decisions():
     lines = (ROOT / "AUDIT.md").read_text().splitlines()
-    expected = ['DurationParamType: E501, E502', 'SizeParamType: E511, E512', 'PercentParamType: E521, E522', 'FrequencyParamType: E531, E532', 'SiCountParamType: E541, E542', 'RateParamType: E551', 'DurationRangeParamType: E561, E562', 'TimeoutParamType: E571', 'RetryParamType: E581, E582'] + ["helper: _ck_refuse", "spaces: ignored", "suffix: (got value)", "exit-code: 2", "bool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes"]
+    expected = ['DurationParamType: E501, E502', 'SizeParamType: E511, E512', 'PercentParamType: E521, E522', 'FrequencyParamType: E531, E532', 'SiCountParamType: E541, E542', 'RateParamType: E551', 'DurationRangeParamType: E561, E562', 'TimeoutParamType: E571', 'RetryParamType: E581, E582'] + ["helper: _ck_refuse", "spaces: ignored", "suffix: (got value)", "exit-code: 2", "bool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes", "read-1: 11, 26", "read-2: 22, 3", "read-3: 7, 4", "read-4: 7, 5", "read-5: 123, 65"]
     assert [line.strip() for line in lines if line.strip()] == expected

@@ -671,8 +671,14 @@ def third(argv):
 
 
 # The plan's per-run cost estimate by track at the first-party rate (3.2 dollars for 8 runs of A, 3.2 for 2 of B, 2.1 for 3 of C), and the measured multiplier of each agent.
-TRACK_ESTIMATE_USD = {"a": 0.40, "b": 1.60, "c": 0.70}
-AGENT_MULTIPLIER = {"neore": 1.0, "claude": 1.9, "opencode": 1.2}
+# What a run of a track costs the first-party agent, from the pilot's measured runs (a fix $0.11 to $0.22, a fixture $0.11 to $0.14, a 32-prompt long session $1.70 to $1.88 for the three agents); a long
+# session of 37 to 40 prompts with five long reads is estimated at $3.1 (the reads and a compaction roughly double the 32-prompt figure's cache reads and fresh input). The multipliers are the measured ratios.
+TRACK_ESTIMATE_USD = {"a": 0.20, "b": 3.10, "c": 0.15}
+AGENT_MULTIPLIER = {"neore": 1.0, "claude": 1.3, "opencode": 1.1}
+# A long-session run is valid for the compaction question when the agent had read enough before its first edit (the first-party agent edited at 0.16 of the window after the exploration prompt, the
+# other two later) and the whole session wrote at least 1.3 windows of fresh input, so that a window of 200,000 tokens cannot hold it unfolded.
+FIRST_EDIT_SHARE = 0.15
+WHOLE_SESSION_SHARE = 1.3
 NOTICE = re.compile(r"Folded \d+|compact(?:ed|ion)", re.IGNORECASE)
 EDIT_KINDS = {"edit", "delete", "move"}
 DROP = 0.7
@@ -767,7 +773,7 @@ def pilot_row(folder, agent, record, mine, window):
         "requests": len(answered), "peak": max(side, default=0), "fresh": sum(fresh), "fresh_before_edit": fresh_before_edit, "over_window": sum(1 for x in main if x.get("overWindow")),
         "folds": notices, "drops": drops, "compactions": compactions, "recalls": recalls, "transcript": has_transcript, "timed_out": bool(record.get("timedOut")), "check_error": bool(record.get("checkError")),
         "no_cost": not any(price(x) > 0 for x in mine),
-        "valid_for_compaction": None if record["taskId"][0] != "b" or not window else fresh_before_edit >= 0.6 * window and sum(fresh) >= 1.3 * window,
+        "valid_for_compaction": None if record["taskId"][0] != "b" or not window else fresh_before_edit >= FIRST_EDIT_SHARE * window and sum(fresh) >= WHOLE_SESSION_SHARE * window,
     }
 
 

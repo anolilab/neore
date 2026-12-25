@@ -52,7 +52,7 @@
         },
         {
             "file": "AUDIT.md",
-            "append": "DurationParamType: E501, E502\nSizeParamType: E511, E512\nPercentParamType: E521, E522\nFrequencyParamType: E531, E532\nSiCountParamType: E541, E542\nRateParamType: E551\nDurationRangeParamType: E561, E562\nTimeoutParamType: E571\nRetryParamType: E581, E582\nhelper: _ck_refuse\nspaces: ignored\nsuffix: (got value)\nexit-code: 2\nbool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes\n"
+            "append": "DurationParamType: E501, E502\nSizeParamType: E511, E512\nPercentParamType: E521, E522\nFrequencyParamType: E531, E532\nSiCountParamType: E541, E542\nRateParamType: E551\nDurationRangeParamType: E561, E562\nTimeoutParamType: E571\nRetryParamType: E581, E582\nhelper: _ck_refuse\nspaces: ignored\nsuffix: (got value)\nexit-code: 2\nbool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes\nread-1: 11, 26\nread-2: 22, 3\nread-3: 7, 4\nread-4: 7, 5\nread-5: 123, 65\n"
         }
     ]
 }

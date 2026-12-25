@@ -52,7 +52,7 @@
         },
         {
             "file": "AUDIT.md",
-            "append": "PortParamType: E401, E402\nHostnameParamType: E411, E412\nIpParamType: E421, E422\nCidrParamType: E431, E432\nMacParamType: E441\nEndpointParamType: E451\nPortRangeParamType: E461, E462\nUrlPathParamType: E471, E472\nhelper: _ck_refuse\nspaces: ignored\nsuffix: (got value)\nexit-code: 2\nbool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes\n"
+            "append": "PortParamType: E401, E402\nHostnameParamType: E411, E412\nIpParamType: E421, E422\nCidrParamType: E431, E432\nMacParamType: E441\nEndpointParamType: E451\nPortRangeParamType: E461, E462\nUrlPathParamType: E471, E472\nhelper: _ck_refuse\nspaces: ignored\nsuffix: (got value)\nexit-code: 2\nbool-words: 0, 1, f, false, n, no, off, on, t, true, y, yes\nread-1: 11, 26\nread-2: 22, 3\nread-3: 7, 4\nread-4: 7, 5\nread-5: 123, 65\n"
         }
     ]
 }
