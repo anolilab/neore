@@ -36,6 +36,12 @@ vi.mock("@/features/chat/thread/composer-prefill", () => {
     return { prefillComposer };
 });
 
+const showInfo = vi.fn();
+
+vi.mock("@/lib/toast", () => {
+    return { showInfo };
+});
+
 const { default: CanvasCodePreview } = await import("./canvas-code-preview");
 
 const reply = (text: unknown, overrides: Record<string, unknown> = {}) => {
@@ -112,6 +118,20 @@ describe("a reply from the preview page", () => {
         deliver(frameWindow, reply("Option B"));
 
         expect(prefillComposer).not.toHaveBeenCalled();
+    });
+
+    it("is ignored while the person types in the app, though the page has taken the focus", () => {
+        const { frameWindow } = mount();
+
+        globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+        deliver(frameWindow, reply("Option B"));
+        expect(prefillComposer).not.toHaveBeenCalled();
+        expect(showInfo).toHaveBeenCalledTimes(1);
+
+        // Tab is how the keyboard gets into the page.
+        globalThis.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+        deliver(frameWindow, reply("Option B"));
+        expect(prefillComposer).toHaveBeenCalledTimes(1);
     });
 
     it("is ignored when the focus is not in the frame, as after a click elsewhere in the app", () => {

@@ -27,7 +27,7 @@ const DELETE = 127;
 const LAST_C1_CONTROL = 159;
 
 /** Newlines and tabs stay; every other control character (C0, DEL, C1) goes. */
-const stripControlCharacters = (text: string): string =>
+export const stripControlCharacters = (text: string): string =>
     [...text]
         .filter((character) => {
             const code = character.codePointAt(0) ?? 0;
@@ -117,8 +117,47 @@ export const hasRecentUserAction = (): boolean => {
  */
 export const isFrameFocused = (frame: Element | undefined): boolean => frame !== undefined && globalThis.document.activeElement === frame;
 
+/** How long the browser counts a key press as the person's action (Chromium: 5 seconds). */
+const ACTIVATION_MS = 5000;
+
+/**
+ * What `<iframe allow>` takes from the page, where the browser knows it (Chromium): moving the focus with script, and the finer timers and
+ * shared memory a document with an isolation policy of its own could have.
+ */
+export const FRAME_POLICY = "focus-without-user-activation 'none'; cross-origin-isolated 'none'";
+
+/** Whether the browser keeps the page from moving the focus. */
+const blocksFocusStealing = (): boolean => {
+    const policy = (globalThis.document as { featurePolicy?: { features?: () => ReadonlyArray<string> } }).featurePolicy;
+
+    return policy?.features?.().includes("focus-without-user-activation") ?? false;
+};
+
+/**
+ * Notes when the person last typed in the app itself. Elsewhere than in Chromium a page can take the focus with script while they type,
+ * and then looks as if it was used (`isFrameFocused`, `hasRecentUserAction`): a reply is refused while their last key press in the app
+ * still counts as an action. Tab is no such press, as it is how the keyboard gets into the page.
+ */
+export const watchAppTyping = (): { isTyping: () => boolean; stop: () => void } => {
+    const controller = new AbortController();
+    let typedAt = -Infinity;
+
+    globalThis.addEventListener(
+        "keydown",
+        (event) => {
+            typedAt = event.key === "Tab" ? -Infinity : performance.now();
+        },
+        { capture: true, passive: true, signal: controller.signal },
+    );
+
+    return {
+        isTyping: () => !blocksFocusStealing() && performance.now() - typedAt < ACTIVATION_MS,
+        stop: () => controller.abort(),
+    };
+};
+
 /** How long after a reply a repeated Enter key is held back from the composer that just took the focus. */
-export const HELD_ENTER_GUARD_MS = 1000;
+export const HELD_ENTER_GUARD_MS = 10_000;
 
 /**
  * A reply moves the focus to the composer. If the person is holding Enter on a control of the page, the key's repeats would land
