@@ -21,6 +21,7 @@ import { initMcpImport } from "./mcp-import-panel";
 import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
+import { routeText, serverRoutes } from "./server-routes";
 
 /** Buttons stay disabled this long after a prompt appears, so a click meant for another window cannot land on "Allow". */
 const CLICK_THROUGH_GUARD_MS = 800;
@@ -751,7 +752,16 @@ const hostCard = (host: HostView): HTMLElement => {
     sharingNote.textContent = sharing ?? "";
     sharingNote.hidden = sharing === null;
 
-    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, guidance, guidanceFailure, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
+    const direct = routeText(host);
+    const directNote = document.createElement("p");
+
+    directNote.className = "muted";
+    directNote.textContent = direct ?? "";
+    directNote.hidden = direct === null;
+
+    const routes = serverRoutes(host, { button, listItem, save: (alternates) => updateHost(host.deviceId, { alternates }) });
+
+    card.append(heading, where, directNote, sharingNote, actions, routes, folders, row, sandbox, network, forward, guidance, guidanceFailure, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
 
     if (state.terminalAvailable && state.terminalServerReason !== null) {
         const why = document.createElement("p");

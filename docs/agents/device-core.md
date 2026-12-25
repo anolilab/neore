@@ -767,3 +767,21 @@ success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reporte
   - **No answer is kept.** The answers travel in the backend's signed call, then the core's queue, then to the agent and the backend's turn post (`question_resolved`). The receipt log holds only the call id, its expiry and, for a refusal, the core's short reason; the turn state file holds ids; the audit line holds the agent's label and the outcome; the poster logs nothing about a question. `acp_answer` is not replayable and is not held with its envelope as a send is.
   - **Window.** A card per question next to the permission bar (`#acp-questions`), English only, `textContent` only, labels tied to controls, required marks, field messages, "Send answer" and "Decline"; a card is kept as long as its question waits, so what is typed survives another question arriving or an answer from the web. It works for a session with no backend. A waiting question is a running turn, so keep-awake and the quit guard already count it. An answer the core refuses (`f0: wrong length`) is shown at its field in plain words (`question-form.ts#coreFailure`).
   - **Posting and rollout.** `question_request`, `question_resolved` and `question_refused` go in a post of their own, in the order queued (after `turn_start`, a request before its end, both before `turn_end`), like checkpoints (`TurnChannel.takeBatch`, `dropRefusedApart`): a backend that refuses a post holding only those events (one that predates them, or will not take one) costs the question's events for that turn and never its output, and the answer the agent got is unchanged. Deploy the backend that knows the events (and `acp_answer`) BEFORE a desktop that posts them; to roll the backend back first, nothing needs switching off, because a refused question post is dropped. The answers the backend gets are masked like a typed prompt; the agent gets them as typed.
+
+## Other addresses of a server
+
+The same server can be reached on an office network, on Tailscale or on NetBird. The person adds those addresses in the local
+window; "Find on Tailscale or NetBird" lists the computers there (`apps/desktop/src/device/overlay-peers.ts`: the installed client at a
+fixed path, `status --json`, only on that click, shown in that window only).
+
+- **Why the address is not trusted.** `192.168.1.20` is another machine on every other network. A route is used only if it presents a key
+  already pinned for the paired address, so before the first connection there are no routes. A wrong key there is no alarm: it is
+  expected, and the next address is tried.
+- **Why it is chosen per connection.** Leaving the office ends the ssh session (three missed keep-alives, 45 s); the background
+  reconnect then chooses again and lands on the tailnet or the paired address. An open connection is not moved to a better route.
+- **Why the socket has the server's name.** ssh checks no host key when it joins a master that is already up, and its `%C` token covers
+  the dialled address alone. Server B paired at `192.168.1.20` and server A with that address as its office address would share a socket,
+  and A's commands would run on B (reproduced in review with OpenSSH 10.6). `ssh-keyscan` does not help: it never checks a signature.
+- **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
+- **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
+- ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.

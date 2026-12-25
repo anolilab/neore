@@ -3738,6 +3738,7 @@ mod tests {
                     acp_consents: Vec::new(),
                     acp_context: true,
                     address: "build.example.com".into(),
+                    alternates: Vec::new(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,
                     device_id: "dev-repair-host".into(),

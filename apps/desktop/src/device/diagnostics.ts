@@ -155,6 +155,7 @@ const hostLines = (host: HostView, context: DiagnosticsContext): string[] => {
     const lines = [
         `Server: ${redact(host.name, home)} (${host.deviceId})`,
         routeLine(host, home),
+        `Other addresses: ${String(host.alternates.length)}, in use: ${host.route === null || host.route === host.address ? "no" : routeText(host.route, home)}`,
         `Connection: ${host.connected ? "connected" : "not connected"}`,
         `Server platform: ${platformText(host.platform)}`,
         `Coding agents: ${agentsLine(host.agentsSupported)}`,

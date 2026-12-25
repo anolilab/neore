@@ -85,6 +85,8 @@ pub mod shell;
 #[cfg(feature = "keychain")]
 pub mod ssh;
 #[cfg(feature = "keychain")]
+pub mod ssh_route;
+#[cfg(feature = "keychain")]
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

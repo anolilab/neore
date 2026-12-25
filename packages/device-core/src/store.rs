@@ -50,6 +50,9 @@ pub struct Host {
     #[serde(default)]
     pub acp_context: bool,
     pub address: String,
+    /// The server's other addresses, tried before `address` (`ssh_route.rs`). Set only in the local window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternates: Vec<String>,
     /// "Allow network for shell commands" turned ON for this server.
     #[serde(default)]
     pub allow_shell_network: bool,
@@ -601,6 +604,7 @@ mod tests {
             acp_consents: Vec::new(),
             acp_context: false,
             address: "build.example.com".into(),
+            alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
             device_id: device_id.into(),
