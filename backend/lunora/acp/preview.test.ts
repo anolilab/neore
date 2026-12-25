@@ -375,6 +375,8 @@ describe("the owner's computers find each other directly", () => {
     const PLACES = [
         { address: "192.168.1.4", port: 40_000 },
         { address: "100.101.102.103", port: 40_000 },
+        // NetBird's, from the same range.
+        { address: "100.90.1.2", port: 40_000 },
         { address: "fd7a:115c:a1e0::1", port: 40_000 },
     ];
     const openDirect = async (threadId: unknown, direct?: boolean) =>
@@ -429,7 +431,7 @@ describe("the owner's computers find each other directly", () => {
         ["more than an address", [{ address: "fd7a:115c::1]/x", port: 40_000 }]],
         ["a port of the system", [{ address: "10.0.0.1", port: 22 }]],
         ["a port that is none", [{ address: "10.0.0.1", port: "40000" }]],
-        ["more places than a computer has", [...PLACES, ...PLACES, ...PLACES]],
+        ["more places than a computer has", [...PLACES, ...PLACES, PLACES[0]]],
         ["no list", "10.0.0.1"],
         ["nothing in the list", [null]],
     ])("but a computer cannot say %s", async (_name, places) => {
