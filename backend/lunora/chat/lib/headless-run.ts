@@ -367,13 +367,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     }
 
     // The run's rules, the organization's model list included: its space is the continued thread's, else the one the run starts in.
-    const modelFilterRules = await loadModelFilterRules(
-        ctx,
-        userId,
+    const runSpace =
         "threadId" in options.thread
             ? await threadPolicySpace(ctx, options.thread.threadId, options.organizationId)
-            : { organizationId: options.organizationId, policyUserId: userId },
-    );
+            : { organizationId: options.organizationId, policyUserId: userId };
+    const modelFilterRules = await loadModelFilterRules(ctx, userId, runSpace);
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
     const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
     const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
@@ -492,7 +490,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // A new thread is the user's alone; a continued one is checked as a chat's run is (`memoryAllowedInChat`).
         const memoryContext =
             readMemory && prompt && (existingThreadId === undefined || (await memoryAllowedInChat(ctx, existingThreadId, userId)))
-                ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone, options.organizationId)
+                ? // The same space the run's models were judged in: the continued chat's own organization first. A memory of an organization is used only there.
+                  await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone, runSpace.organizationId)
                 : undefined;
         // A run that lists none takes the project text chosen without the list's cost, when that differs.
         const canAsk = options.pauseForApproval !== undefined && Object.hasOwn(runTools, ASK_USER_TOOL_NAME);

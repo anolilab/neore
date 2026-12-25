@@ -1,9 +1,9 @@
 /**
  * The memories an API key may read: the public API's list, search and get.
  *
- * Narrower than the settings list: only the user's own current facts. A bot's or a project's row, a retired row, an
- * unpinned fact past its end date and a fact learned in a chat that is locked now are all left out, each answered like
- * a row that does not exist. A key has no passcode, so a locked chat's facts stay behind it.
+ * Narrower than the settings list: only the user's own current facts. A bot's or a project's row, a row learned in an
+ * organization (a key names none), a retired row, an unpinned fact past its end date and a fact learned in a chat that is
+ * locked now are all left out, each answered like a row that does not exist. A key has no passcode, so a locked chat's facts stay behind it.
  */
 import { type Infer, LunoraError, v } from "lunorash/server";
 
@@ -16,6 +16,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isExpired } from "./dates";
 import { MEMORY_READ_CAP, readMemoryEnabled, userTimeZone } from "./functions";
+import { sameOrganization } from "./organization-scope";
 import { localDayOf } from "./reflection-logic";
 import { sameScope, SEARCH_HEADROOM_RESULTS, USER_SCOPE } from "./retrieve-ranking";
 
@@ -56,8 +57,14 @@ const toKeyMemory = (row: Doc<"memories">) => {
  */
 export const readableByKey = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, rows: ReadonlyArray<Doc<"memories">>): Promise<Doc<"memories">[]> => {
     const today = localDayOf(ctx.now, await userTimeZone(ctx, userId));
+    // A key names no organization: a fact learned in one is its members' own and never reaches an outside reader (`organization-scope.ts`).
     const own = rows.filter(
-        (row) => row.userId === userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today)),
+        (row) =>
+            row.userId === userId &&
+            sameScope(row, USER_SCOPE) &&
+            sameOrganization(row, null) &&
+            !row.supersededBy &&
+            (row.pinned === true || !isExpired(row, today)),
     );
     const threadsOf = (row: Doc<"memories">): string[] => [row.threadId, row.evidence?.threadId].filter(Boolean) as string[];
     // A thread that is gone, or on another shard, locks nothing.

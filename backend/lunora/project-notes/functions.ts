@@ -312,7 +312,7 @@ export const createProjectNote = authMutation
 /**
  * Copies one of the caller's own memories into a project's notes: active for `edit` and the owner, a suggestion for `suggest`.
  * Only a memory an API key could read too (`memory/key-reads.ts`): the user's own current fact, not a bot's or a project's, not
- * one learned in a chat that is locked now. The text passes the same checks as a typed note. The memory stays as it is, and the
+ * one learned in an organization (it is used only inside it), not one learned in a chat that is locked now. The text passes the same checks as a typed note. The memory stays as it is, and the
  * note keeps no link to it.
  */
 export const promoteMemoryToProjectNote = authMutation
