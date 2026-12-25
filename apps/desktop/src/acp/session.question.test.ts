@@ -116,6 +116,7 @@ const allowAll: PermissionGate = {
     ask: async () => {
         return { optionId: "allow", outcome: "selected" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 

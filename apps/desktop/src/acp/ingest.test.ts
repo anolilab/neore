@@ -399,6 +399,43 @@ describe("a turn's file checkpoints", () => {
     });
 });
 
+describe("a turn on a linked server", () => {
+    it("says so in a post of its own, and that is all: no server, no address", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        host.linkedServer("s1", "t1", false);
+        host.linkedServer("s1", "t1", true);
+        host.text("s1", "t1", "done");
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS * 5);
+
+        const events = backend.chunks.get("t1") ?? [];
+
+        expect(events.map((event) => event.kind)).toEqual(["turn_start", "linked_server", "linked_server", "text", "turn_end"]);
+        expect(events.filter((event) => event.kind === "linked_server")).toEqual([
+            { kind: "linked_server", waiting: false },
+            { kind: "linked_server", waiting: true },
+        ]);
+    });
+
+    it("keeps the turn's output when a backend that predates the event refuses it", async () => {
+        backend.respond = (post) => (post.events.some((event) => event.kind === "linked_server") ? Response.json({ error: "invalid" }, { status: 400 }) : undefined);
+
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "fix it");
+        host.linkedServer("s1", "t1", false);
+        host.text("s1", "t1", "the reply");
+        host.turnEnded("s1", "t1", "end_turn");
+        await settle(POST_INTERVAL_MS * 6);
+
+        expect((backend.chunks.get("t1") ?? []).map((event) => event.kind)).toEqual(["turn_start", "text", "turn_end"]);
+    });
+});
+
 describe("opening a session", () => {
     it("posts session_open signed for the device, and keeps a turn waiting for the thread it names", async () => {
         const host = poster();

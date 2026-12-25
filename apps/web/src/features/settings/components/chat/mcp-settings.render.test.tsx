@@ -270,7 +270,11 @@ describe("a server that needs the person's own OAuth client", () => {
         await waitFor(() => {
             expect(calls.start).toHaveBeenCalledTimes(3);
         });
-        expect(calls.start).toHaveBeenLastCalledWith({ serverName: "Docs", trustAuthorizationServerHosts: ["auth.example"] });
+        expect(calls.start).toHaveBeenLastCalledWith({
+            serverName: "Docs",
+            trustAuthorizationServerHosts: ["auth.example"],
+            trustedForServerHost: "docs.example",
+        });
     });
 
     it("starts a fresh form when another server's sign-in answers while one is open", async () => {

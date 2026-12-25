@@ -167,6 +167,8 @@ export interface RunModel {
     /** Unknown models often reject tool definitions outright; a custom endpoint gets tools only when the user said it supports them. */
     allowTools: boolean;
     customProvider: GatewayCustomProviderConfig | undefined;
+    /** Few tools up front, the rest found on demand (`BuildAgentToolsOptions.lean`): the endpoint's owner chose it. */
+    leanTools: boolean;
 }
 
 /**
@@ -270,7 +272,7 @@ export const resolveRunModel = async (
     if (!customModel) {
         await assertModelAllowed(ctx, model, userId, plan);
 
-        return { allowTools: true, customProvider: undefined };
+        return { allowTools: true, customProvider: undefined, leanTools: false };
     }
 
     const provider = await ctx.runQuery(internal.chat.custom_providers.getDecryptedCustomProvider, { providerId: customModel.providerId, userId });
@@ -295,6 +297,7 @@ export const resolveRunModel = async (
             id: provider.id,
             ...(provider.region && { region: provider.region }),
         },
+        leanTools: provider.leanTools,
     };
 };
 
@@ -1306,8 +1309,8 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
     if (firstReplyRow && args.connectorStates && args.connectorStates.length > 0) {
         scheduled.push(
             ctx.scheduler.runAfter(0, internal.chat.connector_state.recordConnectorState, {
-                connectors: args.connectorStates.map(({ kind, name, slug }) => {
-                    return { kind, name, slug };
+                connectors: args.connectorStates.map(({ kind, name, slug, source }) => {
+                    return { kind, name, slug, ...(source && { source }) };
                 }),
                 messageId: firstReplyRow._id as Id<"messages">,
                 userId,
@@ -1781,7 +1784,7 @@ export const finishRun = async (
 
     if (approvalIds.length > 0) {
         const secretApprovalIds = collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME);
-        const connectorSignIns = collectConnectorSignIns(savedMessages, connectorSignInCalls);
+        const { connectorSignIns, serverSignIns } = collectConnectorSignIns(savedMessages, connectorSignInCalls);
         const questionPreviews = collectQuestionPreviews(savedMessages, ASK_USER_TOOL_NAME);
 
         const recorded = await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
@@ -1790,6 +1793,7 @@ export const finishRun = async (
             config: snapshot,
             ...(connectorSignIns.length > 0 && { connectorSignIns }),
             ...(questionPreviews.length > 0 && { questionPreviews }),
+            ...(serverSignIns.length > 0 && { serverSignIns }),
             ...(run && { run }),
             streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
@@ -2055,7 +2059,7 @@ export const resumeApprovedRun = async (
     // The rules this continuation runs under, the organization's model list included: its space is the thread's, else the run's.
     const policySpace = await threadPolicySpace(ctx, threadId, runOrganizationId);
     const modelFilterRules = await loadModelFilterRules(ctx, userId, policySpace);
-    const { customProvider } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
+    const { customProvider, leanTools } = await resolveRunModel(ctx, config.model, userId, modelFilterRules);
     // A sub-agent child is not interactive: no person is in its chat, so it resumes with the refusals its paused run had
     // (its workers and device calls) and keeps its `ask` tools, which the approval being answered needs.
     const subAgentChild = config.subAgentRunId !== undefined;
@@ -2124,6 +2128,8 @@ export const resumeApprovedRun = async (
                 ...(config.headlessApproved && { headlessApproved: config.headlessApproved }),
                 ...(childBotMode && { unattendedMode: childBotMode }),
             }),
+            // As the paused run: what it had found is in its messages, and stays offered.
+            ...(leanTools && { lean: true }),
             mcpProgress: toolProgressSink(ctx, streamId),
             model: config.model,
             // The person's own chat answering, not a group speaker or a sub-agent child.

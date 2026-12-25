@@ -36,6 +36,7 @@ const botFixtures = () => [
     ...userFixtures({ preferences: { mcpServers: [{ enabled: true, name: "docs", protocol: "http", url: "https://docs.example/mcp" }] } }),
     lunora(api.chat.pause_scope.getPauseState, {}),
     lunora(api.bots.functions.listBots, [BOT]),
+    lunora(api.bots.computers.listBotComputers, []),
     lunora(api.connectors.user_connectors.listConnectorCatalog, []),
     lunora(api.devices.functions.listDevices, []),
     lunora(api.chat.tool_permissions.getToolPermissionSettings, {
