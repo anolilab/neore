@@ -76,7 +76,7 @@ cd backend && pnpm codegen     # lunora codegen, then backend/scripts/check-gene
 ## Sharding and concurrency
 
 - A row lives on the shard of the user who OWNS its object; placement follows the request's shard, not `.shardBy()`.
-- In a shard use `lib/shard-context.ts`; scheduler jobs use `runAfterOnShard`. Wrap HTTP actions with `lib/http-shard.ts`; workflows use `onUserShard`; auth hooks `createShardClient(env.SHARD).forShard(userId)`.
+- In a shard use `lib/shard-context.ts`; scheduler jobs use `runAfterOnShard`. Wrap HTTP actions with `lib/http-shard.ts`; workflows use `onUserShard`; auth hooks `appShardClient` (`lib/app-shard-client.ts`, the one place a client is made: it pins the EU).
 - Cross into another user's shard only via `lib/cross-shard.ts#callOnShard` (actions / HTTP only). Webhooks route via `.global()` `shardRoutes`; every writer of those rows must keep its route.
 - A new cross-user read: route to the owner, or move the indexed data to `.global()`.
 - A new `.global()` table with a user column belongs in `GLOBAL_USER_COLUMNS` (`lib/account-merge.ts`).
