@@ -825,6 +825,23 @@ describe("policy check", () => {
         expect(out).toContain('"cloudflare"');
     });
 
+    it("accepts a document that still names the retired brief setting, warns that it is ignored, and keeps the exit code 0", async () => {
+        const document = JSON.stringify({
+            models: { allowed: ["gpt-5", "bge-m3", "bge-reranker-base"] },
+            schemaVersion: 1,
+            settings: { dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } },
+        });
+        const text = await check(["policy.json"], { "policy.json": document });
+
+        expect(text.code).toBe(EXIT.ok);
+        expect(text.io.stdout.text()).toContain("valid:");
+        expect(text.io.stdout.text()).toContain("settings.dailyBriefEnabled is no longer a managed setting and is ignored");
+
+        const json = await check(["policy.json", "--json"], { "policy.json": document });
+
+        expect(JSON.parse(json.io.stdout.text())).toMatchObject({ ignored: [{ key: "dailyBriefEnabled" }], ok: true });
+    });
+
     it("prints a machine-readable answer with --json", async () => {
         const accepted = await check(["policy.json", "--json"], { "policy.json": JSON.stringify({ models: { allowed: ["gpt-5"] }, schemaVersion: 1 }) });
 

@@ -84,19 +84,46 @@ describe("a draft of a policy", () => {
             settings: {
                 ...draft.settings,
                 autoApproveLowRisk: "default-off",
-                dailyBriefEnabled: "default-on",
                 memoryEnabled: "locked-on",
                 resumeInterruptedRuns: "locked-off",
+                threadSummariesEnabled: "default-on",
             },
         });
 
         expect(saved.settings).toEqual({
             autoApproveLowRisk: { locked: false, value: false },
-            dailyBriefEnabled: { locked: false, value: true },
             memoryEnabled: { locked: true, value: true },
             resumeInterruptedRuns: { locked: true, value: false },
+            threadSummariesEnabled: { locked: false, value: true },
         });
         expect(Object.keys(policyToDraft(null).settings)).toEqual(MANAGED_SETTING_KEYS);
+    });
+
+    it("saves a stored policy that still held the retired brief setting without it, and keeps every other restriction", () => {
+        const loaded = parseOrganizationPolicyForSave(
+            JSON.stringify({ ...FULL, settings: { ...FULL.settings, dailyBriefEnabled: { locked: true, value: false } } }),
+        );
+
+        if (!loaded.ok) {
+            throw new Error(loaded.error);
+        }
+
+        const saved = draftToPolicy(loaded.policy, policyToDraft(loaded.policy));
+
+        expect(saved).toEqual(FULL);
+        expect(policyDocument(saved)).not.toContain("dailyBriefEnabled");
+    });
+
+    it("opens a stored policy whose only setting was the retired brief setting as unchanged", () => {
+        const loaded = parseOrganizationPolicyForSave('{"schemaVersion":1,"settings":{"dailyBriefEnabled":{"locked":true,"value":false}}}');
+
+        if (!loaded.ok) {
+            throw new Error(loaded.error);
+        }
+
+        expect(isDraftDirty(loaded.policy, policyToDraft(loaded.policy))).toBe(false);
+        expect(policyRestrictsNothing(loaded.policy)).toBe(true);
+        expect(policyDocument(draftToPolicy(loaded.policy, policyToDraft(loaded.policy)))).toBe('{"schemaVersion":1}');
     });
 
     it("builds a document the server's parser accepts", () => {
