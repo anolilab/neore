@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { FC } from "react";
 import { memo, useMemo } from "react";
 
+import { GroupToReviewContext } from "../contexts/thread-row-hints-context";
 import GroupHeader from "../group-header";
 import SortableThreadItem from "../sortable-thread-item";
 import type { BranchNode, LoadingStates, ThreadGroup } from "../types";
@@ -111,39 +112,41 @@ const ThreadGroupRenderer: FC<ThreadGroupRendererProps> = memo(
 
                 {/* Group Threads */}
                 {!group.isCollapsed && !group.isEmptiedBySections && (
-                    <div className="space-y-0.5">
-                        {group.threads.length === 0 ? (
-                            <div className="text-muted-foreground px-2 py-4 text-center text-xs">{emptyMessage}</div>
-                        ) : (
-                            <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-                                {group.threads.map((thread) => {
-                                    const threadIndexInFlattened = flattenedThreads.findIndex((candidate) => candidate.threadId === thread.threadId);
+                    <GroupToReviewContext value={getGroupType(group) === "toReview"}>
+                        <div className="space-y-0.5">
+                            {group.threads.length === 0 ? (
+                                <div className="text-muted-foreground px-2 py-4 text-center text-xs">{emptyMessage}</div>
+                            ) : (
+                                <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
+                                    {group.threads.map((thread) => {
+                                        const threadIndexInFlattened = flattenedThreads.findIndex((candidate) => candidate.threadId === thread.threadId);
 
-                                    return (
-                                        <SortableThreadItem
-                                            expandedThreads={expandedThreads}
-                                            handleCreateBranch={handleCreateBranch}
-                                            handleDeleteThread={handleDeleteThread}
-                                            handleDownloadThread={handleDownloadThread}
-                                            handleMouseEnter={handleMouseEnter}
-                                            handlePinThread={handlePinThread}
-                                            handleThreadToggle={handleThreadToggle}
-                                            handleUnpinThread={handleUnpinThread}
-                                            index={threadIndexInFlattened}
-                                            isSelected={selectedThreadIds.has(thread.threadId)}
-                                            isSelectionMode={isSelectionMode}
-                                            key={thread.threadId}
-                                            loadingStates={loadingStates}
-                                            node={thread}
-                                            selectedThreadIds={selectedThreadIds}
-                                            toggleExpanded={toggleExpanded}
-                                            updateThread={updateThread}
-                                        />
-                                    );
-                                })}
-                            </SortableContext>
-                        )}
-                    </div>
+                                        return (
+                                            <SortableThreadItem
+                                                expandedThreads={expandedThreads}
+                                                handleCreateBranch={handleCreateBranch}
+                                                handleDeleteThread={handleDeleteThread}
+                                                handleDownloadThread={handleDownloadThread}
+                                                handleMouseEnter={handleMouseEnter}
+                                                handlePinThread={handlePinThread}
+                                                handleThreadToggle={handleThreadToggle}
+                                                handleUnpinThread={handleUnpinThread}
+                                                index={threadIndexInFlattened}
+                                                isSelected={selectedThreadIds.has(thread.threadId)}
+                                                isSelectionMode={isSelectionMode}
+                                                key={thread.threadId}
+                                                loadingStates={loadingStates}
+                                                node={thread}
+                                                selectedThreadIds={selectedThreadIds}
+                                                toggleExpanded={toggleExpanded}
+                                                updateThread={updateThread}
+                                            />
+                                        );
+                                    })}
+                                </SortableContext>
+                            )}
+                        </div>
+                    </GroupToReviewContext>
                 )}
             </>
         );

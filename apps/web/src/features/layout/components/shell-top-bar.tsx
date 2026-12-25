@@ -45,7 +45,7 @@ const DesktopShellTopBar: FC = () => {
     return (
         // `max-md:hidden` keeps a phone's first paint free of the bar until the query above has settled.
         <header
-            className="text-foreground grid h-(--shell-bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,46rem)_minmax(0,1fr)] items-center gap-3 ps-3 pe-2 max-md:hidden"
+            className="text-foreground grid h-(--shell-bar-height) shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,46rem)_minmax(0,1fr)] items-center gap-3 ps-[calc(var(--rail-width)/2-1.25rem)] pe-2 max-md:hidden"
             data-chrome=""
             data-shell-bar=""
         >

@@ -7,6 +7,7 @@ import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Button } from "@neore/ui/components/button";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarInset, SidebarProvider, SidebarTrigger } from "@neore/ui/components/sidebar";
 import ModeToggle from "@neore/ui/components/theme-toggle";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import {
     ChevronsUpDownIcon,
@@ -36,6 +37,7 @@ import ComposerInputArea from "@/features/chat/thread/composer-input-area";
 import ComposerSearchMode from "@/features/chat/thread/composer-search-mode";
 import ThreadWelcome from "@/features/chat/thread/thread-welcome";
 import ThreadWelcomeSuggestions from "@/features/chat/thread/thread-welcome-suggestions";
+import { RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { NAV_LINK_DEFS } from "@/features/layout/components/sidebar-shortcut";
 import SiteHeader from "@/features/layout/components/site-header";
 
@@ -82,31 +84,41 @@ const SignedOutRail: FC = () => {
     const links = NAV_LINK_DEFS.filter((definition) => !definition.requiresAuth && !definition.featureFlag);
 
     return (
-        <div className="z-20 hidden h-dvh w-16 shrink-0 md:block">
+        <div className="z-20 hidden h-dvh w-(--rail-width) shrink-0 md:block">
             <div className="bg-surface-rail text-foreground flex h-full flex-col items-center shadow-[inset_-1px_0_0_var(--surface-edge)]">
                 <Neore
                     className="fill-brand-black dark:fill-brand-white mt-3 mb-4 size-7 opacity-90 transition-opacity hover:opacity-70"
                     title={t`Neore - AI Text & Video & Audio & Image & Documents Generation Platform`}
                 />
 
-                <div className="mt-4 flex flex-col gap-1">
-                    {links.map(({ icon: Icon, labelKey, to }) => {
+                <div className="rail-names:w-full rail-names:px-1 mt-4 flex flex-col items-center gap-1">
+                    {links.map(({ icon: Icon, shortLabelKey, to }) => {
                         const isChat = to === "/chat";
+                        const name = t(shortLabelKey);
 
                         return (
-                            <button
-                                aria-current={isChat ? "page" : undefined}
-                                aria-label={t(labelKey)}
-                                className={cn(
-                                    RAIL_ITEM,
-                                    isChat ? "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground" : RAIL_IDLE,
-                                )}
-                                key={to}
-                                onClick={isChat ? undefined : askToSignIn}
-                                type="button"
-                            >
-                                <Icon className="text-brand-black dark:text-brand-white size-5" strokeWidth={1.5} />
-                            </button>
+                            <Tooltip key={to}>
+                                <TooltipTrigger
+                                    render={
+                                        <button
+                                            aria-current={isChat ? "page" : undefined}
+                                            className={cn(
+                                                RAIL_ITEM,
+                                                RAIL_NAV_ITEM,
+                                                isChat
+                                                    ? "bg-surface-row-active surface-hairline [--hairline-color:var(--surface-edge)] text-foreground"
+                                                    : RAIL_IDLE,
+                                            )}
+                                            onClick={isChat ? undefined : askToSignIn}
+                                            type="button"
+                                        >
+                                            <Icon aria-hidden="true" className="text-brand-black dark:text-brand-white size-5 shrink-0" strokeWidth={1.5} />
+                                            <span className={RAIL_NAV_NAME}>{name}</span>
+                                        </button>
+                                    }
+                                />
+                                <TooltipContent side="right">{name}</TooltipContent>
+                            </Tooltip>
                         );
                     })}
                 </div>
@@ -259,7 +271,12 @@ const SignedOutChat: FC = () => {
         <SidebarProvider defaultOpen={chatDefaultOpen} sidebarNames={chatSidebarNames} style={chatSidebarStyle}>
             <div className="flex h-dvh w-full">
                 <SignedOutRail />
-                <Sidebar className="left-16 [--sidebar-offset:4rem] [&>div]:flex-row" collapsible="offcanvas" name="left" variant="inset">
+                <Sidebar
+                    className="left-(--rail-width) [--sidebar-offset:var(--rail-width)] [&>div]:flex-row"
+                    collapsible="offcanvas"
+                    name="left"
+                    variant="inset"
+                >
                     <div className="bg-sidebar relative z-10 flex w-(--sidebar-width) flex-col rounded-l-xl">
                         <SidebarContent>
                             {/* `HierarchicalThreadList`'s empty state, worded for a visitor who has no threads to load. */}

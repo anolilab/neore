@@ -7,7 +7,7 @@
  * composed again, one page of the sender's rows and, where they have any, one of the project's replacements.
  */
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { systemDb } from "../lib/rls/scope";
 import { noteAccessOf } from "./access";
 import { teamNoteLine } from "./frame";
@@ -28,7 +28,7 @@ export interface HostTeamNote {
 }
 
 /** What `userId` may be sent of the project's notes right now, or `undefined`: switched off, unreadable or hidden from them. */
-export const hostTeamNotesKey = async (ctx: MutationCtx, projectId: Id<"projects">, userId: string): Promise<HostTeamNotesKey | undefined> => {
+export const hostTeamNotesKey = async (ctx: MutationCtx | QueryCtx, projectId: Id<"projects">, userId: string): Promise<HostTeamNotesKey | undefined> => {
     // The cheap answer first: most projects never turned the notes on.
     const state = await systemDb(ctx).projectNoteState.findFirst({ consistency: "primary", where: { projectId } });
 
@@ -54,7 +54,7 @@ export const hostTeamNotesKey = async (ctx: MutationCtx, projectId: Id<"projects
  * replaces, newest first. The author is part of the read, so another person's note is never a candidate. A row of theirs that
  * someone else changed, or that started from another person's (`othersWrote`, set for good), holds that person's words.
  */
-const ownNoteRows = async (ctx: MutationCtx, projectId: Id<"projects">, userId: string, organizationId: string): Promise<NoteRow[]> => {
+const ownNoteRows = async (ctx: MutationCtx | QueryCtx, projectId: Id<"projects">, userId: string, organizationId: string): Promise<NoteRow[]> => {
     const db = systemDb(ctx);
     const { page: written } = await db.projectNotes.findMany({
         consistency: "primary",
@@ -81,7 +81,7 @@ const ownNoteRows = async (ctx: MutationCtx, projectId: Id<"projects">, userId: 
 };
 
 /** The sender's own notes to tell the agent, standing decisions first, then decisions, then notes, each newest first. */
-export const hostTeamNotes = async (ctx: MutationCtx, projectId: Id<"projects">, userId: string, key: HostTeamNotesKey): Promise<HostTeamNote[]> => {
+export const hostTeamNotes = async (ctx: MutationCtx | QueryCtx, projectId: Id<"projects">, userId: string, key: HostTeamNotesKey): Promise<HostTeamNote[]> => {
     const rows = await ownNoteRows(ctx, projectId, userId, key.organizationId);
     const rank = (row: NoteRow): number => {
         if (row.kind !== "decision") {

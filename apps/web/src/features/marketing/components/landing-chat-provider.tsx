@@ -58,6 +58,7 @@ const STREAMING_VALUE: ChatStreamingContextValue = {
     gatewayUrl: null,
     isLocalModel: false,
     isLocalStreaming: false,
+    localWait: undefined,
     isMediaRunStoppable: false,
     isStreaming: false,
     isThreadStreaming: false,

@@ -10,6 +10,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { MenuCommand } from "./app-menu.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { DEVICE_CHANNEL } from "./device/channels.js";
+import { CHAT_SERVERS_CHANNEL } from "./inference/channels.js";
 
 const argument = (prefix: string): string | undefined => process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length);
 
@@ -59,13 +60,14 @@ const deviceRelay = {
 
 /**
  * The page's own questions to THIS computer, apart from the signed device relay: no result of one is stored on the backend.
- * Each member is exposed only with its own capability (`mcp-import`, `host-files`), which only the main window has; the main
- * process checks the sender again, the person's switch in the local window, and asks them before anything is read.
+ * Each member is exposed only with its own capability (`mcp-import`, `host-files`, `inference-servers`), which only the main
+ * window has; the main process checks the sender again, the person's switch in the local window, and asks them before anything is read.
  */
 const hostLocal = {
     hostFiles: capabilities.includes("host-files")
         ? (request: unknown) => ipcRenderer.invoke(DEVICE_CHANNEL.hostFiles, request)
         : undefined,
+    inferenceServers: capabilities.includes("inference-servers") ? () => ipcRenderer.invoke(CHAT_SERVERS_CHANNEL) : undefined,
     mcpImport: capabilities.includes("mcp-import")
         ? (request: { scope: "project" | "user"; tools: string[] }) => ipcRenderer.invoke(DEVICE_CHANNEL.mcpImport, request)
         : undefined,
