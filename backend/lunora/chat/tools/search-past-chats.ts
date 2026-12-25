@@ -54,7 +54,8 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
         "Search what the user typed in their own earlier conversations (not this one). Returns, per match, the chat's title, " +
         "the day, and a short excerpt of the user's own words; never assistant replies. Use it when the user refers to " +
         "something they said in another chat and memory has nothing on it. A match must hold every word of the query, so the query " +
-        "should be 1-4 distinctive words the user would have typed (a name, a place, a term), not a sentence.",
+        "should be 1-4 distinctive words the user would have typed (a name, a place, a term), not a sentence. Put words in double " +
+        "quotes when they must stand together in that order.",
     execute: async (context, { limit, query }) => {
         // A background run's answer can be posted to another chat (a sub-agent's to its parent) or sent out (a messenger
         // reply), where others may read it.

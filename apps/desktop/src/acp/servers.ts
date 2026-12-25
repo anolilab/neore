@@ -378,6 +378,7 @@ export class ServerAgents {
             fetch: options.fetch,
             log: options.log,
             // No `media`: the folder is on the server, and the files a reply names are read from this computer's disk.
+            sessionOver: async (sessionId) => await this.runtimes.get(deviceId)?.acp.closeIdle(sessionId),
             sign: (payload) => options.core.signTurn(payload),
             stateFile: path.join(options.userData, `acp-host-turns-${deviceId}.json`),
         });
@@ -402,6 +403,7 @@ export class ServerAgents {
         const acp = new AcpManager({
             appVersion: options.appVersion,
             folderIsRemote: true,
+            freePlaces: async () => await poster.checkSessions(),
             gate: options.gate,
             ...gateway !== undefined && { gateway },
             ...(options.questions !== undefined && { questions: options.questions }),

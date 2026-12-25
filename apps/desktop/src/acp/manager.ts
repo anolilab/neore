@@ -41,8 +41,8 @@ import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
-import { NO_SAVED_RECORD } from "./saved-record";
 import type { QuestionGate } from "./question";
+import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -195,6 +195,8 @@ export interface ManagerOptions {
     forkRenewMs?: number;
     /** The most a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 2 minutes). */
     forkTurnPostMs?: number;
+    /** Asks which idle sessions have lost their chat and ends those (`HostPoster.checkSessions`): called before a start is refused for want of a place. */
+    freePlaces?: () => Promise<void>;
     gate?: PermissionGate;
     /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
     gateway?: GatewayTokens;
@@ -228,10 +230,10 @@ export interface ManagerOptions {
     plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
-    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
-    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
+    /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
+    registered?: (agentKey: string) => Pick<SpawnPlan, "firstParty"> | undefined;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -488,6 +490,10 @@ export class AcpManager {
         // one this computer still runs for it is closed, or every switch or clear would leave an agent process behind.
         if (remote !== undefined) {
             await this.closeSuperseded(remote.threadId);
+        }
+
+        if (this.isFull()) {
+            await this.options.freePlaces?.();
         }
 
         this.refuseStart(agentKey);
@@ -856,6 +862,16 @@ export class AcpManager {
         await this.require(sessionId).close();
     }
 
+    /** Closes a session whose chat is gone, unless a prompt typed here is running or on its way: it is asked about again. */
+    public async closeIdle(sessionId: string): Promise<void> {
+        const session = this.sessions.get(sessionId);
+
+        if (session !== undefined && session.summary().status !== "ended" && !session.takingTurn() && !this.sendReservations.has(sessionId)) {
+            this.options.log?.("[acp-host] a session's chat was deleted or taken over, so its agent is ended");
+            await session.close();
+        }
+    }
+
     /**
      * Runs `use` while no session of `agentKey` may start, for a change to the agent's account (a sign-out): a session
      * started meanwhile would run on an account that is going away. A second hold of the same agent is refused.
@@ -1037,6 +1053,14 @@ export class AcpManager {
     /** Ends one listening server of the session and its own descendants; never the agent (`ports/ports.ts`). */
     public async stopPort(sessionId: string, target: StopTarget): Promise<StopResult> {
         return await this.portsService.stop(this.require(sessionId).agentPid, target);
+    }
+
+    /**
+     * A number that moves whenever the agent's approval, program or variables may have changed. A caller that made a plan or took a decision on an
+     * agent reads it first and compares it again right before it acts, as `planUntilCurrent` does.
+     */
+    public approvalEpoch(agentKey: string): number {
+        return this.revocations.get(agentKey) ?? 0;
     }
 
     /**
@@ -1269,6 +1293,10 @@ export class AcpManager {
         }
     }
 
+    private isFull(): boolean {
+        return this.summaries().filter((session) => session.status !== "ended").length + this.starting >= MAX_SESSIONS;
+    }
+
     private refuseRetired(): void {
         if (this.retired) {
             throw new Error("that server is being removed");
@@ -1280,7 +1308,7 @@ export class AcpManager {
         // Again: a sign-out can have begun while the superseded sessions were closing.
         this.refuseSpawn(agentKey);
 
-        if (this.summaries().filter((session) => session.status !== "ended").length + this.starting >= MAX_SESSIONS) {
+        if (this.isFull()) {
             throw new Error(`at most ${String(MAX_SESSIONS)} agents at once; close one first`);
         }
     }

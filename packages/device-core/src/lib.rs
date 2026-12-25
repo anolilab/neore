@@ -13,6 +13,8 @@
 #[cfg(feature = "keychain")]
 pub mod acp;
 #[cfg(feature = "keychain")]
+pub mod acp_auth;
+#[cfg(feature = "keychain")]
 pub mod acp_call;
 pub mod acp_checkpoint;
 pub mod acp_clone;
@@ -83,6 +85,8 @@ pub mod secret_names;
 pub mod shell;
 #[cfg(feature = "keychain")]
 pub mod ssh;
+#[cfg(feature = "keychain")]
+pub mod ssh_route;
 #[cfg(feature = "keychain")]
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]

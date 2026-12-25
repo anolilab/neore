@@ -700,6 +700,7 @@ impl DeviceState {
                 .as_ref()
                 .map(|pairing| pairing.account_label.clone()),
             acp_context: settings.acp_context,
+            acp_remote_sign_in: settings.acp_remote_sign_in,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -815,6 +816,7 @@ impl DeviceState {
             // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
             let enabling = update.acp_context == Some(true)
                 || update.mcp_import == Some(true)
+                || update.acp_remote_sign_in == Some(true)
                 || update
                     .host
                     .as_ref()
@@ -831,6 +833,8 @@ impl DeviceState {
             if enabling && pairing_moved {
                 let stays = if update.mcp_import == Some(true) {
                     "importing MCP servers"
+                } else if update.acp_remote_sign_in == Some(true) {
+                    "signing in from other devices"
                 } else {
                     "guidance"
                 };
@@ -883,6 +887,10 @@ impl DeviceState {
 
             if let Some(allowed) = update.mcp_import {
                 settings.mcp_import = allowed;
+            }
+
+            if let Some(allowed) = update.acp_remote_sign_in {
+                settings.acp_remote_sign_in = allowed;
             }
 
             if let Some(features) = &update.folder_features {
@@ -1411,6 +1419,8 @@ impl DeviceState {
                 "acpOffers": self.acp_offers(),
                 // Whether the person lets the backend send this computer's agents account guidance with a prompt.
                 "acpContext": self.settings().acp_context,
+                // Whether the person lets their other devices check and start a coding agent's sign-in here.
+                "acpSignIn": self.settings().acp_remote_sign_in,
                 // The approved folders whose files view the person switched on: ids only, so the backend can tell a ticket
                 // for such a folder from one the computer would refuse.
                 "filesFolders": self.files_folders(),
@@ -1890,6 +1900,8 @@ fn valid_pairing(device_id: &str, secret: &str, account_label: &str) -> bool {
 pub struct SettingsView {
     pub account_label: Option<String>,
     pub acp_context: bool,
+    /// Other devices may check, start and cancel an agent's sign-in here (`acp_auth_*`).
+    pub acp_remote_sign_in: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -1960,6 +1972,9 @@ pub struct SettingsUpdate {
     /// Lets the backend hand this computer's agents a block of account guidance with a prompt. Only the local
     /// window sends a settings update.
     pub acp_context: Option<bool>,
+    /// Lets the person's other devices check, start and cancel an agent's sign-in here. Only the local window sends a settings update;
+    /// turning it on names `expect_pairing_epoch`.
+    pub acp_remote_sign_in: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
@@ -1984,6 +1999,7 @@ pub struct SettingsUpdate {
 /// servers, and the review of other tools' MCP config files.
 fn revoke_account_consents(settings: &mut Settings) {
     settings.acp_context = false;
+    settings.acp_remote_sign_in = false;
     settings.mcp_import = false;
     // The folders' switches are that account's consent too. The worktrees stay listed.
     settings.folder_features.clear();
@@ -3716,6 +3732,7 @@ mod tests {
             &dir.join("device.json"),
             &Settings {
                 acp_context: true,
+                acp_remote_sign_in: true,
                 mcp_import: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 folder_features: [(
@@ -3731,6 +3748,7 @@ mod tests {
                     acp_consents: Vec::new(),
                     acp_context: true,
                     address: "build.example.com".into(),
+                    alternates: Vec::new(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,
                     device_id: "dev-repair-host".into(),
@@ -3793,6 +3811,7 @@ mod tests {
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
+        assert!(!state.settings().acp_remote_sign_in);
         assert!(!state.mcp_import_allowed());
         // The switches of the folders are that account's consent too.
         assert!(state.settings().folder_features.is_empty());
@@ -3878,6 +3897,34 @@ mod tests {
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
         assert!(!state.mcp_import_allowed());
+    }
+
+    #[test]
+    fn signing_in_from_other_devices_is_off_until_switched_on_names_its_pairing_and_ends_with_an_unpair(
+    ) {
+        let (state, _dir, _) = paired_state_as("remote-sign-in", "dev-remote-sign-in");
+        let epoch = state.settings_view().pairing_epoch;
+        let update =
+            |json: serde_json::Value| state.settings_update(serde_json::from_value(json).unwrap());
+
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        // A confirmation given under another pairing is refused.
+        assert!(
+            update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch + 1 })).is_err()
+        );
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch })).unwrap();
+        assert!(state.settings_view().acp_remote_sign_in);
+
+        // Switching off is never refused, whatever epoch it names.
+        update(json!({ "acpRemoteSignIn": false, "expectPairingEpoch": 999 })).unwrap();
+        assert!(!state.settings_view().acp_remote_sign_in);
+
+        update(json!({ "acpRemoteSignIn": true, "expectPairingEpoch": epoch })).unwrap();
+        update(json!({ "unpair": true })).unwrap();
+        assert!(!state.settings().acp_remote_sign_in);
     }
 
     #[test]

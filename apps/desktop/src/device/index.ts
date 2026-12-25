@@ -38,6 +38,7 @@ import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, spawnAgent } from "../acp/process";
 import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
+import { RemoteAuth } from "../acp/remote-auth";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
@@ -67,6 +68,7 @@ import { createLoadMonitor, systemLoad } from "./load";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
+import { readOverlayPeers } from "./overlay-peers";
 import { isSettingsRequest, promptHeading } from "./prompt-origin";
 import { HERE } from "./saved-place";
 import { SavedSessionIds } from "./saved-session-ids";
@@ -448,6 +450,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 },
                 sign: (payload) => core.signUpload(payload),
             },
+            sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
             stateFile: path.join(app.getPath("userData"), "acp-host-turns.json"),
         });
@@ -590,6 +593,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
+            freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },
@@ -606,8 +610,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
             plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
-            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             questions: coreQuestionGate(core),
+            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
             spawn: spawnAgent,
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
@@ -1013,6 +1017,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const server = call.deviceId === undefined ? undefined : requireServers().get(call.deviceId);
 
         switch (command.kind) {
+            case "authStart":
+            case "authStatus":
+            case "authStep": {
+                // The core refused a server and judged the person's switch when it prepared the call; the receipt was written since, so the switch and
+                // the pairing are read again, as for guidance: a switch turned off in between, or a new pairing, stops it.
+                if (server !== undefined || pairingMoved(call)) {
+                    throw new Error(PAIRING_CHANGED);
+                }
+
+                if (requireTransport().settingsGet().acpRemoteSignIn !== true) {
+                    throw new Error("sign_in_off");
+                }
+
+                // The document stays in memory until the core signs it: it may hold a sign-in link.
+                return (async () => {
+                    return { list: await remoteAuth.answer(command) };
+                })();
+            }
             case "cancel": {
                 // The turn may have ended already; that is not a refusal.
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
@@ -1266,6 +1288,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A coding agent is being installed.");
         }
 
+        if (state.signIn?.hasRunning() === true) {
+            work.push("A coding agent is being signed in.");
+        }
+
         return work;
     });
 
@@ -1298,6 +1324,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
             // A declined pairing keeps the existing one: nothing to open.
             if (paired) {
+                // The pairing switched sign-in from other devices off: a sign-in one of them started and that still waits is ended.
+                state.signIn?.cancelRemote();
+
                 // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under
                 // the last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
                 try {
@@ -1522,6 +1551,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return options.browser?.enabled() === true;
     });
+    local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -1734,6 +1764,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 const view = requireTransport().settingsUpdate(json);
 
                 unpaired = unpair === true;
+
+                // Nobody may finish a sign-in another device started once the person turned that off (or an unpair did).
+                if (view.acpRemoteSignIn !== true) {
+                    state.signIn?.cancelRemote();
+                }
 
                 try {
                     // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
@@ -2010,6 +2045,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return state.signIn;
     };
+
+    const remoteAuth = new RemoteAuth(requireSignIn);
 
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 

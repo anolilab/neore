@@ -14,9 +14,10 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * `forget` deletes only on a request the user typed in the message they just sent, which a run nobody is at has none of.
  * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
  * `createAgent` stores instructions for later runs, only on the card its owner approves. `linkIssue` puts a link the owner will
- * click into their chat, and with nobody there its address could come from any page the run read.
+ * click into their chat, and with nobody there its address could come from any page the run read. `sendSecret` hands a secret to
+ * the person at the chat for a day, so a run nobody is at has nobody to hand it to.
  */
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createAgent", "forget", "linkIssue", "remember", "scheduleFollowUp"]);
+export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createAgent", "forget", "linkIssue", "remember", "scheduleFollowUp", "sendSecret"]);
 
 /**
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
