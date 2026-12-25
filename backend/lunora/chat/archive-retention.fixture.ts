@@ -142,6 +142,14 @@ export const KEEPERS: [string, (harness: Harness, threadId: string) => Promise<u
         "is read first by a routine",
         async (h, id) => await insert(h, "triggers", trigger({ precheck: { sources: [{ kind: "thread", threadId: id }] }, type: "schedule" })),
     ],
+    [
+        "is read first by a recurring task",
+        async (h, id) =>
+            await insert(h, "tasks", {
+                ...task("another-chat", { cronExpression: "0 9 * * *", recurring: true }),
+                precheck: { sources: [{ kind: "thread", threadId: id }] },
+            }),
+    ],
     ["has an open linked pull request", async (h, id) => await insert(h, "pullRequestThreads", pullRequest(id, { state: "open" }))],
     [
         "is being woken by a pull request watch",

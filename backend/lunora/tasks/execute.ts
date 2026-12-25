@@ -29,7 +29,9 @@ import { wrapUntrusted } from "../coding-agents/agent-output";
 import { chainSourceKey } from "../sub-agents/logic";
 import type { VerifierVerdict } from "./logic";
 import { buildTaskPrompt, buildVerifierPrompt, isPassingFallback, parseVerifierOutput, resolveTaskModel, VERIFIER_SYSTEM_PROMPT } from "./logic";
+import { givenInput } from "./precheck";
 import { stopsRecurrence, TaskRunError, taskErrorMessage } from "./run-error";
+import type { TaskGiven } from "./validators";
 import { vTaskRunOrigin } from "./validators";
 import { compactWhileWarm } from "./warm-compaction";
 
@@ -86,6 +88,8 @@ const runAgent = async (
         contextDivider?: boolean;
         continueThreadId?: string;
         freshContext?: boolean;
+        /** What the check of this work's slot saw, told to every round of it (`tasks/precheck.ts`). */
+        given?: Pick<TaskGiven, "parts" | "unreadable">;
         goal?: { description?: string; successCriteria?: string; title: string };
         instructions: string;
         keepLastThread?: boolean;
@@ -178,6 +182,8 @@ const runAgent = async (
     const withTeamNotes = (context: string | undefined): string | undefined =>
         [context === undefined ? undefined : `PROJECT CONTEXT:\n${context}`, teamNotes.block].filter(Boolean).join("\n\n") || undefined;
     const system = withTeamNotes(project?.context);
+    const given = claim.given ? await givenInput(ctx, claim.given, { cycle: round.cycle, taskId: round.taskId, userId }) : undefined;
+    const taskPrompt = buildTaskPrompt({ ...claim, repair: repairFor(claim.repair, "threadId" in thread && !claim.freshContext) });
 
     const { lastRequest, text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
@@ -203,7 +209,8 @@ const runAgent = async (
         organizationId: claim.organizationId ?? null,
         origin: "trigger",
         personalization: "full",
-        prompt: buildTaskPrompt({ ...claim, repair: repairFor(claim.repair, "threadId" in thread && !claim.freshContext) }),
+        // What changed goes ahead of the task, as data (`buildEventPayload`), never into its instructions.
+        prompt: given === undefined ? taskPrompt : `${given}\n\n${taskPrompt}`,
         ...(claim.reasoningEffort !== undefined && { reasoningEffort: claim.reasoningEffort }),
         skill,
         // The person's choice of servers for the task's project narrows the run's tools, whether or not they may still file into it.

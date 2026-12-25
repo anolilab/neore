@@ -2744,6 +2744,7 @@ msgstr "Un cambio en el proyecto espera la aprobación del propietario del chat.
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/tasks/components/task-check-first.tsx
 msgid "A chat"
 msgstr "Un chat"
 
@@ -2814,6 +2815,10 @@ msgstr "Una alternativa a ChatGPT que se lleva tus chats: importa tu exportació
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them."
 msgstr "Un agente de programación no puede ceñirse a los límites de herramientas, archivos y habilidades de esta tarea. Al guardar se eliminan."
+
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "A coding agent cannot check pages or chats first: their text must never drive a shell. Saving removes the check."
+msgstr "Un agente de programación no puede comprobar primero páginas ni chats: su texto nunca debe controlar una terminal. Al guardar se elimina la comprobación."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -3358,6 +3363,10 @@ msgstr "Solo una sugerencia. Añade tú mismo la etiqueta en {hostLabel} si est�
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
+msgstr "Una etiqueta, #id, .class, tag.class o tag#id. Déjalo vacío para toda la página. Solo se lee el primer MiB de una página, y a la ejecución solo se le muestran los primeros 2000 caracteres de lo leído: si la página es larga, acótala con un selector."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
@@ -8777,6 +8786,10 @@ msgstr "Comprobando…"
 #: src/features/evals/components/run-detail.tsx
 msgid "Checks"
 msgstr "Comprobaciones"
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Checks first"
+msgstr "Comprueba primero"
 
 #: src/features/evals/components/eval-summary-stats.tsx
 #: src/features/evals/components/run-comparison.tsx
@@ -18433,6 +18446,10 @@ msgstr "Color de relleno"
 msgid "Fill in a name, a valid command, a description and instructions before saving."
 msgstr "Rellena un nombre, un comando válido, una descripción e instrucciones antes de guardar."
 
+#: src/features/tasks/components/task-form-dialog.tsx
+msgid "Fill in every source to check first, or turn the check off"
+msgstr "Completa todas las fuentes que se comprueban primero o desactiva la comprobación"
+
 #: src/features/workflow/components/nodes/inpaint-node.tsx
 msgid "Fill Prompt"
 msgstr "Prompt de relleno"
@@ -23141,6 +23158,10 @@ msgstr "Última comunicación"
 msgid "Last import: {0} conversations from {1} on {2}"
 msgstr "Última importación: {0} conversaciones desde {1} el {2}"
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Last looked: {lookedAt}"
+msgstr "Última comprobación: {lookedAt}"
+
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Last message from the customer"
 msgstr "Último mensaje del cliente"
@@ -24687,6 +24708,10 @@ msgstr "Buscando..."
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
+msgstr "Mira las fuentes de abajo cada vez que toca la tarea y omite la ejecución si no hay nada nuevo. Una ejecución omitida no crea ningún chat, no envía ninguna notificación y no cuesta nada. Una fuente que no se puede leer nunca cuenta como «nada nuevo»: la tarea se ejecuta. Mientras esté activado, sus ejecuciones no tienen herramientas de terminal, archivos, código ni agentes de programación."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
@@ -28785,6 +28810,10 @@ msgstr "No vinculada"
 msgid "Not loaded: the diffs on this page were already large."
 msgstr "No cargado: los diffs de esta página ya eran grandes."
 
+#: src/features/tasks/components/task-check-first.tsx
+msgid "Not looked at yet"
+msgstr "Aún sin comprobar"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Not managed"
 msgstr "No gestionado"
@@ -29444,6 +29473,10 @@ msgstr "Un ID de modelo por línea."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
 msgstr "Un ID de modelo o de perfil de inferencia por línea, p. ej. us.anthropic.claude-sonnet-4-20250514-v1:0. El modelo debe estar habilitado en esta región."
+
+#: src/features/tasks/components/task-check-first.tsx
+msgid "One of these could not be read several times in a row. The task still runs without it: fix or remove it in the task's form."
+msgstr "Una de estas fuentes no se pudo leer varias veces seguidas. La tarea se sigue ejecutando sin ella: corrígela o quítala en el formulario de la tarea."
 
 #: src/features/workflow/components/run-inputs-dialog.tsx
 msgid "One per line"
@@ -38727,9 +38760,21 @@ msgstr "Se omitieron {tooLarge} documento(s) de más de {REQUEST_DOCUMENT_KB} KB
 msgid "Skipped files that are not chat exports: {0}"
 msgstr "Archivos que no son exportaciones de chat y se omitieron: {0}"
 
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: a change it had nothing to do for"
+msgstr "omitida: un cambio que no requería hacer nada"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: another server has this name"
 msgstr "Omitido: otro servidor tiene este nombre"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: its sources could not be checked, it looks again at the next run"
+msgstr "omitida: no se pudieron comprobar sus fuentes, vuelve a mirar en la próxima ejecución"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: nothing new in what it checks first"
+msgstr "omitida: nada nuevo en lo que comprueba primero"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: paused"
@@ -38746,6 +38791,10 @@ msgstr "Omitido: sigue en marcha"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: the address may carry a key"
 msgstr "Omitido: la dirección puede contener una clave"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: the task was edited while it was being checked"
+msgstr "omitida: la tarea se editó mientras se comprobaba"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: waiting for your review"
@@ -39739,12 +39788,12 @@ msgid "started a new chat: a reply was running in the one it continues"
 msgstr "inició un chat nuevo: había una respuesta en curso en el que continúa"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is locked"
-msgstr "inició un chat nuevo: el que continúa está bloqueado"
+msgid "started a new chat: other people can open the one it continues"
+msgstr "inició un chat nuevo: otras personas pueden abrir el que continúa"
 
 #: src/features/tasks/components/task-run-notice.tsx
-msgid "started a new chat: the one it continues is shared by public link"
-msgstr "inició un chat nuevo: el que continúa está compartido por enlace público"
+msgid "started a new chat: the one it continues is locked"
+msgstr "inició un chat nuevo: el que continúa está bloqueado"
 
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "started a new chat: the one it continues was moved, deleted or changed"
@@ -42622,8 +42671,8 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "No se pudo leer la respuesta del ordenador. Inténtalo de nuevo o actualiza la aplicación de escritorio en {name}."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
-msgstr ""
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers, and routines and tasks that check first, switched on at a time."
+msgstr "La condición se comprueba sin consultar a un modelo; el agente solo se ejecuta cuando se cumple. Puedes tener activos a la vez {MAX_ACTIVE_EVENT_WATCHERS} disparadores de eventos, rutinas y tareas que comprueban primero."
 
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection could not be completed."
@@ -49262,6 +49311,10 @@ msgstr "¿Qué puede crear?"
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
+msgstr "Lo que cambió se entrega a la ejecución como datos, antes de la tarea. Si inicias la tarea tú o devuelves un resultado, nunca se comprueba."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "What comes along?"
 msgstr "¿Qué viene conmigo?"
@@ -49512,6 +49565,10 @@ msgstr "Cuando un dato nuevo entra en conflicto con uno antiguo, el recuerdo ant
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx
+msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."
+msgstr "Cuando una página cambia, una llamada breve a un modelo en segundo plano puede determinar que esta tarea no tiene nada que hacer. Solo juzga una página que se le pueda mostrar completa; con una página larga o un chat, la tarea siempre se ejecuta. Es gratis y cuenta para un límite diario; una vez superado, la tarea simplemente se ejecuta. Se aplican tus reglas de filtro de modelos."
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued."
