@@ -267,6 +267,31 @@ describe(runThreadSearchSync, () => {
                 expect(mocks.organizationList).not.toHaveBeenCalled();
             });
 
+            it("drops the held vectors when the organization refuses the model even though the owner's own rules refuse it too", async () => {
+                mocks.embeddingModelAllowed.mockReturnValue(false);
+                mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+                const ctx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
+
+                await runThreadSearchSync(ctx as never, { changed: ["title"], threadId: THREAD });
+
+                expect((ctx as unknown as MockRunContext).runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
+                    clear: [{ kind: "title", vectorId: "stored-title" }],
+                    embedded: [],
+                    organizationId: "org-b",
+                    threadId: THREAD,
+                });
+
+                mocks.embeddingModelAllowed.mockClear();
+                const recheckCtx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
+
+                await runThreadSearchSync(recheckCtx as never, { changed: [], recheck: true, threadId: THREAD });
+
+                expect((recheckCtx as unknown as MockRunContext).runMutation).toHaveBeenCalledWith(
+                    internal.agent.thread_search.commitThreadSearch,
+                    expect.objectContaining({ clear: [{ kind: "title", vectorId: "stored-title" }] }),
+                );
+            });
+
             it("also drops the vectors a title change would replace, when the organization refuses the model", async () => {
                 mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
                 const ctx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
