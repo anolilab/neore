@@ -122,8 +122,7 @@ const ReviewFollowUp: FC<{ message: UIMessage }> = ({ message }) => {
                 </div>
                 <ul className="border-border/50 divide-border/50 divide-y border-t">
                     {comments.map((comment, index) => (
-                        // The comments of a sent message never change, and two of them can be the same to the letter.
-                        // eslint-disable-next-line react-x/no-array-index-key
+                        // eslint-disable-next-line react-x/no-array-index-key -- a sent message's comments never change, and two can be identical
                         <li className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs" key={index}>
                             <span className="min-w-0">
                                 <span className="block truncate font-mono">
