@@ -1249,6 +1249,10 @@ msgstr "{count, plural, one {# fonte usata, attiva per mostrarla} other {# fonti
 msgid "{count, plural, one {Used # source} other {Used # sources}}"
 msgstr "{count, plural, one {# fonte usata} other {# fonti usate}}"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "{count} can start now"
+msgstr "Disponibili ora: {count}"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "{count} characters now."
 msgstr "Ora {count} caratteri."
@@ -2052,6 +2056,10 @@ msgstr "{requestCount} rich."
 #: src/features/develop/components/pull-request-view.tsx
 msgid "{requestNoun} views"
 msgstr "Viste della {requestNoun}"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "{rest} of {total} left"
+msgstr "{rest} di {total} rimanenti"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "{restored, plural, one {# file restored} other {# files restored}}"
@@ -6621,6 +6629,7 @@ msgstr "automazione"
 msgid "Automation"
 msgstr "Automazione"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/skills/components/skill-builder-connector-status.tsx
 msgid "Available"
 msgstr "Disponibile"
@@ -7410,6 +7419,10 @@ msgstr "Browser"
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Browser action failed"
 msgstr "Azione del browser non riuscita"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Browser actions"
+msgstr "Azioni del browser"
 
 #: src/features/marketing/data/tutorials.ts
 msgid "Browser automation"
@@ -9496,6 +9509,10 @@ msgstr "revisione del codice"
 msgid "Code review panel"
 msgstr "Pannello di revisione del codice"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Code runs"
+msgstr "Esecuzioni di codice"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
 msgstr "Vista codice"
@@ -9537,6 +9554,7 @@ msgstr "L'esecuzione dell'agente di coding non è stata approvata."
 msgid "Coding agent runs"
 msgstr "Esecuzioni dell’agente di programmazione"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Coding agents"
 msgstr "Agenti di programmazione"
@@ -12550,6 +12568,7 @@ msgid "Creators who want to both generate and edit images with a single frontier
 msgstr "Creator che vogliono sia generare sia modificare immagini con un unico modello di qualità di frontiera"
 
 #: src/features/chat/thread/message-cost-badge.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Credits"
 msgstr "Crediti"
@@ -13060,6 +13079,10 @@ msgstr "Ragionamento approfondito per problemi analitici complessi"
 #: src/features/marketing/data/models-data.ts
 msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
 msgstr "Attività di ragionamento approfondito con la capacità di pensiero trasparente di Kimi K2.5"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Deep research"
+msgstr "Ricerca approfondita"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Deep research and higher limits"
@@ -21144,6 +21167,7 @@ msgstr "Da immagine a immagine"
 msgid "images"
 msgstr "immagini"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
@@ -23506,6 +23530,7 @@ msgstr "Limita le skill"
 msgid "Limit tools"
 msgstr "Limita gli strumenti"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 #: src/features/tasks/components/task-scope-fields.tsx
 msgid "Limits"
@@ -25566,9 +25591,17 @@ msgstr "Messages API (/v1/messages): Anthropic e i servizi che la replicano."
 msgid "Messages from {sourceName}"
 msgstr "Messaggi da {sourceName}"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Messages in the background"
+msgstr "Messaggi in background"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Messages sent to your bot will create new chats tagged with \"telegram\". The AI will auto-respond on Telegram."
 msgstr "I messaggi inviati al tuo bot creeranno nuove chat con il tag \"telegram\". L'IA risponderà automaticamente su Telegram."
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Messages to workers"
+msgstr "Messaggi ai worker"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Messages will interrupt the agent's turn"
@@ -26482,6 +26515,7 @@ msgstr "Mumbai, Calcutta"
 msgid "Music"
 msgstr "Musica"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Music clips"
 msgstr "Clip musicali"
@@ -28475,6 +28509,10 @@ msgstr "Non approvato su questo computer."
 msgid "Not attached:"
 msgstr "Non allegato:"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not available"
+msgstr "Non disponibile"
+
 #: src/features/chat/host/host-guidance.tsx
 msgid "Not available for this chat."
 msgstr "Non disponibile per questa chat."
@@ -28482,6 +28520,10 @@ msgstr "Non disponibile per questa chat."
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "Non disponibili in questa esecuzione: {list}. Questi strumenti possono inviare o pagare, quindi richiedono la tua approvazione, e non c’era nessuno per darla."
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not available now"
+msgstr "Non disponibile al momento"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Not before {when}"
@@ -28492,6 +28534,10 @@ msgstr "Non prima del {when}"
 #: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Not changed"
 msgstr "Non modificato"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Not charged"
+msgstr "Nessun addebito"
 
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Not checked"
@@ -34676,6 +34722,7 @@ msgstr "Reimposta zoom"
 msgid "Reset zoom (100%)"
 msgstr "Reimposta zoom (100%)"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Resets {at}"
 msgstr "Si azzera: {at}"
@@ -40175,6 +40222,7 @@ msgid "Sub-agent was not approved."
 msgstr "Il sub-agente non è stato approvato."
 
 #: src/features/chat/header/thread-cost-breakdown.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Sub-agents"
 msgstr "Sub-agenti"
@@ -40908,6 +40956,10 @@ msgstr "Attività in coda per un'altra esecuzione"
 msgid "Task rejected"
 msgstr "Attività rifiutata"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Task rounds"
+msgstr "Cicli delle attività"
+
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Task runs"
 msgstr "Esecuzioni di attività"
@@ -41279,6 +41331,7 @@ msgstr "Modello di generazione di testo"
 msgid "Text generation with streaming support"
 msgstr "Generazione di testo con supporto allo streaming"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Text messages"
 msgstr "Messaggi di testo"
@@ -43079,6 +43132,10 @@ msgstr "La nuova query è indicizzata. Nessun viaggio di andata e ritorno in pi�
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "The note you are writing is not saved. Closing drops it."
 msgstr "La nota che stai scrivendo non è salvata. Chiudendo andrà persa."
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "The numbers are left out because other people can read this chat."
+msgstr "I numeri non sono mostrati perché altre persone possono leggere questa chat."
 
 #: src/features/auth/components/device-code-parts.tsx
 msgid "The operating system keychain"
@@ -46827,6 +46884,7 @@ msgstr "sconosciuto"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "Sconosciuto"
@@ -46842,6 +46900,10 @@ msgstr "Modello sconosciuto"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Unknown user"
 msgstr "Utente sconosciuto"
+
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Unlimited"
+msgstr "Illimitato"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Unlimited requests"
@@ -47612,6 +47674,10 @@ msgstr "Usato per le date e gli orari con cui lavora l'assistente e per le piani
 msgid "Used in this chat"
 msgstr "Usato in questa chat"
 
+#: src/features/chat/thread/widgets/limits-widget.tsx
+msgid "Used up"
+msgstr "Esaurito"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "user"
 msgstr "utente"
@@ -48116,6 +48182,7 @@ msgid "video understanding"
 msgstr "comprensione dei video"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/chat/thread/widgets/limits-widget.tsx
 #: src/features/settings/components/chat/usage-limits.tsx
 msgid "Videos"
 msgstr "Video"
