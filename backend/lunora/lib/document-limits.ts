@@ -60,6 +60,9 @@ export const exceedsDocumentLimit = (bytes: number): boolean => bytes > MAX_EXTR
 
 const MEGABYTE = 1024 * 1024;
 
+/** Most files one message may attach. Each is read and checked on both shards before its save (`agent/file-attach-claim.ts`). */
+export const MAX_ATTACHED_FILES = 20;
+
 /** The most an image or audio chat attachment may weigh. */
 export const MAX_CHAT_MEDIA_BYTES = 20 * MEGABYTE;
 
@@ -71,6 +74,9 @@ export const MAX_VOICE_NOTE_SECONDS = 120;
 
 /** What a note of {@link MAX_VOICE_NOTE_SECONDS} weighs at 16 kHz, mono, 16-bit, with room for its header: the server's check of the length. */
 export const MAX_VOICE_NOTE_BYTES = (MAX_VOICE_NOTE_SECONDS + 1) * 32_000;
+
+/** The most characters a note's transcript may hold: well past what is said in the longest note, and no way to send a document. */
+export const MAX_VOICE_TRANSCRIPT_CHARS = 10_000;
 
 /** The most a video chat attachment may weigh. */
 export const MAX_CHAT_VIDEO_BYTES = 100 * MEGABYTE;

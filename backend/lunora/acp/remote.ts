@@ -53,7 +53,7 @@ import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
 import { readableProject, writableProject } from "../projects/functions";
 import { hostChannelRefusal } from "./lib/host-channel";
-import { requestOf } from "./lib/call-request";
+import { optionOf, requestOf } from "./lib/call-request";
 import { hostRequestsNow, liveHostStream } from "./lib/waiting-requests";
 import { fitsIdBytes, vPendingPermission } from "./validators";
 
@@ -1407,6 +1407,7 @@ export const answerHostPermission = authMutation
         // One answer per request: a second tap, or the phone and the web at once, finds the first still on its way.
         // A pending call past its claim window can no longer be claimed, so it does not count.
         let queuedPending = false;
+        let queuedAllows = false;
         const queued = await countOpenCalls(
             ctx,
             session.deviceId,
@@ -1418,6 +1419,7 @@ export const answerHostPermission = authMutation
                     requestOf(open.input) === args.requestId;
 
                 queuedPending ||= mine && open.status === "pending";
+                queuedAllows ||= mine && request.options.some((option) => option.optionId === optionOf(open.input) && option.kind === "allow_once");
 
                 return mine;
             },
@@ -1432,7 +1434,9 @@ export const answerHostPermission = authMutation
                 return { reason: "outdated" as const, sent: false };
             }
 
-            return { sent: true };
+            // The other answer is the one on its way: this one was not taken, and must not be told as sent (a decline after an allow whose
+            // reply was lost would read as declined while the agent goes ahead).
+            return queuedAllows === allowing ? { sent: true } : { reason: "not_waiting" as const, sent: false };
         }
 
         const call = await createAcpCall(

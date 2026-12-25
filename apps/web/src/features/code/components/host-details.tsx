@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { isDeviceOnline } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import type { FC } from "react";
 
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { isNativeShell } from "@/lib/native/bridge";
 
 export type CodeHost = {

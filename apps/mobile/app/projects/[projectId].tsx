@@ -2,6 +2,7 @@ import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { AccessibilityInfo, FlatList, Pressable, Text } from "react-native";
 
+import { computersText } from "@/computers/text";
 import { withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
@@ -80,6 +81,11 @@ const ProjectScreen = () => {
                         >
                             <Text style={{ fontWeight: "600" }}>{starting ? "Starting..." : "New chat in this project"}</Text>
                         </Pressable>
+                        <Link asChild href={`/computers?projectId=${projectId}`}>
+                            <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                                <Text style={{ fontWeight: "600" }}>{computersText().entry}</Text>
+                            </Pressable>
+                        </Link>
                         <Link asChild href={`/projects/tools/${projectId}`}>
                             <Pressable accessibilityRole="link" style={{ padding: 16 }}>
                                 <Text style={{ fontWeight: "600" }}>{toolChoiceText().entry}</Text>

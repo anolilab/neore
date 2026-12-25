@@ -5,14 +5,22 @@
  * policy. Nothing here imports the router, `react-dom`, or the generated `api`;
  * the browser pieces (the shared session read, the auth client) stay in the app.
  */
+export * from "./attachment-type";
 export * from "./auth-errors";
 export * from "./browser-control";
+export * from "./context-reset";
+export * from "./device-start";
+export * from "./host-send";
 export * from "./hydrate-auth-token";
 export * from "./ids";
 export * from "./live-queries";
 export * from "./live-socket";
 export * from "./live-query-entry";
 export * from "./lunora-helpers";
+export * from "./next-prompt";
+export * from "./pull-request-diff";
+export * from "./pull-request-review";
+export * from "./pull-request-writes";
 export * from "./query-client";
 export * from "./recent-searches";
 export * from "./restore-own-text";
@@ -24,4 +32,5 @@ export * from "./token-refresh";
 export * from "./travel-zone";
 export * from "./unlock-proofs";
 export * from "./use-restored-own-text";
+export * from "./voice-note-wav";
 export * from "./ws-ticket";

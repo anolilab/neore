@@ -717,6 +717,14 @@ jobs:
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
+            # A coding agent's `sudo` asks for the person's password in the app (`src/sudo.rs`): the installed sudo and a
+            # throwaway user, which the stand-in of `tests/sudo.rs` cannot speak for.
+            - name: "Run the sudo password test against the installed sudo"
+              if: "matrix.os != 'windows-latest'"
+              timeout-minutes: 15
+              shell: "bash"
+              run: "bash .github/scripts/sudo-prompt-test.sh"
+
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
             # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
             - name: "Run the headless feature's tests"

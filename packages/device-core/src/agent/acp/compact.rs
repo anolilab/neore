@@ -57,7 +57,12 @@ impl Agent {
             Folding::Fold(spots) => {
                 let sent = |state: &fold::FoldState, history: &[Message]| {
                     fold::size(
-                        &fold::view(history, &state.spots, state.edited_at, &title),
+                        &fold::view(
+                            history,
+                            (&state.spots, &state.handles),
+                            state.edited_at,
+                            &title,
+                        ),
                         sizes.overhead,
                     )
                 };
@@ -80,7 +85,7 @@ impl Agent {
         let session = self.session(turn);
         let shown = fold::view(
             &session.history,
-            &session.fold.spots,
+            (&session.fold.spots, &session.fold.handles),
             session.fold.edited_at,
             &title,
         );
@@ -118,7 +123,7 @@ impl Agent {
         let before = fold::size(
             &fold::view(
                 &session.history,
-                &session.fold.spots,
+                (&session.fold.spots, &session.fold.handles),
                 session.fold.edited_at,
                 title,
             ),
@@ -128,6 +133,8 @@ impl Agent {
         let told = fold::transcript(
             session.fold.lead.as_ref(),
             &session.history[skip..cut],
+            skip,
+            &session.fold.handles,
             bytes(sizes.window / 2),
             title,
         );
@@ -135,6 +142,16 @@ impl Agent {
             .summarize(turn, policy, sizes.window, told)
             .and_then(|summary| {
                 let session = self.session(turn);
+                // The results this takes out that the record holds are listed after the summary (made here, not by the model),
+                // so the originals can be read back whatever the summary kept.
+                let entries =
+                    fold::index_entries(&session.history, skip, cut, &session.fold.handles, title);
+                let earlier = session
+                    .fold
+                    .lead
+                    .as_ref()
+                    .map_or("", |lead| lead.summary.as_str());
+                let summary = fold::with_index(&summary, earlier, &entries);
                 let lead =
                     fold::next_lead(&summary, &session.history, session.fold.lead.as_ref(), cut);
                 let mut next = vec![fold::leading(&lead)];
@@ -143,8 +160,9 @@ impl Agent {
                 fold::pairs(&next).map_err(Failure::Invalid)?;
 
                 let spots = fold::after_cut(&session.fold.spots, cut);
+                let handles = fold::after_cut_handles(&session.fold.handles, cut);
                 let after = fold::size(
-                    &fold::view(&next, &spots, next.len(), title),
+                    &fold::view(&next, (&spots, &handles), next.len(), title),
                     sizes.overhead,
                 );
 
@@ -154,14 +172,15 @@ impl Agent {
                     ));
                 }
 
-                Ok((next, spots, lead, after))
+                Ok((next, spots, handles, lead, after))
             });
 
         match outcome {
-            Ok((next, spots, lead, after)) => {
+            Ok((next, spots, handles, lead, after)) => {
                 let session = self.session(turn);
 
                 session.fold.spots = spots;
+                session.fold.handles = handles;
                 session.fold.lead = Some(lead.clone());
                 session.fold.stalled = None;
                 session.fold.compact_stalled = None;
