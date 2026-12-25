@@ -396,18 +396,17 @@ describe("a renewed pair the provider gave once", () => {
     it("has its revocation tried again when the provider does not take it, and only where there is one", async () => {
         const grant = await expiring();
         const down: OAuthFetch = async () => new Response(null, { status: 503 });
-        const pair = { encryptedTokens: grant.encryptedTokens, oauthClient: grant.oauthClient };
+        const pair = { encryptedTokens: grant.encryptedTokens, grant: grant.ref, oauthClient: grant.oauthClient };
 
-        await revokePair(pair, 0, down);
+        await revokePair(pair, down);
         expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.anything(), { ...pair, attempt: 1 }, { delayMs: LATE_RETRY_MS[0] });
 
-        // No try is left, and a provider with no way to revoke is not asked again.
-        await revokePair(pair, LATE_RETRY_MS.length, down);
-        await revokePair({ ...pair, oauthClient: { ...grant.oauthClient, revocationEndpoint: undefined } }, 0, down);
+        // A provider with no way to revoke is not asked again.
+        await revokePair({ ...pair, oauthClient: { ...grant.oauthClient, revocationEndpoint: undefined } }, down);
         expect(enqueueJob).toHaveBeenCalledTimes(1);
     });
 
-    it("tells the drop of a disconnect which pair was revoked", async () => {
+    it("tells the drop of a disconnect which pair was revoked, and names none the provider did not take", async () => {
         const grant = await expiring();
         const { fetchImpl, revoked } = provider();
         const ctx = { runMutation: vi.fn(async () => true) };
@@ -416,6 +415,9 @@ describe("a renewed pair the provider gave once", () => {
         await expect(removeConnectorGrant(ctx, owner, grant, fetchImpl)).resolves.toBe(true);
         expect(revoked).toStrictEqual(["rt1"]);
         expect(ctx.runMutation).toHaveBeenCalledExactlyOnceWith(expect.anything(), { ...owner, revokedTokens: grant.encryptedTokens });
+
+        await expect(removeConnectorGrant(ctx, owner, grant, async () => new Response(null, { status: 503 }))).resolves.toBe(false);
+        expect(ctx.runMutation).toHaveBeenLastCalledWith(expect.anything(), owner);
     });
 });
 

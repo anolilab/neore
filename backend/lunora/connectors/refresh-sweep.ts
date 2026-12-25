@@ -29,7 +29,7 @@ import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { MutationCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { notify } from "../notifications/notify";
 import { isFeatureFlagEnabled } from "../lib/feature-flag";
@@ -37,8 +37,8 @@ import { enqueueJob } from "../lib/job-queue";
 import { toolsLogger } from "../lib/logger";
 import { patchRow } from "../lib/patch";
 import { currentUserShard } from "../lib/shard-context";
-import type { GrantRecord } from "./lib/grant-runtime";
-import { needsRefresh, obtainAccessToken, retryLater, revokePair, saveRenewedPair } from "./lib/grant-runtime";
+import type { DroppedPair, GrantRecord } from "./lib/grant-runtime";
+import { needsRefresh, NOT_REVOKED, NOT_SAVED, obtainAccessToken, retryLater, revokeStoredGrant, saveRenewedPair } from "./lib/grant-runtime";
 import type { OAuthFetch } from "./lib/mcp-oauth";
 import { defaultOAuthFetch } from "./lib/mcp-oauth";
 import { deferredAttemptAt, isDueForBackgroundRefresh, isRefreshableStatus, REFRESH_AHEAD_MS, REFRESH_BATCH } from "./lib/refresh-timing";
@@ -211,7 +211,7 @@ export const saveRenewedPairLater = internalAction
         try {
             await saveRenewedPair(ctx, pair);
         } catch {
-            await retryLater(attempt, "a renewed pair could not be saved", async (next, delayMs) => {
+            await retryLater(NOT_SAVED, attempt, async (next, delayMs) => {
                 await enqueueJob(internal.connectors.refresh_sweep.saveRenewedPairLater, { ...pair, attempt: next }, { delayMs });
             });
         }
@@ -219,15 +219,35 @@ export const saveRenewedPairLater = internalAction
         return null;
     });
 
-/** Revokes a pair that was dropped without being revoked, and queues the next try when the provider did not take it. Carries ciphertext only. */
+/**
+ * Revokes a pair that was dropped without being revoked, and queues the next try when the provider did not take it. Not once the person has signed in
+ * again: that can be minutes after the drop, and a provider may end the new sign-in with the old pair. Carries ciphertext only.
+ */
 export const revokePairLater = internalAction
-    .input({ attempt: v.number(), encryptedTokens: v.string(), oauthClient: vOAuthClientRecord })
+    .input({ attempt: v.number(), encryptedTokens: v.string(), grant: vGrantRef, oauthClient: vOAuthClientRecord, server: v.optional(vGrantServer) })
     .output(v.null())
-    .action(async ({ args: { attempt, ...pair } }) => {
-        await revokePair(pair, attempt);
+    .action(async ({ args: { attempt, ...pair }, ctx }) => {
+        await revokeDropped(ctx, pair, attempt);
 
         return null;
     });
+
+/** The body of {@link revokePairLater}; a test hands it a fetch of its own. */
+export const revokeDropped = async (ctx: Pick<ActionCtx, "runQuery">, pair: DroppedPair, attempt: number, fetchImpl?: OAuthFetch): Promise<void> => {
+    const { encryptedTokens, grant, oauthClient, server } = pair;
+
+    if (await ctx.runQuery(internal.connectors.store.grantIsSignedInAgain, { grant, ...(server && { server }) })) {
+        toolsLogger.info("[connectors] a dropped pair is left to expire: the person has signed in again");
+
+        return;
+    }
+
+    if (!(await revokeStoredGrant(encryptedTokens, oauthClient, fetchImpl))) {
+        await retryLater(NOT_REVOKED, attempt, async (next, delayMs) => {
+            await enqueueJob(internal.connectors.refresh_sweep.revokePairLater, { ...pair, attempt: next }, { delayMs });
+        });
+    }
+};
 
 export type BackgroundRefreshResult = "refreshed" | "signed_out" | "skipped" | "transient";
 
