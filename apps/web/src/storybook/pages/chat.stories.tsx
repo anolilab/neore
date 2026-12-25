@@ -108,6 +108,22 @@ export const Thread: Story = {
     },
 };
 
+/** Dark mode on pure black (`data-dark-style`): text, borders and cards stay readable where every surface moves down to #000. */
+export const PureBlack: Story = {
+    beforeEach: () => {
+        document.documentElement.dataset.darkStyle = "black";
+
+        return () => {
+            delete document.documentElement.dataset.darkStyle;
+        };
+    },
+    globals: { theme: "dark" },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await expect(getComputedStyle(document.documentElement).getPropertyValue("--background").trim()).toBe("#000000");
+    },
+};
+
 const ROUTE_PROMPT = "Draft the launch email";
 
 /**

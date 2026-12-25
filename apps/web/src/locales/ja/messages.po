@@ -4516,6 +4516,10 @@ msgstr "Amazon の最新かつ最小の LLM"
 msgid "Amber"
 msgstr "アンバー"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "amoled"
+msgstr "amoled"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Amount"
 msgstr "金額"
@@ -11668,6 +11672,19 @@ msgstr "デンマーク語（デンマーク）"
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Dark"
 msgstr "ダーク"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark grey (default)"
+msgstr "ダークグレー(デフォルト)"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Dark mode background"
+msgstr "ダークモードの背景"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark mode background updated"
+msgstr "ダークモードの背景を更新しました"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Darken"
@@ -26780,6 +26797,10 @@ msgid "Older messages were summarised"
 msgstr "古いメッセージを要約しました"
 
 #: src/features/settings/lib/settings-keywords.ts
+msgid "oled"
+msgstr "有機el"
+
+#: src/features/settings/lib/settings-keywords.ts
 msgid "ollama"
 msgstr "ollama"
 
@@ -30396,6 +30417,14 @@ msgstr "パンジャブ語"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Punjabi (India)"
 msgstr "パンジャブ語（インド）"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black"
+msgstr "完全な黒"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black turns pixels off on OLED screens. It applies in dark mode and is saved for this device only."
+msgstr "完全な黒は有機ELディスプレイのピクセルを消灯します。ダークモードで適用され、このデバイスにのみ保存されます。"
 
 #: src/features/workflow/components/nodes/comment-node.tsx
 msgid "Purple"
@@ -40302,6 +40331,10 @@ msgstr "ワークツリーのパスが長すぎます。"
 msgid "The<0/>second<1/>oven."
 msgstr "2 つ目の<0/>オーブン、<1/>始動。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "theme"
+msgstr "テーマ"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
 msgstr "チャット内の Mermaid 図のテーマ。"
@@ -42589,6 +42622,10 @@ msgstr "トリミング中… {0}%"
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "True"
 msgstr "True"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "true black"
+msgstr "真っ黒"
 
 #: src/features/settings/components/chat/trust-server-switch.tsx
 msgid "Trust for auto-approval"

@@ -4516,6 +4516,10 @@ msgstr "Amazon 最新且最小的 LLM"
 msgid "Amber"
 msgstr "琥珀色"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "amoled"
+msgstr "amoled"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Amount"
 msgstr "金额"
@@ -11668,6 +11672,19 @@ msgstr "丹麦语（丹麦）"
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Dark"
 msgstr "深色"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark grey (default)"
+msgstr "深灰色(默认)"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Dark mode background"
+msgstr "深色模式背景"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark mode background updated"
+msgstr "深色模式背景已更新"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Darken"
@@ -26780,6 +26797,10 @@ msgid "Older messages were summarised"
 msgstr "较早的消息已被总结"
 
 #: src/features/settings/lib/settings-keywords.ts
+msgid "oled"
+msgstr "oled"
+
+#: src/features/settings/lib/settings-keywords.ts
 msgid "ollama"
 msgstr "ollama"
 
@@ -30396,6 +30417,14 @@ msgstr "旁遮普语"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Punjabi (India)"
 msgstr "旁遮普语（印度）"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black"
+msgstr "纯黑"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black turns pixels off on OLED screens. It applies in dark mode and is saved for this device only."
+msgstr "纯黑会关闭 OLED 屏幕上的像素。它在深色模式下生效,并且仅保存在此设备上。"
 
 #: src/features/workflow/components/nodes/comment-node.tsx
 msgid "Purple"
@@ -40302,6 +40331,10 @@ msgstr "工作树的路径会太长。"
 msgid "The<0/>second<1/>oven."
 msgstr "第二个<0/>烤炉<1/>点火。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "theme"
+msgstr "主题"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
 msgstr "聊天中 Mermaid 图表的主题。"
@@ -42589,6 +42622,10 @@ msgstr "正在裁剪… {0}%"
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "True"
 msgstr "真"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "true black"
+msgstr "真黑"
 
 #: src/features/settings/components/chat/trust-server-switch.tsx
 msgid "Trust for auto-approval"

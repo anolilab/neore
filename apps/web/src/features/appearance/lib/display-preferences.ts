@@ -33,6 +33,20 @@ export const CONTRAST_ATTRIBUTE = "data-contrast";
 
 export const PREFERS_MORE_CONTRAST_QUERY = "(prefers-contrast: more)";
 
+/**
+ * How dark dark mode is. `black` paints the page, the sidebar and the main panel pure black, for OLED screens, where a
+ * black pixel is off. It is about this device's screen, so it stays in this browser and is never synced to `userSettings`.
+ */
+export const DARK_STYLE_IDS = ["standard", "black"] as const;
+
+export type DarkStyleId = (typeof DARK_STYLE_IDS)[number];
+
+export const DEFAULT_DARK_STYLE: DarkStyleId = "standard";
+
+export const DARK_STYLE_ATTRIBUTE = "data-dark-style";
+
+export const isDarkStyleId = (value: unknown): value is DarkStyleId => value === "standard" || value === "black";
+
 export const DENSITY_ATTRIBUTE = "data-density";
 
 export const FONT_ATTRIBUTE = "data-font";

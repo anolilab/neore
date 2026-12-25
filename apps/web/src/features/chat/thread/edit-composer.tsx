@@ -121,7 +121,7 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     return (
         <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="bg-sidebar border-sidebar-foreground relative z-10 mt-4 mb-6 w-full rounded-lg border p-1"
+            className="bg-sidebar border-border relative z-10 mt-4 mb-6 w-full rounded-lg border p-1"
             exit={{ opacity: 0, scale: 0.95, y: -10 }}
             initial={{ opacity: 0, scale: 0.95, y: -10 }}
             transition={{ duration: 0.2, ease: "easeOut" }}

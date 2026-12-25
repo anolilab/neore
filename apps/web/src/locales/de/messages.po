@@ -4516,6 +4516,10 @@ msgstr "Amazons neuestes und kleinstes LLM"
 msgid "Amber"
 msgstr "Bernstein"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "amoled"
+msgstr "amoled"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "Amount"
 msgstr "Stärke"
@@ -11668,6 +11672,19 @@ msgstr "Dänisch (Dänemark)"
 #: src/features/appearance/components/color-mode-picker.tsx
 msgid "Dark"
 msgstr "Dunkel"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark grey (default)"
+msgstr "Dunkelgrau (Standard)"
+
+#: src/features/appearance/components/appearance-controls.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Dark mode background"
+msgstr "Hintergrund im Dunkelmodus"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Dark mode background updated"
+msgstr "Hintergrund im Dunkelmodus aktualisiert"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Darken"
@@ -26780,6 +26797,10 @@ msgid "Older messages were summarised"
 msgstr "Ältere Nachrichten wurden zusammengefasst"
 
 #: src/features/settings/lib/settings-keywords.ts
+msgid "oled"
+msgstr "oled"
+
+#: src/features/settings/lib/settings-keywords.ts
 msgid "ollama"
 msgstr "ollama"
 
@@ -30396,6 +30417,14 @@ msgstr "Punjabi"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Punjabi (India)"
 msgstr "Punjabi (Indien)"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black"
+msgstr "Reines Schwarz"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Pure black turns pixels off on OLED screens. It applies in dark mode and is saved for this device only."
+msgstr "Reines Schwarz schaltet auf OLED-Bildschirmen Pixel ab. Es gilt im Dunkelmodus und wird nur für dieses Gerät gespeichert."
 
 #: src/features/workflow/components/nodes/comment-node.tsx
 msgid "Purple"
@@ -40302,6 +40331,10 @@ msgstr "Der Pfad des Worktrees wäre zu lang."
 msgid "The<0/>second<1/>oven."
 msgstr "Der<0/>zweite<1/>Ofen."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "theme"
+msgstr "design"
+
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
 msgstr "Thema für Mermaid-Diagramme im Chat."
@@ -42589,6 +42622,10 @@ msgstr "Wird gekürzt … {0} %"
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "True"
 msgstr "Wahr"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "true black"
+msgstr "echtes schwarz"
 
 #: src/features/settings/components/chat/trust-server-switch.tsx
 msgid "Trust for auto-approval"

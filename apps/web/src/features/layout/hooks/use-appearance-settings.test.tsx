@@ -45,6 +45,15 @@ describe(useAppearanceSettings, () => {
         expect(mutate).not.toHaveBeenCalled();
     });
 
+    it("keeps the dark mode background on this device", () => {
+        const { result } = renderHook(() => useAppearanceSettings());
+
+        act(() => result.current.setDarkStyle("black"));
+
+        expect(result.current.darkStyle).toBe("black");
+        expect(mutate).not.toHaveBeenCalled();
+    });
+
     it("syncs a preset and marks it explicit", () => {
         const { result } = renderHook(() => useAppearanceSettings());
 

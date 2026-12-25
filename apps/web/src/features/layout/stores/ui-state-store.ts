@@ -6,7 +6,7 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
-import type { ContrastId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
+import type { ContrastId, DarkStyleId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
 
 const platformModifier = "ctrl";
@@ -32,6 +32,8 @@ export type AppearanceSettings = {
     codeLineNumbers?: boolean;
     /** Absent means `system`: follow the OS `prefers-contrast: more` setting. */
     contrast?: ContrastId;
+    /** Absent means `standard`. This device only, never synced to `userSettings`. */
+    darkStyle?: DarkStyleId;
     density: DensityId;
     /** Values the user picked (here, or synced from the account); the desktop shell has its own defaults for the rest. */
     explicit?: ExplicitAppearance;
