@@ -81,8 +81,6 @@ export interface CacheTokens {
 
 /** What is being compared: a third-party agent, or one configuration of the agent under test. */
 export interface EvalArm {
-    /** The agent's reasoning effort, set through its session option right after the session starts; a run fails if the agent does not offer it. */
-    effort?: string;
     /**
      * Dollars to take off a cost the agent called approximate (it priced cached tokens at the input rate), given the cache tokens of the run so far:
      * the exact cost is what the agent reported minus this. Absent: no correction is known.
@@ -92,6 +90,8 @@ export interface EvalArm {
     close?: () => Promise<void> | void;
     /** What the baseline file records of this agent; for an arm with a `prepare` it is complete only once that has run. */
     describe?: () => AgentFacts;
+    /** The agent's reasoning effort, set through its session option right after the session starts; a run fails if the agent does not offer it. */
+    effort?: string;
     id: string;
     kind?: ArmKind;
     label?: string;
@@ -103,14 +103,15 @@ export interface EvalArm {
 export interface RunRecord {
     approvals: number;
     arm: string;
-    /** Cache tokens the agent reported over the run (only while it priced them at the input rate: `neore/cacheTokens`). */
-    cacheTokens?: CacheTokens;
 
     /**
      * Only on a run of a task from an outside benchmark (`task.benchmark`): whether the run passes by that benchmark's own definition. For the polyglot benchmark
      * that is the first attempt (its second attempt, the test errors fed back, is not used), so it equals `success`; it is absent when the run could not be judged.
      */
     benchmarkPass?: boolean;
+
+    /** Cache tokens the agent reported over the run (only while it priced them at the input rate: `neore/cacheTokens`). */
+    cacheTokens?: CacheTokens;
     /** Why the run could not be judged: its check could not run (a missing toolchain) or this machine failed. The agent's work was not judged. */
     checkError?: string;
     /** True when the agent said it priced cached tokens at the input rate, so the dollar cost is approximate (`neore/costApproximate` in a usage update's `_meta`). */
@@ -173,16 +174,16 @@ export interface EvalConfig {
     removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */
     requireCost: boolean;
-    /** Runs per task per arm (the plan's rule 6 says five). */
-    runs: number;
     /** Dollars one run may spend: past it the session is cancelled and the run is marked `costCapped`. Read from the exact cost when the arm can correct it. */
     runMaxCostUsd?: number;
-    /** A folder that gets one file of the agent's output frames per run. */
-    transcriptsDir?: string;
+    /** Runs per task per arm (the plan's rule 6 says five). */
+    runs: number;
     seed?: number;
     spawner?: Spawner;
     startupTimeoutMs?: number;
     tasks: ReadonlyArray<EvalTask>;
+    /** A folder that gets one file of the agent's output frames per run. */
+    transcriptsDir?: string;
 }
 
 /** How many runs the config asks for in all. */
@@ -580,7 +581,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         const guardCost = (): void => {
             const spent = spentOf(seen, arm);
 
-            if (runMaxCostUsd !== undefined && !seen.state.capped && spent !== undefined && spent > runMaxCostUsd) {
+            if (runMaxCostUsd !== undefined && spent !== undefined && !seen.state.capped && spent > runMaxCostUsd) {
                 seen.state.capped = true;
                 live.cancel();
             }
@@ -591,6 +592,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         watchApproximateCost(agent, () => {
             seen.state.costApproximate = true;
         });
+
         if (config.transcriptsDir !== undefined) {
             // Local only: every frame the agent writes (tool calls and their results), one file per run.
             mkdirSync(config.transcriptsDir, { mode: 0o700, recursive: true });

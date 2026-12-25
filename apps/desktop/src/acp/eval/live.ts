@@ -48,17 +48,36 @@ const VARIABLE_NAME = /^[A-Z][\dA-Z_]{0,63}$/u;
 const MODEL = /^[\w./:@+-]{1,200}$/u;
 const BASE_URL = /^https?:\/\/[^\s#?@]+$/u;
 
+/** Two amounts of US dollars per million tokens, both above zero. */
+const isPricePair = (price: unknown): price is [number, number] =>
+    Array.isArray(price) && price.length === 2 && price.every((entry) => typeof entry === "number" && Number.isFinite(entry) && entry > 0);
+
 /** `[input, output]` US dollars per million tokens, both above zero: without a price the agent reports no cost and the run stops. */
 const priceOf = (id: string, price: unknown): FirstPartyRoute["price"] => {
-    if (!Array.isArray(price) || price.length !== 2 || price.some((entry) => !(typeof entry === "number" && Number.isFinite(entry) && entry > 0))) {
+    if (!isPricePair(price)) {
         throw new Error(`${id}: route.price is [input, output] in US dollars per million tokens, both above zero: without a price the agent reports no cost and the run stops`);
     }
 
-    return { inputPerMillion: price[0] as number, outputPerMillion: price[1] as number };
+    return { inputPerMillion: price[0], outputPerMillion: price[1] };
 };
 
+/** `[read, write]` US dollars per million tokens, or nothing for a route that names none. */
+const cachePriceOf = (id: string, price: unknown): FirstPartyRoute["cachePrice"] => {
+    if (price === undefined) {
+        return undefined;
+    }
+
+    if (!isPricePair(price)) {
+        throw new Error(`${id}: route.cachePrice is [read, write] in US dollars per million tokens, both above zero`);
+    }
+
+    return { readPerMillion: price[0], writePerMillion: price[1] };
+};
+
+const recordOf = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+
 const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
-    const route = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+    const route = recordOf(value);
     const { baseUrl, keyEnv, model, price, provider } = route;
 
     if (provider !== "anthropic" && provider !== "openai") {
@@ -70,14 +89,7 @@ const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
     }
 
     const priced = priceOf(id, price);
-    const { cachePrice } = route;
-
-    if (
-        cachePrice !== undefined &&
-        (!Array.isArray(cachePrice) || cachePrice.length !== 2 || cachePrice.some((entry) => !(typeof entry === "number" && Number.isFinite(entry) && entry > 0)))
-    ) {
-        throw new Error(`${id}: route.cachePrice is [read, write] in US dollars per million tokens, both above zero`);
-    }
+    const cachePrice = cachePriceOf(id, route.cachePrice);
 
     if (keyEnv !== undefined && (typeof keyEnv !== "string" || !VARIABLE_NAME.test(keyEnv))) {
         throw new Error(`${id}: route.keyEnv is the NAME of an environment variable (upper case letters, digits and _), never the key`);
@@ -98,7 +110,7 @@ const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
 
     return {
         ...(baseUrl !== undefined && { baseUrl }),
-        ...(cachePrice !== undefined && { cachePrice: { readPerMillion: (cachePrice as number[])[0] as number, writePerMillion: (cachePrice as number[])[1] as number } }),
+        ...(cachePrice !== undefined && { cachePrice }),
         ...(keyEnv !== undefined && { keyEnv }),
         model,
         price: priced,
@@ -128,7 +140,7 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
             const arms = parseArms(agent.arms, agent.id);
             const { effort } = agent as { effort?: unknown };
 
-            if (effort !== undefined && !EFFORTS.some((known) => known === effort)) {
+            if (effort !== undefined && EFFORTS.every((known) => known !== effort)) {
                 throw new Error(`${agent.id}: effort is ${EFFORTS.join(", ")} (or left out for the agent's default)`);
             }
 

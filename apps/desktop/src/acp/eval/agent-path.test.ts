@@ -17,7 +17,8 @@ import { required } from "./test-support";
 const folders: string[] = [];
 
 const scratchFolder = (prefix: string): string => {
-    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+    const made = mkdtempSync(path.join(tmpdir(), prefix));
+    const folder = realpathSync(made);
 
     folders.push(folder);
 
@@ -46,7 +47,7 @@ const folderWith = (...programs: string[]): string => {
     return folder;
 };
 
-const delimiter = path.posix.delimiter;
+const { delimiter } = path.posix;
 
 describe.skipIf(process.platform === "win32")("the agent's PATH", () => {
     it("never carries a folder that holds a stand-in for the delete command, even one that also holds a tool the eval needs", () => {
