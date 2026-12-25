@@ -20,7 +20,6 @@ const policyLogger = logger.scope("organization-policy");
 /** What a locked setting reads as when its policy cannot be read: the value that grants nothing the person did not choose. */
 export const SAFE_VALUE = {
     autoApproveLowRisk: false,
-    dailyBriefEnabled: false,
     memoryEnabled: false,
     resumeInterruptedRuns: false,
     // Protective, not off: a policy that cannot be read keeps the person's terms out of media, whatever their own choice.
