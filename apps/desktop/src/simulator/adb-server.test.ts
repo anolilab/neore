@@ -2,46 +2,117 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdbServer } from "./adb-server.js";
 
+const STARTED = /^nodaemon server \d+$/u;
+
 let folder = "";
+let isThere = false;
+const servers: AdbServer[] = [];
 
 beforeEach(() => {
     folder = mkdtempSync(path.join(tmpdir(), "neore-adb-server-"));
-    writeFileSync(path.join(folder, "adb"), `#!/bin/sh\necho "$*" >> "${folder}/log"\n`, { mode: 0o755 });
+    isThere = false;
+    writeFileSync(path.join(folder, "adb"), `#!/bin/sh\necho "$* $$" >> "${folder}/log"\nexec sleep 30\n`, { mode: 0o755 });
 });
 afterEach(() => {
+    for (const server of servers) {
+        server.stop();
+    }
+
+    servers.length = 0;
+
     rmSync(folder, { force: true, recursive: true });
 });
 
-describe.skipIf(process.platform === "win32")("the server adb leaves behind", () => {
-    const log = (): string => (existsSync(path.join(folder, "log")) ? readFileSync(path.join(folder, "log"), "utf8") : "");
-    const server = (isThere: () => boolean): AdbServer =>
-        new AdbServer(
-            () => path.join(folder, "adb"),
-            async () => isThere(),
-        );
+const log = (): string[] => (existsSync(path.join(folder, "log")) ? readFileSync(path.join(folder, "log"), "utf8").trim().split("\n") : []);
+const isAlive = (pid: number): boolean => {
+    try {
+        process.kill(pid, 0);
 
-    it("goes with the app when the app's adb started it, and once", async () => {
-        let isThere = false;
-        const ours = server(() => isThere);
+        return true;
+    } catch {
+        return false;
+    }
+};
+const make = (adb = path.join(folder, "adb")): AdbServer => {
+    // Ours answers as soon as it runs.
+    const server = new AdbServer(
+        () => adb,
+        async () => isThere || log().some((line) => isAlive(Number(line.split(" ").at(-1)))),
+    );
 
-        await ours.watch();
-        isThere = true;
-        await ours.watch();
-        ours.stop();
-        ours.stop();
-        expect(log()).toBe("kill-server\n");
+    servers.push(server);
+
+    return server;
+};
+const pidOf = (line: string | undefined): number => Number(line?.split(" ").at(-1));
+
+describe.skipIf(process.platform === "win32")("the server adb needs", () => {
+    it("is a child of the app, one for all who ask at once, and ends with it", async () => {
+        const server = make();
+
+        await Promise.all([server.watch(), server.watch()]);
+        await server.watch();
+        expect(log()).toStrictEqual([expect.stringMatching(STARTED)]);
+
+        const pid = pidOf(log()[0]);
+
+        expect(isAlive(pid)).toBe(true);
+        server.stop();
+        await vi.waitFor(() => expect(isAlive(pid)).toBe(false));
     });
 
-    it("stays when it was there before, or when adb was never used", async () => {
-        const theirs = server(() => true);
+    it("is left alone when it was there before", async () => {
+        const adb = vi.fn(() => path.join(folder, "adb"));
+        const server = new AdbServer(adb, async () => true);
 
-        await theirs.watch();
-        theirs.stop();
-        server(() => false).stop();
-        expect(log()).toBe("");
+        await server.watch();
+        server.stop();
+        expect(adb).not.toHaveBeenCalled();
+    });
+
+    it("is left alone when somebody else started one after ours had ended", async () => {
+        const server = make();
+
+        await server.watch();
+
+        const pid = pidOf(log()[0]);
+
+        process.kill(pid, "SIGKILL");
+        await vi.waitFor(() => expect(isAlive(pid)).toBe(false));
+        isThere = true;
+        await server.watch();
+
+        server.stop();
+        // Nothing of ours is left to end, and no `kill-server`, which would reach theirs, was sent.
+        expect(log()).toHaveLength(1);
+    });
+
+    it("is started again when ours has ended and nobody else has one", async () => {
+        const server = make();
+
+        await server.watch();
+
+        const pid = pidOf(log()[0]);
+
+        process.kill(pid, "SIGKILL");
+        await vi.waitFor(async () => {
+            await server.watch();
+            expect(log()).toHaveLength(2);
+        });
+
+        const [, second] = log();
+
+        expect(isAlive(pidOf(second))).toBe(true);
+    });
+
+    it("never fails, with a tool that is gone or cannot be started", async () => {
+        const gone = make(path.join(folder, "gone"));
+
+        await expect(gone.watch()).resolves.toBeUndefined();
+        expect(() => gone.stop()).not.toThrow();
     });
 });

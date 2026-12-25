@@ -1,16 +1,19 @@
 /**
- * The server `adb` starts by itself and leaves behind, on a port of this computer that every program here can reach. Through it an agent's command
- * that may use the network could command any phone that is plugged in. So the one that came with Neore goes with Neore; one that was there before
- * is somebody else's, and stays.
+ * The server `adb` needs, on a port of this computer that every program here can reach. Through it an agent's command that may use the network could
+ * command any phone that is plugged in, so it is not to outlive Neore. Left to itself `adb` starts one that nobody owns; here it is a child of this
+ * process, and that child is the one thing that is ever ended: a server that was there before, or came after ours was gone, is somebody else's.
  */
-import { spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { connect } from "node:net";
 
 import { toolEnvironment } from "./run-tool.js";
 
 const PORT = 5037;
 const PROBE_MS = 500;
-const STOP_MS = 2000;
+/** How long a server may take until it answers. After that `adb` finds its own way. */
+const TRIES = 20;
+const TRY_MS = 100;
 
 /** Whether a server answers now. */
 export const hasAdbServer = async (): Promise<boolean> =>
@@ -27,27 +30,61 @@ export const hasAdbServer = async (): Promise<boolean> =>
     });
 
 export class AdbServer {
-    private isOurs = false;
+    /** Ours, while it runs. */
+    private child: ChildProcess | undefined;
+
+    private starting: Promise<void> | undefined;
 
     public constructor(
         private readonly adb: () => string | undefined,
         private readonly hasServer: () => Promise<boolean> = hasAdbServer,
     ) {}
 
-    /** Called before `adb` is: with no server there, the one it starts is ours. */
+    /** Called before `adb` is: sees to it that there is a server, or `adb` leaves one of its own behind. */
     public async watch(): Promise<void> {
-        if (!(await this.hasServer())) {
-            this.isOurs = true;
+        this.starting ??= this.start();
+
+        try {
+            await this.starting;
+        } finally {
+            this.starting = undefined;
         }
     }
 
-    /** At quit, which waits for nothing: so it is done when this returns. */
+    /** At quit, which waits for nothing. */
     public stop(): void {
-        const file = this.isOurs ? this.adb() : undefined;
+        this.child?.kill();
+        this.child = undefined;
+    }
 
-        if (file !== undefined) {
-            this.isOurs = false;
-            spawnSync(file, ["kill-server"], { cwd: "/", env: toolEnvironment(process.env), stdio: "ignore", timeout: STOP_MS, windowsHide: true });
+    private async start(): Promise<void> {
+        const file = this.child === undefined && !(await this.hasServer()) ? this.adb() : undefined;
+
+        if (file === undefined) {
+            return;
+        }
+
+        const child = spawn(file, ["nodaemon", "server"], { cwd: "/", env: toolEnvironment(process.env), stdio: "ignore", windowsHide: true });
+        const forget = (): void => {
+            if (this.child === child) {
+                this.child = undefined;
+            }
+        };
+
+        this.child = child;
+        child.once("error", forget);
+        child.once("exit", forget);
+
+        for (let tries = 0; tries < TRIES && this.child === child; tries += 1) {
+            // eslint-disable-next-line no-await-in-loop -- until it answers
+            if (await this.hasServer()) {
+                return;
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await new Promise((resolve) => {
+                setTimeout(resolve, TRY_MS);
+            });
         }
     }
 }
