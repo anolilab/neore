@@ -2,6 +2,8 @@
  * The permission requests a host turn is waiting on, shared by the web and phone answers (`remote.ts`) and by the phone alert
  * for a pause (`notifications/phone-content.ts`), so the alert offers exactly what the answer will accept.
  */
+import type { SessionTaint } from "./session-taint";
+import { taintOfSession } from "./session-taint";
 import type { Infer } from "lunorash/server";
 
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -17,8 +19,8 @@ type Pending = Infer<typeof vPendingPermission>;
  * (`tainted`), or was restored or forked from an agent session whose context the computer cannot know (`restored`). Both are
  * marked there (`device-core` `acp_prepare`); a decline is accepted from anywhere.
  */
-export const localOnlyReason = (session: Pick<Doc<"acpSessions">, "restored" | "taintedBy"> | null): "restored" | "tainted" | undefined => {
-    if ((session?.taintedBy?.length ?? 0) > 0) {
+export const localOnlyReason = (session: (Pick<Doc<"acpSessions">, "restored"> & SessionTaint) | null): "restored" | "tainted" | undefined => {
+    if (session !== null && taintOfSession(session).length > 0) {
         return "tainted";
     }
 

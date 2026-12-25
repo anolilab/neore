@@ -460,6 +460,15 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Signs one post about a dev server this computer shares (hex HMAC under the `preview` domain). Refuses a payload that is not one for
+    /// this paired computer, or that holds anything but the ids of the session and the share and a port.
+    #[napi]
+    pub fn sign_preview(&self, payload: String) -> Result<String> {
+        self.state
+            .sign_preview(&payload)
+            .map_err(Error::from_reason)
+    }
+
     /// Reads a file that an agent's reply refers to, if it is inside the folder the agent was approved for and an
     /// allowed type. The pair must be an approved one; the path is checked and opened in Rust, never in the page.
     /// Runs on the blocking pool: the file can be large.

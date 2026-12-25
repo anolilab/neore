@@ -105,6 +105,43 @@ describe("what may be merged, and how", () => {
     });
 });
 
+describe("the branch a merge came from", () => {
+    const SOURCE = "refs/heads/fix/thing";
+    const PULLS = `${REPO}/pullrequests`;
+    const routes = (over: Record<string, unknown> = {}) => {
+        return { [POLICIES]: listed(), [PULL]: pull(), [REPO]: { defaultBranch: "refs/heads/main" }, [STRATEGIES]: listed(), ...over };
+    };
+    const guard = (sent: { query: Record<string, string> }) => (sent.query["refName"] === SOURCE ? listed(strategy({ allowSquash: true })) : listed());
+
+    it.each([
+        ["may go", {}, "offered"],
+        ["goes already, as the pull request is set to", { [PULL]: pull({ completionOptions: { deleteSourceBranch: true } }) }, "chosen"],
+        ["stays when a policy guards it", { [STRATEGIES]: guard }, "none"],
+        ["stays when it is the default one", { [REPO]: { defaultBranch: SOURCE } }, "none"],
+        ["stays when another open pull request is to merge into it", { [PULLS]: listed(pull({ pullRequestId: 8 })) }, "none"],
+        ["stays when it is a fork's", { [PULL]: pull({ forkSource: {}, status: "completed" }) }, "none"],
+    ])("%s", async (_case, over, branchDeletion) => {
+        await expect(driver.getMergeStatus(organization(routes(over)).request, REF)).resolves.toMatchObject({ branchDeletion });
+    });
+
+    it("goes with the merge, and the squash commit is worded as asked", async () => {
+        const { request, writes } = organization(routes({ [PATCH]: merged }));
+
+        await driver.mergePullRequest(request, REF, { commit: { body: "", title: "What" }, deleteSourceBranch: true, headSha: HEAD, method: "squash" });
+
+        expect(writes()[0]?.json).toMatchObject({ completionOptions: { deleteSourceBranch: true, mergeCommitMessage: "What" } });
+    });
+
+    it("is not deleted where that is not offered, whoever asks, and then nothing is merged", async () => {
+        const { request, writes } = organization(routes({ [STRATEGIES]: guard }));
+
+        await expect(driver.mergePullRequest(request, REF, { deleteSourceBranch: true, headSha: HEAD, method: "merge" })).rejects.toMatchObject({
+            status: 422,
+        });
+        expect(writes()).toEqual([]);
+    });
+});
+
 describe("merging", () => {
     it("names the head the person saw, never asks to pass the policies by, and waits for the merge to have run", async () => {
         const { request, writes } = organization({

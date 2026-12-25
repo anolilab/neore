@@ -9,7 +9,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { DevelopHost } from "../lib/hosts";
 import { hostNameOf } from "../lib/hosts";
-import type { HostInfo } from "./host-info";
+import { useRequestWords } from "../lib/use-request-noun";
 
 /** The connector's host in the picker: it has no address of its own. */
 const CONNECTOR = "connector";
@@ -39,7 +39,7 @@ const DevelopHeader = ({
             return { label: hostNameOf(candidate), value: candidate.address ?? CONNECTOR };
         });
 
-    const requests: Record<HostInfo["requestNoun"], string> = { "merge request": t`Merge requests`, "pull request": t`Pull requests` };
+    const { requestTitles } = useRequestWords(host.requestNoun);
 
     return (
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -48,7 +48,7 @@ const DevelopHeader = ({
                 <nav aria-label={t`Develop views`} className="surface-well flex gap-0.5 rounded-lg p-0.5">
                     {/* Exact: the router marks the link of the page shown, and Issues lives below this path. */}
                     <Link activeOptions={{ exact: true, includeSearch: false }} className={TAB} search={place} to="/develop">
-                        {requests[host.requestNoun]}
+                        {requestTitles}
                     </Link>
                     <Link
                         activeOptions={{ includeSearch: false }}

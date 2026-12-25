@@ -14,6 +14,7 @@ import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
+import { problemWith, sendLabelsAndReviewers } from "./labels-reviewers";
 import type { OpenHost } from "./open-host";
 import { openHost } from "./open-host";
 import { stackOrUnreadable } from "./drivers/github-stack";
@@ -28,12 +29,17 @@ import type {
     CheckRun,
     ConfirmedStack,
     CursorPage,
+    Discussion,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
+    MergedPullRequest,
     MergeMethod,
     PullRequestDetail,
     PullRequestEdit,
     PullRequestRef,
     PullRequestStack,
     ReviewThread,
+    ThreadComment,
 } from "./types";
 import { DESCRIPTION_CHANGED_REASON, MERGE_METHODS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import type { WriteOutcome } from "./write-host";
@@ -51,6 +57,10 @@ export const AGENT_MAX_RERUNS = 10;
 export const AGENT_COMMENTS_PER_THREAD = 10;
 /** Characters of review comments one read hands over in all; the threads past it are counted, not sent. */
 export const AGENT_REVIEW_COMMENTS_BUDGET_CHARS = 40_000;
+/** The same for the comments on the pull request as a whole. */
+export const AGENT_CONVERSATION_BUDGET_CHARS = 20_000;
+/** Pages of threads gone through to find the one a resolve names. */
+export const AGENT_MAX_THREAD_SEARCH_PAGES = 10;
 /** Review thread pages one read goes through before it hands back a cursor. */
 export const AGENT_MAX_THREAD_PAGES = 4;
 /** Check pages one read goes through: past them, the host's own total says how many were not listed. */
@@ -207,31 +217,46 @@ export const truncatedMarker = (more: number): { truncated?: string } => (more >
 
 // ─── Read ───────────────────────────────────────────────────────────────────
 
+/** Where a read goes on from, as an earlier one handed it over. A list whose cursor is left out while the other's is named is not read again. */
+export interface AgentReadCursors {
+    /** `conversation.nextCursor`: the comments on the pull request as a whole after those it showed. */
+    conversation?: string;
+    /** `reviewComments.nextCursor`: the threads after those it showed. */
+    review?: string;
+}
+
 /**
- * The pull request, its newest reviews, and its review threads as far as the budget goes. `reviewCursor` is the
- * `reviewComments.nextCursor` an earlier read returned: the threads after those it showed.
+ * The pull request, its newest reviews, and as far as their budgets go its review threads and the comments on it as a whole.
  */
-export const readPullRequestForAgent = async (dependencies: PullRequestAgentDependencies, wanted: WantedPullRequest, reviewCursor?: string) => {
+export const readPullRequestForAgent = async (dependencies: PullRequestAgentDependencies, wanted: WantedPullRequest, cursors: AgentReadCursors = {}) => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
         return picked;
     }
 
-    const from = parseThreadCursor(reviewCursor);
+    const from = parseThreadCursor(cursors.review);
+    const conversationFrom = parseThreadCursor(cursors.conversation);
 
-    if (from === null) {
+    if (from === null || conversationFrom === null) {
         return { status: "bad_cursor" as const };
     }
+
+    const readsThreads = cursors.review !== undefined || cursors.conversation === undefined;
+    const readsConversation = cursors.conversation !== undefined || cursors.review === undefined;
 
     const { ref } = picked;
     const { driver, readToken } = await dependencies.hostOf(ref);
 
     const outcome = await readFromHost(driver, await readToken(), async (request) => {
-        const [detail, reviews, threads, stack] = await Promise.all([
+        const { listDiscussions } = driver;
+        const [detail, reviews, threads, conversation, stack] = await Promise.all([
             driver.getPullRequest(request, ref),
             driver.listReviews(request, ref),
-            readThreadsWithin(async (after) => await driver.listThreads(request, ref, after), from),
+            readsThreads ? readThreadsWithin(async (after) => await driver.listThreads(request, ref, after), from) : undefined,
+            readsConversation && listDiscussions !== undefined
+                ? readConversationWithin(async (after) => await listDiscussions(request, ref, after), conversationFrom)
+                : undefined,
             // A merge of a stacked pull request lands the open ones below it: the agent needs the list to ask the person about it.
             stackOrUnreadable(async () => (await driver.readStack?.(request, ref)) ?? null),
         ]);
@@ -239,6 +264,7 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
         const shownReviews = reviews.items.slice(0, AGENT_MAX_REVIEWS);
 
         return {
+            ...(conversation !== undefined && { conversation }),
             pullRequest: {
                 authorLogin: detail.authorLogin,
                 baseBranch: detail.baseBranch,
@@ -248,13 +274,15 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
                 draft: detail.draft,
                 headBranch: detail.headBranch,
                 headSha: detail.headSha,
+                labels: detail.labels ?? [],
                 number: ref.number,
                 repository: ref.repository,
+                reviewers: detail.reviewers ?? [],
                 state: detail.state,
                 title: detail.title,
                 url: detail.url,
             },
-            reviewComments: threads,
+            ...(threads !== undefined && { reviewComments: threads }),
             // Newest first: the latest verdict is what to act on.
             reviews: {
                 items: shownReviews.map((review) => {
@@ -274,34 +302,48 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
 /** The marker for comments left out of a thread with pages unread and no total: never a count of zero, since some are missing. */
 const unreadCount = (counted: number): string => (counted > 0 ? `truncated, at least ${String(counted)} more` : "truncated, more were not read");
 
-/** One review thread as an agent reads it: its first comment and its latest ones, each cut short, the rest counted. */
-const threadForAgent = (thread: ReviewThread) => {
+/** The comments of one thread as an agent reads them: its first and its latest ones, each cut short, the rest counted. */
+const commentsForAgent = (thread: Pick<ReviewThread, "commentCount" | "commentsComplete"> & { comments: ThreadComment[] }) => {
     const [first, ...rest] = thread.comments;
     const kept = first === undefined ? [] : [first, ...rest.slice(-(AGENT_COMMENTS_PER_THREAD - 1))];
 
     return {
-        comments: {
-            items: kept.map((comment) => {
-                const shown = cap(comment.body, AGENT_COMMENT_MAX_CHARS);
+        items: kept.map((comment) => {
+            const shown = cap(comment.body, AGENT_COMMENT_MAX_CHARS);
 
-                return { authorLogin: comment.authorLogin, body: shown.text, ...(shown.truncated && { bodyTruncated: true }), id: comment.id };
-            }),
-            // Counted against the thread's own total: comments past the pages read are left out too. Without a total and
-            // with pages unread, the count is of the comments read only: said so ("at least").
-            ...(thread.commentCount === undefined && thread.commentsComplete === false
-                ? { truncated: unreadCount(thread.comments.length - kept.length) }
-                : truncatedMarker((thread.commentCount ?? thread.comments.length) - kept.length)),
-            // Longer than the pages read: the comments shown are the latest READ, and the thread's very latest are not among them.
-            ...(((thread.commentCount ?? 0) > thread.comments.length || thread.commentsComplete === false) && { latestUnread: true }),
-        },
+            return { authorLogin: comment.authorLogin, body: shown.text, ...(shown.truncated && { bodyTruncated: true }), id: comment.id };
+        }),
+        // Counted against the thread's own total: comments past the pages read are left out too. Without a total and
+        // with pages unread, the count is of the comments read only: said so ("at least").
+        ...(thread.commentCount === undefined && thread.commentsComplete === false
+            ? { truncated: unreadCount(thread.comments.length - kept.length) }
+            : truncatedMarker((thread.commentCount ?? thread.comments.length) - kept.length)),
+        // Longer than the pages read: the comments shown are the latest READ, and the thread's very latest are not among them.
+        ...(((thread.commentCount ?? 0) > thread.comments.length || thread.commentsComplete === false) && { latestUnread: true }),
+    };
+};
+
+const threadForAgent = (thread: ReviewThread) => {
+    return {
+        comments: commentsForAgent(thread),
         isOutdated: thread.isOutdated,
         isResolved: thread.isResolved,
         line: thread.line,
         path: thread.path,
+        threadId: thread.id,
     };
 };
 
-type AgentThread = ReturnType<typeof threadForAgent>;
+/** A comment on the pull request as a whole with its replies. `finding`: the host tracks it as something to settle, and nobody has. */
+const discussionForAgent = (discussion: Discussion) => {
+    return {
+        canReply: discussion.canReply,
+        comments: commentsForAgent(discussion),
+        finding: discussion.isResolvable && !discussion.isResolved,
+        isResolved: discussion.isResolved,
+        threadId: discussion.id,
+    };
+};
 
 /**
  * Where a read of review threads goes on from: the host's page cursor (empty for the first page) and how many threads
@@ -346,12 +388,17 @@ export const parseThreadCursor = (cursor: string | null | undefined): { page: st
 const threadCursor = (page: string | null, skip: number): string => `${page ?? ""}#${String(skip)}`;
 
 /**
- * The review threads one read hands over: page after page, up to {@link AGENT_MAX_THREAD_PAGES}, while the characters
- * last ({@link AGENT_REVIEW_COMMENTS_BUDGET_CHARS}). `nextCursor` goes on from the first thread not shown, and the
+ * What one read of a list of threads hands over: page after page, up to {@link AGENT_MAX_THREAD_PAGES}, while the characters
+ * of `budget` last. `nextCursor` goes on from the first thread not shown, and the
  * marker says how many are left: a count from the start, where the host gives its total.
  */
-export const readThreadsWithin = async (readPage: (after: string | null) => Promise<CursorPage<ReviewThread>>, from: { page: string | null; skip: number }) => {
-    const items: AgentThread[] = [];
+const readWithin = async <T, Shown extends { comments: ReturnType<typeof commentsForAgent> }>(
+    readPage: (after: string | null) => Promise<CursorPage<T>>,
+    from: { page: string | null; skip: number },
+    show: (item: T) => Shown,
+    budget: number,
+) => {
+    const items: Shown[] = [];
     let spent = 0;
     let { page, skip } = from;
     let total: number | undefined;
@@ -367,10 +414,10 @@ export const readThreadsWithin = async (readPage: (after: string | null) => Prom
         total ??= answer.total;
 
         for (const thread of threads) {
-            const shown = threadForAgent(thread);
+            const shown = show(thread);
             const size = shown.comments.items.reduce((sum, comment) => sum + comment.body.length, 0);
 
-            if (spent + size > AGENT_REVIEW_COMMENTS_BUDGET_CHARS && items.length > 0) {
+            if (spent + size > budget && items.length > 0) {
                 break;
             }
 
@@ -403,6 +450,12 @@ export const readThreadsWithin = async (readPage: (after: string | null) => Prom
 
     return { items, nextCursor, ...marker };
 };
+
+export const readThreadsWithin = async (readPage: (after: string | null) => Promise<CursorPage<ReviewThread>>, from: { page: string | null; skip: number }) =>
+    await readWithin(readPage, from, threadForAgent, AGENT_REVIEW_COMMENTS_BUDGET_CHARS);
+
+const readConversationWithin = async (readPage: (after: string | null) => Promise<CursorPage<Discussion>>, from: { page: string | null; skip: number }) =>
+    await readWithin(readPage, from, discussionForAgent, AGENT_CONVERSATION_BUDGET_CHARS);
 
 const FAILING: ReadonlySet<CheckRun["state"]> = new Set(["failure"]);
 /** States a check named by id may be re-run from; a call that names none re-runs the failed ones only. */
@@ -504,6 +557,82 @@ export const replyForAgent = async (
         const reply = await driver.replyToThread(request, picked.ref, commentId, body.slice(0, AGENT_REPLY_MAX_CHARS));
 
         return { commentId: reply.id };
+    });
+};
+
+/** Looks for a thread by its id, page by page, within {@link AGENT_MAX_THREAD_SEARCH_PAGES}. */
+const findThread = async <T extends { id: string }>(readPage: (after: string | null) => Promise<CursorPage<T>>, threadId: string): Promise<T | undefined> => {
+    let after: string | null = null;
+
+    for (let read = 0; read < AGENT_MAX_THREAD_SEARCH_PAGES; read += 1) {
+        const page: CursorPage<T> = await readPage(after);
+        const found = page.items.find((item) => item.id === threadId);
+
+        if (found !== undefined || !page.hasMore) {
+            return found;
+        }
+
+        after = page.endCursor;
+    }
+
+    return undefined;
+};
+
+/**
+ * Resolves a thread of the pull request, or opens it again. The thread is looked for on that pull request first: a host may take a
+ * thread by its id alone, and would then change one of a pull request that is not linked to this chat.
+ */
+export const resolveForAgent = async (
+    dependencies: PullRequestAgentDependencies,
+    wanted: WantedPullRequest,
+    threadId: string,
+    resolved: boolean,
+): Promise<AgentWriteOutcome<object> | { status: "resolve_not_allowed" | "thread_not_found" }> => {
+    const picked = await target(dependencies, wanted);
+
+    if (picked.status !== "ok") {
+        return picked;
+    }
+
+    const { ref } = picked;
+    const { driver, readToken } = await dependencies.hostOf(ref);
+
+    if (!isHostCapabilityAvailable(driver.view.capabilities, "review.resolveThreads")) {
+        return { status: "unsupported" };
+    }
+
+    const token = await readToken();
+    const { listDiscussions } = driver;
+    const read = await readFromHost(driver, token, async (request) => {
+        const thread =
+            (await findThread(async (after) => await driver.listThreads(request, ref, after), threadId)) ??
+            (listDiscussions !== undefined && isHostCapabilityAvailable(driver.view.capabilities, "review.resolveDiscussions")
+                ? await findThread(async (after) => await listDiscussions(request, ref, after), threadId)
+                : undefined);
+
+        return { thread };
+    });
+
+    if (read.status !== "ok") {
+        return read;
+    }
+
+    if (read.thread === undefined) {
+        return { status: "thread_not_found" };
+    }
+
+    if (read.thread.isResolved === resolved) {
+        return { status: "ok" };
+    }
+
+    if (!(resolved ? read.thread.canResolve : read.thread.canUnresolve)) {
+        return { status: "resolve_not_allowed" };
+    }
+
+    return await writeToHost(driver, token, async (request) => {
+        await driver.setThreadResolved(request, ref, threadId, resolved);
+
+        return {};
     });
 };
 
@@ -756,6 +885,24 @@ export const editForAgent = async (
     return !sent && written.status === "unconfirmed" ? { status: "host_error" } : written;
 };
 
+/** Changes labels and reviewers of the linked pull request, and hands back what the host has afterwards. */
+export const changeLabelsAndReviewersForAgent = async (
+    dependencies: PullRequestAgentDependencies,
+    wanted: WantedPullRequest,
+    change: LabelsAndReviewersChange,
+): Promise<AgentWriteOutcome<LabelsAndReviewers & { notApplied: string[] }> | { problem: string; status: "bad_change" }> => {
+    const picked = await target(dependencies, wanted);
+
+    if (picked.status !== "ok") {
+        return picked;
+    }
+
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
+    const problem = problemWith(driver, change);
+
+    return problem === null ? await sendLabelsAndReviewers(driver, await readToken(), picked.ref, change) : { problem, status: "bad_change" };
+};
+
 /** The method a merge uses: the one asked for when the repository allows it, else squash, else the first it allows. */
 export const pickMergeMethod = (allowed: MergeMethod[], asked: MergeMethod | undefined): MergeMethod | undefined => {
     if (asked !== undefined) {
@@ -893,8 +1040,8 @@ export const mergeForAgent = async (
     wanted: WantedPullRequest,
     headSha: string,
     method: MergeMethod | undefined,
-    stack?: ConfirmedStack,
-): Promise<AgentWriteOutcome<{ sha: string | null }> | StackMergeAgentOutcome | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
+    { deleteSourceBranch, stack }: { deleteSourceBranch?: boolean; stack?: ConfirmedStack } = {},
+): Promise<AgentWriteOutcome<MergedPullRequest> | StackMergeAgentOutcome | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
@@ -903,7 +1050,11 @@ export const mergeForAgent = async (
 
     const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
-    if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
+    if (
+        !isHostCapabilityAvailable(driver.view.capabilities, "merge.now") ||
+        // A stack's branches are the bases of the pull requests above them.
+        (deleteSourceBranch === true && (stack !== undefined || !isHostCapabilityAvailable(driver.view.capabilities, "merge.deleteSourceBranch")))
+    ) {
         return { status: "unsupported" };
     }
 
@@ -943,5 +1094,10 @@ export const mergeForAgent = async (
         return { status: "not_stacked" };
     }
 
-    return await writeToHost(driver, token, async (request) => await driver.mergePullRequest(request, picked.ref, { headSha, method: chosen }));
+    return await writeToHost(
+        driver,
+        token,
+        async (request) =>
+            await driver.mergePullRequest(request, picked.ref, { headSha, method: chosen, ...(deleteSourceBranch !== undefined && { deleteSourceBranch }) }),
+    );
 };

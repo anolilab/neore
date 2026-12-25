@@ -43,6 +43,9 @@ export default {
         // serves `fetch`, so the fetch typing is the right one anyway.
         llmGateway: { dir: "../services/llm-gateway" },
         nsfwChecker: { dir: "../services/nsfw-checker" },
+        // The relay serves the internet on its own domain, so the backend must bind its `RelayControl` named entrypoint: hand-written in
+        // `wrangler.jsonc`, like the gateway's. Deployed only where a preview domain is set up (`alchemy.run.ts`); unbound, the feature is off.
+        previewRelay: { dir: "../services/preview-relay" },
     },
     // Codegen emits a companion Worker (`lunora/_generated/companion/`) that serves the
     // advisor procedure list, so a hosted Studio can show the Advisors health score

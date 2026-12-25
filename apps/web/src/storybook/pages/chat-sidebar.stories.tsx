@@ -766,6 +766,7 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
                 kind: "opened",
                 number: 412,
                 repository: "acme/launch",
+                requestNoun: "pull request",
                 threadId: THREAD_IDS.main,
                 title: "Add the launch checklist and owners",
                 url: "https://github.com/acme/launch/pull/412",

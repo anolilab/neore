@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
 import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
+import { TAINT_VERSION } from "../../devices/lib/taint-version";
 import { sessionOfThread } from "./sessions";
 import { type WorktreeAsk, worktreeStartFor } from "./worktree";
 
@@ -70,6 +71,7 @@ export const openHostSession = async (
         ...(restoreNoticeOwed && { restoreNoticePending: true }),
         status: "starting",
         ...(taintedBy.length > 0 && { taintedBy }),
+        taintVersion: TAINT_VERSION,
         threadId,
         updatedAt: now,
         userId,

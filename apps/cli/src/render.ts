@@ -9,6 +9,8 @@ import type { StreamEvent } from "./client";
 import { ApiError } from "./client";
 
 export interface Writer {
+    /** The width of the terminal, where it is one. */
+    columns?: number;
     isTTY?: boolean;
     write: (chunk: string) => unknown;
 }

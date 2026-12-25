@@ -170,6 +170,19 @@ describe("the preview window", () => {
         expect(win.webContents.rtcPolicy).toBe("disable_non_proxied_udp");
     });
 
+    it("says in its title while other devices see the page, and not once it is gone", () => {
+        const { handle, win } = open();
+
+        handle.setShared(true);
+        expect(win.setTitle).toHaveBeenLastCalledWith(previewTitle(TARGET.host, true));
+        expect(previewTitle(TARGET.host, true).startsWith("Shared: ")).toBe(true);
+        handle.setShared(false);
+        expect(win.setTitle).toHaveBeenLastCalledWith(previewTitle(TARGET.host));
+        handle.close();
+        handle.setShared(true);
+        expect(win.setTitle).toHaveBeenCalledTimes(2);
+    });
+
     it("gives each window a partition of its own", () => {
         const first = open();
         const second = open();

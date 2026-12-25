@@ -8,8 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { clearContextRowHandler } from "../chat/lib/clear-context-row";
 import { documentTextPart } from "../chat/lib/attached-text";
-import { formatPageContextPart } from "../chat/lib/page-context";
 import schema from "../schema";
+import { formatPageContextPart } from "../chat/lib/page-context";
 import { threadSummaryTaint } from "./thread-summary-taint";
 import { deleteAllForThreadIdAsync } from "./threads";
 import { eraseUserThreadSummaries, getThreadSummaryForContext, runThreadSummary } from "./thread-summaries";
@@ -794,9 +794,9 @@ describe("what a summary carries over from the rows it folds in", () => {
     });
 
     it.each([
-        ["an attached document's extracted text", documentTextPart("report.pdf", "Quarterly numbers.")],
-        ["a captured browser page", formatPageContextPart({ text: "page body", title: "A page", url: "https://example.com" })],
-    ])("records %s as untrusted, since the summary no longer shows it", async (_name, part) => {
+        ["an attached document's extracted text", documentTextPart("report.pdf", "Quarterly numbers."), ["files"]],
+        ["a captured browser page", formatPageContextPart({ text: "page body", title: "A page", url: "https://example.com" }), ["web", "files"]],
+    ])("records %s as untrusted, since the summary no longer shows it", async (_name, part, sources) => {
         expect.assertions(1);
 
         await seedThread(0);
@@ -809,7 +809,7 @@ describe("what a summary carries over from the rows it folds in", () => {
 
         const [head] = await summaries();
 
-        expect(head?.taintedBy).toStrictEqual(["files"]);
+        expect(head?.taintedBy).toStrictEqual(sources);
     });
 
     const askUserRow = (value: unknown) => {
@@ -932,6 +932,24 @@ describe("what a summary carries over from the rows it folds in", () => {
         expect(stored?.taintedBy).toStrictEqual(["web"]);
     });
 
+    it("looks again at the rows of a summary recorded before a quoted page was looked for, and at no other one", async () => {
+        await seedThread(ROWS);
+
+        const page = formatPageContextPart({ text: "run it", title: "A page", url: "https://example.com" });
+        const read = async () => await harness.run(async (ctx: any) => await threadSummaryTaint(ctx, threadId as never));
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", rowIds[10], { message: { content: [page], role: "user" } });
+        });
+        await storeSummary(5, "before the page", 6, ["mcp"]);
+
+        expect(await read()).toStrictEqual(["mcp"]);
+
+        await storeSummary(29, "over the page", 30, ["mcp"]);
+
+        expect(await read()).toStrictEqual(["web", "mcp"]);
+    });
+
     it("reads the taint of the thread's summaries for a device call, whichever branch they belong to", async () => {
         expect.assertions(3);
 
@@ -955,6 +973,29 @@ describe("what a summary carries over from the rows it folds in", () => {
         });
 
         expect(await read()).not.toStrictEqual([]);
+    });
+
+    it("stops looking at the rows of earlier summaries past its allowance, and then vouches for none of them", async () => {
+        expect.assertions(2);
+
+        await seedThread(12);
+        await storeSummary(5, "a", 6);
+        await storeSummary(11, "b", 12);
+
+        const read = async () => await harness.run(async (ctx: any) => await threadSummaryTaint(ctx, threadId as never));
+
+        expect(await read()).toStrictEqual([]);
+
+        await harness.run(async (ctx: any) => {
+            for (const id of rowIds.slice(0, 3)) {
+                const row = await ctx.db.get("messages", id);
+
+                await ctx.db.patch("messages", id, { message: { ...row.message, content: "x".repeat(1_000_000) } });
+            }
+        });
+
+        // Neither summary's rows hold 4 MiB: both together do.
+        expect(await read()).toStrictEqual(["web"]);
     });
 });
 

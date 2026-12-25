@@ -113,7 +113,7 @@ export const browseGallery = publicQuery
  */
 export const getPublicWorkflow = publicAction
     .input({
-        publicAccessToken: v.string().max(MAX_LENGTH.short),
+        publicAccessToken: v.sensitive(v.string().max(MAX_LENGTH.short)),
     })
     .use(rateLimit("share/view"))
     .action(async ({ args: { publicAccessToken }, ctx: context }) => {
@@ -144,7 +144,7 @@ export const getPublicWorkflow = publicAction
     });
 
 export const getPublicWorkflowOwner = internalQuery
-    .input({ publicAccessToken: v.string() })
+    .input({ publicAccessToken: v.sensitive(v.string()) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { publicAccessToken }, ctx }) => {
         const project = storedRow(await ctx.db.projects.findFirst({ orderBy: [{ _creationTime: "asc" }], where: { publicAccessToken } }));
@@ -155,7 +155,7 @@ export const getPublicWorkflowOwner = internalQuery
 /** `getPublicWorkflow`'s read, on the author's shard. */
 export const readPublicWorkflow = internalQuery
     .input({
-        publicAccessToken: v.string(),
+        publicAccessToken: v.sensitive(v.string()),
     })
     .query(async ({ args: { publicAccessToken }, ctx: context }) => {
         const project = storedRow(await context.db.projects.findFirst({ orderBy: [{ _creationTime: "asc" }], where: { publicAccessToken } }));

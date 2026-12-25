@@ -4,7 +4,7 @@
  * nowhere else. Every pattern is linear. Pure, so the shapes are tested directly (`issue-reference.test.ts`).
  */
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-repo";
-import { serverHostOf } from "./repo-address";
+import { pathOnServer, serverHostOf } from "./repo-address";
 
 export type IssueTracker = "azure" | "github" | "gitlab" | "jira" | "linear";
 
@@ -43,7 +43,7 @@ const JIRA_HOST = /^[a-z\d-]+\.atlassian\.net$/u;
 const JIRA_PATH = /^\/(?:browse|jira\/[a-z]{1,20}\/(?:c\/)?projects\/\w{1,20}\/issues)\/([a-z]\w{0,19}-\d{1,16})\/?$/iu;
 const JIRA_KEY = /^[a-z]\w{0,19}-\d{1,16}$/iu;
 
-const NUMBER_QUERY = /^#?(\d{1,16})$/u;
+const NUMBER_QUERY = /^(?:issue\s*)?#?(\d{1,16})$/iu;
 const PATH_NUMBER_QUERY = /^((?:[\w.-]+\/)+[\w.-]+)#(\d{1,16})$/u;
 
 const isIssueNumber = (number: number): boolean => Number.isSafeInteger(number) && number >= 1;
@@ -126,6 +126,15 @@ export const parseIssueLink = (link: string): IssueLink | null => {
     const issue = fromUrl(url);
 
     return issue && issue.url.length <= MAX_URL_LENGTH ? issue : null;
+};
+
+/** Whether `issue` is the issue `number` of `repository`, as Develop addresses one. Azure DevOps numbers the issues of a project, not of a repository. */
+export const isIssueOf = (issue: IssueLink, { number, repository }: { number: number; repository: string }): boolean => {
+    const host = serverHostOf(repository);
+    const path = host === null ? repository : pathOnServer(repository, host);
+    const project = issue.tracker === "azure" ? path?.split("/").slice(0, 2).join("/") : path;
+
+    return issue.hostOrigin === (host === null ? GITHUB_WEB_ORIGIN : `https://${host}`) && issue.key === `${project?.toLowerCase() ?? ""}#${String(number)}`;
 };
 
 /** Cheap test ahead of the parse: every address `parseIssueLink` accepts holds one of these. */

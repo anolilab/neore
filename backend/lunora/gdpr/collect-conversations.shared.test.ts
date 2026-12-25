@@ -31,6 +31,7 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
     };
 });
 
+const { listRetentionForExport } = await import("../chat/archive-retention");
 const { listGuestLinksForExport, listGuestNotesForExport } = await import("../chat/guest-links");
 const { listPinsForExport } = await import("../chat/pins/functions");
 const { listSnapshotsForExport } = await import("../chat/snapshots");
@@ -51,6 +52,7 @@ describe("collectConversations: a shared thread's masked rows", () => {
     it("restores the owner's own rows and summary, and labels a collaborator's", async () => {
         registry.set("agent_messages:listMessagesByThreadIdAdmitted", listMessagesByThreadIdAdmitted);
         registry.set("agent_threads:listThreadsByUserIdInternal", listThreadsByUserIdInternal);
+        registry.set("chat_archive_retention:listRetentionForExport", listRetentionForExport);
         registry.set("gdpr_steps:collectThreadTags", collectThreadTags);
         registry.set("gdpr_steps:collectThreadCollections", collectThreadCollections);
         registry.set("agent_thread_summaries:listThreadSummariesForExport", listThreadSummariesForExport);

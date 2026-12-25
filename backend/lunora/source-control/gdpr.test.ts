@@ -12,18 +12,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { browserExportPrefix } from "../browser/export-pages";
 import schema from "../schema";
-import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "./export-pages";
+import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts, collectAllViewedMarks } from "./export-pages";
 import {
     collectGuidesForExport,
     collectPullRequestThreadsForExport,
     collectReviewDraftsForExport,
     collectHostConnectionsForExport,
+    collectViewedMarksForExport,
     collectWatchedRepositoriesForExport,
     deleteUserGuides,
     deleteUserIssueLinks,
     deleteUserPullRequestThreads,
     deleteUserReviewDrafts,
     deleteUserHostConnections,
+    deleteUserViewedMarks,
     deleteUserWatchedRepositories,
     issueLinksExportKey,
     listIssueLinksForExport,
@@ -34,6 +36,7 @@ const A = "user-a";
 const B = "user-b";
 const MANY = 130;
 const CONNECTIONS_EXPORT_ARGS = /generateExportFile[\s\S]*sourceControlConnections,/u;
+const VIEWED_EXPORT_ARGS = /generateExportFile[\s\S]*viewedFileMarks,/u;
 const WATCHED_EXPORT_ARGS = /generateExportFile[\s\S]*watchedRepositories,/u;
 const EXPORT_THREADS_ARGS = /generateExportFile[\s\S]*pullRequestThreads,/u;
 const EXPORT_FILE_ARGS = /generateExportFile[\s\S]*reviewDrafts,/u;
@@ -255,6 +258,56 @@ describe("connected Git servers in GDPR flows", () => {
 
         expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toMatch(CONNECTIONS_EXPORT_ARGS);
         expect(readFileSync(join(directory, "deletion-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.deleteUserHostConnections");
+    });
+});
+
+describe("files marked viewed in GDPR flows", () => {
+    it("exports the user's own marks, page by page, and erases only theirs", async () => {
+        const seedMarks = async (userId: string, number: number): Promise<void> => {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("viewedFileMarks", {
+                    expiresAt: 9,
+                    files: [{ headSha: "a", path: "src/a.ts", version: "1" }],
+                    hostOrigin: "https://gitlab.com",
+                    number,
+                    repository: "gitlab.com/group/app",
+                    updatedAt: 1,
+                    userId,
+                });
+            });
+        };
+
+        for (const number of [1, 2, 3, 4, 5, 6]) {
+            await seedMarks(A, number);
+        }
+
+        await seedMarks(B, 1);
+
+        const exported = (await harness.run(
+            async (ctx: any) => await collectAllViewedMarks(async (cursor) => await ctx.runQuery(collectViewedMarksForExport, { cursor, userId: A })),
+        )) as { pullRequests: { number: number }[] };
+
+        expect(exported.pullRequests.map((entry) => entry.number)).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(exported.pullRequests[0]).toEqual({
+            hostOrigin: "https://gitlab.com",
+            number: 1,
+            repository: "gitlab.com/group/app",
+            updatedAt: 1,
+            viewedFiles: ["src/a.ts"],
+        });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteUserViewedMarks, { userId: A }));
+
+        const left = await harness.run(async (ctx: any) => (await ctx.db.query("viewedFileMarks").collect()).map((row: { userId: string }) => row.userId));
+
+        expect(left).toEqual([B]);
+    });
+
+    it("is collected for the export and deleted with the account", () => {
+        const directory = join(import.meta.dirname, "../gdpr/workflows");
+
+        expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toMatch(VIEWED_EXPORT_ARGS);
+        expect(readFileSync(join(directory, "deletion-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.deleteUserViewedMarks");
     });
 });
 

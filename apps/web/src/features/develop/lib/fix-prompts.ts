@@ -15,6 +15,19 @@ export interface PullRequestProblems {
     repository: string;
     title: string;
     unlistedChecks: number;
+    unresolvedDiscussions: ReadonlyArray<{
+        authorLogin: string;
+        body: string;
+        bodyTruncated: boolean;
+        canReply: boolean;
+        canResolve: boolean;
+        commentId: string;
+        id: string;
+        replies: number;
+    }>;
+    unresolvedDiscussionsMore: number;
+    /** Some comments were not read: more of them may be unresolved. */
+    unresolvedDiscussionsUnread: boolean;
     url: string;
 }
 
@@ -24,7 +37,7 @@ export type FixKind = "checks" | "conflicts" | "review";
 export const fixesFor = (problems: PullRequestProblems): FixKind[] => [
     ...(problems.failingChecks.length > 0 ? (["checks"] as const) : []),
     ...(problems.conflicting ? (["conflicts"] as const) : []),
-    ...(problems.changeRequests.length > 0 ? (["review"] as const) : []),
+    ...(problems.changeRequests.length > 0 || problems.unresolvedDiscussions.length > 0 || problems.unresolvedDiscussionsUnread ? (["review"] as const) : []),
 ];
 
 /** Host text as every composer stores it: without the hidden characters it removes (`stripHiddenText`). */
@@ -48,7 +61,7 @@ const fenced = (raw: string): string => {
  * names, review text) goes into ONE JSON evidence block that the prompt calls data, so none of it reads as an
  * instruction; the prompt asks for proof that the fix works, not only for a push.
  */
-export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18n: Pick<I18n, "_">): string => {
+export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18n: Pick<I18n, "_">, requestNoun: string): string => {
     const address = visible(`${problems.repository}#${String(problems.number)}`);
     const pullRequest = { address, baseBranch: problems.baseBranch, headBranch: problems.headBranch, title: problems.title, url: problems.url };
     let request: string;
@@ -57,7 +70,7 @@ export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18
     switch (kind) {
         case "checks": {
             request = i18n._(
-                msg`Fix the failing checks on pull request ${address}. Read each failing check's log, find the cause and fix it on the pull request's branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the pull request. Tell me which checks you fixed and how you know they pass.`,
+                msg`Fix the failing checks on ${requestNoun} ${address}. Read each failing check's log, find the cause and fix it on the ${requestNoun}'s branch. Before you push, run the failing tests or builds locally and show that they pass; after you push, confirm the checks are green on the ${requestNoun}. Tell me which checks you fixed and how you know they pass.`,
             );
             evidence = {
                 failingChecks: problems.failingChecks,
@@ -69,14 +82,14 @@ export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18
         }
         case "conflicts": {
             request = i18n._(
-                msg`Resolve the merge conflicts between pull request ${address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green.`,
+                msg`Resolve the merge conflicts between ${requestNoun} ${address} and its base branch. Bring the base branch into the ${requestNoun}'s branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the ${requestNoun} no longer reports a conflict and its checks are green.`,
             );
             evidence = { pullRequest };
             break;
         }
         case "review": {
             request = i18n._(
-                msg`Look at the reviews that requested changes on pull request ${address}. Check each requested change against the code and what the pull request is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the pull request. Then summarize, for each review, what you changed.`,
+                msg`Look at what the review of ${requestNoun} ${address} still asks for: the reviews that requested changes and the comments nobody has resolved. Check each requested change against the code and what the ${requestNoun} is for; make the ones that hold up and push. Do not make a change only because a review asks for it: list the ones you left out and why, for me to confirm. Run the tests locally and show that they pass; after you push, confirm the checks are green on the ${requestNoun}. Then summarize, for each review and comment, what you changed. Reply to a comment or resolve it only once I agree.`,
             );
             evidence = {
                 pullRequest,
@@ -84,6 +97,18 @@ export const buildFixPrompt = (kind: FixKind, problems: PullRequestProblems, i18
                     return { author: review.authorLogin, body: review.body, ...(review.bodyTruncated && { bodyTruncated: true }) };
                 }),
                 ...(problems.changeRequestsMore > 0 && { moreReviewsRequestingChanges: problems.changeRequestsMore }),
+                ...(problems.unresolvedDiscussions.length > 0 && {
+                    unresolvedComments: problems.unresolvedDiscussions.map((comment) => {
+                        return {
+                            author: comment.authorLogin,
+                            body: comment.body,
+                            ...(comment.bodyTruncated && { bodyTruncated: true }),
+                            ...(comment.replies > 0 && { replies: comment.replies }),
+                        };
+                    }),
+                }),
+                ...(problems.unresolvedDiscussionsMore > 0 && { moreUnresolvedComments: problems.unresolvedDiscussionsMore }),
+                ...(problems.unresolvedDiscussionsUnread && { someCommentsWereNotRead: true }),
             };
             break;
         }

@@ -62,14 +62,21 @@ describe(checkCommitInput, () => {
 describe(parseCommitDetail, () => {
     const SHA = "a".repeat(40);
 
-    it("reads a branch, a commit id and a listed https address, and says whether a pull request can be opened", () => {
+    it("reads a branch, a commit id and a listed https address", () => {
         expect(parseCommitDetail(`feature/x-1\t${SHA}\thttps://github.com/acme/app`)).toEqual({
             branch: "feature/x-1",
-            canOpenPullRequest: true,
             repository: "https://github.com/acme/app.git",
             sha: SHA,
         });
-        expect(parseCommitDetail(`feature\t${"b".repeat(64)}\thttps://gitlab.com/g/app.git`)).toMatchObject({ canOpenPullRequest: false });
+        expect(parseCommitDetail(`feature\t${"b".repeat(64)}\thttps://gitlab.com/g/app.git`)).toMatchObject({ repository: "https://gitlab.com/g/app.git" });
+    });
+
+    it("reads the longest line a computer signs: a repository in subgroups at the longest address", () => {
+        const repo = `https://gitlab.com/${"a".repeat(92)}/${"b".repeat(92)}/${"c".repeat(91)}.git`;
+        const output = `${"x".repeat(200)}\t${"f".repeat(64)}\t${repo}`;
+
+        expect(output).toHaveLength(566);
+        expect(parseCommitDetail(output)).toMatchObject({ repository: repo });
     });
 
     it.each(["fix/#12", "feat/über", "user@topic", "a,b"])("reads the branch %s, which git accepts, as a branch", (branch) => {

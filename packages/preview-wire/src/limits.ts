@@ -1,6 +1,6 @@
 /**
  * What one share may use. The numbers are held on both ends: the relay protects the computer from a viewer, and the computer does not trust
- * the relay to have done so.
+ * the relay to have done so. All but the rate of requests, which is about the relay's own work and is the relay's to hold.
  */
 
 /** A share ends after this long, whatever happens in it. */

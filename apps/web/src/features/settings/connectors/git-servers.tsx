@@ -11,8 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
-import type { GitServerId, GitServerInput } from "./hooks/use-git-servers";
+import type { GitServerInput } from "./hooks/use-git-servers";
 import { useGitServers } from "./hooks/use-git-servers";
+import RequestNounSetting from "./request-noun-setting";
 
 type Kind = GitServerInput["kind"];
 type Servers = NonNullable<ReturnType<typeof useGitServers>["list"]["data"]>["connections"];
@@ -247,6 +248,7 @@ const GitServers: FC = () => {
                     ))}
                 </ul>
             )}
+            <RequestNounSetting />
             {removeFailed && (
                 <p className="text-destructive px-1 text-sm" role="alert">
                     {t`Could not remove the server. Try again.`}
@@ -264,7 +266,7 @@ const GitServers: FC = () => {
                     const { id } = removing;
 
                     setRemoving(null);
-                    await remove.mutateAsync({ id: id as GitServerId }).catch(() => setRemoveFailed(true));
+                    await remove(id).catch(() => setRemoveFailed(true));
                 }}
                 onOpenChange={(open) => !open && setRemoving(null)}
                 open={removing !== null}

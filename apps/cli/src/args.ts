@@ -28,6 +28,7 @@ export const OPTIONS = {
     model: { short: "m", type: "string" },
     "no-stream": { type: "boolean" },
     org: { type: "string" },
+    plain: { type: "boolean" },
     reasoning: { type: "boolean" },
     skill: { type: "string" },
     thread: { short: "t", type: "string" },
@@ -93,6 +94,13 @@ const refuseAgentPathElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--plain` keeps `neore code` on the line client; any other command would drop it. */
+const refusePlainElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "code" && flags.plain && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --plain. It is for \`code\`.`);
+    }
+};
+
 /** `--fresh` clears an existing thread's context, so only `thread send` takes it. Any other command would drop it while a billed run starts. */
 const refuseFreshElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (command !== "thread send" && flags.fresh && !flags.help) {
@@ -115,6 +123,7 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
+    refusePlainElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];

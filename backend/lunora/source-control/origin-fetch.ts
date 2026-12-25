@@ -114,6 +114,8 @@ const messageOf = (body: string | undefined): string | undefined => {
 };
 
 export interface HostRequestOptions {
+    /** The form of the answer to ask for, instead of the requester's own `Accept`. */
+    accept?: string;
     /**
      * Called before each redirect this request follows, once per hop: a hop is one more request to the host (a Worker
      * subrequest), so a caller counting its requests counts it here. A throw stops the request before the hop is sent
@@ -131,6 +133,8 @@ export interface HostRequestOptions {
     /** `GET` unless a write says otherwise. */
     method?: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
     query?: Record<string, number | string>;
+    /** Asks for a part of a file (`bytes=0-99`). The answer is a 206, or a 200 with all of it from a host that serves no parts. */
+    range?: string;
     /**
      * `return`: a redirect of this GET is answered as it is (status and `location`, body cancelled), not followed. For a
      * host that hands a large download to another origin through a signed address: the caller fetches that address
@@ -230,6 +234,8 @@ export const createBoundRequester = ({
                 body,
                 headers: {
                     ...headers,
+                    ...(options.accept !== undefined && { Accept: options.accept }),
+                    ...(options.range !== undefined && { Range: options.range }),
                     ...(body !== undefined && { "Content-Type": "application/json" }),
                     ...(options.ifNoneMatch !== undefined && { "If-None-Match": options.ifNoneMatch }),
                     Authorization: authorization(token),

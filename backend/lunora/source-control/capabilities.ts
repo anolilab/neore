@@ -32,10 +32,18 @@ export type HostCapabilityGroups = {
         /** Lists a repository's issues with filters, and reads one with its comments. */
         read?: Capability;
     };
+    labels?: {
+        /** Adds and takes away labels of a pull request. */
+        edit?: Capability;
+    };
     merge?: {
         /** Merge once the host's rules are met. */
         auto?: Capability;
+        /** Deletes the source branch with the merge. Whether one pull request's branch may go is in its merge status. */
+        deleteSourceBranch?: Capability;
         now?: Capability;
+        /** Takes the title and text of the commit a squash makes. */
+        squashMessage?: Capability;
         /** Merges a pull request of a stack together with every open one below it, as the person confirmed them. */
         stack?: Capability;
     };
@@ -53,23 +61,37 @@ export type HostCapabilityGroups = {
         files?: Capability;
         /** An AI guide that walks the change in reading order. */
         guide?: Capability;
+        /** Lets maintainers push to the branch of a pull request from another repository. */
+        maintainerEdits?: Capability;
+        /** Reads the images and videos uploaded with a description or comment. */
+        media?: Capability;
         /** Opens a pull request that reverts a merged one. */
         revert?: Capability;
+    };
+    repository?: {
+        /** Lists a folder and reads a file at a commit. */
+        readFiles?: Capability;
     };
     review?: {
         batchedSubmit?: Capability;
         /** Rewrites the user's own comments. */
         editComments?: Capability;
         lineComments?: Capability;
+        /** Reads the reviewers' verdicts and the review threads, whether or not the user can answer them here. */
+        read?: Capability;
         replies?: Capability;
+        /** Comments on the pull request as a whole can be settled like the threads on its lines; one left open is a review finding. */
+        resolveDiscussions?: Capability;
         resolveThreads?: Capability;
         verdictApprove?: Capability;
         verdictComment?: Capability;
         verdictRequestChanges?: Capability;
-        /** Viewed marks the host keeps, so they follow the user to the host's own page. */
+        /** Marks for the files a reviewer has viewed. `synthetic`: Neore keeps them, so the host's own page does not show them. */
         viewedMarks?: Capability;
     };
     reviewers?: {
+        /** Takes back a request for a review. */
+        remove?: Capability;
         /** Adds reviewers by login; the ones already requested stay. */
         request?: Capability;
     };
@@ -93,6 +115,13 @@ export interface HostCapabilityReportInput {
 }
 
 export const hostCapabilityOf = (report: HostCapabilityReportInput | null | undefined, key: HostCapabilityKey): Capability => capabilityIn(report?.groups, key);
+
+/** Whether viewed marks are kept in Neore and not on the host: the page says which, since the host's own page then shows none of them. */
+export const areViewedMarksKeptHere = (report: HostCapabilityReportInput | null | undefined): boolean => {
+    const marks = hostCapabilityOf(report, "review.viewedMarks");
+
+    return marks.supported && marks.degradation === "synthetic";
+};
 
 export const isHostCapabilityAvailable = (report: HostCapabilityReportInput | null | undefined, key: HostCapabilityKey): boolean =>
     isAvailable(hostCapabilityOf(report, key));

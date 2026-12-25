@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { changedSinceRead, editPullRequest, requestReviewers, revertPullRequest } from "./pull-request-actions";
+import { changedSinceRead, changeLabelsAndReviewers, editPullRequest, requestReviewers, revertPullRequest, setMaintainerEdits } from "./pull-request-actions";
 
 const { capable, resolveToken, sessionFrom } = vi.hoisted(() => {
     return {
@@ -45,6 +45,7 @@ vi.mock("./capabilities", async (importOriginal) => {
 });
 
 const PULL = { number: 7, repository: "octo/hello" };
+const NO_CHANGE = { addLabels: [], addReviewers: [], removeLabels: [], removeReviewers: [] };
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -66,6 +67,8 @@ describe("pull request actions refuse before reading a token", () => {
         capable.value = false;
 
         await expect(call(editPullRequest, { title: "New" })).rejects.toThrow("This host does not offer that");
+        await expect(call(changeLabelsAndReviewers, { ...NO_CHANGE, addLabels: ["bug"] })).rejects.toThrow("This host does not offer that");
+        await expect(call(setMaintainerEdits, { allowed: true })).rejects.toThrow("This host does not offer that");
         await expect(call(requestReviewers, { logins: ["octocat"] })).rejects.toThrow("This host does not offer that");
         await expect(call(revertPullRequest, {})).rejects.toThrow("This host does not offer that");
         expect(resolveToken).not.toHaveBeenCalled();
