@@ -1502,8 +1502,8 @@ msgid "{left} more"
 msgstr "{left} more"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "{local} your time today"
+#~ msgid "{local} your time today"
+#~ msgstr "{local} your time today"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -7766,8 +7766,8 @@ msgid "Chats that would be deleted"
 msgstr "Chats that would be deleted"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Chats to show"
+#~ msgid "Chats to show"
+#~ msgstr "Chats to show"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -12781,8 +12781,12 @@ msgid "Describe the scene or context..."
 msgstr "Describe the scene or context..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15103,13 +15107,17 @@ msgstr "Every chat and scheduled run of this bot gets only these tools. Your too
 msgid "Every chat, unless its project sets the role."
 msgstr "Every chat, unless its project sets the role."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Every day at {local}, in your time zone"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "Every day at {time} ({zone})"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "Every day at {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Every day at {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -17314,8 +17322,8 @@ msgid "First of each month at 9 AM"
 msgstr "First of each month at 9 AM"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -21107,10 +21115,6 @@ msgstr "Kazakh (Kazakhstan)"
 msgid "Kazakhstan"
 msgstr "Kazakhstan"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "Keep {savedZone}"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "keep"
@@ -21118,6 +21122,10 @@ msgstr "keep"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "Keep"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Keep {savedZone}"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"

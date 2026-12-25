@@ -130,7 +130,7 @@ export const Tasks: Story = {
 export const TaskFromMainPage: Story = {
     args: { levels: [SHORTCUT, { path: "tasks", route: TasksRoute }], url: "/tasks" },
     beforeEach: () => {
-        handOffTask({ cronExpression: "0 2 * * *", instructions: "Read the new support tickets and write a summary" });
+        handOffTask({ cronExpression: "0 2 * * *", instructions: "Read the new support tickets and write a summary", timezone: "Asia/Tokyo" });
 
         return () => {
             takeTaskHandOff();
@@ -141,7 +141,8 @@ export const TaskFromMainPage: Story = {
         const form = within(await screen.findByRole("dialog", { name: "New task" }, PAGE_WAIT));
 
         await expect(form.getAllByDisplayValue("Read the new support tickets and write a summary")).toHaveLength(2);
-        await waitFor(() => expect(form.getByText(/^First run: /u)).toBeVisible());
+        await waitFor(() => expect(form.getByText(/^Next run: /u)).toBeVisible());
+        await expect(form.getByDisplayValue("Asia/Tokyo")).toBeVisible();
         await expect(takeTaskHandOff()).toBeUndefined();
     },
 };

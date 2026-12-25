@@ -1503,8 +1503,8 @@ msgid "{left} more"
 msgstr "altre {left}"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Oggi, {local} ora tua"
+#~ msgid "{local} your time today"
+#~ msgstr "Oggi, {local} ora tua"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -7767,8 +7767,8 @@ msgid "Chats that would be deleted"
 msgstr "Chat che verrebbero eliminate"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Chat da mostrare"
+#~ msgid "Chats to show"
+#~ msgstr "Chat da mostrare"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -12782,8 +12782,12 @@ msgid "Describe the scene or context..."
 msgstr "Descrivi la scena o il contesto..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Descrivi l’attività, il risultato atteso e quando si ripete: ogni giorno, ogni settimana, oppure un’espressione cron in UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Descrivi l’attività, il risultato atteso e quando si ripete: ogni giorno, ogni settimana, oppure un’espressione cron in UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Descrivi l'attività, il risultato che ti aspetti e quando si ripete: ogni giorno, ogni settimana o con un'espressione cron, nel fuso orario che scegli."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15104,13 +15108,17 @@ msgstr "Ogni chat ed esecuzione pianificata di questo bot riceve solo questi str
 msgid "Every chat, unless its project sets the role."
 msgstr "Ogni chat, a meno che il suo progetto non imposti il ruolo."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Ogni giorno alle {local}, nel tuo fuso orario"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "Ogni giorno alle {time} ({zone})"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "Ogni giorno alle {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Ogni giorno alle {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -17315,8 +17323,8 @@ msgid "First of each month at 9 AM"
 msgstr "Il primo di ogni mese alle 9"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "Prima esecuzione: {nextRun}, ora tua. La pianificazione resta in UTC quando cambia l’ora."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Prima esecuzione: {nextRun}, ora tua. La pianificazione resta in UTC quando cambia l’ora."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -21108,10 +21116,6 @@ msgstr "Kazako (Kazakistan)"
 msgid "Kazakhstan"
 msgstr "Kazakistan"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "Mantieni {savedZone}"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "conservare"
@@ -21119,6 +21123,10 @@ msgstr "conservare"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "Conserva"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Mantieni {savedZone}"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"

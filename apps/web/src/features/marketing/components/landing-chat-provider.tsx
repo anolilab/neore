@@ -27,6 +27,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ModelId } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { handOffTask, signUpForTaskHref } from "@/features/tasks/lib/task-hand-off";
+import { browserTimeZone } from "@/features/time-zone/lib/zones";
 import { useLunora } from "@/lib/lunora/crpc";
 import { showInfo } from "@/lib/toast";
 
@@ -137,6 +138,7 @@ const LandingChatProvider = ({ children, when = "now" }: LandingChatProviderProp
                         handOffTask({
                             cronExpression: cronFor(when),
                             instructions: text,
+                            timezone: browserTimeZone(),
                             // A guest's chats run on the free model whatever they pick: that is not a choice to keep.
                             ...(userChangedModel && picked !== ANONYMOUS_FREE_MODEL && { model: picked }),
                         });

@@ -1503,8 +1503,8 @@ msgid "{left} more"
 msgstr "{left} de plus"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Aujourd’hui, {local} à votre heure"
+#~ msgid "{local} your time today"
+#~ msgstr "Aujourd’hui, {local} à votre heure"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -7767,8 +7767,8 @@ msgid "Chats that would be deleted"
 msgstr "Discussions qui seraient supprimées"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Discussions à afficher"
+#~ msgid "Chats to show"
+#~ msgstr "Discussions à afficher"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -12782,8 +12782,12 @@ msgid "Describe the scene or context..."
 msgstr "Décrivez la scène ou le contexte..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Décrivez la tâche, le résultat attendu et la fréquence de répétition : quotidienne, hebdomadaire, ou une expression cron en UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Décrivez la tâche, le résultat attendu et la fréquence de répétition : quotidienne, hebdomadaire, ou une expression cron en UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Décrivez la tâche, le résultat attendu et sa fréquence : chaque jour, chaque semaine ou selon une expression cron, dans le fuseau horaire de votre choix."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15104,13 +15108,17 @@ msgstr "Chaque chat et chaque exécution planifiée de ce bot ne reçoit que ces
 msgid "Every chat, unless its project sets the role."
 msgstr "Toutes les discussions, sauf si leur projet définit le rôle."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Tous les jours à {local}, dans votre fuseau horaire"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "Tous les jours à {time} ({zone})"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "Tous les jours à {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Tous les jours à {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -17315,8 +17323,8 @@ msgid "First of each month at 9 AM"
 msgstr "Le 1er de chaque mois à 9 h"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "Première exécution : {nextRun}, heure locale. L’horaire reste en UTC lors du changement d’heure."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Première exécution : {nextRun}, heure locale. L’horaire reste en UTC lors du changement d’heure."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -21108,10 +21116,6 @@ msgstr "Kazakh (Kazakhstan)"
 msgid "Kazakhstan"
 msgstr "Kazakhstan"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "Garder {savedZone}"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "conserver"
@@ -21119,6 +21123,10 @@ msgstr "conserver"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "Conserver"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "Garder {savedZone}"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"

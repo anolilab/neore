@@ -1503,8 +1503,8 @@ msgid "{left} more"
 msgstr "他 {left} 件"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "今日は現地時刻で {local}"
+#~ msgid "{local} your time today"
+#~ msgstr "今日は現地時刻で {local}"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -7767,8 +7767,8 @@ msgid "Chats that would be deleted"
 msgstr "削除されるチャット"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "表示するチャット"
+#~ msgid "Chats to show"
+#~ msgstr "表示するチャット"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -12782,8 +12782,12 @@ msgid "Describe the scene or context..."
 msgstr "シーンやコンテキストを説明してください..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "タスク、期待する結果、繰り返しのタイミング（毎日、毎週、または UTC の cron 式）を記述してください。"
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "タスク、期待する結果、繰り返しのタイミング（毎日、毎週、または UTC の cron 式）を記述してください。"
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "タスク、期待する結果、繰り返しのタイミング(毎日、毎週、または cron 式)を、選んだタイムゾーンで指定します。"
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15104,13 +15108,17 @@ msgstr "このボットのすべてのチャットとスケジュール実行は
 msgid "Every chat, unless its project sets the role."
 msgstr "プロジェクトでロールが設定されていない限り、すべてのチャット。"
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "毎日 {local}(あなたのタイムゾーン)"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "毎日 {time}（{zone}）"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "毎日 {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "毎日 {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -17315,8 +17323,8 @@ msgid "First of each month at 9 AM"
 msgstr "毎月 1 日の午前 9 時"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "初回の実行: {nextRun}（お使いの地域の時刻）。夏時間が切り替わってもスケジュールは UTC のままです。"
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "初回の実行: {nextRun}（お使いの地域の時刻）。夏時間が切り替わってもスケジュールは UTC のままです。"
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -21108,10 +21116,6 @@ msgstr "カザフ語（カザフスタン）"
 msgid "Kazakhstan"
 msgstr "カザフスタン"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "{savedZone} のままにする"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "残す"
@@ -21119,6 +21123,10 @@ msgstr "残す"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "残す"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "{savedZone} のままにする"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"

@@ -1503,8 +1503,8 @@ msgid "{left} more"
 msgstr "{left} weitere"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "{local} your time today"
-msgstr "Heute {local} deine Zeit"
+#~ msgid "{local} your time today"
+#~ msgstr "Heute {local} deine Zeit"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
@@ -7767,8 +7767,8 @@ msgid "Chats that would be deleted"
 msgstr "Chats, die gelöscht würden"
 
 #: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Anzuzeigende Chats"
+#~ msgid "Chats to show"
+#~ msgstr "Anzuzeigende Chats"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -12782,8 +12782,12 @@ msgid "Describe the scene or context..."
 msgstr "Beschreibe die Szene oder den Kontext..."
 
 #: src/features/marketing/use-cases/use-case-data.ts
-msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
-msgstr "Beschreibe die Aufgabe, das erwartete Ergebnis und wann sie sich wiederholt: täglich, wöchentlich oder als Cron-Ausdruck in UTC."
+#~ msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression in UTC."
+#~ msgstr "Beschreibe die Aufgabe, das erwartete Ergebnis und wann sie sich wiederholt: täglich, wöchentlich oder als Cron-Ausdruck in UTC."
+
+#: src/features/marketing/use-cases/use-case-data.ts
+msgid "Describe the task, the result you expect, and when it repeats: daily, weekly, or a cron expression, in the time zone you pick."
+msgstr "Beschreibe die Aufgabe, das erwartete Ergebnis und wann sie sich wiederholt: täglich, wöchentlich oder als Cron-Ausdruck, in der Zeitzone deiner Wahl."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Describe the video to generate..."
@@ -15104,13 +15108,17 @@ msgstr "Jeder Chat und jeder geplante Lauf dieses Bots erhält nur diese Tools. 
 msgid "Every chat, unless its project sets the role."
 msgstr "Jeder Chat, sofern sein Projekt die Rolle nicht festlegt."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Every day at {local}, in your time zone"
+msgstr "Täglich um {local}, in deiner Zeitzone"
+
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} ({zone})"
 msgstr "Jeden Tag um {time} ({zone})"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
-msgid "Every day at {time} UTC"
-msgstr "Täglich um {time} UTC"
+#~ msgid "Every day at {time} UTC"
+#~ msgstr "Täglich um {time} UTC"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Every day at 09:00"
@@ -17315,8 +17323,8 @@ msgid "First of each month at 9 AM"
 msgstr "Jeden Monatsersten um 9 Uhr"
 
 #: src/features/tasks/components/task-form-dialog.tsx
-msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
-msgstr "Erster Lauf: {nextRun}, deine Zeit. Bei der Zeitumstellung bleibt der Zeitplan bei UTC."
+#~ msgid "First run: {nextRun}, your time. The schedule keeps to UTC when the clocks change."
+#~ msgstr "Erster Lauf: {nextRun}, deine Zeit. Bei der Zeitumstellung bleibt der Zeitplan bei UTC."
 
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "First slide"
@@ -21108,10 +21116,6 @@ msgstr "Kasachisch (Kasachstan)"
 msgid "Kazakhstan"
 msgstr "Kasachstan"
 
-#: src/features/time-zone/components/travel-zone-prompt.tsx
-msgid "Keep {savedZone}"
-msgstr "{savedZone} behalten"
-
 #: src/features/settings/lib/settings-keywords.ts
 msgid "keep"
 msgstr "behalten"
@@ -21119,6 +21123,10 @@ msgstr "behalten"
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep"
 msgstr "Behalten"
+
+#: src/features/time-zone/components/travel-zone-prompt.tsx
+msgid "Keep {savedZone}"
+msgstr "{savedZone} behalten"
 
 #: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Keep {title}"
