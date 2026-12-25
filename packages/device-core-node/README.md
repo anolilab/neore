@@ -46,6 +46,12 @@ It is a release build and it is part of the workspace's `build` graph, so
 backend links libdbus at build time (`libdbus-1-dev`, `pkg-config`). A change to
 `src/lib.rs` that alters the exported surface changes `index.d.ts`; commit both.
 
+On a Mac the build also compiles `src/touch_id.swift` (`build.rs`), with the
+`swiftc` of the Xcode command line tools that linking Rust needs anyway. It is
+the Secure Enclave and Touch ID half of the saved `sudo` password; the Swift
+libraries it uses are part of macOS, so nothing more ships. Its test is
+`cargo test --lib` on a Mac (`tests/touch-id/main.swift`), and needs no finger.
+
 There are no JS tests here. The engine is tested in `device-core`
 (`cargo test --manifest-path packages/device-core/Cargo.toml`), and the
 desktop's own tests cover the transport (`apps/desktop/src/device/`). CI
