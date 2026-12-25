@@ -7484,6 +7484,7 @@ msgstr "czat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts

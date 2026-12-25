@@ -85,9 +85,12 @@ const RecentChatSwitcher: FC = () => {
         const options = crpc.chat.functions.getThread.queryOptions({ threadId: threadId as Id<"threads"> }, { live: false });
 
         try {
-            return (await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, READ_KEY], retry: false, staleTime: 0 })) as unknown as
-                | ListedChat
-                | null;
+            return (await queryClient.fetchQuery({
+                ...options,
+                queryKey: [...options.queryKey, READ_KEY],
+                retry: false,
+                staleTime: 0,
+            })) as unknown as ListedChat | null;
         } catch {
             return undefined;
         }
