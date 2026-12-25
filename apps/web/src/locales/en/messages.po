@@ -3530,7 +3530,7 @@ msgid "Add picked frame as image node"
 msgstr "Add picked frame as image node"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-dock.tsx
+#: src/features/chat/thread-list/thread-list-tools.tsx
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Add project"
 msgstr "Add project"
@@ -25015,7 +25015,6 @@ msgstr "Needs this computer: only this computer can reach the address"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Needs you"
