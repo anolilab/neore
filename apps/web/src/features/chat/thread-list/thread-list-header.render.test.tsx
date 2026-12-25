@@ -6,6 +6,7 @@
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => {
@@ -28,7 +29,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
             return {
-                i18n: { locale: "en" },
+                i18n: { _: (value: string) => value, locale: "en" },
                 t: (strings: TemplateStringsArray | string, ...values: unknown[]) =>
                     typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values),
             };
@@ -55,6 +56,26 @@ vi.mock("@/features/auth/components/organization/organization-switcher", () => {
 
 vi.mock("@/features/auth/components/team/team-switcher", () => {
     return { default: () => <button type="button">Team switcher</button> };
+});
+
+// The group chat dialog stands in as a marker that shows while it is held open, naming the button focus returns to.
+vi.mock("@/features/chat/group/create-group-chat-button", () => {
+    return {
+        default: ({ finalFocus, open }: { finalFocus?: { current: HTMLElement | null }; open?: boolean }) =>
+            open ? <div role="dialog">{`New group chat dialog, focus returns to ${finalFocus?.current?.getAttribute("aria-label")}`}</div> : null,
+    };
+});
+
+vi.mock("@/features/chat/tags/thread-categories", () => {
+    return { THREAD_CATEGORY_LABELS: { coding: "Coding" } };
+});
+
+vi.mock("@/features/chat/tags/use-thread-tags", () => {
+    return { useThreadTags: () => [] };
+});
+
+vi.mock("@/lib/native/bridge", () => {
+    return { getAddProjectBridge: () => undefined };
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
@@ -152,6 +173,33 @@ describe("ThreadListHeader", () => {
         fireEvent.change(field, { target: { value: "budget" } });
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
+    });
+
+    it("carries the filter menu and Add project beside New Thread on a phone", () => {
+        viewport.isMobile = true;
+        session.activeOrganization = undefined;
+        session.organizations = [];
+        render(<ThreadListHeader />);
+
+        expect(screen.getByRole("button", { name: "Search filters" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+
+        expect(useThreadListUIStore.getState().showProjectFormDialog).toBe(true);
+    });
+
+    it("opens the group chat dialog from the sheet's filter menu, and sends focus back to the menu's button when it closes", async () => {
+        viewport.isMobile = true;
+        session.activeOrganization = undefined;
+        session.organizations = [];
+        const user = userEvent.setup();
+
+        render(<ThreadListHeader />);
+        await user.click(screen.getByRole("button", { name: "Search filters" }));
+        await user.click(await screen.findByRole("menuitem", { name: "New group chat" }));
+
+        // A phone shows the menu itself as a dialog sheet, so the group chat one is found by its text.
+        expect(screen.getByText("New group chat dialog, focus returns to Search filters")).toBeTruthy();
     });
 
     it("has no search field on a computer, whose top bar has it", () => {

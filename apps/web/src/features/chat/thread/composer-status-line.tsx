@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useUnlockProof } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Bot, ShieldAlert, Target, UserIcon } from "lucide-react";
+import { Bot, Hourglass, ShieldAlert, Target, UserIcon } from "lucide-react";
 import type { FC } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -62,7 +62,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
     // A local model runs one plain turn: no gateway, so no web search, and no tools, so no permission mode; the send drops an
     // armed goal and never applies a pinned one. None of those chips shows for it. The chat's own model, as the send reads it:
     // a thread keeps its model while the picker can still hold another chat's.
-    const { isLocalModel: isLocal, sseStreamState, startedBy } = useChatIsStreaming();
+    const { isLocalModel: isLocal, localWait, sseStreamState, startedBy } = useChatIsStreaming();
     const goalOn = useGoalComposer((state) => state.enabled);
     const pinned = usePinnedGoalShown();
     const attachmentsOnly = useChatUIStore((state) => state.composerText.trim() === "" && state.composerAttachments.length > 0);
@@ -81,7 +81,7 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
     const goal = textMode && (goalOn || pinned) && !attachmentsOnly && !isLocal;
     const fullAccess = textMode && permission === "full" && !isLocal;
 
-    if (!replying && !searching && !goal && !fullAccess && !isBotThread) {
+    if (!replying && !searching && !goal && !fullAccess && !isBotThread && !localWait) {
         return null;
     }
 
@@ -94,6 +94,17 @@ const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, search
                     <span aria-hidden="true" className="bg-primary-text size-1.5 shrink-0 rounded-full" />
                     {t`Replying`}
                 </ComposerChip>
+            )}
+            {localWait && (
+                // Announced: nothing else on screen says why no answer comes.
+                <span role="status">
+                    <ComposerChip>
+                        <Hourglass aria-hidden="true" className="size-3 shrink-0" />
+                        {"position" in localWait
+                            ? t`Waiting for your model server, place ${localWait.position} in line`
+                            : t`Waiting for ${localWait.serverDown} to come back`}
+                    </ComposerChip>
+                </span>
             )}
             {runBy !== undefined && (
                 <ComposerChip className="h-auto min-h-[22px] min-w-0 py-0.5">

@@ -145,6 +145,40 @@ describe("beginHostGuide", () => {
         expect(JSON.parse(send?.envelope as string)).toMatchObject({ taintedBy: send?.taintedBy, tool: "acp_send" });
     });
 
+    it("carries the person's account guidance to a computer whose owner shares it, and none for an admin acting as them", async () => {
+        const deviceIds = [await pairedDevice(ownerId), await pairedDevice(ownerId)] as const;
+        const contextOf = async (deviceId: string): Promise<string | undefined> => {
+            const calls = await rows("deviceCalls");
+
+            return JSON.parse(calls.find((call) => call.toolName === "acp_send" && call.deviceId === deviceId)?.envelope as string).input.context;
+        };
+
+        await run(async (ctx) => {
+            for (const deviceId of deviceIds) {
+                await ctx.db.patch("devices", deviceId, { contextPush: true, hostProtocol: 4 });
+            }
+
+            const skillId = await ctx.db.insert("skills", {
+                category: "general",
+                description: "How to review",
+                instructions: "Read the tests first.",
+                name: "Review",
+                slug: "review",
+                source: { type: "editor" },
+                tags: [],
+                userId: ownerId,
+                visibility: "private",
+            });
+
+            await ctx.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: ownerId });
+        });
+
+        await begin(deviceIds[0], { impersonated: true, number: 6 });
+        await expect(contextOf(deviceIds[0])).resolves.toBeUndefined();
+        await begin(deviceIds[1]);
+        await expect(contextOf(deviceIds[1])).resolves.toContain("Read the tests first.");
+    });
+
     it("strips hidden characters from the guide's prompt before it reaches the computer", async () => {
         const deviceId = await pairedDevice(ownerId);
 
