@@ -87,16 +87,14 @@ export const cutText = (text: string, max: number): string => {
 };
 
 /**
- * A one-line label: control characters (line breaks too) made spaces, the value of the user's variables masked, cut. Masked after the characters are
- * taken out, as a value split by an invisible one is whole again only then, and before, as a value that holds a line break is whole only until then.
+ * A one-line label: the value of the user's variables masked, control characters (line breaks too) made spaces, cut. A value that an invisible
+ * character splits is whole only with the characters taken out, and the label then reads that way, as the two readings of a secret's name do.
  */
 const lineOf = (text: string, scrub: (text: string) => string, max: number): string => {
     const oneLine = (cleaned: string): string => cleaned.replaceAll(/\s+/gu, " ").trim();
     const whole = scrub(text);
     const joined = text.replaceAll(CONTROL_AND_BREAKS, "");
     const masked = scrub(joined);
-
-    // A value that those characters split is whole only with them taken out; the label then reads that way, as the two readings of a secret's name do.
     const spaced = scrub(oneLine(whole.replaceAll(CONTROL_AND_BREAKS, " ")));
 
     return cutText(whole === text && masked !== joined ? oneLine(masked) : spaced, max);
