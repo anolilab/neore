@@ -13,12 +13,20 @@ export const handleInferenceRequest = async (
             await servers.add(request.server);
             break;
         }
+        case "agents": {
+            host.links.setEnabled(request.enabled);
+            break;
+        }
         case "chats": {
             servers.setChats(request.enabled);
             break;
         }
         case "enable": {
             servers.setEnabled(request.enabled);
+            break;
+        }
+        case "link": {
+            await host.links.link(request.agentKey, request.id, request.model);
             break;
         }
         case "refresh": {
@@ -28,6 +36,10 @@ export const handleInferenceRequest = async (
         case "remove": {
             servers.remove(request.id);
             log.forget(request.id);
+            break;
+        }
+        case "unlink": {
+            host.links.unlink(request.agentKey);
             break;
         }
         default: {

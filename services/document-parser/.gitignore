@@ -12,3 +12,5 @@ node_modules/
 /vendor/quick-xml/Cargo.lock
 /vendor/html5ever/target/
 /vendor/html5ever/Cargo.lock
+/vendor/string_cache/target/
+/vendor/string_cache/Cargo.lock

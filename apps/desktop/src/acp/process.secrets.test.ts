@@ -132,6 +132,7 @@ describe("a key handed over on standard input", () => {
 
                 return allow === undefined ? { outcome: "cancelled" as const } : { optionId: allow.optionId, outcome: "selected" as const };
             },
+            cancelRequest: () => false,
             cancelSession: () => {},
         };
         // What the observer (the backend's post) is told, as it is told it.

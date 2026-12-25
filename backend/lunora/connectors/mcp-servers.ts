@@ -10,7 +10,7 @@
  * a grant whose server was removed or re-pointed.
  *
  * A server whose authorization server lives on another site gets a `confirm`
- * answer instead of a URL (`lib/authorization-server-site.ts`): the settings page
+ * answer instead of a URL (`lib/authorization-server-site.ts`): the settings page or the chat's card
  * shows both hosts and, if the user trusts them, starts again passing them as
  * `trustAuthorizationServerHosts`. That trust is kept on the grant, so signing in
  * again to the same server and hosts does not ask twice.
@@ -21,6 +21,7 @@ import { internal } from "../_generated/internal";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { beginOAuthFlow } from "./lib/begin-flow";
 import { removeMcpServerGrant } from "./lib/grant-runtime";
+import { isSafeReturnTo } from "./lib/return-to";
 
 const vServerName = v.string().check((value) => value.length > 0 && value.length <= 200, { message: "Invalid server name" });
 
@@ -31,9 +32,13 @@ const vHosts = v.array(v.string().check((value) => value.length > 0 && value.len
 export const startMcpServerOAuth = authAction
     .use(rateLimit("connectors/oauth"))
     .input({
+        /** The chat path to come back to after sign-in (`/chat/<id>`); anything else is refused, not trimmed. */
+        returnTo: v.optional(v.string()),
         serverName: vServerName,
         /** The authorization-server hosts the user just confirmed they trust, echoed from a `confirm` answer. */
         trustAuthorizationServerHosts: v.optional(vHosts),
+        /** The server's own host as that answer showed it: a server re-pointed since is asked about again. */
+        trustedForServerHost: v.optional(v.string().max(253)),
     })
     .output(
         v.union(
@@ -43,16 +48,27 @@ export const startMcpServerOAuth = authAction
             v.object({ authorizationServerHost: v.string(), kind: v.literal("needs_client"), redirectUri: v.string() }),
         ),
     )
-    .action(async ({ args: { serverName, trustAuthorizationServerHosts }, ctx }) => {
+    .action(async ({ args: { returnTo, serverName, trustAuthorizationServerHosts, trustedForServerHost }, ctx }) => {
+        if (returnTo !== undefined && !isSafeReturnTo(returnTo)) {
+            throw new LunoraError("BAD_REQUEST", "Invalid return address");
+        }
+
         const [servers, grants] = await Promise.all([
             ctx.runQuery(internal.auth.functions.getMCPServersQuery, { userId: ctx.user.userId }),
             ctx.runQuery(internal.connectors.store.listMcpServerGrants, { userId: ctx.user.userId }),
         ]);
-        const server = servers.find((candidate) => candidate.name === serverName);
+        const [server, sameName] = servers.filter((candidate) => candidate.name === serverName);
 
         if (!server) {
             throw new LunoraError("NOT_FOUND", `MCP server "${serverName}" not found — save it first`);
         }
+
+        // A grant is found by name: signing in to the first of two would replace what the other is signed in with.
+        if (sameName) {
+            throw new LunoraError("CONFLICT", "Two of your MCP servers have this name. Rename one of them, then sign in.");
+        }
+
+        const confirmed = trustedForServerHost === undefined || trustedForServerHost === new URL(server.url).host ? trustAuthorizationServerHosts : undefined;
 
         // Earlier trust counts only for the same server at the same URL.
         const previous = grants.find((grant) => grant.serverName === server.name && grant.serverUrl === server.url);
@@ -69,9 +85,10 @@ export const startMcpServerOAuth = authAction
             envClient: null,
             mcpUrl: server.url,
             ownClient,
+            ...(returnTo !== undefined && { returnTo }),
             scopes: [],
             target: { kind: "mcp", name: server.name, url: server.url },
-            trustedAuthorizationServerHosts: [...(trustAuthorizationServerHosts ?? []), ...(previous?.trustedAuthorizationServerHosts ?? [])],
+            trustedAuthorizationServerHosts: [...(confirmed ?? []), ...(previous?.trustedAuthorizationServerHosts ?? [])],
         });
 
         ctx.log.event("connectors.start_mcp_server_oauth", { kind: started.kind });

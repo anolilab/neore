@@ -9,6 +9,7 @@ import {
     MIN_AUTH_PROTOCOL,
     MIN_CHECKPOINT_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
+    MIN_COMPUTER_SKILLS_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
@@ -17,11 +18,14 @@ import {
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
-import { isAuthCapable, isCheckpointCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
+import { COMPUTER_SKILL_FOLDERS, MAX_COMPUTER_SKILLS_PER_READ } from "./computer-skill-names";
+import { isAuthCapable, isCheckpointCapable, isComputerSkillsCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 const RUST_REASONS = /pub const REASONS: \[&str; \d+\] = \[([^\]]*)\]/u;
+const FOLDER_ID = /id: "([a-z]+)"/gu;
 const QUOTED_WORD = /"([a-z_]+)"/gu;
+const rust = (name: string): string => readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src", name), "utf8");
 const alphabetical = (left: string, right: string): number => left.localeCompare(right);
 
 describe("background command errors", () => {
@@ -154,8 +158,6 @@ describe("move protocol floor", () => {
 });
 
 describe("sign-in calls", () => {
-    const rust = (name: string): string => readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src", name), "utf8");
-
     it("name the calls the core knows, and the reasons it signs", () => {
         const calls = rust("acp_call.rs");
 
@@ -180,5 +182,20 @@ describe("sign-in calls", () => {
         expect(isAuthCapable({})).toBe(false);
         expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
         expect(isAuthCapable({ hostProtocol: MIN_AUTH_PROTOCOL, transport: "ssh" })).toBe(false);
+    });
+});
+
+describe("the skills on a computer", () => {
+    it("are asked for by the folders and up to the number the computer knows, of an app that answers", () => {
+        const source = rust("computer_skills.rs");
+        const folders = source.slice(source.indexOf("pub const FOLDERS"), source.indexOf("];"));
+
+        expect([...folders.matchAll(FOLDER_ID)].map(([, id]) => id)).toEqual([...COMPUTER_SKILL_FOLDERS]);
+        expect(source).toContain(`const MAX_PICKED: usize = ${String(MAX_COMPUTER_SKILLS_PER_READ)};`);
+        expect(MIN_COMPUTER_SKILLS_PROTOCOL).toBeLessThanOrEqual(Number(REPORTED.exec(rust("envelope.rs"))?.[1]));
+        expect(isComputerSkillsCapable({ hostProtocol: MIN_COMPUTER_SKILLS_PROTOCOL })).toBe(true);
+        expect(isComputerSkillsCapable({ hostProtocol: MIN_COMPUTER_SKILLS_PROTOCOL - 1 })).toBe(false);
+        expect(isComputerSkillsCapable({})).toBe(false);
+        expect(isComputerSkillsCapable({ hostProtocol: MIN_COMPUTER_SKILLS_PROTOCOL, transport: "ssh" })).toBe(false);
     });
 });
