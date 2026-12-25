@@ -33,7 +33,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Chat: Story = {
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("heading", { level: 1, name: /Many models/u }, PAGE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("heading", { level: 1, name: /Go to bed/u }, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -62,7 +62,7 @@ export const Hint: Story = {
             return line && getComputedStyle(line, "::before").content;
         };
 
-        await waitFor(() => expect(hint()).toBe('"Plan two days in Lisbon"'), PAGE_WAIT);
+        await waitFor(() => expect(hint()).toBe('"Read the new support tickets and write a summary"'), PAGE_WAIT);
 
         const [image] = await canvas.findAllByRole("button", { name: "Image" });
 
@@ -71,6 +71,37 @@ export const Hint: Story = {
         }
 
         await waitFor(() => expect(hint()).toBe('"A yellow poster for our bakery"'));
+    },
+};
+
+/** The hour decides what sending does, and an example fills the composer and shows what comes back. */
+export const Later: Story = {
+    beforeEach: () => () => {
+        useModelStore.setState(useModelStore.getInitialState());
+        useChatUIStore.getState().setComposerText("");
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/^Becomes a task once you/u, undefined, PAGE_WAIT)).toBeVisible();
+
+        await userEvent.click(canvas.getByRole("button", { name: "Prices" }));
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(/^Look at the prices/u));
+        await expect(canvas.getByRole("heading", { level: 2, name: "One price went up" })).toBeVisible();
+
+        // The visitor's own words are not replaced by an example.
+        useChatUIStore.getState().setComposerText("My own request");
+        await userEvent.click(canvas.getByRole("button", { name: "News" }));
+        await expect(canvas.getByRole("heading", { level: 2, name: "5 articles, 1 worth reading" })).toBeVisible();
+        await expect(useChatUIStore.getState().composerText).toBe("My own request");
+
+        await userEvent.click(canvas.getByRole("button", { name: /^When: Every night/u }));
+        await userEvent.click(await screen.findByRole("menuitemradio", { name: /^Every Monday/u }));
+        await expect(await canvas.findByText("On Monday")).toBeVisible();
+        await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
+
+        await userEvent.click(canvas.getByRole("button", { name: /^When: Every Monday/u }));
+        await userEvent.click(await screen.findByRole("menuitemradio", { name: "Now" }));
+        await expect(await canvas.findByText("Starts a chat. 20 messages a day are free with an account.")).toBeVisible();
+        await expect(canvas.queryByRole("heading", { level: 2, name: "5 articles, 1 worth reading" })).toBeNull();
     },
 };
 
@@ -86,7 +117,7 @@ export const PartsWork: Story = {
 
         canvas.getByRole("slider", { name: "Hour of the day" }).focus();
         await userEvent.keyboard("{End}");
-        await expect(await canvas.findByText("23:00 your time today")).toBeVisible();
+        await expect(await canvas.findByText("Every day at 23:00, in your time zone")).toBeVisible();
 
         const memories = within(canvas.getByRole("region", { name: "Will it remember me?" }));
 

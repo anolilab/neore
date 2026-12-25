@@ -25,7 +25,7 @@ import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText, Image, Mic, Video } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
-import type { FC, RefObject } from "react";
+import type { FC, ReactNode, RefObject } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMediaMatch } from "rooks";
 
@@ -127,6 +127,8 @@ interface ComposerProps {
     placeholder?: Record<ComposerMode, string> | string;
     /** A split pane's composer remounts on every focus change, so its initial message is written once per chat. */
     splitPane?: boolean;
+    /** A control of the page the composer stands on, first in the toolbar. Only for text. */
+    textControl?: ReactNode;
 
     /**
      * The thread can centre this composer under its greeting (an empty chat): where the layout does (`md:pointer-fine:`), the welcome
@@ -285,6 +287,7 @@ const Composer: FC<ComposerProps> = ({
     onSubmitOverride,
     placeholder,
     splitPane = false,
+    textControl,
     welcomeBelow = false,
 }) => {
     const crpc = useCRPC();
@@ -742,6 +745,7 @@ const Composer: FC<ComposerProps> = ({
                     animateEntrance={animateEntrance}
                     bottomToolbar={
                         <>
+                            {composerMode === "text" && textControl}
                             <ComposerModelSelector />
                             {composerMode === "text" && <ComposerThreadPermissionMode />}
 

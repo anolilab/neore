@@ -127,6 +127,12 @@ describe("task form", () => {
         });
     });
 
+    it("keeps the zone a handed-over schedule was written in, not the person's own", () => {
+        const handedOver = getTaskFormDefaults(null, "Europe/Berlin", null, { cronExpression: "0 2 * * *", timezone: "Asia/Tokyo" });
+
+        expect(handedOver).toMatchObject({ cronExpression: "0 2 * * *", timezone: "Asia/Tokyo", timezoneMode: "fixed" });
+    });
+
     it("sends the zone a new schedule starts in, and on an edit only a zone the person changed", () => {
         const zoneOf = (...args: Parameters<typeof toTaskPayload>) => {
             const { timezone, timezoneMode } = toTaskPayload(...args);

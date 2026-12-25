@@ -1,7 +1,7 @@
 <picture>
   <source media="(max-width: 543px)" srcset="docs/images/readme/hero-narrow.svg">
   <source media="(max-width: 1279px)" srcset="docs/images/readme/hero-mid.svg">
-  <img align="top" src="docs/images/readme/hero.svg" alt="Many models. One chat.">
+  <img align="top" src="docs/images/readme/hero.svg" alt="Go to bed. It’s done.">
 </picture>
 
 <picture>
