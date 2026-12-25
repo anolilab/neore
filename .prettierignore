@@ -104,3 +104,10 @@ packages/html-to-markdown/bench/fixtures/
 services/document-parser/vendor/roxmltree/src/
 services/document-parser/vendor/roxmltree/Cargo.toml
 services/document-parser/vendor/roxmltree/README.md
+services/document-parser/vendor/quick-xml/src/
+services/document-parser/vendor/quick-xml/Cargo.toml
+services/document-parser/vendor/quick-xml/README.md
+services/document-parser/vendor/html5ever/src/
+services/document-parser/vendor/html5ever/Cargo.toml
+services/document-parser/vendor/html5ever/README.md
+services/document-parser/vendor/quick-xml/LICENSE-MIT.md

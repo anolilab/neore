@@ -60,6 +60,16 @@ impl Reading {
     }
 }
 
+/// Holds a planned write to the text it was made from, not to what the file held when the write was planned a moment later.
+/// A text with a replacement character may be a lossy copy of the file, so it proves nothing: the plan's own look stands.
+fn hold_to(planned: &mut Action, text: &str) {
+    if let Action::Write { expected, .. } = planned {
+        if !text.contains('\u{FFFD}') {
+            *expected = fs::Expected::Holds(fs::Fingerprint::of(text.as_bytes()));
+        }
+    }
+}
+
 impl Toolkit {
     /// Records a read of lines `from` to `to` of a file with `total` lines. `complete` is whether what the model was
     /// shown is what the file holds.
@@ -272,10 +282,15 @@ impl Toolkit {
             replaced = Some(current);
         }
 
-        let planned = self.plan(
+        let mut planned = self.plan(
             "fs_write",
             &json!({ "path": path.to_string_lossy(), "content": content, "overwrite": exists }),
         )?;
+
+        if let Some(Contents::Text { text, .. }) = &replaced {
+            hold_to(&mut planned, text);
+        }
+
         let outcome = actions::run(
             planned,
             &active.roots,
@@ -327,10 +342,13 @@ impl Toolkit {
         let current = self.editable_text("edit_file", &path)?;
         let was_read = self.was_read(ctx, &path, &current);
         let edited = edit::apply(&current, old, new, all)?;
-        let planned = self.plan(
+        let mut planned = self.plan(
             "fs_write",
             &json!({ "path": path.to_string_lossy(), "content": edited.text, "overwrite": true }),
         )?;
+
+        hold_to(&mut planned, &current);
+
         let outcome = actions::run(
             planned,
             &active.roots,

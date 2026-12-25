@@ -49,6 +49,17 @@ part (an ODT or ODP `content.xml`, an OPML file, an EPUB's packaging files) fail
 document, a PowerPoint slide is dropped (a deck of such slides reads as empty), and a style,
 metadata or formula part is left out of the result.
 
+A start tag with more than 4,096 attributes, or a document whose wide start tags (more than 64
+attributes each) together cost more than a fixed budget (about 12 tags of 4,096 attributes, or
+a table of 300 columns and 1,000 rows; a table of 1,000 columns is refused from about 200 rows), in a JATS or
+DocBook formula, a PowerPoint part, a spreadsheet or any other part read with quick-xml, refuses the
+whole document with a 422, whichever part it is in: the reader would otherwise see a tag without
+its later attributes. (This overrides the part-by-part handling above: a deck with one good slide
+and one slide with such a shape was read for the good slide before, and is now refused as a
+whole.) A page with a custom element of hundreds of thousands of attributes is read as usual:
+the duplicate-attribute check is linear now. Crafted attribute names that collide in the
+HTML parser's name table remain an open cost, tracked as a follow-up.
+
 ## How the backend reaches it
 
 The Worker is **private**: it has no `workers.dev` URL and no route. The
@@ -78,7 +89,7 @@ long ones. Larger documents need a different runtime.
 
 ## How large documents reach the model
 
-A chat prompt carries at most 35 % of the model's context (4 bytes per token, 60k tokens when the model is unknown) of attached document text, shared by the turn's documents in order. A cut document ends with a marker that names its file id, and the agent reads the rest with the `readDocument` tool, 50,000 characters per call.
+A chat prompt carries at most 35 % of the context of the run's model (4 bytes per token; the smallest window among the model and its backups; 60k tokens when the model is not in the registry or Auto picks it later; the message row's 1.9 MB for a custom endpoint), shared by the turn's documents in order. A cut document ends with a marker that names its file id. A run that offers the `readDocument` tool (a chat that holds a document with text, not locked, and not removed by the run's tool settings) also tells the agent to read the rest with it: 50,000 characters per call, at most 400,000 per run, and each answer carries a cursor so reading on is a ranged read from where it stopped.
 
 ## API reference
 
