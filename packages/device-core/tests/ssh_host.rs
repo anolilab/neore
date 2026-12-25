@@ -246,9 +246,11 @@ impl Server {
     fn target(&self, key: &str) -> Target {
         Target {
             address: "127.0.0.1".into(),
+            alternates: Vec::new(),
             forward_agent: false,
             identity_file: Some(self.dir.join(key).to_string_lossy().into_owned()),
             port: self.port,
+            route: None,
             user: run("id", &["-un"]),
         }
     }
@@ -423,6 +425,54 @@ fn it_connects_pins_the_key_and_runs_an_action_on_the_server() {
     }
 
     finish(&connection, &target, &paths);
+}
+
+/// The paired name does not resolve here, as off the network it belongs to. The key pinned for it vouches for the other address.
+#[test]
+fn another_address_of_a_paired_server_is_used_without_asking_and_a_terminal_rides_it() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "route");
+    let paths = server.paths("a");
+    let spec = format!("[paired.invalid]:{}", server.port);
+    let key = fs::read_to_string(server.dir.join("host_key.pub")).unwrap();
+    let paired = Target {
+        address: "paired.invalid".into(),
+        alternates: vec!["127.0.0.1".into()],
+        ..server.target("client")
+    };
+    let interact = trusting();
+
+    fs::create_dir_all(paths.known_hosts.parent().unwrap()).unwrap();
+    fs::write(&paths.known_hosts, format!("{spec} {key}")).unwrap();
+
+    let connection = connect(&server, &paired, &paths, &interact).unwrap();
+    let routed = connection.target().clone();
+
+    assert_eq!(routed.route.as_deref(), Some("127.0.0.1"));
+    // Nothing was asked, and nothing was pinned for the other address.
+    assert_eq!(interact.trusted.load(Ordering::SeqCst), 0);
+    assert!(pinned_keys(&paths, &server.spec()).is_empty());
+    assert!(terminal_args(&routed, &paths).is_ok());
+    // The master belongs to the address it was opened to.
+    assert!(terminal_args(&paired, &paths).is_err());
+    finish(&connection, &routed, &paths);
+
+    // Another machine at that address: it is passed over, and the paired address is what fails.
+    let other = server.dir.join("other_host_key");
+
+    keygen(&other, "");
+    fs::write(
+        &paths.known_hosts,
+        format!(
+            "{spec} {}",
+            fs::read_to_string(other.with_extension("pub")).unwrap()
+        ),
+    )
+    .unwrap();
+    assert!(matches!(
+        connect(&server, &paired, &paths, &interact),
+        Err(SshError::Unreachable(_))
+    ));
 }
 
 #[test]
@@ -1491,6 +1541,7 @@ impl Desktop {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
                     acp_context: false,
+                    alternates: Vec::new(),
                     address: target.address.clone(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,

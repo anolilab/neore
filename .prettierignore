@@ -100,3 +100,7 @@ docs/**/*.mdx
 /.github/*.md
 # Pasted-HTML fixtures: whitespace inside them is the input under test, so they are never reformatted.
 packages/html-to-markdown/bench/fixtures/
+# Third-party crates copied in as they are, with the changes listed in each PATCHES.md.
+services/document-parser/vendor/roxmltree/src/
+services/document-parser/vendor/roxmltree/Cargo.toml
+services/document-parser/vendor/roxmltree/README.md

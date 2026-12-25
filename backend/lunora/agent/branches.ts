@@ -14,13 +14,12 @@ import type { ByteMeter } from "./branch-rows";
 import {
     childrenOf,
     contextPathIds,
-    descendFrom,
     descendLeafMetered,
     FORK_READ_BYTES,
     getThreadRow,
     isPathTooLong,
-    loadActivePath,
     parentOf,
+    parentsWithExplicitChildren,
     pathPageBefore,
     pathTooLongError,
     resolveLeafRow,
@@ -152,9 +151,23 @@ export const listActivePathPage = async (
     // Each row's parent is the row after it in the walk; the last row's is
     // `next` (`null` = top level). Siblings are that parent's children.
     if (withSiblings) {
+        const parents = rows.map((_row, index) => rows[index + 1] ?? next);
+        const branchPoints = await parentsWithExplicitChildren(
+            context,
+            threadId,
+            parents.map((parent) => parent?._id ?? BRANCH_ROOT),
+        );
+
         await Promise.all(
             rows.map(async (row, index) => {
-                const siblings = await siblingsOf(context, threadId, row, rows[index + 1] ?? next);
+                const parent = parents[index] ?? null;
+
+                // Nothing names the parent, so its one child is the row after it: this one. Most rows of a branched thread are such.
+                if (!row.parentMessageId && !(parent && agentSwitchOf(parent)) && !branchPoints.has(parent?._id ?? BRANCH_ROOT)) {
+                    return;
+                }
+
+                const siblings = await siblingsOf(context, threadId, row, parent);
                 const position = siblings.findIndex((sibling) => sibling._id === row._id);
 
                 if (siblings.length > 1 && position !== -1) {
@@ -187,11 +200,15 @@ export const withBranchInfo = <M extends { branch?: MessageBranch; id: string }>
 };
 
 /**
- * The ids an agent may read as history for `promptMessageId`, or `null` for an
+ * The ids an agent may read as history for `promptMessageId`, as far back as `window` reaches, or `null` for an
  * unbranched thread, where every row already is history.
  */
 export const getContextPathIds = internalQuery
-    .input({ promptMessageId: v.id("messages"), threadId: v.id("threads") })
+    .input({
+        promptMessageId: v.id("messages"),
+        threadId: v.id("threads"),
+        window: v.object({ excludeToolMessages: v.optional(v.boolean()), rows: v.number() }),
+    })
     .output(v.union(v.null(), v.array(v.string())))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
@@ -206,50 +223,10 @@ export const getContextPathIds = internalQuery
             return null;
         }
 
-        return await contextPathIds(ctx, args.threadId, prompt);
+        return await contextPathIds(ctx, args.threadId, prompt, args.window);
     });
 
 const vForkTarget = { index: v.optional(v.number()), messageId: v.optional(v.string()), threadId: v.id("threads") };
-
-/**
- * The thread's ACTIVE path, top first, cut after the last row a fork at
- * `messageId` (or, legacy, at display position `index`) copies — so an
- * off-path sibling or a tool row never shifts it — plus that message's display
- * position. With neither, the whole path (a thread-level fork). Empty when the
- * target is not on the path.
- */
-const loadForkPath = async (
-    context: QueryContext,
-    args: { index?: number; messageId?: string; threadId: Id<"threads"> },
-): Promise<{ index: number; rows: Doc<"messages">[] }> => {
-    const thread = await context.db.get("threads", args.threadId);
-
-    if (!thread) {
-        return { index: -1, rows: [] };
-    }
-
-    const path = await loadActivePath(context, args.threadId, thread.activeLeafMessageId);
-    let target: { index: number } | { messageId: string } | undefined;
-
-    if (args.messageId !== undefined) {
-        target = { messageId: args.messageId };
-    } else if (args.index !== undefined) {
-        target = { index: args.index };
-    }
-
-    const end = forkEnd(
-        path.map((row) => {
-            return { _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role };
-        }),
-        target,
-    );
-
-    if (!end) {
-        return { index: -1, rows: [] };
-    }
-
-    return { index: end.index, rows: path.slice(0, path.findIndex((row) => row._id === end.endId) + 1) };
-};
 
 type ForkPathRow = { _id: string; order: number; role?: string };
 
@@ -301,7 +278,7 @@ const pathStartOf = async (
 
 /**
  * One page of that path, newest first, from `from`. A thread that never branched is read in storage order, every row, parents ignored: as
- * `loadActivePath` reads it for the readers that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched
+ * the message list shows it, a retry's explicit parent included. A branched
  * one follows its parent links. `meter` bounds the page by the stored bytes it reads too (`FORK_READ_BYTES`), so a page of rows near
  * the 2 MB maximum ends early; `next` is then the first row not returned.
  */
@@ -665,19 +642,6 @@ export const settledPage = internalQuery
         return { next: next?._id ?? null, read: rows.length, rows: rows.flatMap((row) => settledRowOf(row) ?? []), tooLong: false };
     });
 
-/**
- * Every row a fork at `branchPoint` copied, top first — the parent's side of a
- * branch relationship, cut exactly where `branchThread` cut it.
- */
-export const getForkContextIds = internalQuery
-    .input(vForkTarget)
-    .output(v.array(v.id("messages")))
-    .query(async ({ args, ctx }) => {
-        const { rows } = await loadForkPath(ctx, args);
-
-        return rows.map((row) => row._id);
-    });
-
 /** The highest `order` in the thread, `-1` when it is empty. */
 export const getMaxOrder = internalQuery
     .input({ threadId: v.id("threads") })
@@ -800,6 +764,47 @@ export const editAssistantReply = authMutation
         return null;
     });
 
+/**
+ * The displayed path's rows of the turn (`order`) `messageId` belongs to, top first; empty when it is no row of the thread. A
+ * branched thread is walked up from its leaf to that turn, within the bytes a fork may read (`FORK_READ_BYTES`): past them the
+ * typed `PAYLOAD_TOO_LARGE`, never an answer that looks like "not on the path".
+ */
+const loadPathTurn = async (context: QueryContext, thread: Doc<"threads">, messageId: string): Promise<Doc<"messages">[]> => {
+    const target = await getThreadRow(context, thread._id, messageId);
+
+    if (!target) {
+        return [];
+    }
+
+    if (!thread.activeLeafMessageId) {
+        return await context.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", thread._id).eq("order", target.order))
+            .collect();
+    }
+
+    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+    const turn: Doc<"messages">[] = [];
+    let from = await resolveLeafRow(context, thread._id, thread.activeLeafMessageId);
+
+    while (from && from.order >= target.order) {
+        if (meter.used >= meter.limit) {
+            throw pathTooLongError();
+        }
+
+        const { next, rows }: { next: Doc<"messages"> | null; rows: Doc<"messages">[] } = await walkPath(context, thread._id, from, {
+            limit: FORK_END_PAGE,
+            meter,
+            stopBelowOrder: target.order,
+        });
+
+        turn.push(...rows.filter((row) => row.order === target.order));
+        from = next;
+    }
+
+    return turn.toReversed();
+};
+
 /** `editAssistantReply`'s body, with the caller passed in so the harness can drive it. */
 export const editAssistantReplyHandler = async (
     ctx: MutationContext,
@@ -825,8 +830,8 @@ export const editAssistantReplyHandler = async (
         return throwBadRequest("The reply text is empty");
     }
 
-    const path = await loadActivePath(ctx, args.threadId, thread.activeLeafMessageId);
-    const pathRows = path.map((row) => {
+    const turn = await loadPathTurn(ctx, thread, args.messageId);
+    const pathRows = turn.map((row) => {
         return { _id: row._id as string, doc: row, order: row.order, role: messageOf(row)?.role };
     });
     const reply = messageRowsOf(pathRows, args.messageId)?.map((entry) => entry.doc);
@@ -916,7 +921,14 @@ export const switchBranch = authMutation
             return throwBadRequest("Message is not part of this thread");
         }
 
-        const leaf = await descendFrom(ctx, args.threadId, target);
+        // Bounded by the bytes a fork may read, not by a step count: a branch left long ago can hold thousands of rows below the switch.
+        const found = await descendLeafMetered(ctx, args.threadId, target, { maxSteps: Infinity, meter: { limit: FORK_READ_BYTES, used: 0 } });
+
+        if (!("leaf" in found) || !found.leaf) {
+            throw pathTooLongError();
+        }
+
+        const { leaf } = found;
 
         await ctx.db.patch("threads", args.threadId, { activeLeafMessageId: leaf._id });
         await syncActiveAgent(ctx, args.threadId, leaf._id);

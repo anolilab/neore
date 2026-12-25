@@ -16,6 +16,8 @@ import type { ComposerInputAreaRef } from "./composer-input-area";
 const harness = vi.hoisted(() => {
     return {
         sendMessage: vi.fn(async () => undefined),
+        /** What the extraction poll answers for every attachment; `undefined` is a chip still unread. */
+        extraction: undefined as { reason?: string; status: string } | undefined,
         isStreaming: false,
         showError: vi.fn(),
         session: { data: { user: { id: "user-1" } } as { user: { id: string } } | null, isPending: false },
@@ -151,6 +153,10 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+vi.mock("./use-attachment-extraction", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("./use-attachment-extraction")>()), useAttachmentExtraction: () => harness.extraction };
+});
+
 vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
     return { default: () => undefined };
 });
@@ -245,6 +251,37 @@ const pressSend = () => {
 const sendState = () => screen.getByLabelText("Send state").textContent;
 
 const editedMessage = "Your message changed while the uploads ran, so it was not sent. Press send to send it.";
+
+describe("ComposerInput attachment whose text could not be read", () => {
+    afterEach(() => {
+        harness.extraction = undefined;
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    it("says why under the file, ties it to the file by its description, and still lets the message go", async () => {
+        harness.extraction = { reason: "timeout", status: "failed" };
+        useChatUIStore.getState().setComposerText("see notes");
+
+        const { addAttachment, updateAttachment } = useChatUIStore.getState();
+        const id = addAttachment(new File(["x"], "plan.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+
+        updateAttachment(id, { fileId: "file-1", status: "complete" });
+        renderComposer();
+
+        const chip = screen.getByRole("group", { name: "plan.docx" });
+
+        expect(chip.getAttribute("aria-describedby")).toBe(screen.getByText("Reading this document took too long.").id);
+        expect(screen.getByRole("button", { name: "Try again to read plan.docx" })).toBeTruthy();
+
+        pressSend();
+
+        await waitFor(() => {
+            expect(harness.sendMessage).toHaveBeenCalledWith("see notes", [expect.objectContaining({ fileId: "file-1", id })], { draftFrom: undefined });
+        });
+    });
+});
 
 describe("ComposerInput send during an upload", () => {
     beforeEach(() => {

@@ -1,21 +1,17 @@
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
 
 /** Organization chats of one person read to place their memories; past it each remaining chat is read by its id. */
 const ORGANIZATION_THREADS_READ = 1000;
 
 /**
- * Which of `threadIds` (the source chats of a person's memories) belong to an organization that limits the models its members may use
- * (`modelListOf`: a list, or a policy that cannot be read). A memory learned in such a chat is that organization's content, so a job that
- * sends memories to the person's own model (reflection) leaves it out. A person with no organization chat costs one indexed read and no
- * policy read; an organization with no list is not withheld. A chat that is gone has no organization to place it by and is not withheld.
+ * Which of `threadIds` (the source chats of a person's memories) belong to an organization. A memory learned in such a chat is that
+ * organization's content (`organization-scope.ts`), so a job that sends memories to the person's own model (reflection) leaves it out.
+ * Only a row saved before the organization was stamped on it (`memories.organizationId`) needs this: a newer row names its own. A
+ * person with no organization chat costs one indexed read. A chat that is gone has no organization to place it by and is not withheld.
  */
-export const threadsOfLimitedOrganizations = async (
-    ctx: Pick<QueryCtx, "db">,
-    userId: string,
-    threadIds: ReadonlyArray<string>,
-): Promise<ReadonlySet<string>> => {
+export const threadsOfOrganizations = async (ctx: Pick<QueryCtx, "db">, userId: string, threadIds: ReadonlyArray<string>): Promise<ReadonlySet<string>> => {
     if (threadIds.length === 0) {
         return new Set();
     }
@@ -48,16 +44,5 @@ export const threadsOfLimitedOrganizations = async (
         }
     }
 
-    const wanted = threadIds.filter((id) => organizationOf.has(id));
-    const limited = new Map<string, boolean>();
-
-    for (const id of wanted) {
-        const organizationId = organizationOf.get(id)!;
-
-        if (!limited.has(organizationId)) {
-            limited.set(organizationId, modelListOf(await readRunPolicy(ctx, userId, organizationId)).kind !== "none");
-        }
-    }
-
-    return new Set(wanted.filter((id) => limited.get(organizationOf.get(id)!) === true));
+    return new Set(threadIds.filter((id) => organizationOf.has(id)));
 };

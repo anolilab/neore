@@ -6,7 +6,7 @@ import type { HostRequest } from "../origin-fetch";
 import { createGitlabReads } from "./gitlab";
 
 const ORIGIN = "https://gitlab.example.com";
-const REF = { number: 11, repository: "group/sub/project" };
+const REF = { number: 11, repository: "gitlab.example.com/group/sub/project" };
 const HEAD = "4803c71e6b1833ca72b8b26ef2ecd5adc8a38031";
 const START = "7c9c2ead8a320fb7ba0b4e234bd9529a2614e306";
 const PROJECT = "/api/v4/projects/group%2Fsub%2Fproject";
@@ -91,7 +91,7 @@ describe("a merge request", () => {
             headInBaseRepository: true,
             headSha: HEAD,
             mergeState: "clean",
-            repository: "group/sub/project",
+            repository: REF.repository,
             state: "open",
         });
     });
@@ -126,14 +126,16 @@ describe("a merge request", () => {
 
     it("reads and links a server that sits under a path", async () => {
         const { request } = fakeHost({ "/gitlab/api/graphql": STATS, [`/gitlab${MR}`]: mergeRequest({ web_url: "https://elsewhere.test/1" }) });
-        const mounted = createGitlabReads({ basePath: "gitlab", origin: ORIGIN });
+        const mounted = createGitlabReads({ basePath: "/gitlab", origin: ORIGIN });
+        const ref = { number: 11, repository: "gitlab.example.com/gitlab/group/sub/project" };
 
-        await expect(mounted.getPullRequest(request, REF)).resolves.toMatchObject({ url: `${ORIGIN}/gitlab/group/sub/project/-/merge_requests/11` });
+        await expect(mounted.getPullRequest(request, ref)).resolves.toMatchObject({ url: `${ORIGIN}/gitlab/group/sub/project/-/merge_requests/11` });
     });
 
     it.each(["project", "../../user", "group/-/project", "group/pro ject", "group//project", "group/..", "group/./project"])(
-        "asks the host nothing for the address %s",
-        async (repo) => {
+        "asks the host nothing for the project path %s",
+        async (path) => {
+            const repo = `gitlab.example.com/${path}`;
             const { calls, request } = fakeHost({});
 
             await expect(driver.getPullRequest(request, { number: 11, repository: repo })).rejects.toMatchObject({ status: 404 });
@@ -145,9 +147,19 @@ describe("a merge request", () => {
     );
 
     it("takes a project or group whose name starts with a dot", () => {
-        expect(driver.normalizeRepository("clov/.dotfiles")).toBe("clov/.dotfiles");
-        expect(driver.normalizeRepository(".github/profile")).toBe(".github/profile");
+        expect(driver.normalizeRepository("gitlab.example.com/clov/.dotfiles")).toBe("gitlab.example.com/clov/.dotfiles");
+        expect(driver.normalizeRepository("gitlab.example.com/.github/profile")).toBe("gitlab.example.com/.github/profile");
     });
+
+    it.each(["group/sub/project", "gitlab.com/group/sub/project", "gitlab.example.com.evil.test/group/project"])(
+        "refuses %s, which is on another host",
+        async (repo) => {
+            const { calls, request } = fakeHost({});
+
+            await expect(driver.getPullRequest(request, { number: 11, repository: repo })).rejects.toMatchObject({ status: 404 });
+            expect(calls).toEqual([]);
+        },
+    );
 });
 
 describe("checks", () => {
@@ -505,7 +517,7 @@ it("lists the merge requests that name the user as a reviewer", async () => {
     });
 
     await expect(driver.listInbox(request, "needsMyReview", 1)).resolves.toMatchObject({
-        items: [{ commentCount: 3, labels: ["bug"], number: 11, repository: "group/sub/project" }],
+        items: [{ commentCount: 3, labels: ["bug"], number: 11, repository: REF.repository }],
         total: 2,
     });
     expect(calls.at(-1)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened", wip: "no" });

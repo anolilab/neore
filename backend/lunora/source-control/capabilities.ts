@@ -9,6 +9,8 @@ import { capabilityIn, isAvailable } from "@neore/ai/capabilities";
 
 export type HostCapabilityGroups = {
     checks?: {
+        /** Lists the runs the host holds back (a fork's first change) and lets one start. */
+        approveRuns?: Capability;
         /** Which checks the base branch's rules require, so an optional failure is not red. */
         requiredState?: Capability;
         /** Re-run one check or job on its own, not the whole workflow. */
@@ -40,6 +42,8 @@ export type HostCapabilityGroups = {
     pullRequest?: {
         checks?: Capability;
         commits?: Capability;
+        /** Reads the comments on the pull request as a whole, and adds one. */
+        conversation?: Capability;
         /** Opens a pull request from a pushed branch: the one write a coding agent asks a host for. */
         create?: Capability;
         description?: Capability;
@@ -54,6 +58,8 @@ export type HostCapabilityGroups = {
     };
     review?: {
         batchedSubmit?: Capability;
+        /** Rewrites the user's own comments. */
+        editComments?: Capability;
         lineComments?: Capability;
         replies?: Capability;
         resolveThreads?: Capability;

@@ -10,7 +10,6 @@ import { memo, useState } from "react";
 import { useMediaMatch } from "rooks";
 
 import CreateGroupChatButton from "@/features/chat/group/create-group-chat-button";
-import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 
 import NewThreadButton from "./new-thread-button";
 import SectionBar from "./section-bar";
@@ -26,13 +25,11 @@ const ThreadListDock: FC = memo(() => {
     const { t } = useLingui();
     const isMobile = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
     const [isGroupChatOpen, setIsGroupChatOpen] = useState(false);
-    // The section bar filters the Mine list; the Shared view has no sections.
-    const { isShared: isSharedView } = useSharedView();
     const openAddProjectDialog = useThreadListUIStore((state) => state.openAddProjectDialog);
 
     return (
         <div className="flex w-full flex-col gap-2">
-            {!isSharedView && <SectionBar />}
+            <SectionBar />
             <TooltipProvider>
                 <div className="bg-card border-border flex items-center gap-0.5 rounded-[14px] border p-1">
                     {!isMobile && <NewThreadButton labelled />}

@@ -65,9 +65,11 @@ jobs:
                     - name: "linux"
                       runner: "ubuntu-22.04"
                       targets: "x86_64-unknown-linux-musl aarch64-unknown-linux-musl"
+                      runnable: "x86_64-unknown-linux-musl"
                     - name: "macos"
                       runner: "macos-latest"
                       targets: "aarch64-apple-darwin x86_64-apple-darwin"
+                      runnable: "aarch64-apple-darwin"
         runs-on: "${{ matrix.runner }}"
         timeout-minutes: 30
         env:
@@ -100,6 +102,25 @@ jobs:
             # The runner's own Node runs the script: it uses nothing but the standard library.
             - name: "Build the host binaries"
               run: "node apps/desktop/scripts/host-bundle.mjs build ${{ matrix.targets }}"
+
+            # Size, time to the first ACP reply and idle memory of each binary against `apps/desktop/scripts/host-budgets.json`,
+            # printed for every target. Before signing, so the numbers are the build's own. Only the runner's own target is
+            # started (`matrix.runnable`): the other is a cross build, so only its size is measured. A target with no budget yet
+            # is only reported.
+            - name: "Check the host binaries against their budgets"
+              env:
+                  TARGETS: "${{ matrix.targets }}"
+                  RUNNABLE: "${{ matrix.runnable }}"
+              shell: "bash"
+              run: |
+                  set -euo pipefail
+                  for target in $TARGETS; do
+                      if [ "$target" = "$RUNNABLE" ]; then
+                          node apps/desktop/scripts/host-budgets.mjs check "$target" "apps/desktop/host-bundle/neore-host-$target"
+                      else
+                          node apps/desktop/scripts/host-budgets.mjs check "$target" "apps/desktop/host-bundle/neore-host-$target" --size-only
+                      fi
+                  done
 
             # Signing rewrites a Mach-O, so it happens before the manifest hashes the binaries and electron-builder is
             # told to leave them alone (`mac.signIgnore`). Does nothing while CSC_LINK is empty, like the packaging
