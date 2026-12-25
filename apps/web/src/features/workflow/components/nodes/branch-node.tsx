@@ -1,14 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Input } from "@ui/components/input";
+import type { BranchPredicate } from "@neore/backend/workflow/predicates";
+import { branchRuleOf, INPUT_REFERENCE } from "@neore/backend/workflow/predicates";
 import { Label } from "@ui/components/label";
 import type { Node, NodeProps } from "@xyflow/react";
 import { GitBranch } from "lucide-react";
 import { memo } from "react";
 
+import useUpstreamSteps from "../../hooks/use-upstream-steps";
 import { useWorkflowStore } from "../../stores/workflow-store";
 import type { BranchNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import BaseNode from "./base-node";
+import PredicateFields from "./predicate-fields";
 
 const BranchNodeComponent = (props: NodeProps<Node<BranchNodeData>>) => {
     const { data, id } = props;
@@ -24,25 +27,35 @@ const BranchNodeComponent = (props: NodeProps<Node<BranchNodeData>>) => {
         return branch.label;
     };
 
-    const handleConditionChange = (condition: string) => {
-        updateNode(id, { condition });
+    const steps = useUpstreamSteps(id);
+
+    // The first branch has the rule and the last one is the else branch. A rule written as code is shown converted when it can be.
+    const { predicate, unsupported } = data.branches?.length ? branchRuleOf(data, 0) : {};
+
+    const handlePredicateChange = (next: BranchPredicate) => {
+        updateNode(id, {
+            branches: data.branches.map((branch, index) => (index === 0 ? { ...branch, condition: undefined, predicate: next } : branch)),
+            condition: undefined,
+        });
     };
 
     return (
         <BaseNode {...props} color={config.color} icon={<GitBranch className="size-4" />} inputs={config.handles.inputs} outputs={data.branches?.length ?? 2}>
             <div className="space-y-3">
-                <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs" htmlFor={`${id}-condition`}>
-                        <Trans>Condition (JavaScript expression)</Trans>
-                    </Label>
-                    <Input
-                        className="nodrag h-8 font-mono text-sm"
-                        id={`${id}-condition`}
-                        onChange={(e) => handleConditionChange(e.target.value)}
-                        placeholder="input.length > 0"
-                        value={data.condition ?? ""}
-                    />
-                </div>
+                <fieldset className="space-y-1.5">
+                    <legend className="text-muted-foreground text-xs">
+                        <Trans>Take the first branch when</Trans>
+                    </legend>
+                    {unsupported !== undefined && (
+                        <p className="text-destructive text-xs" role="alert">
+                            <Trans>
+                                This condition was written as code, which no longer runs: <code className="break-all">{unsupported}</code> Choose a rule
+                                instead.
+                            </Trans>
+                        </p>
+                    )}
+                    <PredicateFields onChange={handlePredicateChange} predicate={predicate ?? { left: INPUT_REFERENCE, op: "exists" }} steps={steps} />
+                </fieldset>
 
                 <div className="space-y-1.5">
                     <Label className="text-muted-foreground text-xs">

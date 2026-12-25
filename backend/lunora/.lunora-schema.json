@@ -16759,7 +16759,57 @@
     "nodeExecutions": {
       "commitOrdered": false,
       "fields": {
+        "branchId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "charge": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "keys": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "windowEnds": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            }
+          }
+        },
+        "claimId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "completedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "dueAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,
@@ -16777,6 +16827,12 @@
           "optional": false,
           "unique": false,
           "ref": "workflowExecutions"
+        },
+        "held": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "input": {
           "kind": "any",
@@ -16802,6 +16858,50 @@
           "optional": true,
           "unique": false
         },
+        "pool": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "prompt": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "question": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "allowText": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "choices": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "text": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "startedAt": {
           "kind": "number",
           "nullable": false,
@@ -16814,6 +16914,13 @@
           "optional": false,
           "unique": false,
           "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelled\""
+            },
             {
               "kind": "literal",
               "nullable": false,
@@ -16840,6 +16947,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"ready\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"running\""
             },
             {
@@ -16848,8 +16962,21 @@
               "optional": false,
               "unique": false,
               "literal": "\"skipped\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"waiting\""
             }
           ]
+        },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "usage": {
           "kind": "object",
@@ -16876,6 +17003,30 @@
               "unique": false
             }
           }
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "variables": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         }
       },
       "indexes": {
@@ -16883,6 +17034,13 @@
           "fields": [
             "executionId",
             "nodeId"
+          ],
+          "unique": false
+        },
+        "by_status_and_dueAt": {
+          "fields": [
+            "status",
+            "dueAt"
           ],
           "unique": false
         }
@@ -36915,6 +37073,13 @@
     "threadContextSummaries": {
       "commitOrdered": false,
       "fields": {
+        "bySetting": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "coveredCount": {
           "kind": "number",
           "nullable": false,
@@ -40799,6 +40964,13 @@
           "optional": false,
           "unique": false,
           "ref": "triggers"
+        },
+        "workflowExecutionId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "workflowExecutions"
         }
       },
       "indexes": {
@@ -41738,6 +41910,39 @@
               "literal": "\"timestamped\""
             }
           ]
+        },
+        "workflow": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "inputs": {
+              "kind": "record",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "key": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "projectId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "projects"
+            }
+          }
         }
       },
       "indexes": {
@@ -44690,11 +44895,102 @@
           "optional": true,
           "unique": false
         },
+        "deadlineAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "error": {
           "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "frames": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
+        "inputs": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "any",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "origin": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"api\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"event\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"manual\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"schedule\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"webhook\""
+            }
+          ]
         },
         "projectId": {
           "kind": "id",
@@ -44702,6 +44998,33 @@
           "optional": false,
           "unique": false,
           "ref": "projects"
+        },
+        "repeatOf": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "executionId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "workflowExecutions"
+            },
+            "nodeId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
+        "result": {
+          "kind": "any",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "startedAt": {
           "kind": "number",
@@ -44721,6 +45044,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"cancelled\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"cancelling\""
             },
             {
               "kind": "literal",
@@ -44778,11 +45108,42 @@
             }
           }
         },
+        "triggerId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "triggers"
+        },
+        "untrustedInputs": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "variables": {
+          "kind": "record",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "key": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          },
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "workflowSnapshot": {
           "kind": "any",
@@ -44792,6 +45153,12 @@
         }
       },
       "indexes": {
+        "by_project": {
+          "fields": [
+            "projectId"
+          ],
+          "unique": false
+        },
         "by_project_and_status": {
           "fields": [
             "projectId",
@@ -44805,9 +45172,58 @@
           ],
           "unique": false
         },
+        "by_status_and_deadlineAt": {
+          "fields": [
+            "status",
+            "deadlineAt"
+          ],
+          "unique": false
+        },
         "by_user": {
           "fields": [
             "userId"
+          ],
+          "unique": false
+        },
+        "by_user_and_status": {
+          "fields": [
+            "userId",
+            "status"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "workflowPools": {
+      "commitOrdered": false,
+      "fields": {
+        "limit": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "name": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_user_and_name": {
+          "fields": [
+            "userId",
+            "name"
           ],
           "unique": false
         }

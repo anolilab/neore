@@ -1,7 +1,10 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { MEDIA_DEFAULT_MODELS } from "@neore/ai/models";
+import type { AgentStepData } from "@neore/backend/workflow/agent-step-shape";
 import type { FrameKind } from "@neore/backend/workflow/mentions";
+import type { BranchPredicate } from "@neore/backend/workflow/predicates";
+import type { AskStepData, WaitStepData } from "@neore/backend/workflow/wait-shape";
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
 // Node type identifiers
@@ -28,6 +31,10 @@ export type WorkflowNodeType =
     | "branch"
     | "controlnet"
     | "advanced-controls"
+    | "input"
+    | "agent"
+    | "ask"
+    | "wait"
     | "group"
     | "comment";
 
@@ -230,7 +237,9 @@ export interface TranscriptionNodeData extends BaseNodeData {
 // Code node - execute code
 export interface CodeNodeData extends BaseNodeData {
     code: string;
+    // `typescript` is only on older steps; it runs as JavaScript.
     language: "javascript" | "typescript" | "python";
+    outputSchema?: unknown;
 }
 
 // File node - file input
@@ -244,6 +253,7 @@ export interface FileNodeData extends BaseNodeData {
 // Output node - display results
 export interface OutputNodeData extends BaseNodeData {
     outputType: "text" | "image" | "video" | "audio" | "json" | "markdown";
+    schema?: unknown; // The type the run's result must have (`ValueSchema`)
 }
 
 // Branch node - conditional branching
@@ -252,8 +262,30 @@ export interface BranchNodeData extends BaseNodeData {
         condition?: string;
         id: string;
         label: string;
+        predicate?: BranchPredicate;
     }[];
-    condition?: string; // JavaScript expression
+    condition?: string; // Saved before rules were data; read through `branchRuleOf`, never written.
+}
+
+// Input node - the typed fields a run is started with
+export interface InputNodeData extends BaseNodeData {
+    schema?: unknown; // `ObjectSchema` of `@neore/backend/workflow/value-schema`
+}
+
+// Agent node - an unattended agent run with reading tools
+export interface AgentNodeData extends AgentStepData, BaseNodeData {
+    label: string;
+    tools?: string[];
+}
+
+// Ask node - a question the run waits on
+export interface AskNodeData extends AskStepData, BaseNodeData {
+    label: string;
+}
+
+// Wait node - goes on after a while or at a time
+export interface WaitNodeData extends BaseNodeData, WaitStepData {
+    label: string;
 }
 
 // Group node - container for organizing workflow nodes.
@@ -290,6 +322,10 @@ export type WorkflowNodeData =
     | FileNodeData
     | OutputNodeData
     | BranchNodeData
+    | InputNodeData
+    | AgentNodeData
+    | AskNodeData
+    | WaitNodeData
     | GroupNodeData
     | CommentNodeData;
 
@@ -300,7 +336,7 @@ export type WorkflowNode = Node<WorkflowNodeData, WorkflowNodeType>;
 export type WorkflowEdge = Edge;
 
 // Execution status for nodes
-export type NodeExecutionStatus = "idle" | "pending" | "running" | "completed" | "failed" | "skipped";
+export type NodeExecutionStatus = "idle" | "pending" | "ready" | "running" | "waiting" | "completed" | "failed" | "skipped" | "cancelled";
 
 // Node execution state
 export interface NodeExecutionState {
@@ -318,7 +354,7 @@ export interface NodeExecutionState {
 }
 
 // Workflow execution status
-export type WorkflowExecutionStatus = "idle" | "pending" | "running" | "completed" | "failed" | "cancelled";
+export type WorkflowExecutionStatus = "idle" | "pending" | "running" | "cancelling" | "completed" | "failed" | "cancelled";
 
 // Complete workflow content (for saving to DB)
 export interface WorkflowContent {
@@ -413,11 +449,51 @@ const NODE_CONFIGS: Record<WorkflowNodeType, NodeConfig> = {
         label: msg`Background Removal`,
         type: "background-removal",
     },
+    agent: {
+        color: "#0ea5e9",
+        defaultData: { label: "Agent", prompt: "" } as AgentNodeData,
+        defaultLabel: msg`Agent`,
+        description: msg`Let an agent work on its own with reading tools`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "Bot",
+        label: msg`Agent`,
+        type: "agent",
+    },
+    ask: {
+        color: "#eab308",
+        defaultData: { choices: [], label: "Question", question: "" } as AskNodeData,
+        defaultLabel: msg`Question`,
+        description: msg`Ask you and wait for the answer`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "MessageCircleQuestion",
+        label: msg`Question`,
+        type: "ask",
+    },
+    input: {
+        color: "#22c55e",
+        defaultData: { label: "Inputs", schema: { properties: {}, type: "object" } } as InputNodeData,
+        defaultLabel: msg`Inputs`,
+        description: msg`The fields a run is started with`,
+        handles: { inputs: 0, outputs: 1 },
+        icon: "ListChecks",
+        label: msg`Inputs`,
+        type: "input",
+    },
+    wait: {
+        color: "#64748b",
+        defaultData: { label: "Wait", minutes: 60, mode: "duration" } as WaitNodeData,
+        defaultLabel: msg`Wait`,
+        description: msg`Go on after a while or at a time`,
+        handles: { inputs: 1, outputs: 1 },
+        icon: "Hourglass",
+        label: msg`Wait`,
+        type: "wait",
+    },
     branch: {
         color: "#f97316",
         defaultData: {
             branches: [
-                { id: "true", label: "True" },
+                { id: "true", label: "True", predicate: { left: "input", op: "exists" } },
                 { id: "false", label: "False" },
             ],
             label: "Branch",

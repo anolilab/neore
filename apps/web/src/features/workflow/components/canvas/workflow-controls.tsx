@@ -36,7 +36,7 @@ import TemplatePicker from "../template-picker";
 import VersionHistory from "../version-history";
 
 /** Execution states from which the workflow may be started again. */
-const RUNNABLE_STATUSES = new Set(["completed", "failed", "idle"]);
+const RUNNABLE_STATUSES = new Set(["cancelled", "completed", "failed", "idle"]);
 
 /** Status-dot colour per execution state; anything unlisted falls back to amber. */
 const STATUS_DOT_CLASSES: Record<string, string> = {
@@ -48,6 +48,7 @@ const STATUS_DOT_CLASSES: Record<string, string> = {
 /** Display text for the execution status indicator. */
 const STATUS_LABELS: Record<string, MessageDescriptor> = {
     cancelled: msg`Cancelled`,
+    cancelling: msg`Stopping…`,
     completed: msg`Completed`,
     failed: msg`Failed`,
     pending: msg`Pending`,
@@ -61,16 +62,16 @@ interface WorkflowControlsProps {
     onRun?: () => void;
     onSave?: () => void;
     onShowShortcuts?: () => void;
+    onStop?: () => void;
     onToggleHistory?: () => void;
     showHistory?: boolean;
 }
 
-const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onToggleHistory, showHistory }: WorkflowControlsProps) => {
+const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onStop, onToggleHistory, showHistory }: WorkflowControlsProps) => {
     const { i18n, t } = useLingui();
     const executionStatus = useWorkflowStore((state) => state.execution.status);
     const isDirty = useWorkflowStore((state) => state.isDirty);
     const resetExecution = useWorkflowStore((state) => state.resetExecution);
-    const setExecutionStatus = useWorkflowStore((state) => state.setExecutionStatus);
     const groupNodes = useWorkflowStore((state) => state.groupNodes);
     const deleteNode = useWorkflowStore((state) => state.deleteNode);
     const duplicateNode = useWorkflowStore((state) => state.duplicateNode);
@@ -160,10 +161,6 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onToggleHistory, sho
 
         setValidationErrors([]);
         onRun?.();
-    };
-
-    const handleStop = () => {
-        setExecutionStatus("cancelled");
     };
 
     const handleReset = () => {
@@ -613,7 +610,7 @@ const WorkflowControls = ({ onRun, onSave, onShowShortcuts, onToggleHistory, sho
 
                 {isRunning ? (
                     <>
-                        <Button onClick={handleStop} size="sm" variant="destructive">
+                        <Button onClick={onStop} size="sm" variant="destructive">
                             <Square className="mr-1.5 size-4" />
                             <Trans>Stop</Trans>
                         </Button>

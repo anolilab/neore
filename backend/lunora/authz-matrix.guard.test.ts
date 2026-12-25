@@ -80,7 +80,6 @@ const NO_AUTH_MIDDLEWARE: Record<string, string[]> = {
         "searchThreadsByTitleAndSummary",
         "searchThreadTitles",
     ],
-    "agent/workflow-executions.ts": ["get", "listByProject"],
     "auth/functions.ts": ["getAIUserPreferences", "getCurrentUser", "getSessionUserQuery", "getUserSettings", "hasPassword"],
     "changelog/functions.ts": ["getChangelogs"],
     "chat/functions.ts": ["getAnonymousMessageLimit", "getMessageRateLimit", "getThread", "validateThreadExists"],

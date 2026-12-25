@@ -57,6 +57,7 @@ export const GROUPS = {
     tasks: ["ls", "create", "run", "status"],
     thread: ["start", "send"],
     threads: ["ls", "show", "rm"],
+    workflows: ["ls", "show", "run", "status", "cancel"],
 } as const;
 
 export const SINGLE_COMMANDS = ["login", "logout", "chat", "code", "models", "doctor", "help", "usage", "whoami"] as const;
@@ -79,13 +80,13 @@ export class UsageError extends Error {
 const isGroup = (value: string): value is keyof typeof GROUPS => Object.hasOwn(GROUPS, value);
 
 /** The commands `--wait` blocks; every flag is shared, so any other command would silently drop it. */
-const WAIT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start"]);
+const WAIT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start", "workflows run"]);
 
 /** The blocking flag of a command that has one instead of `--wait`. */
 const WAIT_INSTEAD: Readonly<Record<string, string>> = { chat: "--no-stream", "skills run": "--no-stream", "tasks run": "`neore tasks status <id>`" };
 
 /** The commands `--effort` reaches: the two that send one prompt to a thread. Any other would drop it while a billed run starts. */
-const EFFORT_COMMANDS: ReadonlySet<string> = WAIT_COMMANDS;
+const EFFORT_COMMANDS: ReadonlySet<string> = new Set(["thread send", "thread start"]);
 
 const refuseEffortElsewhere = ({ command, flags }: ParsedCommand): void => {
     if (flags.effort !== undefined && !flags.help && !EFFORT_COMMANDS.has(command)) {
@@ -192,7 +193,9 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];
 
-        throw new UsageError(`\`${parsed.command}\` has no --wait${instead ? `: use ${instead}` : ""}. It is for \`thread start\` and \`thread send\`.`);
+        throw new UsageError(
+            `\`${parsed.command}\` has no --wait${instead ? `: use ${instead}` : ""}. It is for \`thread start\`, \`thread send\` and \`workflows run\`.`,
+        );
     }
 
     return parsed;

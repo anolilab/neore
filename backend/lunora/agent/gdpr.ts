@@ -735,53 +735,6 @@ export const releaseProjectImagesForUser = async (ctx: MutationCtx, userId: stri
     return { hasMore: false };
 };
 
-/** Deletes a batch of executions, each after its node rows; `true` when one was left for the next round. */
-const eraseExecutionBatch = async (ctx: MutationCtx, executions: { _id: Id<"workflowExecutions"> }[]): Promise<boolean> => {
-    let hasMore = false;
-
-    for (const execution of executions) {
-        const nodes = await ctx.db
-            .query("nodeExecutions")
-            .withIndex("by_execution_and_node", (q) => q.eq("executionId", execution._id))
-            .take(BATCH);
-
-        await Promise.all(nodes.map((node) => ctx.db.delete("nodeExecutions", node._id)));
-
-        if (full(nodes)) {
-            hasMore = true;
-            continue;
-        }
-
-        await ctx.db.delete("workflowExecutions", execution._id);
-    }
-
-    return hasMore;
-};
-
-/** Workflow executions the user started, anywhere. */
-export const eraseWorkflowExecutionsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const executions = await ctx.db
-        .query("workflowExecutions")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .take(BATCH);
-
-    const hasMore = await eraseExecutionBatch(ctx, executions);
-
-    return { hasMore: hasMore || full(executions) };
-};
-
-/** Workflow executions of one project (including other people's runs in it). */
-export const eraseWorkflowExecutionsForProject = async (ctx: MutationCtx, projectId: Id<"projects">): Promise<BatchResult> => {
-    const executions = await ctx.db
-        .query("workflowExecutions")
-        .withIndex("by_project_and_status", (q) => q.eq("projectId", projectId))
-        .take(BATCH);
-
-    const hasMore = await eraseExecutionBatch(ctx, executions);
-
-    return { hasMore: hasMore || full(executions) };
-};
-
 /** The user's thread passcodes. A passcode row is the hash of a lock on one of their threads: it goes with them. */
 export const eraseThreadPasscodesForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const passcodes = await ctx.db
