@@ -11638,6 +11638,10 @@ msgstr "Die Korrektur konnte nicht gestartet werden."
 msgid "Could not start the test drive."
 msgstr "Der Probelauf konnte nicht gestartet werden."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Could not stop sharing. Try again, or stop it on your computer."
+msgstr "Das Teilen konnte nicht beendet werden. Versuche es erneut oder beende es an deinem Computer."
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "Die Unterhaltung konnte nicht gestoppt werden"
@@ -28722,6 +28726,10 @@ msgstr "Open-Graph-Bild"
 msgid "Open home"
 msgstr "Startseite öffnen"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a new tab"
+msgstr "In neuem Tab öffnen"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
@@ -30770,6 +30778,10 @@ msgstr "Polierter Hollywood-Look"
 msgid "Port"
 msgstr "Port"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Port {port} on your computer, shared with you until {until}"
+msgstr "Port {port} auf deinem Computer, bis {until} mit dir geteilt"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Portrait"
 msgstr "Hochformat"
@@ -31146,6 +31158,10 @@ msgstr "Vorschau auf Reasoning-Fähigkeiten der nächsten Generation"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Vorschau auf Fähigkeiten der nächsten Generation"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Preview of port {port} on your computer"
+msgstr "Vorschau von Port {port} auf deinem Computer"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
@@ -36620,6 +36636,10 @@ msgstr "Folgevorschläge nach Assistentennachrichten anzeigen."
 msgid "Show help dialog ({0})"
 msgstr "Hilfedialog anzeigen ({0})"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Show here"
+msgstr "Hier anzeigen"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Show hidden warnings"
 msgstr "Ausgeblendete Warnungen anzeigen"
@@ -38530,6 +38550,10 @@ msgstr "Zuhören beenden"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "Vorlesen beenden"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Stop sharing"
+msgstr "Teilen beenden"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -41792,6 +41816,10 @@ msgstr "Die Richtlinie wurde nicht gespeichert"
 msgid "The preview could not be loaded. Try again."
 msgstr "Die Vorschau konnte nicht geladen werden. Versuche es erneut."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "The preview could not be opened. Try again in a moment."
+msgstr "Die Vorschau konnte nicht geöffnet werden. Versuche es gleich noch einmal."
+
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
 #: ../../packages/ui/src/components/file-renderers/jsonl-viewer.tsx
@@ -43248,6 +43276,10 @@ msgstr "Diese Einladung ist abgelaufen"
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
 msgstr "Diese Einladung ist ungültig"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+msgstr "Das ist eine Seite deines Projekts, nicht von Neore. Sie lädt nur von deinem Computer: Was sie aus dem Internet abrufen will, wird blockiert."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This is already in the thread."
@@ -45596,6 +45628,10 @@ msgstr "Aktualisiere zuerst die Desktop-App auf {name}."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Update the desktop app on this computer first."
 msgstr "Aktualisiere zuerst die Desktop-App auf diesem Computer."
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Update the desktop app to see it here, or open this chat in a browser."
+msgstr "Aktualisiere die Desktop-App, um sie hier zu sehen, oder öffne diesen Chat in einem Browser."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
@@ -48733,6 +48769,10 @@ msgstr "Deine Bots konnten nicht geladen werden. Änderungen an einem gespeicher
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "Dein Browser hat für diese Website den Zugriff auf Geräte im lokalen Netzwerk blockiert. Erlaube \"Local network access\" in den Website-Einstellungen (das Symbol links neben der Adressleiste) und versuche es dann erneut."
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+msgstr "Dein Browser hat den neuen Tab blockiert. Erlaube Pop-ups für diese Seite und versuche es erneut."
+
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "Dein Browser verrät nicht, welchen Prozessor du hast. Wähle deshalb oben das passende Installationsprogramm."
@@ -48817,6 +48857,10 @@ msgstr "Dein Computer hat nicht geantwortet. Prüfe, ob die Desktop-App geöffne
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "Dein Computer hat die Antwort nicht angenommen. Sende sie noch einmal."
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Your computer has not answered for a while. The page may not load until it is back."
+msgstr "Dein Computer hat eine Weile nicht geantwortet. Die Seite lädt vielleicht erst wieder, wenn er zurück ist."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."

@@ -11638,6 +11638,10 @@ msgstr "无法开始修复。"
 msgid "Could not start the test drive."
 msgstr "无法开始试运行。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Could not stop sharing. Try again, or stop it on your computer."
+msgstr "无法停止共享。请重试，或在你的电脑上停止。"
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "无法停止对话"
@@ -28722,6 +28726,10 @@ msgstr "Open Graph 图片"
 msgid "Open home"
 msgstr "打开主页"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a new tab"
+msgstr "在新标签页中打开"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
@@ -30770,6 +30778,10 @@ msgstr "精致的好莱坞风格"
 msgid "Port"
 msgstr "端口"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Port {port} on your computer, shared with you until {until}"
+msgstr "你电脑上的端口 {port}，共享至 {until}"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Portrait"
 msgstr "纵向"
@@ -31146,6 +31158,10 @@ msgstr "预览新一代推理能力"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "预览新一代能力"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Preview of port {port} on your computer"
+msgstr "你电脑上端口 {port} 的预览"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
@@ -36620,6 +36636,10 @@ msgstr "在助手消息后显示后续建议。"
 msgid "Show help dialog ({0})"
 msgstr "显示帮助对话框（{0}）"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Show here"
+msgstr "在此显示"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Show hidden warnings"
 msgstr "显示已隐藏的警告"
@@ -38530,6 +38550,10 @@ msgstr "停止聆听"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "停止朗读"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Stop sharing"
+msgstr "停止共享"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -41792,6 +41816,10 @@ msgstr "策略未保存"
 msgid "The preview could not be loaded. Try again."
 msgstr "无法加载预览。请重试。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "The preview could not be opened. Try again in a moment."
+msgstr "无法打开预览。请稍后重试。"
+
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
 #: ../../packages/ui/src/components/file-renderers/jsonl-viewer.tsx
@@ -43248,6 +43276,10 @@ msgstr "此邀请已过期"
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
 msgstr "此邀请无效"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+msgstr "这是你项目的页面，不是 Neore 的页面。它只从你的电脑加载：它尝试从互联网获取的内容会被阻止。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This is already in the thread."
@@ -45596,6 +45628,10 @@ msgstr "请先更新 {name} 上的桌面应用。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Update the desktop app on this computer first."
 msgstr "请先更新这台电脑上的桌面应用。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Update the desktop app to see it here, or open this chat in a browser."
+msgstr "请更新桌面应用以在此查看，或在浏览器中打开此对话。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
@@ -48733,6 +48769,10 @@ msgstr "无法加载你的机器人。加载完成后才能保存对已保存登
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "你的浏览器阻止了此网站访问本地网络设备。请在网站设置（地址栏左侧的图标）中允许“本地网络访问”，然后重试。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+msgstr "你的浏览器阻止了新标签页。请允许此网站弹出窗口，然后重试。"
+
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "浏览器不会说明你的处理器类型，请在上方选择匹配的安装程序。"
@@ -48817,6 +48857,10 @@ msgstr "你的电脑没有响应。请确认桌面应用已打开，然后重试
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "你的电脑没有接收该回答。请重新发送。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Your computer has not answered for a while. The page may not load until it is back."
+msgstr "你的电脑已有一段时间没有响应。在它恢复之前，页面可能无法加载。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."

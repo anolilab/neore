@@ -11638,6 +11638,10 @@ msgstr "修正を開始できませんでした。"
 msgid "Could not start the test drive."
 msgstr "試用を開始できませんでした。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Could not stop sharing. Try again, or stop it on your computer."
+msgstr "共有を停止できませんでした。もう一度試すか、パソコンで停止してください。"
+
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "会話を停止できませんでした"
@@ -28722,6 +28726,10 @@ msgstr "Open Graph 画像"
 msgid "Open home"
 msgstr "ホームを開く"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Open in a new tab"
+msgstr "新しいタブで開く"
+
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
 msgid "Open in full screen"
@@ -30770,6 +30778,10 @@ msgstr "洗練されたハリウッド調"
 msgid "Port"
 msgstr "ポート"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Port {port} on your computer, shared with you until {until}"
+msgstr "パソコンのポート {port}（{until} まで共有中）"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Portrait"
 msgstr "縦向き"
@@ -31146,6 +31158,10 @@ msgstr "次世代の推論機能のプレビュー"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "次世代機能のプレビュー"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Preview of port {port} on your computer"
+msgstr "パソコンのポート {port} のプレビュー"
 
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "Preview width"
@@ -36620,6 +36636,10 @@ msgstr "アシスタントのメッセージの後にフォローアップの提
 msgid "Show help dialog ({0})"
 msgstr "ヘルプダイアログを表示（{0}）"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Show here"
+msgstr "ここに表示"
+
 #: src/features/devices/components/device-load-warnings.tsx
 msgid "Show hidden warnings"
 msgstr "非表示の警告を表示"
@@ -38530,6 +38550,10 @@ msgstr "聞き取りを停止"
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
 msgstr "読み上げを停止"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Stop sharing"
+msgstr "共有を停止"
 
 #. placeholder {0}: watched.repository
 #: src/features/develop/components/watched-repositories.tsx
@@ -41792,6 +41816,10 @@ msgstr "ポリシーは保存されませんでした"
 msgid "The preview could not be loaded. Try again."
 msgstr "プレビューを読み込めませんでした。もう一度お試しください。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "The preview could not be opened. Try again in a moment."
+msgstr "プレビューを開けませんでした。少し待ってからもう一度お試しください。"
+
 #. placeholder {0}: records.length
 #. placeholder {1}: problems.length
 #: ../../packages/ui/src/components/file-renderers/jsonl-viewer.tsx
@@ -43248,6 +43276,10 @@ msgstr "この招待は有効期限が切れています"
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
 msgstr "この招待は無効です"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "This is a page of your project, not of Neore. It loads only from your computer: what it tries to fetch from the internet is blocked."
+msgstr "これは Neore ではなく、あなたのプロジェクトのページです。パソコンからのみ読み込まれ、インターネットから取得しようとするものはブロックされます。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "This is already in the thread."
@@ -45596,6 +45628,10 @@ msgstr "まず {name} のデスクトップアプリを更新してください�
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Update the desktop app on this computer first."
 msgstr "先にこのコンピューターのデスクトップアプリを更新してください。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Update the desktop app to see it here, or open this chat in a browser."
+msgstr "ここに表示するにはデスクトップアプリを更新するか、このチャットをブラウザーで開いてください。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
@@ -48733,6 +48769,10 @@ msgstr "ボットを読み込めませんでした。保存済みログインの
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "ブラウザーがこのサイトからローカルネットワーク上のデバイスへのアクセスをブロックしました。サイト設定（アドレスバー左のアイコン）で「ローカルネットワークへのアクセス」を許可してから、もう一度お試しください。"
 
+#: src/features/chat/host/host-preview.tsx
+msgid "Your browser blocked the new tab. Allow pop-ups for this site and try again."
+msgstr "ブラウザーが新しいタブをブロックしました。このサイトのポップアップを許可して、もう一度お試しください。"
+
 #: src/features/download/components/download-page.tsx
 msgid "Your browser does not say which processor you have, so choose the matching installer above."
 msgstr "ブラウザーからはプロセッサーの種類がわかりません。上から合うインストーラーを選んでください。"
@@ -48817,6 +48857,10 @@ msgstr "お使いのコンピュータから応答がありませんでした。
 #: src/features/chat/host/host-questions.tsx
 msgid "Your computer did not take the answer. Send it again."
 msgstr "パソコンが回答を受け取りませんでした。もう一度送信してください。"
+
+#: src/features/chat/host/host-preview.tsx
+msgid "Your computer has not answered for a while. The page may not load until it is back."
+msgstr "パソコンからしばらく応答がありません。戻るまでページが読み込まれない場合があります。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."

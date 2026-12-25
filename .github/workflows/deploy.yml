@@ -344,6 +344,8 @@ jobs:
                         # secret alone kills every credential flow, the site key alone
                         # shows a challenge nothing checks.
                         VITE_TURNSTILE_SITE_KEY: "${{ secrets.VITE_TURNSTILE_SITE_KEY }}"
+                        # The domain of shared previews, for the page's content policy: the same variable the deploy step reads.
+                        VITE_PREVIEW_DOMAIN: "${{ vars.PREVIEW_DOMAIN }}"
                         # The source-map upload (scripts/upload-web-sourcemaps.sh).
                         POSTHOG_CLI_API_KEY: "${{ secrets.POSTHOG_CLI_API_KEY }}"
                         POSTHOG_CLI_PROJECT_ID: "${{ vars.POSTHOG_PROJECT_ID }}"
