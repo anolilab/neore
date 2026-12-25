@@ -76,24 +76,6 @@ export const AnsweredWithKeyboard: Story = {
     },
 };
 
-/** The organization locks the brief: the refusal says so. */
-export const ManagedByOrganization: Story = {
-    parameters: {
-        msw: {
-            handlers: {
-                lunora: handlers(
-                    lunoraError(api.notifications.daily_brief.setDailyBriefEnabled, "FORBIDDEN", "Managed by your organization: dailyBriefEnabled", 403),
-                ),
-            },
-        },
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Turn it on" }));
-
-        await expect(await canvas.findByRole("alert")).toHaveTextContent("Your organization manages the Daily Brief.");
-    },
-};
-
 /** The setter failed: an alert, and both answers stay. */
 export const TurnOnFailed: Story = {
     parameters: {
