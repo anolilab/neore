@@ -4,6 +4,8 @@ import { backfillMemoryOrganization } from "./migrations";
 
 type Row = Record<string, unknown>;
 
+const STORED_ID = /^[\w-]{1,64}$/u;
+
 /** The runner's context, with the threads a row may name. */
 const upWith =
     (threads: Record<string, Row | null>) =>
@@ -17,6 +19,11 @@ const upWith =
             db: {
                 get: async (table, id) => {
                     expect(table).toBe("threads");
+
+                    // As the runner's reader answers an id that is none: it throws, which fails the shard's whole run.
+                    if (!STORED_ID.test(id)) {
+                        throw new Error("malformed id");
+                    }
 
                     return threads[id] ?? null;
                 },
@@ -55,6 +62,13 @@ describe("backfillMemoryOrganization", () => {
         expect(await up(memory())).toBeUndefined();
         expect(await up(memory({ threadId: "purged" }))).toBeUndefined();
         expect(await up(memory({ threadId: "personal" }))).toBeUndefined();
+    });
+
+    it("skips a malformed chat id instead of failing the run, and falls back to the chat of the quote", async () => {
+        expect(await up(memory({ threadId: "x/../y" }))).toBeUndefined();
+        expect(await up(memory({ threadId: "a".repeat(80) }))).toBeUndefined();
+        expect(await organizationOf(up(memory({ evidence: { at: 1, quote: "words", threadId: "filed" }, threadId: "not an id!" })))).toBe("org-a");
+        expect(await up(memory({ evidence: { at: 1, quote: "words", threadId: 42 }, threadId: 7 }))).toBeUndefined();
     });
 
     it("is idempotent: a row that names its organization is skipped, whatever its chat says", async () => {

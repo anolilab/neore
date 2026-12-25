@@ -126,6 +126,10 @@ msgstr "« {truncatedName} » a été refusé"
 msgid "\"Always\" is guidance to the assistant, not a hard rule. Ask it to do something itself and it will. Chats keep the model you picked for them; only sub-agents use these models."
 msgstr "« Toujours » est une consigne pour l’assistant, pas une règle stricte. Si vous lui demandez de faire quelque chose lui-même, il le fera. Les discussions gardent le modèle que vous avez choisi pour elles ; seuls les sous-agents utilisent ces modèles."
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "“Clause 14b: after the first year, with four weeks’ notice.” Now you know which page to read again."
+msgstr "« Clause 14b : après la première année, avec un préavis de quatre semaines. » Vous savez maintenant quelle page relire."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "\"v1\" for the current Azure OpenAI API. A dated version such as 2024-10-21 uses the older per-deployment URLs."
 msgstr "« v1 » pour l'API Azure OpenAI actuelle. Une version datée comme 2024-10-21 utilise les anciennes URL par déploiement."
@@ -1516,6 +1520,10 @@ msgstr "{maxReviewers, plural, one {Demandez au plus # relecteur à la fois.} ot
 msgid "{maxRounds} rounds"
 msgstr "{maxRounds} tours"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "{messages} messages"
+msgstr "{messages} messages"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "{metricLabel} > {threshold} per day"
 msgstr "{metricLabel} > {threshold} par jour"
@@ -1610,16 +1618,28 @@ msgid "{name} — {description}. Available on Neore with {totalModels}+ other AI
 msgstr "{name} — {description}. Disponible sur Neore avec plus de {totalModels} autres modèles de génération de vidéo par IA. Essayez-le gratuitement."
 
 #: src/routes/(public)/models/$modelSlug.tsx
-msgid "{name} — AI Image Generation Model | Neore"
-msgstr "{name} — Modèle de génération d’images par IA | Neore"
+msgid "{name} — AI Image Generation Model"
+msgstr "{name} — Modèle de génération d’images par IA"
 
 #: src/routes/(public)/models/$modelSlug.tsx
-msgid "{name} — AI Text Generation Model | Neore"
-msgstr "{name} — Modèle de génération de texte par IA | Neore"
+#~ msgid "{name} — AI Image Generation Model | Neore"
+#~ msgstr "{name} — Modèle de génération d’images par IA | Neore"
 
 #: src/routes/(public)/models/$modelSlug.tsx
-msgid "{name} — AI Video Generation Model | Neore"
-msgstr "{name} — Modèle de génération de vidéo par IA | Neore"
+msgid "{name} — AI Text Generation Model"
+msgstr "{name} — Modèle de génération de texte par IA"
+
+#: src/routes/(public)/models/$modelSlug.tsx
+#~ msgid "{name} — AI Text Generation Model | Neore"
+#~ msgstr "{name} — Modèle de génération de texte par IA | Neore"
+
+#: src/routes/(public)/models/$modelSlug.tsx
+msgid "{name} — AI Video Generation Model"
+msgstr "{name} — Modèle de génération de vidéo par IA"
+
+#: src/routes/(public)/models/$modelSlug.tsx
+#~ msgid "{name} — AI Video Generation Model | Neore"
+#~ msgstr "{name} — Modèle de génération de vidéo par IA | Neore"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{name} added to starred"
@@ -2329,6 +2349,10 @@ msgstr "300 DPI"
 msgid "30d"
 msgstr "30 j"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "312 conversations from ChatGPT"
+msgstr "312 conversations de ChatGPT"
+
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "3D depth estimation"
 msgstr "Estimation de profondeur 3D"
@@ -2474,6 +2498,14 @@ msgstr "Une réponse du chat est terminée"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "Une conversation qui s'exécute sur votre ordinateur ne peut pas démarrer une conversation parallèle."
+
+#: src/routes/(public)/chatgpt-alternative/index.tsx
+msgid "A ChatGPT alternative that keeps your chats"
+msgstr "Une alternative à ChatGPT qui garde vos chats"
+
+#: src/routes/(public)/chatgpt-alternative/index.tsx
+msgid "A ChatGPT alternative that takes your chats along: import your export, and go on with ChatGPT’s models, Claude, Gemini and more. Free to start."
+msgstr "Une alternative à ChatGPT qui emporte vos chats : importez votre export et continuez avec les modèles de ChatGPT, Claude, Gemini et d’autres. Gratuit pour commencer."
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
@@ -2663,6 +2695,10 @@ msgstr "Une clé est enregistrée. Laissez vide pour la conserver."
 msgid "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 msgstr "Une clé est enregistrée. Laissez vide pour la conserver. Si vous modifiez le point de terminaison, la région ou l'ID de clé d'accès, vous devrez la saisir à nouveau."
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "A larger company, your own servers or an SLA? <0>Talk to sales</0>"
+msgstr "Une plus grande entreprise, vos propres serveurs ou un SLA ? <0>Parlez à notre équipe commerciale</0>"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Un outil intégré de la liste n’existe plus. Retirez-le avant d’enregistrer."
@@ -2725,6 +2761,7 @@ msgid "A moment arrives"
 msgstr "Un moment arrive"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "a month"
 msgstr "par mois"
 
@@ -2890,6 +2927,7 @@ msgid "A saved secret is stored encrypted in your settings and used from your ne
 msgstr "Un secret enregistré est stocké chiffré dans vos paramètres et utilisé dès votre prochain message. Le message contient une courte note, jamais le secret."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "a seat, a month"
 msgstr "par siège, par mois"
 
@@ -4138,8 +4176,12 @@ msgid "AI model must be selected"
 msgstr "Un modèle d’IA doit être sélectionné"
 
 #: src/routes/(public)/models/index.tsx
-msgid "AI Models — {textCount} Text, {imageCount} Image & {videoCount} Video Generation Models | Neore"
-msgstr "Modèles d’IA — {textCount} de texte, {imageCount} d’image et {videoCount} de génération vidéo | Neore"
+msgid "AI Models — {textCount} Text, {imageCount} Image & {videoCount} Video Generation Models"
+msgstr "Modèles d’IA — {textCount} de texte, {imageCount} d’image et {videoCount} de génération vidéo"
+
+#: src/routes/(public)/models/index.tsx
+#~ msgid "AI Models — {textCount} Text, {imageCount} Image & {videoCount} Video Generation Models | Neore"
+#~ msgstr "Modèles d’IA — {textCount} de texte, {imageCount} d’image et {videoCount} de génération vidéo | Neore"
 
 #: src/features/prompts/components/prompt-history-dialog.tsx
 msgid "AI Optimized"
@@ -4771,9 +4813,21 @@ msgstr "Une erreur s’est produite lors du chargement de la page {routeName}."
 msgid "An event cannot end before it starts."
 msgstr "Un événement ne peut pas se terminer avant de commencer."
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "An example"
+msgstr "Un exemple"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "An example, written by us. Real answers change with the models you pick."
+msgstr "Un exemple, écrit par nous. Les vraies réponses changent selon les modèles choisis."
+
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "An example. A second model checks each result."
 msgstr "Un exemple. Un second modèle vérifie chaque résultat."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "An example. Exports from Claude and Gemini work the same way."
+msgstr "Un exemple. Les exports de Claude et de Gemini fonctionnent de la même façon."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
@@ -4964,6 +5018,10 @@ msgstr "Répondu"
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "Réponse donnée sans la conversation : ce chat s’exécute sur votre ordinateur."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Answers side by side"
+msgstr "Des réponses côte à côte"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "anthropic"
@@ -5635,6 +5693,14 @@ msgstr "Posez une question pour démarrer une discussion…"
 msgid "Ask before using another model"
 msgstr "Demander avant d’utiliser un autre modèle"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Ask ChatGPT for your export"
+msgstr "Demandez votre export à ChatGPT"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Ask Claude one day and Gemini the next, in the same list of chats."
+msgstr "Interrogez Claude un jour et Gemini le lendemain, dans la même liste de chats."
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "ask first"
 msgstr "demander d’abord"
@@ -5646,6 +5712,14 @@ msgstr "Me redemander"
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
 msgstr "Demandez-moi n’importe quoi..."
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Ask once"
+msgstr "Demandez une fois"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Ask six AI models. See who disagrees."
+msgstr "Interrogez six modèles d’IA. Voyez qui n’est pas d’accord."
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
@@ -6776,6 +6850,10 @@ msgstr "Avancer"
 msgid "Bring in what another AI knows about you"
 msgstr "Importer ce qu’une autre IA sait de vous"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Bring my chats"
+msgstr "Apporter mes chats"
+
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "Bring them back"
 msgstr "Les récupérer"
@@ -7154,10 +7232,26 @@ msgstr "Peut commenter"
 msgid "Can edit"
 msgstr "Peut modifier"
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Can I go on with one of them?"
+msgstr "Puis-je continuer avec l’une d’elles ?"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Can I still use ChatGPT’s models?"
+msgstr "Puis-je encore utiliser les modèles de ChatGPT ?"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Can I use my own API key?"
+msgstr "Puis-je utiliser ma propre clé API ?"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Can I use my own API keys?"
 msgstr "Puis-je utiliser mes propres clés API ?"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Can it know what ChatGPT knows about me?"
+msgstr "Peut-il savoir ce que ChatGPT sait de moi ?"
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Can it work while I am away?"
@@ -8051,6 +8145,10 @@ msgstr "Choisir un modèle"
 msgid "Choose a model for each kind of work the assistant hands to a sub-agent. A role with a model is offered to the assistant; one without stays off."
 msgstr "Choisissez un modèle pour chaque type de travail que l’assistant confie à un sous-agent. Un rôle avec un modèle est proposé à l’assistant ; un rôle sans modèle reste désactivé."
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Choose a plan"
+msgstr "Choisissez une offre"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Choose a project"
 msgstr "Choisir un projet"
@@ -8789,8 +8887,12 @@ msgid "Coding agents"
 msgstr "Agents de code"
 
 #: src/routes/(public)/coding-agents/index.tsx
-msgid "Coding agents — Claude Code and Codex in one window | Neore"
-msgstr "Agents de code — Claude Code et Codex dans une fenêtre | Neore"
+msgid "Coding agents — Claude Code and Codex in one window"
+msgstr "Agents de code — Claude Code et Codex dans une fenêtre"
+
+#: src/routes/(public)/coding-agents/index.tsx
+#~ msgid "Coding agents — Claude Code and Codex in one window | Neore"
+#~ msgstr "Agents de code — Claude Code et Codex dans une fenêtre | Neore"
 
 #. placeholder {0}: device.name
 #: src/features/devices/components/devices-settings.tsx
@@ -9225,10 +9327,20 @@ msgstr "Comparer"
 msgid "Compare {name}"
 msgstr "Comparer {name}"
 
+#: src/routes/(public)/compare/index.tsx
+msgid "Compare ChatGPT, Claude and Gemini side by side"
+msgstr "Comparez ChatGPT, Claude et Gemini côte à côte"
+
+#: src/routes/(public)/compare/index.tsx
+msgid "Compare ChatGPT, Claude, Gemini and other AI models: ask one question and read up to six answers side by side. Free to start."
+msgstr "Comparez ChatGPT, Claude, Gemini et d’autres modèles d’IA : posez une question et lisez jusqu’à six réponses côte à côte. Gratuit pour commencer."
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Compare how different AI models explain quantum computing to a beginner."
 msgstr "Comparez la façon dont différents modèles d’IA expliquent l’informatique quantique à un débutant."
 
+#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Compare models"
 msgstr "Comparer les modèles"
@@ -9248,6 +9360,10 @@ msgstr "Comparez côte à côte les résultats de plusieurs modèles"
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Compare the pros and cons of renewable energy sources"
 msgstr "Comparer les avantages et les inconvénients des énergies renouvelables"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Compare them"
+msgstr "Les comparer"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Compare three laptops"
@@ -13353,12 +13469,20 @@ msgstr "Tramage"
 msgid "Diverted"
 msgstr "Dérouté"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Do I have to close my old account first?"
+msgstr "Dois-je d’abord fermer mon ancien compte ?"
+
 #. placeholder {0}: model.provider
 #. placeholder {1}: model.name
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "Ai-je besoin d’un compte {0} séparé pour utiliser {1} ?"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Do I need an account with every model maker?"
+msgstr "Me faut-il un compte chez chaque créateur de modèles ?"
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Do not type passwords or keys here. Set them on your computer instead."
@@ -13392,6 +13516,10 @@ msgstr "Documentation"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "documents"
 msgstr "documents"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Does every answer count?"
+msgstr "Chaque réponse compte-t-elle ?"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Does not contain"
@@ -13868,6 +13996,11 @@ msgstr "ex. : Rédacteur professionnel"
 msgid "e.g., Strict JSON coder"
 msgstr "ex. : Codeur JSON strict"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgctxt "a limit per member of a team"
+msgid "each"
+msgstr "par personne"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Each action puts a prompt into this chat's message box. Read it, then send it yourself."
 msgstr "Chaque action place un prompt dans la zone de message de ce chat. Lisez-le, puis envoyez-le vous-même."
@@ -13931,6 +14064,10 @@ msgstr "Chaque exécution démarre son propre fil."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Each speaker runs as a full agent reply in the same thread, and a marker shows who is talking."
 msgstr "Chaque intervenant s’exécute comme une réponse d’agent complète dans le même fil, et un marqueur indique qui parle."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Each task run also counts as a message. A run that is checked and tried again counts again."
+msgstr "Chaque exécution de tâche compte aussi comme un message. Une exécution vérifiée puis relancée compte de nouveau."
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
@@ -15220,6 +15357,10 @@ msgstr "Toutes les heures"
 msgid "Every hour at minute {minute}"
 msgstr "Toutes les heures, à la minute {minute}"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Every maker’s models"
+msgstr "Les modèles de tous les créateurs"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Every member can change what this skill tells the assistant, without review."
 msgstr "Chaque membre peut modifier, sans relecture, ce que cette compétence dit à l'assistant."
@@ -15227,6 +15368,10 @@ msgstr "Chaque membre peut modifier, sans relecture, ce que cette compétence di
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
 msgstr "Tous les membres peuvent lire cette discussion, mais pas la modifier."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Every member of an organization"
+msgstr "Chaque membre d’une organisation"
 
 #: src/features/marketing/components/models-page.tsx
 msgid "Every model"
@@ -15248,9 +15393,17 @@ msgstr "Chaque lundi à {monday}"
 msgid "Every night at {night}"
 msgstr "Chaque nuit à {night}"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Every one"
+msgstr "Tous"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Every participant answers on its own, without seeing the others; a synthesizer can merge the answers."
 msgstr "Chaque participant répond seul, sans voir les autres ; un synthétiseur peut fusionner les réponses."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Every plan, counted in what you can make in a day. Free to start, and no credit card."
+msgstr "Chaque offre, comptée en ce que vous pouvez faire en un jour. Gratuit pour commencer, sans carte bancaire."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Every provider. One SDK."
@@ -15295,6 +15448,10 @@ msgstr "Tout le monde"
 #: src/features/chat/group/group-mode.ts
 msgid "Everyone answers"
 msgstr "Tout le monde répond"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Everyone gets the same words, and the same files. Not every model can read pictures."
+msgstr "Tous reçoivent les mêmes mots et les mêmes fichiers. Tous les modèles ne savent pas lire les images."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
@@ -16858,6 +17015,14 @@ msgstr "Modèle Claude rapide et économique avec un contexte de 1 M de tokens"
 msgid "Fast, low-cost models"
 msgstr "Modèles rapides et économiques"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Fast, low-cost ones"
+msgstr "Rapides et peu coûteux"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Fast, low-cost ones, among them small models from OpenAI and Google. Several image models and a few for video are free too."
+msgstr "Des modèles rapides et peu coûteux, dont de petits modèles d’OpenAI et de Google. Plusieurs modèles d’image et quelques-uns pour la vidéo sont gratuits aussi."
+
 #: src/lib/model-descriptions.ts
 msgid "Fast, lower-quality model from Alibaba"
 msgstr "Modèle rapide de qualité inférieure d’Alibaba"
@@ -17132,6 +17297,10 @@ msgstr "Le nom du fichier ne peut pas être vide"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Files"
 msgstr "Fichiers"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Files and pictures from the old chats, earlier versions of answers you edited or asked for again, shared links, and which model wrote an answer. Keep your export if you need them."
+msgstr "Les fichiers et les images des anciens chats, les versions précédentes des réponses que vous avez modifiées ou redemandées, les liens partagés et le modèle qui a écrit chaque réponse. Gardez votre export si vous en avez besoin."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Files cannot be attached in a locked chat."
@@ -17818,6 +17987,7 @@ msgstr "France"
 #: src/features/billing/components/personal-plan-card.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Free"
 msgstr "Gratuit"
@@ -18449,6 +18619,10 @@ msgstr "GitLab"
 msgid "GitLab secret token (X-Gitlab-Token)"
 msgstr "Jeton secret GitLab (X-Gitlab-Token)"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Give a task a time, and find the result in the morning."
+msgstr "Donnez une heure à une tâche et trouvez le résultat au matin."
+
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Give a task a time, such as every Monday at eight. You get a notification when it is done."
 msgstr "Donnez une heure à une tâche, par exemple chaque lundi à huit heures. Vous recevez une notification quand elle est finie."
@@ -18460,6 +18634,10 @@ msgstr "Donnez un nom à chaque fichier de règles."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Give it a title."
 msgstr "Donnez-lui un titre."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Give Neore the file"
+msgstr "Donnez le fichier à Neore"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Give people access to this page, or publish a read-only link."
@@ -19562,6 +19740,10 @@ msgstr "Survolez un jour, ou placez le focus sur le graphique et utilisez les fl
 msgid "How can I help you today?"
 msgstr "Comment puis-je vous aider aujourd’hui ?"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "How do I cancel?"
+msgstr "Comment résilier ?"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "How do you want to start?"
 msgstr "Comment voulez-vous commencer ?"
@@ -19579,6 +19761,7 @@ msgid "How does smart routing work?"
 msgstr "Comment fonctionne le routage intelligent ?"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
+#: src/features/marketing/search-pages/compare-page.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
 msgstr "Fonctionnement"
@@ -19603,6 +19786,10 @@ msgstr "Comment le navigateur de l'agent appuie sur les boutons et les liens"
 #: src/features/develop/components/merge-panel.tsx
 msgid "How to merge"
 msgstr "Mode de fusion"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "How to switch"
+msgstr "Comment changer"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -19937,6 +20124,7 @@ msgstr "images"
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/marketing/landing-chat/site-links.ts
+#: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "Images"
@@ -20310,6 +20498,10 @@ msgstr "Dans un débat, les rôles pour et contre défendent leur position penda
 msgid "In a moment"
 msgstr "Dans un instant"
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "In ChatGPT: Settings, Data controls, Export data. The email brings a link to the file."
+msgstr "Dans ChatGPT : Paramètres, Gestion des données, Exporter les données. L’e-mail contient un lien vers le fichier."
+
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -20377,6 +20569,10 @@ msgstr "Au matin"
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
 msgstr "Dans les paramètres du serveur, activez « Enable CORS »."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "In the settings, under Billing, “Manage subscription” opens the page where you change or end it. For Team, the owner who subscribed does this."
+msgstr "Dans les paramètres, sous Facturation, « Gérer l'abonnement » ouvre la page où vous le modifiez ou l’arrêtez. Pour Team, c’est le propriétaire qui a souscrit qui s’en charge."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "In the WeChat Official Account admin (mp.weixin.qq.com), open Settings and Development > Basic configuration and note the AppID and AppSecret."
@@ -20938,6 +21134,10 @@ msgstr "Mes données sont-elles privées ?"
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Is the claim about 5G causing health issues supported by science?"
 msgstr "L’affirmation selon laquelle la 5G cause des problèmes de santé est-elle étayée par la science ?"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Is there a clause in this lease that lets the landlord raise the rent early?"
+msgstr "Y a-t-il dans ce bail une clause qui permet au propriétaire d’augmenter le loyer plus tôt ?"
 
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "Is this change safe to ship?"
@@ -21923,6 +22123,10 @@ msgstr "Laisser un message"
 msgid "Leave all unchecked to search every indexed file."
 msgstr "Laissez tout décoché pour rechercher dans tous les fichiers indexés."
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Leave ChatGPT. Take your chats with you."
+msgstr "Quittez ChatGPT. Emportez vos chats."
+
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "Leave empty for \"any model\"."
 msgstr "Laissez vide pour « n’importe quel modèle »."
@@ -22073,6 +22277,10 @@ msgstr "Laisser le bot utiliser son ordinateur"
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Let’s talk"
 msgstr "Parlons-en"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Letter to the landlord"
+msgstr "Lettre au propriétaire"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Level"
@@ -23065,6 +23273,10 @@ msgstr "Examine les revues qui ont demandé des modifications sur la pull reques
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "Look for skills"
 msgstr "Chercher des compétences"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Look it over, then import"
+msgstr "Vérifiez, puis importez"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Look on this computer"
@@ -24084,6 +24296,7 @@ msgstr "Message..."
 #: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Messages"
 msgstr "Messages"
 
@@ -24525,6 +24738,7 @@ msgstr "Modèle : OpenAI Whisper"
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
@@ -24997,6 +25211,10 @@ msgstr "Mumbai, Calcutta"
 msgid "Music"
 msgstr "Musique"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Music clips"
+msgstr "Extraits musicaux"
+
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx
 msgid "Mute"
 msgstr "Couper le son"
@@ -25116,6 +25334,10 @@ msgstr "Nom du tag {0}"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Name:"
 msgstr "Nom :"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Names for the new shop"
+msgstr "Des noms pour la nouvelle boutique"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "naming"
@@ -25820,6 +26042,11 @@ msgstr "Surnom pour {label}"
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+msgid "No"
+msgstr "Non"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgctxt "a model's short answer"
 msgid "No"
 msgstr "Non"
 
@@ -26715,6 +26942,14 @@ msgstr "Pas de worktree"
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "Non. Neore offre un accès API direct à {0} et à tous les autres modèles via un seul compte. Une seule connexion, un seul abonnement — inutile de gérer séparément des comptes chez {1} ou d’autres fournisseurs."
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "No. One Neore account is enough for all of them. You can add your own API keys if you have some."
+msgstr "Non. Un seul compte Neore suffit pour tous. Vous pouvez ajouter vos propres clés API si vous en avez."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "No. The import changes nothing at ChatGPT, so you can use both for as long as you like."
+msgstr "Non. L’import ne change rien chez ChatGPT, vous pouvez donc utiliser les deux aussi longtemps que vous voulez."
+
 #: src/features/develop/components/issue-filters.tsx
 msgid "Nobody"
 msgstr "Personne"
@@ -27095,6 +27330,10 @@ msgstr "Rien à arrêter : cette exécution était déjà terminée."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Rien n’a été archivé. Réessayez."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
+msgstr "Rien. L’import est dans l’offre gratuite, qui comprend 20 messages par jour. Pro en a 1 000 et tous les modèles, pour 20 $ par mois."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Notification"
@@ -27487,6 +27726,10 @@ msgstr "Une fois la vérification effectuée, marquez-la comme faite. Ou refusez
 msgid "One"
 msgstr "One"
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "One answer always sounds sure. Six side by side show you where to look twice."
+msgstr "Une seule réponse a toujours l’air sûre. Six côte à côte vous montrent où regarder à deux fois."
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "One API endpoint, any model. Switch providers with a single parameter — no SDK changes, no migration headaches. OpenAI-compatible format."
 msgstr "Un seul point de terminaison d’API, n’importe quel modèle. Changez de fournisseur avec un seul paramètre — sans modifier le SDK, sans casse-tête de migration. Format compatible OpenAI."
@@ -27526,6 +27769,10 @@ msgstr "Un ID de modèle ou de profil d'inférence par ligne, par ex. us.anthrop
 #: src/features/evals/components/case-fields.tsx
 msgid "One per line, matched by file name — for files not in your knowledge base yet."
 msgstr "Un par ligne, identifiés par nom de fichier — pour les fichiers qui ne sont pas encore dans votre base de connaissances."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "One person"
+msgstr "Une personne"
 
 #: src/features/marketing/landing-chat/hero.tsx
 msgid "One price went up"
@@ -28038,6 +28285,10 @@ msgstr "Ouvrir le téléchargement"
 msgid "Open the issue {0} in a new tab"
 msgstr ""
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Open the model list in a new chat, switch it from “Single” to “Parallel”, tick two to six, and confirm."
+msgstr "Ouvrez la liste des modèles dans un nouveau chat, passez-la de « Unique » à « Parallèle », cochez-en de deux à six et confirmez."
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -28381,6 +28632,10 @@ msgstr "Ouverture d’une pull request — la progression s’affiche dans le jo
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opening a thread…"
 msgstr "Ouverture d’un fil…"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Opening hours for spring"
+msgstr "Horaires d’ouverture du printemps"
 
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
@@ -29609,6 +29864,10 @@ msgstr "Choisissez les agents à examiner. Cet ordinateur vous demande quels ser
 msgid "Pick the computer or server the project's folder is on."
 msgstr "Choisissez l’ordinateur ou le serveur sur lequel se trouve le dossier du projet."
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Pick the models"
+msgstr "Choisissez les modèles"
+
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "Pick up to {maxReferences} images. The order you select them is the order the model will see them."
 msgstr "Choisissez jusqu’à {maxReferences} images. L’ordre de sélection est l’ordre dans lequel le modèle les verra."
@@ -29768,6 +30027,10 @@ msgstr "planificateur"
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Planning"
 msgstr "Planification"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Plans"
+msgstr "Offres"
 
 #: src/features/code/components/host-details.tsx
 msgid "Platform"
@@ -30339,6 +30602,10 @@ msgstr "Sonnet précédent : vitesse et capacités pour le travail quotidien"
 msgid "Previous version"
 msgstr "Version précédente"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Price"
+msgstr "Prix"
+
 #: src/components/model-picker/model-picker.tsx
 msgid "Price per 1M tokens"
 msgstr "Prix pour 1 M de tokens"
@@ -30359,6 +30626,10 @@ msgstr "Prix"
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Pricing"
 msgstr "Tarifs"
+
+#: src/routes/(public)/pricing/index.tsx
+msgid "Pricing: free, Pro and Team"
+msgstr "Tarifs : gratuit, Pro et Team"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Primary"
@@ -30418,6 +30689,7 @@ msgstr "Privé"
 #: src/features/billing/components/personal-plan-card.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/workflow/components/nodes/pro-badge.tsx
 msgid "Pro"
@@ -31045,6 +31317,10 @@ msgstr "Notifications push sur ce navigateur"
 msgid "Pushed {0} as {1}."
 msgstr "{0} poussée au commit {1}."
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Put one question to up to six models, and see who disagrees."
+msgstr "Posez une question à six modèles au plus et voyez qui n’est pas d’accord."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 msgstr "Réunissez plusieurs agents, chacun avec son rôle, dans un même fil. Un panel de relecture peut examiner une modification sous les angles sécurité et performance, et un débat peut défendre les deux positions avant une synthèse."
@@ -31081,6 +31357,7 @@ msgstr "Interroger l’analyse d’utilisation et les coûts"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/components/model-detail-page.tsx
+#: src/features/marketing/components/questions.tsx
 msgid "Questions"
 msgstr "Questions"
 
@@ -31393,6 +31670,10 @@ msgstr "Lisez chaque élément ci-dessous avant de l’importer. Rien dans le bu
 msgid "Read every assistant reply aloud when it finishes, using your browser's voice."
 msgstr "Lire à voix haute chaque réponse de l’assistant une fois terminée, avec la voix de votre navigateur."
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Read how the import works"
+msgstr "Lire comment fonctionne l’import"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "Lecture seule"
@@ -31426,6 +31707,10 @@ msgstr "Relire la liste"
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Read the new support tickets and write a summary"
 msgstr "Lire les nouveaux tickets de support et rédiger un résumé"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Read them together"
+msgstr "Lisez-les ensemble"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "read-only"
@@ -34533,6 +34818,7 @@ msgstr "Des relecteurs sécurité, performance et maintenabilité répondent cô
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/models-list.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
+#: src/features/marketing/search-pages/compare-page.tsx
 msgid "See every model"
 msgstr "Voir tous les modèles"
 
@@ -34543,6 +34829,10 @@ msgstr "Découvrez comment Neore exécute des routines planifiées, demande avan
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "See the downloads"
 msgstr "Voir les téléchargements"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "See what fits in a day"
+msgstr "Voir ce qui tient dans une journée"
 
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
@@ -35973,10 +36263,12 @@ msgid "Sign up and subscribe to unlock all features."
 msgstr "Inscrivez-vous et abonnez-vous pour débloquer toutes les fonctionnalités."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Sign up for Pro"
 msgstr "S’inscrire à Pro"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Sign up for Team"
 msgstr "S’inscrire à Team"
 
@@ -36413,6 +36705,10 @@ msgstr "Le slug ne correspond pas"
 msgid "Small"
 msgstr "Petite"
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Small models from OpenAI and Google, and open ones such as DeepSeek, Qwen and Llama, are in the free plan. Claude, Grok and the strongest models from OpenAI and Google need Pro, which is $20 a month."
+msgstr "De petits modèles d’OpenAI et de Google, et des modèles ouverts comme DeepSeek, Qwen et Llama, sont dans l’offre gratuite. Claude, Grok et les modèles les plus puissants d’OpenAI et de Google demandent Pro, à 20 $ par mois."
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Smart routing"
 msgstr "Routage intelligent"
@@ -36724,6 +37020,10 @@ msgstr "Source {position} : {0}, passage {1}"
 #: src/features/workflow/templates/index.ts
 msgid "Source Image"
 msgstr "Image source"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Sourdough with less salt"
+msgstr "Du levain avec moins de sel"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "South Africa"
@@ -37155,6 +37455,10 @@ msgstr "Lancer la correction"
 #: src/features/workflow/components/nodes/video-model-options.tsx
 msgid "Start frame"
 msgstr "Première image"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Start free"
+msgstr "Commencer gratuitement"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Start free trial"
@@ -38337,6 +38641,10 @@ msgstr "Changer d'agent"
 msgid "Switch AI model"
 msgstr "Changer de modèle d’IA"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Switch from ChatGPT"
+msgstr "Quitter ChatGPT pour Neore"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "switch model"
 msgstr "changer de modèle"
@@ -38653,6 +38961,10 @@ msgstr "Tâche remise en file pour une nouvelle exécution"
 msgid "Task rejected"
 msgstr "Tâche refusée"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Task runs"
+msgstr "Exécutions de tâches"
+
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Task views"
 msgstr "Vues des tâches"
@@ -38691,6 +39003,7 @@ msgstr "Sarcelle"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/pricing-page.tsx
 msgid "Team"
 msgstr "Équipe"
 
@@ -39317,6 +39630,10 @@ msgstr "Cette suggestion n’existe plus."
 msgid "That worktree belongs to another thread."
 msgstr "Ce worktree appartient à un autre fil."
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "The .zip as it is. It is read in your browser first, and nothing is sent until you say so."
+msgstr "Le .zip tel quel. Il est d’abord lu dans votre navigateur, et rien n’est envoyé sans votre accord."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
 msgstr "Le(la) {requestNoun} a changé pendant la rédaction du guide. Rédigez-le à nouveau."
@@ -39573,6 +39890,10 @@ msgstr "L’IA recommencera à apprendre à partir de votre prochaine conversati
 msgid "The answer did not match what was sent. Check the list of servers."
 msgstr "La réponse ne correspond pas à ce qui a été envoyé. Vérifiez la liste des serveurs."
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "The answers stand side by side. Ask the next question to all of them, or open one in full."
+msgstr "Les réponses sont côte à côte. Posez la question suivante à toutes, ou ouvrez-en une en entier."
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "The app on that computer is out of date; update it, then try again."
 msgstr "L'application de cet ordinateur est obsolète ; mets-la à jour, puis réessaie."
@@ -39753,6 +40074,10 @@ msgstr "Le chat est verrouillé."
 #: src/features/chat/thread-list/use-regenerate-title.ts
 msgid "The chat kept its title: it has no message to title it from, or it was renamed meanwhile."
 msgstr "Le chat garde son titre : aucun message ne permet d'en créer un, ou il a été renommé entre-temps."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "The chat says so. The count starts again at midnight UTC, or you can upgrade."
+msgstr "Le chat vous le dit. Le compte repart à minuit UTC, ou vous pouvez changer d’offre."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -41109,6 +41434,10 @@ msgstr "Le titre n’a pas pu être enregistré. Réessayez."
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The title is too long. The limit is {titleLimit} bytes."
 msgstr "Le titre est trop long. La limite est de {titleLimit} octets."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "The title of every chat, and its messages in order, as you last saw them, with their dates where the export has them."
+msgstr "Le titre de chaque chat et ses messages dans l’ordre, tels que vous les avez vus en dernier, avec leurs dates si l’export les contient."
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
@@ -43841,8 +44170,12 @@ msgid "Tutorials"
 msgstr "Tutoriels"
 
 #: src/routes/(public)/tutorials/index.tsx
-msgid "Tutorials — Learn Neore Chat | Neore"
-msgstr "Tutoriels — Apprendre Neore Chat | Neore"
+msgid "Tutorials — Learn Neore Chat"
+msgstr "Tutoriels — Apprendre Neore Chat"
+
+#: src/routes/(public)/tutorials/index.tsx
+#~ msgid "Tutorials — Learn Neore Chat | Neore"
+#~ msgstr "Tutoriels — Apprendre Neore Chat | Neore"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Two participants argue for and against over several rounds, then a synthesizer weighs both sides."
@@ -45340,6 +45673,10 @@ msgstr "Pièce jointe vidéo"
 msgid "Video can be at most {0} MB and audio at most {1} MB."
 msgstr "La vidéo peut peser {0} Mo au maximum et l’audio {1} Mo."
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Video clips"
+msgstr "Clips vidéo"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Video creators who need expressive motion with flexible visual style adaptation and next-gen quality"
 msgstr "Vidéastes qui ont besoin de mouvements expressifs, d’une adaptation flexible du style visuel et d’une qualité nouvelle génération"
@@ -46117,13 +46454,30 @@ msgstr "Que peut-il créer ?"
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "What comes along?"
+msgstr "Qu’est-ce qui vient avec moi ?"
+
 #: src/features/marketing/landing-chat/pricing-answer.tsx
+#: src/features/marketing/search-pages/switch-page.tsx
 msgid "What does it cost?"
 msgstr "Combien ça coûte ?"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "What each plan costs and has in a day"
+msgstr "Ce que coûte chaque offre et ce qu’elle contient par jour"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "What fits in a day"
+msgstr "Ce qui tient dans une journée"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "What happened?"
 msgstr "Que s’est-il passé ?"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "What happens when a day is used up?"
+msgstr "Que se passe-t-il quand la journée est épuisée ?"
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "What happens when this chat moves"
@@ -46139,6 +46493,10 @@ msgstr "Ce que j’ai appris ({0})"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "What is {0} best for?"
 msgstr "Pour quoi {0} est-il le plus adapté ?"
+
+#: src/features/chat/thread/edit-composer.tsx
+msgid "What is attached stays with this message."
+msgstr "Les pièces jointes restent avec ce message."
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "What is in the free plan?"
@@ -46176,6 +46534,10 @@ msgstr "Ce que les membres de cette organisation peuvent utiliser. Ces limites s
 msgid "What needs you, what's running, and where you left off."
 msgstr "Ce qui vous attend, ce qui tourne et où vous en étiez."
 
+#: src/routes/(public)/pricing/index.tsx
+msgid "What Neore costs: free with 20 messages a day, Pro for $20 a month with 1,000 messages and every model, Team for $30 a seat."
+msgstr "Ce que coûte Neore : gratuit avec 20 messages par jour, Pro à 20 $ par mois avec 1 000 messages et tous les modèles, Team à 30 $ par siège."
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "What readers will see. Secrets are hidden and files are not included."
 msgstr "Ce que verront les lecteurs. Les secrets sont masqués et les fichiers ne sont pas inclus."
@@ -46205,6 +46567,10 @@ msgstr "Comment l’IA doit-elle vous appeler ?"
 #: src/features/develop/components/guide-tab.tsx
 msgid "What should the guide pay attention to?"
 msgstr "À quoi le guide doit-il être attentif ?"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "What stays behind?"
+msgstr "Qu’est-ce qui reste ?"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "What the agent asked your devices to do in the last 30 days."
@@ -46255,6 +46621,14 @@ msgstr "ce que nous stockons"
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
 msgid "What would you like to improve? (optional)"
 msgstr "Que souhaitez-vous améliorer ? (facultatif)"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "What you get"
+msgstr "Ce que vous obtenez"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "What you get for it"
+msgstr "Ce que vous y gagnez"
 
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -46457,6 +46831,14 @@ msgstr "Impossible de vérifier si cette vérification est encore ouverte."
 msgid "Which model for what"
 msgstr "Quel modèle pour quoi"
 
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Which models are in the free plan?"
+msgstr "Quels modèles sont dans l’offre gratuite ?"
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Which models can I compare for free?"
+msgstr "Quels modèles puis-je comparer gratuitement ?"
+
 #: src/features/marketing/landing-chat/models-answer.tsx
 msgid "Which models can I use?"
 msgstr "Quels modèles puis-je utiliser ?"
@@ -46493,6 +46875,10 @@ msgstr "Qui développe Neore ?"
 #: src/features/sharing-history/components/sharing-history-card.tsx
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "Qui a partagé, arrêté de partager ou modifié l'accès ; conservé 12 mois."
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Who the plan covers"
+msgstr "Qui l’offre couvre"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
@@ -46619,6 +47005,10 @@ msgstr "Gestion du travail et collaboration d’équipe"
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Work on this {requestNoun}"
 msgstr "Travailler sur ce(tte) {requestNoun}"
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Work while you sleep"
+msgstr "Du travail pendant votre sommeil"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Workers"
@@ -46932,9 +47322,33 @@ msgstr "Jaune"
 msgid "Yes"
 msgstr "Oui"
 
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Yes, and it says where"
+msgstr "Oui, et il dit où"
+
+#: src/features/marketing/search-pages/pricing-page.tsx
+msgid "Yes. Add a key for OpenRouter, Google, Groq or xAI in the settings, and you pay that company for the models it runs. Each message still counts toward your day."
+msgstr "Oui. Ajoutez une clé OpenRouter, Google, Groq ou xAI dans les paramètres, et vous payez cette entreprise pour les modèles qu’elle exécute. Chaque message compte toujours dans votre journée."
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
 msgstr "Oui. Ajoutez des clés pour les fournisseurs d’IA, les outils de recherche et les bots de messagerie dans les paramètres."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Yes. Ask your old assistant what it remembers, paste its answer, and choose the facts to keep. Memory is off until you turn it on."
+msgstr "Oui. Demandez à votre ancien assistant ce qu’il a retenu, collez sa réponse et choisissez les faits à garder. La mémoire est désactivée tant que vous ne l’activez pas."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Yes. ChatGPT’s own models are here too, beside Claude, Gemini and many more. You pick one for each chat."
+msgstr "Oui. Les modèles de ChatGPT sont ici aussi, à côté de Claude, Gemini et bien d’autres. Vous en choisissez un pour chaque chat."
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Yes. Each answer counts as one message, so a question to three models uses three of the day’s messages."
+msgstr "Oui. Chaque réponse compte comme un message : une question à trois modèles utilise donc trois messages du jour."
+
+#: src/features/marketing/search-pages/compare-page.tsx
+msgid "Yes. Every answer is a chat of its own. Open the one you like in full and go on from there."
+msgstr "Oui. Chaque réponse est un chat à part. Ouvrez celle qui vous plaît et continuez à partir de là."
 
 #: src/features/marketing/landing-chat/schedule-answer.tsx
 msgid "Yes. Give it a task and an hour. The agent starts a new chat then, does the work and leaves the result in your list."
@@ -47227,6 +47641,10 @@ msgstr "Vous payez l'offre Team de ces organisations. Supprimer votre compte la 
 #: src/features/chat/files/files-notice.tsx
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Vous avez refusé lorsque Neore vous l'a demandé. Redémarrez l'application Neore pour qu'on vous le demande à nouveau."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
+msgstr "Vous voyez combien de chats ont été trouvés, et les dix premiers. Vous pouvez fermer la fenêtre pendant l’import."
 
 #: src/features/auth/components/auth/last-signin-message.tsx
 msgid "You signed in with"
@@ -47675,6 +48093,10 @@ msgstr "Votre prochain message démarrera une conversation autodestructrice."
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "Vos messages n’ont pas pu être chargés. Ils sont toujours là ; réessayez dans un instant."
+
+#: src/features/marketing/search-pages/switch-page.tsx
+msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
+msgstr "Vos anciennes conversations s’ouvrent dans Neore, et vous continuez avec n’importe quel modèle, pas seulement ceux d’un créateur."
 
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts

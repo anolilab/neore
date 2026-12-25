@@ -23,7 +23,8 @@ const HOST: &str = env!("CARGO_BIN_EXE_neore-host");
 const RIGHT: &str = "right";
 
 /// Asks through `$SUDO_ASKPASS` up to three times for `-A -v`, remembers the answer for its parent, and runs a command with
-/// `-n` for that parent only. Every call is written down with its variables.
+/// `-n` for that parent only, and a `/bin/kill` of a process in its own group not at all. Every call is written down with its
+/// variables.
 const STAND_IN: &str = r#"#!/bin/sh
 state='@state@'
 stamp="$state/stamp-$PPID"
@@ -43,6 +44,10 @@ case "$1" in
         shift
         [ -f "$stamp" ] || [ -f "$state/free" ] || { echo 'sudo: a password is required' >&2; exit 1; }
         [ "$1" = -v ] && exit 0
+        # The installed one passes on no signal sent from its own process group, so the command it runs never sees that one.
+        if [ "$1" = /bin/kill ]; then
+            [ "$(ps -o pgid= -p $$ | tr -d ' ')" != "$(ps -o pgid= -p "$3" | tr -d ' ')" ] || exit 0
+        fi
         exec "$@" ;;
     *) echo 'sudo: a terminal is required to read the password' >&2; exit 1 ;;
 esac
