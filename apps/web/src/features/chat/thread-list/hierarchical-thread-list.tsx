@@ -42,7 +42,7 @@ import CollectionDropTarget from "./components/collection-drop-target";
 import ThreadGroupRenderer from "./components/thread-group-renderer";
 import { KeyboardSelectionProvider } from "./contexts/keyboard-selection-context";
 import { SearchQueryContext } from "./contexts/search-query-context";
-import { GroupProjectContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
+import { GroupProjectContext, GroupToReviewContext, ThreadRowHintsContext } from "./contexts/thread-row-hints-context";
 import GroupHeader from "./group-header";
 import useKeyboardNavigation from "./hooks/use-keyboard-navigation";
 import useStableCallback from "./hooks/use-stable-callback";
@@ -242,7 +242,9 @@ const STATE_GROUPS: ReadonlySet<GroupType> = new Set<GroupType>(["needsYou", "to
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
-type VirtualItem = { group: ThreadGroup; groupType: GroupType; type: "group" } | { groupProjectId?: string; index: number; thread: BranchNode; type: "thread" };
+type VirtualItem =
+    | { group: ThreadGroup; groupType: GroupType; type: "group" }
+    | { groupProjectId?: string; index: number; isInToReview: boolean; thread: BranchNode; type: "thread" };
 
 // Separate component for virtualized rendering to isolate useVirtualizer from React Compiler
 // This allows the main component to be optimized while keeping virtualization working
@@ -422,27 +424,29 @@ const VirtualizedThreadList: FC<{
                                 })()
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
-                                    <div className="pb-0.5">
-                                        <SortableThreadItem
-                                            expandedThreads={props.expandedThreads}
-                                            handleCreateBranch={props.handleCreateBranch}
-                                            handleDeleteThread={props.handleDeleteThread}
-                                            handleDownloadThread={props.handleDownloadThread}
-                                            handleMouseEnter={props.handleMouseEnter}
-                                            handlePinThread={props.handlePinThread}
-                                            handleThreadToggle={props.handleThreadToggle}
-                                            handleUnpinThread={props.handleUnpinThread}
-                                            index={item.index}
-                                            isSelected={props.selectedThreadIds.has(item.thread.threadId)}
-                                            isSelectionMode={props.isSelectionMode}
-                                            key={item.thread.threadId}
-                                            loadingStates={props.loadingStates}
-                                            node={item.thread}
-                                            selectedThreadIds={props.selectedThreadIds}
-                                            toggleExpanded={props.toggleExpanded}
-                                            updateThread={props.updateThread}
-                                        />
-                                    </div>
+                                    <GroupToReviewContext value={item.isInToReview}>
+                                        <div className="pb-0.5">
+                                            <SortableThreadItem
+                                                expandedThreads={props.expandedThreads}
+                                                handleCreateBranch={props.handleCreateBranch}
+                                                handleDeleteThread={props.handleDeleteThread}
+                                                handleDownloadThread={props.handleDownloadThread}
+                                                handleMouseEnter={props.handleMouseEnter}
+                                                handlePinThread={props.handlePinThread}
+                                                handleThreadToggle={props.handleThreadToggle}
+                                                handleUnpinThread={props.handleUnpinThread}
+                                                index={item.index}
+                                                isSelected={props.selectedThreadIds.has(item.thread.threadId)}
+                                                isSelectionMode={props.isSelectionMode}
+                                                key={item.thread.threadId}
+                                                loadingStates={props.loadingStates}
+                                                node={item.thread}
+                                                selectedThreadIds={props.selectedThreadIds}
+                                                toggleExpanded={props.toggleExpanded}
+                                                updateThread={props.updateThread}
+                                            />
+                                        </div>
+                                    </GroupToReviewContext>
                                 </GroupProjectContext>
                             )}
                         </div>
@@ -1133,7 +1137,13 @@ const HierarchicalThreadList: FC<
 
             if (!group.isCollapsed) {
                 group.threads.forEach((thread, index) => {
-                    items.push({ groupProjectId: groupType === "project" ? group.projectId : undefined, index, thread, type: "thread" });
+                    items.push({
+                        groupProjectId: groupType === "project" ? group.projectId : undefined,
+                        index,
+                        isInToReview: groupType === "toReview",
+                        thread,
+                        type: "thread",
+                    });
                 });
             }
         });

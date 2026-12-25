@@ -83,7 +83,7 @@ import { openThreadWindow, supportsThreadWindows } from "@/lib/native/bridge";
 import { showWarning } from "@/lib/toast";
 
 import { useIsKeyboardSelected } from "./contexts/keyboard-selection-context";
-import { useGroupProjectId, useThreadRowHints } from "./contexts/thread-row-hints-context";
+import { useGroupProjectId, useIsInToReview, useThreadRowHints } from "./contexts/thread-row-hints-context";
 import useCanHover from "./hooks/use-can-hover";
 import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
 import useMinuteClock from "./hooks/use-minute-clock";
@@ -377,6 +377,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const waitingFor = needsYou === "approval" ? t`Waiting for your approval` : t`Waiting for your answer`;
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
+    // The bold title and the "Unread" text stay everywhere; the dot only where it tells one row from the next. Inside To review
+    // that is every chat at the top of the section, but not a branch below one, which may or may not have been read.
+    const isInToReview = useIsInToReview();
     const { snoozedUntil } = node;
     // Finished and waiting on nothing (`isIdleThread`): a quiet marker, so nobody sends "continue" just to find out.
     const isIdle = isRootThread && node.isIdle === true && !isStreaming && needsYou === undefined && !isFailed;
@@ -1028,7 +1031,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {/* In front of the time, so the times of all rows end on one line. */}
                     {isUnread && (
                         <>
-                            <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />
+                            {!(isInToReview && isRootThread) && <span aria-hidden="true" className="bg-foreground size-1.5 shrink-0 rounded-full" />}
                             <span className="sr-only">{t`Unread`}</span>
                         </>
                     )}
