@@ -1249,6 +1249,10 @@ msgstr "{count, plural, one {Se usó # fuente, alterna para mostrarla} other {Se
 msgid "{count, plural, one {Used # source} other {Used # sources}}"
 msgstr "{count, plural, one {Se usó # fuente} other {Se usaron # fuentes}}"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "{count} characters"
+msgstr "{count} caracteres"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "{count} characters now."
 msgstr "{count} caracteres ahora."
@@ -45022,6 +45026,10 @@ msgstr "Esta página no está disponible"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "This page is slow to respond. Stop it if it holds up your computer."
 msgstr "Esta página responde con lentitud. Detenla si ralentiza tu equipo."
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page kept sending messages to the app, so its preview was stopped."
+msgstr "Esta página no dejaba de enviar mensajes a la aplicación, así que se detuvo su vista previa."
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx

@@ -40,6 +40,8 @@ export const parsePong = (data: unknown): number | undefined => {
 export interface PreviewWatch {
     /** An answer to ping `id` arrived at `now`. */
     answered: (id: number, now: number) => void;
+    /** Whether an answer is late at `now`: the page may be stuck, so nothing should wait for it. */
+    isLate: (now: number) => boolean;
     /** Forgets what is still open: after the app itself was asleep or in the background, late answers say nothing about the page. */
     restart: () => void;
     /** The next ping, to send at `now`, and what the answers so far say about the page. */
@@ -73,6 +75,7 @@ export const createPreviewWatch = (): PreviewWatch => {
             open = new Map([...open].filter(([openId]) => openId > id));
             slow = now - sentAt > SLOW_ANSWER_MS ? slow + 1 : 0;
         },
+        isLate: (now) => now - Math.min(...open.values()) > SLOW_ANSWER_MS,
         restart,
         tick: (now) => {
             // The app's own timer was held up (sleep, a throttled tab, work of its own): the page could not have answered either.

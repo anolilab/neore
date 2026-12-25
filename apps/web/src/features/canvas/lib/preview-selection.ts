@@ -39,7 +39,8 @@ export const parsePreviewSelection = (data: unknown): PreviewSelection | null | 
 
 /**
  * What a message from the frame `frameKey` makes of the selection, or `undefined` to leave it as it is. Only the frame on screen counts,
- * and only while the focus is in it: a click puts it there, so a page the person has not touched cannot open the bar.
+ * and it can open the bar only while the focus is in it. That keeps out a page nobody uses, not a hostile one, which can take the focus in
+ * some browsers: what protects the composer is the app's button. That nothing is selected any more is taken at any time.
  */
 export const acceptPreviewSelection = ({
     data,
@@ -51,4 +52,12 @@ export const acceptPreviewSelection = ({
     frameKey: number;
     isFocused: boolean;
     visibleKey: number;
-}): PreviewSelection | null | undefined => (frameKey === visibleKey && isFocused ? parsePreviewSelection(data) : undefined);
+}): PreviewSelection | null | undefined => {
+    if (frameKey !== visibleKey) {
+        return undefined;
+    }
+
+    const selection = parsePreviewSelection(data);
+
+    return isFocused || selection === null ? selection : undefined;
+};

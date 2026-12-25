@@ -131,14 +131,11 @@ const BRIDGE_SCRIPT = `(function () {
   // The selected text, once it settles, and "" when it is gone. Only text the page already holds leaves the frame.
   var SELECTION_MAX = ${PREVIEW_SELECTION_MAX_LENGTH};
   var selectionTimer;
-  var sentSelection = "";
   addEventListener("selectionchange", function () {
     clearTimeout(selectionTimer);
     selectionTimer = setTimeout(function () {
       try {
         var text = String(document.getSelection() || "").slice(0, SELECTION_MAX + 1);
-        if (text === sentSelection) return;
-        sentSelection = text;
         parent.postMessage({ source: SOURCE, type: "selection", text: text }, "*");
       } catch (e) {}
     }, 150);

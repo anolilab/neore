@@ -13,6 +13,8 @@ interface PreviewWatchOptions {
 }
 
 interface PreviewWatchState {
+    /** Whether the page on screen owes an answer right now. */
+    isLate: () => boolean;
     /** Whether the page on screen has been slow to answer for a while. */
     isSlow: boolean;
     /** Takes a frame's message when it is an answer to a ping. */
@@ -60,7 +62,10 @@ export const usePreviewWatch = ({ frameKey, framesRef, onStuck }: PreviewWatchOp
             framesRef.current.get(frameKey)?.contentWindow?.postMessage(message, "*");
         }, PING_INTERVAL_MS);
 
-        return () => clearInterval(timer);
+        return () => {
+            clearInterval(timer);
+            watch.restart();
+        };
     }, [frameKey, framesRef]);
 
     const onAnswer = useCallback((from: number, data: unknown): boolean => {
@@ -77,5 +82,7 @@ export const usePreviewWatch = ({ frameKey, framesRef, onStuck }: PreviewWatchOp
         return true;
     }, []);
 
-    return { isSlow: slowKey !== undefined && slowKey === frameKey, onAnswer };
+    const isLate = useCallback(() => watchRef.current.watch.isLate(performance.now()), []);
+
+    return { isLate, isSlow: slowKey !== undefined && slowKey === frameKey, onAnswer };
 };

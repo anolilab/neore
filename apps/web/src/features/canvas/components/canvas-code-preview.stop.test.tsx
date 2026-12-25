@@ -5,6 +5,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FLOOD_PER_SECOND } from "../lib/preview-flood";
 import { PREVIEW_MESSAGE_SOURCE, PREVIEW_SELECTION_MAX_LENGTH } from "../lib/preview-srcdoc";
 import { PING_INTERVAL_MS, SLOW_PINGS, STUCK_PINGS } from "../lib/preview-watch";
 
@@ -12,6 +13,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
             return {
+                i18n: { number: String },
                 t: (strings: TemplateStringsArray | string, ...values: unknown[]) =>
                     typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values),
             };
@@ -72,6 +74,11 @@ describe("a selection in the preview page", () => {
 
         expect(prefillComposer).not.toHaveBeenCalled();
 
+        // A press right as the bar appears was meant for the page.
+        await person().click(screen.getByRole("button", { name: "Quote in message" }));
+        expect(prefillComposer).not.toHaveBeenCalled();
+
+        wait(600);
         await person().click(screen.getByRole("button", { name: "Quote in message" }));
 
         expect(prefillComposer.mock.calls).toStrictEqual([["thread-1", "> Total: 42\n> per year\n\n"]]);
@@ -91,11 +98,28 @@ describe("a selection in the preview page", () => {
         expect(screen.queryByText("“Read me”")).toBeNull();
     });
 
+    it("holds back the repeats of a held Enter, which would send the draft from the composer", async () => {
+        const reached = vi.fn();
+
+        render(element("<p>x</p>"));
+        act(() => frame()?.focus());
+        deliver(message("selection", { text: "Total" }));
+        wait(600);
+        await person().click(screen.getByRole("button", { name: "Quote in message" }));
+        document.addEventListener("keydown", reached);
+        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", repeat: true }));
+        document.removeEventListener("keydown", reached);
+        globalThis.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+
+        expect(reached).not.toHaveBeenCalled();
+    });
+
     it("says that a selection is too long, and quotes nothing of it", async () => {
         render(element("<p>x</p>"));
         act(() => frame()?.focus());
         deliver(message("selection", { text: "a".repeat(PREVIEW_SELECTION_MAX_LENGTH + 1) }));
 
+        wait(600);
         await person().click(screen.getByRole("button", { name: "Quote in message" }));
 
         expect(screen.getByText("This selection is too long to quote. Select less text.")).toBeTruthy();
@@ -132,21 +156,74 @@ describe("stopping a preview", () => {
         expect(frame()).not.toBeNull();
     });
 
-    it("does not watch a page whose shell never loaded", () => {
+    it("gives a page whose shell does not load more time, then gives it up", () => {
         render(element("<p>x</p>"));
 
         wait(PING_INTERVAL_MS * STUCK_PINGS * 2);
-
         expect(frame()).not.toBeNull();
+
+        wait(10_000);
+        expect(frame()).toBeNull();
     });
 
-    it("runs a new version of a stopped page", async () => {
-        const view = render(element("<p>x</p>"));
+    it("runs only the new version of a stopped page, never the stopped one again", async () => {
+        const view = render(element("<p>loop</p>"));
+        const stoppedFrame = frame();
 
         await person().click(screen.getByRole("button", { name: "Stop preview" }));
         view.rerender(element("<p>fixed</p>"));
         wait(1000);
 
-        expect(screen.queryByText("You stopped this preview.")).toBeNull();
+        const frames = screen.getAllByTitle("Preview of Answer");
+
+        expect(frames).toHaveLength(1);
+        expect(frames[0]).not.toBe(stoppedFrame);
+
+        const post = vi.spyOn(frame()!.contentWindow!, "postMessage");
+
+        deliver(message("ready"));
+        expect((post.mock.lastCall?.[0] as { html: string }).html).toContain("<p>fixed</p>");
+    });
+
+    it("runs a new version that finished streaming while the page was stopped", async () => {
+        const view = render(element("<p>loop</p>"));
+
+        await person().click(screen.getByRole("button", { name: "Stop preview" }));
+        view.rerender(<CanvasCodePreview content="<p>fixed</p>" isStreaming language="html" threadId="thread-1" title="Answer" />);
+        wait(1000);
+        expect(frame()).toBeNull();
+
+        view.rerender(element("<p>fixed</p>"));
+        wait(1000);
+        expect(frame()).not.toBeNull();
+    });
+
+    it("does not keep a page that owes an answer on screen beside its next version", () => {
+        const view = render(element("<p>loop</p>"));
+        const hung = frame();
+
+        deliver(message("ready"));
+        wait(PING_INTERVAL_MS * 2.8);
+        view.rerender(element("<p>fixed</p>"));
+        wait(200);
+
+        const frames = screen.getAllByTitle("Preview of Answer");
+
+        expect(frames).toHaveLength(1);
+        expect(frames[0]).not.toBe(hung);
+    });
+
+    it("stops a page that floods the app with messages", () => {
+        render(element("<p>x</p>"));
+
+        const source = frame()?.contentWindow;
+
+        act(() => {
+            for (let index = 0; index <= FLOOD_PER_SECOND; index += 1) {
+                globalThis.dispatchEvent(new MessageEvent("message", { data: message("ready"), source }));
+            }
+        });
+
+        expect(frame()).toBeNull();
     });
 });

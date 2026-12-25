@@ -1249,6 +1249,10 @@ msgstr "{count, plural, other {使用了 # 个来源，点击切换显示}}"
 msgid "{count, plural, one {Used # source} other {Used # sources}}"
 msgstr "{count, plural, other {使用了 # 个来源}}"
 
+#: src/features/canvas/components/preview-quote-bar.tsx
+msgid "{count} characters"
+msgstr "{count} 个字符"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "{count} characters now."
 msgstr "当前 {count} 个字符。"
@@ -45022,6 +45026,10 @@ msgstr "此页面不可用"
 #: src/features/canvas/components/canvas-code-preview.tsx
 msgid "This page is slow to respond. Stop it if it holds up your computer."
 msgstr "此页面响应缓慢。如果它拖慢了你的电脑,请将其停止。"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "This page kept sending messages to the app, so its preview was stopped."
+msgstr "此页面不断向应用发送消息,因此其预览已停止。"
 
 #: src/features/develop/components/merge-panel.tsx
 #: src/features/develop/components/stack-merge.tsx

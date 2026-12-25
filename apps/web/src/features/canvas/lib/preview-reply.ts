@@ -117,6 +117,42 @@ export const hasRecentUserAction = (): boolean => {
  */
 export const isFrameFocused = (frame: Element | undefined): boolean => frame !== undefined && globalThis.document.activeElement === frame;
 
+/** How long the browser counts a key press as the person's action (Chromium: 5 seconds). */
+const ACTIVATION_MS = 5000;
+
+/** What `<iframe allow>` takes the frame's script the power to move the focus with, where the browser knows it (Chromium). */
+export const NO_FOCUS_STEALING = "focus-without-user-activation 'none'";
+
+/** Whether the browser enforces `NO_FOCUS_STEALING`. */
+const blocksFocusStealing = (): boolean => {
+    const policy = (globalThis.document as { featurePolicy?: { features?: () => ReadonlyArray<string> } }).featurePolicy;
+
+    return policy?.features?.().includes("focus-without-user-activation") ?? false;
+};
+
+/**
+ * Notes when the person last typed in the app itself. Elsewhere than in Chromium a page can take the focus with script while they type,
+ * and then looks as if it was used (`isFrameFocused`, `hasRecentUserAction`): a reply is refused while their last key press in the app
+ * still counts as an action. Tab is no such press, as it is how the keyboard gets into the page.
+ */
+export const watchAppTyping = (): { isTyping: () => boolean; stop: () => void } => {
+    const controller = new AbortController();
+    let typedAt = -Infinity;
+
+    globalThis.addEventListener(
+        "keydown",
+        (event) => {
+            typedAt = event.key === "Tab" ? -Infinity : performance.now();
+        },
+        { capture: true, passive: true, signal: controller.signal },
+    );
+
+    return {
+        isTyping: () => !blocksFocusStealing() && performance.now() - typedAt < ACTIVATION_MS,
+        stop: () => controller.abort(),
+    };
+};
+
 /** How long after a reply a repeated Enter key is held back from the composer that just took the focus. */
 export const HELD_ENTER_GUARD_MS = 1000;
 

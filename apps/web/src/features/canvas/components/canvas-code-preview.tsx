@@ -15,13 +15,22 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
-import { acceptPreviewReply, createReplyGate, guardHeldEnter, hasRecentUserAction, isFrameFocused } from "../lib/preview-reply";
+import { createFloodGate, RENDERS_PER_FRAME } from "../lib/preview-flood";
+import {
+    acceptPreviewReply,
+    createReplyGate,
+    guardHeldEnter,
+    hasRecentUserAction,
+    isFrameFocused,
+    NO_FOCUS_STEALING,
+    watchAppTyping,
+} from "../lib/preview-reply";
 import type { PreviewSelection } from "../lib/preview-selection";
 import { acceptPreviewSelection } from "../lib/preview-selection";
 import type { PreviewShellRenderMessage } from "../lib/preview-shell";
 import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessage, isPreviewShellRenderedMessage } from "../lib/preview-shell";
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
-import { buildPreviewSrcdoc, isPreviewMessage, PREVIEW_MESSAGE_SOURCE, withPreviewTheme } from "../lib/preview-srcdoc";
+import { buildPreviewSrcdoc, isPreviewMessage, PREVIEW_MESSAGE_MAX_LENGTH, PREVIEW_MESSAGE_SOURCE, withPreviewTheme } from "../lib/preview-srcdoc";
 import type { PreviewThemeMessage } from "../lib/preview-theme";
 import { onPreviewThemeChange, previewThemeCss, readPreviewTheme } from "../lib/preview-theme";
 import { createViolationDeduper } from "../lib/preview-violation-dedupe";
@@ -39,6 +48,9 @@ const MAX_MESSAGES = 50;
 /** Swap a pending frame in even if it never reports `rendered` (e.g. the artifact clobbered `parent`). */
 const SWAP_FALLBACK_MS = 2000;
 
+/** A frame on screen whose shell never loads is given up after this long: its process may be stuck. A slow connection gets this much time. */
+const LOAD_LIMIT_MS = 30_000;
+
 type ConsoleEntry = PreviewMessage & { id: number };
 
 /** One shell load. The shell renders once, so every new document is a new slot. */
@@ -52,7 +64,7 @@ interface FrameSlot {
 /** A page the person stopped, or that stopped answering: no frame is mounted for `html` until they run it again. */
 interface StoppedPreview {
     html: string;
-    reason: "person" | "stuck";
+    reason: "flood" | "person" | "stuck";
 }
 
 /** What the person selected in the page of the frame `key`. */
@@ -95,13 +107,18 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     // One blocked request is reported once per policy (shell + artifact); keep one.
     const isDuplicateViolationRef = useRef(createViolationDeduper());
     const slotsRef = useRef({ active, pending });
+    const stoppedRef = useRef(stopped);
+    const floodGateRef = useRef(createFloodGate());
+    /** How often each frame asked for its document. */
+    const rendersRef = useRef(new Map<number, number>());
     // Replies one frame queued: a few at most, so a page cannot flood the composer.
     const replyGateRef = useRef(createReplyGate());
     const threadIdRef = useRef(threadId);
 
     useEffect(() => {
         slotsRef.current = { active, pending };
-    }, [active, pending]);
+        stoppedRef.current = stopped;
+    }, [active, pending, stopped]);
 
     useEffect(() => {
         threadIdRef.current = threadId;
@@ -116,33 +133,74 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         }
     }, []);
 
-    const queueRender = useCallback((html: string, slotThreadId: string | undefined = threadIdRef.current) => {
+    /** What the watch says, for `queueRender`, which is made before it. */
+    const isLateRef = useRef<() => boolean>(() => false);
+
+    /** Puts a document in place of the one on screen at once. */
+    const replaceActive = useCallback((html: string, slotThreadId: string | undefined) => {
         const key = nextKeyRef.current;
 
         nextKeyRef.current += 1;
-        setPending({ html, key, threadId: slotThreadId });
-        // A fresh document means the old errors no longer describe anything on screen.
-        setMessages([]);
-        isDuplicateViolationRef.current = createViolationDeduper();
+        setActive({ html, key, threadId: slotThreadId });
+        setPending(undefined);
     }, []);
 
-    const stop = useCallback((reason: StoppedPreview["reason"]) => {
-        const { active: currentActive, pending: currentPending } = slotsRef.current;
+    const queueRender = useCallback(
+        (html: string, slotThreadId: string | undefined = threadIdRef.current) => {
+            // A fresh document means the old errors no longer describe anything on screen.
+            setMessages([]);
+            isDuplicateViolationRef.current = createViolationDeduper();
 
-        setStopped({ html: (currentPending ?? currentActive).html, reason });
-        setSelected(undefined);
-        setLoadedKey(undefined);
-    }, []);
+            // A stopped page has no frame to keep up meanwhile, and one that owes an answer may never give way to the next.
+            if (stoppedRef.current || isLateRef.current()) {
+                replaceActive(html, slotThreadId);
 
-    const { isSlow, onAnswer } = usePreviewWatch({
-        frameKey: loadedKey === active.key && !stopped ? active.key : undefined,
-        framesRef,
-        onStuck: () => {
-            if (keepRunningRef.current !== slotsRef.current.active.html) {
-                stop("stuck");
+                return;
             }
+
+            const key = nextKeyRef.current;
+
+            nextKeyRef.current += 1;
+            setPending({ html, key, threadId: slotThreadId });
         },
-    });
+        [replaceActive],
+    );
+
+    const stop = useCallback(
+        (reason: StoppedPreview["reason"]) => {
+            const newest = slotsRef.current.pending ?? slotsRef.current.active;
+
+            setStopped({ html: newest.html, reason });
+            setSelected(undefined);
+            setLoadedKey(undefined);
+            // One document, the newest: Run again starts that and nothing older.
+            replaceActive(newest.html, newest.threadId);
+        },
+        [replaceActive],
+    );
+
+    const stopStuck = useCallback(() => {
+        if (keepRunningRef.current !== slotsRef.current.active.html) {
+            stop("stuck");
+        }
+    }, [stop]);
+
+    const isLoaded = loadedKey === active.key;
+    const { isLate, isSlow, onAnswer } = usePreviewWatch({ frameKey: isLoaded && !stopped ? active.key : undefined, framesRef, onStuck: stopStuck });
+
+    useEffect(() => {
+        isLateRef.current = isLate;
+    }, [isLate]);
+
+    useEffect(() => {
+        if (isLoaded || stopped) {
+            return undefined;
+        }
+
+        const timer = setTimeout(stopStuck, LOAD_LIMIT_MS);
+
+        return () => clearTimeout(timer);
+    }, [active.key, isLoaded, stopStuck, stopped]);
 
     // A half-streamed component does not compile, so a React preview holds its
     // last render until the stream ends instead of flashing transpile errors.
@@ -160,11 +218,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
                 if (html !== newest.html) {
                     queueRender(html);
+                }
 
-                    // Another document, or a new version of this one, is not the page that was stopped. While it still streams in it is.
-                    if (!isStreaming) {
-                        setStopped(undefined);
-                    }
+                // Another document, or a new version of this one, is not the page that was stopped. While it still streams in it is.
+                if (!isStreaming && stoppedRef.current && stoppedRef.current.html !== html) {
+                    setStopped(undefined);
                 }
             },
             isStreaming ? STREAMING_DEBOUNCE_MS : IDLE_DEBOUNCE_MS,
@@ -188,6 +246,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     }, [pending, promotePending]);
 
     useEffect(() => {
+        const typing = watchAppTyping();
         const handleMessage = (event: MessageEvent) => {
             // Only our own preview frames are trusted; their origin is opaque
             // ("null"), so the source window is the only thing to check.
@@ -210,11 +269,27 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                 return;
             }
 
-            if (onAnswer(sourceKey, event.data)) {
+            const flow = floodGateRef.current(sourceKey, performance.now());
+
+            if (flow === "flood") {
+                stop("flood");
+
+                return;
+            }
+
+            if (onAnswer(sourceKey, event.data) || flow === "drop") {
                 return;
             }
 
             if (isPreviewShellReadyMessage(event.data)) {
+                const renders = (rendersRef.current.get(sourceKey) ?? 0) + 1;
+
+                // Each answer posts the whole document, so a page cannot ask for it without end.
+                if (renders > RENDERS_PER_FRAME) {
+                    return;
+                }
+
+                rendersRef.current.set(sourceKey, renders);
                 setLoadedKey((previous) => Math.max(previous ?? 0, slot.key));
 
                 const render: PreviewShellRenderMessage = {
@@ -244,7 +319,16 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             });
 
             if (selection !== undefined) {
-                setSelected(selection === null ? undefined : { key: sourceKey, selection });
+                setSelected((previous) => {
+                    if (selection === null) {
+                        return undefined;
+                    }
+
+                    const isSame =
+                        previous?.key === sourceKey && previous.selection.text === selection.text && previous.selection.isTooLong === selection.isTooLong;
+
+                    return isSame ? previous : { key: sourceKey, selection };
+                });
 
                 return;
             }
@@ -258,8 +342,8 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                           data: event.data,
                           frameKey: sourceKey,
                           gate: replyGateRef.current,
-                          // A click or key press in the app somewhere, and the focus in THIS frame: the person used this page.
-                          hasRecentUserAction: hasRecentUserAction() && isFrameFocused(framesRef.current.get(sourceKey)),
+                          // A click or key press in the app somewhere, the focus in THIS frame, and no typing in the app: the person used this page.
+                          hasRecentUserAction: hasRecentUserAction() && isFrameFocused(framesRef.current.get(sourceKey)) && !typing.isTyping(),
                           visibleKey: currentActive.key,
                       });
 
@@ -276,13 +360,16 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                 return;
             }
 
-            if (isDuplicateViolationRef.current(event.data.message)) {
+            // The bridge cuts it too, but the page can post for itself.
+            const message = event.data.message.slice(0, PREVIEW_MESSAGE_MAX_LENGTH);
+
+            if (isDuplicateViolationRef.current(message)) {
                 return;
             }
 
             nextMessageIdRef.current += 1;
 
-            const entry: ConsoleEntry = { ...event.data, id: nextMessageIdRef.current };
+            const entry: ConsoleEntry = { id: nextMessageIdRef.current, level: event.data.level, message, source: PREVIEW_MESSAGE_SOURCE };
 
             setMessages((previous) => [...previous, entry].slice(-MAX_MESSAGES));
         };
@@ -291,8 +378,9 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
         return () => {
             globalThis.removeEventListener("message", handleMessage);
+            typing.stop();
         };
-    }, [onAnswer, promotePending]);
+    }, [onAnswer, promotePending, stop]);
 
     // A theme change recolours the open page in place: nothing the person did in it is lost.
     useEffect(() => {
@@ -353,6 +441,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     // A selection belongs to the page it was made in, and goes with it.
     const selection = selected?.key === active.key && !stopped ? selected.selection : undefined;
 
+    const stoppedText: Record<StoppedPreview["reason"], string> = {
+        flood: t`This page kept sending messages to the app, so its preview was stopped.`,
+        person: t`You stopped this preview.`,
+        stuck: t`This page stopped responding, so its preview was stopped.`,
+    };
     let statusText = t`Live preview`;
 
     if (stopped) {
@@ -403,9 +496,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                 <div className="relative mx-auto h-full" style={{ width: PREVIEW_WIDTHS[width] }}>
                     {stopped && (
                         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
-                            <p className="text-muted-foreground max-w-sm">
-                                {stopped.reason === "stuck" ? t`This page stopped responding, so its preview was stopped.` : t`You stopped this preview.`}
-                            </p>
+                            <p className="text-muted-foreground max-w-sm">{stoppedText[stopped.reason]}</p>
                             <Button className="gap-1.5" onClick={handleRunAgain} size="sm" type="button" variant="outline">
                                 <PlayIcon aria-hidden="true" className="size-3.5" />
                                 {t`Run again`}
@@ -419,6 +510,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
                         return (
                             <iframe
+                                allow={NO_FOCUS_STEALING}
                                 aria-hidden={isVisible ? undefined : true}
                                 className={cn(
                                     "absolute inset-0 size-full border-0",

@@ -39,5 +39,7 @@ describe(acceptPreviewSelection, () => {
         expect(acceptPreviewSelection({ data, frameKey: 1, isFocused: true, visibleKey: 1 })?.text).toBe("Total");
         expect(acceptPreviewSelection({ data, frameKey: 2, isFocused: true, visibleKey: 1 })).toBeUndefined();
         expect(acceptPreviewSelection({ data, frameKey: 1, isFocused: false, visibleKey: 1 })).toBeUndefined();
+        // A selection that is gone must not stay quotable because the person has moved on to the app.
+        expect(acceptPreviewSelection({ data: selection(""), frameKey: 1, isFocused: false, visibleKey: 1 })).toBeNull();
     });
 });
