@@ -1,4 +1,6 @@
-import { Body, Container, Head, Heading, Html, Link, Preview, Text } from "./components/primitives";
+import { BaseEmail, EmailAction } from "./components/base-email";
+import { Text } from "./components/primitives";
+import { styles } from "./components/styles";
 
 interface TaskOutcomeEmailProps {
     title: string;
@@ -6,20 +8,11 @@ interface TaskOutcomeEmailProps {
 }
 
 const TaskOutcomeEmail = ({ title, url }: TaskOutcomeEmailProps) => (
-    <Html>
-        <Head />
-        <Preview>{title} has finished</Preview>
-        <Body style={{ color: "#333", fontFamily: "Arial, sans-serif", lineHeight: "1.6" }}>
-            <Container style={{ margin: "0 auto", maxWidth: "600px", padding: "20px" }}>
-                <Heading style={{ color: "#2563eb" }}>{title}</Heading>
-                <Text>Status: finished with a result.</Text>
-                <Text>
-                    <Link href={url}>Open it in Neore</Link>
-                </Text>
-                <Text style={{ color: "#666", fontSize: "14px", marginTop: "20px" }}>You can turn these emails off in your notification settings.</Text>
-            </Container>
-        </Body>
-    </Html>
+    <BaseEmail previewText={`${title} has finished`} title={title}>
+        <Text style={styles.text}>This task has finished with a result.</Text>
+        <EmailAction href={url}>Open it in Neore</EmailAction>
+        <Text style={styles.quiet}>You can turn these emails off in your notification settings.</Text>
+    </BaseEmail>
 );
 
 export default TaskOutcomeEmail;

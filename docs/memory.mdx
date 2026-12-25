@@ -5,7 +5,7 @@ description: The AI remembers facts about you across conversations for more pers
 
 # Memory
 
-Neore Chat can automatically learn and remember facts about you from your conversations. This makes the AI's responses more personalized over time — it remembers your preferences, projects, and context without you having to repeat yourself.
+When you turn it on, Neore Chat can automatically learn and remember facts about you from your conversations. This makes the AI's responses more personalized over time — it remembers your preferences, projects, and context without you having to repeat yourself.
 
 ## How It Works
 
@@ -26,7 +26,7 @@ The memory system extracts facts like:
 ### Smart Deduplication
 
 When new facts are extracted, the system checks for conflicts with existing memories:
-- **Duplicate facts** are ignored (similarity threshold: 85%)
+- **Duplicate facts** are not saved twice (from a similarity of 95%)
 - **Updated information** supersedes old memories (e.g., "I moved to Berlin" replaces "I live in London")
 - **Conflicting facts** are resolved using belief revision (UPDATE, SUPERSEDE, IGNORE, ADD)
 
@@ -36,20 +36,20 @@ When the AI prepares a response, it retrieves the most relevant memories using a
 
 | Signal | Weight | Description |
 |--------|--------|-------------|
-| Semantic similarity | 40% | How relevant the memory is to the current conversation |
-| Confidence | 20% | How certain the system is about the fact |
-| Importance | 15% | How significant the fact is |
-| Recency | 25% | How recently the fact was learned (30-day half-life) |
+| Semantic similarity | 65% | How relevant the memory is to the current conversation |
+| Confidence | 12% | How certain the system is about the fact |
+| Importance | 8% | How significant the fact is |
+| Recency | 15% | How recently the fact was learned (30-day half-life) |
 
 ## Managing Memory
 
 ### Enable/Disable
 
-Memory is **enabled by default**. To toggle it:
+Memory is **off by default**. To turn it on:
 
 1. Navigate to **Settings → Personalization**
 2. Find the **Memory** toggle
-3. Turn it on or off
+3. Turn it on. Turn it off again whenever you like
 
 When disabled, no new facts are extracted and existing memories are not used in responses.
 
@@ -71,7 +71,7 @@ You can delete individual memories or clear all memories:
 ## Privacy
 
 - Memories are stored per-user and are never shared with other users
-- Memory extraction uses a lightweight model (Gemini 2.0 Flash) — your conversation data is not used for training
+- Memory extraction uses a small model (gpt-oss 20B on Cloudflare) — your conversation data is not used for training
 - Full GDPR deletion is supported — deleting your account removes all memories
 - You can disable memory at any time without losing existing memories
 

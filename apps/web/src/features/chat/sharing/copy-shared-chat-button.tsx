@@ -5,6 +5,7 @@ import { api } from "@neore/backend/api";
 import { COPY_REFUSAL_CODES } from "@neore/backend/chat/shared-chat-copy-codes";
 import type { Id } from "@neore/backend/dataModel";
 import { Button, buttonVariants } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy, GitBranch, LogIn } from "lucide-react";
@@ -12,6 +13,7 @@ import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { WRAPPING_BUTTON } from "@/components/plain-page";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { errorCode } from "@/features/chat/guest-links/error-code";
@@ -80,7 +82,10 @@ const SignInToCopyLink: FC<{ returnTo: string }> = ({ returnTo }) => {
     const { t } = useLingui();
 
     return (
-        <a className={buttonVariants({ size: "sm", variant: "outline" })} href={`/auth/sign-in?redirectTo=${encodeURIComponent(returnTo)}`}>
+        <a
+            className={cn(buttonVariants({ size: "xl", variant: "outline" }), WRAPPING_BUTTON)}
+            href={`/auth/sign-in?redirectTo=${encodeURIComponent(returnTo)}`}
+        >
             <LogIn aria-hidden="true" className="size-4" />
             {t`Sign in to make your own copy`}
         </a>
@@ -138,7 +143,7 @@ export const CopyPublicChatButton: FC<{ token: string }> = ({ token }) => {
     };
 
     return (
-        <Button disabled={isCopying} onClick={handleCopy} size="sm" variant="outline">
+        <Button className={WRAPPING_BUTTON} disabled={isCopying} onClick={handleCopy} size="xl" variant="outline">
             <Copy aria-hidden="true" className="size-4" />
             {t`Make my own copy`}
         </Button>
@@ -170,7 +175,7 @@ const CreateBranchOfOwnChat: FC<{ threadId: string }> = ({ threadId }) => {
     };
 
     return (
-        <Button disabled={isBranching} onClick={handleClick} size="sm" variant="outline">
+        <Button className={WRAPPING_BUTTON} disabled={isBranching} onClick={handleClick} size="xl" variant="outline">
             <GitBranch aria-hidden="true" className="size-4" />
             {label}
         </Button>
@@ -201,7 +206,7 @@ export const CopySnapshotButton: FC<{ ownThreadId?: string; token: string }> = (
     };
 
     return (
-        <Button disabled={isCopying} onClick={handleCopy} size="sm" variant="outline">
+        <Button className={WRAPPING_BUTTON} disabled={isCopying} onClick={handleCopy} size="xl" variant="outline">
             <Copy aria-hidden="true" className="size-4" />
             {t`Make my own copy`}
         </Button>
