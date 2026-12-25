@@ -18870,8 +18870,8 @@ msgid "Focus chat: {title}"
 msgstr "Focar no chat: {title}"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
-msgid "Focus is in the files of a {requestNoun} or in an agent's diff, not in a field"
-msgstr "O foco está nos arquivos ({requestNoun}) ou no diff de um agente, não num campo"
+msgid "Focus is in the files of a {requestNoun}, or in an agent's diff in your own chats, not in a field"
+msgstr "O foco está nos arquivos ({requestNoun}) ou no diff de um agente nos seus próprios chats, não num campo"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Focus is in the files of a {requestNoun}, not in a field, and viewed marks are available"

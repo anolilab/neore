@@ -20,7 +20,7 @@ const useShortcutWhen = (): Record<string, string> => {
     const inComposer = t`Typing in the message box`;
     const threadList = t`The chat list is on the page, not typing in a field`;
     const inList = t`A menu or a list of choices is open`;
-    const inDiff = t`Focus is in the files of a ${requestNoun} or in an agent's diff, not in a field`;
+    const inDiff = t`Focus is in the files of a ${requestNoun}, or in an agent's diff in your own chats, not in a field`;
     const inRequestFiles = t`Focus is in the files of a ${requestNoun}, not in a field, and viewed marks are available`;
     const effort = t`The message box is on the page and the model has reasoning effort`;
     const send: Record<ComposerSendRowId, string> = { composerNewline: inComposer, sendAnywhere: inComposer, sendMessage: inComposer };

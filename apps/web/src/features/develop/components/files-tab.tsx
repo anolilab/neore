@@ -412,7 +412,14 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     </div>
                 )}
             </div>
-            <div className={cn(open && "border-border/50 border-t bg-[var(--surface-code)]")} hidden={!open} id={panelId}>
+            {/* Takes the focus of a click on a line, so the review keys go on from there. */}
+            <div
+                className={cn("outline-none", open && "border-border/50 border-t bg-[var(--surface-code)]")}
+                data-review-panel=""
+                hidden={!open}
+                id={panelId}
+                tabIndex={-1}
+            >
                 {mounted && showDiff && patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
@@ -546,6 +553,7 @@ const FilesTabContent = ({
     const loadedDraftComments = draft.data?.comments ?? NONE;
     const listRoot = useRef<HTMLDivElement>(null);
     const keysId = useId();
+    const pressed = useRef<Element | null>(null);
     const focusList = useCallback(() => {
         listRoot.current?.focus();
     }, []);
@@ -853,9 +861,13 @@ const FilesTabContent = ({
                         count: shown.length,
                         hidesViewed: hideViewed,
                         hunksOf: (index) => (showDiff ? hunksOf(shown[index]) : 0),
+                        pressed: pressed.current,
                         ...(viewedEnabled && { isViewed: (index) => viewedStates.get(shown[index]?.path ?? "") === "viewed" }),
                     })
                 }
+                onMouseDown={(event) => {
+                    pressed.current = event.target as Element;
+                }}
                 role="presentation"
             >
                 <div aria-describedby={keysId} aria-label={t`Changed files`} role="group">

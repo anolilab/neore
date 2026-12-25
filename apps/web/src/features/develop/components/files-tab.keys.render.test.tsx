@@ -173,6 +173,24 @@ describe("the review keys in the files of a change", () => {
         expect(focused()).toBe(change(FIRST));
     });
 
+    it("goes on from a line that was clicked, or that a text selection started on", async () => {
+        const user = userEvent.setup();
+
+        render(tab());
+        await user.click(row("src/a.ts"));
+        await user.click(screen.getByText("+two"));
+        await user.keyboard("j");
+        expect(focused()).toBe(change(SECOND));
+
+        await user.click(screen.getByText("+ten"));
+        await user.keyboard("k");
+        expect(focused()).toBe(change(FIRST));
+
+        await user.pointer([{ keys: "[MouseLeft>]", target: screen.getByText("+two") }, { target: screen.getByText("+ten") }, { keys: "[/MouseLeft]" }]);
+        await user.keyboard("j");
+        expect(focused()).toBe(change(SECOND));
+    });
+
     it("goes from file to file without opening them, and to the next one not viewed", async () => {
         const user = userEvent.setup();
 

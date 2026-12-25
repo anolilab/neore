@@ -90,11 +90,12 @@ export const nextReviewPlace = (move: ReviewMove, from: ReviewPlace, files: Revi
     }
 };
 
-/** The marks a view puts on its elements: each file, what takes focus for the file, for each change, and its viewed checkbox. */
+/** The marks a view puts on its elements: each file, what takes focus for the file, for each change, its viewed checkbox, and the panel its diff is in. */
 const FILE = "[data-review-file]";
 const FILE_TARGET = "[data-review-file-target]";
 const HUNK = "[data-review-hunk]";
 const VIEWED = "[data-review-viewed]";
+const PANEL = "[data-review-panel]";
 
 /** Where a letter is typed or picks an option, and what takes the keyboard while it is open. */
 const KEEPS_KEYS =
@@ -135,6 +136,8 @@ const focusPlace = (file: HTMLElement | undefined, hunk: number, opens: boolean)
 interface ReviewView extends ReviewFiles {
     /** A viewed file leaves the list once focus has left it. */
     hidesViewed?: boolean;
+    /** What the pointer was last pressed on. A press on a line focuses the panel around it: the keys go on from the line. */
+    pressed?: Element | null;
 }
 
 /** Ticks the current file's own checkbox, so the press does all that a click on it does. */
@@ -174,7 +177,8 @@ export const handleReviewKey = (event: KeyboardEvent<HTMLElement>, view: ReviewV
     event.nativeEvent.stopImmediatePropagation();
 
     const elements = [...event.currentTarget.querySelectorAll<HTMLElement>(FILE)];
-    const from = placeOf(elements, target);
+    const { pressed } = view;
+    const from = placeOf(elements, pressed && target.closest(PANEL) !== null && target.contains(pressed) ? pressed : target);
 
     if (action === "toggleViewed") {
         // A held key repeats its keydown: a repeat is no second toggle.
