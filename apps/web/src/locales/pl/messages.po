@@ -11652,6 +11652,10 @@ msgstr "Nie udało się zapisać ustawienia"
 msgid "Could not save the summary, so nothing was submitted. Try again."
 msgstr "Nie udało się zapisać podsumowania, więc nic nie zostało przesłane. Spróbuj ponownie."
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Could not save this for the chat. Try again."
+msgstr "Nie udało się zapisać tego dla czatu. Spróbuj ponownie."
+
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "Could not save this. Try again."
@@ -22070,6 +22074,10 @@ msgstr "Zachowaj pliki jako bez kategorii lub usuń je razem z kolekcją. Czaty 
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep the full history"
 msgstr "Zachowaj pełną historię"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Keep this chat open after the merge"
+msgstr "Pozostaw ten czat otwarty po scaleniu"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kenya"
@@ -40915,6 +40923,10 @@ msgstr "Asystent potrzebuje sekretu"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "Asystent zapisuje kroki, do których doszedł, opierając się tylko na tym, co wpisałeś(-aś), i proponuje je w kolejnych rozmowach. Każdą możesz wyświetlić, edytować, zarchiwizować lub usunąć."
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "The assistant turned this on because work is left to do here."
+msgstr "Asystent włączył to, ponieważ zostało tu jeszcze coś do zrobienia."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "Gałąź bazowa przesunęła się od otwarcia tej strony, więc nic nie zostało scalone. Przejrzyj listę jeszcze raz."
@@ -48013,6 +48025,10 @@ msgstr "Którzy dostawcy są obsługiwani?"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Which settings?"
 msgstr "Które ustawienia?"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "While this is on, a merged pull request does not archive this chat. It can still be archived for inactivity."
+msgstr "Gdy to jest włączone, scalony pull request nie archiwizuje tego czatu. Nadal może zostać zarchiwizowany z powodu braku aktywności."
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Who a {requestNoun}'s commits are made as"

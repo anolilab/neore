@@ -11652,6 +11652,10 @@ msgstr "无法保存设置"
 msgid "Could not save the summary, so nothing was submitted. Try again."
 msgstr "无法保存摘要，因此未提交任何内容。请重试。"
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Could not save this for the chat. Try again."
+msgstr "无法为此聊天保存该设置。请重试。"
+
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "Could not save this. Try again."
@@ -22070,6 +22074,10 @@ msgstr "将文件保留为未分类，或与集合一起删除。使用该集合
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep the full history"
 msgstr "保留完整历史"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "Keep this chat open after the merge"
+msgstr "合并后保持此聊天打开"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Kenya"
@@ -40915,6 +40923,10 @@ msgstr "助手需要一个密钥"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并在以后的对话中建议使用。你可以查看、编辑、归档或删除每一个。"
 
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "The assistant turned this on because work is left to do here."
+msgstr "助手已将其开启，因为这里还有未完成的工作。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
 msgstr "自你打开此页面以来，基础分支已前进，因此没有合并任何内容。请再看一遍列表。"
@@ -48013,6 +48025,10 @@ msgstr "支持哪些提供商？"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Which settings?"
 msgstr "哪些设置？"
+
+#: src/features/chat/sidebar/keep-after-merge.tsx
+msgid "While this is on, a merged pull request does not archive this chat. It can still be archived for inactivity."
+msgstr "开启后，拉取请求合并时不会归档此聊天。长时间无活动时，它仍可能被归档。"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Who a {requestNoun}'s commits are made as"
