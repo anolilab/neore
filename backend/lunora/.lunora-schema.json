@@ -35462,6 +35462,12 @@
           "unique": false,
           "ref": "tasks"
         },
+        "timezone": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "title": {
           "kind": "string",
           "nullable": false,

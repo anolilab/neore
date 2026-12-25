@@ -1,7 +1,7 @@
 /**
- * The times a follow-up's approval card shows. A task's schedule is a cron in UTC, so what the person needs is the next real
- * firing instant, in their own zone WITH its day: a schedule at 23:00 UTC on a Monday runs on a Tuesday for someone in Berlin, and
- * the time of day alone would say Monday.
+ * The times a follow-up's approval card and the schedule forms show. A schedule can be read in another zone than the person's, so
+ * what they need is the next real firing instant, in their own zone WITH its day: a schedule at 23:00 UTC on a Monday runs on a
+ * Tuesday for someone in Berlin, and the time of day alone would say Monday.
  */
 import { findNextRecurrenceAt } from "@neore/backend/triggers/cron";
 

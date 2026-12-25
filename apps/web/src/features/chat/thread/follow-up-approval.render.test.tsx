@@ -107,6 +107,7 @@ const ANY_APPROVE = /Approve/;
 
 const ZONE_NOTE = /Your time zone: Asia\/Tokyo/;
 const SCHEDULE_NOTE = /Schedule \(UTC\): 0 8 \* \* 1/;
+const NEXT_RUN_BERLIN_SCHEDULE_IN_TOKYO = /Next run for you: Monday, December 7, 2026 at 4:00:00 PM/;
 const NEXT_RUN_IN_TOKYO = /Next run for you: Monday, December 7, 2026 at 5:00:00 PM/;
 const NEXT_RUN_IN_BERLIN = /Next run for you: Tuesday, December 8, 2026 at 12:00:00 AM/;
 const NEXT_RUN_IN_LOS_ANGELES = /Next run for you: Sunday, December 6, 2026 at 5:00:00 PM/;
@@ -177,6 +178,16 @@ describe("the follow-up approval card", () => {
         render(<ToolApproval part={part({ ...TASK, cron: "0 1 * * 1" })} />);
 
         expect(screen.getByText(NEXT_RUN_IN_LOS_ANGELES)).toBeTruthy();
+    });
+
+    it("reads the schedule in the zone the proposal names, and shows the run in the person's", () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part({ ...TASK, timezone: "Europe/Berlin" })} />);
+
+        expect(screen.getByText("Every Monday at 08:00 (Europe/Berlin)")).toBeTruthy();
+        expect(screen.getByText("Schedule (Europe/Berlin): 0 8 * * 1")).toBeTruthy();
+        // Monday 08:00 in Berlin is 07:00 UTC, 16:00 in Tokyo.
+        expect(screen.getByText(NEXT_RUN_BERLIN_SCHEDULE_IN_TOKYO)).toBeTruthy();
     });
 
     it("shows the next run of a list of weekdays and of a step, and keeps Approve enabled", () => {
