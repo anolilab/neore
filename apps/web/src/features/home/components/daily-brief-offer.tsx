@@ -20,13 +20,6 @@ const formatArrival = (scheduled: Scheduled, locale: string): string =>
         scheduled.nextBriefAt,
     );
 
-/** An organization lock refuses the write with `FORBIDDEN` (`auth/lib/preference-writes.ts`). */
-const isManagedRefusal = (error: unknown): boolean => {
-    const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
-
-    return (data?.code ?? code) === "FORBIDDEN";
-};
-
 /**
  * The home page's one-time Daily Brief offer. `offered` comes from the overview
  * (`dailyBriefOffer`): the user never chose on or off, never said "Not now",
@@ -61,11 +54,9 @@ const DailyBriefOffer: FC<{ offered: boolean }> = ({ offered }) => {
     }, [answered]);
 
     const busy = enable.isPending || dismiss.isPending;
-    // An organization lock withdraws the offer and refuses the write, so that refusal stays readable. Any other failure
-    // after a withdrawal may be a lost reply to a saved answer: the card goes, rather than asking to try again.
-    const managed = enable.isError && isManagedRefusal(enable.error);
 
-    if (!offered && !answered && !busy && !managed) {
+    // A failure after the offer was withdrawn may be a lost reply to a saved answer: the card goes, rather than asking to try again.
+    if (!offered && !answered && !busy) {
         return null;
     }
 
@@ -93,7 +84,7 @@ const DailyBriefOffer: FC<{ offered: boolean }> = ({ offered }) => {
     let failure: string | undefined;
 
     if (enable.isError) {
-        failure = isManagedRefusal(enable.error) ? t`Your organization manages the Daily Brief.` : t`Could not turn on the Daily Brief. Try again.`;
+        failure = t`Could not turn on the Daily Brief. Try again.`;
     } else if (dismiss.isError) {
         failure = t`Could not save your answer. Try again.`;
     }
