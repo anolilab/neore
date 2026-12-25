@@ -89,6 +89,16 @@ pub mod ssh;
 pub mod ssh_route;
 #[cfg(feature = "keychain")]
 pub mod store;
+#[cfg(all(unix, feature = "keychain"))]
+pub mod sudo;
+#[cfg(unix)]
+pub mod sudo_client;
+#[cfg(unix)]
+pub mod sudo_command;
+#[cfg(unix)]
+pub mod sudo_process;
+#[cfg(unix)]
+pub mod sudo_wire;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_dir;
