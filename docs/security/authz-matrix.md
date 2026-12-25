@@ -521,6 +521,7 @@ for a schema table that is neither policed nor listed:
 | `chat_tags_functions.reorderThreadTags` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_tags_functions.setThreadTagAssigned` | mutation | authMutation + RL | threadTags, threads | owner helper; row.userId == caller | ok |
 | `chat_tags_functions.updateThreadTag` | mutation | authMutation + RL | threadTags | owner helper | ok |
+| `chat_thread_state.markThreadUnread` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |
 | `chat_thread_state.markThreadViewed` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |
 | `chat_thread_state.snoozeThread` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |
 | `chat_thread_state.unsnoozeThread` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |

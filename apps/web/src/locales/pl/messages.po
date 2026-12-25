@@ -3049,6 +3049,10 @@ msgstr "Login może wskazywać maksymalnie {MAX_TEAMMATES} botów."
 msgid "A maintainer hid this comment."
 msgstr "Opiekun repozytorium ukrył ten komentarz."
 
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "A menu or a list of choices is open"
+msgstr "Otwarte jest menu lub lista opcji"
+
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Wiadomość przychodzi z aplikacji czatu, kropka przesuwa się w dół do agenta, a odpowiedź pojawia się w tym samym czacie."
@@ -8436,6 +8440,14 @@ msgstr "Czat jest teraz prywatny"
 msgid "Chat made public"
 msgstr "Czat jest teraz publiczny"
 
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as read"
+msgstr "Czat oznaczony jako przeczytany"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Chat marked as unread"
+msgstr "Czat oznaczony jako nieprzeczytany"
+
 #: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "Chat mode ceiling"
 msgstr "Górny limit trybu czatu"
@@ -11061,6 +11073,10 @@ msgstr "Skopiowano do Twoich czatów"
 msgid "Copied!"
 msgstr "Skopiowano!"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "copy"
+msgstr "kopiuj"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-context-menu.tsx
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
@@ -11791,6 +11807,14 @@ msgstr "Nie udało się wyszukać projektu z {shown}. Czat zaczyna się poza pro
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Could not look up this repository's project."
 msgstr "Nie udało się pobrać projektu tego repozytorium."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as read. Please try again."
+msgstr "Nie udało się oznaczyć czatu jako przeczytanego. Spróbuj ponownie."
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+msgid "Could not mark the chat as unread. Please try again."
+msgstr "Nie udało się oznaczyć czatu jako nieprzeczytanego. Spróbuj ponownie."
 
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Could not move the page"
@@ -19764,6 +19788,14 @@ msgstr "Przejdź do slajdu {slideNumber}"
 msgid "Go to step {0}"
 msgstr "Przejdź do kroku {0}"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the next prompt"
+msgstr "Przejdź do następnego promptu"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Go to the previous prompt"
+msgstr "Przejdź do poprzedniego promptu"
+
 #: src/features/chat/requests/request-card.tsx
 msgid "Go to the request"
 msgstr "Przejdź do prośby"
@@ -24959,9 +24991,25 @@ msgstr "Oznacz wszystkie jako przeczytane"
 msgid "Mark as favorite"
 msgstr "Oznacz jako ulubiony"
 
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as read"
+msgstr "Oznacz jako przeczytany"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Mark as unread"
+msgstr "Oznacz jako nieprzeczytany"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Mark done"
 msgstr "Oznacz jako gotowe"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Mark open chat as unread or read"
+msgstr "Oznacz otwarty czat jako nieprzeczytany lub przeczytany"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark Open Chat as Unread or Read"
+msgstr "Oznacz otwarty czat jako nieprzeczytany lub przeczytany"
 
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the area to edit in white"
@@ -24970,6 +25018,10 @@ msgstr "Zaznacz na biało obszar do edycji"
 #: src/features/workflow/components/nodes/object-editor-node.tsx
 msgid "Mark the object to remove in white"
 msgstr "Zaznacz na biało obiekt do usunięcia"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Mark the open chat as unread, or as read when it is unread. Not bound by default."
+msgstr "Oznacza otwarty czat jako nieprzeczytany, a nieprzeczytany jako przeczytany. Domyślnie nieprzypisane."
 
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "Markdown"
@@ -26348,6 +26400,10 @@ msgstr "Przesuń {name} w górę"
 msgid "Move down"
 msgstr "Przesuń w dół"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move down in an open menu or list. Arrow Down and Control+N always work. Not bound by default."
+msgstr "Przechodzi w dół w otwartym menu lub na liście. Strzałka w dół i Control+N działają zawsze. Domyślnie nieprzypisane."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move down one page"
 msgstr "Przejdź o stronę w dół"
@@ -26431,6 +26487,10 @@ msgstr "Przenieś do projektu"
 #: src/features/pages/components/page-tree-item.tsx
 msgid "Move up"
 msgstr "Przesuń w górę"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Move up in an open menu or list. Arrow Up and Control+P always work. Not bound by default."
+msgstr "Przechodzi w górę w otwartym menu lub na liście. Strzałka w górę i Control+P działają zawsze. Domyślnie nieprzypisane."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move up one page"
@@ -27312,6 +27372,14 @@ msgstr "Następny obraz"
 msgid "Next item"
 msgstr "Następny element"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Next item in a menu"
+msgstr "Następny element w menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Item in Menus"
+msgstr "Następny element w menu"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -27331,6 +27399,10 @@ msgstr "Następna strona"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next prompt"
 msgstr "następny prompt"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Next Prompt"
+msgstr "Następny prompt"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
@@ -31476,6 +31548,10 @@ msgstr "Pika Labs 2.2 — generowanie nastawione na narrację"
 msgid "Pika Labs 2.2 — narrative-focused video model with strong storytelling and motion control"
 msgstr "Pika Labs 2.2 — model wideo nastawiony na narrację, z mocnym storytellingiem i sterowaniem ruchem"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "pin"
+msgstr "przypnij"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
@@ -32159,6 +32235,14 @@ msgstr "Poprzedni obraz"
 msgid "Previous item"
 msgstr "Poprzedni element"
 
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Previous item in a menu"
+msgstr "Poprzedni element w menu"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Item in Menus"
+msgstr "Poprzedni element w menu"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 #: src/features/chat/aside/find/aside-find-bar.tsx
@@ -32178,6 +32262,10 @@ msgstr "Poprzedni Opus do długotrwałego programowania i pracy z wiedzą"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
 msgstr "Poprzednia strona"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Previous Prompt"
+msgstr "Poprzedni prompt"
 
 #: ../../packages/ui/src/components/carousel.tsx
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx
@@ -33063,6 +33151,10 @@ msgstr "Szybkie i przystępne codzienne generowanie wideo z rodziny Seedance 1.5
 #: src/features/marketing/data/models-data.ts
 msgid "Quick, affordable video generation using Alibaba's Wan model at a fast, lower-quality tier"
 msgstr "Szybkie i przystępne generowanie wideo modelem Wan od Alibaba w szybszej wersji o niższej jakości"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "quote"
+msgstr "cytuj"
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
@@ -36213,6 +36305,14 @@ msgstr "Przewiń o stronę kolumn w lewo"
 msgid "Scroll right one page of columns"
 msgstr "Przewiń o stronę kolumn w prawo"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your next prompt. Not bound by default."
+msgstr "Przewija otwarty czat do Twojego następnego promptu. Domyślnie nieprzypisane."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Scroll the open chat to your previous prompt. Not bound by default."
+msgstr "Przewija otwarty czat do Twojego poprzedniego promptu. Domyślnie nieprzypisane."
+
 #: src/features/chat/thread/thread.tsx
 msgid "Scroll to bottom"
 msgstr "Przewiń na dół"
@@ -36911,6 +37011,14 @@ msgstr "Wybrana referencja"
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Selecting or moving through the chat list"
 msgstr "Podczas zaznaczania lub poruszania się po liście czatów"
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+msgid "Selecting text in a message shows a small toolbar to pin, quote or copy it. Turn this off to select text without it. Saved in this browser only."
+msgstr "Zaznaczenie tekstu w wiadomości pokazuje mały pasek do przypięcia, zacytowania lub skopiowania go. Wyłącz, aby zaznaczać tekst bez niego. Zapisywane tylko w tej przeglądarce."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "selection"
+msgstr "zaznaczenie"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Selection"
@@ -37717,6 +37825,11 @@ msgstr "Pokazuje w aplikacji komunikat, gdy odpowiedź w czacie zostanie zakońc
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Show a message in the app when a chat waits for your answer or your approval."
 msgstr "Pokazuje w aplikacji komunikat, gdy czat czeka na Twoją odpowiedź lub zatwierdzenie."
+
+#: src/features/settings/components/account/selection-toolbar-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Show actions for selected text"
+msgstr "Pokazuj działania dla zaznaczonego tekstu"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
@@ -45968,6 +46081,10 @@ msgstr "Klucze dostawców narzędzi"
 msgid "Tool results of 64 KB or more, in chats idle at least {0} days"
 msgstr "Wyniki narzędzi o rozmiarze co najmniej 64 KB w czatach bezczynnych od co najmniej {0} dni"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "toolbar"
+msgstr "pasek narzędzi"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -50805,6 +50922,10 @@ msgstr "Twoje własne"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Twój własny klucz Anthropic. Wymagany do delegowania pracy do Claude Code."
+
+#: src/features/keyboard/hooks/use-shortcut-when.ts
+msgid "Your own chat is open"
+msgstr "Otwarty jest Twój czat"
 
 #: src/features/keyboard/hooks/use-shortcut-when.ts
 msgid "Your own chat is open, not typing in a field"

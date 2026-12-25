@@ -48,6 +48,8 @@ import {
     Laptop,
     Loader2,
     Lock,
+    Mail,
+    MailOpen,
     Pin,
     PinOff,
     Send,
@@ -98,7 +100,7 @@ import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { usePendingAnswerOf } from "./lib/pending-answers";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply, waitOf } from "./lib/thread-state-rules";
+import { hasUnreadReply, hasUnseenReply, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SnoozeMenuItems from "./snooze-menu-items";
 import SortableThreadItem from "./sortable-thread-item";
@@ -434,7 +436,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     }, [needsYou, node.threadId]);
     // Read when the snooze menu opens, so render never touches the clock.
     const [snoozeMenuNow, setSnoozeMenuNow] = useState(0);
-    const { snooze, unsnooze } = useThreadStateActions();
+    const { markRead, markUnread, snooze, unsnooze } = useThreadStateActions();
+    const { lastReplyAt } = node;
+    // By the stored state, not the dot: the open chat has no dot, and can still be marked.
+    const isUnseen = hasUnseenReply(node);
 
     // The short form a row's time shows: now, 5m, 2h, 3d, then the date.
     const formatElapsed = (elapsed: Elapsed): string => {
@@ -656,6 +661,15 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const rowMenuItems = (
         <>
             {touchQuickActions}
+            {lastReplyAt !== undefined && (
+                <DropdownMenuItem
+                    aria-label={named(isUnseen ? t`Mark as read` : t`Mark as unread`)}
+                    onClick={() => (isUnseen ? markRead(node.threadId) : markUnread(node.threadId, lastReplyAt))}
+                >
+                    {isUnseen ? <MailOpen aria-hidden="true" /> : <Mail aria-hidden="true" />}
+                    {isUnseen ? t`Mark as read` : t`Mark as unread`}
+                </DropdownMenuItem>
+            )}
             <DropdownMenuItem
                 aria-label={named(isBranching ? t`Creating branch...` : t`Create branch`)}
                 disabled={isBranching}

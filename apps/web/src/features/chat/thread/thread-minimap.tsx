@@ -24,12 +24,15 @@ import { scrollToMessage } from "./message-list";
 import { useActivePromptId } from "./minimap-active";
 import type { MinimapItem } from "./minimap-items";
 import { buildMinimapItems, isProvisionalId, mergeOutline, minimapGapLabel, promptsDropped, shouldShowMinimap } from "./minimap-items";
+import { measureTurnPosition, onReaderScroll, turnTarget } from "./turn-navigation";
 
 /** The outline is cheap to keep: it changes only when the active path does, which the effect below watches. */
 const OUTLINE_STALE_MS = 5 * 60_000;
 
 interface ThreadMinimapProps {
     className?: string;
+    /** Whether the previous and next turn keys move this chat: the focused pane's, with several chats on the page. */
+    turnKeys?: boolean;
 }
 
 type ThreadId = ReturnType<typeof useChatThread>["threadId"];
@@ -97,7 +100,7 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
     );
 };
 
-const ThreadMinimap: FC<ThreadMinimapProps> = ({ className }) => {
+const ThreadMinimap: FC<ThreadMinimapProps> = ({ className, turnKeys = true }) => {
     const { isStreaming, messages, messagesStatus } = useChatMessages();
     const { threadId } = useChatThread();
     const crpc = useCRPC();
@@ -158,6 +161,45 @@ const ThreadMinimap: FC<ThreadMinimapProps> = ({ className }) => {
 
         queryClient.invalidateQueries({ queryKey: crpc.chat.prompt_outline.getThreadPromptOutline.queryKey({ threadId: threadId as Id<"threads"> }) });
     }, [isStreaming, threadId, queryClient, crpc]);
+
+    // The shortcuts work with too few prompts for a rail and on a screen too narrow for one, so they are not the rail's.
+    const itemsRef = useRef(items);
+    const lastTurnRef = useRef<string | undefined>(undefined);
+
+    useEffect(() => {
+        itemsRef.current = items;
+    });
+
+    useEffect(() => {
+        if (!turnKeys) {
+            return undefined;
+        }
+
+        const jump = (direction: "next" | "previous") => {
+            const order = itemsRef.current.filter((item) => !isProvisionalId(item.id)).map((item) => item.id);
+            const target = turnTarget(order, measureTurnPosition(order, lastTurnRef.current), direction);
+
+            if (target !== undefined) {
+                lastTurnRef.current = target;
+                // Focus stays where it is, so the keys can be pressed again and typing goes on.
+                scrollToMessage(target, { align: "start", focus: false, threadId });
+            }
+        };
+        const stopWatching = onReaderScroll(() => {
+            lastTurnRef.current = undefined;
+        });
+        const next = () => jump("next");
+        const previous = () => jump("previous");
+
+        globalThis.addEventListener("nextTurn", next);
+        globalThis.addEventListener("previousTurn", previous);
+
+        return () => {
+            stopWatching();
+            globalThis.removeEventListener("nextTurn", next);
+            globalThis.removeEventListener("previousTurn", previous);
+        };
+    }, [threadId, turnKeys]);
 
     if (!shouldShowMinimap(items)) {
         return null;

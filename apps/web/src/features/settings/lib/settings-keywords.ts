@@ -34,6 +34,11 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         },
         { keywords: [msg`scroll`, msg`position`, msg`bottom`], label: msg`Open chats at the last message sent`, section: msg`Behavior` },
         {
+            keywords: [msg`selection`, msg`toolbar`, msg`quote`, msg`pin`, msg`copy`],
+            label: msg`Show actions for selected text`,
+            section: msg`Behavior`,
+        },
+        {
             keywords: [msg`image`, msg`photo`, msg`compress`, msg`shrink`, msg`upload`],
             label: msg`Resize attached images`,
             section: msg`Behavior`,
