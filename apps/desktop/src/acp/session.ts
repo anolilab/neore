@@ -2004,6 +2004,7 @@ export class AgentSession {
                 // The label the user chose for the folder, never its path.
                 ...(this.options.hostInfo !== undefined && { folder: this.options.hostInfo.folderLabel }),
                 ...(described.command !== undefined && { command: described.command }),
+                ...(described.plan !== undefined && { plan: described.plan }),
                 ...(described.target !== undefined && { target: described.target }),
             }),
         );

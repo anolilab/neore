@@ -7,14 +7,17 @@ import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useShallow } from "zustand/react/shallow";
 
 import { ChatProvider, useChatThread } from "@/features/chat/core/context/chat-context";
+import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/chat-header";
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
 import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
 import ThreadSidebar, { LockedThreadSidebar } from "@/features/chat/sidebar/thread-sidebar";
 import Thread from "@/features/chat/thread/thread";
 import { useThreadPaneState } from "@/features/chat/thread/use-thread-pane-state";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { setSplitViewMounted } from "./composer-drafts";
 import { useIsDesktop } from "./desktop-layout";
@@ -22,11 +25,13 @@ import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } fro
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
 import { useFocusFollowsPaneSwitch } from "./pane-switch-focus";
 import PaneTabStrip from "./pane-tab-strip";
+import ScrollingPanes from "./scrolling-panes";
 import type { SplitAction, SplitPane } from "./split-layout";
-import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
+import { activeThreadIds, findTab, focusedThreadIdOf, MAX_PANES, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
 import { createPendingRoute, usePaneCloseFocus, useRegisterTabRoute } from "./tab-strip-focus";
+import { useLivePanes } from "./use-live-panes";
 import { useTabShortcuts } from "./use-tab-shortcuts";
 
 /** The width between two panes: the resize handle itself, one hairline. */
@@ -59,6 +64,8 @@ interface PaneProps {
     initialMessage?: string;
     initialThread?: Parameters<typeof ChatProvider>[0]["initialThread"];
     isFocused: boolean;
+    /** Whether the chat is mounted. A pane scrolled out of view shows its tabs only (`use-live-panes.ts`). */
+    isLive: boolean;
     isRouteThread: boolean;
     jwtToken: string;
     onActivateTab: (tab: number, viaKeyboard?: boolean) => void;
@@ -84,6 +91,7 @@ const Pane: FC<PaneProps> = ({
     initialMessage,
     initialThread,
     isFocused,
+    isLive,
     isRouteThread,
     jwtToken,
     onActivateTab,
@@ -201,7 +209,8 @@ const Pane: FC<PaneProps> = ({
                         {t`Loading...`}
                     </p>
                 )}
-                {shardReady && (
+                {shardReady && !isLive && <p className="text-muted-foreground p-3 text-sm">{t`This chat loads when it is in view.`}</p>}
+                {shardReady && isLive && (
                     <LockedChatGate
                         // The page keeps its header and its details panel while the focused chat is locked: neither needs the provider.
                         lockedExtras={
@@ -260,8 +269,9 @@ interface ChatSplitViewProps {
 }
 
 /**
- * Up to three chats side by side. The URL names one chat and stays put while focus moves between panes, so everything a pane
- * does is keyed on the pane's own thread id, never on the route. Below 768px the split is off: the focused chat shows alone.
+ * Up to three chats side by side, or up to eight that scroll sideways with "Scrolling panes" on (`scrolling-panes.tsx`). The URL
+ * names one chat and stays put while focus moves between panes, so everything a pane does is keyed on the pane's own thread id,
+ * never on the route. Below 768px the split is off: the focused chat shows alone.
  */
 const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, jwtToken, routeThreadId, sidebarSlot }) => {
     const { t } = useLingui();
@@ -269,6 +279,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
     const dispatch = useSplitLayoutStore((state) => state.dispatch);
     const navigate = useNavigate();
     const isDesktop = useIsDesktop();
+    const isScrolling = useUIStateStore((state) => state.preferences.scrollingPanes === true);
+    const info = useSplitLayoutStore((state) => state.tabInfo);
     const [ready, setReady] = useState(false);
     const lastRouteThreadId = useRef(routeThreadId);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -408,6 +420,15 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
 
+    const queuedIds = usePromptQueueStore(useShallow((state) => shownIds.filter((id) => (state.queues[id]?.items.length ?? 0) > 0)));
+    const isLivePane = useLivePanes(containerRef, shownIds, {
+        focused: focusedThreadId,
+        // The queue of a chat is sent by its mounted composer, one message after each reply.
+        isBusy: (id) => queuedIds.includes(id),
+        isEnabled: ready && isDesktop && shownIds.length > MAX_PANES,
+        layoutKey: isScrolling ? "scrolling" : "sharing",
+    });
+
     // The old pane's header and composer go away with the switch; focus they held follows to the new pane.
     useFocusFollowsPaneSwitch(containerRef, focusedThreadId);
 
@@ -445,6 +466,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
             initialMessage={threadId === routeThreadId ? initialMessage : undefined}
             initialThread={threadId === routeThreadId ? initialThread : undefined}
             isFocused={index === layout.focus}
+            isLive={isLivePane(threadId)}
             isRouteThread={threadId === routeThreadId}
             jwtToken={jwtToken}
             key={threadId}
@@ -494,6 +516,18 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
         );
     }
 
+    const readers = <TabThreadReaders pausedIds={shownIds.filter((id) => !isLivePane(id))} routeThreadId={routeThreadId} />;
+
+    if (isScrolling) {
+        return (
+            <div className="h-full min-h-0" data-split-view="" ref={containerRef}>
+                <ScrollingPanes dispatch={dispatch} info={info} layout={layout} renderPane={renderPane} />
+                <TabInfoSync />
+                {readers}
+            </div>
+        );
+    }
+
     const hasSizes = shownIds.every((id) => layout.sizes[id] !== undefined);
     const minWidth = layout.panes.length * MIN_PANE_PX + (layout.panes.length - 1) * GAP_PX;
 
@@ -517,7 +551,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ initialMessage, initialThread, 
                 })}
             </ResizablePanelGroup>
             <TabInfoSync />
-            <TabThreadReaders routeThreadId={routeThreadId} />
+            {readers}
         </div>
     );
 };

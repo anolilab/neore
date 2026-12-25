@@ -79,6 +79,7 @@ export const waitingRequests = async (
             ...(localOnly === "restored" && { restored: true }),
             ...(event.command !== undefined && { command: event.command }),
             ...(event.folder !== undefined && { folder: event.folder }),
+            ...(event.plan !== undefined && { plan: event.plan }),
             ...(event.target !== undefined && { target: event.target }),
             ...(event.toolKind !== undefined && { toolKind: event.toolKind }),
         });

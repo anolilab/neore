@@ -228,6 +228,14 @@ export const addToolKindToPermissionChunks = defineMigration({
     up: () => undefined,
 });
 
+/** The same additive change for the plan an agent proposes when it leaves plan mode: an optional `plan`, nothing rewritten. */
+export const addPlanToPermissionChunks = defineMigration({
+    id: "add-plan-permission-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
 /**
  * The stored event union gained a worktree: an optional `worktree` branch on `session_open` and the turn-less `worktree_failed` report. A row
  * written before them has neither, so nothing is rewritten and the migration only records the added shape in the baseline.
