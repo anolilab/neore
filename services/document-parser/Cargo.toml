@@ -77,3 +77,14 @@ codegen-units = 16
 # roxmltree, which has no bound on attributes per element, on inherited namespaces or on entity
 # expansion. The patched copy refuses those (see vendor/roxmltree/PATCHES.md). Re-apply the patches on a bump.
 roxmltree = { path = "vendor/roxmltree" }
+
+# quick-xml: xberg copies a JATS/DocBook formula's start tag with a scan per attribute
+# (`formula_xml.rs` `write_start_tag`, quadratic: 5.5 s at 65,000 attributes). The patched copy ends
+# an attribute iterator after 4,096 attributes on one tag, and after a per-request pool of wide tags, and counts it; `extract_document` refuses
+# the document (see vendor/quick-xml/PATCHES.md). Re-apply the patch on a bump.
+quick-xml = { path = "vendor/quick-xml" }
+# html5ever: the tokenizer's duplicate-attribute check scanned every earlier attribute of the tag
+# (1.1 s at 65,000 attributes on an HTML custom element, which html-to-markdown re-parses with it).
+# The patched copy uses a set past 16 attributes and gives the same output (see
+# vendor/html5ever/PATCHES.md). Re-apply the patch on a bump.
+html5ever = { path = "vendor/html5ever" }
