@@ -30,7 +30,7 @@ describe("widgets that write decimals", () => {
         expect(screen.getByText("2,25%")).toBeTruthy();
     });
 
-    it("shows a place's rating, distance and coordinates with the reader's decimal comma", () => {
+    it("shows a place's rating and distance with the reader's decimal comma, and its coordinates with a point", () => {
         render(
             <>
                 <FindPlaceWidget
@@ -45,7 +45,7 @@ describe("widgets that write decimals", () => {
             </>,
         );
 
-        expect(screen.getByText("52,5200, 13,4050")).toBeTruthy();
+        expect(screen.getByText("52.5200, 13.4050")).toBeTruthy();
         expect(screen.getByText("4,5")).toBeTruthy();
         expect(screen.getByText("1,3km")).toBeTruthy();
     });
