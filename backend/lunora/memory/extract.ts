@@ -220,6 +220,8 @@ interface GateArgs {
     organizationId?: string;
     /** The thread's owner, whose membership decides the organization's policy when the job runs where the thread cannot be read. */
     policyUserId?: string;
+    /** The run could not confirm its session's organization: a chat with none of its own is unplaced, and nothing is learned. */
+    sessionOrganizationUnknown?: boolean;
     /** Where the messages sent into the reply start in `userMessage`. */
     steeredFrom?: number;
     threadId?: Id<"threads">;
@@ -234,8 +236,19 @@ interface GateArgs {
  * sender's shard, which may not hold the chat (a collaborator's turn in the owner's), so the space the run resolved comes with it
  * (`organizationId`, `policyUserId`). An extraction with no chat (a pasted fact, an import) works on the person's own memory.
  */
-const extractionSpace = async (ctx: ActionContext, args: { organizationId?: string; policyUserId?: string; threadId?: Id<"threads"> }): Promise<PolicySpace> =>
-    args.threadId === undefined ? PERSONAL_SPACE : await jobPolicySpace(ctx, args.threadId, args);
+const extractionSpace = async (
+    ctx: ActionContext,
+    args: { organizationId?: string; policyUserId?: string; sessionOrganizationUnknown?: boolean; threadId?: Id<"threads"> },
+): Promise<PolicySpace> => {
+    const space = args.threadId === undefined ? PERSONAL_SPACE : await jobPolicySpace(ctx, args.threadId, args);
+
+    // A space that cannot be placed would file a fact as the person's own, usable everywhere: nothing is learned from the turn.
+    if (space.organizationUnknown === true) {
+        throw new OrganizationModelPolicyError();
+    }
+
+    return space;
+};
 
 /**
  * Stage 2: one small structured yes/no call. Fails OPEN — a classifier outage
@@ -384,6 +397,8 @@ export const extractMemories = internalAction
          * model reads only the typed prompt and keeps only what was asked, and the rows are saved as `requested`.
          */
         requested: v.optional(v.boolean()),
+        /** The run could not confirm its session's organization: a chat with none of its own is unplaced and the turn teaches nothing (`jobPolicySpace`). */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /** When the user sent the last message steered into the reply (its `sentAt`, set when it was queued): relative dates in the steers resolve against its day. */
         steeredAt: v.optional(v.number()),
         /** Where the messages sent into the reply start in `userMessage`; they are kept whole when it is cut. */
@@ -546,6 +561,24 @@ export const extractMemories = internalAction
             }
 
             throw error;
+        }
+
+        // A fact is filed under the chat's organization, so the person must belong to it now: after they leave (or the organization is
+        // deleted) nothing could read what is learned, and a membership that cannot be read is no membership. Learns nothing, and leaves
+        // the turn extractable again.
+        if (
+            space.organizationId &&
+            (await ctx
+                .runQuery(internal.memory.functions.getMemoryOrganization, { organizationId: space.organizationId, userId: args.userId })
+                .catch(() => null)) === null
+        ) {
+            if (gate.processedKey !== undefined && gate.processedAttempt !== undefined) {
+                await ctx.runMutation(internal.lib.action_cache.removeIfAttempt, { attempt: gate.processedAttempt, key: gate.processedKey }).catch(() => null);
+            }
+
+            logGate("not_a_member", "skip");
+
+            return NOT_ASKED;
         }
 
         // 2. Load existing memories for dedup context. An unpinned fact past its end date is left out: a

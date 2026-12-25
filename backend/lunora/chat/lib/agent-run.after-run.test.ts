@@ -376,3 +376,32 @@ describe("afterRun and a connector to sign in to again", () => {
         await expect(scheduled({ ...baseArgs, connectorStates, savedMessages: [] })).resolves.toHaveLength(0);
     });
 });
+
+describe("afterRun's memory job and the run's organization", () => {
+    const extractionJob = async (ctxFlags: Record<string, unknown>): Promise<Record<string, unknown> | undefined> => {
+        const runAfter = vi.fn(async () => "job");
+
+        await afterRun({ runMutation: vi.fn(async () => null), scheduler: { runAfter }, ...ctxFlags } as never, {
+            ...baseArgs,
+            extractMemory: true,
+            prompt: "I live in Lisbon",
+            promptAt: 0,
+            quotablePrompt: "I live in Lisbon",
+            savedMessages: [{ _id: "msg-1", message: { content: "Nice city.", role: "assistant" }, order: 1, stepOrder: 0 }] as never,
+            steered: [],
+            summarizeThread: false,
+        });
+
+        const call = runAfter.mock.calls.find((args) => (args as unknown[])[1] === internal.memory.extract.extractMemories) as unknown[] | undefined;
+
+        return call?.[2] as Record<string, unknown> | undefined;
+    };
+
+    it("tells the job that the session's organization could not be confirmed, so a chat with none of its own learns nothing", async () => {
+        expect(await extractionJob({ sessionOrganizationUnknown: true })).toMatchObject({ sessionOrganizationUnknown: true });
+    });
+
+    it("sends no such mark for a run whose organization was confirmed", async () => {
+        expect(await extractionJob({})).not.toHaveProperty("sessionOrganizationUnknown");
+    });
+});

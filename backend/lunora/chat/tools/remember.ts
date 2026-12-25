@@ -95,6 +95,8 @@ const rememberTool = createTool<Record<string, never>, RememberResult, ToolConte
                 ...(context.organizationId && { organizationId: context.organizationId }),
                 promptMessageId,
                 replyKey: context.replyKey,
+                // Set by the run when its session's organization could not be confirmed (`setRunSessionOrganizationUnknown`).
+                ...((context as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true && { sessionOrganizationUnknown: true }),
                 threadId: context.threadId as Id<"threads">,
                 userId: context.userId,
             });
