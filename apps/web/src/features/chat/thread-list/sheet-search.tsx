@@ -8,11 +8,12 @@ import NewThreadButton from "./new-thread-button";
 import SearchBar from "./search-bar";
 import SearchTypeSwitch from "./search-type-switch";
 import { useThreadListUIStore } from "./stores/thread-list-ui-store";
+import ThreadListTools from "./thread-list-tools";
 
 /**
  * A phone's search: the same field as the top bar's on a computer (a phone has no bar), writing the same `searchQuery` and
- * `searchType`, with New Thread under it. It sits at the top of the sidebar sheet and is mounted only while the sheet is open, so
- * the shell never holds two fields. The field is 16px, and the sheet does not focus it as it opens (`Sidebar` in `@neore/ui`).
+ * `searchType`, with New Thread under it and the filter menu and "Add project" beside that (the dock holds them on a computer). It
+ * sits at the top of the sidebar sheet and is mounted only while the sheet is open, so the shell never holds two fields. The field is 16px, and the sheet does not focus it as it opens (`Sidebar` in `@neore/ui`).
  */
 const SheetSearch: FC = () => {
     const { isShared } = useSharedView();
@@ -33,7 +34,10 @@ const SheetSearch: FC = () => {
                 searchType={isShared ? "threads" : searchType}
                 size="sheet"
             />
-            <NewThreadButton className="bg-card border-border h-10 flex-none border" labelled />
+            <div className="flex items-center gap-1.5">
+                <NewThreadButton className="bg-card border-border h-11 border" labelled />
+                <ThreadListTools placement="sheet" />
+            </div>
             <SearchTypeSwitch className="w-full" />
         </div>
     );

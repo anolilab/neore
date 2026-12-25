@@ -65,6 +65,9 @@ vi.mock("@/features/chat/goal/use-thread-goal", () => {
 vi.mock("@/features/chat/thread/composer-permission-mode", () => {
     return { useShownPermissionMode: () => undefined };
 });
+vi.mock("@/features/chat/host/host-guidance", () => {
+    return { default: () => <span>told to the agent</span> };
+});
 vi.mock("@/features/develop/components/thread-pull-requests", () => {
     return { default: () => <span>linked pull requests</span> };
 });
@@ -85,6 +88,15 @@ beforeEach(() => {
 });
 
 describe(ThreadContext, () => {
+    it("shows what the agent is told to the chat's owner alone", () => {
+        renderBox();
+        expect(screen.queryByText("told to the agent")).toBeNull();
+
+        answers.set("access", { data: { isOwner: true } });
+        renderBox();
+        expect(screen.getByText("told to the agent")).toBeTruthy();
+    });
+
     it("names the paired computer once the device list answers", () => {
         answers.set("devices", { data: [{ _id: "d1", name: "Studio Mac" }] });
         renderBox();

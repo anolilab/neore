@@ -898,7 +898,8 @@ const ProjectRuleFiles: FC<{
             <div className="space-y-1">
                 <h3 className="text-sm font-medium" id={headingId}>{t`Rule files`}</h3>
                 <p className="text-muted-foreground text-xs">
-                    {t`Instructions added to this project's chats: always, only when the chat's attached files match a pattern such as **/*.sql, or read by the chat when it needs them.`}
+                    {t`Instructions added to this project's chats: always, only when the chat's attached files match a pattern such as **/*.sql, or read by the chat when it needs them.`}{" "}
+                    {t`A coding agent on your computer gets them too, if you let Neore share them there.`}
                 </p>
             </div>
             {isError && (
