@@ -2952,6 +2952,14 @@ msgstr "Webhook は、Neore に早めに再確認させるだけです。Webhook
 msgid "A weekly routine. A playhead moves along the week; each slot shows its run, and the Wednesday run is skipped because the last one was still going."
 msgstr "週次ルーチンです。再生ヘッドが 1 週間を移動し、各スロットに実行が表示されます。前回の実行がまだ続いているため、水曜日の実行はスキップされています。"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow runs on its own and tells you when it has ended."
+msgstr "ワークフローは自動で実行され、終了すると通知します。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "A workflow that is gone"
+msgstr "存在しないワークフロー"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "A worktree folder with this name already exists."
 msgstr "この名前のワークツリーのフォルダーはすでにあります。"
@@ -4582,6 +4590,10 @@ msgstr "このコネクタを使用するには、管理者が OAuth アプリ�
 msgid "An advocate and a skeptic argue for and against over two rounds; a moderator weighs both sides."
 msgstr "賛成派と懐疑派が2ラウンドにわたって賛否を論じ、モデレーターが双方を比較検討します。"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An agent"
+msgstr "エージェント"
+
 #: src/features/evals/components/run-dialog.tsx
 msgid "An agent (skill)"
 msgstr "エージェント（スキル）"
@@ -4669,6 +4681,14 @@ msgstr "ファイル内の画像が破損しています。"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "An import is still open on this computer. Finish or close it there, then ask again."
 msgstr "このコンピュータでインポートがまだ開いています。そちらで完了するか閉じてから、もう一度お試しください。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_FIELD}</0> is a field of a webhook's JSON body."
+msgstr "入力にはトリガーが運ぶデータを使えます: <0>{PAYLOAD_FIELD}</0> は Webhook の JSON 本文のフィールドです。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "An input can hold what the trigger brings: <0>{PAYLOAD_TEXT}</0> is the text that says what happened."
+msgstr "入力にはトリガーが渡す内容を入れられます。<0>{PAYLOAD_TEXT}</0> は何が起きたかを伝えるテキストです。"
 
 #: src/features/devices/components/device-scope.tsx
 msgid "An older project not listed here"
@@ -20262,6 +20282,10 @@ msgstr "入力:"
 msgid "Inputs"
 msgstr "入力"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Inputs of the workflow"
+msgstr "ワークフローの入力"
+
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Insert a saved prompt"
 msgstr "保存したプロンプトを挿入"
@@ -22506,6 +22530,7 @@ msgstr "読み込んでいます..."
 #: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/routes/auth/extension.tsx
@@ -31707,6 +31732,7 @@ msgstr "削除"
 #: src/features/settings/components/chat/favorite-models-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
 msgstr "削除"
@@ -31767,6 +31793,7 @@ msgstr "{modelId} をブロックリストから削除"
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
 msgid "Remove {name}"
 msgstr "{name} を削除"
 
@@ -36879,6 +36906,10 @@ msgstr "この {requestNoun} の最新の状態を待っているため、作業
 msgid "Starting…"
 msgstr "開始しています…"
 
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "Starts"
+msgstr "開始するもの"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Starts in {onlyProject}, the one project this computer may be used in."
 msgstr "{onlyProject} で開始します。このコンピューターを使用できる唯一のプロジェクトです。"
@@ -40642,6 +40673,10 @@ msgstr "ワークフローファイルが大きすぎます。"
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The workflow has too many nodes."
 msgstr "ワークフローのノード数が多すぎます。"
+
+#: src/features/settings/components/chat/trigger-workflow-fields.tsx
+msgid "The workflow no longer takes the input “{name}”."
+msgstr "ワークフローは入力「{name}」を受け付けなくなりました。"
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree could not be made."
@@ -45968,6 +46003,7 @@ msgstr "ワークフローキャンバス"
 msgid "Workflow not found"
 msgstr "ワークフローが見つかりません"
 
+#: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/workflow/components/run/run-page.tsx
 msgid "Workflow run"
 msgstr "ワークフローの実行"

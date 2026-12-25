@@ -110,6 +110,7 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
 const TRIGGER_BASE = {
     botComputer: false,
     botId: null,
+    workflow: null,
     description: null,
     eventSource: null,
     eventStatus: null,
@@ -178,4 +179,5 @@ export const triggerFixtures = (): LunoraFixture[] => [
         },
     ] as never),
     lunora(api.triggers.functions.getTriggerExecutions, []),
+    lunora(api.workflow.functions.listStartableWorkflows, { continueCursor: null, isDone: true, workflows: [] }),
 ];
