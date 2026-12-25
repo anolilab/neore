@@ -13,8 +13,11 @@ import { isShareId } from "@neore/preview-wire/tickets";
 import type { WebSocket } from "ws";
 
 import { isRecord } from "../signed-post";
-import type { Tunnel, TunnelTarget } from "./tunnel";
-import { ENDED, openTunnel, REPLACED } from "./tunnel";
+import type { DirectListener, Place } from "./direct/listener";
+import type { Link } from "./link";
+import { ENDED, webSocketLink } from "./link";
+import type { Tunnel, TunnelOptions, TunnelTarget } from "./tunnel";
+import { openTunnel, REPLACED } from "./tunnel";
 
 /** How often the backend is asked whether the share may go on: a stop from another device is heard within this time. */
 export const BEAT_MS = 15_000;
@@ -56,6 +59,9 @@ export interface ShareDependencies {
     connect: (url: URL, ticket: string) => WebSocket;
     /** The relay's domain from this build. */
     domain: string;
+    /** Whether the person lets their other computers connect directly. Asked with every beat: it can be switched while a share lasts. */
+    isDirectOn: () => boolean;
+    listen: (options: { key: Uint8Array; onLink: (link: Link) => void; share: string }) => DirectListener;
     log: (message: string) => void;
     now: () => number;
     onChange: () => void;
@@ -67,6 +73,12 @@ export interface ShareDependencies {
 interface Share {
     /** When the connection was made; undefined while there is none. */
     connectedAt?: number;
+    /** Proves to this computer that another one is the person's, for this share. Absent when the backend gave none. */
+    directKey?: Uint8Array;
+    /** Where the person's other computers reach it without the relay. */
+    /** Those that did, each served over a connection of its own. */
+    guests: Set<Tunnel>;
+    listener?: DirectListener;
     misses: number;
     name: string;
     previewId: string;
@@ -77,6 +89,7 @@ interface Share {
 }
 
 interface Begun {
+    directKey?: Uint8Array;
     name: string;
     ticket: string;
     until: number;
@@ -92,10 +105,25 @@ const textOf = (body: unknown, key: string): string => {
     return typeof value === "string" ? value : "";
 };
 
+/** 32 bytes, as the backend writes them. */
+const DIRECT_KEY = /^[\da-f]{64}$/u;
+
 const ticketOf = (body: unknown): string | undefined => {
     const ticket = textOf(body, "ticket");
 
     return ticket.length <= MAX_TICKET && TICKET.test(ticket) ? ticket : undefined;
+};
+
+/** Nobody reaches it directly any more, and what they had open at the server is closed. */
+const closeDirect = (share: Share): void => {
+    const { guests, listener } = share;
+
+    Object.assign(share, { guests: new Set(), listener: undefined });
+    listener?.close();
+
+    for (const guest of guests) {
+        guest.close();
+    }
 };
 
 export class ShareController {
@@ -148,13 +176,14 @@ export class ShareController {
                 return { reason: SHARE_REASON.previewEnded, shared: false };
             }
 
-            const share: Share = { misses: 0, name: begun.name, previewId, stopBeating: () => {}, subject, until: begun.until };
+            const share: Share = { directKey: begun.directKey, guests: new Set(), misses: 0, name: begun.name, previewId, stopBeating: () => {}, subject, until: begun.until };
 
             this.shares.set(sessionId, share);
             share.stopBeating = this.dependencies.repeat(() => {
                 this.beat(sessionId, share);
             }, BEAT_MS);
             this.connect(sessionId, share, begun.ticket);
+            this.sayWhere(sessionId, share);
             subject.onShared(true);
             this.dependencies.log(`[preview] share session=${sessionId} port=${String(subject.target.port)}`);
             this.dependencies.onChange();
@@ -172,6 +201,13 @@ export class ShareController {
         if (share !== undefined) {
             this.end(sessionId, share, reason);
             this.tellStopped(sessionId, share.previewId);
+        }
+    }
+
+    /** The person switched direct connections on or off: that counts from now, not from the next beat. */
+    public directChanged(): void {
+        for (const [sessionId, share] of this.shares) {
+            this.sayWhere(sessionId, share, true);
         }
     }
 
@@ -222,8 +258,10 @@ export class ShareController {
                 return SHARE_REASON.unavailable;
             }
 
+            const direct = textOf(body, "direct");
+
             // The computer's own hour, whatever it is told.
-            return { name, ticket, until: Math.min(until, this.dependencies.now() + SHARE_MS) };
+            return { ...DIRECT_KEY.test(direct) && { directKey: Buffer.from(direct, "hex") }, name, ticket, until: Math.min(until, this.dependencies.now() + SHARE_MS) };
         } catch {
             // It may have been begun without the answer reaching here.
             this.tellStopped(sessionId, previewId);
@@ -235,30 +273,78 @@ export class ShareController {
     private connect(sessionId: string, share: Share, ticket: string): void {
         const { domain, log } = this.dependencies;
         const url = new URL(`wss://tunnel.${domain}/t/${share.name}`);
-        const open = (): WebSocket => {
-            const socket = this.dependencies.connect(url, ticket);
 
-            socket.on("open", () => {
+        try {
+            const link = webSocketLink(this.dependencies.connect(url, ticket));
+
+            link.onOpen(() => {
                 // eslint-disable-next-line no-param-reassign -- the share is the controller's own record
                 share.connectedAt = this.dependencies.now();
                 this.dependencies.onChange();
             });
-
-            return socket;
-        };
-
-        try {
             // eslint-disable-next-line no-param-reassign -- as above
-            share.tunnel = openTunnel(open, {
-                log,
-                onOver: (code) => this.disconnected(sessionId, share, code),
-                origin: `https://${share.name}.${domain}`,
-                stillServes: share.subject.stillServes,
-                target: share.subject.target,
-            });
+            share.tunnel = openTunnel(link, { ...this.served(share), onOver: (code) => this.disconnected(sessionId, share, code) });
         } catch {
             // Not even begun: the next beat asks for another ticket.
             log("[preview] the connection to the relay could not be made");
+        }
+    }
+
+    private served(share: Share): Pick<TunnelOptions, "log" | "origin" | "stillServes" | "target"> {
+        const { stillServes, target } = share.subject;
+
+        return { log: this.dependencies.log, origin: `https://${share.name}.${this.dependencies.domain}`, stillServes, target };
+    }
+
+    /**
+     * Listens for the person's other computers where this one is now, or no longer when that is switched off. Whoever connects gets what the relay gets: the one
+     * server, looked at again before each request.
+     */
+    private async places(share: Share): Promise<Place[] | undefined> {
+        const { directKey, listener } = share;
+
+        if (directKey === undefined) {
+            return undefined;
+        }
+
+        if (!this.dependencies.isDirectOn()) {
+            closeDirect(share);
+
+            return [];
+        }
+
+        const own =
+            listener ??
+            this.dependencies.listen({
+                key: directKey,
+                onLink: (link) => {
+                    const guest = openTunnel(link, { ...this.served(share), onOver: () => share.guests.delete(guest) });
+
+                    share.guests.add(guest);
+                },
+                share: share.name,
+            });
+
+        Object.assign(share, { listener: own });
+        await own.refresh();
+
+        return own.places();
+    }
+
+    /** Tells the backend at once where it listens, not with the first beat. */
+    private async sayWhere(sessionId: string, share: Share, isChange = false): Promise<void> {
+        try {
+            const places = await this.places(share);
+
+            if (this.shares.get(sessionId) !== share) {
+                closeDirect(share);
+            }
+
+            if (places !== undefined && (isChange || places.length > 0) && this.shares.get(sessionId) === share) {
+                await this.dependencies.post({ op: "beat", places, previewId: share.previewId, sessionId });
+            }
+        } catch {
+            // The next beat says it.
         }
     }
 
@@ -302,11 +388,20 @@ export class ShareController {
 
         const { previewId } = share;
         const isLost = share.tunnel === undefined;
+        const places = await this.places(share);
+
+        // Ended while it looked for its networks: its listener has gone with it.
+        if (!isCurrent()) {
+            closeDirect(share);
+
+            return;
+        }
+
         let answer: { body: unknown; status: number } | undefined;
 
         try {
             // An id of its own for each connection: the backend takes it once, so a request somebody recorded connects nobody.
-            answer = await this.dependencies.post({ op: isLost ? "connect" : "beat", previewId, sessionId, ...isLost && { connectId: randomBytes(16).toString("hex") } });
+            answer = await this.dependencies.post({ op: isLost ? "connect" : "beat", previewId, sessionId, ...places !== undefined && { places }, ...isLost && { connectId: randomBytes(16).toString("hex") } });
         } catch {
             // No answer: counted below.
         }
@@ -344,6 +439,7 @@ export class ShareController {
         this.shares.delete(sessionId);
         share.stopBeating();
         share.tunnel?.close();
+        closeDirect(share);
         share.subject.onShared(false);
 
         // What the person did themselves needs no explanation.
