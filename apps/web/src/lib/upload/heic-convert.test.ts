@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { canConvertHeic, convertHeicToJpeg, decodesHeic, isHeicFile, jpegNameFor } from "./heic-convert";
+import { convertHeicToJpeg, decodesHeic, hasNativeHeic, isHeicFile, jpegNameFor } from "./heic-convert";
 
-const { heicToJpegBlob } = vi.hoisted(() => {
-    return { heicToJpegBlob: vi.fn(async () => new Blob(["jpeg bytes"], { type: "image/jpeg" })) };
+const { heicToJpegBlob, heicToJpegInWorker, worker } = vi.hoisted(() => {
+    return {
+        heicToJpegBlob: vi.fn(async () => new Blob(["jpeg bytes"], { type: "image/jpeg" })),
+        heicToJpegInWorker: vi.fn(async () => new Blob(["worker jpeg"], { type: "image/jpeg" })),
+        worker: { isAvailable: true },
+    };
+});
+
+vi.mock("./heic-worker-client", () => {
+    return { canRunHeicWorker: () => worker.isAvailable, heicToJpegInWorker };
 });
 
 vi.mock("./heic-decode", () => {
@@ -82,10 +90,10 @@ describe(decodesHeic, () => {
 
     it("reads the browser's own user agent and touch points", () => {
         useBrowser(IPHONE_CHROME, 5);
-        expect(canConvertHeic()).toBe(true);
+        expect(hasNativeHeic()).toBe(true);
 
         useBrowser(MAC_CHROME, 0);
-        expect(canConvertHeic()).toBe(false);
+        expect(hasNativeHeic()).toBe(false);
     });
 });
 
@@ -112,5 +120,28 @@ describe(convertHeicToJpeg, () => {
         expect(converted.name).toBe("IMG_0003.jpg");
         expect(converted.type).toBe("image/jpeg");
         expect(converted.lastModified).toBe(1234);
+    });
+
+    it.each([
+        ["Chrome on a Mac", MAC_CHROME, 0],
+        ["Firefox on Windows", WINDOWS_FIREFOX, 0],
+        ["Chrome on Android", ANDROID_CHROME, 5],
+    ])("converts in %s with the bundled decoder, not the browser's", async (_label, userAgent, touchPoints) => {
+        useBrowser(userAgent, touchPoints);
+        heicToJpegInWorker.mockClear();
+        const converted = await convertHeicToJpeg(new File(["heic"], "IMG_0004.HEIC", { type: "image/heic" }));
+
+        expect(heicToJpegInWorker).toHaveBeenCalledTimes(1);
+        expect(heicToJpegBlob).not.toHaveBeenCalled();
+        expect(converted.name).toBe("IMG_0004.jpg");
+    });
+
+    it("keeps the file in a browser that can neither decode it nor run the decoder, for the server to refuse", async () => {
+        useBrowser(MAC_CHROME);
+        worker.isAvailable = false;
+        const photo = new File(["heic"], "IMG_0005.HEIC", { type: "image/heic" });
+
+        await expect(convertHeicToJpeg(photo)).resolves.toBe(photo);
+        worker.isAvailable = true;
     });
 });

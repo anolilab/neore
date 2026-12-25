@@ -4,6 +4,7 @@ import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/fil
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { HeicConverterUnavailableError } from "@/lib/upload/heic-worker-client";
 import { ORIGINAL_IMAGE_MAX_BYTES, ORIGINAL_IMAGE_MAX_EDGE } from "@/lib/upload/original-image-limits";
 import { UploadFailedError } from "@/lib/upload/upload-error";
 
@@ -202,7 +203,7 @@ describe(createLunoraAttachmentAdapter, () => {
         expect(downscaleOversizedImage).toHaveBeenCalledWith(expect.objectContaining({ name: "IMG_11.jpg" }));
     });
 
-    it("sends a HEIC photo unchanged in a browser that cannot decode it, and the server's refusal rejects the upload", async () => {
+    it("sends a HEIC photo unchanged in a browser that can neither decode it nor run our decoder, and the server's refusal rejects the upload", async () => {
         isSafariUserAgent.mockReturnValue(false);
         heicToJpegBlob.mockClear();
         const { lunora } = client({
@@ -237,6 +238,13 @@ describe(createLunoraAttachmentAdapter, () => {
         const adapter = createLunoraAttachmentAdapter(client().lunora);
 
         await expect(adapter.upload({ file: new File(["x"], "broken.heic", { type: "image/heic" }) })).rejects.toBeInstanceOf(AttachmentUploadError);
+    });
+
+    it("asks for another try when the converter itself could not be loaded", async () => {
+        heicToJpegBlob.mockRejectedValueOnce(new HeicConverterUnavailableError("offline"));
+        const adapter = createLunoraAttachmentAdapter(client().lunora);
+
+        await expect(adapter.upload({ file: new File(["x"], "photo.heic", { type: "image/heic" }) })).rejects.toMatchObject({ reason: "failed" });
     });
 
     it("refuses an image over the cap before it is decoded", async () => {
