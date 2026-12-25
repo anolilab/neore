@@ -120,8 +120,14 @@ export const parseWorkingSet = (text) => {
     return Number(match[1]);
 };
 
-/** Reads the resident memory of process `pid` in bytes, by the method of `platform` (a `process.platform` value). */
-export const residentBytes = (pid, platform = process.platform) => {
+/**
+ * How long one memory reading may take. A cold PowerShell on an arm64 Windows runner can take many seconds or never answer, and
+ * the readings together have to stay inside the CI step's 5 minutes.
+ */
+const RESIDENT_TIMEOUT_MS = 10_000;
+
+/** Reads the resident memory of process `pid` in bytes, by the method of `platform` (a `process.platform` value). Throws when that takes longer than `timeoutMs`. */
+export const residentBytes = (pid, platform = process.platform, timeoutMs = RESIDENT_TIMEOUT_MS) => {
     if (!Number.isSafeInteger(pid) || pid <= 0) {
         throw new TypeError(`not a process id: ${String(pid)}`);
     }
@@ -131,13 +137,17 @@ export const residentBytes = (pid, platform = process.platform) => {
     }
 
     if (platform === "darwin") {
-        return parsePsRss(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }));
+        return parsePsRss(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8", timeout: timeoutMs }));
     }
 
     if (platform === "win32") {
         // The pid is an integer checked above, so nothing untrusted reaches the command line.
         return parseWorkingSet(
-            execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid}).WorkingSet64`], { encoding: "utf8" }),
+            execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-Process -Id ${pid}).WorkingSet64`], {
+                encoding: "utf8",
+                killSignal: "SIGKILL",
+                timeout: timeoutMs,
+            }),
         );
     }
 
