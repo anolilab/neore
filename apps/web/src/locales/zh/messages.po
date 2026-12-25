@@ -9022,6 +9022,10 @@ msgstr "并排对比多个模型的输出"
 msgid "Compare the pros and cons of renewable energy sources"
 msgstr "比较各种可再生能源的优缺点"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Compare the result of"
+msgstr "比较以下结果"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Compare three laptops"
 msgstr "比较三台笔记本电脑"
@@ -9035,6 +9039,10 @@ msgstr "正在比较“{0}”（基线）与“{1}”"
 #: src/features/workflow/templates/index.ts
 msgid "comparison"
 msgstr "对比"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Comparison"
+msgstr "比较方式"
 
 #: src/features/workflow/templates/index.ts
 msgid "Comparison Results"
@@ -9210,8 +9218,8 @@ msgid "Condense older messages for the model"
 msgstr "为模型精简较早的消息"
 
 #: src/features/workflow/components/nodes/branch-node.tsx
-msgid "Condition (JavaScript expression)"
-msgstr "条件（JavaScript 表达式）"
+#~ msgid "Condition (JavaScript expression)"
+#~ msgstr "条件（JavaScript 表达式）"
 
 #: src/features/workflow/types/index.ts
 msgid "Conditional branching"
@@ -9664,6 +9672,7 @@ msgid "Container for organizing workflow nodes"
 msgstr "用于组织工作流节点的容器"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "contains"
 msgstr "包含"
 
@@ -16668,6 +16677,14 @@ msgstr "获取模型"
 msgid "Fetching link…"
 msgstr "正在获取链接…"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Field in the result (optional)"
+msgstr "结果中的字段（可选）"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Field, for example items.0.title"
+msgstr "字段，例如 items.0.title"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/workflow/types/index.ts
@@ -18733,6 +18750,10 @@ msgstr "有电脑"
 msgid "Has a home project"
 msgstr "有主项目"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "has a value"
+msgstr "有值"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "HD — sharp & detailed"
 msgstr "高清——清晰细腻"
@@ -20491,11 +20512,19 @@ msgstr "爱尔兰语"
 msgid "Irish (Ireland)"
 msgstr "爱尔兰语（爱尔兰）"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is"
+msgstr "等于"
+
 #. placeholder {0}: model.name
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "Is {0} free to use?"
 msgstr "{0} 可以免费使用吗？"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is greater than"
+msgstr "大于"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Is it compatible with the OpenAI SDK?"
@@ -20505,9 +20534,17 @@ msgstr "它与 OpenAI SDK 兼容吗？"
 msgid "Is it true that drinking 8 glasses of water daily is necessary?"
 msgstr "每天必须喝 8 杯水是真的吗？"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is less than"
+msgstr "小于"
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Is my data private?"
 msgstr "我的数据是私密的吗？"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is not"
+msgstr "不等于"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Is the claim about 5G causing health issues supported by science?"
@@ -20955,6 +20992,10 @@ msgstr "类型"
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
 msgstr "事件类型"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Kind of value"
+msgstr "值的类型"
 
 #: src/lib/model-descriptions.ts
 msgid "Kling 2.6 text-to-video with native audio via direct API"
@@ -25307,6 +25348,7 @@ msgstr "{label} 的昵称"
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "No"
 msgstr "否"
 
@@ -26606,6 +26648,7 @@ msgid "NSFW review backend is not yet implemented. This page will display flagge
 msgstr "NSFW 审核后端尚未实现。后端功能可用后，此页面将显示被标记的图片以供审核。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Number"
 msgstr "数字"
 
@@ -32954,6 +32997,14 @@ msgstr "在此发送的每条消息都会运行，每条最多 {maxRounds} 轮�
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "在云端沙盒中使用你自己的 {keyProvider} API 密钥（设置 → API 密钥）运行最多 20 分钟。私有 GitHub 仓库需要 GitHub 连接器。"
 
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "Runs in an isolated sandbox. Read <0>input</0> and <1>return</1> the result."
+msgstr "在隔离的沙盒中运行。读取 <0>input</0>，并用 <1>return</1> 返回结果。"
+
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "Runs in an isolated sandbox. Read <0>input</0> and set <1>output</1> to the result."
+msgstr "在隔离的沙盒中运行。读取 <0>input</0>，并将结果赋给 <1>output</1>。"
+
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Runs of {0}"
@@ -37779,6 +37830,10 @@ msgstr "接管控制，完成验证并交还浏览器，然后将其标记为完
 msgid "Take control, clear it, then hand the browser back."
 msgstr "接管控制，完成验证，然后把浏览器交还。"
 
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "Take the first branch when"
+msgstr "满足以下条件时走第一个分支"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "轮流发言"
@@ -38196,6 +38251,7 @@ msgstr "文本"
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 #: src/features/workflow/components/nodes/text-node.tsx
 #: src/features/workflow/components/template-picker.tsx
 #: src/features/workflow/types/index.ts
@@ -40572,6 +40628,10 @@ msgstr "此分支落后于其基础分支。"
 msgid "This branch was changed meanwhile. Check it and save again."
 msgstr "此分支在此期间已被更改。请检查后重新保存。"
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
+msgstr "此分支的条件是用代码编写的，已不再运行。请改为选择规则。"
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
 msgstr "此浏览器无法在此处接收推送通知。"
@@ -40936,6 +40996,10 @@ msgstr "这台电脑的时钟比服务器快约 {minutes} 分钟，因此其签�
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes behind the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
 msgstr "这台电脑的时钟比服务器慢约 {minutes} 分钟，因此其签名消息被拒绝。请将日期和时间设为自动更新，然后重试。"
+
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "This condition was written as code, which no longer runs: <0>{unsupported}</0> Choose a rule instead."
+msgstr "此条件是用代码编写的，已不再运行：<0>{unsupported}</0> 请改为选择规则。"
 
 #: src/features/settings/connectors/connector-card.tsx
 msgid "This connection needs to be renewed."
@@ -41570,6 +41634,10 @@ msgstr "此快照不可用"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "此电子表格似乎为空或无法解析。"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "This step's input"
+msgstr "此步骤的输入"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
@@ -43983,6 +44051,10 @@ msgstr "有效的 JSON"
 msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
 msgstr "验证数据质量并优先采用权威来源。对研究任务和事实核查至关重要。"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Value"
+msgstr "值"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Vancouver"
 msgstr "温哥华"
@@ -45799,8 +45871,13 @@ msgstr "黄色"
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Yes"
 msgstr "是"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Yes or no"
+msgstr "是或否"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."

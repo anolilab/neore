@@ -95,12 +95,36 @@ Start empty and add nodes yourself.
 
 | Node | Purpose |
 |---|---|
-| **Branch** | Take one path or another based on a condition |
+| **Branch** | Take one path or another based on a rule |
 | **Parallel Compare** | Run several variants and compare results side by side |
 | **Group** | Collapse a set of nodes into one block |
 | **Comment** | A note on the canvas; does not execute |
-| **Code** | A small code step between nodes |
+| **Code** | Your own JavaScript or Python between nodes, run in a sandbox |
 | **Output** | Marks a terminal result |
+
+### Branch rules
+
+A branch compares one result with a value: pick the step (or the branch's own
+input), optionally a field in its result such as `items.0.title`, and how to
+compare it: **is**, **is not**, **is greater than**, **is less than**,
+**contains** or **has a value**. The first path is taken when the rule holds, the
+other one when it does not. A field that does not exist makes the rule false.
+
+Older workflows could hold a condition written as code. A simple comparison is
+converted for you; anything else no longer runs, and the node asks you to choose
+a rule.
+
+### Code steps
+
+A code step runs in a fresh, isolated sandbox that is removed when it finishes.
+
+- **JavaScript**: read `input`, `nodeOutputs` and `variables`, and `return` the result.
+- **Python**: read `input`, `node_outputs` and `variables`, and set `output` to the result.
+
+The result must be plain data (text, numbers, lists, objects) of at most 256 KB,
+and a step may run for 2 minutes. Code steps share the hourly allowance of the
+chat's code tool, need an account, and are refused when your organization does not
+let tools run without approval.
 
 ## Running a workflow
 

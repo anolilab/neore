@@ -2,6 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { MEDIA_DEFAULT_MODELS } from "@neore/ai/models";
 import type { FrameKind } from "@neore/backend/workflow/mentions";
+import type { BranchPredicate } from "@neore/backend/workflow/predicates";
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
 // Node type identifiers
@@ -230,6 +231,7 @@ export interface TranscriptionNodeData extends BaseNodeData {
 // Code node - execute code
 export interface CodeNodeData extends BaseNodeData {
     code: string;
+    // `typescript` is only on older steps; it runs as JavaScript.
     language: "javascript" | "typescript" | "python";
 }
 
@@ -252,8 +254,9 @@ export interface BranchNodeData extends BaseNodeData {
         condition?: string;
         id: string;
         label: string;
+        predicate?: BranchPredicate;
     }[];
-    condition?: string; // JavaScript expression
+    condition?: string; // Saved before rules were data; read through `branchRuleOf`, never written.
 }
 
 // Group node - container for organizing workflow nodes.
@@ -417,7 +420,7 @@ const NODE_CONFIGS: Record<WorkflowNodeType, NodeConfig> = {
         color: "#f97316",
         defaultData: {
             branches: [
-                { id: "true", label: "True" },
+                { id: "true", label: "True", predicate: { left: "input", op: "exists" } },
                 { id: "false", label: "False" },
             ],
             label: "Branch",

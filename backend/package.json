@@ -94,7 +94,8 @@
         "./triggers/webhook-template": "./lunora/triggers/webhook-template.ts",
         "./vault/site-login-shape": "./lunora/vault/lib/site-login-shape.ts",
         "./vault/site-origin": "./lunora/vault/lib/site-origin.ts",
-        "./workflow/mentions": "./lunora/workflow/mentions.ts"
+        "./workflow/mentions": "./lunora/workflow/mentions.ts",
+        "./workflow/predicates": "./lunora/workflow/predicates.ts"
     },
     "scripts": {
         "build": "node scripts/run-then-codegen.mjs lunora build --emit-bindings lunora-bindings.json",

@@ -153,12 +153,11 @@ describe("/workflow/stream with a branch", () => {
         expect(whenTrue.started).toStrictEqual(["start", "check", "yes", "out"]);
     });
 
-    it("leaves every edge live when the branch cannot be evaluated", async () => {
-        const { events, skipped, started } = await run(forkOf({ branches: [{ condition: "input.nope.deeper", id: "true" }, { id: "false" }] }));
+    it("fails the run when the branch has a condition that no longer runs, and starts neither side", async () => {
+        const { events, started } = await run(forkOf({ branches: [{ condition: "input.nope.deeper", id: "true" }, { id: "false" }] }));
 
-        expect(started).toStrictEqual(["start", "check", "yes", "no", "out"]);
-        expect(skipped).toStrictEqual([]);
-        expect(events.at(-1)?.type).toBe("complete");
+        expect(started).toStrictEqual(["start", "check"]);
+        expect(events.at(-1)?.type).toBe("error");
     });
 });
 

@@ -9022,6 +9022,10 @@ msgstr "Compara los resultados de varios modelos en paralelo"
 msgid "Compare the pros and cons of renewable energy sources"
 msgstr "Compara los pros y los contras de las fuentes de energía renovables"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Compare the result of"
+msgstr "Comparar el resultado de"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Compare three laptops"
 msgstr "Comparar tres portátiles"
@@ -9035,6 +9039,10 @@ msgstr "Comparando \"{0}\" (referencia) con \"{1}\""
 #: src/features/workflow/templates/index.ts
 msgid "comparison"
 msgstr "comparación"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Comparison"
+msgstr "Comparación"
 
 #: src/features/workflow/templates/index.ts
 msgid "Comparison Results"
@@ -9210,8 +9218,8 @@ msgid "Condense older messages for the model"
 msgstr "Resumir los mensajes antiguos para el modelo"
 
 #: src/features/workflow/components/nodes/branch-node.tsx
-msgid "Condition (JavaScript expression)"
-msgstr "Condición (expresión de JavaScript)"
+#~ msgid "Condition (JavaScript expression)"
+#~ msgstr "Condición (expresión de JavaScript)"
 
 #: src/features/workflow/types/index.ts
 msgid "Conditional branching"
@@ -9664,6 +9672,7 @@ msgid "Container for organizing workflow nodes"
 msgstr "Contenedor para organizar nodos del flujo de trabajo"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "contains"
 msgstr "contiene"
 
@@ -16668,6 +16677,14 @@ msgstr "Obtener modelos"
 msgid "Fetching link…"
 msgstr "Obteniendo enlace…"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Field in the result (optional)"
+msgstr "Campo del resultado (opcional)"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Field, for example items.0.title"
+msgstr "Campo, por ejemplo items.0.title"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
 #: src/features/workflow/types/index.ts
@@ -18733,6 +18750,10 @@ msgstr "Tiene un ordenador"
 msgid "Has a home project"
 msgstr "Tiene un proyecto principal"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "has a value"
+msgstr "tiene un valor"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "HD — sharp & detailed"
 msgstr "HD: nítida y detallada"
@@ -20491,11 +20512,19 @@ msgstr "Irlandés"
 msgid "Irish (Ireland)"
 msgstr "Irlandés (Irlanda)"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is"
+msgstr "es"
+
 #. placeholder {0}: model.name
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "Is {0} free to use?"
 msgstr "¿Es {0} gratuito?"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is greater than"
+msgstr "es mayor que"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Is it compatible with the OpenAI SDK?"
@@ -20505,9 +20534,17 @@ msgstr "¿Es compatible con el SDK de OpenAI?"
 msgid "Is it true that drinking 8 glasses of water daily is necessary?"
 msgstr "¿Es cierto que hay que beber 8 vasos de agua al día?"
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is less than"
+msgstr "es menor que"
+
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Is my data private?"
 msgstr "¿Mis datos son privados?"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "is not"
+msgstr "no es"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Is the claim about 5G causing health issues supported by science?"
@@ -20955,6 +20992,10 @@ msgstr "Tipo"
 #: src/features/sharing-history/components/history-filters.tsx
 msgid "Kind of event"
 msgstr "Tipo de evento"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Kind of value"
+msgstr "Tipo de valor"
 
 #: src/lib/model-descriptions.ts
 msgid "Kling 2.6 text-to-video with native audio via direct API"
@@ -25307,6 +25348,7 @@ msgstr "Apodo de {label}"
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "No"
 msgstr "No"
 
@@ -26606,6 +26648,7 @@ msgid "NSFW review backend is not yet implemented. This page will display flagge
 msgstr "El backend de revisión NSFW aún no está implementado. Esta página mostrará las imágenes marcadas para moderación cuando las funciones del backend estén disponibles."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Number"
 msgstr "Número"
 
@@ -32954,6 +32997,14 @@ msgstr "Se ejecuta con cada mensaje que envíes aquí, con hasta {maxRounds} ron
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "Se ejecuta en un sandbox en la nube durante un máximo de 20 minutos con tu propia clave de API de {keyProvider} (Configuración → Claves de API). Los repositorios privados de GitHub necesitan el conector de GitHub."
 
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "Runs in an isolated sandbox. Read <0>input</0> and <1>return</1> the result."
+msgstr "Se ejecuta en un entorno aislado. Lee <0>input</0> y devuelve el resultado con <1>return</1>."
+
+#: src/features/workflow/components/nodes/code-node.tsx
+msgid "Runs in an isolated sandbox. Read <0>input</0> and set <1>output</1> to the result."
+msgstr "Se ejecuta en un entorno aislado. Lee <0>input</0> y asigna el resultado a <1>output</1>."
+
 #. placeholder {0}: dataset.name
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Runs of {0}"
@@ -37779,6 +37830,10 @@ msgstr "Toma el control, resuélvela y devuelve el navegador; después márcala 
 msgid "Take control, clear it, then hand the browser back."
 msgstr "Toma el control, resuélvelo y luego devuelve el navegador."
 
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "Take the first branch when"
+msgstr "Tomar la primera rama cuando"
+
 #: src/features/chat/group/group-mode.ts
 msgid "Take turns"
 msgstr "Por turnos"
@@ -38196,6 +38251,7 @@ msgstr "texto"
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/workflow/components/gallery/gallery-card.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 #: src/features/workflow/components/nodes/text-node.tsx
 #: src/features/workflow/components/template-picker.tsx
 #: src/features/workflow/types/index.ts
@@ -40572,6 +40628,10 @@ msgstr "Esta rama está por detrás de su rama base."
 msgid "This branch was changed meanwhile. Check it and save again."
 msgstr "Esta rama se ha cambiado mientras tanto. Revísala y vuelve a guardar."
 
+#: src/features/workflow/utils/validate-workflow.ts
+msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
+msgstr "La condición de esta rama está escrita como código, que ya no se ejecuta. Elige una regla en su lugar."
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."
 msgstr "Este navegador no puede recibir notificaciones push aquí."
@@ -40936,6 +40996,10 @@ msgstr "El reloj de este ordenador va unos {minutes} minutos adelantado respecto
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes behind the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."
 msgstr "El reloj de este ordenador va unos {minutes} minutos atrasado respecto al del servidor, por lo que se rechazan sus mensajes firmados. Configura la fecha y la hora para que se actualicen automáticamente y vuelve a intentarlo."
+
+#: src/features/workflow/components/nodes/branch-node.tsx
+msgid "This condition was written as code, which no longer runs: <0>{unsupported}</0> Choose a rule instead."
+msgstr "Esta condición se escribió como código, que ya no se ejecuta: <0>{unsupported}</0> Elige una regla en su lugar."
 
 #: src/features/settings/connectors/connector-card.tsx
 msgid "This connection needs to be renewed."
@@ -41570,6 +41634,10 @@ msgstr "Esta instantánea no está disponible"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "Esta hoja de cálculo parece estar vacía o no se pudo analizar."
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "This step's input"
+msgstr "Entrada de este paso"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
@@ -43983,6 +44051,10 @@ msgstr "JSON válido"
 msgid "Validate data quality and prioritize authoritative sources. Essential for research tasks and fact-checking."
 msgstr "Valida la calidad de los datos y prioriza las fuentes fiables. Imprescindible para tareas de investigación y verificación de datos."
 
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Value"
+msgstr "Valor"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Vancouver"
 msgstr "Vancouver"
@@ -45799,8 +45871,13 @@ msgstr "Amarillo"
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/workflow/components/nodes/predicate-fields.tsx
 msgid "Yes"
 msgstr "Sí"
+
+#: src/features/workflow/components/nodes/predicate-fields.tsx
+msgid "Yes or no"
+msgstr "Sí o no"
 
 #: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."

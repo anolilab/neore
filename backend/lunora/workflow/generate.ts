@@ -82,10 +82,10 @@ Available node types and their purposes:
 - "image-to-video": Animate a static image. Data: { label, prompt?: string, duration?: number }
 - "audio": Text-to-speech. Data: { label, text?: string }
 - "transcription": Speech-to-text. Data: { label }
-- "code": Execute JavaScript/TypeScript code. Data: { label, code: string, language: "javascript"|"typescript" }
+- "code": Runs code in an isolated sandbox. JavaScript is a function body that gets \`input\` and returns a JSON value; Python reads \`input\` and sets \`output\`. Data: { label, code: string, language: "javascript"|"python" }
 - "file": File input. Data: { label }
 - "output": Display results. Data: { label, outputType: "text"|"image"|"video"|"audio"|"json" }
-- "branch": Conditional branching. Data: { label, condition?: string, branches: [{ id: string, label: string }] }
+- "branch": Conditional branching. The first branch whose predicate holds is taken; a branch with no predicate is the else branch. Data: { label, branches: [{ id: string, label: string, predicate?: { left: "input" or "input.<field>", op: "eq"|"ne"|"gt"|"lt"|"contains"|"exists", right?: string|number|boolean } }] }
 
 Rules:
 1. Generate unique node IDs like "node-1", "node-2", etc.

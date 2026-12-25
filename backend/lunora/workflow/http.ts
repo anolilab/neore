@@ -23,7 +23,6 @@ import {
     createBranchRouter,
     createEmptyUsage,
     executeBranchNode,
-    executeCodeNode,
     executeFileNode,
     executeOutputNode,
     type ExecutionContext,
@@ -36,6 +35,7 @@ import {
     type WorkflowContent,
     type WorkflowNode,
 } from "./core";
+import { executeCodeNode } from "./code-step";
 import { imageRequestArgs, runVideoNode, systemPromptFor, type VideoRunContext } from "./media-args";
 import { imageCountOf, type MediaCharge, withMediaCharge } from "./media-billing";
 import { executeTextNode } from "./mention-targets";
@@ -291,8 +291,11 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                         case "branch": {
                             const result = executeBranchNode(node, executionContext);
 
-                            // A branch that fails to evaluate chooses nothing, so every edge out of it stays live.
-                            if (result.success && result.branchId !== undefined) {
+                            if (!result.success) {
+                                throw new Error(result.error);
+                            }
+
+                            if (result.branchId !== undefined) {
                                 branchRouter.choose(nodeId, result.branchId);
                             }
 
@@ -314,7 +317,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                         }
 
                         case "code": {
-                            const result = await executeCodeNode(node, executionContext);
+                            const result = await executeCodeNode(node, executionContext, context, userId);
 
                             if (!result.success) {
                                 throw new Error(result.error);

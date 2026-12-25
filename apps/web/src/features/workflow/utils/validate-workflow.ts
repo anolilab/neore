@@ -5,6 +5,7 @@
  */
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import { branchRuleOf } from "@neore/backend/workflow/predicates";
 
 import type { AINodeData, BranchNodeData, CodeNodeData, ImageNodeData, InpaintNodeData, WorkflowEdge, WorkflowNode, WorkflowNodeType } from "../types";
 
@@ -39,7 +40,15 @@ export function validateNodes(nodes: WorkflowNode[]): ValidationError[] {
             case "branch": {
                 const data = node.data as BranchNodeData;
 
-                if (!data.condition?.trim()) {
+                const rule = data.branches?.length ? branchRuleOf(data, 0) : {};
+
+                if (rule.unsupported !== undefined) {
+                    errors.push({
+                        message: msg`This branch's condition is written as code, which no longer runs. Choose a rule instead.`,
+                        nodeId: node.id,
+                        nodeLabel: label,
+                    });
+                } else if (!rule.predicate) {
                     errors.push({ message: msg`Branch condition is required`, nodeId: node.id, nodeLabel: label });
                 }
 

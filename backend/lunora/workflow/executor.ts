@@ -29,7 +29,6 @@ import {
     createBranchRouter,
     createEmptyUsage,
     executeBranchNode,
-    executeCodeNode,
     executeFileNode,
     executeOutputNode,
     type ExecutionContext,
@@ -43,6 +42,7 @@ import {
     type WorkflowContent,
     type WorkflowNode,
 } from "./core";
+import { executeCodeNode } from "./code-step";
 import { imageRequestArgs, runVideoNode, systemPromptFor, type VideoRunContext } from "./media-args";
 import { imageCountOf, type MediaCharge, withMediaCharge } from "./media-billing";
 import { executeTextNode } from "./mention-targets";
@@ -1245,7 +1245,7 @@ export const executeWorkflow = authAction
                             break;
                         }
                         case "code": {
-                            result = await executeCodeNode(node, executionContext);
+                            result = await executeCodeNode(node, executionContext, context, userId);
                             break;
                         }
                         case "controlnet": {
