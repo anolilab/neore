@@ -39,7 +39,7 @@ export const Route = createFileRoute("/(public)/models/")({
                     .join(", ")}, ${IMAGE_MODELS.map((m) => m.name)
                     .slice(0, 8)
                     .join(", ")}, AI art models 2025`,
-                title: i18n._(msg`AI Models — ${textCount} Text, ${imageCount} Image & ${videoCount} Video Generation Models | Neore`),
+                title: i18n._(msg`AI Models — ${textCount} Text, ${imageCount} Image & ${videoCount} Video Generation Models`),
                 url: page.url,
             }),
             scripts: [

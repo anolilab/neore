@@ -22,7 +22,7 @@ export const Route = createFileRoute("/(public)/tutorials/")({
                 ),
                 image: `${env.VITE_SITE_URL.replace(TRAILING_SLASH_RE, "")}/og.png`,
                 keywords: "Neore tutorials, AI chat tutorials, how to use AI, AI assistant guide, Neore guide, getting started AI chat",
-                title: i18n._(msg`Tutorials — Learn Neore Chat | Neore`),
+                title: i18n._(msg`Tutorials — Learn Neore Chat`),
                 url: page.url,
             }),
             scripts: [

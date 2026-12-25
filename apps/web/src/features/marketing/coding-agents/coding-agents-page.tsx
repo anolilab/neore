@@ -4,14 +4,13 @@ import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 
 import { LinkButton } from "@/components/link-button";
-import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 
+import AccountButton from "../components/account-button";
 import LandingFooter from "../components/landing-footer";
 import { HEADING, SECTION, SMALL_HEADING, TEXT_LINK } from "../components/public-page";
 import { BeamFall } from "../landing-chat/beam";
 import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
 import SiteHeader from "../landing-chat/site-header";
-import useLandingSession from "../landing-chat/use-landing-session";
 import AppWindow from "./app-window";
 
 /** What the desktop app could install on 2026-12-24: the registry's agents with a checksum, or with a pinned npm version. */
@@ -35,22 +34,12 @@ const COMPUTER_AGENTS = [
     "GitLab Duo",
 ];
 
-/** Opens a chat with a request to finish. A run needs an account, so a visitor signs in on the way. */
+/** Opens a chat with a request to finish. A run needs an account. */
 const StartInCloud: FC = () => {
     const { t } = useLingui();
-    const { isSignedIn } = useLandingSession();
-    const { signUpHref } = useInviteOnly();
     const prompt = t`Let Claude Code change my repository on GitHub. Repository: … What to do: …`;
-    const chat = `/chat?prompt=${encodeURIComponent(prompt)}`;
 
-    // An invitation in the address is already part of the sign-up link.
-    const signIn = `${signUpHref}${signUpHref.includes("?") ? "&" : "?"}redirectTo=${encodeURIComponent(chat)}`;
-
-    return (
-        <LinkButton size="xl" to={isSignedIn ? chat : signIn}>
-            {t`Run one in the cloud`}
-        </LinkButton>
-    );
+    return <AccountButton to={`/chat?prompt=${encodeURIComponent(prompt)}`}>{t`Run one in the cloud`}</AccountButton>;
 };
 
 /** The page for people who write software. It leads with what runs in the cloud, because the desktop app has no public release yet. */

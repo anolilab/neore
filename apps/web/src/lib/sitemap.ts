@@ -12,6 +12,9 @@ interface SitemapEntry {
 const PUBLIC_ROUTES: SitemapEntry[] = [
     { changefreq: "weekly", path: "/", priority: "1.0" },
     { changefreq: "monthly", path: "/coding-agents", priority: "0.8" },
+    { changefreq: "monthly", path: "/pricing", priority: "0.8" },
+    { changefreq: "monthly", path: "/compare", priority: "0.8" },
+    { changefreq: "monthly", path: "/chatgpt-alternative", priority: "0.8" },
     { changefreq: "weekly", path: "/models", priority: "0.7" },
     { changefreq: "monthly", path: "/gateway", priority: "0.7" },
     { changefreq: "monthly", path: "/use-cases", priority: "0.7" },
