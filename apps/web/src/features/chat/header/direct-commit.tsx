@@ -15,6 +15,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import useSmallJob, { SmallJobError } from "@/features/local-models/hooks/use-small-job";
 import { COMMIT_SYSTEM_PROMPT, commitDraftOf, commitPromptOf } from "@/features/local-models/lib/background-text";
 import { describeLocalError } from "@/features/local-models/lib/local-errors";
@@ -93,17 +94,18 @@ const useStatusOf = (state: HostCommitState): Status | undefined => {
 /** What is wrong with the sign-in on the host the branch was pushed to, and what to do about it. */
 const useSignInText = (): ((signIn: SignInProblem) => string) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
 
     return ({ host, problem }) => {
         switch (problem) {
             case "expired": {
-                return t`${host} needs to be connected again to open the pull request. The branch is pushed.`;
+                return t`${host} needs to be connected again to open the ${requestNoun}. The branch is pushed.`;
             }
             case "not_connected": {
-                return t`Connect ${host} in Settings to open the pull request. The branch is pushed.`;
+                return t`Connect ${host} in Settings to open the ${requestNoun}. The branch is pushed.`;
             }
             default: {
-                return t`${host} could not be reached to open the pull request. The branch is pushed.`;
+                return t`${host} could not be reached to open the ${requestNoun}. The branch is pushed.`;
             }
         }
     };
@@ -112,6 +114,7 @@ const useSignInText = (): ((signIn: SignInProblem) => string) => {
 /** What to say when the pull request could not be opened: the limit, the sign-in, the backend's own words, or a general line; nothing otherwise. */
 const usePullRequestError = (pullRequest: PullRequestState): string => {
     const { i18n, t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const signInText = useSignInText();
 
     if (pullRequest.kind !== "error") {
@@ -119,14 +122,16 @@ const usePullRequestError = (pullRequest: PullRequestState): string => {
     }
 
     if (pullRequest.rateLimited === true) {
-        return t`Too many pull requests were opened lately. The branch is pushed; try again in a while.`;
+        return t`Too many ${requestNouns} were opened lately. The branch is pushed; try again in a while.`;
     }
 
     if (pullRequest.signIn !== undefined) {
         return signInText(pullRequest.signIn);
     }
 
-    return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequestMessageText(i18n, pullRequest.message);
+    return pullRequest.message === ""
+        ? t`The ${requestNoun} could not be opened.`
+        : pullRequestMessageText(i18n, pullRequest.message, { requestNoun, requestNouns });
 };
 
 /** Room for a commit message and a description of several paragraphs. */
@@ -228,6 +233,7 @@ interface DirectCommitDialogProps {
 /** The dialog's body: read only while it is open, since it reads the chat's messages. */
 const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClose, onDraft, threadId }) => {
     const { i18n, t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const { messages, messagesStatus } = useChatMessages();
     const { cancel, open, pullRequest, reset, start, state, stopFailed } = commit;
     // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
@@ -262,7 +268,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
         <>
             <DialogHeader>
                 <DialogTitle>
-                    <Trans>Commit and open a pull request</Trans>
+                    <Trans>Commit and open a {requestNoun}</Trans>
                 </DialogTitle>
                 <DialogDescription>
                     <Trans>
@@ -289,7 +295,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 <div className="flex flex-wrap gap-2">
                     <Button
                         onClick={() => {
-                            prefillComposer(threadId, buildDraftPrompt(i18n));
+                            prefillComposer(threadId, buildDraftPrompt(i18n, requestNoun));
                             onClose();
                         }}
                         size="sm"
@@ -330,7 +336,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     </p>
                 )}
                 <Label className="text-sm font-medium" htmlFor={ids.title}>
-                    <Trans>Pull request title</Trans>
+                    <Trans>Title of the {requestNoun}</Trans>
                 </Label>
                 <Input
                     aria-describedby={titleBlocks ? ids.titleHint : undefined}
@@ -344,11 +350,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 />
                 {titleBlocks && (
                     <p className="text-destructive text-sm" id={ids.titleHint} role="alert">
-                        <Trans>Enter a title for the pull request.</Trans>
+                        <Trans>Enter a title for the {requestNoun}.</Trans>
                     </p>
                 )}
                 <Label className="text-sm font-medium" htmlFor={ids.body}>
-                    <Trans>Pull request description</Trans>
+                    <Trans>Description of the {requestNoun}</Trans>
                 </Label>
                 <Textarea
                     disabled={pullRequest.kind === "opened" || pullRequest.kind === "opening"}
@@ -369,7 +375,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     )}
                     {pullRequest.kind === "opening" && (
                         <p className="text-sm">
-                            <Trans>Opening pull request…</Trans>
+                            <Trans>Opening {requestNoun}…</Trans>
                         </p>
                     )}
                     {stopFailed && state.kind === "running" && (
@@ -380,14 +386,14 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     {made && !state.commit.canOpenPullRequest && (
                         <p className="text-muted-foreground text-sm">
                             {state.commit.connectHost === undefined
-                                ? t`This host's pull requests cannot be opened from here. The branch is pushed.`
+                                ? t`This host's ${requestNouns} cannot be opened from here. The branch is pushed.`
                                 : signInText({ host: state.commit.connectHost, problem: "not_connected" })}
                         </p>
                     )}
                     {pullRequest.kind === "opened" && (
                         <p className="text-sm">
                             <a className="underline" href={pullRequest.url} rel="noreferrer" target="_blank">
-                                <Trans>View the pull request</Trans>
+                                <Trans>View the {requestNoun}</Trans>
                             </a>
                         </p>
                     )}
@@ -442,7 +448,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         ) : (
                             <GitPullRequestArrow aria-hidden className="size-4" />
                         )}
-                        <Trans>Open the pull request</Trans>
+                        <Trans>Open the {requestNoun}</Trans>
                     </Button>
                 ) : (
                     <Button
@@ -467,6 +473,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
  */
 const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
     const { t } = useLingui();
+    const { requestNoun } = useRequestWords();
     // Off until the flag is on: the prompt route beside it is the way until then.
     const isEnabled = useFeatureFlagEnabled(DIRECT_COMMIT_FLAG) === true;
     const [isOpen, setIsOpen] = useState(false);
@@ -482,7 +489,7 @@ const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
     return (
         <>
             <Button
-                aria-label={t`Commit and open a pull request directly`}
+                aria-label={t`Commit and open a ${requestNoun} directly`}
                 className="text-muted-foreground h-7 px-2 text-xs"
                 onClick={() => setIsOpen(true)}
                 size="sm"

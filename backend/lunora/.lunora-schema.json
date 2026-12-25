@@ -17,6 +17,7 @@
     "add-headless-resume-bounds",
     "add-project-runner-thread-at",
     "add-project-runner-thread-id",
+    "add-pull-request-watch-notes",
     "add-purchase-look-browser",
     "add-run-args-impersonated",
     "add-run-args-system-context",
@@ -30828,7 +30829,19 @@
               "optional": true,
               "unique": false
             },
+            "noteAt": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "passedHeadSha": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "rebaseHeadSha": {
               "kind": "string",
               "nullable": false,
               "optional": true,
@@ -30935,7 +30948,21 @@
                 "nullable": false,
                 "optional": false,
                 "unique": false,
+                "literal": "\"note\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
                 "literal": "\"passed\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"rebase\""
               },
               {
                 "kind": "literal",
@@ -31090,7 +31117,19 @@
                   "optional": true,
                   "unique": false
                 },
+                "note": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "passed": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "rebase": {
                   "kind": "string",
                   "nullable": false,
                   "optional": true,
@@ -31167,7 +31206,21 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"note\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"passed\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"rebase\""
                   },
                   {
                     "kind": "literal",
@@ -42908,6 +42961,12 @@
         },
         "pushInputEnabled": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "requestNoun": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

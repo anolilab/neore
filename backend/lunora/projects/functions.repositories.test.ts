@@ -452,6 +452,44 @@ describe("project repositories", () => {
         await expect(find(OWNER, "not a repo")).resolves.toBeNull();
     });
 
+    it("finds a project on another host by its address, its page or a remote", async () => {
+        const projectId = await projectOf({ title: "Shop", userId: OWNER });
+
+        await add(OWNER, projectId, "https://gitlab.com/group/sub/shop");
+
+        for (const url of ["gitlab.com/group/sub/shop", "https://gitlab.com/group/sub/shop.git", "git@gitlab.com:group/sub/shop.git"]) {
+            await expect(as(OWNER).query(findRepoProject as never, { url } as never)).resolves.toStrictEqual({ projectId, title: "Shop" });
+        }
+
+        // The same path on the connector's host is another repository.
+        await expect(as(OWNER).query(findRepoProject as never, { url: "sub/shop" } as never)).resolves.toBeNull();
+    });
+
+    it("opens a new chat only in a project it can be filed in, the caller's own first, whatever the case of the address", async () => {
+        // A colleague's project of their organization, older than the caller's own.
+        const theirs = await projectOf({ organizationId: "org-b", title: "Theirs", userId: OWNER });
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 1, organizationId: "org-b", role: "member", userId: MEMBER });
+            await ctx.db.insert("projectRepositories", {
+                createdAt: 0,
+                organizationId: "org-b",
+                projectId: theirs,
+                url: "https://github.com/acme/web.git",
+                userId: OWNER,
+            });
+        });
+
+        const find = (url: string) => as(MEMBER).query(findRepoProject as never, { forNewChat: true, url } as never);
+
+        await expect(find("acme/web")).resolves.toBeNull();
+
+        const projectId = await projectOf({ title: "Mine", userId: MEMBER });
+
+        await add(MEMBER, projectId, "https://github.com/Acme/Web");
+        await expect(find("acme/web")).resolves.toStrictEqual({ projectId, title: "Mine" });
+    });
+
     it("finds a project in an organization the caller belongs to that is not the active one, and never in another", async () => {
         const projectId = await projectOf({ organizationId: "org-b", title: "Shared" });
 

@@ -3,23 +3,32 @@ import { execFileSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
 
+import type { Checkout } from "./catch-up-prompt";
 import { catchUpPrompt } from "./catch-up-prompt";
 
-const PROMPT = catchUpPrompt({
-    baseBranch: "main",
-    headBranch: "feat/x",
-    headInBaseRepository: true,
-    host: "git.example",
-    number: 42,
-    repository: "Octo/hello",
-    run: "a1b2c3d4",
-});
+const promptFor = (remotes: Checkout["remotes"]): string =>
+    catchUpPrompt({
+        baseBranch: "main",
+        checkout: { cli: { name: "gh", repository: "Octo/hello", server: "git.example" }, headRef: "refs/pull/42/head", remotes },
+        headBranch: "feat/x",
+        headInBaseRepository: true,
+        noun: "pull request",
+        number: 42,
+        repository: "Octo/hello",
+        run: "a1b2c3d4",
+    });
+
+const PROMPT = promptFor({ https: ["git.example/Octo/hello"], ssh: [{ host: "git.example", path: "Octo/hello" }] });
 
 /** Step 1's push check without its `git remote get-url --push --all`: the same filter, on where git would push. */
 const PUSH_FILTER = (/`git remote get-url --push --all origin \| ([^`]+)`/u.exec(PROMPT)?.[1] ?? "").trim();
 
 /** Step 1's first check without its `git remote get-url`: what it does with the URL list git would print. */
-const FILTER = (/`git remote get-url --all origin \| ([^`]+)`/u.exec(PROMPT)?.[1] ?? "").trim();
+const FETCH_CHECK = /`git remote get-url --all origin \| ([^`]+)`/u;
+
+const filterOf = (prompt: string): string => (FETCH_CHECK.exec(prompt)?.[1] ?? "").trim();
+
+const FILTER = filterOf(PROMPT);
 
 /** A user and password in an address, built here so no literal in this file reads as a credential. */
 const USERINFO = ["someone", "placeholder-value"].join(":");
@@ -90,5 +99,53 @@ describe("catchUpPrompt's origin check", () => {
         ]) {
             expect(check([url])).not.toContain("placeholder-value");
         }
+    });
+
+    describe("of a server on a port and under a folder", () => {
+        const filter = filterOf(promptFor({ https: ["git.example:8443/git/group/sub/project"], ssh: [{ host: "git.example", path: "group/sub/project" }] }));
+
+        it.each(["https://git.example:8443/git/group/sub/project.git", "git@git.example:group/sub/project.git", "ssh://git@git.example/group/sub/project"])(
+            "prints only match for %s",
+            (url: string) => {
+                expect(check([url], filter)).toBe("match\n");
+            },
+        );
+
+        it.each([
+            "https://git.example/git/group/sub/project.git",
+            "https://git.example:8443/group/sub/project.git",
+            "https://git.example:8443/git/sub/project.git",
+            "git@git.example:git/group/sub/project.git",
+        ])("prints only mismatch for %s", (url: string) => {
+            expect(check([url], filter)).toBe("mismatch\n");
+        });
+    });
+
+    describe("of a host with several addresses and an ssh host of its own", () => {
+        const filter = filterOf(
+            promptFor({
+                https: ["git.example/acme/shop/_git/web", "acme.old.example/shop/_git/web"],
+                ssh: [{ host: "ssh.git.example", path: "v3/acme/shop/web" }],
+            }),
+        );
+
+        it.each([
+            "https://git.example/acme/shop/_git/web",
+            "https://acme@git.example/acme/shop/_git/web",
+            "https://acme.old.example/shop/_git/web",
+            "git@ssh.git.example:v3/acme/shop/web",
+            "ssh://git@ssh.git.example:22/v3/acme/shop/web",
+        ])("prints only match for %s", (url: string) => {
+            expect(check([url], filter)).toBe("match\n");
+        });
+
+        it.each([
+            "https://git.example/acme/other/_git/web",
+            "https://other.old.example/shop/_git/web",
+            "git@git.example:v3/acme/shop/web",
+            "https://ssh.git.example/v3/acme/shop/web",
+        ])("prints only mismatch for %s", (url: string) => {
+            expect(check([url], filter)).toBe("mismatch\n");
+        });
     });
 });

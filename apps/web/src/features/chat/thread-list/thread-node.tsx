@@ -75,6 +75,7 @@ import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import ThreadTagChips from "@/features/chat/tags/thread-tag-chips";
 import { ThreadTagsMenuItems } from "@/features/chat/tags/thread-tags-menu";
 import { usePullRequestCount } from "@/features/develop/components/pull-request-counts";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import useCachedModelName from "@/hooks/use-cached-model-name";
@@ -167,6 +168,19 @@ const shortDateFormat = (locale: string): Intl.DateTimeFormat => {
     }
 
     return format;
+};
+
+/** Its own component, so that only a row with a badge reads the word for it. */
+const LinkedCount: FC<{ count: number }> = ({ count }) => {
+    const { t } = useLingui();
+    const { requestNouns } = useRequestWords();
+
+    return (
+        <span aria-label={t`Linked ${requestNouns}: ${count}`} className="inline-flex shrink-0 items-center gap-0.5">
+            <GitPullRequestArrow aria-hidden className="size-3" />
+            {count}
+        </span>
+    );
 };
 
 const ThreadNodeChildren: FC<{
@@ -1130,12 +1144,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                             {categoryLabel ? i18n._(categoryLabel) : node.category}
                         </Badge>
                     )}
-                    {linkedPullRequests > 0 && (
-                        <span aria-label={t`Linked pull requests: ${linkedPullRequests}`} className="inline-flex shrink-0 items-center gap-0.5">
-                            <GitPullRequestArrow aria-hidden className="size-3" />
-                            {linkedPullRequests}
-                        </span>
-                    )}
+                    {linkedPullRequests > 0 && <LinkedCount count={linkedPullRequests} />}
                     {hasDraft && <span className="shrink-0">{t`Draft`}</span>}
                     {isIdle && <span className="shrink-0">{t`Idle`}</span>}
                     {isSnoozedMember && (

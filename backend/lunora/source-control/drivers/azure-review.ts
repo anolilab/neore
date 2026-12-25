@@ -24,7 +24,7 @@ import { COMMENT_CHANGED_REASON } from "../types";
 import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
 import { identitySchema, inParallel, isServiceAccount, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
-import { toMs } from "./shared";
+import { newestAfter, toMs } from "./shared";
 
 export const MAX_REVIEWERS_PER_CALL = 20;
 
@@ -49,6 +49,7 @@ const commentSchema = z.object({
     content: z.string().nullish(),
     id: z.int().positive(),
     isDeleted: z.boolean().nullish(),
+    lastContentUpdatedDate: z.string().nullish(),
     publishedDate: z.string().nullish(),
 });
 
@@ -242,6 +243,22 @@ export const createReviewCalls = (context: AzureContext) => {
         return { ...pageOf(items, after), ...(after === null && { systemNotes }) };
     };
 
+    /** Resolving a thread or voting changes no comment's content, so neither is taken for one. */
+    const newestNoteAt = async (request: HostRequest, ref: PullRequestRef, since: number): Promise<number | null> => {
+        const [me, threads] = await Promise.all([context.readMe(request), readThreads(request, ref)]);
+
+        return newestAfter(
+            since,
+            threads
+                .flatMap((thread) => thread.comments ?? [])
+                .flatMap((comment) =>
+                    comment.isDeleted === true || comment.commentType === "system" || sameId(comment.author?.id, me.id) || isServiceAccount(comment.author)
+                        ? []
+                        : [toMs(comment.lastContentUpdatedDate ?? comment.publishedDate)],
+                ),
+        );
+    };
+
     /**
      * The votes that stand now. The host keeps them without a time, so the time is taken from the note it writes into the
      * conversation when someone votes; without one the time is 0. A group's vote only repeats its members'.
@@ -424,6 +441,7 @@ export const createReviewCalls = (context: AzureContext) => {
             return { items, total: items.length };
         },
         listThreads,
+        newestNoteAt,
         postComment: async (request: HostRequest, ref: PullRequestRef, body: string): Promise<{ id: string }> => {
             const { commentId } = await createThread(request, ref, body);
 

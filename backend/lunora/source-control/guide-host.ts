@@ -30,7 +30,6 @@ import { getUserTier } from "../lib/rate-limiter";
 import type { StoredRow } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import { ownProjectIdsListingRepo, writableProject } from "../projects/functions";
-import { driverForRepo } from "./host-drivers";
 import { openHost } from "./open-host";
 import { guideFromHostAnswer, promptInputOf, readPullRequestForGuide } from "./guide-generate";
 import { reserveGuide } from "./guide-internal";
@@ -63,14 +62,7 @@ const guideProjectOf = async (
         return { project: undefined };
     }
 
-    const driver = await driverForRepo(ctx, userId, repo);
-    const address = driver.normalizeRepository(repo);
-
-    if (address === null || driver.git === undefined) {
-        return null;
-    }
-
-    const listing = await ownProjectIdsListingRepo(ctx, userId, driver.git.cloneUrl(address), device.projectIds);
+    const listing = await ownProjectIdsListingRepo(ctx, userId, repo, device.projectIds);
     let oldest: StoredRow<Doc<"projects">> | undefined;
 
     for (const projectId of listing) {

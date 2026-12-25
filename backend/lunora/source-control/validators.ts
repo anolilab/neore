@@ -57,6 +57,16 @@ export const vTextRules = v.object({
     uploads: v.object({ prefixes: v.array(v.string()), root: v.union(v.string(), v.null()) }),
 });
 
+/** The host's word for the change (`types.ts#HostView`). */
+export const vRequestNoun = v.union(v.literal("merge request"), v.literal("pull request"));
+
+/** How git reaches a pull request (`types.ts#HostCheckout`), and what its repository is cloned from. */
+export const vCheckout = v.object({
+    cli: v.object({ name: v.union(v.literal("az"), v.literal("gh"), v.literal("glab")), repository: v.string(), server: v.string() }),
+    headRef: v.union(v.string(), v.null()),
+    remotes: v.object({ https: v.array(v.string()), ssh: v.array(v.object({ host: v.string(), path: v.string() })) }),
+});
+
 /** The hosts a person connects with an access token of their own (`host-connections.ts`). */
 export const vConnectedHostKind = v.union(v.literal("azure"), v.literal("gitlab"));
 

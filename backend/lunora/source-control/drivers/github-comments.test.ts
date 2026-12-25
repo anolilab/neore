@@ -116,3 +116,37 @@ describe("runs waiting for approval", () => {
         await expect(githubDriver.approveRun?.(request, REF, "5/../6")).rejects.toMatchObject({ status: 404 });
     });
 });
+
+describe("the newest comment by someone else", () => {
+    const SINCE = Date.UTC(2026, 11, 2);
+    const changed = (login: string, updated: string, type = "User") => {
+        return { updated_at: updated, user: { login, type } };
+    };
+
+    it("is the last one written or edited, on the pull request or on its files", async () => {
+        const { request, sent } = host({
+            "GET /repos/octo/hello/issues/7/comments": [changed("bob", "2026-12-02T10:00:00Z")],
+            "GET /repos/octo/hello/pulls/7/comments": [changed("bob", "2026-12-03T10:00:00Z")],
+            "GET /user": { login: "ada" },
+        });
+
+        await expect(githubDriver.newestNoteAt(request, REF, SINCE)).resolves.toBe(Date.UTC(2026, 11, 3, 10));
+        expect(sent.map(({ query }) => query["since"]).filter(Boolean)).toEqual(["2026-12-02T00:00:00.000Z", "2026-12-02T00:00:00.000Z"]);
+    });
+
+    it("is none of the user's own, a bot's, or one already seen", async () => {
+        const { request } = host({
+            "GET /repos/octo/hello/issues/7/comments": [changed("ada", "2026-12-03T10:00:00Z"), changed("ci[bot]", "2026-12-03T10:00:00Z", "Bot")],
+            // The host's `since` holds the moment itself.
+            "GET /repos/octo/hello/pulls/7/comments": [changed("bob", "2026-12-02T00:00:00Z")],
+            "GET /user": { login: "ada" },
+        });
+
+        await expect(githubDriver.newestNoteAt(request, REF, SINCE)).resolves.toBeNull();
+    });
+});
+
+it("says how git reaches a pull request", () => {
+    expect(githubDriver.checkoutOf(REF)).toEqual({ cli: { name: "gh", repository: "octo/hello", server: "github.com" }, headRef: "refs/pull/7/head" });
+    expect(githubDriver.remotesOf("octo/hello")).toEqual({ https: ["github.com/octo/hello"], ssh: [{ host: "github.com", path: "octo/hello" }] });
+});

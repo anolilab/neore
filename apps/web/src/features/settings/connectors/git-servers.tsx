@@ -13,6 +13,7 @@ import { useId, useState } from "react";
 
 import type { GitServerInput } from "./hooks/use-git-servers";
 import { useGitServers } from "./hooks/use-git-servers";
+import RequestNounSetting from "./request-noun-setting";
 
 type Kind = GitServerInput["kind"];
 type Servers = NonNullable<ReturnType<typeof useGitServers>["list"]["data"]>["connections"];
@@ -247,6 +248,7 @@ const GitServers: FC = () => {
                     ))}
                 </ul>
             )}
+            <RequestNounSetting />
             {removeFailed && (
                 <p className="text-destructive px-1 text-sm" role="alert">
                     {t`Could not remove the server. Try again.`}

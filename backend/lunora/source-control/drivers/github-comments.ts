@@ -13,9 +13,11 @@ import { discard, parse, readJson } from "../response";
 import type { CursorPage, Discussion, PullRequestRef, ThreadComment } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
-import { toMs } from "./shared";
+import { newestAfter, toMs } from "./shared";
 
 const DISCUSSION_PAGE_SIZE = 50;
+/** Comments one look for a changed one reads, of those on the pull request and of those on its files. */
+const CHANGED_COMMENTS = 100;
 const COMMENT_MAX_CHARS = 20_000;
 
 /** What a comment's GraphQL node is read with, in a review thread and on the pull request as a whole. */
@@ -114,6 +116,26 @@ export const listDiscussions = async (request: HostRequest, ref: PullRequestRef,
         }),
         total: comments.totalCount,
     };
+};
+
+const changedCommentsSchema = z.array(z.object({ updated_at: z.string(), user: z.object({ login: z.string(), type: z.string().optional() }).nullable() }));
+
+export const newestNoteAt = async (request: HostRequest, ref: PullRequestRef, since: number): Promise<number | null> => {
+    const { name, number, owner } = addressOf(ref);
+    const query = { per_page: CHANGED_COMMENTS, since: new Date(since).toISOString() };
+    const read = async (path: string, order = {}) =>
+        parse(
+            changedCommentsSchema,
+            await readJson(await request(`/repos/${owner}/${name}/${path}/${String(number)}/comments`, { query: { ...query, ...order } })),
+        );
+    const [login, onWhole, onFiles] = await Promise.all([signedInLogin(request), read("issues"), read("pulls", { direction: "desc", sort: "updated" })]);
+
+    return newestAfter(
+        since,
+        [...onWhole, ...onFiles].flatMap((comment) =>
+            comment.user === null || comment.user.type === "Bot" || comment.user.login === login ? [] : [toMs(comment.updated_at)],
+        ),
+    );
 };
 
 export const postComment = async (request: HostRequest, ref: PullRequestRef, body: string): Promise<{ id: string }> => {

@@ -72,17 +72,20 @@ export const commitReasonText = (i18n: Pick<I18n, "_">, reason: string): string 
 
 /** The fixed messages `openCommitPullRequest` answers with, each with its translation. A host's own words are shown as they came, and a missing sign-in is worded in `direct-commit.tsx`. */
 const PULL_REQUEST_MESSAGES: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
-    ["A pull request needs a title.", msg`A pull request needs a title.`],
-    ["That commit is not one a pull request can be opened for from here.", msg`That commit is not one a pull request can be opened for from here.`],
+    ["A pull request needs a title.", msg({ message: "A {requestNoun} needs a title." })],
+    [
+        "That commit is not one a pull request can be opened for from here.",
+        msg({ message: "That commit is not one a {requestNoun} can be opened for from here." }),
+    ],
     [
         "That host's pull requests cannot be opened from here. The branch is pushed.",
-        msg`That host's pull requests cannot be opened from here. The branch is pushed.`,
+        msg({ message: "That host's {requestNouns} cannot be opened from here. The branch is pushed." }),
     ],
     ["That repository's address could not be read here. The branch is pushed.", msg`That repository's address could not be read here. The branch is pushed.`],
 ]);
 
-export const pullRequestMessageText = (i18n: Pick<I18n, "_">, message: string): string => {
+export const pullRequestMessageText = (i18n: Pick<I18n, "_">, message: string, words: { requestNoun: string; requestNouns: string }): string => {
     const known = PULL_REQUEST_MESSAGES.get(message);
 
-    return known === undefined ? message : i18n._(known);
+    return known === undefined ? message : i18n._({ ...known, values: words });
 };

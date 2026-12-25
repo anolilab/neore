@@ -9,6 +9,7 @@ import type { HostCapabilityReport } from "../capabilities";
 import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
+import { serverAddressOf } from "../repo-address";
 import type { InboxPage, InboxSection, PullRequestDetail, PullRequestRef, PullRequestSummary, RepoPoll } from "../types";
 import { createCheckCalls } from "./azure-checks";
 import type { AzureServer, Me, Pull } from "./azure-context";
@@ -257,6 +258,12 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
         ...createReviewCalls(context),
         apiOrigin: context.origin,
         authorization: azureAuthorization,
+        checkoutOf: (ref) => {
+            const { repository } = context.namesOf(ref.repository);
+
+            // It keeps a ref for the merge of the two branches, and none for the head.
+            return { cli: { name: "az", repository: encodeURIComponent(repository), server: serverAddressOf(server) }, headRef: null };
+        },
         compareWithBase: async (request, ref, baseBranch, headSha) => await files.compare(request, ref.repository, baseBranch, headSha),
         descriptionMaxChars: DESCRIPTION_MAX_CHARS,
         files: azureFileReader(context, files.readBlob),
@@ -302,6 +309,20 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             const { login } = await context.readMe(request);
 
             return login;
+        },
+        remotesOf: (repo) => {
+            const { project, repository: name } = context.namesOf(repo);
+            const [projectPath, repoPath] = [encodeURIComponent(project), encodeURIComponent(name)];
+            const address = serverAddressOf(server);
+            const organization = server.basePath.slice(1);
+            // A project's first repository has its name, and then the address may leave the project out.
+            const paths = [`${projectPath}/_git/${repoPath}`, ...(project.toLowerCase() === name.toLowerCase() ? [`_git/${repoPath}`] : [])];
+
+            return {
+                // An organization's address before it moved to `dev.azure.com` still works.
+                https: paths.flatMap((path) => [`${address}/${path}`, `${organization}.visualstudio.com/${path}`]),
+                ssh: [{ host: "ssh.dev.azure.com", path: `v3/${organization}/${projectPath}/${repoPath}` }],
+            };
         },
         submitReview: createSubmitCalls(context).submitReview,
         textRules: (repo) => {

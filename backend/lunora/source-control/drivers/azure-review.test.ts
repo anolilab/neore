@@ -313,3 +313,39 @@ it("tells an account of a service from a person's", async () => {
 
     expect(page?.items[0]?.comments.map(({ isBot }) => isBot)).toEqual([true, undefined]);
 });
+
+describe("the newest comment by someone else", () => {
+    const newest = async (...threads: unknown[]) => {
+        const { request } = organization({ [ME]: CONNECTION, [THREADS]: listed(...threads) });
+
+        return await driver.newestNoteAt(request, REF, Date.UTC(2026, 11, 2, 12));
+    };
+
+    it("is the one whose words changed last, whatever else happened to its thread", async () => {
+        const edited = said(1, GRACE, "why, though?", { lastContentUpdatedDate: "2026-12-03T10:00:00Z", lastUpdatedDate: "2026-12-05T10:00:00Z" });
+
+        await expect(newest(thread({ comments: [edited] }), thread({ lastUpdatedDate: "2026-12-06T10:00:00Z" }))).resolves.toBe(Date.UTC(2026, 11, 3, 10));
+    });
+
+    it.each([
+        ["the user's own", said(1, ADA, "mine", { publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one the host wrote", said(1, GRACE, "voted 10", { commentType: "system", publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one that was deleted", said(1, GRACE, "", { isDeleted: true, publishedDate: "2026-12-03T10:00:00Z" })],
+        ["one from before", said(1, GRACE, "why?")],
+    ])("is not %s", async (_name, comment) => {
+        await expect(newest(thread({ comments: [comment] }))).resolves.toBeNull();
+    });
+});
+
+it("says how git reaches a pull request, which has no ref for its head", () => {
+    expect(driver.checkoutOf({ number: 7, repository: "dev.azure.com/acme/shop/web" })).toEqual({
+        cli: { name: "az", repository: "web", server: "dev.azure.com/acme" },
+        headRef: null,
+    });
+    expect(driver.remotesOf("dev.azure.com/acme/shop/web")).toEqual({
+        https: ["dev.azure.com/acme/shop/_git/web", "acme.visualstudio.com/shop/_git/web"],
+        ssh: [{ host: "ssh.dev.azure.com", path: "v3/acme/shop/web" }],
+    });
+    // The project's first repository has its name, and may be named without the project.
+    expect(driver.remotesOf("dev.azure.com/acme/My%20Shop/My%20Shop").https).toContain("dev.azure.com/acme/_git/My%20Shop");
+});

@@ -89,7 +89,9 @@ const vReason = v.union(
     v.literal("checks"),
     v.literal("conflict"),
     v.literal("merged"),
+    v.literal("note"),
     v.literal("passed"),
+    v.literal("rebase"),
     v.literal("review"),
     v.literal("settled"),
 );
@@ -99,7 +101,9 @@ const vMarkers = v.object({
     checks: v.optional(v.string()),
     conflict: v.optional(v.string()),
     merged: v.optional(v.string()),
+    note: v.optional(v.string()),
     passed: v.optional(v.string()),
+    rebase: v.optional(v.string()),
     review: v.optional(v.string()),
     settled: v.optional(v.string()),
 });
@@ -135,7 +139,9 @@ const REASON_TEXT: Record<WatchWakeReason, string> = {
     checks: "checks are failing on its latest commit",
     conflict: "it now conflicts with its base branch",
     merged: "it was merged",
+    note: "someone else wrote or edited a comment on it",
     passed: "its checks passed on its latest commit",
+    rebase: "it has to be rebased on its base branch before it can merge",
     review: "someone else reviewed it",
     settled: "the rest of its checks finished after the failure",
 };
@@ -159,7 +165,9 @@ const markersOf = (watch: Partial<Watch>): Markers => {
         checks: watch.checksHeadSha,
         conflict: watch.conflictHeadSha,
         merged: watch.merged === true ? "merged" : undefined,
+        note: watch.noteAt === undefined ? undefined : String(watch.noteAt),
         passed: watch.passedHeadSha,
+        rebase: watch.rebaseHeadSha,
         review: watch.reviewId,
         settled: watch.settledHeadSha,
     };

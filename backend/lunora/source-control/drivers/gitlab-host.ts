@@ -178,6 +178,8 @@ export interface GitlabHost {
     /** A GraphQL write. Its answer that cannot be read is unconfirmed: the host has taken it. */
     mutate: <T>(request: HostRequest, query: string, variables: Record<string, unknown>, schema: z.ZodType<T>) => Promise<T>;
     origin: string;
+    /** The project's path on the server: a repository's address without the server in front of it. */
+    projectOf: (address: string) => string;
     projectPath: (address: string) => string;
     /** The project's page. */
     projectUrl: (address: string) => string;
@@ -241,6 +243,7 @@ export const createGitlabHost = ({ basePath = "", origin }: GitlabServer): Gitla
             }
         },
         origin,
+        projectOf,
         projectPath,
         projectUrl: (address) => `${webRoot}/${projectOf(address)}`,
         pullRequestUrl: (ref) => `${webRoot}/${projectOf(ref.repository)}/-/merge_requests/${String(ref.number)}`,

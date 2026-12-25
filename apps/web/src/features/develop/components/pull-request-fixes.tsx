@@ -14,10 +14,12 @@ import type { FixKind, PullRequestProblems } from "../lib/fix-prompts";
 import { buildFixPrompt, fixesFor } from "../lib/fix-prompts";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestStatus } from "../lib/use-develop";
+import { useRequestWords } from "../lib/use-request-noun";
 import DiscussionActions from "./discussion-actions";
+import type { HostInfo } from "./host-info";
 
 /** What the status read says of an open pull request: its problems, and the host's name for the words around an answer to one. */
-type OpenProblems = PullRequestProblems & { hostLabel: string };
+type OpenProblems = PullRequestProblems & { hostLabel: string; requestNoun?: HostInfo["requestNoun"] };
 
 const namesOf = (names: ReadonlyArray<string>, more: number): string => (more > 0 ? `${names.join(", ")} (+${String(more)})` : names.join(", "));
 
@@ -127,6 +129,7 @@ interface FixesListProps {
 /** The chip and its list. Its own component, so the open state goes when the chip goes and never reopens it later. */
 const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problems, refreshing, threadId }: FixesListProps) => {
     const { i18n, t } = useLingui();
+    const { requestNoun } = useRequestWords(problems.requestNoun);
     const [open, setOpen] = useState(false);
     const popupRef = useRef<HTMLDivElement>(null);
     const titleRef = useRef<HTMLHeadingElement>(null);
@@ -207,7 +210,7 @@ const FixesList = ({ address, chipRef, fixes, name, onFocusLost, onRead, problem
                                     disabled={refreshing}
                                     label={rows[kind].action}
                                     onClick={() => {
-                                        prefillComposer(threadId, buildFixPrompt(kind, problems, i18n));
+                                        prefillComposer(threadId, buildFixPrompt(kind, problems, i18n, requestNoun));
                                         setOpen(false);
                                     }}
                                     onFocusLost={keepFocus}

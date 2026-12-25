@@ -232,8 +232,8 @@ describe("the direct commit dialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("fix: a thing");
-        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
-        expect((screen.getByLabelText("Pull request description") as HTMLTextAreaElement).value).toBe("What and why.");
+        expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
+        expect((screen.getByLabelText("Description of the pull request") as HTMLTextAreaElement).value).toBe("What and why.");
     });
 
     describe("written by the person's local model", () => {
@@ -261,7 +261,7 @@ describe("the direct commit dialog", () => {
             fireEvent.click(screen.getByRole("button", WRITE));
 
             await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("fix: a thing"));
-            expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing");
+            expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing");
             expect(small.ask).toHaveBeenCalledTimes(1);
             expect(small.ask.mock.calls[0]?.[0]).toBe("custom:home/small");
             expect((small.ask.mock.calls[0]?.[1] as { prompt: string }).prompt).toContain("src/a.ts");
@@ -292,7 +292,7 @@ describe("the direct commit dialog", () => {
             fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
             answer(DRAFT);
 
-            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing"));
+            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing"));
             expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
 
             const { signal } = small.ask.mock.calls[0]?.[1] as { signal: AbortSignal };
@@ -317,10 +317,10 @@ describe("the direct commit dialog", () => {
             await waitFor(() => expect(small.ask).toHaveBeenCalledTimes(1));
 
             setState({ callId: "c1", kind: "running" });
-            fireEvent.change(screen.getByLabelText("Pull request description"), { target: { value: "x" } });
+            fireEvent.change(screen.getByLabelText("Description of the pull request"), { target: { value: "x" } });
             answer(DRAFT);
 
-            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing"));
+            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Title of the pull request").value).toBe("Fix a thing"));
             expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
         });
     });
@@ -400,10 +400,10 @@ describe("the direct commit dialog", () => {
         openDialog();
 
         expect(screen.getByRole("alert").textContent).toBe("Enter a title for the pull request.");
-        expect(screen.getByLabelText("Pull request title").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").getAttribute("id"));
-        expect(screen.getByLabelText("Pull request title").getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByLabelText("Title of the pull request").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").getAttribute("id"));
+        expect(screen.getByLabelText("Title of the pull request").getAttribute("aria-invalid")).toBe("true");
 
-        fireEvent.change(screen.getByLabelText("Pull request title"), { target: { value: "Fix a thing" } });
+        fireEvent.change(screen.getByLabelText("Title of the pull request"), { target: { value: "Fix a thing" } });
 
         expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -439,7 +439,7 @@ describe("the direct commit dialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("my own message");
-        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
+        expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
     });
 
     it("does not take the agent's text while the commit is running", () => {
@@ -483,8 +483,8 @@ describe("the direct commit dialog", () => {
         );
         openDialog();
 
-        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).disabled).toBe(true);
-        expect((screen.getByLabelText("Pull request description") as HTMLTextAreaElement).disabled).toBe(true);
+        expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).disabled).toBe(true);
+        expect((screen.getByLabelText("Description of the pull request") as HTMLTextAreaElement).disabled).toBe(true);
     });
 
     it("tells the hourly limit apart from another failure to open the pull request", () => {
@@ -528,7 +528,7 @@ describe("the direct commit dialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Commit more changes" }));
 
         expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("");
-        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
+        expect((screen.getByLabelText("Title of the pull request") as HTMLInputElement).value).toBe("Fix a thing");
     });
 
     it("moves focus to Close when Commit and push is pressed, so it is not lost when the button is disabled", () => {
