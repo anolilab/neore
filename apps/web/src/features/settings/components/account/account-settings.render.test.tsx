@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AccountSettings from "./account-settings";
 
 const HIDE_PERSONAL_INFO = /Hide Personal Information/;
+const SCROLLING_PANES = /Scrolling Panes/;
+const NEEDS_SPLIT_VIEW = /Turn on Split View above/;
 const VIM_KEYS = /Vim keys in the composer/;
 const RESUME_AFTER_LIMIT = /Resume after a usage limit/;
 const MANAGED_NOTE = /Managed by your organization/;
@@ -46,6 +48,9 @@ vi.mock("sonner", () => {
 const mutate = vi.fn();
 const updateLatest = vi.fn((_build: () => Record<string, unknown>, _options?: { failFast: boolean }) => Promise.resolve());
 const setHidePersonalInfo = vi.fn();
+const setScrollingPanes = vi.fn();
+/** The browser's own preferences a test changes. */
+const localPreferences = { scrollingPanes: false, splitViewEnabled: false };
 const setLayoutDirection = vi.fn();
 /** The saved settings the account page reads; each test sets the ones it needs. */
 const savedSettings: Record<string, unknown> = { temporaryChatRetentionHours: 24 };
@@ -95,9 +100,11 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
         },
         useUserPreferences: () => {
             return {
+                ...localPreferences,
                 hidePersonalInfo: false,
                 sendBehavior: "enter",
                 setHidePersonalInfo,
+                setScrollingPanes,
                 setSendBehavior: vi.fn(),
                 setShowTimestamps: vi.fn(),
                 setSoundEffects: vi.fn(),
@@ -153,6 +160,26 @@ describe("AccountSettings", () => {
 
         expect(screen.getByRole("switch", { name: SUMMARISE_LONG_CHATS }).getAttribute("aria-checked")).toBe("true");
         expect(screen.getByRole("switch", { name: CONTINUE_INTERRUPTED }).getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("offers scrolling panes under Labs, off, and only with Split View on", () => {
+        const { unmount } = render(<AccountSettings />);
+
+        expect(screen.getByRole("switch", { name: SCROLLING_PANES }).matches(":disabled, [data-disabled]")).toBe(true);
+        expect(screen.getByText(NEEDS_SPLIT_VIEW)).toBeTruthy();
+
+        unmount();
+        localPreferences.splitViewEnabled = true;
+        render(<AccountSettings />);
+        localPreferences.splitViewEnabled = false;
+
+        const toggle = screen.getByRole("switch", { name: SCROLLING_PANES });
+
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+        fireEvent.click(toggle);
+
+        expect(setScrollingPanes).toHaveBeenCalledWith(true);
     });
 
     it("no longer offers controls whose value nothing reads", () => {

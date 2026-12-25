@@ -1,19 +1,26 @@
 /**
- * Pure layout model of the split view: up to three panes side by side, exactly one of them focused. A pane holds tabs (chats) and
+ * Pure layout model of the split view: panes side by side (up to three, or eight while they scroll), exactly one of them focused. A pane holds tabs (chats) and
  * shows its active one; the other tabs are not mounted.
  */
 
 export const MAX_PANES = 3;
+/** With "Scrolling panes" on (`scrolling-panes.tsx`): panes keep their width, so more of them fit in the strip. */
+export const MAX_SCROLLING_PANES = 8;
 /** Open tabs per pane. A pane at the cap drops its oldest inactive tab to make room. */
 export const MAX_TABS = 12;
 /** The narrowest a pane gets; the group scrolls sideways instead of squeezing a chat below it. */
 export const MIN_PANE_PX = 360;
+export const MAX_PANE_PX = 1600;
+/** The width of a scrolling pane nobody has resized. */
+export const DEFAULT_PANE_PX = 560;
 
 export type SplitPane = {
     /** Index into `tabs` of the chat the pane shows. */
     active: number;
     /** Thread ids in the order they were opened, oldest first. A chat is a tab in at most one pane. */
     tabs: string[];
+    /** The pane's own width in pixels, used while the panes scroll. Absent until it is resized. */
+    width?: number;
 };
 
 export type SplitLayout = {
@@ -27,13 +34,14 @@ export type SplitLayout = {
 
 export type SplitAction =
     | { isBusy?: (threadId: string) => boolean; threadId: string; type: "open" }
-    | { after?: string; threadId: string; type: "openBeside" }
+    | { after?: string; maxPanes?: number; threadId: string; type: "openBeside" }
     | { isBusy?: (threadId: string) => boolean; threadId: string; type: "show" }
     | { index: number; type: "focus" }
     | { index: number; type: "close" }
     | { pane: number; tab: number; type: "activateTab" }
     | { pane: number; tab: number; type: "closeTab" }
     | { sizes: Record<string, number>; type: "resize" }
+    | { index: number; type: "setWidth"; width: number }
     | { isValid: (threadId: string) => boolean; type: "prune" };
 
 const THREAD_ID = /^[\w-]{1,128}$/;
@@ -167,7 +175,7 @@ const openTab = (layout: SplitLayout, threadId: string, isBusy: (id: string) => 
 
     return {
         ...layout,
-        panes: replacePane(layout, layout.focus, { active: tabs.length - 1, tabs }),
+        panes: replacePane(layout, layout.focus, { ...pane, active: tabs.length - 1, tabs }),
         sizes: moveSize(layout.sizes, kept, threadId),
     };
 };
@@ -175,16 +183,16 @@ const openTab = (layout: SplitLayout, threadId: string, isBusy: (id: string) => 
 /**
  * Adds the chat as a new pane (one tab) right after `after`'s pane (or the focused one, when `after` is not open) and focuses it. A chat
  * that is a pane's active tab is only focused; one that is a background tab moves out of its pane into the new one. Past
- * `MAX_PANES` a new chat is refused, and a background tab is shown in its own pane instead.
+ * `maxPanes` a new chat is refused, and a background tab is shown in its own pane instead.
  */
-const openBeside = (layout: SplitLayout, threadId: string, after?: string): SplitLayout => {
+const openBeside = (layout: SplitLayout, threadId: string, after?: string, maxPanes = MAX_PANES): SplitLayout => {
     const existing = findTab(layout, threadId);
 
     if (existing !== undefined && layout.panes[existing.pane]?.active === existing.tab) {
         return activateTab(layout, existing.pane, existing.tab);
     }
 
-    if (layout.panes.length >= MAX_PANES) {
+    if (layout.panes.length >= maxPanes) {
         // No room for another pane: a background tab is at least brought into view in its own pane.
         return existing === undefined ? layout : activateTab(layout, existing.pane, existing.tab);
     }
@@ -198,6 +206,7 @@ const openBeside = (layout: SplitLayout, threadId: string, after?: string): Spli
         base = {
             ...layout,
             panes: replacePane(layout, existing.pane, {
+                ...holder,
                 active: existing.tab < holder.active ? holder.active - 1 : holder.active,
                 tabs: holder.tabs.filter((_, i) => i !== existing.tab),
             }),
@@ -260,9 +269,20 @@ const closeTab = (layout: SplitLayout, paneIndex: number, tabIndex: number): Spl
 
     return {
         ...layout,
-        panes: replacePane(layout, paneIndex, { active, tabs }),
+        panes: replacePane(layout, paneIndex, { ...pane, active, tabs }),
         sizes: tabIndex === pane.active ? moveSize(layout.sizes, activeThreadIdOf(pane), tabs[active] as string) : layout.sizes,
     };
+};
+
+/** A width a scrolling pane can have, in whole pixels. */
+export const clampPaneWidth = (width: number): number =>
+    Number.isFinite(width) ? Math.min(MAX_PANE_PX, Math.max(MIN_PANE_PX, Math.round(width))) : DEFAULT_PANE_PX;
+
+const setWidth = (layout: SplitLayout, index: number, width: number): SplitLayout => {
+    const pane = layout.panes[index];
+    const next = clampPaneWidth(width);
+
+    return pane === undefined || pane.width === next ? layout : { ...layout, panes: replacePane(layout, index, { ...pane, width: next }) };
 };
 
 const resize = (layout: SplitLayout, sizes: Record<string, number>): SplitLayout => {
@@ -297,7 +317,7 @@ const prune = (layout: SplitLayout, isValid: (threadId: string) => boolean): Spl
         if (tabs.length > 0) {
             const at = tabs.indexOf(oldActive);
 
-            kept.push({ from, oldActive, pane: { active: at === -1 ? Math.min(pane.active, tabs.length - 1) : at, tabs } });
+            kept.push({ from, oldActive, pane: { ...pane, active: at === -1 ? Math.min(pane.active, tabs.length - 1) : at, tabs } });
         }
     }
 
@@ -340,13 +360,16 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
             return openTab(layout, action.threadId, action.isBusy);
         }
         case "openBeside": {
-            return openBeside(layout, action.threadId, action.after);
+            return openBeside(layout, action.threadId, action.after, action.maxPanes);
         }
         case "prune": {
             return prune(layout, action.isValid);
         }
         case "resize": {
             return resize(layout, action.sizes);
+        }
+        case "setWidth": {
+            return setWidth(layout, action.index, action.width);
         }
         default: {
             return layout;
@@ -359,7 +382,7 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
  * an earlier pane or tab are dropped, tabs are capped at `MAX_TABS`, and an active tab that is lost falls back to the first.
  */
 const parsePane = (value: unknown, seen: Set<string>): SplitPane | undefined => {
-    const raw = typeof value === "object" && value !== null ? (value as { active?: unknown; tabs?: unknown }) : undefined;
+    const raw = typeof value === "object" && value !== null ? (value as { active?: unknown; tabs?: unknown; width?: unknown }) : undefined;
     let stored: unknown[] = [];
 
     if (isPaneId(value)) {
@@ -386,7 +409,11 @@ const parsePane = (value: unknown, seen: Set<string>): SplitPane | undefined => 
         return undefined;
     }
 
-    return { active: Math.max(0, tabs.indexOf(activeId as string)), tabs };
+    return {
+        active: Math.max(0, tabs.indexOf(activeId as string)),
+        tabs,
+        ...(typeof raw?.width === "number" && Number.isFinite(raw.width) && { width: clampPaneWidth(raw.width) }),
+    };
 };
 
 /** Validates a stored layout, migrating the old one-chat-per-pane shape; anything malformed falls back to the empty layout. Never throws. */
@@ -406,7 +433,8 @@ export const parseSplitLayout = (value: unknown): SplitLayout => {
     let focus = 0;
 
     for (const [index, stored] of raw.panes.entries()) {
-        if (panes.length >= MAX_PANES) {
+        // Panes opened while they scrolled stay when that is turned off again: only a new one is refused past `MAX_PANES`.
+        if (panes.length >= MAX_SCROLLING_PANES) {
             break;
         }
 

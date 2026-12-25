@@ -57,15 +57,7 @@ apps/web/src/features/chat/
 
 The `chat-ui-store.ts` manages which tab is active in the right sidebar:
 
-```typescript
-// Read current tab
-const activeTab = useChatUIStore(selectActiveRightSidebarTab); // default: "summary"
-
-// Switch to pins tab (e.g., after pinning a message)
-const setTab = useChatUIStore(selectSetActiveRightSidebarTab);
-
-setTab("pins");
-```
+Read it with `useChatUIStore(selectActiveRightSidebarTab)` (default `"summary"`), switch with `selectSetActiveRightSidebarTab` (e.g. to `"pins"` after a pin).
 
 Tabs: `"summary"` | `"prompts"` | `"variables"` | `"pins"` | `"files"` (and any future tabs added to thread-sidebar.tsx).
 
@@ -75,10 +67,10 @@ quotes into a message ([rules](../../../../../docs/agents/files-viewer-quote.md)
 component state only: never a query or mutation, `history`, storage, a URL or analytics (`files-tab.render.test.tsx` checks it). The open
 file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a `blob:` URL revoked on cleanup. Both are `lazy()`: keep them out of the entry chunk.
 
-**Requests** (`requests/`): a card that waits for the person (approval, question, secret, connector sign-in) draws itself in `RequestCard`,
-which shows it in the tray above the message box (`request-tray.tsx`, registered per chat) while open, and in the transcript otherwise.
-Keep the card's state above `RequestCard`: it remounts between the two. Its buttons are `RequestButton` / `RequestChoiceButton`, which
-carry the keys `use-request-keys.ts` acts on: only the first card, only while nothing has the focus. A new kind of request does the same.
+**Requests** (`requests/`): a card that waits for the person draws itself in `RequestCard`: in the tray above the message box while open, else in the
+transcript. It remounts between the two, so keep its state above it. Its buttons are `RequestButton` / `RequestChoiceButton`, which carry the keys.
+
+**Scrolling panes** (`split/scrolling-panes.tsx`, Labs, off by default): past three panes only the chats in view, the last few seen and those with queued messages are mounted (`use-live-panes.ts`): each holds live subscriptions.
 
 ## ANTI-PATTERNS
 

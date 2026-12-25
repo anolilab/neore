@@ -203,13 +203,16 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
     return null;
 };
 
+const NONE_PAUSED: ReadonlyArray<string> = [];
+
 /**
  * One reader per open chat that the sidebar's data does not cover and nothing else observes live: a pane's active chat and the chat in
- * the address already hold a live read of the chat, and a one-shot read on the same key would switch that subscription off.
+ * the address already hold a live read of the chat, and a one-shot read on the same key would switch that subscription off. A pane out of
+ * view (`pausedIds`) has not mounted its chat, so it is read like a background tab.
  * Nothing reads before the session is in and the list has answered: until then every chat looks unlisted, and a read refused for want
  * of a session must not close anyone's tab.
  */
-export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId }) => {
+export const TabThreadReaders: FC<{ pausedIds?: ReadonlyArray<string>; routeThreadId?: string }> = ({ pausedIds = NONE_PAUSED, routeThreadId }) => {
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
     const shown = useSplitLayoutStore(useShallow((state) => activeThreadIds(state.layout)));
     const { isAuthenticated, isLoading } = useLunoraAuth();
@@ -219,7 +222,11 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
         return null;
     }
 
-    const skipped = new Set([...[...lunora, ...temporary].map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
+    const skipped = new Set([
+        ...[...lunora, ...temporary].map((row) => String(row._id)),
+        ...shown.filter((id) => !pausedIds.includes(id)),
+        ...(routeThreadId === undefined ? [] : [routeThreadId]),
+    ]);
 
     return ids.filter((id) => !skipped.has(id)).map((id) => <TabThreadReader key={id} threadId={id} />);
 };

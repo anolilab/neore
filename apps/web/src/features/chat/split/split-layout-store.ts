@@ -14,7 +14,16 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { onSessionSwitchClear, peekParkedModelState, saveParkedModelState } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import {
+    activeThreadIds,
+    findTab,
+    initialSplitLayout,
+    MAX_PANES,
+    MAX_SCROLLING_PANES,
+    openThreadIds,
+    parseSplitLayout,
+    splitLayoutReducer,
+} from "./split-layout";
 import type { TabInfo } from "./tab-info";
 
 export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
@@ -146,10 +155,17 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 dispatch: (action) => {
                     const before = get().layout;
                     const isOpening = action.type === "open" || action.type === "show";
-                    const next = splitLayoutReducer(
-                        before,
-                        isOpening ? { ...action, isBusy: (id) => !get().isBusyKnown || get().busyThreads[id] !== undefined } : action,
-                    );
+                    let sent = action;
+
+                    if (isOpening) {
+                        sent = { ...action, isBusy: (id) => !get().isBusyKnown || get().busyThreads[id] !== undefined };
+                    } else if (action.type === "openBeside") {
+                        const isScrolling = useUIStateStore.getState().preferences.scrollingPanes === true;
+
+                        sent = { maxPanes: isScrolling ? MAX_SCROLLING_PANES : MAX_PANES, ...action };
+                    }
+
+                    const next = splitLayoutReducer(before, sent);
 
                     if (next === before) {
                         return;

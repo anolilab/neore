@@ -98,6 +98,8 @@ export type UserPreferences = {
     onboardingCompleted: boolean;
     /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
     resizeOffUsers?: Record<string, true>;
+    /** Labs, this browser only: the split view's panes keep their width and scroll sideways (`features/chat/split/scrolling-panes`). Absent means off. */
+    scrollingPanes?: boolean;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
     /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is "Mine". */
     sharedViewUsers?: Record<string, true>;

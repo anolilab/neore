@@ -1853,6 +1853,10 @@ msgstr "{server} · do {until}"
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 msgstr "{shortened, plural, one {# nazwę skrócono} few {# nazwy skrócono} many {# nazw skrócono} other {# nazwy skrócono}} do {titleLimit} znaków."
 
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "{shown} pixels"
+msgstr "{shown} pikseli"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "{shown}. {queuedNote}"
 msgstr "{shown}. {queuedNote}"
@@ -7563,6 +7567,7 @@ msgstr "czat"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
@@ -8800,6 +8805,10 @@ msgstr "Koloruj dni według"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Column {index}"
 msgstr "Kolumna {index}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "columns"
+msgstr "kolumny"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
@@ -15318,6 +15327,7 @@ msgid "Experience"
 msgstr "Doświadczenie"
 
 #: src/features/marketing/data/models-data.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "experimental"
 msgstr "eksperymentalny"
 
@@ -16734,6 +16744,10 @@ msgstr "Obraz wyróżniający"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Features"
 msgstr "Funkcje"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Features still being tried out. They may change or go away."
+msgstr "Funkcje w fazie prób. Mogą się zmienić lub zniknąć."
 
 #. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -20066,6 +20080,10 @@ msgstr "W Ustawienia > Klucze API dodaj App ID, App Secret, Verification Token i
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "W Ustawienia > Klucze API dodaj AppID, AppSecret, Token i EncodingAESKey w sekcji „Klucze botów komunikatorów”."
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgstr "W widoku podzielonym każdy czat zachowuje swoją szerokość, a rząd czatów przewija się w bok, z przeglądem nad nim. Mieści się do ośmiu czatów. Dotyczy tylko tej przeglądarki."
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
 msgstr "Na stanie"
@@ -21205,6 +21223,11 @@ msgstr "Etykieta (opcjonalnie)"
 #: src/features/develop/components/issue-filters.tsx
 msgid "Labels"
 msgstr "Etykiety"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Labs"
+msgstr "Labs"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -28476,6 +28499,14 @@ msgstr "Zastąp domyślnego dostawcę AI własnym kluczem API. Twój klucz będz
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "Zastąp domyślnych dostawców wyszukiwania i pobierania własnymi kluczami API do wyszukiwania w sieci i wyodrębniania treści z URL."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "overview"
+msgstr "przegląd"
+
+#: src/features/chat/split/pane-overview.tsx
+msgid "Overview of the open panes"
+msgstr "Przegląd otwartych paneli"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Overwrite"
 msgstr "Nadpisz"
@@ -28625,6 +28656,10 @@ msgstr "Panama"
 #: src/features/code/components/code-workspace.tsx
 msgid "Pane {0}"
 msgstr "Panel {0}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "panes"
+msgstr "panele"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Paraguay"
@@ -33689,6 +33724,19 @@ msgstr "Przewiń na dół"
 msgid "Scroll up one page"
 msgstr "Przewiń o stronę w górę"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Scrolling Panes"
+msgstr "Przewijane panele"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes disabled"
+msgstr "Przewijane panele wyłączone"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes enabled"
+msgstr "Przewijane panele włączone"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 msgid "Seamless Loop"
 msgstr "Płynna pętla"
@@ -35302,6 +35350,10 @@ msgstr "Pokazuje, o co zapytano narzędzia i co zwróciły, z ukrytymi sekretami
 msgid "shrink"
 msgstr "zmniejsz"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "side by side"
+msgstr "obok siebie"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Czat boczny"
@@ -36382,6 +36434,7 @@ msgid "Split right"
 msgstr "Podziel w prawo"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Split View"
 msgstr "Widok podzielony"
 
@@ -40995,6 +41048,10 @@ msgstr "Ten czat jest zbyt długi, aby go skopiować."
 msgid "This chat is too long to share as a snapshot."
 msgstr "Ten czat jest zbyt długi, aby udostępnić go jako migawkę."
 
+#: src/features/chat/split/chat-split-view.tsx
+msgid "This chat loads when it is in view."
+msgstr "Ten czat wczyta się, gdy będzie widoczny."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "Ten czat działa teraz w innym folderze lub na innym komputerze niż zapisany stan, więc nie można go tu przywrócić."
@@ -43028,6 +43085,10 @@ msgstr "Włącz pamięć"
 msgid "Turn on memory to import a file."
 msgstr "Włącz pamięć, aby zaimportować plik."
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgstr "Aby z tego skorzystać, włącz powyżej widok podzielony. Każdy czat zachowa wtedy swoją szerokość, a rząd czatów będzie przewijać się w bok."
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Włącz widok plików dla tego folderu w oknie komputera aplikacji Neore, w sekcji „Funkcje folderu”."
@@ -43178,6 +43239,7 @@ msgid "UAE"
 msgstr "ZEA"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "UI Preferences"
 msgstr "Preferencje interfejsu"
 
@@ -45017,6 +45079,7 @@ msgid "Waiting for you to sign in"
 msgstr "Oczekiwanie na twoje zalogowanie się"
 
 #: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -45028,6 +45091,7 @@ msgstr "Oczekiwanie na twoją odpowiedź"
 msgid "Waiting for your answer in {0}"
 msgstr "Czeka na twoją odpowiedź w: {0}"
 
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -45721,6 +45785,10 @@ msgstr "Szeroki baner"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "Szerokość"
+
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "Width of pane {position}"
+msgstr "Szerokość panelu {position}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Will be added at the reply's next step."

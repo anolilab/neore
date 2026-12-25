@@ -1852,6 +1852,10 @@ msgstr "{server} · until {until}"
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 msgstr "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "{shown} pixels"
+msgstr "{shown} pixels"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "{shown}. {queuedNote}"
 msgstr "{shown}. {queuedNote}"
@@ -7562,6 +7566,7 @@ msgstr "chat"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
@@ -8799,6 +8804,10 @@ msgstr "Colour days by"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Column {index}"
 msgstr "Column {index}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "columns"
+msgstr "columns"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
@@ -15317,6 +15326,7 @@ msgid "Experience"
 msgstr "Experience"
 
 #: src/features/marketing/data/models-data.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "experimental"
 msgstr "experimental"
 
@@ -16733,6 +16743,10 @@ msgstr "Featured image"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Features"
 msgstr "Features"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Features still being tried out. They may change or go away."
+msgstr "Features still being tried out. They may change or go away."
 
 #. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -20065,6 +20079,10 @@ msgstr "In Settings > API Keys add the App ID, App Secret, Verification Token an
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgstr "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
 msgstr "In stock"
@@ -21204,6 +21222,11 @@ msgstr "Label (optional)"
 #: src/features/develop/components/issue-filters.tsx
 msgid "Labels"
 msgstr "Labels"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Labs"
+msgstr "Labs"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -28475,6 +28498,14 @@ msgstr "Override the default AI provider with your own API key. Your key will be
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "overview"
+msgstr "overview"
+
+#: src/features/chat/split/pane-overview.tsx
+msgid "Overview of the open panes"
+msgstr "Overview of the open panes"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Overwrite"
 msgstr "Overwrite"
@@ -28624,6 +28655,10 @@ msgstr "Panama"
 #: src/features/code/components/code-workspace.tsx
 msgid "Pane {0}"
 msgstr "Pane {0}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "panes"
+msgstr "panes"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Paraguay"
@@ -33688,6 +33723,19 @@ msgstr "Scroll to bottom"
 msgid "Scroll up one page"
 msgstr "Scroll up one page"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Scrolling Panes"
+msgstr "Scrolling Panes"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes disabled"
+msgstr "Scrolling panes disabled"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes enabled"
+msgstr "Scrolling panes enabled"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 msgid "Seamless Loop"
 msgstr "Seamless Loop"
@@ -35301,6 +35349,10 @@ msgstr "Shows what the tools were asked and what they returned, with secrets hid
 msgid "shrink"
 msgstr "shrink"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "side by side"
+msgstr "side by side"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "Side chat"
@@ -36381,6 +36433,7 @@ msgid "Split right"
 msgstr "Split right"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Split View"
 msgstr "Split View"
 
@@ -40994,6 +41047,10 @@ msgstr "This chat is too long to copy."
 msgid "This chat is too long to share as a snapshot."
 msgstr "This chat is too long to share as a snapshot."
 
+#: src/features/chat/split/chat-split-view.tsx
+msgid "This chat loads when it is in view."
+msgstr "This chat loads when it is in view."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
@@ -43027,6 +43084,10 @@ msgstr "Turn on memory"
 msgid "Turn on memory to import a file."
 msgstr "Turn on memory to import a file."
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgstr "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
@@ -43177,6 +43238,7 @@ msgid "UAE"
 msgstr "UAE"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "UI Preferences"
 msgstr "UI Preferences"
 
@@ -45016,6 +45078,7 @@ msgid "Waiting for you to sign in"
 msgstr "Waiting for you to sign in"
 
 #: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -45027,6 +45090,7 @@ msgstr "Waiting for your answer"
 msgid "Waiting for your answer in {0}"
 msgstr "Waiting for your answer in {0}"
 
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -45720,6 +45784,10 @@ msgstr "Wide banner"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "Width"
+
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "Width of pane {position}"
+msgstr "Width of pane {position}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Will be added at the reply's next step."

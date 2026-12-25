@@ -37,6 +37,8 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
             label: msg`Resize attached images`,
             section: msg`Behavior`,
         },
+        { keywords: [msg`panes`, msg`side by side`, msg`columns`], label: msg`Split View`, section: msg`UI Preferences` },
+        { keywords: [msg`panes`, msg`side by side`, msg`experimental`, msg`overview`], label: msg`Scrolling Panes`, section: msg`Labs` },
         { keywords: [msg`language`, msg`locale`, msg`translation`], label: msg`Default AI Response Language`, section: msg`Language & Localization` },
         { keywords: [msg`voice`, msg`speech`, msg`microphone`], label: msg`Default Dictation Language`, section: msg`Language & Localization` },
         { keywords: [msg`city`, msg`country`, msg`place`], label: msg`Location`, section: msg`Language & Localization` },

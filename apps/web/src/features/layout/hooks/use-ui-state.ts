@@ -92,6 +92,7 @@ type UserPreferencesHookReturn = UserPreferences & {
     setHidePersonalInfo: (hidePersonalInfo: boolean) => void;
     setLastChatId: (lastChatId?: string) => void;
     setOnboardingCompleted: (onboardingCompleted: boolean) => void;
+    setScrollingPanes: (scrollingPanes: boolean) => void;
     setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => void;
     setShowTimestamps: (showTimestamps: boolean) => void;
     setSoundEffects: (soundEffects: boolean) => void;
@@ -274,6 +275,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
             hidePersonalInfo: userSettings?.hidePersonalInfo ?? uiPreferences.hidePersonalInfo,
             lastChatId: userSettings?.lastChatId ?? uiPreferences.lastChatId,
             onboardingCompleted: userSettings?.onboardingCompleted ?? uiPreferences.onboardingCompleted,
+            scrollingPanes: uiPreferences.scrollingPanes === true,
             sendBehavior: isSendBehavior(storedSendBehavior) ? storedSendBehavior : uiPreferences.sendBehavior,
             showTimestamps: uiPreferences.showTimestamps,
             soundEffects: uiPreferences.soundEffects,
@@ -310,6 +312,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
         setOnboardingCompleted: (onboardingCompleted: boolean) => {
             updateUserSettings({ onboardingCompleted });
         },
+        setScrollingPanes: (scrollingPanes: boolean) => setUserPreferencesAction({ scrollingPanes }),
         setSendBehavior: (sendBehavior: UserPreferences["sendBehavior"]) => {
             updateUserSettings({ sendBehavior });
         },
@@ -334,6 +337,10 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
 
             if ("soundEffects" in prefs) {
                 clientSide.soundEffects = prefs.soundEffects;
+            }
+
+            if ("scrollingPanes" in prefs) {
+                clientSide.scrollingPanes = prefs.scrollingPanes;
             }
 
             if ("splitViewEnabled" in prefs) {

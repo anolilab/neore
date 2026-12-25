@@ -1853,6 +1853,10 @@ msgstr "{server} · 截至 {until}"
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
 msgstr "已将 {shortened, plural, other {# 个名称}}缩短为 {titleLimit} 个字符。"
 
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "{shown} pixels"
+msgstr "{shown} 像素"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "{shown}. {queuedNote}"
 msgstr "{shown}。{queuedNote}"
@@ -7563,6 +7567,7 @@ msgstr "聊天"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
 #: src/features/chat/split/chat-split-view.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
@@ -8800,6 +8805,10 @@ msgstr "日期着色依据"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "Column {index}"
 msgstr "第 {index} 列"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "columns"
+msgstr "列"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx
@@ -15318,6 +15327,7 @@ msgid "Experience"
 msgstr "经历"
 
 #: src/features/marketing/data/models-data.ts
+#: src/features/settings/lib/settings-keywords.ts
 msgid "experimental"
 msgstr "实验性"
 
@@ -16734,6 +16744,10 @@ msgstr "特色图片"
 #: src/features/marketing/components/landing-footer.tsx
 msgid "Features"
 msgstr "功能"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Features still being tried out. They may change or go away."
+msgstr "仍在试用的功能，可能会更改或移除。"
 
 #. placeholder {0}: shownFeatures.join(", ")
 #: src/features/prompts/components/prompt-form-dialog.tsx
@@ -20066,6 +20080,10 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "In Split View, each chat keeps its width and the row of chats scrolls sideways, with an overview above it. Up to eight chats fit. Applies to this browser only."
+msgstr "在分屏视图中，每个聊天保持自己的宽度，聊天行可横向滚动，上方显示概览。最多可容纳八个聊天。仅适用于此浏览器。"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "In stock"
 msgstr "有库存"
@@ -21205,6 +21223,11 @@ msgstr "标签（可选）"
 #: src/features/develop/components/issue-filters.tsx
 msgid "Labels"
 msgstr "标签"
+
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Labs"
+msgstr "实验功能"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -28476,6 +28499,14 @@ msgstr "用你自己的 API 密钥替代默认的 AI 提供商。你的密钥将
 msgid "Override the default search and retrieval providers with your own API keys for web search and URL content extraction."
 msgstr "用你自己的 API 密钥替代默认的搜索和检索提供商，用于网络搜索和 URL 内容提取。"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "overview"
+msgstr "概览"
+
+#: src/features/chat/split/pane-overview.tsx
+msgid "Overview of the open panes"
+msgstr "已打开窗格概览"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Overwrite"
 msgstr "覆盖"
@@ -28625,6 +28656,10 @@ msgstr "巴拿马"
 #: src/features/code/components/code-workspace.tsx
 msgid "Pane {0}"
 msgstr "窗格 {0}"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "panes"
+msgstr "窗格"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Paraguay"
@@ -33689,6 +33724,19 @@ msgstr "滚动到底部"
 msgid "Scroll up one page"
 msgstr "向上滚动一页"
 
+#: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Scrolling Panes"
+msgstr "滚动窗格"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes disabled"
+msgstr "已停用滚动窗格"
+
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Scrolling panes enabled"
+msgstr "已启用滚动窗格"
+
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 msgid "Seamless Loop"
 msgstr "无缝循环"
@@ -35302,6 +35350,10 @@ msgstr "显示向工具提出的请求及其返回结果，机密信息已隐藏
 msgid "shrink"
 msgstr "缩小"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "side by side"
+msgstr "并排"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "侧边聊天"
@@ -36382,6 +36434,7 @@ msgid "Split right"
 msgstr "向右拆分"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "Split View"
 msgstr "分屏视图"
 
@@ -40995,6 +41048,10 @@ msgstr "此聊天太长，无法复制。"
 msgid "This chat is too long to share as a snapshot."
 msgstr "此聊天过长，无法作为快照分享。"
 
+#: src/features/chat/split/chat-split-view.tsx
+msgid "This chat loads when it is in view."
+msgstr "此聊天在可见时加载。"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "此聊天现在运行在与已保存状态不同的文件夹或电脑上，因此无法在此恢复。"
@@ -43028,6 +43085,10 @@ msgstr "开启记忆"
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Turn on Split View above to use this. Each chat then keeps its width and the row of chats scrolls sideways."
+msgstr "请先在上方启用分屏视图。之后每个聊天保持自己的宽度，聊天行可横向滚动。"
+
 #: src/features/chat/files/files-notice.tsx
 msgid "Turn on the files view for this folder in the Neore app's computer window, under Folder features."
 msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为此文件夹开启文件视图。"
@@ -43178,6 +43239,7 @@ msgid "UAE"
 msgstr "阿联酋"
 
 #: src/features/settings/components/account/account-settings.tsx
+#: src/features/settings/lib/settings-keywords.ts
 msgid "UI Preferences"
 msgstr "界面偏好"
 
@@ -45017,6 +45079,7 @@ msgid "Waiting for you to sign in"
 msgstr "正在等待你登录"
 
 #: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -45028,6 +45091,7 @@ msgstr "正在等待你的回答"
 msgid "Waiting for your answer in {0}"
 msgstr "正在“{0}”中等待你的回答"
 
+#: src/features/chat/split/pane-overview.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
@@ -45721,6 +45785,10 @@ msgstr "宽横幅"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "宽度"
+
+#: src/features/chat/split/scrolling-panes.tsx
+msgid "Width of pane {position}"
+msgstr "窗格 {position} 的宽度"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Will be added at the reply's next step."
