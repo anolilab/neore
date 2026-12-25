@@ -156,6 +156,7 @@ for a schema table that is neither policed nor listed:
 
 | procedure | kind | builder | resources | ownership check | status |
 | --- | --- | --- | --- | --- | --- |
+| `acp_computer_threads.listComputerThreads` | query | authQuery | acpSessions, threads | caller-scoped (every read filters by `userId == caller`) | ok — new; another person's device id finds nothing; rows are the sidebar's own projection (`listThreadItem`), so a locked chat is its stub |
 | `acp_functions.getHostSession` | query | authQuery | acpSessions, persistentStreams | row.userId == caller AND row.threadId == arg | ok — new; a stranger's or non-host thread id answers null; no device id of anyone else, no path (the folder's id is a hash of it, shown to the owner only); `lastEndReason` is read off the caller's own last stream; `move` is the marker's state and a closed reason (read off the row, nothing more) |
 | `acp_functions.listHostSessions` | query | authQuery | acpSessions | caller-scoped (ctx.user) | ok — new; labels, status, the folder's id (a hash of its path) and the capability report only; paths never reach the backend |
 | `acp_functions.getThreadCapabilities` | query | authQuery | threads, acpSessions | `resolveThreadReadAccess` (owner or live grant, unlocked); on the host branch only, AND session.userId == caller | ok — new; a stranger's, locked, public-only or missing thread answers null; a host thread is never shared, so its report is the owner's alone; the local-browser answer reads only the owner's own endpoints, a grantee gets the cloud declaration |
