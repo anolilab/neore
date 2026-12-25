@@ -322,6 +322,9 @@ catalogs:
       specifier: 6.3.1
       version: 6.3.1
   build:
+    '@cloudflare/containers':
+      specifier: 0.3.7
+      version: 0.3.7
     '@cloudflare/vite-plugin':
       specifier: 1.72.3
       version: 1.72.3
@@ -3452,6 +3455,40 @@ importers:
         specifier: catalog:build
         version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2)
 
+  services/document-jobs:
+    dependencies:
+      '@cloudflare/containers':
+        specifier: catalog:build
+        version: 0.3.7
+    devDependencies:
+      '@anolilab/eslint-config':
+        specifier: catalog:lint
+        version: 31.0.3(cff33a2d4fb42603ada69a3c8b69a22b)
+      '@anolilab/prettier-config':
+        specifier: catalog:lint
+        version: 11.0.0(prettier@3.10.3)
+      '@cloudflare/workers-types':
+        specifier: catalog:build
+        version: 5.20261217.1
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.12
+      eslint:
+        specifier: catalog:lint
+        version: 10.17.0(jiti@2.7.0)(supports-color@10.2.2)
+      prettier:
+        specifier: catalog:lint
+        version: 3.10.3
+      typescript:
+        specifier: catalog:tsc
+        version: 6.0.3
+      vitest:
+        specifier: catalog:test
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.1.0(@napi-rs/canvas@1.2.1)(@noble/hashes@2.5.1))(msw@3.0.13(@types/node@26.6.12)(graphql@16.11.0)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      wrangler:
+        specifier: catalog:build
+        version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2)
+
   services/document-parser:
     devDependencies:
       '@anolilab/eslint-config':
@@ -5123,6 +5160,9 @@ packages:
   '@clack/prompts@1.9.0':
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
+
+  '@cloudflare/containers@0.3.7':
+    resolution: {integrity: sha512-DM9dm3FnIBSyiSJ1FLavKwl/lk3oAmTaynCzZQ9pZR0ncRPquSxkxd8Nu2MFILxmDDsPkxKsSNEh9mHHMty4Fw==}
 
   '@cloudflare/kv-asset-handler@0.5.1':
     resolution: {integrity: sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww==}
@@ -27062,6 +27102,8 @@ snapshots:
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.4
       sisteransi: 2.0.1
+
+  '@cloudflare/containers@0.3.7': {}
 
   '@cloudflare/kv-asset-handler@0.5.1': {}
 

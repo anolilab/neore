@@ -34,6 +34,11 @@ const alchemyScript = readFileSync(join(REPO_ROOT, "alchemy.run.ts"), "utf8");
 
 const ENGLISH_REGISTERED_DIRECTLY = /import en from "\.\.\/locales\/en\.js";[\s\S]*config\(en\(\)\)/u;
 
+// The line of the parser's `.dockerignore` that keeps Rust build output out of the image, and a backend binding of document-jobs (there is none yet).
+const DOCKERIGNORE_TARGET = /^\*\*\/target$/mu;
+const DOCUMENT_JOBS_GUARD = /if \(documentJobsEnabled\) \{([^}]*)\}/u;
+const DOCUMENT_JOBS_BINDING = /SERVICE_DOCUMENT_JOBS/u;
+
 const WORKER_CALL_START = /Cloudflare\.Worker\("([^"]+)",\s*\{/u;
 const ENGLISH_ONLY_RE_EXPORT = /^export \{ default as en \} from "[^"]+\/en\.js";$/u;
 
@@ -60,7 +65,17 @@ const workerCalls = (() => {
 describe("deployed Worker bundles", () => {
     it("finds every bundled Worker in alchemy.run.ts", () => {
         expect(new Set(workerCalls.map(({ name }) => name))).toStrictEqual(
-            new Set(["advisor-companion", "browser-renderer", "document-parser", "llm-gateway", "neore-backend", "nsfw-checker", "preview-relay", "website"]),
+            new Set([
+                "advisor-companion",
+                "browser-renderer",
+                "document-jobs",
+                "document-parser",
+                "llm-gateway",
+                "neore-backend",
+                "nsfw-checker",
+                "preview-relay",
+                "website",
+            ]),
         );
     });
 
@@ -97,6 +112,49 @@ describe("deployed Worker bundles", () => {
         // ... and the deploy refuses to start without that output.
         // eslint-disable-next-line no-template-curly-in-string -- the needle IS template-literal source text searched for in alchemy.run.ts
         expect(alchemyScript).toContain("existsSync(`./services/document-parser/build/${file}`)");
+    });
+
+    it("deploys document-jobs as a private Worker with its container, and leaves the backend's parser binding alone", () => {
+        const jobs = workerCalls.find(({ name }) => name === "document-jobs");
+        const dockerignore = readFileSync(join(REPO_ROOT, "services/document-parser/.dockerignore"), "utf8");
+
+        expect(jobs?.options).toContain("workersDev: false,");
+        expect(jobs?.options).toContain('main: "./services/document-jobs/src/index.ts",');
+        // The Worker's class is the one the container is bound under, built from the OCR Dockerfile (Alchemy passes no build args).
+        expect(jobs?.options).toContain('ExtractionJob: Cloudflare.Container("ExtractionJob", {');
+        expect(jobs?.options).toContain('dockerfile: "Dockerfile.ocr",');
+        expect(jobs?.options).toContain('instanceType: "standard-1",');
+        expect(readFileSync(join(REPO_ROOT, "services/document-parser/Dockerfile.ocr"), "utf8")).toContain("ARG OCR=1");
+        // The secret is bound from the environment, never written in the script, and `target/` stays out of the build context.
+        expect(jobs?.options).toContain("INTERNAL_SECRET: secret(documentJobsSecret)");
+        expect(dockerignore).toMatch(DOCKERIGNORE_TARGET);
+        // Not bound to anything else yet: the backend still calls the wasm parser.
+        expect(alchemyScript).toContain("SERVICE_DOCUMENT_PARSER: DocumentParser,");
+        expect(alchemyScript).not.toMatch(DOCUMENT_JOBS_BINDING);
+    });
+
+    it('creates nothing of document-jobs unless DOCUMENT_JOBS_ENABLED is "true", and passes the switch to deploy and drift', () => {
+        // Only a `yield*` creates a resource: the declarations above are inert. With the variable unset, the guard is false and
+        // neither the Worker (with its container image build) nor either queue is yielded, and no other `yield*` names them.
+        expect(alchemyScript).toContain('const documentJobsEnabled = process.env.DOCUMENT_JOBS_ENABLED === "true";');
+
+        const guarded = alchemyScript.match(DOCUMENT_JOBS_GUARD)?.[1] ?? "";
+
+        expect(guarded).toContain("yield* DocumentJobs;");
+        expect(guarded).toContain("yield* DocumentExtractionsDlq;");
+        expect(alchemyScript.match(/yield\* DocumentJobs\b/gu)).toHaveLength(1);
+        expect(alchemyScript.match(/yield\* DocumentExtractionsDlq\b/gu)).toHaveLength(1);
+        // Bound as another Worker's env, `DocumentExtractions` would be created with that Worker: only DocumentJobs binds it.
+        expect(alchemyScript.match(/DOCUMENT_EXTRACTIONS: DocumentExtractions,/gu)).toHaveLength(1);
+
+        for (const workflow of ["deploy.yml", "drift.yml"]) {
+            const text = readFileSync(join(REPO_ROOT, ".github/workflows", workflow), "utf8");
+
+            // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
+            expect(text, workflow).toContain('DOCUMENT_JOBS_ENABLED: "${{ vars.DOCUMENT_JOBS_ENABLED }}"');
+            // eslint-disable-next-line no-template-curly-in-string -- the needles are GitHub Actions expressions
+            expect(text, workflow).toContain('DOCUMENT_JOBS_SECRET: "${{ secrets.DOCUMENT_JOBS_SECRET }}"');
+        }
     });
 
     it("builds what wrangler.jsonc loads", () => {
