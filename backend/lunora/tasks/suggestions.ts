@@ -22,7 +22,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { containsSecret } from "../lib/secret-redaction";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { readMemoryEnabled } from "../memory/functions";
-import { insertTask, normalizeTaskText } from "./functions";
+import { insertTask, normalizeTaskText, taskOrganizationOf } from "./functions";
 import {
     MAX_DECIDED_SUGGESTIONS_PER_STATUS,
     MAX_PENDING_SUGGESTIONS,
@@ -144,7 +144,7 @@ export const acceptTaskSuggestion = authMutation
         const { now } = ctx;
         const { recurring, taskId } = await insertTask(
             ctx,
-            { now, organizationId: ctx.user.activeOrganization?.id, userId },
+            { now, organizationId: await taskOrganizationOf(ctx, userId), userId },
             { cronExpression: row.cronExpression, dependsOn: [], instructions: row.instructions, timezone: row.timezone, title: row.title },
         );
 

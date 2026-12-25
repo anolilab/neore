@@ -33,8 +33,8 @@ use xberg::{
 
 use self::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractWarning, ExtractedPage, ExtractedTable,
-    append_diagram_text, decode_text, is_docx, is_paged, is_slides, may_be_slides, prune_nulls,
-    retry_as_plain_text, strip_heading_attributes, warning_message,
+    MAX_TEXT_BYTES, append_diagram_text, decode_text, is_docx, is_paged, is_slides, may_be_slides,
+    prune_nulls, retry_as_plain_text, strip_heading_attributes, too_much_text, warning_message,
 };
 #[cfg(feature = "worker-rt")]
 use self::shape::{
@@ -87,7 +87,7 @@ fn security_limits() -> SecurityLimits {
     SecurityLimits {
         max_pages: Some(MAX_PAGES),
         max_archive_size: 48 * 1024 * 1024,
-        max_content_size: 32 * 1024 * 1024,
+        max_content_size: MAX_TEXT_BYTES,
         ..SecurityLimits::default()
     }
 }
@@ -184,6 +184,10 @@ pub enum ExtractFailure {
     Xberg(xberg::XbergError),
     /// The package was not handed to xberg, for this reason.
     Refused(&'static str),
+    /// A text file that passes `max` bytes (`SecurityLimits::max_content_size`) once it is decoded to UTF-8.
+    TooMuchText {
+        max: usize,
+    },
     /// The document was read, and holds no text. `scanned`: a PDF that has pages.
     NoText {
         scanned: bool,
@@ -196,6 +200,7 @@ enum FailureKind {
     Unsupported,
     Unreadable,
     TooManyPages,
+    TooLarge,
     NoText,
     Unexpected,
 }
@@ -228,6 +233,7 @@ impl ExtractFailure {
                 _ => FailureKind::Unexpected,
             },
             Self::Refused(_) => FailureKind::Unreadable,
+            Self::TooMuchText { .. } => FailureKind::TooLarge,
             Self::NoText { .. } => FailureKind::NoText,
         }
     }
@@ -250,6 +256,7 @@ impl ExtractFailure {
 
     fn status(&self) -> u16 {
         match self.kind() {
+            FailureKind::TooLarge => 413,
             FailureKind::Unsupported => 415,
             FailureKind::Unreadable | FailureKind::TooManyPages | FailureKind::NoText => 422,
             FailureKind::Unexpected => 500,
@@ -270,17 +277,19 @@ impl ExtractFailure {
             FailureKind::Unsupported => "unsupported_format",
             FailureKind::Unreadable => "unreadable",
             FailureKind::TooManyPages => "too_many_pages",
+            FailureKind::TooLarge => "text_too_large",
             FailureKind::NoText => "no_text",
             FailureKind::Unexpected => "extraction_failed",
         }
     }
 
-    /// What the caller sees; xberg's own wording stays in the log.
+    /// What the caller sees, never xberg's own wording.
     fn message(&self) -> &'static str {
         match self.kind() {
             FailureKind::Unsupported => "Unsupported format",
             FailureKind::Unreadable => "Could not parse this document",
             FailureKind::TooManyPages => "Too many pages",
+            FailureKind::TooLarge => "File too large",
             FailureKind::NoText => "No text in this document",
             FailureKind::Unexpected => "Extraction failed",
         }
@@ -317,16 +326,22 @@ impl ExtractFailure {
             )
             .with_reason("too_many_pages")
             .with_max_pages(max_pages),
+            Self::TooMuchText { max } => too_much_text(*max),
             _ => ErrorBody::new(self.message(), None),
         }
     }
 
-    fn details(&self) -> Option<String> {
+    /// What the log says. xberg's message can quote the document, so only its kind of error is named.
+    fn log_label(&self) -> Option<String> {
         match self {
-            Self::Empty(item) => item.as_ref().map(|item| format!("{item:?}")),
-            Self::Xberg(error) => Some(error.to_string()),
+            Self::Empty(item) => item.as_ref().map(|item| item.error_type.clone()),
+            // The variant's name: `Parsing { message: … }` is `Parsing`.
+            Self::Xberg(error) => format!("{error:?}")
+                .split(|c: char| !c.is_alphanumeric())
+                .next()
+                .map(str::to_owned),
             Self::Refused(reason) => Some((*reason).to_owned()),
-            Self::NoText { .. } => None,
+            Self::TooMuchText { .. } | Self::NoText { .. } => None,
         }
     }
 }
@@ -336,20 +351,23 @@ async fn run_xberg(
     mime_type: String,
     format: ContentFormat,
     options: &ExtractOptions,
-) -> xberg::Result<xberg::ExtractionResult> {
+) -> core::result::Result<xberg::ExtractionResult, ExtractFailure> {
     let config = config_with(format, &mime_type, options);
+    let max = options.limits.max_content_size;
 
     if mime_type == "text/plain" {
         // xberg reads text as UTF-8; hand it that (`decode_text`).
-        return xberg::extract(
-            ExtractInput::from_bytes(decode_text(body), mime_type, None),
-            &config,
-        )
-        .await;
+        let text = decode_text(body, max).ok_or(ExtractFailure::TooMuchText { max })?;
+
+        return xberg::extract(ExtractInput::from_bytes(text, mime_type, None), &config)
+            .await
+            .map_err(ExtractFailure::Xberg);
     }
 
     if !retry_as_plain_text(&mime_type) {
-        return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config).await;
+        return xberg::extract(ExtractInput::from_bytes(body, mime_type, None), &config)
+            .await
+            .map_err(ExtractFailure::Xberg);
     }
 
     // Only text is retried, so the clone is of a text file, never a large PDF.
@@ -362,13 +380,13 @@ async fn run_xberg(
         Err(xberg::XbergError::UnsupportedFormat(_)) => {
             // A type xberg has no reader for: decoded only now, so the types it does read
             // (HTML, XML, CSV) keep their bytes and detect their own charset.
-            xberg::extract(
-                ExtractInput::from_bytes(decode_text(body), "text/plain", None),
-                &config,
-            )
-            .await
+            let text = decode_text(body, max).ok_or(ExtractFailure::TooMuchText { max })?;
+
+            xberg::extract(ExtractInput::from_bytes(text, "text/plain", None), &config)
+                .await
+                .map_err(ExtractFailure::Xberg)
         }
-        other => other,
+        other => other.map_err(ExtractFailure::Xberg),
     }
 }
 
@@ -518,7 +536,7 @@ pub async fn extract_document_with(
     // without them, skipped, or failed, and none of those is the document's text.
     attribute_cap.refuse_if_hit()?;
 
-    let result = result.map_err(ExtractFailure::Xberg)?;
+    let result = result?;
     let first_error = result.errors.into_iter().next();
     let Some(mut document) = result.results.into_iter().next() else {
         return Err(ExtractFailure::Empty(first_error));
@@ -592,7 +610,6 @@ pub async fn extract_document_with(
             .map(|warning| ExtractWarning {
                 message: warning_message(&warning.source).to_owned(),
                 source: warning.source.into_owned(),
-                detail: warning.message.into_owned(),
             })
             .collect(),
     })
@@ -668,20 +685,20 @@ async fn handle_extract(mut req: Request) -> Result<Response> {
 
     match extract_document(body, mime_type, format).await {
         Ok(response) => {
-            // xberg's wording stays in the log: it can quote the document.
+            // Never xberg's own wording: it can quote the document.
             for warning in &response.warnings {
                 console_log!(
                     "extraction warning [{}]: {}",
                     warning.source,
-                    warning.detail
+                    warning.message
                 );
             }
 
             json(200, &response)
         }
         Err(failure) => {
-            if let Some(details) = failure.details() {
-                console_error!("extraction failed: {details}");
+            if let Some(label) = failure.log_label() {
+                console_error!("extraction failed: {label}");
             }
 
             json(failure.status(), &failure.body())
@@ -1024,7 +1041,7 @@ mod tests {
         ))
         .unwrap_err();
 
-        assert!(failure.details().is_some());
+        assert_eq!(failure.log_label().as_deref(), Some("UnsupportedFormat"));
         assert_eq!(failure.message(), "Unsupported format");
     }
 
@@ -1035,6 +1052,60 @@ mod tests {
             ContentFormat::Plain,
         ))
         .unwrap_err()
+    }
+
+    #[test]
+    fn answers_413_for_a_text_that_decodes_past_the_cap() {
+        // 11 MB of a byte that is three in UTF-8.
+        for mime in ["text/plain", "text/x-unknown"] {
+            let failure = failure_of(vec![0x80; 11 * 1024 * 1024], mime);
+            let body = serde_json::to_value(failure.body()).unwrap();
+
+            assert_eq!(failure.status(), 413, "{mime}");
+            assert_eq!(body["error"], "File too large");
+            assert_eq!(body["maxBytes"], MAX_TEXT_BYTES);
+            assert_eq!(body["reason"], "text_too_large");
+            assert_eq!(
+                body["details"],
+                "The text of a document can be at most 32 MB."
+            );
+        }
+    }
+
+    #[test]
+    fn caps_the_decoded_text_at_the_limits_it_runs_with() {
+        let euros = |max: usize| {
+            let mut options = ExtractOptions::worker();
+            options.limits.max_content_size = max;
+
+            block_on(extract_document_with(
+                vec![0x80; 1000],
+                "text/plain".to_owned(),
+                ContentFormat::Plain,
+                &options,
+            ))
+        };
+
+        assert_eq!(euros(3000).unwrap().content.trim(), "€".repeat(1000));
+        assert_eq!(
+            euros(2999).unwrap_err().body().max_bytes,
+            Some(2999),
+            "the refusal names the limit that applied"
+        );
+    }
+
+    #[test]
+    fn logs_the_kind_of_error_without_its_message() {
+        let failure = ExtractFailure::Xberg(xberg::XbergError::Other("Jane's salary".to_owned()));
+
+        assert_eq!(failure.log_label().as_deref(), Some("Other"));
+
+        let failure = ExtractFailure::Xberg(xberg::XbergError::Parsing {
+            message: "Jane's salary".to_owned(),
+            source: None,
+        });
+
+        assert_eq!(failure.log_label().as_deref(), Some("Parsing"));
     }
 
     #[test]
@@ -1335,7 +1406,7 @@ mod tests {
         .unwrap_err();
 
         assert_eq!(failure.message(), "Could not parse this document");
-        failure.details()
+        failure.log_label()
     }
 
     #[test]

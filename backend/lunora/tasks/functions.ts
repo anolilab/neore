@@ -16,6 +16,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { callerPlace } from "../auth/session-organization";
 import { assertNotPaused } from "../chat/lib/pause-scope";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchById, patchRow } from "../lib/patch";
@@ -286,13 +287,31 @@ const resolveCodingAgent = (input: TaskDefinitionInput): TaskDefinitionInput["co
     return { agent: input.codingAgent.agent, ...(branch && { branch }), openPr: input.codingAgent.openPr === true, repoUrl };
 };
 
+/** Why a task is not created when the request's sign-in names no space the server can confirm. */
+export const TASK_SPACE_UNKNOWN_MESSAGE = "Your sign-in could not be placed in a workspace, so the task was not created. Sign in again and retry.";
+
+/**
+ * The organization a task made by this request belongs to, from the request's own sign-in (`callerPlace`), never `ctx.user.activeOrganization`, which
+ * a grant reads as personal. A sign-in that cannot be placed is refused, as a session action's model call is (`sessionPolicySpace`): a task
+ * stored with no organization would run as personal, outside the organization's model list.
+ */
+export const taskOrganizationOf = async (ctx: MutationCtx, userId: string): Promise<string | undefined> => {
+    const place = await callerPlace(ctx, userId);
+
+    if (place.kind === "unknown") {
+        throw new LunoraError("BAD_REQUEST", TASK_SPACE_UNKNOWN_MESSAGE);
+    }
+
+    return place.kind === "organization" ? place.organizationId : undefined;
+};
+
 /**
  * Validates a task definition against the caller's other tasks and returns the
  * columns to write. `taskId` is the task being edited (undefined on create).
  *
- * `organizationId` is the caller's ACTIVE organization from the cRPC
- * user — resolved from the session and membership-checked there
- * (`resolveActiveMembership`), never taken from args. It is stored on the task
+ * `organizationId` is the caller's active organization, read from the request's
+ * own sign-in and membership-checked there (`taskOrganizationOf`), never taken
+ * from args. It is stored on the task
  * so a headless run can resolve a skill shared with that organization.
  */
 const resolveDefinition = async (
@@ -729,7 +748,8 @@ export const createTask = authMutation
     })
     .output(v.object({ taskId: v.id("tasks") }))
     .mutation(async ({ args, ctx }) => {
-        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, organizationId: ctx.user.activeOrganization?.id, userId: ctx.user.userId }, args);
+        const organizationId = await taskOrganizationOf(ctx, ctx.user.userId);
+        const { recurring, taskId } = await insertTask(ctx, { now: ctx.now, organizationId, userId: ctx.user.userId }, args);
 
         ctx.log.event("tasks.create_task", { recurring, taskId });
 
