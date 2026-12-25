@@ -269,6 +269,60 @@ describe("a project's servers and apps", () => {
         expect(mutation).toHaveBeenLastCalledWith(expect.anything(), { projectId: "project-1", serverKeys: [wikiKey, linearKey] }, { onlineOnly: true });
     });
 
+    it("sends one save for two presses in one frame", async () => {
+        serve({ saved: [serverKey] });
+        await mount();
+
+        // Both presses land inside one act scope, as two presses in a frame do on the phone: no render lands between them.
+        act(() => {
+            control(text.all).click();
+            control(text.all).click();
+        });
+        await act(async () => undefined);
+
+        expect(mutation).toHaveBeenCalledTimes(1);
+        expect(mutation).toHaveBeenCalledWith(expect.anything(), { projectId: "project-1", serverKeys: null }, { onlineOnly: true });
+    });
+
+    it("keeps a save when a read that began before the save finished answers with the list from before it", async () => {
+        serve({ saved: [serverKey] });
+        await mount();
+
+        let finishSave: () => void = () => undefined;
+
+        mutation.mockImplementationOnce(
+            async () =>
+                await new Promise<null>((resolve) => {
+                    finishSave = () => resolve(null);
+                }),
+        );
+        await press("Wiki");
+
+        // A reconnect reads while the save is out, and its answer is the choice as it stood before the save.
+        const read = Promise.withResolvers<void>();
+
+        const answerOthers = query.getMockImplementation() as (reference: unknown) => Promise<unknown>;
+
+        query.mockImplementation(async (reference: unknown) => {
+            if (reference === api.projects.tool_choice.getProjectToolChoice) {
+                await read.promise;
+
+                return [serverKey];
+            }
+
+            return await answerOthers(reference);
+        });
+        await reconnect();
+        await act(async () => {
+            finishSave();
+        });
+        await act(async () => {
+            read.resolve();
+        });
+
+        expect((control("Wiki") as HTMLInputElement).checked).toBe(true);
+    });
+
     it("keeps what is shown when the read after a reconnect fails", async () => {
         serve({ saved: [serverKey] });
         await mount();
