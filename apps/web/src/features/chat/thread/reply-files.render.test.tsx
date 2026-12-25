@@ -13,7 +13,7 @@ import ReplyFiles from "./reply-files";
 import { turnDiffChannel } from "./turn-diff-request";
 
 const state = vi.hoisted(() => {
-    return { desktop: true, paths: [] as string[], searched: [] as string[], userId: "owner" };
+    return { cut: false, desktop: true, paths: [] as string[], searched: [] as string[], userId: "owner" };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -32,6 +32,33 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
     };
 });
 
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                acp: {
+                    functions: {
+                        getHostSession: {
+                            queryOptions: () => {
+                                return { queryFn: () => null, queryKey: ["session"] };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        skipToken: Symbol("skip"),
+        useQuery: ({ select }: { select: (session: unknown) => unknown }) => {
+            return { data: select({ folderLabel: "repo" }) };
+        },
+    };
+});
+
 vi.mock("@/lib/native/device-bridge", () => {
     return { supportsHostFiles: () => state.desktop };
 });
@@ -46,7 +73,7 @@ vi.mock("@/features/chat/files/files-client", () => {
                 search: async (query: string) => {
                     state.searched.push(query);
 
-                    return { paths: state.paths, truncated: false };
+                    return { paths: state.paths, truncated: state.cut };
                 },
             };
         },
@@ -83,6 +110,7 @@ const opened = () => useChatUIStore.getState().previewFile;
 const press = async (name: string) => await userEvent.setup().click(screen.getByRole("button", { name }));
 
 beforeEach(() => {
+    state.cut = false;
     state.desktop = true;
     state.paths = [];
     state.searched = [];
@@ -126,6 +154,38 @@ describe("a file name in a coding agent's reply", () => {
         await userEvent.setup().click(await screen.findByRole("button", { name: "web/index.ts" }));
 
         expect(opened()).toMatchObject({ rel: "web/index.ts" });
+    });
+
+    it("draws a name inside a link once, so one press does one thing", async () => {
+        show("See [`src/a.ts`](src/a.ts:42) and [`README.md`](https://example.com/readme).", ["src/a.ts"]);
+
+        await press("Open src/a.ts:42");
+        expect(opened()).toMatchObject({ lines: { from: 42, to: 42 }, rel: "src/a.ts" });
+        expect(turnDiffChannel.store.getState().take()).toBeUndefined();
+        expect(screen.queryByRole("button", { name: "Open README.md" })).toBeNull();
+    });
+
+    it("opens a whole path of the agent's folder, and asks before it takes one elsewhere for a file of the same name", async () => {
+        state.paths = ["package.json"];
+        show("`/Users/me/repo/package.json:3` is fine, `/Users/me/other/package.json:9` is not ours.");
+
+        await press("Open /Users/me/repo/package.json:3");
+        await waitFor(() => expect(opened()).toMatchObject({ lines: { from: 3, to: 3 }, rel: "package.json" }));
+
+        useChatUIStore.getState().closeCanvas();
+        await press("Open /Users/me/other/package.json:9");
+        expect(await screen.findByText("Which file?")).toBeTruthy();
+        expect(opened()).toBeNull();
+    });
+
+    it("asks as well when the computer's list of matches was cut", async () => {
+        state.cut = true;
+        state.paths = ["web/index.ts"];
+        show("Look at `index.ts`.");
+
+        await press("Open index.ts");
+        expect(await screen.findByText("Which file?")).toBeTruthy();
+        expect(opened()).toBeNull();
     });
 
     it("offers only the changed files where the folder cannot be read: in a browser, and to anyone but the owner", async () => {

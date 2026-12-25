@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fileOfCode, fileOfHref, filesMeant } from "./file-reference";
+import { fileOfCode, fileOfHref, filesMeant, isInFolder } from "./file-reference";
 
 describe(fileOfCode, () => {
     it.each([
@@ -63,5 +63,14 @@ describe(filesMeant, () => {
         // Not by letters alone: `data.ts` does not end in the file `a.ts`.
         expect(filesMeant("ta.ts", known)).toEqual([]);
         expect(filesMeant("/Users/me/repo/web/src/a.ts", known)).toEqual(["web/src/a.ts"]);
+    });
+});
+
+describe(isInFolder, () => {
+    it("tells a file of the folder from one of the same name in another repository", () => {
+        expect(isInFolder("/Users/me/repo/package.json", "package.json", "repo")).toBe(true);
+        expect(isInFolder("/Users/me/other/package.json", "package.json", "repo")).toBe(false);
+        expect(isInFolder("/Users/me/repo.neore-worktrees/0a1b2c3d/src/a.ts", "src/a.ts", undefined)).toBe(true);
+        expect(isInFolder("/Users/me/repo/package.json", "package.json", undefined)).toBe(false);
     });
 });

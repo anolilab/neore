@@ -2,7 +2,7 @@ import type { ComponentProps, FC } from "react";
 import type { Components, ExtraProps } from "streamdown";
 import { defaultComponents } from "streamdown";
 
-import { fileOfCode, fileOfHref, useFileReference } from "../utils/file-reference";
+import { fileOfCode, fileOfHref, FileReferenceContext, useFileReference } from "../utils/file-reference";
 import { ChatCode, ChatTable } from "./chat-markdown";
 
 type BlockTag = "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ol" | "p" | "ul";
@@ -76,7 +76,10 @@ const HostLink: FC<LinkProps> = (props) => {
     const renderFile = useFileReference();
     const reference = renderFile !== null && href !== undefined ? fileOfHref(href) : undefined;
 
-    return (reference === undefined ? null : renderFile?.(reference, children)) ?? <DefaultLink {...props} />;
+    // A name inside the link is the link's own: drawn as one more thing to press, a single press would do both.
+    const label = <FileReferenceContext value={null}>{children}</FileReferenceContext>;
+
+    return (reference === undefined ? null : renderFile?.(reference, label)) ?? <DefaultLink {...props}>{label}</DefaultLink>;
 };
 
 /** {@link chatMarkdownComponents} for a coding agent's reply on the user's computer: no Markdown image is loaded, and a file it names can be opened. */

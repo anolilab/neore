@@ -4,12 +4,14 @@ import type { TextPart } from "@neore/chat-ui/types";
 import { isHostRunText } from "@neore/chat-ui/utils/host-run-text";
 import type { RenderFileReference } from "@neore/ui/utils/file-reference";
 import { FileReferenceContext, filesMeant } from "@neore/ui/utils/file-reference";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import type { FC, ReactNode } from "react";
 import { use, useMemo } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { ChatThreadContext } from "@/features/chat/core/context/chat-context-hooks";
 import type { UIMessage } from "@/lib/agent";
+import { useCRPC } from "@/lib/lunora/crpc";
 import { supportsHostFiles } from "@/lib/native/device-bridge";
 
 import ReplyFileLink from "./reply-file-link";
@@ -31,6 +33,12 @@ const HostReplyFiles: FC<{ children: ReactNode; message: Pick<UIMessage, "hostCh
     const isOwner = ownerId !== undefined && ownerId === viewerId;
     const threadId = isOwner && supportsHostFiles() ? openThreadId : undefined;
     const { hostChanges, id } = message;
+    const crpc = useCRPC();
+    // The read the chat's header already makes, for its owner: the folder's name comes with it.
+    const { data: folderName } = useQuery({
+        ...crpc.acp.functions.getHostSession.queryOptions(isOwner && openThreadId !== undefined ? { threadId: openThreadId } : skipToken),
+        select: (hostSession) => hostSession?.folderLabel,
+    });
 
     const render = useMemo((): RenderFileReference | null => {
         const changed = typeof hostChanges?.patch === "string" ? hostChanges.files.map((file) => file.path) : NONE;
@@ -43,12 +51,12 @@ const HostReplyFiles: FC<{ children: ReactNode; message: Pick<UIMessage, "hostCh
             const { path } = reference;
 
             return threadId === undefined && filesMeant(path, changed).length === 0 ? null : (
-                <ReplyFileLink changed={changed} messageId={id} reference={reference} threadId={threadId}>
+                <ReplyFileLink changed={changed} folderName={folderName} messageId={id} reference={reference} threadId={threadId}>
                     {name}
                 </ReplyFileLink>
             );
         };
-    }, [hostChanges, id, threadId]);
+    }, [folderName, hostChanges, id, threadId]);
 
     return <FileReferenceContext value={render}>{children}</FileReferenceContext>;
 };

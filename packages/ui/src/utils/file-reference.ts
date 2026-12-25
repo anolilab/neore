@@ -107,6 +107,23 @@ export const fileOfHref = (href: string): FileReference | undefined => {
 /** A path without the `./` in front, which a listing of the folder never has. */
 export const plainPath = (path: string): string => path.replace(DOT_SLASH, "");
 
+/** Whether a path is one on the computer, not one in the agent's folder. */
+export const isWholePath = (path: string): boolean => path.startsWith("/") || WINDOWS_DRIVE.test(path);
+
+/** The folder of a thread's own git worktree, which the desktop app names itself (`<folder>.neore-worktrees/<id>`). */
+const WORKTREE_FOLDER = /\.neore-worktrees\/[\da-f]{8}$/u;
+
+/**
+ * Whether the whole path `path` is the file `relative` of the agent's folder, as far as its name tells: what comes before `relative` ends in the
+ * folder's own name, or is a worktree the app made. The page does not know where the folder is, and another repository can hold a file of
+ * the same name.
+ */
+export const isInFolder = (path: string, relative: string, folderName: string | undefined): boolean => {
+    const root = path.slice(0, -relative.length - 1);
+
+    return WORKTREE_FOLDER.test(root) || (folderName !== undefined && folderName !== "" && nameOf(root) === folderName);
+};
+
 /**
  * Those of `known` (paths from the folder's root) that `path` can mean: the very one, or the ones it is the end of (`button.tsx` for
  * `src/button.tsx`), or, for a whole path on the computer, the ones that are the end of it.
@@ -119,9 +136,7 @@ export const filesMeant = (path: string, known: ReadonlyArray<string>): string[]
         return exact;
     }
 
-    const isWhole = wanted.startsWith("/") || WINDOWS_DRIVE.test(wanted);
-
-    if (isWhole) {
+    if (isWholePath(wanted)) {
         const ends = known.filter((candidate) => wanted.endsWith(`/${candidate}`));
         // The longest is the nearest to the folder's own path: `/repo/web/src/a.ts` is `web/src/a.ts`, not another `a.ts` at the top.
         const longest = Math.max(0, ...ends.map((candidate) => candidate.length));

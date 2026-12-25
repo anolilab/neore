@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from "@neore/ui/components/popover";
 import cn from "@neore/ui/utils/cn";
 import type { FileReference } from "@neore/ui/utils/file-reference";
-import { filesMeant, plainPath } from "@neore/ui/utils/file-reference";
+import { filesMeant, isInFolder, isWholePath, plainPath } from "@neore/ui/utils/file-reference";
 import type { FC, ReactNode } from "react";
 import { useRef, useState } from "react";
 
@@ -23,6 +23,8 @@ interface ReplyFileLinkProps {
     /** Files this reply's turn changed, whose diff the message holds. */
     changed: ReadonlyArray<string>;
     children: ReactNode;
+    /** The name of the agent's folder, to tell a whole path in it from one elsewhere on the computer. */
+    folderName?: string;
     messageId: string;
     reference: FileReference;
     /** The chat whose folder the file is in, when this page can read that folder (the desktop app, for the chat's owner). */
@@ -34,7 +36,7 @@ interface ReplyFileLinkProps {
  * what this reply changed in the file, when it did; else the file. Where the folder cannot be read (the browser, a phone, a chat somebody
  * shared) the diff is what there is, and it is offered for changed files only (`reply-files.tsx`).
  */
-const ReplyFileLink: FC<ReplyFileLinkProps> = ({ changed, children, messageId, reference, threadId }) => {
+const ReplyFileLink: FC<ReplyFileLinkProps> = ({ changed, children, folderName, messageId, reference, threadId }) => {
     const { t } = useLingui();
     const client = useFilesClient(threadId ?? "");
     const button = useRef<HTMLButtonElement>(null);
@@ -43,6 +45,8 @@ const ReplyFileLink: FC<ReplyFileLinkProps> = ({ changed, children, messageId, r
     const { endLine, line } = reference;
     const path = plainPath(reference.path);
     const own = filesMeant(path, changed);
+    /** Whether `rel` is the file named for sure; if not, the person is asked, even about one. */
+    const isSure = (rel: string): boolean => !isWholePath(path) || isInFolder(path, rel, folderName);
     const place = line === undefined ? path : `${path}:${String(line)}`;
 
     const openFile = (rel: string) => {
@@ -70,18 +74,14 @@ const ReplyFileLink: FC<ReplyFileLinkProps> = ({ changed, children, messageId, r
     const open = async () => {
         const [first] = own;
 
-        if (first !== undefined && own.length === 1 && (line === undefined || threadId === undefined)) {
-            turnDiffChannel.request({ messageId, path: first });
-
-            return;
-        }
-
-        if (own.length > 0) {
+        if (first !== undefined) {
             // Changed by this turn: the agent means one of these, whatever else has the name.
-            if (first !== undefined && own.length === 1) {
-                openFile(first);
-            } else {
+            if (own.length > 1 || !isSure(first)) {
                 setChoices(own);
+            } else if (line === undefined || threadId === undefined) {
+                turnDiffChannel.request({ messageId, path: first });
+            } else {
+                openFile(first);
             }
 
             return;
@@ -95,10 +95,12 @@ const ReplyFileLink: FC<ReplyFileLinkProps> = ({ changed, children, messageId, r
 
         const meant = found.block === undefined ? filesMeant(path, found.value.paths ?? []) : [];
         const [only] = meant;
+        // The computer lists so many matches and no more: another file of the name may be among the rest.
+        const isCut = found.block === undefined && found.value.truncated === true;
 
         if (meant.length > MAX_CHOICES) {
             showInfo(t`Many files are named ${baseName(path)}. Search for it in the Files tab.`);
-        } else if (meant.length > 1) {
+        } else if (only !== undefined && (meant.length > 1 || !isSure(only) || (isCut && only !== path))) {
             setChoices(meant);
         } else {
             // Not found by name (a file the repository ignores, a folder that cannot be read now): the panel says what is the matter.
