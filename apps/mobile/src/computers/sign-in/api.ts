@@ -11,11 +11,11 @@ export type AgentAuth = NonNullable<ReturnOf<typeof api.devices.auth.getAgentAut
 export const readAgentAuth = async (client: SignInClient, deviceId: string): Promise<AgentAuth | null> =>
     await client.query(api.devices.auth.getAgentAuth, { deviceId: deviceId as Id<"devices"> });
 
-/** Whether the server has the sign-in rollout on for this account (the web's PostHog flag, which the phone's own client cannot read). An action: it is sent now or it fails. */
+/** Whether the server has the sign-in rollout on for this account (the answer every client reads; the phone's own client cannot read remote flags). An action: it is sent now or it fails. */
 export const readSignInRelay = async (client: SignInClient): Promise<boolean> => {
-    const { isOn } = await client.action(api.devices.agent_sign_in_flag.getAgentSignInRelay, {});
+    const { agentSignInRelay } = await client.action(api.devices.relay_flags.getRelayFlags, {});
 
-    return isOn;
+    return agentSignInRelay;
 };
 
 // `onlineOnly`: a sign-in held for later would start on a reconnect, long after the person stopped looking.

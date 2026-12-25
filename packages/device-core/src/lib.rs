@@ -85,6 +85,7 @@ pub mod origin;
 pub mod outbox;
 pub mod panel_call;
 pub mod powershell;
+pub mod project_settings;
 pub mod protect;
 pub mod reads;
 pub mod sandbox;

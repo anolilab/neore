@@ -50,6 +50,7 @@ const api: DeviceWindowApi = {
     acpSignInStatus: (agentKey) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSignInStatus, agentKey),
     acpSignOut: (agentKey) => ipcRenderer.invoke(LOCAL_CHANNEL.acpSignOut, agentKey),
     acpStart: (agentKey, folder) => ipcRenderer.invoke(LOCAL_CHANNEL.acpStart, agentKey, folder),
+    acpTrustProject: (folderId, trusted, deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.acpTrustProject, folderId, trusted, deviceId),
     acpUpdate: (update) => ipcRenderer.invoke(LOCAL_CHANNEL.acpUpdate, update),
     acpView: () => ipcRenderer.invoke(LOCAL_CHANNEL.acpView),
     acpWorktreeCleanup: () => ipcRenderer.invoke(LOCAL_CHANNEL.acpWorktreeCleanup),

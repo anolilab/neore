@@ -180,6 +180,10 @@ pub struct AgentParams {
     /// "Allow network for shell commands" turned ON for this server. Left out, the network is blocked. First-party only.
     #[serde(default)]
     pub allow_shell_network: bool,
+    /// The person trusts what the project tells coding agents to run by itself (`project_settings.rs`). Left out, it is not trusted: a
+    /// desktop from before that question cannot have asked it.
+    #[serde(default)]
+    pub trusts_project: bool,
     /// The gateway token a mint gave this session and the gateway's address, for the first-party agent only, in fields of
     /// their own so the person's variables and their limit never carry them. The host writes the token to the agent's
     /// standard input and the address into its policy. Both or neither; any other agent is refused a start that has them.

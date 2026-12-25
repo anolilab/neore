@@ -29,9 +29,8 @@ const meta = {
     args: { device: { _id: "device-1", name: "Work laptop" }, online: true },
     component: AgentSignIn,
     parameters: {
-        featureFlags: ["agent-sign-in-relay"],
         layout: "padded",
-        msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), answered({})) } },
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({})) } },
     },
     title: "Devices/Agent sign-in",
 } satisfies Meta<typeof AgentSignIn>;
@@ -55,7 +54,7 @@ export const Waiting: Story = {
         msw: {
             handlers: {
                 lunora: lunoraHandlers(
-                    ...userFixtures(),
+                    ...userFixtures({ relayFlags: { agentSignInRelay: true } }),
                     answered({
                         attempts: [
                             {
@@ -84,7 +83,9 @@ export const Waiting: Story = {
 
 /** Signed in: Sign out, and no sign-in button. */
 export const SignedIn: Story = {
-    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), answered({ agents: [agent("signed_in")] })) } } },
+    parameters: {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({ agents: [agent("signed_in")] })) } },
+    },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Sign out" })).toBeVisible();
         await expect(canvas.queryByRole("button", { name: /Sign in with/u })).toBeNull();
@@ -93,7 +94,9 @@ export const SignedIn: Story = {
 
 /** The computer's own switch is off: no rows, and where to turn it on. */
 export const SwitchOff: Story = {
-    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), answered({ remoteAllowed: false })) } } },
+    parameters: {
+        msw: { handlers: { lunora: lunoraHandlers(...userFixtures({ relayFlags: { agentSignInRelay: true } }), answered({ remoteAllowed: false })) } },
+    },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/Let my other devices sign in coding agents on this computer/u)).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "Check" })).toBeNull();

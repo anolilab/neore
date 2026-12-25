@@ -48,8 +48,12 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => true };
 });
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => backend.flag };
+vi.mock("@/hooks/use-relay-flags", () => {
+    return {
+        useRelayFlag: () => {
+            return { isChecking: backend.flag === undefined, isOn: backend.flag === true };
+        },
+    };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return {

@@ -59,7 +59,7 @@ describe(useSignInRelay, () => {
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         vi.stubEnv("EXPO_PUBLIC_AGENT_SIGN_IN_RELAY", "");
         harness.action = vi.fn(async () => {
-            return { isOn: true };
+            return { agentSignInRelay: true, connectorSignInCard: false };
         });
         harness.session = { hasToken: true, status: "signed-in", user: { id: "alice" } };
         harness.offline.refreshTick = 0;
@@ -89,7 +89,7 @@ describe(useSignInRelay, () => {
         expect(harness.action).toHaveBeenCalledTimes(1);
 
         harness.action = vi.fn(async () => {
-            return { isOn: false };
+            return { agentSignInRelay: false, connectorSignInCard: false };
         });
         act(() => {
             mounted.root.unmount();

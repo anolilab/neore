@@ -62,6 +62,10 @@ export const approveQuestion = (server: string, agent: string, folder: string): 
 export const approvalLine = (host: Pick<HostView, "acpAgents">, consent: HostView["acpConsents"][number]): string =>
     `${host.acpAgents.find((agent) => agent.key === consent.agentKey)?.label ?? consent.agentKey} in ${consent.folderPath}`;
 
+/** The button for a project's own agent settings (hooks, MCP servers and the like), and what it does. */
+export const trustAction = (host: Pick<HostView, "acpTrustedProjects">, consent: Pick<HostView["acpConsents"][number], "folderId">): { label: string; trusts: boolean } =>
+    host.acpTrustedProjects.includes(consent.folderId) ? { label: "Stop trusting its agent settings", trusts: false } : { label: "Trust its agent settings…", trusts: true };
+
 /** Why the server cannot run agents yet, or `null` when it can (or is not connected, so nothing is known). */
 export const unsupportedNote = (host: Pick<HostView, "agentsSupported" | "name">): string | null =>
     host.agentsSupported === false
@@ -119,9 +123,21 @@ export const serverAgentsSection = (host: HostView, helpers: SectionHelpers): HT
     approvals.replaceChildren(
         ...host.acpConsents.length === 0
             ? [helpers.listItem("No approvals: no agent can start on this server.")]
-            : host.acpConsents.map((consent) => helpers.listItem(approvalLine(host, consent), "Revoke", () => {
-                update({ agentKey: consent.agentKey, folderId: consent.folderId, op: "revoke" }, "Approval revoked.");
-            })),
+            : host.acpConsents.map((consent) => {
+                const row = helpers.listItem(approvalLine(host, consent), "Revoke", () => {
+                    update({ agentKey: consent.agentKey, folderId: consent.folderId, op: "revoke" }, "Approval revoked.");
+                });
+                const trust = trustAction(host, consent);
+
+                row.append(
+                    helpers.button(trust.label, () => {
+                        // The main process asks in a dialog of its own words. A "no" there changes nothing, and is said so.
+                        helpers.run(() => globalThis.neoreDevice.acpTrustProject(consent.folderId, trust.trusts, host.deviceId), trust.trusts ? "Answer saved." : "The project is no longer trusted.");
+                    }, consent.folderPath),
+                );
+
+                return row;
+            }),
     );
 
     const name = document.createElement("input");

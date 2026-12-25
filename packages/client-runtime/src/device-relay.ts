@@ -1,11 +1,16 @@
 /**
  * The page's half of device execution: a
- * RELAY between the backend's pending calls and the desktop shell. It claims a
+ * RELAY between the backend's pending calls and the device behind the page: the desktop shell (the web app), or the browser itself (the extension's panel). It claims a
  * call (claim-once, so a second window never runs it twice), hands the signed
  * envelope to the shell and sends the shell's signed result back. It decides
  * nothing: the shell verifies the envelope and asks the user in its own window.
  */
-import type { NativeSigned } from "@/lib/native/bridge";
+
+/** A document the device signed, as it is passed on. */
+export interface DeviceSigned {
+    payload: string;
+    signature: string;
+}
 
 /** How often the shell's page reports the device as online. */
 export const DEVICE_HEARTBEAT_MS = 30_000;
@@ -26,8 +31,8 @@ export interface ClaimedPayload {
 
 export interface DeviceRelayPorts {
     claim: (call: PendingDeviceCall) => Promise<boolean>;
-    complete: (call: PendingDeviceCall, result: NativeSigned) => Promise<void>;
-    execute: (call: PendingDeviceCall) => Promise<NativeSigned>;
+    complete: (call: PendingDeviceCall, result: DeviceSigned) => Promise<void>;
+    execute: (call: PendingDeviceCall) => Promise<DeviceSigned>;
 
     /**
      * What to run for a call this window claimed whose listed entry was blank (the computer was refused the account's guidance when it was
@@ -142,7 +147,7 @@ export const relayDeviceCall = async (call: PendingDeviceCall, ports: DeviceRela
         runnable = { ...call, ...payload };
     }
 
-    let result: NativeSigned;
+    let result: DeviceSigned;
 
     try {
         result = await ports.execute(runnable);

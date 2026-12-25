@@ -97,6 +97,8 @@ export declare class DeviceCore {
   hostFilesList(deviceId: string, path: string, after?: string | undefined | null): Promise<string>
   /** The folders inside an absolute path on a connected server (`{ path, parent, entries, next, host }`, JSON). */
   hostBrowse(deviceId: string, path: string, after?: string | undefined | null): Promise<string>
+  /** The files of an approved folder on a connected server that tell coding agents to run something by themselves (a list, JSON). */
+  hostProjectSettings(deviceId: string, folderId: string): Promise<string>
   /** Creates an absolute folder on a connected server (`{ path, created, … }`, JSON). */
   hostMakeDir(deviceId: string, path: string): Promise<string>
   /**
@@ -299,6 +301,11 @@ export declare class DeviceCore {
    * them anywhere else. The token comes back only in the plan's `secrets` and `secretsLine`.
    */
   acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): Promise<string>
+  /**
+   * The files of an approved folder that tell coding agents to run something by themselves, by their place in the project: what the
+   * question whether to trust it names. Off the calling thread: it reads files.
+   */
+  acpProjectSettingsAsync(folderId: string): Promise<string>
   /**
    * Registers, changes or removes a coding agent of a server, or approves it for a folder shared with the server
    * (an `acpUpdate` operation, JSON; JSON back: `{ agents, consents }` of that server). Local window only.

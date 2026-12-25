@@ -29,6 +29,8 @@ describe("buildManifest — chrome", () => {
 
     it("signs in through identity and grants host access to the backend and gateway only — never the app's cookie origin", () => {
         expect(manifest.host_permissions).toEqual(["https://api.example.test:8443/*", "https://gateway.example.test/*"]);
+        // A site is asked for by name, when the person allows an agent that one.
+        expect(manifest.optional_host_permissions).toEqual(["https://*/*"]);
         expect(manifest.permissions).toContain("identity");
     });
 

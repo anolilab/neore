@@ -1054,6 +1054,10 @@ msgstr "{agentName} jest wylogowany na {computerName}. Otwórz Neore na tym komp
 msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agentem lub modelem w chmurze; opłata obciąży tamto konto."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+msgstr "{agentName} nie został uruchomiony: ten projekt ma ustawienia agentów, które mogą uruchamiać programy (hooki, serwery MCP lub wtyczki), i nie jest jeszcze zaufany. Otwórz Neore na komputerze, na którym działa agent, oznacz projekt jako zaufany w sekcji „Coding agents” i wyślij wiadomość ponownie."
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "Dodano: {applied}, nie dodano: {refused}. {reason}"
@@ -50889,6 +50893,10 @@ msgstr "Twoje boty"
 #: src/features/vault/components/site-logins.tsx
 msgid "Your bots could not be loaded. Changes to a saved login can be saved once they load, so its bots are kept."
 msgstr "Nie udało się wczytać twoich botów. Zmiany w zapisanym loginie można zapisać po ich wczytaniu, aby jego boty zostały zachowane."
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Your browser"
+msgstr "Twoja przeglądarka"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."

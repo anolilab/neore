@@ -181,7 +181,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const loading = isError ? isFetching : devices === undefined;
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
-    const online = fresh ? devices.filter((device) => isDeviceOnline(device.lastSeenAt, clock)) : [];
+    // The person's own browser is paired like a computer and runs no agent.
+    const online = fresh ? devices.filter((device) => device.transport !== "extension" && isDeviceOnline(device.lastSeenAt, clock)) : [];
     const computers = online.filter((device) => (device.acpOffers?.length ?? 0) > 0);
     // An online computer without an approved coding agent needs an approval in the desktop app, not another pairing.
     const noneOnline =

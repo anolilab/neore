@@ -1,5 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { DeviceRelayPorts } from "@neore/client-runtime";
+import { createDeviceRelay, DEVICE_HEARTBEAT_MS, viaDeviceFor } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -20,8 +22,6 @@ import {
 } from "@/lib/native/device-bridge";
 
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
-import type { DeviceRelayPorts } from "../lib/device-relay";
-import { createDeviceRelay, DEVICE_HEARTBEAT_MS, viaDeviceFor } from "../lib/device-relay";
 import { KEEP_AGENT_SERVERS_FLAG, keepServers } from "../lib/keep-servers";
 
 const idsOf = (key: string): string[] => (key === "" ? [] : key.split(","));

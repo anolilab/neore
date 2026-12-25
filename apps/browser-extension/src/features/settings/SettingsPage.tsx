@@ -3,6 +3,9 @@ import { ModelPickerButton } from "@neore/chat-ui/model-picker/model-picker-butt
 import { ArrowLeftIcon, KeyboardIcon, LogOutIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
+import { AgentBrowserSection } from "@/agent-browser/AgentBrowserSection";
+import type { AgentBrowserView } from "@/agent-browser/use-agent-browser";
+import { switchOff } from "@/agent-browser/use-agent-browser";
 import { signOut as endSession } from "@/lib/auth-session";
 import { APP_URL, LLM_GATEWAY_URL, LUNORA_URL } from "@/lib/env";
 import { useSession } from "@/lib/session";
@@ -15,12 +18,13 @@ import { useModels } from "../models/use-models";
 const TRANSLATE_LANGUAGES = ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh"];
 
 interface SettingsPageProps {
+    agentBrowser: Pick<AgentBrowserView, "available" | "isElsewhere" | "state">;
     onBack: () => void;
 }
 
 const sectionTitle = "text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400";
 
-export function SettingsPage({ onBack }: SettingsPageProps) {
+export function SettingsPage({ agentBrowser, onBack }: SettingsPageProps) {
     const { data: session } = useSession();
     const settings = useSettings();
     const models = useModels();
@@ -39,6 +43,8 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
         setSignOutFailed(false);
 
         try {
+            // First, while the session can still tell the backend: this browser is no agent's once its person has left.
+            await switchOff();
             await endSession(key);
         } catch {
             setSignOutFailed(true);
@@ -127,6 +133,10 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
                         </select>
                     </label>
                 </section>
+
+                {session && agentBrowser.state && (agentBrowser.available === true || agentBrowser.state.pairing) && (
+                    <AgentBrowserSection isElsewhere={agentBrowser.isElsewhere} state={agentBrowser.state} titleClass={sectionTitle} userId={session.user.id} />
+                )}
 
                 <section aria-labelledby="settings-shortcuts" className="flex flex-col gap-2">
                     <h2 className={sectionTitle} id="settings-shortcuts">

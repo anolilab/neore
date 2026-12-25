@@ -230,6 +230,11 @@ export const readAcpUpdate = (value: unknown): string => {
         throw new Error("device: agent update is invalid");
     }
 
+    // Trusting a project has a channel of its own, with a native question in front.
+    if (value.op === "trustProject") {
+        throw new Error("device: a project is not trusted through an agent update");
+    }
+
     // A variable's value is in here: nothing quotes it back in an error.
     const json = JSON.stringify(value);
 

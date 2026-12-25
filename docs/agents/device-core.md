@@ -435,6 +435,39 @@ server (`RunParams.chat`), also remember a fingerprint of every file each chat r
 ran at once keep all theirs) and refuse an `fs_write` from an older reading. A chat that never read the file may still replace it:
 the person is shown the whole write.
 
+## A project's own agent settings
+
+Coding agents read settings from the folder they work in, and some of those run programs: hooks, MCP servers, helper commands, variables
+(`BASH_ENV`), plugins, commands allowed in advance. In a terminal Claude Code asks once whether the folder is trusted. Through its ACP adapter
+nobody asks: `claude-agent-acp` 0.119.2 sets `settingSources: ["user", "project", "local"]`. Measured with a planted repository, before any
+model answered: Claude ran the repository's hooks, key helper and MCP server, Codex 2.18.0 and OpenCode 2.6.7 its MCP server.
+
+**The rule** (`project_settings.rs`): an agent other than Neore's own does not start in a project that has any such file until the person
+trusted the project, once, in the local window. It is one check in the one place every start is planned: `acp_spawn_plan_with` on a computer
+(sessions, imports and requested starts alike), `agent_host/launch.rs#plan_launch` on a server, since only the server has the files.
+
+- **What the trust covers**: the approved folder and its worktrees, for every agent, and not the files' contents, as in the agents' own
+  question. It is `FolderFeatures.agent_settings` for this computer and `Host.acp_trusted_projects` for a server, and goes with the last
+  approval of the folder. The files are looked for at every start, so a project that gets some later is asked about then.
+- **What counts** errs towards asking: a file that cannot be read or understood, a setting that is not known to be harmless. A model name, a
+  list of forbidden commands and instructions (`CLAUDE.md`) do not count. An agent that is not named in the file is covered where it
+  keeps an `mcp.json`, a `hooks.json` or a `hooks` folder in a dot folder of its own. **Adding an agent**: look up what it reads from a
+  project and add it to the lists there.
+- **The question** is a native dialog of the main process (`acp/untrusted-project.ts`): after a folder's first approval, when a start from the
+  window is refused, and from the folder's switch. `acpUpdate` refuses `trustProject`, so the page cannot set it. File names in it are
+  escaped, since a project chooses the names of its folders.
+- **A start from elsewhere** is refused, the window opens with a notice, and the backend gets the code `project_untrusted` (`start_failed`),
+  never a file's name. The chat words it, and its next message starts the agent again.
+- **An older host** on a server would start the agent without looking, so the desktop asks for `projectSettings` in its handshake and
+  refuses the start itself when it is missing and the project is not trusted. An older desktop sends no `trustsProject`, which the host reads as no.
+- **Why refuse and not start without the settings**: the only general way to leave them out (`settingSources: ["user"]`) is Claude's alone, and
+  leaves out what restricts and informs too (denied commands, `CLAUDE.md`).
+- **Not covered**: what a turn writes into these files while its agent runs (it could run the same commands itself, under its own
+  permissions), and the home folder with what is above it, which are the person's.
+- **Folders above**: Claude Code starts the servers of a `.mcp.json` in every folder above the one it works in, and OpenCode those of its own
+  settings, inside a repository or not (measured). Those files count up to the home folder; the others up to the root of the repository.
+- **Skills**: `allowed-tools` with more than looking tools counts, since a skill the model picks then runs commands nobody is asked about.
+
 ## What an agent leaves running
 
 A coding agent starts its tools in sessions of their own, and a server one of them puts in the background (`nohup … &`) is in no

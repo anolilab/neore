@@ -1054,6 +1054,10 @@ msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上�
 msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} was not started: this project has agent settings that can run programs (hooks, MCP servers or plugins), and it is not trusted yet. Open Neore on the computer it runs on and trust the project under Coding agents, then send your message again."
+msgstr "{agentName} 未启动：此项目包含可以运行程序的智能体设置（钩子、MCP 服务器或插件），且尚未受信任。请在运行它的电脑上打开 Neore，在“Coding agents”下信任该项目，然后重新发送消息。"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "已添加 {applied} 个，{refused} 个未添加：{reason}"
@@ -50889,6 +50893,10 @@ msgstr "你的机器人"
 #: src/features/vault/components/site-logins.tsx
 msgid "Your bots could not be loaded. Changes to a saved login can be saved once they load, so its bots are kept."
 msgstr "无法加载你的机器人。加载完成后才能保存对已保存登录信息的更改，以便保留其机器人。"
+
+#: src/features/devices/components/devices-settings.tsx
+msgid "Your browser"
+msgstr "你的浏览器"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."

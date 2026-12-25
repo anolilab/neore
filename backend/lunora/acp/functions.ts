@@ -81,6 +81,9 @@ const vHostSessionDetail = v.object({
         }),
     ),
     optionResult: v.optional(vAcpOptionResult),
+    // Set when the session never opened because the project's own agent settings are not trusted on the computer (`start_failed`): only somebody
+    // there can trust it.
+    projectUntrusted: v.optional(v.literal(true)),
     // Set when the session never opened because the agent is signed out on the computer (`start_failed`). `locked`: the chat is locked, so the
     // web says only to open the device settings. Only the owner gets this read at all.
     signedOut: v.optional(v.union(v.literal("locked"), v.literal("sign_in"))),
@@ -207,6 +210,7 @@ export const getHostSession = authQuery
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),
             ...(live && { liveStreamId: String(live._id) }),
             ...(row.optionResult !== undefined && { optionResult: row.optionResult }),
+            ...(row.startFailure === "project_untrusted" && row.status === "ended" && { projectUntrusted: true as const }),
             ...(thread && { signedOut: isThreadLocked(thread) ? ("locked" as const) : ("sign_in" as const) }),
         };
     });

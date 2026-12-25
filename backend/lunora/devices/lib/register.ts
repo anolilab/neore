@@ -8,12 +8,26 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { encryptKey } from "../../lib/encryption";
 import { notify } from "../../notifications/notify";
+import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { setShardRoute } from "../../lib/shard-routes";
 import { DEVICE_LIMIT_CODE, MAX_DEVICES_PER_USER } from "./constants";
 import { generateDeviceSecret } from "./signing";
 
 type NewDevice = Partial<Pick<Doc<"devices">, "alertPending" | "pairedByCode" | "projectIds" | "transport" | "viaDeviceId">> &
     Pick<Doc<"devices">, "name" | "platform" | "userId">;
+
+/** Refuses a guest and an account that is being deleted: a device acts for the real person at it. */
+export const assertMayPair = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const account = await ctx.db.user.findFirst({ where: { _id: ctx.db.asId("user", userId) } });
+
+    if (!account || account.isAnonymous === true) {
+        throw new LunoraError("FORBIDDEN", "Pairing a device requires an account");
+    }
+
+    if (await isAccountDeletionUnderway(ctx, userId)) {
+        throw new LunoraError("FORBIDDEN", "This account is being deleted");
+    }
+};
 
 /** Refuses when the account already holds as many devices as it may. */
 export const assertRoomForDevice = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<void> => {
