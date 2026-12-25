@@ -7,7 +7,8 @@ import type { Role, Span } from "./style";
 import { span, wrap } from "./style";
 import { widthOf } from "./text";
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]{0,40})/u;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
+const DIFF = /^(?:diff|patch)\b/u;
 const HEADING = /^#{1,6} /u;
 const LIST_ITEM = /^ {0,12}(?:[-*+]|\d{1,4}[.)]) /u;
 const QUOTE = /^ {0,3}> ?/u;
@@ -146,11 +147,11 @@ export const renderMarkdown = (text: string, width: number): Span[][] => {
             const code = wrap([span(line, fence.isDiff ? diffRole(line) : "code")], width - 2);
 
             rows.push(...code.map((row) => [span("  "), ...row]));
-        } else if (found) {
-            const language = found[2] ?? "";
+        } else if (found && !line.slice(found[0].length).includes("`")) {
+            const language = line.slice(found[0].length).trim();
 
-            fence = { isDiff: language === "diff" || language === "patch", mark: found[1] ?? "```" };
-            rows.push([span(language === "" ? "[code]" : `[${language}]`, "dim")]);
+            fence = { isDiff: DIFF.test(language), mark: found[1] ?? "```" };
+            rows.push(...wrap([span(language === "" ? "[code]" : `[${language}]`, "dim")], width));
         } else {
             rows.push(...textLine(line, width));
         }

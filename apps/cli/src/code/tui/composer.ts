@@ -36,24 +36,24 @@ export const layoutComposer = (text: string, cursor: number, width: number): Com
         let used = 0;
 
         for (const cluster of clusters(line)) {
-            // A tab may be several cells of one character: they stay together.
-            const drawn = cells(cluster);
-            const size = drawn.reduce((sum, cell) => sum + cell.width, 0);
+            // A tab is several cells, and so is a character too long to be drawn as one: a row can end between them.
+            for (const [index, cell] of cells(cluster).entries()) {
+                if (used + cell.width > width && used > 0) {
+                    rows.push({ start, text: shown });
+                    start = offset;
+                    shown = "";
+                    used = 0;
+                }
 
-            if (used + size > width && used > 0) {
-                rows.push({ start, text: shown });
-                start = offset;
-                shown = "";
-                used = 0;
+                if (index === 0 && offset === cursor) {
+                    row = rows.length;
+                    column = used;
+                }
+
+                shown += cell.text;
+                used += cell.width;
             }
 
-            if (offset === cursor) {
-                row = rows.length;
-                column = used;
-            }
-
-            shown += drawn.map((cell) => cell.text).join("");
-            used += size;
             offset += cluster.length;
         }
 

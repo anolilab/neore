@@ -11,19 +11,29 @@ import { eastAsianWidth } from "get-east-asian-width";
 /** A tab is this many cells, wherever it stands. */
 const TAB = " ".repeat(4);
 
-/** The most UTF-16 units one drawn character may have: a longer pile of marks is cut, since it would paint over its neighbours. */
+/** A drawn character longer (in UTF-16 units) or wider (in cells) than this is taken apart: it would paint over its neighbours or fit no row. */
 const MAX_CLUSTER = 24;
+const MAX_CLUSTER_WIDTH = 4;
 
 /** The joiner and the emoji selector are kept while reading: without them an emoji falls apart. */
 const KEPT = new Set(["\n", "\t", "\u{200D}", "\u{FE0F}"]);
 const PLAIN_ASCII = /^[\u{20}-\u{7E}]*$/u;
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u{2028}\u{2029}]/gu;
-/** What the permission view spells out: every control, format, private and unassigned character, and every space but the ordinary one. */
-const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{2800}\u{3000}]/gu;
-/** Marks past the third on one character: nobody can read them there. */
-const PILED_MARK = /(?<=\p{M}{3})\p{M}/gu;
-const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
-const ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}\p{Default_Ignorable_Code_Point}\u{1161}-\u{11FF}]$/u;
+
+/**
+ * What the permission view always spells out: every control, format, private and unassigned character, every space but the
+ * ordinary one, and what fonts draw as nothing (an empty braille cell, a note without a head, a missing object).
+ */
+const HIDDEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{2800}\u{3000}\u{FFFC}\u{1D159}]/u;
+/** One character alone, or letters with at most three marks each (which join in some scripts): anything else that is drawn as one is spelled out. */
+const PLAIN_CLUSTER = /^(?:\P{M}|(?:\p{L}\p{M}{1,3})+\p{L}?)$/u;
+/** The blocks Unicode keeps for writing from right to left, those with no letters yet too. */
+const RIGHT_TO_LEFT = /[\u{590}-\u{8FF}\u{FB1D}-\u{FDFF}\u{FE70}-\u{FEFE}\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+const MARK_FIRST = /^\p{M}/u;
+const ZERO_WIDTH = /^[\p{Mn}\p{Me}\p{Cf}\p{Default_Ignorable_Code_Point}]$/u;
+/** Korean vowels and finals: drawn inside the syllable they follow, and on their own when they follow none. */
+const JAMO_REST = /^[\u{1160}-\u{11FF}\u{D7B0}-\u{D7FF}]$/u;
+const SYLLABLE_START = /^[\u{1100}-\u{115F}\u{A960}-\u{A97F}\u{AC00}-\u{D7A3}]/u;
 const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F}|\p{Emoji}\u{FE0F}\u{20E3}/u;
 const EMOJI_PART = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]/u;
 const REGIONAL_PAIR = /^\p{Regional_Indicator}{2}$/u;
@@ -135,34 +145,8 @@ export const label = (text: string, limit = 200): string => {
         .trim();
     const characters = [...flat];
 
-    return characters.length > limit ? `${characters.slice(0, limit).join("")}...` : flat;
-};
-
-export interface Revealed {
-    /** How many characters had to be spelled out. */
-    hidden: number;
-    /** The text holds letters a terminal may show from right to left, so in another order than they stand. */
-    isRightToLeft: boolean;
-    text: string;
-}
-
-const spell = (character: string): string => `<U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`;
-
-/** Text for deciding: every character a person could not see is spelled out. Only `\n` stays as it is. */
-export const reveal = (text: string): Revealed => {
-    let hidden = 0;
-    const spellOut = (character: string): string => {
-        if (character === "\n") {
-            return character;
-        }
-
-        hidden += 1;
-
-        return spell(character);
-    };
-    const shown = text.replaceAll(PILED_MARK, (mark) => spellOut(mark)).replaceAll(HIDDEN, (character) => spellOut(character));
-
-    return { hidden, isRightToLeft: RIGHT_TO_LEFT.test(text), text: shown };
+    // Also when all that was looked at is invisible: what comes after it is not hidden without a word.
+    return characters.length > limit || text.length > limit * 8 ? `${characters.slice(0, limit).join("")}...` : flat;
 };
 
 const ASCII_CHARACTERS = /[\u{20}-\u{7E}]/gu;
@@ -181,10 +165,13 @@ const clusterWidth = (cluster: string): number => {
         return 2;
     }
 
+    const isSyllable = SYLLABLE_START.test(cluster);
     let width = 0;
 
     for (const character of cluster) {
-        width += ZERO_WIDTH.test(character) ? 0 : eastAsianWidth(character.codePointAt(0) ?? 0);
+        const isInside = ZERO_WIDTH.test(character) || (isSyllable && JAMO_REST.test(character));
+
+        width += isInside ? 0 : eastAsianWidth(character.codePointAt(0) ?? 0);
     }
 
     return width;
@@ -195,9 +182,21 @@ export interface Cell {
     width: number;
 }
 
+const PARTS = /\P{M}?\p{M}{0,3}/gu;
+
+/** One part of a line as a cell. A mark with nothing under it stands on a dotted circle, so it cannot settle on the character before it (which may be ours). */
+const cellOf = (text: string): Cell => {
+    if (MARK_FIRST.test(text)) {
+        return { text: `\u{25CC}${text}`, width: Math.max(1, clusterWidth(text)) };
+    }
+
+    return { text, width: clusterWidth(text) };
+};
+
 /**
- * The characters of one line with their widths. A tab becomes spaces. A mark with nothing under it stands on a dotted circle,
- * so it cannot settle on the character before it (which may be ours), and an endless pile of marks is cut.
+ * The characters of one line with their widths. A tab becomes spaces. A character too long or too wide to be one is several
+ * cells, so nothing is lost where it would fit no row. Drawing the cells of a line and reading them again gives the same width
+ * or less: a row that was measured once never grows.
  */
 export const cells = (line: string): Cell[] => {
     if (isAscii(line)) {
@@ -206,28 +205,85 @@ export const cells = (line: string): Cell[] => {
         });
     }
 
-    return clusters(line.split("\t").join(TAB)).map((cluster) => {
-        const text = cluster.length > MAX_CLUSTER ? `${[...cluster].slice(0, 2).join("")}\u{FFFD}` : cluster;
-        const width = clusterWidth(text);
+    return clusters(line.split("\t").join(TAB)).flatMap((cluster) => {
+        const cell = cellOf(cluster);
 
-        return width === 0 ? { text: `\u{25CC}${text}`, width: 1 } : { text, width };
+        return cluster.length <= MAX_CLUSTER && cell.width <= MAX_CLUSTER_WIDTH
+            ? [cell]
+            : (cluster.match(PARTS) ?? []).filter((part) => part !== "").map((part) => cellOf(part));
     });
 };
 
+export interface Revealed {
+    /** How many characters had to be spelled out. */
+    hidden: number;
+    /** The text holds letters a terminal may show from right to left, so in another order than they stand. */
+    isRightToLeft: boolean;
+    text: string;
+}
+
+const spell = (character: string): string => `<U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}>`;
+
+/** Whether a terminal may draw whatever comes next as a part of `cluster` (some letters go before another one and merge with it). */
+const isJoiner = (cluster: string): boolean => clusters(`${cluster};`).length === 1;
+
+const isPlain = (cluster: string): boolean => {
+    if (cluster.length === 1 && isAscii(cluster)) {
+        return true;
+    }
+
+    return PLAIN_CLUSTER.test(cluster) && !HIDDEN.test(cluster) && clusterWidth(cluster) > 0 && !isJoiner(cluster);
+};
+
 /**
- * `cells` with the most room any terminal gives each character: ambiguous ones as wide, the parts of an emoji one by one.
- * Terminals do not agree on these, and a row laid out with less could end outside the screen, where nobody reads it.
+ * Text for deciding: every character a person could not see, or that would be drawn as a part of another, is spelled out. Only
+ * `\n` stays as it is. Nothing is lost: putting the characters back where they are spelled gives the text again, which is why
+ * a `<U+` that was there before is spelled too.
+ */
+export const reveal = (text: string): Revealed => {
+    let hidden = 0;
+    const spellOut = (character: string): string => {
+        if (character === "\n" || (character.length === 1 && isAscii(character))) {
+            return character;
+        }
+
+        hidden += 1;
+
+        return spell(character);
+    };
+    const shown = text.split("<U+").map((part) =>
+        isAscii(part)
+            ? part
+            : clusters(part)
+                  .map((cluster) => (isPlain(cluster) ? cluster : [...cluster].map((character) => spellOut(character)).join("")))
+                  .join(""),
+    );
+
+    hidden += shown.length - 1;
+
+    return { hidden, isRightToLeft: RIGHT_TO_LEFT.test(text), text: shown.join(`${spell("<")}U+`) };
+};
+
+/** A spelled character stays on one row, and marks stay on their letter. */
+const DECISION_CELLS = /<U\+[\dA-F]{4,6}>|\p{L}\p{M}{1,3}|[\s\S]/gu;
+
+/**
+ * The cells of revealed text, with the most room any terminal gives each: ambiguous characters as wide, marks as if they stood
+ * alone. Terminals do not agree on these, and a row laid out with less could end outside the screen, where nobody reads it.
+ * Every character is in exactly one cell.
  */
 export const widestCells = (line: string): Cell[] =>
-    cells(line).map(({ text, width }) => {
-        const widest = isAscii(text)
-            ? width
-            : [...text].reduce(
-                  (sum, character) => sum + (EMOJI_PART.test(character) ? 2 : eastAsianWidth(character.codePointAt(0) ?? 0, { ambiguousAsWide: true })),
-                  0,
-              );
+    (line.match(DECISION_CELLS) ?? []).map((text) => {
+        if (isAscii(text)) {
+            return { text, width: text.length };
+        }
 
-        return { text, width: Math.max(width, widest) };
+        const width = [...text].reduce(
+            (sum, character) => sum + (EMOJI_PART.test(character) ? 2 : eastAsianWidth(character.codePointAt(0) ?? 0, { ambiguousAsWide: true })),
+            0,
+        );
+
+        return { text, width };
     });
 
 export const widthOf = (text: string): number => (isAscii(text) ? text.length : cells(text).reduce((sum, cell) => sum + cell.width, 0));

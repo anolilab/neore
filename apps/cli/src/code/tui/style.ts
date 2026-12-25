@@ -94,16 +94,16 @@ const UNPRINTABLE = /[\p{Cc}\p{Cs}\u{61C}\u{200E}\u{200F}\u{2028}-\u{202E}\u{206
 
 const printable = (text: string): string => text.replaceAll("\t", " ").replaceAll(UNPRINTABLE, "\u{FFFD}");
 
-/** One screen row as bytes: at most `width` cells, with no movement and no line break, and the style reset at its end. */
-export const encodeLine = (line: Line, width: number, theme: Theme): string => {
+/** What of `line` fits in `width` cells, as it is drawn: the callers wrap before, so what is cut here is what a caller got wrong. */
+const drawn = (line: Line, width: number): Span[] => {
+    const spans: Span[] = [];
     let room = width;
-    let out = "";
 
     for (const { role, text } of line) {
-        const drawn = cells(printable(text));
+        const row = cells(printable(text));
         let part = "";
 
-        for (const cell of drawn) {
+        for (const cell of row) {
             if (cell.width > room) {
                 room = 0;
                 break;
@@ -113,17 +113,30 @@ export const encodeLine = (line: Line, width: number, theme: Theme): string => {
             part += cell.text;
         }
 
-        const code = codeOf(role, theme);
-
-        out += code === "" || part === "" ? part : `\u{1B}[${code}m${part}\u{1B}[0m`;
+        spans.push({ role, text: part });
 
         if (room <= 0) {
             break;
         }
     }
 
-    return out;
+    return spans;
 };
+
+const textOf = (line: Line): string => line.map(({ text }) => text).join("");
+
+/** Whether `line` is drawn exactly as it stands in `width` cells: no character replaced, added or cut. */
+export const isDrawnWhole = (line: Line, width: number): boolean => textOf(drawn(line, width)) === textOf(line);
+
+/** One screen row as bytes: at most `width` cells, with no movement and no line break, and the style reset at its end. */
+export const encodeLine = (line: Line, width: number, theme: Theme): string =>
+    drawn(line, width)
+        .map(({ role, text }) => {
+            const code = codeOf(role, theme);
+
+            return code === "" || text === "" ? text : `\u{1B}[${code}m${text}\u{1B}[0m`;
+        })
+        .join("");
 
 interface StyledCell extends Cell {
     role: Role;

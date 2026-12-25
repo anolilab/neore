@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Composer, layoutComposer, MAX_MESSAGE } from "./composer";
 import type { Key } from "./keys";
+import { widthOf } from "./text";
 
 const press = (composer: Composer, ...names: string[]): Composer => {
     for (const name of names) {
@@ -72,6 +73,18 @@ describe("the message being written", () => {
         composer.submit();
         expect(history).toEqual(["same"]);
         expect(composer.text).toBe("");
+    });
+
+    it("shows every character of a message that will be sent, also those too long to be drawn as one", () => {
+        for (const text of [`${"\u{D4E}".repeat(30)}; rm`, `${"\u{1100}".repeat(20)}; rm`, "a\tb\tc\td"]) {
+            const { rows } = layoutComposer(text, 0, 12);
+
+            expect(rows.map((row) => row.text).join("")).toBe(text.split("\t").join(" ".repeat(4)));
+
+            for (const row of rows) {
+                expect(widthOf(row.text)).toBeLessThanOrEqual(12);
+            }
+        }
     });
 
     it("places the cursor by cells", () => {

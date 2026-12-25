@@ -32,6 +32,8 @@ describe("text for reading", () => {
     it("puts a label on one line and never cuts through a character", () => {
         expect(label("  a\n\tb\u{1B}[2J  ")).toBe("a b");
         expect(label("\u{1F600}\u{1F600}\u{1F600}", 2)).toBe("\u{1F600}\u{1F600}...");
+        // What stands behind a wall of invisible characters is not hidden without a word.
+        expect(label(`${"\u{200B}".repeat(5000)}rm -rf`)).toBe("...");
     });
 });
 
@@ -40,9 +42,18 @@ describe("text for deciding", () => {
         const shown = reveal("ls \u{202E}x\u{200D}\u{1B}[2K\ty\rz\u{A0}\n");
 
         expect(shown).toEqual({ hidden: 6, isRightToLeft: false, text: "ls <U+202E>x<U+200D><U+001B>[2K<U+0009>y<U+000D>z<U+00A0>\n" });
-        // The marks no one can tell apart any more, on a pile of them.
-        expect(reveal(`a${"\u{301}".repeat(5)}`)).toMatchObject({ hidden: 2, text: "a\u{301}\u{301}\u{301}<U+0301><U+0301>" });
+        // More marks than anyone can tell apart, and a mark on something that is no letter.
+        expect(reveal(`a${"\u{301}".repeat(5)}`).hidden).toBe(5);
+        expect(reveal(";\u{338}").text).toBe(";<U+0338>");
+        expect(reveal("e\u{301} \u{4F60}\u{597D} \u{928}\u{92E}\u{938}\u{94D}\u{924}\u{947}").hidden).toBe(0);
         expect(reveal("rm \u{5D0}\u{5D1}").isRightToLeft).toBe(true);
+        // A letter that would join what the view itself writes behind it.
+        expect(reveal("\u{D4E}\u{200B}").text).toBe("<U+0D4E><U+200B>");
+        // Adlam, and blanks that are no spaces.
+        expect(reveal("\u{1E900}\u{1E901}").isRightToLeft).toBe(true);
+        expect(reveal("a\u{1D159}b\u{2800}").text).toBe("a<U+1D159>b<U+2800>");
+        // What was spelled before is told from what is spelled here.
+        expect(reveal("<U+202E>\u{202E}").text).toBe("<U+003C>U+202E><U+202E>");
         expect(reveal("plain text, 1 + 1 = 2")).toEqual({ hidden: 0, isRightToLeft: false, text: "plain text, 1 + 1 = 2" });
     });
 });
@@ -66,6 +77,27 @@ describe("widths and rows", () => {
     it("cuts to a width in cells", () => {
         expect(fit("\u{4F60}\u{597D}\u{4F60}\u{597D}\u{4F60}", 9)).toBe("\u{4F60}\u{597D}\u{4F60}...");
         expect(fit("abc", 2)).toBe("ab");
+    });
+
+    it.each([
+        ["Korean vowels with no syllable", "\u{1161}".repeat(50)],
+        ["a long pile of marks", `a${"\u{301}".repeat(60)}b`],
+        ["letters that join the next one", `${"\u{D4E}".repeat(40)};x`],
+        ["Korean initials", "\u{1100}".repeat(40)],
+    ])("draws a row of %s again as it was measured", (_name, text) => {
+        const rows = wrap([span(text)], 20);
+
+        for (const row of rows) {
+            const drawn = encodeLine(row, 20, NO_COLOR);
+
+            expect(drawn).toBe(textOf(row));
+            expect(widthOf(drawn)).toBeLessThanOrEqual(20);
+        }
+
+        // Only the circle a bare mark stands on is added.
+        const joined = rows.map((row) => textOf(row)).join("");
+
+        expect(joined.replaceAll("\u{25CC}", "")).toBe(text);
     });
 
     it("wraps by words, breaks a word that is too long, and keeps every space of code", () => {
@@ -133,6 +165,7 @@ describe("Markdown", () => {
         expect(rows[2]?.[1]?.role).toBe("added");
         // A block that is still being written.
         expect(shown("```ts\nlet a")).toEqual(["[ts]", "  let a"]);
+        expect(shown("```sh and more words\nls")).toEqual(["[sh and more words]", "  ls"]);
     });
 
     it("leaves marks without a partner as text", () => {
