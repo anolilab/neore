@@ -109,10 +109,36 @@ describe.skipIf(process.platform === "win32")("the server adb needs", () => {
         expect(isAlive(pidOf(second))).toBe(true);
     });
 
-    it("never fails, with a tool that is gone or cannot be started", async () => {
+    it("says so when none answers, and leaves nothing behind", async () => {
         const gone = make(path.join(folder, "gone"));
 
-        await expect(gone.watch()).resolves.toBeUndefined();
+        await expect(gone.watch()).rejects.toThrow("does not start");
         expect(() => gone.stop()).not.toThrow();
+
+        // One that runs and never answers: `adb` would start another beside it, which nobody would end.
+        const silent = new AdbServer(
+            () => path.join(folder, "adb"),
+            async () => false,
+            { everyMs: 20, tries: 20 },
+        );
+
+        await expect(silent.watch()).rejects.toThrow("does not start");
+
+        const [line] = log();
+
+        await vi.waitFor(() => expect(isAlive(pidOf(line))).toBe(false));
+    });
+
+    it("is waited for however slow it is, by the next who asks too", async () => {
+        const answers = [false, false, false, false, false, true];
+        const slow = new AdbServer(
+            () => path.join(folder, "adb"),
+            async () => answers.shift() ?? true,
+            { everyMs: 20, tries: 20 },
+        );
+
+        servers.push(slow);
+        await Promise.all([slow.watch(), slow.watch()]);
+        expect(answers).toStrictEqual([]);
     });
 });

@@ -8,12 +8,12 @@ import { spawn } from "node:child_process";
 import { connect } from "node:net";
 
 import { toolEnvironment } from "./run-tool.js";
+import { SimulatorError } from "./simulator-error.js";
 
 const PORT = 5037;
 const PROBE_MS = 500;
-/** How long a server may take until it answers. After that `adb` finds its own way. */
-const TRIES = 20;
-const TRY_MS = 100;
+/** How long a server may take until it answers. */
+const PATIENCE = { everyMs: 100, tries: 150 };
 
 /** Whether a server answers now. */
 export const hasAdbServer = async (): Promise<boolean> =>
@@ -38,9 +38,10 @@ export class AdbServer {
     public constructor(
         private readonly adb: () => string | undefined,
         private readonly hasServer: () => Promise<boolean> = hasAdbServer,
+        private readonly patience = PATIENCE,
     ) {}
 
-    /** Called before `adb` is: sees to it that there is a server, or `adb` leaves one of its own behind. */
+    /** Called before `adb` is: sees to it that a server answers, and rejects when none does. Without one `adb` would leave one of its own behind. */
     public async watch(): Promise<void> {
         this.starting ??= this.start();
 
@@ -58,10 +59,39 @@ export class AdbServer {
     }
 
     private async start(): Promise<void> {
-        const file = this.child === undefined && !(await this.hasServer()) ? this.adb() : undefined;
+        if (await this.hasServer()) {
+            return;
+        }
+
+        this.child ??= this.spawn();
+
+        for (let tries = 0; tries < this.patience.tries && this.child !== undefined; tries += 1) {
+            // eslint-disable-next-line no-await-in-loop -- until it answers
+            await new Promise((resolve) => {
+                setTimeout(resolve, this.patience.everyMs);
+            });
+
+            // eslint-disable-next-line no-await-in-loop -- as above
+            if (await this.hasServer()) {
+                return;
+            }
+        }
+
+        // Ours may have ended because another one had just taken the port.
+        if (await this.hasServer()) {
+            return;
+        }
+
+        this.stop();
+
+        throw new SimulatorError("The “adb” server does not start, so no emulator can be reached. Is another program using port 5037?");
+    }
+
+    private spawn(): ChildProcess | undefined {
+        const file = this.adb();
 
         if (file === undefined) {
-            return;
+            return undefined;
         }
 
         const child = spawn(file, ["nodaemon", "server"], { cwd: "/", env: toolEnvironment(process.env), stdio: "ignore", windowsHide: true });
@@ -71,20 +101,9 @@ export class AdbServer {
             }
         };
 
-        this.child = child;
         child.once("error", forget);
         child.once("exit", forget);
 
-        for (let tries = 0; tries < TRIES && this.child === child; tries += 1) {
-            // eslint-disable-next-line no-await-in-loop -- until it answers
-            if (await this.hasServer()) {
-                return;
-            }
-
-            // eslint-disable-next-line no-await-in-loop -- as above
-            await new Promise((resolve) => {
-                setTimeout(resolve, TRY_MS);
-            });
-        }
+        return child;
     }
 }

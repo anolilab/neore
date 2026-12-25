@@ -60,7 +60,7 @@ const ADB = String.raw`#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 printf '%s\n' "$*" >> log
 case "$*" in
-    "nodaemon server") echo $$ > server; exec sleep 60 ;;
+    "nodaemon server") echo $$ > server; exec '${process.execPath}' -e 'require("net").createServer().listen(5037, "127.0.0.1")' ;;
     "devices -l")
         echo "List of devices attached"; echo "R5CT900ABCD device usb:1 model:Phone"
         if [ -f on ]; then echo "emulator-5554 device product:sdk transport_id:7"; elif [ -f booting ]; then echo "emulator-5554 offline"; fi ;;
