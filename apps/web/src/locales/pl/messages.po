@@ -2599,6 +2599,10 @@ msgstr "Link GitHub do folderu umiejętności lub jego pliku SKILL.md, link skil
 msgid "A goal groups tasks. Its progress follows from how many of them are done."
 msgstr "Cel grupuje zadania. Jego postęp wynika z tego, ile z nich jest ukończonych."
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "a goal is pinned"
+msgstr "cel jest przypięty"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "Czat grupowy. Pytanie właściciela rozpatrują kolejno trzej agenci: recenzent bezpieczeństwa, recenzent wydajności i lider, który podsumowuje."
@@ -5875,7 +5879,6 @@ msgstr "auto"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -5890,6 +5893,10 @@ msgstr "Auto"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Auto Media Enrichment"
 msgstr "Automatyczne wzbogacanie multimediami"
+
+#: src/features/chat/thread/composer-model-selector.tsx
+msgid "Auto model"
+msgstr "Model automatyczny"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Auto pricing"
@@ -9315,21 +9322,9 @@ msgstr "Złożone wnioskowanie wizualne wymagające przejrzystego myślenia nad 
 msgid "Composer"
 msgstr "Kompozytor"
 
-#: src/features/chat/thread/composer-phone-overflow.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "Composer options"
 msgstr "Opcje kompozytora"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is filling up"
-msgstr "Opcje kompozytora, kontekst się zapełnia"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is full"
-msgstr "Opcje kompozytora, kontekst jest pełny"
-
-#: src/features/chat/thread/composer-phone-overflow.tsx
-msgid "Composer options, the context is nearly full"
-msgstr "Opcje kompozytora, kontekst jest prawie pełny"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -32620,6 +32615,10 @@ msgstr "Odpowiedź nie powiodła się – spróbuj ponownie"
 msgid "Response language: {0}"
 msgstr "Język odpowiedzi: {0}"
 
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "response language: {languageName}"
+msgstr "język odpowiedzi: {languageName}"
+
 #. placeholder {0}: osLabels[key]
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Restart Ollama ({0})"
@@ -39664,6 +39663,18 @@ msgstr "Nie dokończono łączenia: {reason}"
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection was not completed."
 msgstr "Nie dokończono łączenia."
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is filling up"
+msgstr "kontekst się zapełnia"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is full"
+msgstr "kontekst jest pełny"
+
+#: src/features/chat/thread/composer-options-overflow.tsx
+msgid "the context is nearly full"
+msgstr "kontekst jest prawie pełny"
 
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "The conversation is being condensed. Try again in a moment."
