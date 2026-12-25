@@ -11,7 +11,9 @@ const state: {
     projectsAnswered: boolean;
     /** What `getResumableThreadIds` answers; undefined is a read not answered yet. */
     resumable: { complete: boolean; threadIds: string[] } | undefined;
-} = { isPlaceholderData: true, projects: [], projectsAnswered: false, resumable: { complete: true, threadIds: [] } };
+    /** The "Settle idle chats after" setting. */
+    settleDays: number | undefined;
+} = { isPlaceholderData: true, projects: [], projectsAnswered: false, resumable: { complete: true, threadIds: [] }, settleDays: undefined };
 
 const NOW = Date.now();
 const composite = {
@@ -109,6 +111,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
         useLunoraAuth: () => {
             return { isAuthenticated: true, isLoading: false };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: { settleIdleChatsAfterDays: state.settleDays } };
         },
     };
 });
@@ -569,6 +578,59 @@ describe("derived sections", () => {
 
         expect(view.map((group) => group.title)).toEqual(["Work", "Today"]);
         expect(titles(view, "Today")).toEqual(["Back"]);
+    });
+
+    it("moves an idle chat to a shut Settled group after the chosen days, and a reply moves it back", () => {
+        const DAY = 24 * 3_600_000;
+
+        composite.threads.page = [
+            { _id: "quiet", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 8 * DAY, lastViewedAt: NOW - 8 * DAY, status: "active", title: "Quiet" },
+            { _id: "asks", _creationTime: 1, awaitingInput: "approval", createdAt: 1, lastReplyAt: NOW - 8 * DAY, status: "active", title: "Asks" },
+        ] as never;
+
+        const settled = () => groupsFor().find((group) => group.groupType === "settled");
+
+        expect(settled()).toBeUndefined();
+
+        state.settleDays = 7;
+
+        expect(settled()?.isCollapsed).toBe(true);
+        expect(settled()?.threads.map((thread) => thread.threadId)).toEqual(["quiet"]);
+
+        composite.threads.page = [{ ...composite.threads.page[0], lastReplyAt: NOW }] as never;
+
+        expect(settled()).toBeUndefined();
+
+        state.settleDays = undefined;
+    });
+
+    it("keeps a quiet chat in place until its youngest branch is quiet too, then moves it on its own", () => {
+        const DAY = 24 * 3_600_000;
+
+        vi.useFakeTimers({ now: NOW });
+        composite.threads.page = [
+            { _id: "root", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 10 * DAY, lastViewedAt: NOW, status: "active", title: "Root" },
+            { _id: "branch", _creationTime: 1, createdAt: 1, lastReplyAt: NOW - 5 * DAY, lastViewedAt: NOW, status: "active", title: "Branch" },
+        ] as never;
+        composite.relationships = [{ branchType: "branch", parentThreadId: "root", threadId: "branch" }] as never;
+        state.settleDays = 7;
+
+        try {
+            const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "", "threads", undefined, [], undefined, undefined));
+            const isSettled = () => result.current.threadGroups.some((group) => group.groupType === "settled");
+
+            expect(isSettled()).toBe(false);
+
+            act(() => {
+                vi.advanceTimersByTime(2 * DAY + 1000);
+            });
+
+            expect(isSettled()).toBe(true);
+        } finally {
+            state.settleDays = undefined;
+            composite.relationships = [];
+            vi.useRealTimers();
+        }
     });
 
     it("marks a snoozed stateless root idle when its snooze ends, with no regular snoozed root to wake the timer", () => {

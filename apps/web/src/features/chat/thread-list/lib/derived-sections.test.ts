@@ -121,6 +121,20 @@ describe("partitionDerivedSections", () => {
         expect(partitionDerivedSections([answeredAgain], NOW, { ...reading, heldReplyAt: SINCE + 5 }).toReview).toEqual([]);
     });
 
+    it("keeps an idle chat with an unread reply under To review, and settles it once it was read or the reply is old", () => {
+        const day = 24 * 60 * 60 * 1000;
+        const now = 100 * day;
+        const lastReplyAt = now - 4 * day;
+        const unread = node("a", { lastReplyAt, scheduled: false });
+        const sections = (thread: BranchNode, since: number) => partitionDerivedSections([thread], now, { since }, 3);
+
+        expect(ids(sections(unread, now - 7 * day).toReview)).toEqual(["a"]);
+        expect(ids(sections({ ...unread, lastViewedAt: lastReplyAt + 1 }, now - 7 * day).settled)).toEqual(["a"]);
+        expect(ids(sections(unread, now - 2 * day).settled)).toEqual(["a"]);
+        // Off unless the person chose a number of days.
+        expect(partitionDerivedSections([{ ...unread, lastViewedAt: lastReplyAt + 1 }], now, { since: now - 7 * day }).settled).toEqual([]);
+    });
+
     it("treats an elapsed snooze as no snooze", () => {
         const result = partitionDerivedSections([node("a", { snoozedUntil: NOW }), node("b", { snoozedUntil: NOW - 1 })], NOW, REVIEW);
 

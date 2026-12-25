@@ -58,7 +58,10 @@ export interface CachedStatus {
     updatedAt: number;
 }
 
-export type ThreadRow = Synced<CachedThread>;
+export type ThreadRow = Synced<CachedThread> & {
+    /** What the settle rule reads and the saved copy does not hold: set on a row a live read answered, and only there (`chat/settled.ts`). */
+    settle?: { isPinned: boolean; lastUserMessageAt?: number; pullRequestEventAt?: number };
+};
 export type CollectionRow = Synced<CachedCollection>;
 export type MessageRow = Synced<CachedMessage> & { updatedAt: number };
 export type StatusRow = Synced<CachedStatus>;

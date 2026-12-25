@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { isChildRunThread } from "@neore/backend/chat/typed-chat-kind";
+import { isIdleThread, settleDaysOf } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { titleOnScreen, useTitleSaveRevision } from "@/features/chat/core/lib/thread-title-saves";
 import { useOptimisticDeletions, useOptimisticPins, useOptimisticStatuses } from "@/features/chat/core/stores/thread-store-hooks";
@@ -12,7 +14,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { buildCollectionGroups } from "../lib/collection-state";
-import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
+import { nextSettle, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
 import { lastActivityAt } from "../lib/elapsed";
 import { fitsInRecent } from "../lib/recent-group";
 import { matchesRunner } from "../lib/runner-filter";
@@ -118,6 +120,10 @@ const useThreadGroups = (
 
     // The chats something will write to again; undefined until known, and then no chat is idle.
     const resumableIds = useResumableThreadIds(useCompositeQuery);
+
+    // Off until the setting is read, so no chat moves on a guess.
+    const { data: userSettings } = useUserSettings();
+    const settleDays = settleDaysOf(userSettings?.settleIdleChatsAfterDays);
 
     // Derive data from composite query
     const threadsData = compositeData?.threads;
@@ -341,6 +347,7 @@ const useThreadGroups = (
                 order: threadOrderMap.get(threadId),
                 participants: participantsById.get(threadId),
                 projectId: thread.projectId,
+                pullRequestEventAt: thread.pullRequestEventAt,
                 relevantMessages: thread.relevantMessages,
                 runner: thread.runner,
                 scheduled,
@@ -571,12 +578,18 @@ const useThreadGroups = (
 
     const review = useReviewContext(hierarchyData?.regularThreads, openThreadId, { isPlaceholderData, recentSince: dateBoundaries.sevenDaysAgo });
 
-    // Snoozes end on their own: one timer to the next wake, none while nothing is snoozed. Every root counts, since an idle
-    // marker reads the clock too, and stateless and temporary roots sit outside the regular list.
-    const nextWake = useMemo(
-        () => (hierarchyData ? nextSnoozeWake([...hierarchyData.allThreadsList, ...hierarchyData.temporaryThreadsList], now) : undefined),
-        [hierarchyData, now],
-    );
+    // Snoozes end, and idle chats settle, on their own: one timer to whichever comes next, none while neither is due. Every root
+    // counts, since an idle marker reads the clock too, and stateless and temporary roots sit outside the regular list.
+    const nextWake = useMemo(() => {
+        if (!hierarchyData) {
+            return undefined;
+        }
+
+        const snooze = nextSnoozeWake([...hierarchyData.allThreadsList, ...hierarchyData.temporaryThreadsList], now);
+        const settle = nextSettle(hierarchyData.regularThreads, now, settleDays);
+
+        return snooze === undefined || settle === undefined ? (snooze ?? settle) : Math.min(snooze, settle);
+    }, [hierarchyData, now, settleDays]);
 
     useEffect(() => {
         const delay = nextWake === undefined ? 0 : Math.min(Math.max(nextWake - Date.now(), 0) + 25, MAX_TIMEOUT_MS);
@@ -655,12 +668,12 @@ const useThreadGroups = (
             }
         }
 
-        // Needs you / To review / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
-        // The stored placeholder copy yields none of them (`useReviewContext`), so its held project chats stay where they are.
+        // Needs you / To review / Working / Settled / Snoozed are derived over every active regular chat, project chats included, and take them out of the
+        // groups below. The stored placeholder copy yields none of them (`useReviewContext`), so its held project chats stay where they are.
         const projectRoots = [...threadsByProject.map.values()].flat();
         const activeRoots = [...threadsWithoutProject, ...projectRoots].filter((thread) => thread.status !== "archived");
-        const derived = partitionDerivedSections(activeRoots, now, review);
-        const derivedThreads = [...derived.needsYou, ...derived.toReview, ...derived.working, ...derived.snoozed];
+        const derived = partitionDerivedSections(activeRoots, now, review, settleDays);
+        const derivedThreads = [...derived.needsYou, ...derived.toReview, ...derived.working, ...derived.settled, ...derived.snoozed];
         const derivedIds = new Set(derivedThreads.map((thread) => thread.threadId));
 
         // Single pass grouping for regular threads without projects
@@ -821,9 +834,12 @@ const useThreadGroups = (
         let recentPushed = false;
 
         for (const config of groupConfigs) {
-            // Snoozed sits just above Archived. Its stored flag means "expanded", so a stored list that never heard of it opens it shut.
+            // Settled and Snoozed sit just above Archived. Their stored flag means "expanded", so a stored list that never heard of them opens them shut.
             if (config.groupType === "archived") {
-                groups.push(...derivedGroup("snoozed", derived.snoozed, t`Snoozed`, !collapsedGroups.has("snoozed")));
+                groups.push(
+                    ...derivedGroup("settled", derived.settled, t`Settled`, !collapsedGroups.has("settled")),
+                    ...derivedGroup("snoozed", derived.snoozed, t`Snoozed`, !collapsedGroups.has("snoozed")),
+                );
             }
 
             if (isRecentMerged && DATE_GROUPS.has(config.groupType)) {
@@ -868,6 +884,7 @@ const useThreadGroups = (
         openMemberId,
         recentFits,
         review,
+        settleDays,
         t,
     ]);
 

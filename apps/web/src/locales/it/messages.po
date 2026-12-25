@@ -18568,6 +18568,10 @@ msgstr "Regola con precisione scala CFG, sampler, scheduler e seed"
 msgid "Finish setting up \"{0}\""
 msgstr "Completa la configurazione di \"{0}\""
 
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+msgstr "Le chat concluse senza attività per questo periodo passano in un gruppo compresso «A riposo» dell'elenco delle chat. Un nuovo messaggio, un'esecuzione o una richiesta riporta indietro la chat. Nulla viene archiviato o eliminato."
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Completamento della trascrizione…"
@@ -21020,6 +21024,14 @@ msgstr "Identità"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
 msgstr "Inattivo"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats stay where they are"
+msgstr "Le chat inattive restano dove sono"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats will settle after {days} days"
+msgstr "Le chat inattive andranno a riposo dopo {days} giorni"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
@@ -37581,6 +37593,14 @@ msgstr "Risultati della ricerca nelle impostazioni"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Settings:"
 msgstr "Impostazioni:"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Settle idle chats"
+msgstr "Metti a riposo le chat inattive"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "Settled"
+msgstr "A riposo"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"

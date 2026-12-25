@@ -18568,6 +18568,10 @@ msgstr "微调 CFG scale、采样器、调度器和种子"
 msgid "Finish setting up \"{0}\""
 msgstr "完成“{0}”的设置"
 
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+msgstr "超过这段时间没有活动的已完成聊天会移到聊天列表中折叠的“已沉寂”分组。新消息、运行或请求会让聊天回到原处。不会归档或删除任何内容。"
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "正在完成转写…"
@@ -21020,6 +21024,14 @@ msgstr "身份"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
 msgstr "空闲"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats stay where they are"
+msgstr "空闲聊天保留在原处"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats will settle after {days} days"
+msgstr "空闲聊天将在 {days} 天后沉寂"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
@@ -37581,6 +37593,14 @@ msgstr "设置搜索结果"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Settings:"
 msgstr "设置："
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Settle idle chats"
+msgstr "让空闲聊天沉寂"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "Settled"
+msgstr "已沉寂"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"

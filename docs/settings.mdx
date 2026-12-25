@@ -206,7 +206,10 @@ See [Messenger Integration](/docs/messenger).
 - Auto-save preferences
 - Conversation defaults
 - Start new chats as temporary (off by default); this also covers new chats with a local model and new model comparisons
+- Settle idle chats (off, or after 3, 7, 14 or 30 days of no activity)
 - Auto-archive inactive chats (off, or after 30, 90, 180 or 365 days of no activity)
+
+**Settle:** a finished chat that nothing will continue moves to a collapsed Settled group at the end of the chat list, on the web, in the desktop app and on the phone. A new message, a run, a request that waits for you, or an event on a linked pull request brings it back. Pinned and snoozed chats, chats in a collection, and chats a schedule writes to never settle. On the web and in the desktop app, a chat with an unread reply from the last week stays under To review until you open it. Settling archives and deletes nothing.
 
 **Auto-archive:** pinned chats, chats in a pinned project, chats with a reply still being generated and temporary chats are never archived. Archived chats stay searchable.
 

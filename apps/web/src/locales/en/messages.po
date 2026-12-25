@@ -18567,6 +18567,10 @@ msgstr "Fine-tune CFG scale, sampler, scheduler, and seed"
 msgid "Finish setting up \"{0}\""
 msgstr "Finish setting up \"{0}\""
 
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+msgstr "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+
 #: src/features/chat/thread/voice-note/voice-note-bar.tsx
 msgid "Finishing the transcript…"
 msgstr "Finishing the transcript…"
@@ -21019,6 +21023,14 @@ msgstr "Identity"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
 msgstr "Idle"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats stay where they are"
+msgstr "Idle chats stay where they are"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats will settle after {days} days"
+msgstr "Idle chats will settle after {days} days"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
@@ -37580,6 +37592,14 @@ msgstr "Settings search results"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Settings:"
 msgstr "Settings:"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Settle idle chats"
+msgstr "Settle idle chats"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "Settled"
+msgstr "Settled"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"

@@ -1,7 +1,8 @@
+import { isIdleThread } from "@neore/client-runtime";
 import { describe, expect, it } from "vitest";
 
 import type { BranchNode } from "../types";
-import { isIdleThread, partitionDerivedSections } from "./derived-sections";
+import { partitionDerivedSections } from "./derived-sections";
 
 const NOW = 1_000_000;
 

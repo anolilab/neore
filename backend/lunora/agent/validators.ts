@@ -785,6 +785,8 @@ export const vThreadDocFields = {
     // A plugin install's child, written only by its internal wrapper.
     pluginInstallId: v.optional(v.string()),
     pluginMarker: v.optional(v.string()),
+    // Written only by the `pullRequestThreads` triggers (`source-control/pr-event-triggers.ts`), and never on a viewer's read (`OWNER_STATE_KEYS`).
+    pullRequestEventAt: v.optional(v.number()),
     // Written once by `acp/ingest.ts` when a host session opens, so deliberately not a create field: a client
     // that could set it could mint a host thread, or turn a cloud thread into one.
     runner: v.optional(v.literal("host")),

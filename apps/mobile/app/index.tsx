@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } f
 
 import { useAuth } from "@/auth/auth-state";
 import { CollectionHeader } from "@/chat/collections/collection-header";
+import type { ListItem } from "@/chat/collections/list-items";
 import { buildListItems, shownThreadIds } from "@/chat/collections/list-items";
 import { isCommandWaiting, isSnoozedAt } from "@/chat/collections/status";
 import { fill } from "@/chat/collections/text";
@@ -18,6 +19,8 @@ import type { ListChanges } from "@/chat/list-changes";
 import { withListChanges, withRowsBack } from "@/chat/list-changes";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
 import { searchText } from "@/chat/search/text";
+import { isSettledRow, NOTHING_SETTLES, settleInputsOf } from "@/chat/settled";
+import { SettledHeader } from "@/chat/settled-header";
 import { SwipeRow } from "@/chat/swipe/swipe-row";
 import type { SwipeChoice } from "@/chat/swipe/swipe-setting";
 import { useSwipeActions } from "@/chat/swipe/use-swipe-actions";
@@ -124,11 +127,32 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                 ...thread.lastReplyAt !== undefined && thread.lastReplyAt !== null && { lastReplyAt: thread.lastReplyAt },
                 ...thread.lastViewedAt !== undefined && thread.lastViewedAt !== null && { lastViewedAt: thread.lastViewedAt },
                 ...thread.runner === "host" && { runner: "host" as const },
+                settle: {
+                    isPinned: thread.pinnedAt !== undefined && thread.pinnedAt !== null,
+                    ...thread.lastUserMessageAt !== undefined && thread.lastUserMessageAt !== null && { lastUserMessageAt: thread.lastUserMessageAt },
+                    ...thread.pullRequestEventAt !== undefined && thread.pullRequestEventAt !== null && { pullRequestEventAt: thread.pullRequestEventAt },
+                },
                 ...thread.snoozedUntil !== undefined && thread.snoozedUntil !== null && { snoozedUntil: thread.snoozedUntil },
             };
             /* eslint-enable no-underscore-dangle */
         }),
     };
+};
+
+/** The person's settle setting and schedules. A failed read settles nothing: every chat stays where it is. */
+const fetchSettleInputs = async () => {
+    const client = getClient();
+
+    try {
+        const [settings, resumable] = await Promise.all([
+            client.query(api.auth.functions.getUserSettings, {}),
+            client.query(api.chat.composite.getResumableThreadIds, {}),
+        ]);
+
+        return settleInputsOf(settings, resumable);
+    } catch {
+        return NOTHING_SETTLES;
+    }
 };
 
 /** A host or worker status line for a row; any other thread shows one only while it is running. */
@@ -166,6 +190,9 @@ const ThreadList = () => {
     const [collections, setCollections] = useState<CollectionRow[]>([]);
     // The collections the person folded away: a header stays, its chats leave the list.
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    // The settled chats are folded away until the person opens the group.
+    const [isSettledOpen, setIsSettledOpen] = useState(false);
+    const [settleInputs, setSettleInputs] = useState(NOTHING_SETTLES);
     const [isSnoozedOpen, setIsSnoozedOpen] = useState(false);
     const swipeActions = useSwipeActions();
     // The chat a swipe asked the snooze choices for.
@@ -241,6 +268,7 @@ const ThreadList = () => {
                 return;
             }
 
+            const settleRead = fetchSettleInputs();
             const result = await readLiveThreadList({ cache, fetchFirstPage: (startedAt) => fetchThreadPage(null, startedAt) });
 
             if (isCancelled) {
@@ -289,6 +317,14 @@ const ThreadList = () => {
                     setCursor(result.page.continueCursor);
                     setIsDone(result.page.isDone);
                     reportRead("succeeded");
+
+                    // Last, so the list paints without it: until it answers, no chat has settled.
+                    const inputs = await settleRead;
+
+                    if (!isCancelled) {
+                        setSettleInputs(inputs);
+                    }
+
                     break;
                 }
                 case "unreachable": {
@@ -407,8 +443,9 @@ const ThreadList = () => {
                         cursor,
                         fetchPage: (from) => fetchThreadPage(from, startedAt),
                         isCurrent: () => readNumber === listRead.current,
-                        // A chat folded away with the snoozed ones adds no row to scroll to either.
-                        isShown: (row) => isListed(row) && (isSnoozedOpen || !isSnoozedAt(row, readAt)),
+                        // A chat folded away with the snoozed or the settled ones adds no row to scroll to either.
+                        isShown: (row) =>
+                            isListed(row) && (isSnoozedOpen || !isSnoozedAt(row, readAt)) && (isSettledOpen || !isSettledRow(row, settleInputs, readAt)),
                         maxPages: MAX_PAGES_PER_LOAD,
                         show: showPage,
                     });
@@ -421,7 +458,16 @@ const ThreadList = () => {
     };
 
     const listed = threads.filter((thread) => isListed(thread));
-    const items = buildListItems({ collapsed, collections, isSnoozedOpen, now: readAt, showStatus: isLive, threads });
+    const items = buildListItems({
+        collapsed,
+        collections,
+        isSettled: (thread) => isSettledRow(thread, settleInputs, readAt),
+        isSettledOpen,
+        isSnoozedOpen,
+        now: readAt,
+        showStatus: isLive,
+        threads,
+    });
     const onScreen = shownThreadIds(items);
     // A refresh that removes a chat, or a fold that hides one, must not leave it picked: only the chats on screen count.
     const selection = keepListed(picked, onScreen);
@@ -641,6 +687,56 @@ const ThreadList = () => {
     const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
 
+    /** The row above a group: a collection, the snoozed chats or the settled ones. */
+    const sectionHeader = (item: Exclude<ListItem, { kind: "thread" }>) => {
+        if (item.kind === "collection") {
+            return (
+                <CollectionHeader
+                    collection={item.collection}
+                    isCollapsed={item.isCollapsed}
+                    onOpenMenu={isSelecting || controls.openMenu === undefined ? undefined : () => controls.openMenu?.(item.collection)}
+                    onToggle={() => {
+                        setCollapsed((current) => {
+                            const next = new Set(current);
+
+                            if (!next.delete(item.collection.id)) {
+                                next.add(item.collection.id);
+                            }
+
+                            return next;
+                        });
+                    }}
+                    summary={item.summary}
+                    text={controls.text}
+                />
+            );
+        }
+
+        if (item.kind === "settled") {
+            return (
+                <SettledHeader
+                    count={item.count}
+                    isCollapsed={item.isCollapsed}
+                    onToggle={() => {
+                        setIsSettledOpen((current) => !current);
+                    }}
+                    text={controls.text.settledCount}
+                />
+            );
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !item.isCollapsed }}
+                onPress={() => setIsSnoozedOpen(item.isCollapsed)}
+                style={{ minHeight: 44, padding: 16 }}
+            >
+                <Text style={{ fontWeight: "600" }}>{`${fill(words.snoozedSection, { count: item.count })} ${item.isCollapsed ? "▸" : "▾"}`}</Text>
+            </Pressable>
+        );
+    };
+
     return (
         <View style={{ flex: 1 }}>
             {actionNotice
@@ -753,40 +849,8 @@ const ThreadList = () => {
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             renderItem={({ item }) => {
-                if (item.kind === "collection") {
-                    return (
-                        <CollectionHeader
-                            collection={item.collection}
-                            isCollapsed={item.isCollapsed}
-                            onOpenMenu={isSelecting || controls.openMenu === undefined ? undefined : () => controls.openMenu?.(item.collection)}
-                            onToggle={() => {
-                                setCollapsed((current) => {
-                                    const next = new Set(current);
-
-                                    if (!next.delete(item.collection.id)) {
-                                        next.add(item.collection.id);
-                                    }
-
-                                    return next;
-                                });
-                            }}
-                            summary={item.summary}
-                            text={controls.text}
-                        />
-                    );
-                }
-
-                if (item.kind === "snoozed") {
-                    return (
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ expanded: !item.isCollapsed }}
-                            onPress={() => setIsSnoozedOpen(item.isCollapsed)}
-                            style={{ minHeight: 44, padding: 16 }}
-                        >
-                            <Text style={{ fontWeight: "600" }}>{`${fill(words.snoozedSection, { count: item.count })} ${item.isCollapsed ? "▸" : "▾"}`}</Text>
-                        </Pressable>
-                    );
+                if (item.kind !== "thread") {
+                    return sectionHeader(item);
                 }
 
                 const { isMember, isSnoozed, thread } = item;

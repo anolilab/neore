@@ -48,6 +48,8 @@ export interface BranchNode {
     /** Who else is in this chat (owned chats shared with others): the first few people and the total. */
     participants?: ThreadParticipants;
     projectId?: string; // Project ID if thread belongs to a project
+    /** When a pull request linked to the chat was last linked, changed state or merged. */
+    pullRequestEventAt?: number;
     relevantMessages?: any[]; // Messages that matched the search query
     runner?: "host"; // Present on a chat that runs on a paired computer (its title is not generated in the cloud)
     /** Something will write to this thread again (a recurring task that keeps it, or a running pull request watch), so it is not idle. Absent while that is not known. */
@@ -94,7 +96,7 @@ export interface ThreadGroup {
     isCollapsed?: boolean;
     /** The project's active chats are all listed in derived sections (Needs you, To review…): it looks empty and is not. */
     isEmptiedBySections?: boolean;
-    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, To review, Working, Snoozed): read-only, nothing in it may be reordered or moved (but see `canDragOut`). */
+    /** A stand-in or derived group (stored project chats before the project list answers; Needs you, To review, Working, Settled, Snoozed): read-only, nothing in it may be reordered or moved (but see `canDragOut`). */
     isPlaceholder?: boolean;
     /** Shown only to keep the open thread in the list, its section being filtered out: the path down to that thread stays open. */
     keepsOpenThread?: boolean;
@@ -115,6 +117,7 @@ export type GroupType =
     | "needsYou"
     | "toReview"
     | "working"
+    | "settled"
     | "snoozed"
     | "pinned"
     | "temporary"

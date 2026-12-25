@@ -241,14 +241,18 @@ const threadOnNewShard = async (db: ReturnType<typeof rawDb>, data: string): Pro
 /**
  * Per table, the fields each shard keeps itself and the merge never compares or carries over a row it replaces: the
  * thread's user-turn count (the messages triggers, which count down as the clear deletes the guest's messages and up as
- * the import adds them on the new shard) and the palette sync's vector ids, claim and refusal; and a memory vector's owner key
+ * the import adds them on the new shard), its last pull request event (the link triggers, which stamp the copy as its links are
+ * imported) and the palette sync's vector ids, claim and refusal; and a memory vector's owner key
  * (`model|table|<owner>`, `model_table_userId`), which the memory read-back corrects on the new shard to the receiving account's
  * (`memory/vector-scope-verify.ts`) when the merge copied it with the guest's. A change to one is no edit: they stay out of
  * every digest ({@link rowDigest}), a replaced row keeps the new shard's values, and an inserted thread's count is the new
  * shard's own ({@link countUserTurns}). An inserted row is written whole, the owner key with it. The key is a function of
  * the row's model, table and owner, so leaving it out of a digest hides no edit of the account's.
  */
-const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = { embeddings_1024: ["model_table_userId"], threads: SEARCH_INTERNAL_FIELDS };
+const DERIVED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+    embeddings_1024: ["model_table_userId"],
+    threads: [...SEARCH_INTERNAL_FIELDS, "pullRequestEventAt"],
+};
 
 /**
  * Tables whose {@link DERIVED_FIELDS} grew after merges had already recorded import markers: such a marker holds the digest

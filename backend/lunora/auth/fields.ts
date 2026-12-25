@@ -178,6 +178,10 @@ export const userSettingsFieldsWithoutUserId = {
         }),
     ), // Hostnames the web search tool never returns (subdomains too). Normalised server-side in `settingsUpsert`.
     sendBehavior: v.optional(v.union(v.literal("enter"), v.literal("shiftEnter"), v.literal("modEnter"), v.literal("button"))),
+    // Idle chats move to the Settled group of the chat list after this many days (`@neore/client-runtime`, `thread-settle.ts`). 0 or absent = off.
+    settleIdleChatsAfterDays: v.optional(
+        v.number().check((value) => [0, 3, 7, 14, 30].includes(value), { message: "Settling must be off, or 3, 7, 14 or 30 days" }),
+    ),
     snoozeUntilUsageLimitReset: v.optional(v.boolean()), // A chat whose reply is paused by a usage limit is snoozed until the reset. OPT-IN: absent means off.
     taskEmailEnabled: v.optional(v.boolean()), // Opt-in email when a task or trigger run finishes with a result. OPT-IN: absent means off.
     // Seconds a teammate's message into this person's running reply waits for their veto (`chat/lib/held-steer.ts`). Absent = 8,
