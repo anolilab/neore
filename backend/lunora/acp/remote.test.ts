@@ -1184,7 +1184,8 @@ describe("forkHostThread", () => {
                         ...extra,
                     });
                 const question = await add("question", "user", 0, "success");
-                const answer = await add("answer", "assistant", 1, "success");
+                // Its parent is named: beside "abandoned", made in the same millisecond, storage order would be decided by their ids.
+                const answer = await add("answer", "assistant", 1, "success", { parentMessageId: question });
                 const followUp = await add("follow up", "user", 2, "success", { parentMessageId: answer });
                 const failedReply = await add("cut short", "assistant", 3, "failed", { parentMessageId: followUp });
 

@@ -160,7 +160,7 @@ export class DocumentStream<T extends Row = Row> {
                 const seen = new Set<string>();
 
                 return rows.filter((row) => {
-                    const key = fields.map((field) => JSON.stringify(at(row, field))).join("\u0000");
+                    const key = fields.map((field) => JSON.stringify(at(row, field))).join("\u{0}");
 
                     if (seen.has(key)) {
                         return false;

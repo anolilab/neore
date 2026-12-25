@@ -126,7 +126,9 @@ describe("the space a task is created in", () => {
 
         await harness.withIdentity({ sessionId, userId: USER } as never).mutation(createTask as never, definition() as never);
 
-        expect((await taskRow()).organizationId).toBeUndefined();
+        const row = await taskRow();
+
+        expect(row.organizationId).toBeUndefined();
     });
 
     it("is refused, never stored as personal, when the sign-in names no session the server can confirm", async () => {
@@ -140,7 +142,9 @@ describe("the space a task is created in", () => {
     it("is personal for an API key, which has no active organization, as the chats it starts are", async () => {
         await as(USER).mutation(createTask as never, definition() as never);
 
-        expect((await taskRow()).organizationId).toBeUndefined();
+        const row = await taskRow();
+
+        expect(row.organizationId).toBeUndefined();
     });
 });
 
