@@ -42,7 +42,7 @@ const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ i
     const { editMessage } = useChatActions();
     const { threadId } = useChatThread();
     const crpc = useCRPC();
-    const { send: sendFromHere } = useHostEdit(message.id, threadId);
+    const sendFromHere = useHostEdit(message.id, threadId);
     const { mutateAsync: editReply } = useMutation(crpc.agent.branches.editAssistantReply.mutationOptions());
 
     // Edit state from store
