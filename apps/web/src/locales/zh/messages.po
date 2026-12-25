@@ -1720,6 +1720,10 @@ msgstr "{prefixed}，已选择"
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}：支出的 {spendShare}"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "{provider} API key"
+msgstr "{provider} API 密钥"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{providerId} API key removed"
 msgstr "{providerId} API 密钥已移除"
@@ -1740,7 +1744,7 @@ msgstr "{providerName} · 你自己的 API 密钥"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · 你自己的 Bedrock 账号（{region}）"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "{providerName} API 密钥"
 
@@ -2538,7 +2542,7 @@ msgstr "访客的消息只能通过托管模型发送。请选择一个模型后
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "此{requestNoun}的指南已在撰写中。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "A header on an MCP server"
 msgstr "MCP 服务器的请求头"
 
@@ -2770,6 +2774,10 @@ msgstr "运行的对话会归入此项目。将任务移到其他项目会新建
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "机器人在多次聊天之间保留的沙盒。空闲时暂停，暂停期间不计费。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "A saved secret is stored encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "保存的密钥会加密存储在您的设置中，并从下一条消息开始使用。消息中只包含一条简短说明，绝不包含密钥。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "a seat, a month"
@@ -4740,6 +4748,10 @@ msgstr "已有另一次移动正在进行。"
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "另一个仓库"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Another secret here already goes to that place."
+msgstr "此处的另一个密钥已使用该位置。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -7043,6 +7055,7 @@ msgstr "加拿大"
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -7807,7 +7820,7 @@ msgstr "选择云端模型…"
 msgid "Choose a day that is not in the future."
 msgstr "请选择不晚于今天的日期。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a destination"
 msgstr "选择目标位置"
 
@@ -7823,7 +7836,7 @@ msgstr "为助手交给子代理的每类工作选择模型。设置了模型的
 msgid "Choose a project"
 msgstr "选择项目"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a server"
 msgstr "选择服务器"
 
@@ -9738,9 +9751,14 @@ msgstr "保留原图的上下文感知编辑"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "继续"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Continue and send"
+msgstr "继续并发送"
 
 #: src/features/chat/thread/composer-stub.tsx
 msgid "Continue in this chat"
@@ -18719,7 +18737,7 @@ msgstr "有主项目"
 msgid "HD — sharp & detailed"
 msgstr "高清——清晰细腻"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "请求头名称"
@@ -18861,7 +18879,7 @@ msgstr "隐藏原始内容"
 msgid "Hide run history"
 msgstr "隐藏运行历史"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "隐藏密钥"
@@ -19256,11 +19274,11 @@ msgstr "我可以让 Codex 在仓库的全新副本上开始。它会重复运�
 msgid "I live in Berlin."
 msgstr "我住在柏林。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved my {providerName} API key."
 msgstr "我已保存我的 {providerName} API 密钥。"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "我已保存我的 MCP 服务器 {server} 的 {headerName} 请求头。"
 
@@ -19933,6 +19951,10 @@ msgstr "在云端"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "In the file: {skillCount} of {0} skills, {1} of {2} schedules and webhooks, {3} of {4} group chats."
 msgstr "文件中包含：{skillCount}/{0} 个技能，{1}/{2} 个计划任务和 webhook，{3}/{4} 个群聊。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "In the message, as it was typed"
+msgstr "按输入原样放入消息"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -20846,6 +20868,10 @@ msgstr "保留视频的一部分。保留的部分会在此浏览器中重新编
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Keep Permanently"
 msgstr "永久保留"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Keep secrets out of the message"
+msgstr "不要让密钥进入消息"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -23106,7 +23132,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP 注册表"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP 服务器"
@@ -26562,6 +26588,10 @@ msgstr "刚刚"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
 msgstr "现在记为：{0}"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Nowhere, leave it out"
+msgstr "不保存，直接去除"
 
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "NSFW Content Review"
@@ -32502,6 +32532,10 @@ msgstr "审阅任务：{0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "请审阅下方优化后的提示词。你可以应用它来更新提示词，或拒绝后重试。"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Review the secret"
+msgstr "查看并处理密钥"
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Review the snapshot"
 msgstr "查看快照"
@@ -33790,11 +33824,17 @@ msgstr "正在搜索…"
 msgid "secret"
 msgstr "密钥"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
 msgstr "密钥"
+
+#. placeholder {0}: row.id
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Secret {0}"
+msgstr "密钥 {0}"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Secret access key"
@@ -33803,6 +33843,10 @@ msgstr "秘密访问密钥"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Secret kept in"
 msgstr "密钥保存于"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Secret no longer held"
+msgstr "密钥已不再保留"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Secret rotated"
@@ -34985,7 +35029,7 @@ msgstr "显示源码"
 msgid "Show the new version"
 msgstr "显示新版本"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "显示密钥"
@@ -39148,6 +39192,10 @@ msgstr "无法准备下载。请稍后再试。"
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "草稿已满。请先发送或移除一些评论，再添加更多。"
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The draft names a secret this page no longer holds, because it was reloaded. It is left out; paste the secret again if you need it."
+msgstr "草稿中提到的一个密钥因页面重新加载已不再保留。它会被去除；如需使用，请重新粘贴。"
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "编辑后的图片过大，无法保存（>1 MB）。请尝试裁剪、缩小尺寸或减少效果。"
@@ -40003,6 +40051,10 @@ msgstr "无法保存屏幕截图。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The search failed. Try again."
 msgstr "搜索失败，请重试。"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The secret could not be saved. Try again."
+msgstr "无法保存密钥。请重试。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
@@ -41424,6 +41476,10 @@ msgstr "此运行已不可用。"
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
+msgstr "此密钥包含多行或过长，无法保存为密钥或请求头。"
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "所选内容过多，无法一次导入。请减少每次导入的文件数量。"
@@ -41441,6 +41497,7 @@ msgid "This server's address changed. Check the address below and save again."
 msgstr "此服务器的地址已更改。请检查下方地址并重新保存。"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This server's address changed. Check the server and try again."
 msgstr "此服务器的地址已更改。请检查服务器后重试。"
 
@@ -41539,6 +41596,14 @@ msgstr "此任务尚未运行。"
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "此文本仅包含隐藏字符，因此没有可保存的内容。"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "This text is too long to check for secrets, so it was not inserted."
+msgstr "此文本过长，无法检查是否包含密钥，因此未插入。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "This text is too long to check for secrets. Look through the file before you send it."
+msgstr "此文本过长，无法检查是否包含密钥。发送前请先查看文件。"
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "This thread"
@@ -45209,7 +45274,7 @@ msgstr "每次运行的去向"
 msgid "Where is the project?"
 msgstr "项目在哪里？"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Where it goes"
 msgstr "用于何处"
 

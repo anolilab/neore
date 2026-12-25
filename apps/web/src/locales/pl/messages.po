@@ -1720,6 +1720,10 @@ msgstr "{prefixed}, wybrano"
 msgid "{project}: {spendShare} of spend"
 msgstr "{project}: {spendShare} wydatków"
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "{provider} API key"
+msgstr "Klucz API {provider}"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{providerId} API key removed"
 msgstr "Usunięto klucz API {providerId}"
@@ -1740,7 +1744,7 @@ msgstr "{providerName} · twój własny klucz API"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · twoje własne konto Bedrock ({region})"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "{providerName} API key"
 msgstr "Klucz API {providerName}"
 
@@ -2538,7 +2542,7 @@ msgstr "Wiadomość gościa jest wysyłana tylko przez model hostowany. Wybierz 
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "Przewodnik dla tego {requestNoun} jest już tworzony."
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "A header on an MCP server"
 msgstr "Nagłówek serwera MCP"
 
@@ -2770,6 +2774,10 @@ msgstr "Wątek uruchomienia trafia do tego projektu. Przeniesienie zadania do in
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "Piaskownica, którą bot zachowuje między czatami. Wstrzymywana, gdy jest bezczynna, w czasie wstrzymania nie jest rozliczana."
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "A saved secret is stored encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "Zapisany sekret jest przechowywany w ustawieniach w postaci zaszyfrowanej i używany od następnej wiadomości. Wiadomość zawiera krótką notatkę, nigdy sam sekret."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "a seat, a month"
@@ -4740,6 +4748,10 @@ msgstr "Inne przenoszenie było już w toku."
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
 msgstr "Inne repozytorium"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Another secret here already goes to that place."
+msgstr "Inny sekret z tej listy trafia już w to miejsce."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -7043,6 +7055,7 @@ msgstr "Kanada"
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/fork-branch-dialog.tsx
 #: src/features/chat/thread/generation-model-menu.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
@@ -7807,7 +7820,7 @@ msgstr "Wybierz model w chmurze…"
 msgid "Choose a day that is not in the future."
 msgstr "Wybierz dzień, który nie leży w przyszłości."
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a destination"
 msgstr "Wybierz miejsce docelowe"
 
@@ -7823,7 +7836,7 @@ msgstr "Wybierz model dla każdego rodzaju pracy, którą asystent przekazuje po
 msgid "Choose a project"
 msgstr "Wybierz projekt"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Choose a server"
 msgstr "Wybierz serwer"
 
@@ -9738,9 +9751,14 @@ msgstr "Edycje uwzględniające kontekst, które zachowują oryginał"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
 msgstr "Dalej"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Continue and send"
+msgstr "Kontynuuj i wyślij"
 
 #: src/features/chat/thread/composer-stub.tsx
 msgid "Continue in this chat"
@@ -18719,7 +18737,7 @@ msgstr "Ma projekt domowy"
 msgid "HD — sharp & detailed"
 msgstr "HD — ostre i szczegółowe"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "Nazwa nagłówka"
@@ -18861,7 +18879,7 @@ msgstr "Ukryj surowe dane"
 msgid "Hide run history"
 msgstr "Ukryj historię uruchomień"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "Ukryj sekret"
@@ -19256,11 +19274,11 @@ msgstr "Mogę uruchomić Codex na świeżej kopii repozytorium. Będzie powtarza
 msgid "I live in Berlin."
 msgstr "Mieszkam w Berlinie."
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved my {providerName} API key."
 msgstr "Zapisałem mój klucz API {providerName}."
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "Zapisałem nagłówek {headerName} mojego serwera MCP {server}."
 
@@ -19933,6 +19951,10 @@ msgstr "W chmurze"
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "In the file: {skillCount} of {0} skills, {1} of {2} schedules and webhooks, {3} of {4} group chats."
 msgstr "W pliku: umiejętności {skillCount} z {0}, harmonogramy i webhooki {1} z {2}, czaty grupowe {3} z {4}."
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "In the message, as it was typed"
+msgstr "W wiadomości, tak jak wpisano"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "In the server settings, turn on \"Enable CORS\"."
@@ -20846,6 +20868,10 @@ msgstr "Zachowaj część filmu. Zachowana część jest ponownie kodowana do MP
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Keep Permanently"
 msgstr "Zachowaj na stałe"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Keep secrets out of the message"
+msgstr "Nie umieszczaj sekretów w wiadomości"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -23106,7 +23132,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "Rejestr MCP"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "Serwer MCP"
@@ -26562,6 +26588,10 @@ msgstr "teraz"
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Now remembered as: {0}"
 msgstr "Teraz zapamiętane jako: {0}"
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Nowhere, leave it out"
+msgstr "Nigdzie, pomiń go"
 
 #: src/features/admin/components/nsfw-review-page.tsx
 msgid "NSFW Content Review"
@@ -32502,6 +32532,10 @@ msgstr "Przejrzyj zadanie: {0}"
 msgid "Review the optimized prompt below. You can apply it to update your prompt or reject it to try again."
 msgstr "Przejrzyj zoptymalizowany prompt poniżej. Możesz go zastosować, aby zaktualizować swój prompt, lub odrzucić, aby spróbować ponownie."
 
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Review the secret"
+msgstr "Sprawdź sekret"
+
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Review the snapshot"
 msgstr "Sprawdź migawkę"
@@ -33790,11 +33824,17 @@ msgstr "Wyszukiwanie…"
 msgid "secret"
 msgstr "sekret"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
 msgstr "Sekret"
+
+#. placeholder {0}: row.id
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "Secret {0}"
+msgstr "Sekret {0}"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Secret access key"
@@ -33803,6 +33843,10 @@ msgstr "Tajny klucz dostępu"
 #: src/features/auth/components/device-code-parts.tsx
 msgid "Secret kept in"
 msgstr "Sekret przechowywany w"
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "Secret no longer held"
+msgstr "Sekret już niedostępny"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Secret rotated"
@@ -34985,7 +35029,7 @@ msgstr "Pokaż źródło"
 msgid "Show the new version"
 msgstr "Pokaż nową wersję"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "Pokaż sekret"
@@ -39148,6 +39192,10 @@ msgstr "Nie udało się przygotować pobierania. Spróbuj ponownie za chwilę."
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "Wersja robocza jest pełna. Wyślij lub usuń część komentarzy, zanim dodasz kolejne."
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The draft names a secret this page no longer holds, because it was reloaded. It is left out; paste the secret again if you need it."
+msgstr "Szkic wskazuje sekret, którego ta strona już nie ma, ponieważ została przeładowana. Zostanie pominięty; wklej go ponownie, jeśli jest potrzebny."
+
 #: src/features/canvas/canvas-panel.tsx
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "Edytowany obraz jest za duży, aby go zapisać (>1 MB). Spróbuj go przyciąć, zmniejszyć lub zastosować mniej efektów."
@@ -40003,6 +40051,10 @@ msgstr "Nie udało się zapisać zrzutu ekranu."
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "The search failed. Try again."
 msgstr "Wyszukiwanie nie powiodło się. Spróbuj ponownie."
+
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "The secret could not be saved. Try again."
+msgstr "Nie udało się zapisać sekretu. Spróbuj ponownie."
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "The secret could not be saved. Type it again and retry."
@@ -41424,6 +41476,10 @@ msgstr "Ten przebieg nie jest już dostępny."
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
+#: src/features/chat/thread/review-secrets-dialog.tsx
+msgid "This secret has several lines or is too long, so it cannot be saved as a key or a header."
+msgstr "Ten sekret ma kilka wierszy lub jest za długi, więc nie można go zapisać jako klucza ani nagłówka."
+
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "This selection is too large to import at once. Import fewer files at a time."
 msgstr "Ten wybór jest zbyt duży, aby zaimportować go naraz. Importuj mniej plików naraz."
@@ -41441,6 +41497,7 @@ msgid "This server's address changed. Check the address below and save again."
 msgstr "Adres tego serwera się zmienił. Sprawdź adres poniżej i zapisz ponownie."
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/review-secrets-dialog.tsx
 msgid "This server's address changed. Check the server and try again."
 msgstr "Adres tego serwera się zmienił. Sprawdź serwer i spróbuj ponownie."
 
@@ -41539,6 +41596,14 @@ msgstr "To zadanie jeszcze nie było uruchamiane."
 #: src/features/chat/host/host-composer.tsx
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Ten tekst zawiera tylko ukryte znaki, więc nie ma czego zapisać."
+
+#: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
+msgid "This text is too long to check for secrets, so it was not inserted."
+msgstr "Ten tekst jest za długi, aby sprawdzić go pod kątem sekretów, więc nie został wstawiony."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "This text is too long to check for secrets. Look through the file before you send it."
+msgstr "Ten tekst jest za długi, aby sprawdzić go pod kątem sekretów. Przejrzyj plik przed wysłaniem."
 
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "This thread"
@@ -45209,7 +45274,7 @@ msgstr "Dokąd trafia każde uruchomienie"
 msgid "Where is the project?"
 msgstr "Gdzie jest projekt?"
 
-#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/secret-destination.tsx
 msgid "Where it goes"
 msgstr "Dokąd trafia"
 
