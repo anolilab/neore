@@ -13,6 +13,7 @@ const dependencies = (api: Partial<PullRequestApi> = {}, defaultBranch = "main")
         createPullRequest,
         deps: {
             api: { createPullRequest, ...api },
+            branchSha: vi.fn(async (_branch: string): Promise<string | undefined> => await "b".repeat(40)),
             defaultBranch: vi.fn(async () => await defaultBranch),
             secrets: ["ghp_secret"],
         },
@@ -34,15 +35,20 @@ describe(openPullRequestForCommit, () => {
         expect(createPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ base: "develop" }));
         expect(made.defaultBranch).not.toHaveBeenCalled();
 
-        createPullRequest.mockRejectedValueOnce(new HostApiError("base is invalid", 422));
-        await expect(openPullRequestForCommit({ ...INPUT, baseBranch: "gone" }, made)).resolves.toHaveProperty("url");
+        made.branchSha.mockRejectedValueOnce(new HostApiError("Not Found", 404));
+        await openPullRequestForCommit({ ...INPUT, baseBranch: "gone" }, made);
         expect(createPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ base: "main" }));
+
+        // A host that cannot say has not said no.
+        made.branchSha.mockRejectedValueOnce(new HostApiError("bad gateway", 502));
+        await openPullRequestForCommit({ ...INPUT, baseBranch: "develop" }, made);
+        expect(createPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ base: "develop" }));
     });
 
-    it("opens no second one after an answer that never came", async () => {
+    it("never tries another branch after a refusal: that would offer the project's unreleased work to the default branch", async () => {
         const { createPullRequest, deps: made } = dependencies();
 
-        createPullRequest.mockRejectedValueOnce(new HostApiError("bad gateway", 502));
+        createPullRequest.mockRejectedValueOnce(new HostApiError("No commits between develop and feature", 422));
 
         await expect(openPullRequestForCommit({ ...INPUT, baseBranch: "develop" }, made)).resolves.toHaveProperty("error");
         expect(createPullRequest).toHaveBeenCalledTimes(1);

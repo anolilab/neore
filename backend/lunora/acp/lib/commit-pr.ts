@@ -20,37 +20,33 @@ export interface CommitPullRequest {
 
 export interface CommitPullRequestDependencies {
     api: PullRequestApi;
+    /** The commit a branch of the repository is at on the host; rejects with its not-found error when it has none of that name. */
+    branchSha: (branch: string) => Promise<string | undefined>;
     /** The repository's default branch on the host. */
     defaultBranch: () => Promise<string>;
     /** Secrets to redact from a failure's text: the token. */
     secrets: string[];
 }
 
-/** What a host answers when it does not take the base branch: not found, or a request it cannot carry out. */
-const BASE_REFUSED: ReadonlySet<number> = new Set([400, 404, 409, 422]);
+/** Whether the host has the branch. Only its plain "no" counts: when it cannot say, the project's word stands, and the create says what is wrong. */
+const isOnHost = async (branch: string, { branchSha }: Pick<CommitPullRequestDependencies, "branchSha">): Promise<boolean> => {
+    try {
+        return (await branchSha(branch)) !== undefined;
+    } catch (error) {
+        return !(error instanceof HostApiError && error.status === 404);
+    }
+};
 
 export const openPullRequestForCommit = async (
     { baseBranch, title, ...input }: CommitPullRequest,
     dependencies: CommitPullRequestDependencies,
 ): Promise<{ error: string } | { url: string }> => {
-    const openInto = async (base: string) => await openPullRequestForBranch({ ...input, baseBranch: base, title: title.trim() }, dependencies.api);
-
     try {
-        if (baseBranch !== undefined) {
-            try {
-                const { url } = await openInto(baseBranch);
-
-                return { url };
-            } catch (error) {
-                // The host said no, so nothing is open. The branch may be gone or misspelt there: the repository's own default is tried, which
-                // says what is wrong when it is something else.
-                if (!(error instanceof HostApiError) || error.unconfirmed || !BASE_REFUSED.has(error.status)) {
-                    throw error;
-                }
-            }
-        }
-
-        const { url } = await openInto(await dependencies.defaultBranch());
+        // Settled before anything is asked for: a refused create says too little about why, and trying another base after one would offer the
+        // project's unreleased work to the default branch.
+        const isProjectBase = baseBranch !== undefined && (await isOnHost(baseBranch, dependencies));
+        const base = isProjectBase ? baseBranch : await dependencies.defaultBranch();
+        const { url } = await openPullRequestForBranch({ ...input, baseBranch: base, title: title.trim() }, dependencies.api);
 
         return { url };
     } catch (error) {

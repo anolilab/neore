@@ -437,6 +437,7 @@ export const openCommitPullRequest = authAction
             },
             {
                 api: pullRequestApiFromDriver(driver, accessToken),
+                branchSha: async (branch) => await driver.getBranchSha(request, repo, branch),
                 defaultBranch: async () => await driver.getDefaultBranch(request, repo),
                 secrets: [accessToken],
             },
