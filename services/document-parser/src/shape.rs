@@ -7,8 +7,7 @@ use serde::Serialize;
 /// The largest document the parser accepts, in bytes (25 MiB).
 ///
 /// TODO: To support documents above 25 MB, move extraction to a Cloudflare
-/// Container (xberg native server / Docker image) — a Worker isolate has 128 MB
-/// and PDF parsing needs ~3× the file size.
+/// Container (xberg native server / Docker image) — a Worker isolate has 128 MB.
 ///
 /// The file's size is not what fills the isolate. Measured on 2026-12-25 (xberg 1.5.5): wasm
 /// memory is about 33 bytes per extracted character, so a text-dense PDF fills 128 MB at

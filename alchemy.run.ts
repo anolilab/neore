@@ -621,8 +621,8 @@ const backendWorkflows = Object.fromEntries(
 export const DocumentParser = Cloudflare.Worker("document-parser", {
     ...RUST_WORKER_UPLOAD,
     compatibility: { date: COMPATIBILITY_DATE },
-    // Parsing is pure CPU: a text-dense 24 MB / 5,765-page PDF took 36s locally,
-    // past the 30s default. 60s = the backend's own deadline for the call
+    // Parsing is pure CPU: dense text under the 600-page cap, rendered as Markdown,
+    // can pass the 30s default. 60s = the backend's own deadline for the call
     // (`FETCH_TIMEOUT_LONG_MS`); past that nobody is waiting for the answer.
     limits: { cpuMs: 60_000 },
     main: "./services/document-parser/build/index.js",

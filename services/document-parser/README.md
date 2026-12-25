@@ -81,8 +81,12 @@ ingestion.
     - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to
       5 MiB (`MARKDOWN_EXTRACTION_MAX_BYTES`); a larger file is read as plain text.
     - Pages: 600 (`MAX_PAGES` in `src/lib.rs`, `MAX_EXTRACTION_DOCUMENT_PAGES` in the backend). xberg
-      enforces `max_pages` for PDF, PPTX, Keynote, ODP and multi-frame TIFF only; DOCX, ODT, XLSX and
-      the rest have no page count to check. The refusal comes from the page count alone, before any
+      checks `max_pages` for PDF, PPTX and ODP only (this build has no `iwork` or `ocr` feature, so
+      Keynote never registers and TIFF answers 415); DOCX, ODT, XLSX and the rest have no page count to check.
+      **This is a regression for long documents:** a document of more than 600 pages that read before
+      (sparse PDFs, long catalogues or slide exports, knowledge ingest's Markdown-then-plain fallback) is now
+      refused. The cap is a heuristic against dense text, not a memory bound: 400 pages of very dense text can
+      still run out of memory. Large documents are supported once the container service lands (plan 041). The refusal comes from the page count alone, before any
       text is read (a 967-page PDF in 28 ms at 31 MiB).
     - Time: 60 s of parser CPU (`limits.cpuMs` in `alchemy.run.ts`) and a 60 s deadline on the caller
       (`FETCH_TIMEOUT_LONG_MS`).

@@ -64,7 +64,7 @@ and needs no secrets.
 | File size, chat attachment | **25 MB** | The composer refuses it before upload; the upload is finalised (`file.finalizeChatUpload`, after a TUS `POST /uploads`) only up to the cap; extraction reads at most 25 MB; the Worker answers `413`, checked from `Content-Length` and by counting the body |
 | File size, knowledge document | **5 MB** | Knowledge upload |
 | Markdown output | up to **5 MiB** | A larger file is read as plain text (no headings or pages) |
-| Pages | **600** | The Worker answers `422` with `reason: "too_many_pages"` from the page count, before it reads any text. The cap covers PDF, PowerPoint, Keynote, OpenDocument presentations and multi-page TIFF; other formats have no page count to check |
+| Pages | **600** | The Worker answers `422` with `reason: "too_many_pages"` from the page count, before it reads any text. The cap covers PDF, PowerPoint and OpenDocument presentations; other formats have no page count to check. Documents over 600 pages that read before (sparse PDFs, long catalogues or slide exports, knowledge ingest's Markdown-then-plain fallback) are now refused. The cap is a heuristic against dense text, not a memory bound: 400 pages of very dense text can still run out of memory. Large documents are supported once the container service lands |
 | Parser time | **60 s** of CPU, and a **60 s** deadline on the caller | `alchemy.run.ts` (`limits.cpuMs`) and `FETCH_TIMEOUT_LONG_MS` |
 
 The 25 MB number is written in `shape.rs`, `document-limits.ts`, `knowledge/ingest.ts`,

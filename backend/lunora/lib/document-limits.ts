@@ -25,8 +25,10 @@ export const MAX_EXTRACTION_DOCUMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_EXTRACTION_DOCUMENT_MEGABYTES = MAX_EXTRACTION_DOCUMENT_BYTES / (1024 * 1024);
 
 /**
- * The most pages the parser reads from a PDF or a presentation (and frames of a TIFF); it refuses a longer one at once, as
- * `too_many_pages`, before any text is read. Keep it equal to `max_pages` in `services/document-parser/src/lib.rs`.
+ * The most pages the parser reads from a PDF or a presentation (and PPTX or ODP slides); it refuses a longer one at once, as
+ * `too_many_pages`, before any text is read. Only those three formats are checked (the parser build has no Keynote or TIFF
+ * support). A heuristic against dense text, not a memory bound: 400 very dense pages can still run out of memory, and a
+ * sparse document of more than 600 pages that used to read is now refused until large documents move to the container service. Keep it equal to `max_pages` in `services/document-parser/src/lib.rs`.
  *
  * Wasm memory is about 33 bytes per extracted character (measured 2026-12-25), so the 128 MiB isolate fills at about
  * 3.3 million characters, roughly 950 dense pages: a 9 MB, 967-page PDF needs 122 MiB before the request buffer and

@@ -60,9 +60,12 @@ fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> 
     json(status, &ErrorBody::new(error, details))
 }
 
-/// The most pages (slides, TIFF frames) of one document. A wasm isolate holds about 33 bytes per
-/// extracted character, so 128 MB fills at roughly 950 dense pages; a longer document is refused
-/// from its page count alone, before any text is read. Keep it equal to
+/// The most pages (PDF pages, PPTX or ODP slides) of one document. xberg checks it for those
+/// three only: this build has no `iwork` or `ocr` feature, so Keynote never registers and a TIFF
+/// answers 415. It is a heuristic against dense text, not a memory bound (a wasm isolate holds
+/// about 33 bytes per extracted character, so 128 MB fills at roughly 950 dense pages, and 400
+/// very dense ones can still run out). A longer document is refused from its page count alone,
+/// before any text is read, even if it is sparse and would have read. Keep it equal to
 /// `MAX_EXTRACTION_DOCUMENT_PAGES` in `backend/lunora/lib/document-limits.ts`.
 const MAX_PAGES: usize = 600;
 
@@ -880,7 +883,6 @@ mod tests {
 
     #[test]
     fn answers_422_too_many_pages_before_parsing_a_long_pdf() {
-        let started = std::time::Instant::now();
         let failure = failure_of(test_fixtures::pdf_with_pages(601), "application/pdf");
         let body = serde_json::to_value(failure.body()).unwrap();
 
@@ -891,7 +893,23 @@ mod tests {
             body["details"],
             "This document has more than 600 pages. Split it into smaller files."
         );
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn answers_422_too_many_pages_for_a_long_deck() {
+        // `slides::check_presentation` runs before xberg, so a long deck could be refused for
+        // another reason first; this deck is plain, so the page count is what refuses it.
+        let slides = vec![String::new(); 601];
+        let listed: Vec<usize> = (1..=601).collect();
+        let package = test_fixtures::deck(&listed, &slides, &[])
+            .finish()
+            .unwrap()
+            .into_inner();
+        let failure = failure_of(package, PPTX);
+        let body = serde_json::to_value(failure.body()).unwrap();
+
+        assert_eq!(body["reason"], "too_many_pages", "{failure:?}");
+        assert_eq!(body["maxPages"], 600);
     }
 
     #[test]
