@@ -304,6 +304,20 @@ select {
     word-break: break-word;
 }
 
+#acp-questions .wait {
+    margin: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+#acp-questions .wait.soon {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    font-weight: 600;
+}
+
 #acp-questions .field {
     display: grid;
     gap: 4px;

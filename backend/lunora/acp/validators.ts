@@ -13,6 +13,7 @@ import {
     QUESTION_REFUSED_LABELS_MAX,
     QUESTION_REQUEST_ID_MAX,
     QUESTION_TEXT_ANSWER_MAX,
+    QUESTION_WAIT_MS,
 } from "./lib/question-limits";
 
 /**
@@ -495,6 +496,8 @@ export const vHostEvent = v.union(
         kind: v.literal("question_request"),
         message: v.string().max(QUESTION_MESSAGE_MAX),
         requestId: v.string().min(1).max(QUESTION_REQUEST_ID_MAX),
+        // How long the question still waits, as the computer had it when it posted: a post held up by an outage says less than `QUESTION_WAIT_MS`.
+        waitLeftMs: v.optional(v.number().check((left) => Number.isSafeInteger(left) && left >= 0 && left <= QUESTION_WAIT_MS, { message: "Invalid wait" })),
     }),
     v.object({
         // Only for `answered`: what the computer took, as the ids and values it was given.
@@ -637,6 +640,7 @@ export const vHostQuestionField = v.object({
 
 /** One answered field as a thread keeps it: the ask-user card's record, and a yes or no as a value the client words. */
 export const vHostQuestionEntry = v.object({
+    format: v.optional(v.union(v.literal("date"), v.literal("date-time"))),
     note: v.optional(v.string().max(QUESTION_TEXT_ANSWER_MAX)),
     question: v.string().max(QUESTION_LABEL_MAX),
     selected: v.array(v.string().max(QUESTION_LABEL_MAX)),
@@ -645,8 +649,11 @@ export const vHostQuestionEntry = v.object({
 
 /** A form question the live turn waits on: the card's whole input. Ended and refused ones are read from the saved reply (`vHostQuestion`). */
 export const vLiveHostQuestion = v.object({
+    // When the computer stops waiting, on the server's clock, and that clock when this was read: a client shows the time left on its own.
+    expiresAt: v.number(),
     fields: v.array(vHostQuestionField),
     message: v.string().max(QUESTION_MESSAGE_MAX),
+    now: v.number(),
     requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
 });
 

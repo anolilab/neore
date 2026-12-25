@@ -6,6 +6,7 @@ import { hideAsync } from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
@@ -198,6 +199,8 @@ const RootLayout = () => {
     }
 
     return (
+        // The chat list's swipes need this view above them.
+        <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
             {/* eslint-disable-next-line react/style-prop-object -- expo-status-bar takes "auto" as a string, not a style object */}
             <StatusBar style="auto" />
@@ -207,6 +210,7 @@ const RootLayout = () => {
                 <SignInGate />
             </OfflineProvider>
         </AuthProvider>
+        </GestureHandlerRootView>
     );
 };
 

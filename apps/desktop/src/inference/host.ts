@@ -2,7 +2,7 @@
  * Inference servers as the rest of the app uses them: the registry, one line per server, the request log and the door for
  * Neore's chats. Built once by the device module; nothing runs, listens or asks while the person has the feature off.
  */
-import { CHAT_PATH, Door } from "./door";
+import { Door, pageTargetOf } from "./door";
 import type { RequestLog, ServerStats } from "./log";
 import type { InferenceServers, InferenceView, ServerView } from "./registry";
 import { Router } from "./router";
@@ -112,11 +112,7 @@ export class InferenceHost {
             },
             origin: siteOrigin,
             router: this.router,
-            targetOf: (pathname) => {
-                const [, serverId, path] = CHAT_PATH.exec(pathname) ?? [];
-
-                return serverId !== undefined && path !== undefined && servers.areChatsOffered ? { path, priority: "chat", serverId } : undefined;
-            },
+            targetOf: (pathname) => (servers.areChatsOffered ? pageTargetOf(pathname) : undefined),
         });
 
         const open = async (): Promise<number> => {
