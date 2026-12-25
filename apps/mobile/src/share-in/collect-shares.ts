@@ -1,11 +1,10 @@
-import { MAX_ATTACHED_FILES } from "@neore/backend/document-limits";
 import type { SharePayload } from "expo-sharing";
 import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
 import { Alert } from "react-native";
 
-import { attachmentText, refusalText } from "@/chat/attachments/attachment-text";
-import type { RefusedFile } from "@/chat/attachments/file-rules";
+import { attachmentText } from "@/chat/attachments/attachment-text";
 import { admitFiles } from "@/chat/attachments/file-rules";
+import { showRefused } from "@/chat/attachments/show-refused";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 
 import { deleteLeftoverFiles, discardFile } from "./kept-files";
@@ -15,11 +14,6 @@ import { isFilePayload, keepSharedFiles } from "./shared-files";
 
 const isSameShare = (one: ReadonlyArray<SharePayload>, other: ReadonlyArray<SharePayload>): boolean =>
     one.length === other.length && one.every((payload, index) => payload.value === other[index]?.value);
-
-/** Names every file that is not attached, with its reason. A share of nothing the app can take says only that. */
-const showRefused = (refused: ReadonlyArray<RefusedFile>): void => {
-    Alert.alert(attachmentText().notAdded, refused.map((file) => refusalText(file, MAX_ATTACHED_FILES)).join("\n"));
-};
 
 /**
  * Takes one share out of expo-sharing, which keeps it until it is told to forget it: iOS across launches. So it is read

@@ -534,7 +534,7 @@ export const readFailingChecksForAgent = async (dependencies: PullRequestAgentDe
 
 export type AgentWriteOutcome<T extends object> = TargetRefusal | WriteOutcome<T> | { status: "empty_reply" | "unsupported" } | { status: ReadFailure };
 
-/** Replies under the review comment `commentId` names, on that pull request: the host's address scopes it there. */
+/** Replies under the review comment `commentId` names, on that pull request: the driver refuses a comment of another one. */
 export const replyForAgent = async (
     dependencies: PullRequestAgentDependencies,
     wanted: WantedPullRequest,

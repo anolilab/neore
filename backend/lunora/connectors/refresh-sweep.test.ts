@@ -921,6 +921,110 @@ describe("the refusal handler of a grant's oauth hooks", () => {
     });
 });
 
+describe("a provider that does not answer invalid_grant for a dead sign-in", () => {
+    const START = 1_800_000_000_000;
+    const procedures: Record<string, unknown> = {
+        claimRefreshLease,
+        getCurrentEncryptedTokens,
+        getGrantForRefresh,
+        markGrantSignedOut,
+        releaseRefreshLease,
+        storeRefreshedTokens,
+    };
+    const ctx = {
+        runMutation: async (reference: { __lunoraRef: string }, args: unknown) => await mutate(procedures[procedureName(reference)], args),
+        runQuery: async (reference: { __lunoraRef: string }, args: unknown) =>
+            await harness.run(async (context: any) => await context.runQuery(procedures[procedureName(reference)], args)),
+    } as unknown as Parameters<typeof refreshGrantInBackground>[0];
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const deadGrant = async (over: Record<string, unknown> = {}): Promise<string> =>
+        await insertServerGrant({
+            encryptedTokens: await encryptConnectorTokens({ accessToken: "a0", refreshToken: "r0" }),
+            serverName: "Linear",
+            tokenExpiresAt: START - DAY,
+            ...over,
+        });
+    const refresh = async (id: string, answer: () => Response): Promise<string> =>
+        await refreshGrantInBackground(ctx, { id, table: "mcpServerGrants" } as never, { fetchImpl: async () => answer() });
+
+    it.each([
+        ["AWS's expired session", () => Response.json({ error: "TOKEN_EXPIRED", message: "The refresh token has expired." }, { status: 401 })],
+        ["AWS's changed password", () => Response.json({ error: "USER_CREDENTIALS_CHANGED" }, { status: 403 })],
+        ["GitHub's code in a 200", () => Response.json({ error: "bad_refresh_token" })],
+        ["Slack's code in a 200", () => Response.json({ error: "token_revoked", ok: false })],
+    ])("signs the person out at once for %s", async (_case, answer) => {
+        const id = await deadGrant();
+
+        await expect(refresh(id, answer)).resolves.toBe("signed_out");
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("expired");
+    });
+
+    const refusedFor = async (id: string, hours: number[], answer: () => Response): Promise<string[]> => {
+        const results: string[] = [];
+
+        for (const hour of hours) {
+            vi.setSystemTime(START + hour * 60 * MINUTE);
+            results.push(await refresh(id, answer));
+        }
+
+        return results;
+    };
+
+    it("gives a refusal with no known name a day, then signs the person out", async () => {
+        const id = await deadGrant();
+        const unnamed = () => new Response("<h1>Unauthorized</h1>", { status: 401 });
+
+        expect(new Set(await refusedFor(id, [0, 6, 12, 18, 23], unnamed))).toStrictEqual(new Set(["transient"]));
+        await expect(refusedFor(id, [24], unnamed)).resolves.toStrictEqual(["signed_out"]);
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("expired");
+    });
+
+    it("needs several refusals, not two that lie a day apart", async () => {
+        const id = await deadGrant();
+
+        await expect(refusedFor(id, [0, 30], () => new Response("no", { status: 401 }))).resolves.toStrictEqual(["transient", "transient"]);
+    });
+
+    it("starts counting again once a refresh works", async () => {
+        const id = await deadGrant();
+        const no = () => new Response("no", { status: 400 });
+
+        await refusedFor(id, [0, 1, 2, 3], no);
+        await expect(refusedFor(id, [4], () => Response.json({ access_token: "a1", expires_in: 60, refresh_token: "r1" }))).resolves.toStrictEqual([
+            "refreshed",
+        ]);
+        expect(await fieldOf("mcpServerGrants", id, "refreshRefusals")).toBeUndefined();
+        await expect(refusedFor(id, [30], no)).resolves.toStrictEqual(["transient"]);
+    });
+
+    it.each([
+        ["a server error", () => new Response("down", { status: 503 })],
+        ["a rate limit", () => Response.json({ error: "slow_down" }, { status: 429 })],
+        ["an outage named in a 200", () => Response.json({ error: "internal_error", ok: false })],
+        ["a page instead of an answer", () => new Response("<html>", { status: 200 })],
+    ])("never takes %s for a refusal", async (_case, answer) => {
+        const id = await deadGrant();
+
+        expect(new Set(await refusedFor(id, [0, 10, 20, 30, 40, 50, 60], answer))).toStrictEqual(new Set(["transient"]));
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("connected");
+    });
+
+    it("does not ask the person to mend the operator's own client", async () => {
+        const id = await deadGrant({ oauthClient: { ...oauthClient, clientEnvPrefix: "NOTION_CONNECTOR", clientSource: "env" } });
+        const results = await refusedFor(id, [0, 10, 20, 30, 40, 50], () => Response.json({ error: "invalid_client" }, { status: 401 }));
+
+        expect(new Set(results)).toStrictEqual(new Set(["transient"]));
+    });
+});
+
 describe("a refusal after a forced refresh", () => {
     it("is about the pair that produced the token, even when a sign-in lands before the row is read again", async () => {
         const first = await encryptConnectorTokens({ accessToken: "a0", refreshToken: "r0" });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, Profiler, useEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -95,7 +95,7 @@ const noClient = () => {
 };
 
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
-const ChatScreen = ({ isSendBlocked = false, onSend, onStop, suggestion }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; suggestion?: Suggestion }) => {
+const ChatScreen = ({ attach, hasFiles, isSendBlocked = false, onSend, onStop, suggestion }: Pick<ComponentProps<typeof ChatComposer>, "attach" | "hasFiles"> & { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void; suggestion?: Suggestion }) => {
     const [draft] = useState(createDraftStore);
 
     useEffect(() => {
@@ -107,7 +107,7 @@ const ChatScreen = ({ isSendBlocked = false, onSend, onStop, suggestion }: { isS
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
+            <ChatComposer attach={attach} client={noClient} control={{ disabled: false, reason: undefined }} draft={draft} hasFiles={hasFiles} isSendBlocked={isSendBlocked} isShown onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} suggestion={suggestion} />
         </>
     );
 };
@@ -210,6 +210,52 @@ describe(ChatComposer, () => {
 
         expect(messageBox().value).toBe("given back");
         expect(renders.list).toBe(1);
+    });
+
+    it("offers the camera, photos and files behind one button, and closes them on a choice", () => {
+        const onPick = vi.fn();
+        const labels = () => [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.getAttribute("aria-label") ?? button.textContent);
+        const press = (label: string) => {
+            act(() => {
+                [...mounted.container?.querySelectorAll("button") ?? []].find((button) => (button.getAttribute("aria-label") ?? button.textContent) === label)?.click();
+            });
+        };
+        const show = (isDisabled: boolean) => {
+            act(() => {
+                mounted.root?.render(<ChatScreen attach={{ isDisabled, onPick }} onSend={() => {}} />);
+            });
+        };
+
+        show(false);
+        press("Add a photo or file");
+
+        expect(labels()).toStrictEqual(expect.arrayContaining(["Take photo", "Photos", "Files"]));
+
+        show(true);
+
+        expect(labels()).not.toContain("Photos");
+
+        show(false);
+        press("Files");
+
+        expect(onPick).toHaveBeenCalledExactlyOnceWith("files");
+        expect(labels()).not.toContain("Photos");
+    });
+
+    it("keeps Send beside Stop while files are attached, with no text", () => {
+        const sendButton = () => [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent === "Send");
+
+        act(() => {
+            mounted.root?.render(<ChatScreen onSend={() => {}} onStop={() => {}} />);
+        });
+
+        expect(sendButton()).toBeUndefined();
+
+        act(() => {
+            mounted.root?.render(<ChatScreen hasFiles onSend={() => {}} onStop={() => {}} />);
+        });
+
+        expect(sendButton()).toBeDefined();
     });
 });
 

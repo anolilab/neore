@@ -18,7 +18,7 @@ import { toolsLogger } from "../lib/logger";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { canRevokeGrant } from "./lib/mcp-oauth";
 import { checkOAuthState } from "./lib/oauth-state";
-import { LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
+import { isRefusedForGood, LAST_USED_WRITE_INTERVAL_MS, REFRESH_LEASE_MS } from "./lib/refresh-timing";
 import { needsSignInAgain } from "./lib/grant-status";
 import type { GrantRef, GrantServer, OAuthTarget } from "./lib/validators";
 import { vConnectorStatus, vGrantRef, vGrantServer, vOAuthClientRecord, vOAuthFlow, vOAuthTarget } from "./lib/validators";
@@ -210,6 +210,7 @@ export const saveConnectorGrant = internalMutation
             // A new sign-in starts the background refresh's bookkeeping over.
             refreshAttemptedAt: undefined,
             refreshLeaseUntil: undefined,
+            refreshRefusals: undefined,
             scopes: args.scopes,
             status: "connected" as const,
             tokenExpiresAt: args.tokenExpiresAt,
@@ -394,6 +395,7 @@ export const saveMcpServerGrant = internalMutation
             // A new sign-in starts the background refresh's bookkeeping over.
             refreshAttemptedAt: undefined,
             refreshLeaseUntil: undefined,
+            refreshRefusals: undefined,
             scopes: args.scopes,
             serverUrl: args.serverUrl,
             status: "connected" as const,
@@ -590,6 +592,7 @@ export const storeRefreshedTokens = internalMutation
             hasRefreshToken: args.hasRefreshToken,
             lastError: undefined,
             refreshLeaseUntil: undefined,
+            refreshRefusals: undefined,
             status: "connected",
             tokenExpiresAt: args.tokenExpiresAt,
         });
@@ -638,18 +641,32 @@ export const claimRefreshLease = internalMutation
 /**
  * The exchange failed: give the grant back at once instead of at the lease's end. Only the lease this caller claimed, on the pair
  * it claimed it for: a sign-in that replaced the pair, or a later claim after this one lapsed, is left alone.
+ *
+ * `refused`: the provider answered and said no. Refusals in a row are counted on the row (a stored pair or a new sign-in ends the row of
+ * them), and the answer is whether they are for good by now (`isRefusedForGood`), so a grant whose provider never says `invalid_grant` is
+ * not tried for ever.
  */
 export const releaseRefreshLease = internalMutation
-    .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef, leaseUntil: v.optional(v.number()) })
-    .output(v.null())
-    .mutation(async ({ args: { expectedEncryptedTokens, grant, leaseUntil }, ctx }) => {
+    .input({ expectedEncryptedTokens: v.string(), grant: vGrantRef, leaseUntil: v.optional(v.number()), refused: v.optional(v.boolean()) })
+    .output(v.boolean())
+    .mutation(async ({ args: { expectedEncryptedTokens, grant, leaseUntil, refused }, ctx }) => {
         const row = await getGrantRow(ctx, grant);
 
-        if (row?.refreshLeaseUntil !== undefined && row.refreshLeaseUntil === leaseUntil && row.encryptedTokens === expectedEncryptedTokens) {
-            await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: undefined });
+        if (row?.refreshLeaseUntil === undefined || row.refreshLeaseUntil !== leaseUntil || row.encryptedTokens !== expectedEncryptedTokens) {
+            return false;
         }
 
-        return null;
+        if (refused !== true) {
+            await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: undefined });
+
+            return false;
+        }
+
+        const refusals = { count: (row.refreshRefusals?.count ?? 0) + 1, since: row.refreshRefusals?.since ?? ctx.now };
+
+        await patchRow(ctx.db, grant.table, row, { refreshLeaseUntil: undefined, refreshRefusals: refusals });
+
+        return isRefusedForGood(refusals, ctx.now);
     });
 
 /**
@@ -709,6 +726,7 @@ const NO_CREDENTIALS = {
     lastError: undefined,
     oauthClient: undefined,
     refreshLeaseUntil: undefined,
+    refreshRefusals: undefined,
     status: "disconnected" as const,
     tokenExpiresAt: undefined,
 };
