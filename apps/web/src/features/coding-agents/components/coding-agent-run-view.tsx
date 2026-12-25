@@ -50,9 +50,8 @@ const DiffViewer: FC<{ diff: string }> = memo(({ diff }) => {
     const { t } = useLingui();
     const [showAll, setShowAll] = useState(false);
     const lines = useMemo(() => parseDiff(diff), [diff]);
-    const visible = useMemo(() => (showAll ? lines : lines.slice(0, DIFF_PREVIEW_LINES)), [lines, showAll]);
-    const visiblePatch = useMemo(() => visible.map((line) => line.text).join("\n"), [visible]);
-    const tokens = useDiffHighlight(visiblePatch);
+    const visible = showAll ? lines : lines.slice(0, DIFF_PREVIEW_LINES);
+    const tokens = useDiffHighlight(visible.map((line) => line.text).join("\n"));
     const hidden = lines.length - visible.length;
 
     return (

@@ -71,7 +71,8 @@ export const resolveLanguage = (language: string): string | undefined => {
 
 /**
  * The JSX grammars read a tag that does not close again from every tag inside it, so their time doubles with each one: 3,000 characters can
- * hold the page for minutes. Read as plain TypeScript, the same code takes milliseconds and loses only the colours of tags and attributes.
+ * hold the page for minutes. Read as plain TypeScript, the same code takes milliseconds, but tags and attributes lose
+ * their colours and words in JSX text can be coloured as code.
  */
 const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
 const untrustedHighlighter = createHighlighter({
