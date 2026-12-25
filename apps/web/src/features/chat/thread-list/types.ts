@@ -26,10 +26,10 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
-    /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */
-    isIdle?: boolean;
     /** A sub-agent's or worker's chat: search lists it after the person's own. */
     isChildRun?: boolean;
+    /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */
+    isIdle?: boolean;
     isPinned?: boolean;
     lastReplyAt?: number; // When the thread last got a reply (owned threads only)
     lastUserMessageAt?: number; // When a person last sent a message past the thread's first (owned threads only)
