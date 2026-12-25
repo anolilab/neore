@@ -3198,7 +3198,7 @@ msgstr "È disponibile una nuova versione dell'app."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A page"
-msgstr ""
+msgstr "Una pagina"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A page changes"
@@ -3406,7 +3406,7 @@ msgstr "Solo un suggerimento. Aggiungi tu l’etichetta su {hostLabel} se sei d�
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
-msgstr ""
+msgstr "Un tag, #id, .class, tag.class o tag#id. Lascia vuoto per l'intera pagina. Viene letto solo il primo MiB di una pagina e alla routine vengono mostrati solo i primi 2.000 caratteri di quanto letto: per una pagina lunga, restringi con un selettore."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
@@ -3864,7 +3864,7 @@ msgstr "Aggiungi un server tramite SSH"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Add a source"
-msgstr ""
+msgstr "Aggiungi una fonte"
 
 #: src/features/prompts/components/prompt-tags-field.tsx
 msgid "Add a tag"
@@ -8747,7 +8747,7 @@ msgstr "Controlla ogni (minuti)"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
-msgstr ""
+msgstr "Controlla prima, esegui solo se qualcosa è cambiato"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
@@ -23600,7 +23600,7 @@ msgstr "Consentire l'esecuzione di {0}?"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
-msgstr ""
+msgstr "Lascia decidere anche a un modello"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -24755,7 +24755,7 @@ msgstr "Ricerca in corso..."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
-msgstr ""
+msgstr "Controlla le fonti qui sotto prima di ogni esecuzione pianificata e salta l'esecuzione se non c'è nulla di nuovo. Un'esecuzione saltata non crea chat, non invia notifiche e non costa nulla. Una fonte che non si può leggere non conta mai come «nulla di nuovo»: la routine viene eseguita."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
@@ -29750,7 +29750,7 @@ msgstr "Solo questo controllo viene riavviato su {hostLabel}, non il resto del s
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Only this part (optional)"
-msgstr ""
+msgstr "Solo questa parte (facoltativo)"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
@@ -34564,7 +34564,7 @@ msgstr "Rimuovi ordinamento (quando selezionato)"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Remove source {0}"
-msgstr ""
+msgstr "Rimuovi la fonte {0}"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Remove tag {tag}"
@@ -39301,7 +39301,7 @@ msgstr "Testo originale"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
-msgstr ""
+msgstr "Fonte {0}"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/message-content.tsx
@@ -46879,7 +46879,7 @@ msgstr "Disattiva"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
-msgstr ""
+msgstr "Disattiva «Pubblica solo quando c’è qualcosa da segnalare» per controllare prima: le fonti decidono già quando viene eseguita la routine."
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -46900,7 +46900,7 @@ msgstr "Disattiva per questa chat"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "Disattiva il computer del bot per controllare prima: il testo di una pagina o di una chat condivisa non deve mai guidare una shell."
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
@@ -49389,7 +49389,7 @@ msgstr "Che cosa può creare?"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
-msgstr ""
+msgstr "Ciò che è cambiato viene dato all'esecuzione come dati, prima del suo input. Per un avvio nel momento in cui cambia una singola pagina o chat, usa invece un trigger di evento: questo è per una routine che viene eseguita secondo una pianificazione e legge queste fonti come parte del suo lavoro."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
@@ -49644,7 +49644,7 @@ msgstr "Quando un nuovo fatto è in conflitto con uno vecchio, la vecchia memori
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
-msgstr ""
+msgstr "Quando una pagina è cambiata, una breve chiamata a un modello in background può stabilire che per questa routine non c'è nulla da fare. Valuta solo una pagina che può vedere per intero; con una pagina lunga o una chat la routine viene sempre eseguita. È gratuita e conta in un limite giornaliero; oltre il limite la routine viene semplicemente eseguita. Valgono le tue regole del filtro modelli."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."

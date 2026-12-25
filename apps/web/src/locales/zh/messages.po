@@ -3198,7 +3198,7 @@ msgstr "应用有新版本可用。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A page"
-msgstr ""
+msgstr "页面"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A page changes"
@@ -3406,7 +3406,7 @@ msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该�
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
-msgstr ""
+msgstr "标签、#id、.class、tag.class 或 tag#id。留空则为整个页面。只读取页面的前 1 MiB，例程只会看到所读内容的前 2,000 个字符：页面较长时，请用选择器缩小范围。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the run is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
@@ -3864,7 +3864,7 @@ msgstr "通过 SSH 添加服务器"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Add a source"
-msgstr ""
+msgstr "添加来源"
 
 #: src/features/prompts/components/prompt-tags-field.tsx
 msgid "Add a tag"
@@ -8747,7 +8747,7 @@ msgstr "检查间隔（分钟）"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Check first, run only for what changed"
-msgstr ""
+msgstr "先查看，仅在有变化时运行"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
@@ -23600,7 +23600,7 @@ msgstr "允许 {0} 运行吗？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
-msgstr ""
+msgstr "也让模型来判断"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -24755,7 +24755,7 @@ msgstr "正在查找..."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
-msgstr ""
+msgstr "每次计划运行前先查看下面的来源，没有新内容就跳过运行。跳过的运行不会创建对话、不会发送通知，也不产生费用。无法读取的来源绝不算作“没有新内容”：例程会照常运行。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Looks at the sources below each time the task is due and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the task runs. While this is on, its runs get no shell, file, code or coding agent tools."
@@ -29750,7 +29750,7 @@ msgstr "在 {hostLabel} 上只会重新启动此项检查，而不是其工作�
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Only this part (optional)"
-msgstr ""
+msgstr "仅此部分（可选）"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
@@ -34564,7 +34564,7 @@ msgstr "移除排序（聚焦时）"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Remove source {0}"
-msgstr ""
+msgstr "移除来源 {0}"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Remove tag {tag}"
@@ -39301,7 +39301,7 @@ msgstr "源文本"
 #. placeholder {0}: index + 1
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Source {0}"
-msgstr ""
+msgstr "来源 {0}"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/thread/message-content.tsx
@@ -46879,7 +46879,7 @@ msgstr "关闭"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
-msgstr ""
+msgstr "要先查看，请关闭“仅在有内容可报告时发布”：例程何时运行已由来源决定。"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -46900,7 +46900,7 @@ msgstr "在此聊天中关闭"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared chat must never drive a shell."
-msgstr ""
+msgstr "要先查看，请关闭机器人的计算机：来自页面或共享对话的文本绝不能驱动 shell。"
 
 #: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Turn on"
@@ -49389,7 +49389,7 @@ msgstr "它能做什么？"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or chat changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
-msgstr ""
+msgstr "变化的内容会作为数据放在输入之前提供给运行。如果希望在单个页面或对话变化的那一刻就启动，请改用事件触发器：此选项适用于按计划运行并在工作中读取这些来源的例程。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of the task. Starting the task yourself, or sending a result back, never checks."
@@ -49644,7 +49644,7 @@ msgstr "当新事实与旧事实冲突时，旧记忆会被更新、取代，或
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a chat always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
-msgstr ""
+msgstr "页面有变化时，对后台模型的一次简短调用可以判断此例程无事可做。它只判断能完整展示给它的页面；页面较长或来源为对话时，例程总会运行。该调用免费，计入每日上限；超出后例程直接运行。您的模型筛选规则同样适用。"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "When a page changed, one short call to a background model can find that there is nothing for this task to do. It only judges a page it can be shown in full; a long page or a chat always runs the task. It is free and counted in a daily limit; past it, the task simply runs. Your model filter rules apply."
