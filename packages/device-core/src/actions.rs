@@ -206,6 +206,8 @@ pub enum Action {
         timeout: Duration,
     },
     Job(JobCall),
+    /// The browser panel, desktop only: [`crate::browser_call`].
+    Browser(crate::browser_call::BrowserRequest),
     Mcp {
         arguments: Value,
         read_only: bool,
@@ -252,6 +254,7 @@ impl Action {
             Action::GlobalInstructions(_) | Action::List(_) | Action::Read(_) => true,
             Action::Write { .. } | Action::Shell { .. } => false,
             Action::Job(call) => matches!(call, JobCall::Read { .. }),
+            Action::Browser(request) => request.tool == crate::browser_call::READ,
             Action::Mcp { read_only, .. } => *read_only,
         }
     }
@@ -263,6 +266,7 @@ impl Action {
             | Action::Read(_)
             | Action::Write { .. } => "fs",
             Action::Shell { .. } | Action::Job(_) => "shell",
+            Action::Browser(_) => "browser",
             Action::Mcp { .. } => "mcp",
         }
     }
@@ -329,6 +333,8 @@ impl Action {
             }
             Action::Job(JobCall::Stop { id }) => format!("Stop the background command {id}"),
             Action::Job(JobCall::StopChat) => "Stop this chat's background commands".to_owned(),
+            // The panel words it from the page (`engine/browser.rs`).
+            Action::Browser(request) => format!("Use the browser panel ({})", request.tool),
             Action::Mcp {
                 arguments,
                 sandbox_note,
@@ -606,6 +612,7 @@ pub fn run_as(
     run_as: RunAs,
 ) -> Outcome {
     match action {
+        Action::Browser(_) => Outcome::failed("only the desktop app has a browser panel"),
         Action::GlobalInstructions(request) => Outcome::completed(request.run(roots)),
         Action::List(path) => match fs::list(roots, &path) {
             Ok(listing) => {

@@ -951,6 +951,15 @@ const renderSudoSwitch = (view: SettingsView): void => {
     );
 };
 
+const renderAgentBrowser = (view: NonNullable<typeof state.settings>): void => {
+    const failed = state.guidanceErrors.message("browser-agents");
+
+    ($("browser-agents") as HTMLInputElement).checked = view.browserTools;
+    ($("browser-agents") as HTMLInputElement).disabled = !view.paired;
+    setText("browser-agents-error", failed === undefined ? "" : failureText(failed, state.unverified));
+    setHidden("browser-agents-error", failed === undefined);
+};
+
 const renderSettings = (): void => {
     if (state.settings === null) {
         return;
@@ -984,6 +993,7 @@ const renderSettings = (): void => {
     renderSignInRemote(view);
 
     renderSudoSwitch(view);
+    renderAgentBrowser(view);
 
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
@@ -1409,6 +1419,29 @@ $("sudo-prompts").addEventListener("change", async (event) => {
     await update(() => {
         return { sudoPrompts: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
     }, "sudo-prompts");
+});
+
+$("browser-agents").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+    // As above: the core refuses the switch if the pairing changed while the dialog was open.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
+
+    if (
+        allowed
+        && (confirmed === undefined
+            || !(await globalThis.neoreDevice.confirm(
+                "Let agents in your chats use the browser panel on this computer? You are asked before every action. What they read there goes to the model of that chat.",
+            )))
+    ) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { browserTools: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
+    }, "browser-agents");
 });
 
 $("shell-network").addEventListener("change", async (event) => {

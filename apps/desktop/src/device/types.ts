@@ -4,6 +4,7 @@
  */
 
 import type { MediaRead } from "../acp/media";
+import type { BrowserQuestion } from "../browser/agent/agent-browser";
 
 /** A payload and its HMAC, exactly as the device or the backend signed it. */
 export interface Signed {
@@ -217,6 +218,8 @@ export interface SettingsView {
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
     auditPath: string;
+    /** Whether agents may use the browser panel, each action after a prompt. Off until the person turns it on here. */
+    browserTools: boolean;
     /** Why "Common dependencies only" cannot be enforced on this computer; `null` when it can. */
     dependenciesUnavailable: string | null;
     hosts: HostView[];
@@ -256,6 +259,7 @@ export type CoreEvent =
     | { type: "acpPermissionsChanged" }
     | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
     | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
+    | { request: BrowserQuestion; type: "browser" }
     | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
@@ -325,6 +329,8 @@ export interface DeviceCore {
     /** Deletes every saved session of Neore's own agent on this computer, whoever opened it: how many went. */
     agentSessionsForgetAll: () => Promise<number>;
     auditTail: () => string[];
+    /** The browser panel's answer to a `browser` event (JSON `{ ok }` or `{ error }`). */
+    browserAnswer: (id: number, answer: string) => void;
     /** The confined writer of file checkpoints (`checkpoint*`): the folder comes from the approval, never from the caller, and only while its switch is on. Each throws a fixed phrase. */
     checkpointRemove: (folderId: string, worktreeId: string | undefined, relativePath: string, expect: string) => void;
     checkpointRemoveEmptyDir: (folderId: string, worktreeId: string | undefined, relativePath: string) => void;

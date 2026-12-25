@@ -1,12 +1,12 @@
 import type { MemberState } from "@neore/client-runtime";
-import { collectionStatusOf } from "@neore/client-runtime";
+import { collectionStatusOf, isSnoozed } from "@neore/client-runtime";
 
 import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 
 import { isThreadLocked } from "../thread-lock";
 import type { BranchNode, CollectionSummary, ThreadGroup } from "../types";
 import { lastActivityAt } from "./elapsed";
-import { hasUnreadReply, isSnoozed } from "./thread-state-rules";
+import { hasUnreadReply } from "./thread-state-rules";
 
 interface StateOptions {
     now: number;

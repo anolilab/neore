@@ -55,6 +55,7 @@ import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
 import type { Browser } from "../browser";
+import type { BrowserQuestion } from "../browser/agent/agent-browser";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
 import { CHAT_SERVERS_CHANNEL, INFERENCE_CHANGED, INFERENCE_CHANNEL } from "../inference/channels";
@@ -158,6 +159,8 @@ const hostBundleDirectory = (): string | undefined => (app.isPackaged ? path.joi
 export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const state: {
         acp?: AcpManager;
+        /** The pairing the browser panel's agents belong to. */
+        browserEpoch?: number;
         checkpoints?: Checkpoints;
         commands?: HostCommands;
         core?: DeviceCore;
@@ -402,6 +405,25 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** What the core asks the browser panel about an agent's call. A core that gets no answer refuses the call by itself. */
+    const answerBrowser = async (request: BrowserQuestion): Promise<void> => {
+        const answer = options.browser === undefined ? { error: "This computer has no browser panel." } : await options.browser.agent(request);
+
+        if (answer !== undefined) {
+            state.core?.browserAnswer(request.id, JSON.stringify(answer));
+        }
+    };
+
+    /** Another pairing is in force, or none: the agents of the account before have no more business in the browser panel. */
+    const endAgentsOfOldPairing = (): void => {
+        const epoch = state.core?.pairingEpoch();
+
+        if (epoch !== state.browserEpoch) {
+            state.browserEpoch = epoch;
+            options.browser?.forgetAgents();
+        }
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -422,9 +444,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 break;
             }
+            case "browser": {
+                answerBrowser(event.request);
+                break;
+            }
             case "changed": {
                 // A review waiting for ticks ends with the switch or the pairing it was opened under.
                 mcpImports.settingsChanged();
+                endAgentsOfOldPairing();
 
                 for (const site of sites) {
                     send(site, DEVICE_CHANNEL.changed);
@@ -522,6 +549,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         state.transport = created;
         state.core = created.core;
+        state.browserEpoch = created.core.pairingEpoch();
     } catch (error) {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
@@ -1587,9 +1615,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         options.browser?.setEnabled(enabled);
 
+        // Without the panel there is nothing for an agent to use, and switching it on again is no word about agents.
+        if (!enabled && state.core !== undefined) {
+            requireTransport().settingsUpdate(JSON.stringify({ browserTools: false }));
+        }
+
         return options.browser?.enabled() === true;
     });
     local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
+    local(LOCAL_CHANNEL.browserProfiles, () => options.browser?.profiles() ?? []);
+    local(LOCAL_CHANNEL.browserClearProfile, (profile) => options.browser?.clearProfile(profile));
+    local(LOCAL_CHANNEL.browserImportSources, () => options.browser?.importSources() ?? []);
+    local(LOCAL_CHANNEL.browserImport, async (request) => await options.browser?.importCookies(request) ?? null);
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -2280,7 +2317,7 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "enabled" | "setEnabled">;
+    browser?: Pick<Browser, "agent" | "clearProfile" | "enabled" | "forgetAgents" | "importCookies" | "importSources" | "profiles" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
