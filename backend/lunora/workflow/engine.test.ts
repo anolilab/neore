@@ -527,6 +527,25 @@ describe("a run repeated from a step", () => {
     });
 });
 
+describe("a run nobody started by hand", () => {
+    it.each([
+        ["success", { output: "done", success: true }],
+        ["failure", { error: "No", success: false }],
+    ])("tells its owner of its %s once, and one started by hand does not", async (outcome, result) => {
+        const single = [node("first", "ai")];
+
+        for (const origin of ["manual", "schedule"]) {
+            const id = await start(single, [], { origin });
+
+            await finish(id, "first", (await claim(id, "first"))!, result);
+        }
+
+        const notices = await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+
+        expect(notices.map((row: any) => [row.type, row.outcome])).toStrictEqual([["trigger", outcome]]);
+    });
+});
+
 describe("limits", () => {
     const single = { edges: [], nodes: [node("first", "ai")] };
     const open = async (id: string): Promise<string> => {

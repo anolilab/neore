@@ -62,9 +62,10 @@ import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-
 import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, eventStateSwitchedOff, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+import { assertWorkflowRoutine, checkedWorkflowTarget } from "./workflow-target";
 import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
 import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vTriggerWorkflow, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
 export const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
@@ -419,6 +420,7 @@ const vGetTriggersOutput = v.array(
         // While a rotation's overlap lasts: when the previous secret stops working. Never the secret itself.
         webhookPreviousSecretExpiresAt: v.union(v.number(), v.null()),
         webhookSignatureScheme: v.union(vWebhookSignatureScheme, v.null()),
+        workflow: v.union(vTriggerWorkflow, v.null()),
     }),
 );
 
@@ -469,6 +471,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             webhookPreviousSecretExpiresAt:
                 t.webhookPreviousSecret !== undefined && (t.webhookPreviousSecretExpiresAt ?? 0) > now ? (t.webhookPreviousSecretExpiresAt ?? null) : null,
             webhookSignatureScheme: t.type === "webhook" ? (t.webhookSignatureScheme ?? "timestamped") : null,
+            workflow: t.workflow ?? null,
         };
     });
 });
@@ -543,6 +546,8 @@ export const triggerCreateFields = {
     webhookPreset: v.optional(vWebhookPreset),
     // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
     webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+    // Starts this workflow of the caller's instead of an agent (`triggers/workflow-target.ts`).
+    workflow: v.optional(vTriggerWorkflow),
 };
 
 /** The plugin link a trigger carries when an install created it. */
@@ -570,6 +575,7 @@ export interface TriggerDefinitionInput {
     type: Doc<"triggers">["type"];
     webhookPreset?: WebhookPreset;
     webhookSignatureScheme?: WebhookSignatureScheme;
+    workflow?: { inputs?: Record<string, string>; projectId: string };
 }
 
 /**
@@ -658,6 +664,14 @@ export const insertTrigger = async (
     const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
     const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
 
+    const workflow = await checkedWorkflowTarget(context, args.workflow, {
+        botId: args.botId,
+        precheck: precheck !== undefined,
+        quietWhenEmpty: args.quietWhenEmpty === true,
+        readsMail: eventSource?.kind === "connector",
+        userId,
+    });
+
     // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
     const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
 
@@ -693,6 +707,7 @@ export const insertTrigger = async (
         userId,
         webhookSecret,
         webhookSignatureScheme,
+        workflow,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
     });
@@ -848,7 +863,6 @@ export const updateTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
-        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
         precheck: v.optional(v.union(vPrecheckInput, v.null())),
         quietWhenEmpty: v.optional(v.boolean()),
         // Set by callers that must not edit a live trigger (the public API): refused inside this transaction when the row is enabled.
@@ -857,6 +871,9 @@ export const updateTrigger = authMutation
         systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
         timezone: v.optional(v.string().max(MAX_LENGTH.short)),
         triggerId: v.id("triggers"),
+        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
+        // `null` turns the trigger back to its agent; `undefined` leaves it as it is.
+        workflow: v.optional(v.union(vTriggerWorkflow, v.null())),
     })
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
@@ -1008,6 +1025,20 @@ export const updateTrigger = authMutation
             type: trigger.type,
         });
 
+        // `null` turns the trigger back to its agent. The options an agent's run has are checked against whichever of the two it ends up with.
+        const workflowRoutine = {
+            botId: nextBotId,
+            precheck: nextPrecheck !== undefined,
+            quietWhenEmpty: nextQuiet === true,
+            readsMail: (args.eventSource ?? trigger.eventSource)?.kind === "connector",
+        };
+        const nextWorkflow = await checkedWorkflowTarget(context, args.workflow ?? undefined, { ...workflowRoutine, userId });
+
+        // A stored workflow is not looked up again: it may be gone, and the trigger must still be editable.
+        if (args.workflow === undefined && trigger.workflow) {
+            assertWorkflowRoutine(workflowRoutine);
+        }
+
         const filters = checkedFilters(args.filters, trigger.type);
         const precheck =
             args.precheck === undefined || args.precheck === null
@@ -1060,6 +1091,7 @@ export const updateTrigger = authMutation
             ...(args.botId !== undefined && { botId: nextBotId }),
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
+            ...(args.workflow !== undefined && { workflow: nextWorkflow }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
             ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
@@ -1320,6 +1352,7 @@ const vGetTriggerExecutionsOutput = v.array(
         startedAt: v.number(),
         status: v.string(),
         threadId: v.union(v.string(), v.null()),
+        workflowExecutionId: v.union(v.string(), v.null()),
     }),
 );
 
@@ -1382,6 +1415,7 @@ export const getTriggerExecutions = authQuery
                 startedAt: entry.startedAt,
                 status: entry.status as string,
                 threadId: entry.threadId ?? null,
+                workflowExecutionId: entry.workflowExecutionId ?? null,
             };
         });
     });
@@ -1930,6 +1964,38 @@ export const pruneExpiredRunPrompts = internalMutation
  * can cure, and `permanent` one no later run can cure, which pauses the trigger at once;
  * any other failure leaves the streak where it was.
  */
+/** The end of a workflow run the trigger started: it counts toward the trigger's failure streak as an agent's run does. */
+export const settleWorkflowRun = internalMutation
+    .input({
+        counts: v.boolean(),
+        error: v.optional(v.string()),
+        startedAt: v.number(),
+        status: v.union(v.literal("completed"), v.literal("failed")),
+        triggerId: v.id("triggers"),
+        workflowExecutionId: v.id("workflowExecutions"),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { counts, error, startedAt, status, triggerId, workflowExecutionId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        if (!trigger || !(await settleFailureStreak(ctx, trigger, startedAt, runOutcome(status, counts)))) {
+            return null;
+        }
+
+        await ctx.db.patch("triggers", triggerId, withoutUndefined({ lastError: error?.slice(0, 500) }));
+        await notifyQuietly(ctx, {
+            body: pausedNoticeBody(error),
+            dedupeKey: `trigger-paused:${triggerId}:${workflowExecutionId}`,
+            link: "/dashboard/settings/chat/triggers",
+            outcome: "failure",
+            title: trigger.name,
+            type: "trigger",
+            userId: trigger.userId,
+        });
+
+        return null;
+    });
+
 export const updateExecution = internalMutation
     .input({
         error: v.optional(v.string()),
@@ -1942,9 +2008,11 @@ export const updateExecution = internalMutation
         status: v.string(),
         threadId: v.optional(v.string()),
         userFixable: v.optional(v.boolean()),
+        // The workflow run it started; that run tells its owner how it ends, so a start sends no notice.
+        workflowExecutionId: v.optional(v.id("workflowExecutions")),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable }, ctx }) => {
+    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable, workflowExecutionId }, ctx }) => {
         const execution = await ctx.db.get("triggerExecutions", executionId);
 
         if (!execution) {
@@ -1959,6 +2027,7 @@ export const updateExecution = internalMutation
             await ctx.db.patch("triggerExecutions", executionId, {
                 status,
                 ...(threadId && { threadId }),
+                ...(workflowExecutionId && { workflowExecutionId }),
                 ...(error && { error }),
                 ...(prompt !== undefined && withoutUndefined({ prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS, quotesThread })),
                 completedAt: ctx.now,
@@ -1987,7 +2056,10 @@ export const updateExecution = internalMutation
         let pausedPermanently = execution.pausedPermanently === true;
 
         if (settling) {
-            paused = await settleFailureStreak(ctx, trigger, execution.startedAt, runOutcome(settled.status, userFixable, permanent));
+            // A workflow that started has not succeeded yet: its own end counts (`settleWorkflowRun`).
+            const outcome = workflowExecutionId === undefined ? runOutcome(settled.status, userFixable, permanent) : "transient";
+
+            paused = await settleFailureStreak(ctx, trigger, execution.startedAt, outcome);
             pausedPermanently = paused && permanent === true;
 
             if (paused) {
@@ -2006,6 +2078,10 @@ export const updateExecution = internalMutation
             await switchOffFiredMoment(ctx, trigger, execution.firing);
             // A connector source's mail joins its cursor only when the run that was given it completed.
             await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
+        }
+
+        if (settled.status === "completed" && (workflowExecutionId ?? execution.workflowExecutionId) !== undefined) {
+            return null;
         }
 
         // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.

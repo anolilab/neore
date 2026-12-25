@@ -127,6 +127,7 @@ export const collectTriggersForExport = internalQuery
                     type: trigger.type,
                     updatedAt: trigger.updatedAt ?? null,
                     webhookSignatureScheme: trigger.webhookSignatureScheme ?? null,
+                    workflow: trigger.workflow ?? null,
                 };
             }),
         };
@@ -200,6 +201,7 @@ export const collectTriggerRunsForExport = internalQuery
                         startedAt: run.startedAt,
                         status: run.status,
                         threadId: run.threadId ?? null,
+                        workflowExecutionId: run.workflowExecutionId ?? null,
                     };
                 }),
             ],
