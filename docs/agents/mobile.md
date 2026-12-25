@@ -167,10 +167,10 @@ to `apps/mobile` unless they start with a top-level folder.
 `checkAgentAuth`, `startAgentSignIn`, `cancelAgentSignIn`, `signOutAgent`); the pure mapping (which buttons an agent has, whether the computer takes a
 sign-in at all, the https-only link, the fixed refusal and end codes) is `@neore/client-runtime` `agent-sign-in.ts`, and the web imports it too.
 
-- **The switch.** The web gates on the PostHog flag `agent-sign-in-relay`. The phone's PostHog client is opted out with remote flags off (crash reports only,
-  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone asks the server: `getAgentSignInRelay`
-  (`devices/agent-sign-in-flag.ts`, an action, signed in, `devices/flag` limit) evaluates the same flag through `ctx.flags` for the caller's own id, the distinct id
-  the web identifies PostHog with, and answers only `{ isOn }`. `useSignInRelay` shows the entry and the route when **the build value
+- **The switch.** The flag is `agent-sign-in-relay`, and every client (web, desktop app, phone) reads it from the server, so they cannot disagree. The phone's PostHog client is opted out with remote flags off (crash reports only,
+  `posthog-client.ts`), and turning flags on would change what the app tells people it sends. So the phone asks the server: `getRelayFlags`
+  (`devices/relay-flags.ts`, an action, signed in, `devices/flag` limit) evaluates the flag through `ctx.flags` for the caller's own id, the distinct id
+  the web identifies PostHog with, and answers `{ agentSignInRelay, connectorSignInCard }` only (the phone reads the first). `useSignInRelay` shows the entry and the route when **the build value
   `EXPO_PUBLIC_AGENT_SIGN_IN_RELAY=true` OR the server says on**: the build value is an override for development and never switches anything off. The
   answer is asked when a screen using it opens, for another account and again on every refresh tick (a reconnect), kept in that screen's state only; a first read
   that fails, no token or a signed-out phone is off (fail closed), while a later failed read keeps what the account was told, so a screen in use does not switch itself off, and the route says "loading", not "not available", while the answer is out. The owner switches the rollout in PostHog, with no new build; the

@@ -80,8 +80,12 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-vi.mock("@/lib/analytics/posthog-client", () => {
-    return { useFeatureFlagEnabled: () => harness.signInFlag };
+vi.mock("@/hooks/use-relay-flags", () => {
+    return {
+        useRelayFlag: () => {
+            return { isChecking: harness.signInFlag === undefined, isOn: harness.signInFlag === true };
+        },
+    };
 });
 
 vi.mock("sonner", () => {

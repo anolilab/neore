@@ -113,7 +113,7 @@ describe(ComputersScreen, () => {
         mutation.mockReset().mockResolvedValue({ started: true, threadId: "t9" });
         stable.client.mutation = mutation;
         stable.client.action = vi.fn(async () => {
-            return { isOn: true };
+            return { agentSignInRelay: true, connectorSignInCard: false };
         });
         stable.session.user = null;
         mounted.container = document.createElement("div");
@@ -147,7 +147,7 @@ describe(ComputersScreen, () => {
             mounted.root.unmount();
         });
         stable.client.action = vi.fn(async () => {
-            return { isOn: false };
+            return { agentSignInRelay: false, connectorSignInCard: false };
         });
         mounted.root = createRoot(mounted.container);
         await open(computer());

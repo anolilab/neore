@@ -50,6 +50,8 @@ export const userFixtures = (
         isAdmin?: boolean;
         isImpersonating?: boolean;
         preferences?: Partial<Preferences>;
+        /** The rollouts the server says are on for the account (`useRelayFlags`); all off unless a story turns one on. */
+        relayFlags?: Partial<ReturnOf<typeof api.devices.relay_flags.getRelayFlags>>;
         settings?: Partial<Settings>;
     } = {},
 ): LunoraFixture[] => {
@@ -89,6 +91,9 @@ export const userFixtures = (
             return { canRunPaidModels: options.canRunPaidModels ?? !["free", "guest"].includes(getActivePersona()) };
         }),
         lunora(api.chat.custom_providers.listCustomProviders, []),
+        lunora(api.devices.relay_flags.getRelayFlags, () => {
+            return { agentSignInRelay: false, connectorSignInCard: false, ...options.relayFlags };
+        }),
         lunora(api.auth.functions.updateAIUserPreferences, (patch) => {
             preferencesRow = { ...preferencesRow, ...(patch as Partial<Preferences>) };
         }),

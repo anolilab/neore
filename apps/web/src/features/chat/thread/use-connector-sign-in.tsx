@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { CONNECTOR_SIGN_IN_FLAG, connectorStateKey } from "@neore/backend/agent/connector-state-shape";
+import { connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import { api } from "@neore/backend/api";
 import { isSafeReturnTo } from "@neore/backend/connectors/return-to";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -11,7 +11,7 @@ import { useOpenSettings } from "@/components/settings/settings-link";
 import type { UntrustedSignIn } from "@/features/settings/components/chat/mcp/trust-server-dialog";
 import TrustServerDialog from "@/features/settings/components/chat/mcp/trust-server-dialog";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
-import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { useRelayFlag } from "@/hooks/use-relay-flags";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 export interface SignedOutConnector {
@@ -35,7 +35,7 @@ export const useSignedOutConnectors = ({ freshOnMount = false }: { freshOnMount?
     isLoaded: boolean;
 } => {
     const crpc = useCRPC();
-    const enabled = useFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG) === true;
+    const { isOn: enabled } = useRelayFlag("connectorSignInCard");
     const afterFirstPaint = useAfterFirstPaint();
     const { data, isFetchedAfterMount } = useQuery({
         ...crpc.connectors.signed_out.listMySignedOutConnectors.queryOptions({}, { live: false }),
