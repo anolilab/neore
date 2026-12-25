@@ -29,7 +29,7 @@ export interface ThreadGateArgs {
     /** Read the grant from the primary. A write that relies on the grant passes it, so a replica's stale grant cannot admit it. */
     primary?: boolean;
     threadId: Id<"threads">;
-    unlockProof?: string | null;
+    unlockProof: string | null | undefined;
     userId: string;
 }
 

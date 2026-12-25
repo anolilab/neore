@@ -203,8 +203,12 @@ describe("the links drive the lock gate", () => {
 
         await send(OWNER, locked, [fileId]);
 
-        await expect(run(async (ctx) => await fileGatedByLockedChat(ctx, { fileId: fileId as never, userId: OWNER }))).resolves.toBe(true);
-        await expect(run(async (ctx) => await fileGatedByLockedChat(ctx, { fileId: other as never, userId: OWNER }))).resolves.toBe(false);
+        await expect(run(async (ctx) => await fileGatedByLockedChat(ctx, { fileId: fileId as never, unlockProof: undefined, userId: OWNER }))).resolves.toBe(
+            true,
+        );
+        await expect(run(async (ctx) => await fileGatedByLockedChat(ctx, { fileId: other as never, unlockProof: undefined, userId: OWNER }))).resolves.toBe(
+            false,
+        );
     });
 
     it("permanent thread delete drops that chat's links only", async () => {

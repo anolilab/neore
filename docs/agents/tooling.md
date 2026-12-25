@@ -68,9 +68,17 @@ Every oxlint category is off. Run it after a change to an ESLint config, to the 
 a change to the files ESLint lints: a new workspace project, the `lint:eslint:deploy` list, a file ESLint ignores. When
 unsure, run it: the oxlint CI job regenerates the file and fails when the committed one differs. When oxlint reports code ESLint accepts, add the rule to `OXLINT_DIFFERS` in the
 script, with its reason, and sync.
-No enabled rule is type-aware today, so oxlint needs no build; the sync turns type-aware mode on when one is, and from
-then on oxlint needs built packages and the backend codegen first, like `lint:types`. The JS-plugin versions in the
-`lint` catalog match the ones `@anolilab/eslint-config` loads, so both run the same rule code.
+No rule in the generated config is type-aware, so that run needs no build; the sync turns type-aware mode on when one
+is, and from then on oxlint would need built packages and the backend codegen first, like `lint:types`. The JS-plugin
+versions in the `lint` catalog match the ones `@anolilab/eslint-config` loads, so both run the same rule code.
+
+Rules that need type information live in the hand-written `.oxlintrc.type-aware.json`, run by `pnpm lint:oxlint:types`
+(oxlint with tsgolint, about 2 s) and in the `eslint` CI job after the package build and the backend codegen. ESLint
+with the same two rules took 6 min 15 s on the backend alone and ran out of memory, so ESLint keeps them off. Today
+that is `no-floating-promises` and `no-misused-promises` for `backend/` and `services/llm-gateway/` non-test source
+(`overrides[0].files`); widen that list when another project is clean, since oxlint has no baseline. Without the
+builds and the codegen a finding on an imported promise type disappears silently, so run `pnpm build:packages` and
+`cd backend && pnpm codegen` first. A promise nobody needs is `void`; one whose failure matters is awaited or caught.
 
 ## Repository rules
 

@@ -426,8 +426,9 @@ export class GatewayLanguageModel implements LanguageModelV3 {
         const { provider } = this.config;
 
         const stream = new ReadableStream<LanguageModelV3StreamPart>({
-            cancel() {
-                sseReader.cancel();
+            async cancel() {
+                // The consumer is gone: a reader that already failed has nothing left to close.
+                await sseReader.cancel().catch(() => undefined);
             },
             async pull(controller) {
                 while (true) {

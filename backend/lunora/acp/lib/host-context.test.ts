@@ -516,7 +516,7 @@ describe("the size budget", () => {
 
     it("counts the block as the call's JSON carries it: a newline or a quote costs two bytes, and the whole stays under the budget", async () => {
         // Lines of quotes and newlines: 5,000 bytes raw, near 10,000 escaped. Raw counting would send them all; the call's cap would refuse.
-        const dense = `${'"a"\n'.repeat(1000)}`.slice(0, 3000);
+        const dense = '"a"\n'.repeat(1000).slice(0, 3000);
         const files = Array.from({ length: 30 }, (_, index) => rule({ content: dense, id: `d${index}`, title: `Dense ${index}` }));
         const result = await compose({ previousDigest: "older", ruleFiles: files });
         const escaped = encoded(JSON.stringify(result.text)) - 2;

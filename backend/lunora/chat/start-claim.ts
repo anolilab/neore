@@ -251,7 +251,7 @@ export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, cl
         return { outcome: "trashed", threadId: record.threadId };
     }
 
-    const outcome = await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, userId });
+    const outcome = await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, unlockProof: undefined, userId });
 
     return { outcome, threadId: record.threadId };
 };

@@ -182,6 +182,55 @@ describe.each(Object.keys(runs))("%s with a blocked region", (name) => {
     });
 });
 
+/** U+E0041 and U+E0042: tag characters, which show as nothing and which a model can still read. */
+const HIDDEN = "\u{E0041}\u{E0042}";
+
+describe("a prompt optimizer", () => {
+    const promptSent = (): string => generateObject.mock.calls[0]![0].prompt as string;
+
+    it.each([
+        [
+            "improvePrompt",
+            "write a poem",
+            async () => await run(improvePrompt, { improvementInstructions: `shorter${HIDDEN}`, prompt: `write${HIDDEN} a poem` }),
+        ],
+        [
+            "optimizeSystemPrompt",
+            "be helpful",
+            async () => await run(optimizeSystemPrompt, { improvementInstructions: `terse${HIDDEN}`, prompt: `be${HIDDEN} helpful` }),
+        ],
+        [
+            "optimizePrompt",
+            "write a poem",
+            async () => await run(optimizePrompt, { content: `write${HIDDEN} a poem`, improvementInstructions: `shorter${HIDDEN}` }),
+        ],
+        [
+            "iteratePrompt",
+            "write a poem",
+            async () => await run(iteratePrompt, { iterateInput: `shorter${HIDDEN}`, lastOptimizedPrompt: `write${HIDDEN} a poem` }),
+        ],
+    ])("%s sends the model no hidden characters", async (_name, visible, start) => {
+        await start();
+
+        expect(generateObject).toHaveBeenCalledTimes(1);
+        expect(promptSent()).not.toContain(HIDDEN);
+        expect(promptSent()).toContain(visible);
+    });
+});
+
+describe("the skill draft generator", () => {
+    it("sends the model no hidden characters", async () => {
+        await harness
+            .withIdentity({ userId: USER } as never)
+            .action(generateSkillDraft as never, { goal: `Summarise${HIDDEN} a meeting into action items` } as never)
+            .catch(() => undefined);
+
+        expect(generateText).toHaveBeenCalledTimes(1);
+        expect(generateText.mock.calls[0]![0].prompt).not.toContain(HIDDEN);
+        expect(generateText.mock.calls[0]![0].prompt).toContain("Summarise a meeting into action items");
+    });
+});
+
 describe("loadOptimizerModel", () => {
     it("applies the thread owner's rules as well as the caller's on a shared thread", async () => {
         const rulesOf: Record<string, unknown> = { owner: { allowedModels: ["some/other-model"] }, [USER]: {} };
