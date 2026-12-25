@@ -25,15 +25,34 @@ import path from "node:path";
 import type { StartBranch } from "./commands";
 import type { Git, GitResult } from "./commit";
 import { CANCELLED, GIT_MISSING, isApprovedFolder, isolatedGitEnvironment, realpathOrEmpty, requireRepo, runGitCommand, SAFE_FLAGS, SETTINGS_REFUSED, TIMED_OUT } from "./commit";
-import { settingsArePlain } from "./git-env";
+import { settingsArePlain, withoutConfigHooks } from "./git-env";
 import { normalisedRemote } from "./handoff/remote";
 
 /**
  * Hooks off for the steps of the worktree engine: `core.hooksPath=` for the hook files, and the switch of each event a step of ours can fire for
- * the `hook.<name>.command` entries a global config may hold (git 2.54 and later; an older git ignores the keys). A hook of another event is not covered:
- * none of these steps fires one.
+ * the `hook.<name>.command` entries a global config may hold. Git 2.54 has such hooks and ignores that switch, so a step also runs in the environment
+ * `quietEnvironment` gives. A hook of another event is not covered by the switch: none of these steps fires one.
  */
 export const HOOKS_OFF = ["-c", "core.hooksPath=", ...["post-checkout", "post-index-change", "reference-transaction"].flatMap((event) => ["-c", `hook.${event}.enabled=false`])];
+
+/** `env` for the steps in `cwd` with the hooks of the person's config off (`withoutConfigHooks`), read once, at the first step. */
+export const quietEnvironment = (git: Git, cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal | undefined): (() => Promise<NodeJS.ProcessEnv>) => {
+    let quiet: Promise<NodeJS.ProcessEnv> | undefined;
+
+    return async () => {
+        quiet ??= withoutConfigHooks(env, async (args) => {
+            const listed = await git(args, { cwd, env, signal, timeoutMs: STEP_TIMEOUT_MS });
+
+            if (listed.code !== 0) {
+                throw new Error("git could not list its settings");
+            }
+
+            return listed.stdout;
+        });
+
+        return await quiet;
+    };
+};
 
 /** What a folder may hold and how long a step may take; the numbers are provisional, so a caller can narrow them in a test. */
 export interface WorktreeLimits {
@@ -220,18 +239,22 @@ const REFUSALS = new Map<string, WorktreeReason>([
 /** Runs git in a folder; a missing git, a deadline and a cancel become their phrases, and anything else git threw is a failed step. */
 type Step = (args: ReadonlyArray<string>, options?: { maxOutputBytes?: number; timeoutMs?: number }) => Promise<GitResult>;
 
-const stepIn = (cwd: string, context: Context, signal: AbortSignal | undefined): Step => async (args, { maxOutputBytes, timeoutMs = STEP_TIMEOUT_MS } = {}) => {
+const stepIn = (cwd: string, context: Context, signal: AbortSignal | undefined): Step => {
+    const quiet = quietEnvironment(context.git, cwd, context.env, signal);
+
+    return async (args, { maxOutputBytes, timeoutMs = STEP_TIMEOUT_MS } = {}) => {
         if (signal?.aborted === true) {
             throw new WorktreeRefused("cancelled");
         }
 
         try {
             // Hooks are off for every step (`HOOKS_OFF`), and a status read takes no lock that could race the agent's own git.
-            return await context.git([...SAFE_FLAGS, ...HOOKS_OFF, "--no-optional-locks", ...args], { cwd, env: context.env, maxOutputBytes, signal, timeoutMs });
+            return await context.git([...SAFE_FLAGS, ...HOOKS_OFF, "--no-optional-locks", ...args], { cwd, env: await quiet(), maxOutputBytes, signal, timeoutMs });
         } catch (error) {
             throw new WorktreeRefused(REFUSALS.get(error instanceof Error ? error.message : "") ?? "git_failed");
         }
     };
+};
 
 const trimmed = (output: string): string => output.replace(NEWLINE_END, "");
 
