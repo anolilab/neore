@@ -56,6 +56,8 @@ import {
     zTriggerExecutionSchema,
     zTriggerSchema,
     zTriggerUpdateRequestSchema,
+    zUsageQuerySchema,
+    zUsageSchema,
 } from "./schemas";
 import type { ApiAction, ApiResource } from "./scopes";
 import { scopesToStrings } from "./scopes";
@@ -71,6 +73,7 @@ import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard"
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import type { TaskScope } from "../tasks/scope";
 import { collectUnlockedThreads } from "./thread-page";
+import { readUsage } from "./usage";
 
 export interface RouteInput {
     body: unknown;
@@ -621,6 +624,27 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         tag: "Account",
     },
     {
+        description:
+            "Replies, tokens and cost of the account over a period, day by day, with what is left of today's limits. The same figures as Settings > Usage: a reply counts on the day it was made, and usage of an organization's other members is never included.",
+        handler: async ({ ctx, query }) => {
+            return { data: await readUsage(ctx, query, Date.now()) };
+        },
+        mcp: [
+            {
+                description: `Read this account's Neore usage: replies, tokens and cost (in millionths of a US dollar) per day over a period, an optional breakdown by model, project or skill, and what is left of today's limits. ${USER_DATA_NOTE}`,
+                tool: "get_usage",
+            },
+        ],
+        method: "get",
+        operationId: "getUsage",
+        path: "/usage",
+        query: zUsageQuerySchema,
+        response: zUsageSchema,
+        scopes: [["usage", "read"]],
+        summary: "Read usage and limits",
+        tag: "Account",
+    },
+    {
         handler: async () => {
             const models = MODEL_REGISTRY.filter(
                 (definition) => definition.enabled !== false && definition.provider !== "external" && !definition.featureFlag && definition.listed === true,
@@ -648,7 +672,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling and the managed settings. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
+            "The policy of each organization the key's owner belongs to (or of one, with `organization`): which models and providers are allowed, the tool permission cap, the chat mode ceiling, the managed settings and the telemetry switch. Any member may read it; only an owner can change it, in the app. A key has no active organization, so the organizations are named here. Needs `models:read`, as the policy decides which models run.",
         handler: async ({ ctx, identity, query }) => {
             const { organization } = query;
 
