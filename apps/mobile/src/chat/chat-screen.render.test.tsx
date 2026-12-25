@@ -39,7 +39,7 @@ const harness = vi.hoisted(() => {
         /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
-        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[] }; text: string } | undefined,
+        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
         /** The screen's live queries, in the order it opened them. */
@@ -1991,6 +1991,25 @@ describe("the chat screen of a chat that runs on a computer", () => {
 
         expect(content().split("Looking at it.")).toHaveLength(2);
         expect(harness.announcements).toStrictEqual(["Sending to your computer", "Working", "The agent finished."]);
+    });
+
+    it("says that the agent's own model server is what the turn waits for, until it is back", async () => {
+        await open();
+        harness.hostTurn = { hostActivity: { tools: [], waitsForServer: true }, text: "" };
+        push("getActiveStreamForThread", { hostState: "received", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Waiting for the linked server on your computer");
+        });
+
+        harness.hostTurn = { text: "Looking at it." };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Waiting for the agent");
+        });
+
+        expect(content()).not.toContain("linked server");
     });
 
     it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {
