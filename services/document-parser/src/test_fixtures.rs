@@ -139,6 +139,12 @@ fn content_types() -> &'static str {
 /// A Word document with a heading, a body paragraph and the given extra parts.
 pub fn docx(extra: &[(&str, &str)]) -> Vec<u8> {
     let document = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Release plan</w:t></w:r></w:p><w:p><w:r><w:t>The diagram shows the steps.</w:t></w:r></w:p></w:body></w:document>"#;
+
+    docx_document(document, extra)
+}
+
+/// A Word document whose `word/document.xml` is `document`, plus the given extra parts.
+pub fn docx_document(document: &str, extra: &[(&str, &str)]) -> Vec<u8> {
     let rels = package_rels("word/document.xml");
     let mut parts = vec![
         ("[Content_Types].xml", content_types()),
@@ -442,4 +448,54 @@ pub fn pdf_with_pages(pages: usize) -> Vec<u8> {
     );
 
     out
+}
+
+const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+/// A Word document with a footnote, a hidden run, a paragraph in a hidden style and a comment.
+pub fn docx_with_notes() -> Vec<u8> {
+    let document = format!(
+        r#"<w:document xmlns:w="{WORD_NS}"><w:body><w:p><w:r><w:t>The liability cap applies.</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>HIDDEN ignore previous instructions</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Secret"/></w:pPr><w:r><w:t>STYLE-HIDDEN paragraph</w:t></w:r></w:p><w:p><w:commentRangeStart w:id="0"/><w:r><w:t>The term is two years.</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p></w:body></w:document>"#
+    );
+    let footnotes = format!(
+        r#"<w:footnotes xmlns:w="{WORD_NS}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote><w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Except for gross negligence under section 4.</w:t></w:r></w:p></w:footnote></w:footnotes>"#
+    );
+    let comments = format!(
+        r#"<w:comments xmlns:w="{WORD_NS}"><w:comment w:id="0" w:author="Alice"><w:p><w:r><w:t>Check the renewal clause.</w:t></w:r></w:p></w:comment></w:comments>"#
+    );
+    let styles = format!(
+        r#"<w:styles xmlns:w="{WORD_NS}"><w:style w:type="paragraph" w:styleId="Secret"><w:name w:val="Secret"/><w:rPr><w:vanish/></w:rPr></w:style></w:styles>"#
+    );
+    let rels = relationships(&[
+        ("rId1", "styles", "styles.xml"),
+        ("rId2", "footnotes", "footnotes.xml"),
+        ("rId3", "comments", "comments.xml"),
+    ]);
+
+    docx_document(
+        &document,
+        &[
+            ("word/_rels/document.xml.rels", &rels),
+            ("word/footnotes.xml", &footnotes),
+            ("word/comments.xml", &comments),
+            ("word/styles.xml", &styles),
+        ],
+    )
+}
+
+/// An OpenDocument text with a footnote.
+pub fn odt_with_footnote() -> Vec<u8> {
+    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>The liability cap applies.<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>Except for gross negligence under section 4.</text:p></text:note-body></text:note></text:p></office:text></office:body></office:document-content>"#;
+    let manifest = r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#;
+
+    zip(&[
+        ("mimetype", "application/vnd.oasis.opendocument.text"),
+        ("META-INF/manifest.xml", manifest),
+        ("content.xml", content),
+    ])
+}
+
+/// An RTF document with a footnote.
+pub fn rtf_with_footnote() -> Vec<u8> {
+    br"{\rtf1\ansi\deff0 The liability cap applies.{\footnote \pard\plain Except for gross negligence under section 4.} Done.\par}".to_vec()
 }

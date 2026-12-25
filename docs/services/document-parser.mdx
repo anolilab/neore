@@ -17,6 +17,14 @@ files, HTML, XML, e-books and archives. Any `text/*` type it has no parser for
 (source code, for example) is read as plain text. There is no OCR: a scanned
 PDF has no text to extract.
 
+Footnotes are included: their text follows the body, and in Markdown each `[^1]`
+marker has its definition. Text that Word hides (hidden runs and hidden styles) is left
+out, because a person never sees it. Reviewer comments in a Word document follow the text
+under a `Comments:` line, one per line with the author's name.
+
+A CSV or TSV in a Windows or DOS charset (Windows-1252, code page 850, UTF-16, Shift_JIS and
+others) is read in that charset, and the response names it in `metadata.charset`.
+
 Text inside SmartArt diagrams is included. In PowerPoint it is part of the slide
 that holds the diagram. In Word (`.docx`) it follows the document's text under a
 `Diagram text:` line, one diagram item per line. Only the first 256 diagrams of a Word

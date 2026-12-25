@@ -26,6 +26,27 @@ ingestion.
   comes back as `pages: [{ pageNumber, content }]` with an empty `content`.
   Absent or `plain` is the plain-text response; any other value, or a repeated
   `format`, is a 400.
+- Footnotes and hidden text (`content_filter` in `config()`; every format except a PDF read as
+  plain text, see below): the text of a
+  footnote is kept, since a qualifier in a footnote can reverse the sentence it hangs on. DOCX
+  and ODT give it as a `[^n]:` definition after the body (in Markdown the markers match their
+  definitions); RTF gives the text after the body. xberg 1.5.5 already read those three with its
+  defaults: `include_footnotes` is what keeps the notes of a PDF's structured reader and of a
+  `.doc`, and the tests pin the three as they are. Text the document hides (Word's
+  `w:vanish`, set on a run, a character style, a paragraph style or the document defaults) is
+  dropped, because a reader never sees it and a model would obey it. Headers, footers and
+  watermarks stay off. Any content filter moves xberg's PDF reader onto its structured path
+  (re-reads every page, joins the lines of a paragraph), which would change the plain output of
+  every PDF and cost more on the Worker, so a PDF read as plain text gets no filter (and no
+  footnote handling); a PDF read as Markdown does, where xberg's own PDF footnote detection
+  applies (not measured: no fixture has footnotes). A PDF sent as `application/octet-stream`
+  gets the filter.
+- The reviewer comments of a DOCX are appended to `content` under a `Comments:` line, one per
+  line as `Author: text` (`src/comments.rs`), so they do not read as text of the document.
+  xberg would write them as unmarked paragraphs after the body, with a `[cmt:n]` marker in the
+  text. Other formats keep xberg's own comment handling. The pass reads only
+  `word/comments.xml`, at most 1 MB compressed and 2 MB inflated, under the same zip checks as
+  the diagram pass.
 - The SmartArt text of a DOCX is appended to `content` under a `Diagram text:`
   line, one diagram point per line, in part-number order (`src/diagrams.rs`).
   xberg already reads a PPTX diagram into its slide. The DOCX pass opens at most
@@ -96,12 +117,26 @@ ingestion.
   byte-order mark (UTF-8, UTF-16LE, UTF-16BE), else Windows-1252 when the bytes are
   mostly not UTF-8 (invalid bytes over 2 %, or no valid multi-byte sequence). A
   mostly-UTF-8 body with a stray byte is left to xberg's lossy decode, which keeps
-  the text and adds a warning. HTML, XML and CSV keep their bytes: xberg reads their
-  own charset (`<meta charset>`, `encoding=`, Shift_JIS/GB18030/Big5 probes). Decoded text
+  the text and adds a warning. HTML and XML keep their bytes: xberg reads their
+  own charset (`<meta charset>`, `encoding=`).
+- A `text/csv` or `text/tab-separated-values` body is decoded before xberg too
+  (`shape::decode_delimited`), because xberg's own guess reads Windows-1252 German as a CJK
+  charset (`Straße` came out as `Stra遝`). The order: a byte-order mark (UTF-8 dropped in place,
+  UTF-16LE/BE decoded); strict UTF-8, kept as it is; UTF-16 without a mark (zero bytes on
+  alternating positions in the first 4 KB); else a legacy charset from `chardetng` (Mozilla's
+  detector, no domain hint, first 256 KB). Its CJK answers (Shift_JIS, EUC-JP, GBK, Big5,
+  EUC-KR) count only when the body decodes cleanly into Han, kana or Hangul and does not have
+  the shape of Western text (accents inside Latin words); otherwise Windows-1252. chardetng
+  cannot tell a two-line Shift_JIS file from Windows-1250, so Shift_JIS is tried by the same
+  test, plus a lead byte in 0x81 to 0x9F and at least twice as many high bytes as ASCII letters,
+  when it answers a Western charset. DOS code page 850 is chosen when Windows-1252 would
+  read a letter inside a word as a symbol (`ö` is 0x94, a quote mark, in 1252) and 850 reads
+  none that way; a CP850 file whose only accented letters are also letters in 1252 reads as 1252. The detected charset is in the response as `metadata.charset` (`utf-8`, `utf-16le`,
+  `windows-1252`, `ibm850`, `shift_jis`, and so on). Decoded text
   past `MAX_TEXT_BYTES` (32 MB, also xberg's `max_content_size`) is a `413` with
   `reason: "text_too_large"`: Windows-1252 can triple in UTF-8, which the cap on the body
-  does not bound. The native server applies its own `max_content_size` instead. HTML, XML,
-  CSV and Markdown are decoded inside xberg, which this cap
+  does not bound. The native server applies its own `max_content_size` instead. HTML, XML
+  and Markdown are decoded inside xberg, which this cap
   does not reach.
 - Limits, as they stand:
     - File size: 25 MB for a chat attachment; 5 MB for a knowledge document. Markdown output only up to

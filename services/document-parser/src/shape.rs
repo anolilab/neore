@@ -54,14 +54,25 @@ pub fn is_docx(mime: &str) -> bool {
 /// Puts the text of a document's diagrams after `content`, under a marker line:
 /// xberg does not say where in the text a diagram sat.
 pub fn append_diagram_text(content: &mut String, diagrams: &str) {
+    append_block(content, "Diagram text:", diagrams);
+}
+
+/// Puts the reviewer comments of a document after `content`, under a marker line, so they
+/// are not read as text of the document.
+pub fn append_comments(content: &mut String, comments: &str) {
+    append_block(content, "Comments:", comments);
+}
+
+fn append_block(content: &mut String, marker: &str, block: &str) {
     content.truncate(content.trim_end().len());
 
     if !content.is_empty() {
         content.push_str("\n\n");
     }
 
-    content.push_str("Diagram text:\n");
-    content.push_str(diagrams);
+    content.push_str(marker);
+    content.push('\n');
+    content.push_str(block);
 }
 
 /// Whether xberg's per-page content is real pagination (PDF) or real slides
@@ -209,7 +220,8 @@ impl ErrorBody {
 /// `None` when the decoded text would pass `max` bytes; it is never allocated past that.
 ///
 /// Only for `text/plain` and the unsupported `text/*` types read as it. xberg's own
-/// readers for HTML, XML and CSV detect their charset from the document, so they get the raw bytes.
+/// readers for HTML and XML detect their charset from the document, so they get the raw bytes; a CSV
+/// is decoded by `decode_delimited`.
 pub fn decode_text(mut body: Vec<u8>, max: usize) -> Option<Vec<u8>> {
     if let Some((encoding, bom_length)) = Encoding::for_bom(&body) {
         if encoding == UTF_8 {
@@ -253,6 +265,301 @@ fn is_mostly_not_utf_8(body: &[u8]) -> bool {
     }
 
     invalid > 0 && (!multi_byte || invalid * 50 > body.len())
+}
+
+const UTF_8_NAME: &str = "utf-8";
+
+/// A CSV or a TSV: the types `decode_delimited` is for.
+pub fn is_delimited(mime: &str) -> bool {
+    matches!(mime, "text/csv" | "text/tab-separated-values")
+}
+
+/// `metadata` with the `charset` a text body was decoded from, when it was decoded here.
+pub fn with_charset(metadata: serde_json::Value, charset: Option<String>) -> serde_json::Value {
+    let Some(charset) = charset else {
+        return metadata;
+    };
+
+    let mut map = match metadata {
+        serde_json::Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+    };
+
+    map.insert("charset".to_owned(), charset.into());
+
+    serde_json::Value::Object(map)
+}
+
+/// Most bytes of a body the charset guess looks at.
+const CHARSET_SAMPLE_BYTES: usize = 256 * 1024;
+
+/// IBM code page 850 (DOS Western European) for the bytes 0x80 to 0xFF. encoding_rs has no
+/// decoder for it, and a German CSV saved by an old DOS or Windows console tool is in it.
+const CP850_HIGH: [char; 128] = [
+    '\u{c7}', '\u{fc}', '\u{e9}', '\u{e2}', '\u{e4}', '\u{e0}', '\u{e5}', '\u{e7}', '\u{ea}',
+    '\u{eb}', '\u{e8}', '\u{ef}', '\u{ee}', '\u{ec}', '\u{c4}', '\u{c5}', '\u{c9}', '\u{e6}',
+    '\u{c6}', '\u{f4}', '\u{f6}', '\u{f2}', '\u{fb}', '\u{f9}', '\u{ff}', '\u{d6}', '\u{dc}',
+    '\u{f8}', '\u{a3}', '\u{d8}', '\u{d7}', '\u{192}', '\u{e1}', '\u{ed}', '\u{f3}', '\u{fa}',
+    '\u{f1}', '\u{d1}', '\u{aa}', '\u{ba}', '\u{bf}', '\u{ae}', '\u{ac}', '\u{bd}', '\u{bc}',
+    '\u{a1}', '\u{ab}', '\u{bb}', '\u{2591}', '\u{2592}', '\u{2593}', '\u{2502}', '\u{2524}',
+    '\u{c1}', '\u{c2}', '\u{c0}', '\u{a9}', '\u{2563}', '\u{2551}', '\u{2557}', '\u{255d}',
+    '\u{a2}', '\u{a5}', '\u{2510}', '\u{2514}', '\u{2534}', '\u{252c}', '\u{251c}', '\u{2500}',
+    '\u{253c}', '\u{e3}', '\u{c3}', '\u{255a}', '\u{2554}', '\u{2569}', '\u{2566}', '\u{2560}',
+    '\u{2550}', '\u{256c}', '\u{a4}', '\u{f0}', '\u{d0}', '\u{ca}', '\u{cb}', '\u{c8}', '\u{131}',
+    '\u{cd}', '\u{ce}', '\u{cf}', '\u{2518}', '\u{250c}', '\u{2588}', '\u{2584}', '\u{a6}',
+    '\u{cc}', '\u{2580}', '\u{d3}', '\u{df}', '\u{d4}', '\u{d2}', '\u{f5}', '\u{d5}', '\u{b5}',
+    '\u{fe}', '\u{de}', '\u{da}', '\u{db}', '\u{d9}', '\u{fd}', '\u{dd}', '\u{af}', '\u{b4}',
+    '\u{ad}', '\u{b1}', '\u{2017}', '\u{be}', '\u{b6}', '\u{a7}', '\u{f7}', '\u{b8}', '\u{b0}',
+    '\u{a8}', '\u{b7}', '\u{b9}', '\u{b3}', '\u{b2}', '\u{25a0}', '\u{a0}',
+];
+
+/// Decodes a CSV or TSV body to UTF-8 before xberg reads it, and says which charset it was.
+/// xberg's own guess for these reads Windows-1252 German as a CJK charset (`Straße` becomes
+/// `Stra遝`), so the order is: a byte-order mark; then strict UTF-8, kept as it is; then UTF-16
+/// without a mark (zero bytes on every other position); then a guess among the legacy charsets.
+/// A UTF-8 body and one with a UTF-8 mark are not copied.
+///
+/// The guess is `chardetng` with no domain hint. Its CJK answers are taken only when the body
+/// decodes cleanly in that charset into CJK text, and when it does not read as Western text with
+/// a few accents; chardetng cannot see Shift_JIS in a short file (it says Windows-1250), so
+/// Shift_JIS is tried by the same test when it says a Latin charset. Otherwise the charset is its
+/// answer, and code page 850 when that reads plainly better than Windows-1252.
+///
+/// `None` when the decoded text would pass `max` bytes.
+pub fn decode_delimited(mut body: Vec<u8>, max: usize) -> Option<(Vec<u8>, String)> {
+    if let Some((encoding, bom_length)) = Encoding::for_bom(&body) {
+        if encoding == UTF_8 {
+            body.drain(..bom_length);
+
+            return Some((body, UTF_8_NAME.to_owned()));
+        }
+
+        return decode_capped(encoding, &body[bom_length..], max)
+            .map(|text| (text, encoding.name().to_ascii_lowercase()));
+    }
+
+    // Before the UTF-8 check: UTF-16 of ASCII text is valid UTF-8 (with a NUL after every letter).
+    if let Some(encoding) = utf_16_without_mark(&body) {
+        return decode_capped(encoding, &body, max)
+            .map(|text| (text, encoding.name().to_ascii_lowercase()));
+    }
+
+    if std::str::from_utf8(&body).is_ok() {
+        return Some((body, UTF_8_NAME.to_owned()));
+    }
+
+    let sample = &body[..body.len().min(CHARSET_SAMPLE_BYTES)];
+    // `None` is code page 850.
+    let Some(charset) = guess_legacy_charset(sample, sample.len() == body.len()) else {
+        return decode_cp850(&body, max).map(|text| (text, "ibm850".to_owned()));
+    };
+
+    decode_capped(charset, &body, max).map(|text| (text, charset.name().to_ascii_lowercase()))
+}
+
+/// UTF-16LE or BE when every other byte of the first kilobytes is zero (Latin text) and the
+/// rest are not.
+fn utf_16_without_mark(body: &[u8]) -> Option<&'static Encoding> {
+    let sample = &body[..body.len().min(4096) & !1];
+    let pairs = sample.len() / 2;
+
+    if pairs < 2 {
+        return None;
+    }
+
+    let zeros = |offset: usize| {
+        sample
+            .iter()
+            .skip(offset)
+            .step_by(2)
+            .filter(|byte| **byte == 0)
+            .count()
+    };
+    let (even, odd) = (zeros(0), zeros(1));
+    // A quarter of the pairs is enough for text with CJK mixed in; the other half must have none.
+    let mostly = |count: usize| count * 4 >= pairs;
+    let almost_none = |count: usize| count * 20 < pairs;
+
+    if mostly(odd) && almost_none(even) {
+        Some(encoding_rs::UTF_16LE)
+    } else if mostly(even) && almost_none(odd) {
+        Some(encoding_rs::UTF_16BE)
+    } else {
+        None
+    }
+}
+
+/// The charset of a body that is not Unicode: `None` for code page 850.
+fn guess_legacy_charset(sample: &[u8], whole: bool) -> Option<&'static Encoding> {
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+
+    detector.feed(sample, whole);
+
+    let guess = detector.guess(None, chardetng::Utf8Detection::Deny);
+
+    if is_cjk(guess) {
+        return Some(if reads_as_cjk(guess, sample) {
+            guess
+        } else {
+            WINDOWS_1252
+        });
+    }
+
+    if guess != WINDOWS_1252 && guess != encoding_rs::WINDOWS_1250 {
+        return Some(guess);
+    }
+
+    if looks_like_shift_jis(sample) && reads_as_cjk(encoding_rs::SHIFT_JIS, sample) {
+        return Some(encoding_rs::SHIFT_JIS);
+    }
+
+    if prefers_cp850(sample) {
+        return None;
+    }
+
+    // chardetng's answer for a short German file is Windows-1252; for Czech or Polish it is
+    // Windows-1250, which agrees with it on the German letters.
+    Some(guess)
+}
+
+fn is_cjk(encoding: &'static Encoding) -> bool {
+    [
+        encoding_rs::SHIFT_JIS,
+        encoding_rs::EUC_JP,
+        encoding_rs::ISO_2022_JP,
+        encoding_rs::GBK,
+        encoding_rs::GB18030,
+        encoding_rs::BIG5,
+        encoding_rs::EUC_KR,
+    ]
+    .contains(&encoding)
+}
+
+/// Whether `sample` is CJK text in `encoding`: it decodes without a malformed sequence, to Han,
+/// kana or Hangul (at least two characters, and nine in ten of the non-ASCII ones) with no
+/// private-use or half-width katakana character (what a Latin letter in a lead byte position
+/// becomes), and it is not Western text: every accented letter between two ASCII letters.
+fn reads_as_cjk(encoding: &'static Encoding, sample: &[u8]) -> bool {
+    if western_shaped(sample) {
+        return false;
+    }
+
+    let mut decoder = encoding.new_decoder_without_bom_handling();
+    let capacity = decoder
+        .max_utf8_buffer_length_without_replacement(sample.len())
+        .unwrap_or(sample.len() * 3);
+    let mut text = String::with_capacity(capacity);
+    let (result, _) = decoder.decode_to_string_without_replacement(sample, &mut text, false);
+
+    if result != encoding_rs::DecoderResult::InputEmpty {
+        return false;
+    }
+
+    let (mut cjk, mut other) = (0_usize, 0_usize);
+
+    for character in text.chars().filter(|character| !character.is_ascii()) {
+        match character {
+            '\u{E000}'..='\u{F8FF}' | '\u{FF61}'..='\u{FF9F}' | '\u{FFFD}' => return false,
+            '\u{3040}'..='\u{30FF}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{AC00}'..='\u{D7AF}' => cjk += 1,
+            _ => other += 1,
+        }
+    }
+
+    cjk >= 2 && cjk * 10 >= (cjk + other) * 9
+}
+
+/// Whether `sample` has the byte makeup of Shift_JIS rather than of accented Western text, which
+/// pairs of 0xE0 to 0xEA plus a letter also decode as: a lead byte in 0x81 to 0x9F (no Western
+/// letter has one in Windows-1252) and at least twice as many high bytes as ASCII letters.
+fn looks_like_shift_jis(sample: &[u8]) -> bool {
+    let high = sample.iter().filter(|byte| **byte >= 0x80).count();
+    let letters = sample
+        .iter()
+        .filter(|byte| byte.is_ascii_alphabetic())
+        .count();
+
+    sample.iter().any(|byte| (0x81..=0x9F).contains(byte)) && high >= letters * 2
+}
+
+/// Every byte over 0x7F has an ASCII letter on both sides: "Lübeck", "Königstraße". Japanese or
+/// Chinese text puts its characters next to each other, or at the start of a field.
+fn western_shaped(sample: &[u8]) -> bool {
+    let letter = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_alphabetic);
+    let mut any = false;
+
+    for (index, byte) in sample.iter().enumerate() {
+        if byte.is_ascii() {
+            continue;
+        }
+
+        any = true;
+
+        if !letter(index.checked_sub(1).and_then(|before| sample.get(before)))
+            || !letter(sample.get(index + 1))
+        {
+            return false;
+        }
+    }
+
+    any
+}
+
+/// Whether `sample` reads better as code page 850 than as Windows-1252: Windows-1252 turns a
+/// letter of a word into a quote mark or a control character (`ö` is 0x94, `ü` is 0x81), and 850
+/// turns none into a symbol. German text from a DOS tool has this; Windows-1252 text never does.
+fn prefers_cp850(sample: &[u8]) -> bool {
+    let symbols_inside_words = |decode: fn(u8) -> char| {
+        sample
+            .iter()
+            .enumerate()
+            .filter(|(index, byte)| {
+                **byte >= 0x80
+                    // A curly apostrophe inside a word ("don’t") is ordinary Windows-1252.
+                    && !matches!(**byte, 0x91 | 0x92)
+                    && !decode(**byte).is_alphabetic()
+                    && index
+                        .checked_sub(1)
+                        .and_then(|before| sample.get(before))
+                        .is_some_and(u8::is_ascii_alphabetic)
+                    && sample.get(index + 1).is_some_and(u8::is_ascii_alphabetic)
+            })
+            .count()
+    };
+
+    symbols_inside_words(windows_1252_char) > 0 && symbols_inside_words(cp850_char) == 0
+}
+
+fn windows_1252_char(byte: u8) -> char {
+    let bytes = [byte];
+    let (text, ..) = WINDOWS_1252.decode_without_bom_handling(&bytes);
+
+    text.chars().next().unwrap_or('\u{FFFD}')
+}
+
+fn cp850_char(byte: u8) -> char {
+    CP850_HIGH[usize::from(byte - 0x80)]
+}
+
+fn decode_cp850(bytes: &[u8], max: usize) -> Option<Vec<u8>> {
+    let mut text = String::with_capacity(bytes.len().saturating_add(bytes.len() / 4).min(max));
+
+    for byte in bytes {
+        if byte.is_ascii() {
+            text.push(char::from(*byte));
+        } else {
+            text.push(cp850_char(*byte));
+        }
+
+        if text.len() > max {
+            return None;
+        }
+    }
+
+    Some(text.into_bytes())
 }
 
 /// The fixed wording of a warning from xberg's stage `source`. xberg's own message can
@@ -669,5 +976,59 @@ mod tests {
         assert!(plain.get("reason").is_none() && plain.get("scanned").is_none());
         assert_eq!(reasoned["reason"], "no_text");
         assert_eq!(reasoned["scanned"], true);
+    }
+
+    fn charset_of(bytes: Vec<u8>) -> (String, String) {
+        let (text, charset) = decode_delimited(bytes, 1 << 20).unwrap();
+
+        (charset, String::from_utf8(text).unwrap())
+    }
+
+    #[test]
+    fn does_not_read_accented_western_text_as_shift_jis() {
+        for text in [
+            "état,école\nélan,être\n",
+            "ähnlich,ändern\n",
+            "Name,Café\nMax,Éclair\n",
+        ] {
+            let bytes = encoding_rs::WINDOWS_1252.encode(text).0.into_owned();
+
+            assert_eq!(
+                charset_of(bytes),
+                ("windows-1252".to_owned(), text.to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_a_curly_apostrophe_of_windows_1252_text() {
+        let bytes = encoding_rs::WINDOWS_1252
+            .encode("Name,Note\nAnn,don\u{2019}t stop\nBo,K\u{f6}ln\n")
+            .0
+            .into_owned();
+
+        assert_eq!(charset_of(bytes).0, "windows-1252");
+    }
+
+    #[test]
+    fn reads_utf_16_of_ascii_text_without_a_mark() {
+        let bytes: Vec<u8> = "Ort,Wert\nKiel,5\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+
+        assert_eq!(
+            charset_of(bytes),
+            ("utf-16le".to_owned(), "Ort,Wert\nKiel,5\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn reads_a_dos_word_start_as_windows_1252() {
+        // Known limit: 0x99 (Ö in code page 850) at the start of a word reads as ™ in 1252, and
+        // nothing in the text says which is meant.
+        let (charset, _) = charset_of(b"Wien,\x99sterreich\n".to_vec());
+
+        assert_eq!(charset, "windows-1252");
     }
 }
