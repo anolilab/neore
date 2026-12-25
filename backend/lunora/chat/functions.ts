@@ -30,6 +30,7 @@ import { exceedsFreePlanCap, FAL_IMAGE, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, reso
 import { getFollowupSuggestionsPrompt, getThreadTitlePrompt } from "@neore/ai/prompts";
 import { buildCinemaPrompt } from "@neore/ai/prompts/cinema";
 import { markAiGeneratedImage, sniffImageMediaType, withPngOutput } from "@neore/ai/provenance";
+import { stripHiddenText } from "@neore/ai/utils";
 import {
     buildIteratePrompt,
     buildSystemOptimizerPrompt,
@@ -4075,7 +4076,8 @@ const runOptimizer = async (
 
     const { object } = await thread.generateObject(
         {
-            prompt: `${systemPrompt}\n\n${userPrompt}`,
+            // The person's text, which can carry characters a model reads and a person does not see (`@neore/ai/utils`).
+            prompt: `${systemPrompt}\n\n${stripHiddenText(userPrompt).text}`,
             schema: z.object({ improvedPrompt: z.string() }).strict(),
         },
         {
