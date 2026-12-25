@@ -1408,12 +1408,16 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
             // Minimise after the failure audit, as on the success path. A retry (queued, or one that
             // completed the request meanwhile) still needs the address for the confirmation email, and
             // clears it when its confirmation is settled or its chain ends: this request keeps it until
-            // then. Without a retry nothing ever would, so the address goes now. Its own failure must not replace the PostHog error the instance
+            // then. Without a retry nothing ever would, so the address goes now, unless chats are left: the re-run confirms to it. Its own failure must not replace the PostHog error the instance
             // reports; a re-run minimises again (the step is idempotent).
             try {
                 await context.step.do(
                     "minimise-gdpr-records-posthog-failed",
-                    async () => await context.run(steps.minimiseGdprRecords, { userId: args.userId, ...(isEmailKept && { retainEmailOf: args.requestId }) }),
+                    async () =>
+                        await context.run(steps.minimiseGdprRecords, {
+                            userId: args.userId,
+                            ...((isEmailKept || walkFailure !== undefined) && { retainEmailOf: args.requestId }),
+                        }),
                 );
                 // Minimisation clears every request's free-text `errorMessage`. This one is a fixed,
                 // non-personal string, so put it back: the user's status must still say what failed.
@@ -1443,6 +1447,11 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
 
             try {
                 await markFailed();
+            } catch {
+                // Best-effort, like the two below: none may skip the next one or replace the failure the instance reports.
+            }
+
+            try {
                 await context.step.do(
                     "log-audit-chats-left",
                     async () =>
@@ -1457,6 +1466,11 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                             { dedupId: stepDedupId(scope, "log-audit-chats-left") },
                         ),
                 );
+            } catch {
+                // Best-effort, as above.
+            }
+
+            try {
                 // The re-run confirms to this request's address; every other record is minimised now, as when the analytics erasure fails.
                 await context.step.do(
                     "minimise-gdpr-records-chats-left",
@@ -1470,7 +1484,7 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 // Minimisation clears the message, which holds nothing personal and says what an operator has to do.
                 await markFailed();
             } catch {
-                // Best-effort: none of these may replace the failure the instance reports.
+                // Best-effort, as above.
             }
 
             throw walkFailure;

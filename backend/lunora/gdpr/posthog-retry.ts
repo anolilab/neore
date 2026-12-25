@@ -205,6 +205,12 @@ const isConfirmationOwed = async (
     (await erasedOutcomeOf(context, target)) !== null &&
     (await auditCount(context, "deletion_confirmation_sent", target.requestId, target.userId)) === 0;
 
+/** The walk over the chats failed too: the request must say so whatever the analytics erasure does, and keep its address for the re-run. */
+const hasChatsLeft = async (context: MutationCtx, userId: string): Promise<boolean> => (await context.db.threads.findFirst({ where: { userId } })) !== null;
+
+const failedMessageFor = async (context: MutationCtx, userId: string): Promise<string> =>
+    (await hasChatsLeft(context, userId)) ? CHATS_LEFT_MESSAGE : POSTHOG_FAILED_MESSAGE;
+
 /**
  * Called by the deletion workflow when the PostHog step is exhausted: queues retry 1 of a new chain,
  * numbered from the chains this request already has. A call is made once per FAILURE (`failureId`),
@@ -232,7 +238,7 @@ export const schedulePostHogRetry = internalMutation
         }
 
         if (request.status === "processing") {
-            await context.db.patch("gdprRequests", requestId, { errorMessage: POSTHOG_FAILED_MESSAGE, status: "failed" });
+            await context.db.patch("gdprRequests", requestId, { errorMessage: await failedMessageFor(context, userId), status: "failed" });
         }
 
         if (await claimOnce(context, CHAIN_SCOPE, `${requestId}:${failureId}`, ATTEMPT_CLAIM_TTL_MS)) {
@@ -411,11 +417,11 @@ const failAttempt = async (context: MutationCtx, target: RetryTarget, errorClass
     const isLast = attempt >= POSTHOG_RETRY_MAX_ATTEMPTS;
 
     if (isLast) {
-        await minimiseUserRecords(context, userId);
+        await minimiseUserRecords(context, userId, (await hasChatsLeft(context, userId)) ? requestId : undefined);
     }
 
     if (!isRequestKept) {
-        await context.db.patch("gdprRequests", requestId, { errorMessage: POSTHOG_FAILED_MESSAGE, status: "failed" });
+        await context.db.patch("gdprRequests", requestId, { errorMessage: await failedMessageFor(context, userId), status: "failed" });
     }
 
     await record(context, "deletion_retry_failed", userId, { attempt, chain, errorClass, requestId });
@@ -542,7 +548,7 @@ export const recordPostHogRetrySuccess = internalMutation
 
         // The walk over the chats failed too, in this run or a later one: a completed request is never opened again, so it stays failed for the
         // re-run that deletes them, and nobody is told that the account is erased.
-        if ((await context.db.threads.findFirst({ where: { userId } })) !== null) {
+        if (await hasChatsLeft(context, userId)) {
             await record(context, "deletion_retry_succeeded", userId, { attempt, chain, posthog, requestId });
             await minimiseUserRecords(context, userId, requestId);
             await context.db.patch("gdprRequests", requestId, { errorMessage: CHATS_LEFT_MESSAGE, status: "failed" });

@@ -153,6 +153,23 @@ describe("account deletion workflow: order", () => {
         );
     });
 
+    it("keeps the address for the re-run when chats are left, also when no analytics retry could be queued or a status write failed", async () => {
+        const walk = "agent_users:_deletePageForUserId";
+        const minimise = "gdpr_steps_residual_deletion_steps:minimiseGdprRecords";
+        const minimised = () => runs().find((entry) => entry.ref === minimise)?.args;
+
+        failOn = (entry) =>
+            entry.kind === "run" && ["gdpr_posthog_retry:schedulePostHogRetry", "gdpr_steps_posthog_steps:deletePostHogPerson", walk].includes(entry.ref);
+        await expect(execute()).rejects.toThrow("failed");
+        expect(minimised()).toStrictEqual({ retainEmailOf: PARAMS.requestId, userId: USER });
+
+        trace = [];
+        failOn = (entry) => entry.kind === "run" && (entry.ref === walk || entry.args["status"] === "failed");
+        await expect(execute()).rejects.toThrow(`${walk} failed`);
+        expect(stepNames()).toContain("log-audit-chats-left");
+        expect(minimised()).toStrictEqual({ retainEmailOf: PARAMS.requestId, userId: USER });
+    });
+
     it("deletes the PostHog person after the auth records and before reporting the request completed", async () => {
         await execute();
 

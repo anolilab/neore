@@ -211,6 +211,24 @@ describe("a retry attempt", () => {
         expect(jobs()).toHaveLength(0);
     });
 
+    it("keeps saying that chats are left, and keeps the address for the re-run, through every failed attempt", async () => {
+        await setEmail("a@example.com");
+        vi.mocked(erasePostHogPerson).mockRejectedValue(new Error("down"));
+        await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "T", userId: USER }));
+
+        for (let n = 1; n <= POSTHOG_RETRY_MAX_ATTEMPTS; n += 1) {
+            await attempt(n);
+
+            await expect(request()).resolves.toMatchObject({
+                errorMessage: "Some chats could not be deleted",
+                status: "failed",
+                userEmail: "a@example.com",
+            });
+        }
+
+        await expect(actions()).resolves.toContain("deletion_retry_exhausted");
+    });
+
     it("moves the request to processing while the erasure runs", async () => {
         let seen = "";
 
