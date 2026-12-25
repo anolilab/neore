@@ -274,7 +274,7 @@ const credentialsOf = (value: string): string[] => {
 /** Text that reads like a key and not like a word. */
 const readsLikeKey = (text: string): boolean => text.length >= 16 && /\d/u.test(text) && /[a-z]/iu.test(text);
 
-const CREDENTIAL_NAME = /auth|key|pass|secret|session|sig|token/iu;
+const CREDENTIAL_NAME = /access|auth|bearer|cred|jwt|key|pass|pat\b|pwd|secret|session|sig|token/iu;
 
 /** The headers a server is told settings in, not credentials (`X-MCP-Toolsets: pull_requests`): blanked only when they read like a key. */
 const isCredentialHeader = (name: string, value: string): boolean =>

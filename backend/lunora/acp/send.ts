@@ -93,9 +93,9 @@ export interface SendToHostInput {
     fromMessageId?: string;
     /** The turn may carry the person's account guidance (`lib/host-context-send.ts`): their own send, the pull-request guide's and the work on an issue, unless an admin is acting as them. */
     hostContext?: boolean;
-    /** The marks of text the person did not type, saved on the prompt. */
     /** An admin acting as the person sends it: said here for a prompt the app wrote, which carries no mark. */
     impersonated?: boolean;
+    /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;

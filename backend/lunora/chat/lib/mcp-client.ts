@@ -2,6 +2,8 @@
  * One connection to one MCP server outside a model's run: the MCP App proxy (`mcp-apps.ts`) and the proxy of coding agents on a paired
  * computer (`acp/mcp-proxy.ts`). The server's sign-in is attached by the caller, on this Worker, and never leaves it.
  */
+import type { jsonSchemaValidator } from "@modelcontextprotocol/sdk/validation";
+
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
@@ -9,6 +11,18 @@ import type { ToolAnnotationHints } from "./tool-permissions";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 export const OPERATION_TIMEOUT_MS = 25_000;
+
+/**
+ * Takes a tool's answer as it is. The client's own checker makes code from a tool's output schema, which a Worker does not run, so every server with one
+ * would fail; and nothing here reads an answer by its schema, so a server's slow pattern or a small mismatch must not cost a call that already ran.
+ */
+const NO_OUTPUT_CHECK: jsonSchemaValidator = {
+    getValidator:
+        <T>() =>
+        (input: unknown) => {
+            return { data: input as T, errorMessage: undefined, valid: true };
+        },
+};
 
 /** Create a connected `@modelcontextprotocol/sdk` Client for the given server. */
 const createSDKClient = async (config: MCPServerConfig) => {
@@ -40,9 +54,7 @@ const createSDKClient = async (config: MCPServerConfig) => {
         transport = new StreamableHTTPClientTransport(url, headers ? { requestInit: { headers } } : undefined);
     }
 
-    // The client's own checker of a tool's output schema makes code from it, which a Worker does not run: every server with one would fail.
-    const { CfWorkerJsonSchemaValidator } = await import("@modelcontextprotocol/sdk/validation/cfworker");
-    const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+    const client = new Client({ name: "anole-chat-mcp-proxy", version: "1.0.0" }, { jsonSchemaValidator: NO_OUTPUT_CHECK });
 
     const connectTimeout = new Promise<never>((_resolve, reject) => {
         setTimeout(() => reject(new Error("MCP server connection timed out")), CONNECT_TIMEOUT_MS);
