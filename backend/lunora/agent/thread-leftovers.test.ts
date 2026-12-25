@@ -85,4 +85,53 @@ describe("deleting a chat", () => {
 
         expect(await counts()).toStrictEqual({ documents: 1, documentVersions: 1, presentations: 1, presentationSlides: 1, threadVariables: 1 });
     });
+
+    it("leaves a page made from its document as it is", async () => {
+        const doomed = await seed("doomed");
+        const documentId = await harness.run(async (ctx: any) => {
+            const [document] = await ctx.db.query("documents").collect();
+
+            await ctx.db.insert("pages", {
+                content: "copied text",
+                contentRevision: 0,
+                createdAt: 1,
+                order: 1,
+                revision: 0,
+                searchText: "copied text",
+                sourceDocumentId: document._id,
+                title: "From the canvas",
+                updatedAt: 1,
+                userId: "u1",
+            });
+
+            return document._id as string;
+        });
+
+        await deleteThread(doomed);
+
+        const pages = await harness.run(async (ctx: any) => await ctx.db.query("pages").collect());
+
+        // A page is a copy: it names its source for provenance and reads nothing from it.
+        expect(pages).toHaveLength(1);
+        expect(pages[0]).toMatchObject({ content: "copied text", sourceDocumentId: documentId, title: "From the canvas" });
+    });
+
+    it("deletes only the rows that name the chat, whoever else the person has chats with", async () => {
+        const doomed = await seed("doomed");
+        const other = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { status: "active", title: "same person, another chat", userId: "u1" });
+
+            // The same person's rows for another chat, and a second person's rows for it: neither names the deleted chat.
+            await ctx.db.insert("threadVariables", { threadId, updatedAt: 1, userId: "u1", variables: [{ name: "a", value: "kept" }] });
+            await ctx.db.insert("threadVariables", { threadId, updatedAt: 1, userId: "u2", variables: [{ name: "a", value: "kept too" }] });
+
+            return threadId as string;
+        });
+
+        await deleteThread(doomed);
+
+        const variables = await harness.run(async (ctx: any) => await ctx.db.query("threadVariables").collect());
+
+        expect(variables.map((row: { threadId: string }) => row.threadId)).toStrictEqual([other, other]);
+    });
 });
