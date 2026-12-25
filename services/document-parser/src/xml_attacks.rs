@@ -907,7 +907,12 @@ fn a_10_kb_epub_package_cannot_expand_an_entity_past_a_megabyte() {
 fn many_epub_chapters_share_one_namespace_budget() {
     // 150 chapters of 41 KB, each costing 0.8 million copies: under any per-part budget of
     // a million, together 30 times what the shared 4 million allows. Unpatched this is
-    // seconds; patched the budget is gone after a few chapters and the rest fail at once.
+    // seconds (about 2 s at this size, 19 s at 1,290 chapters); patched the budget is gone after a
+    // few chapters and the rest fall back to their text. A wall guard cannot tell the two apart at
+    // a size the patched build also reads quickly (1,290 chapters take 11 to 20 s patched, from
+    // reading the archive alone), so it is a generous sanity bound for a loaded runner (0.8 s
+    // idle, 1.5 to 6.5 s at a load average of 60), and the budget itself is asserted by the
+    // vendored roxmltree tests (`cargo test --manifest-path vendor/roxmltree/Cargo.toml`).
     let chapters = 150;
     let items: String = (0..chapters)
         .map(|n| {
@@ -940,7 +945,7 @@ fn many_epub_chapters_share_one_namespace_budget() {
     // Each chapter still reads: a chapter over the budget falls back to its text.
     let (outcome, elapsed) = run(EPUB_MIME, build(&heavy));
     eprintln!("{:<34} {elapsed:>10.2?}", "epub 150 chapters");
-    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
     assert!(
         matches!(&outcome, Outcome::Read(t) if t.contains("Chapter text")),
         "{outcome:?}"
