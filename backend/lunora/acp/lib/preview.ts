@@ -12,7 +12,7 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isDeviceInScope, resolveThreadProject } from "../../devices/lib/scope";
 import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
-import { sha256Hex } from "../../lib/crypto";
+import { hmacSha256Hex, sha256Hex } from "../../lib/crypto";
 import { enqueueJob } from "../../lib/job-queue";
 import { logger } from "../../lib/logger";
 import { patchById } from "../../lib/patch";
@@ -57,6 +57,67 @@ export const previewConfig = (): PreviewConfig | undefined => {
 
 /** What the relay knows the owner by. Keyed, so the relay's side of it names nobody. */
 export const previewOwner = async (config: PreviewConfig, userId: string): Promise<string> => await sha256Hex(`${config.ticketKey}\nowner\n${userId}`);
+
+/**
+ * The key two computers of the owner prove to each other with when they connect directly for a share: 32 bytes, the same for whoever asks, and never stored.
+ * Only the computer that shares and the owner's signed-in app are given it.
+ */
+export const directKey = async (config: PreviewConfig, share: string): Promise<string> =>
+    await hmacSha256Hex(config.ticketKey, `neore-preview-direct\n${share}`);
+
+export interface PreviewPlace {
+    address: string;
+    port: number;
+}
+
+/** More than a computer has. */
+const MAX_PLACES = 8;
+const IPV4 = /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/u;
+/** Unique local addresses (RFC 4193): the IPv6 counterpart of a private network's. */
+const PRIVATE_IPV6 = /^f[cd][\da-f]{2}(?::[\da-f]{0,4}){2,7}$/u;
+
+/** An address of a private network, the ones of Tailscale and NetBird included. The owner's app is never sent to one on the internet. */
+const isPrivateAddress = (address: string): boolean => {
+    if (!IPV4.test(address)) {
+        return PRIVATE_IPV6.test(address);
+    }
+
+    const [a = 0, b = 0, c = 0, d = 0] = address.split(".").map(Number);
+
+    if (Math.max(a, b, c, d) > 255) {
+        return false;
+    }
+
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+};
+
+/** The places a computer says it listens on, or undefined for anything that is not that. */
+export const readPlaces = (value: unknown): PreviewPlace[] | undefined => {
+    if (!Array.isArray(value) || value.length > MAX_PLACES) {
+        return undefined;
+    }
+
+    const places: PreviewPlace[] = [];
+
+    for (const entry of value as unknown[]) {
+        const { address, port } = (typeof entry === "object" && entry !== null ? entry : {}) as { address?: unknown; port?: unknown };
+
+        if (
+            typeof address !== "string" ||
+            !isPrivateAddress(address) ||
+            typeof port !== "number" ||
+            !Number.isSafeInteger(port) ||
+            port < 1024 ||
+            port > 65_535
+        ) {
+            return undefined;
+        }
+
+        places.push({ address, port });
+    }
+
+    return places;
+};
 
 /** The share of a session, while it lasts. */
 export const livePreview = (session: Pick<Session, "preview" | "previewUntil" | "status"> | null, now: number): NonNullable<Session["preview"]> | undefined =>

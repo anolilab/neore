@@ -841,3 +841,14 @@ export const addApprovalMeasured = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A shared preview gained an optional `places`: where the owner's other computers reach it directly (`acp/lib/preview.ts`). A share that has none is seen through
+ * the relay, as before. A no-op, so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addPreviewPlaces = defineMigration({
+    id: "add-preview-places-acp-sessions",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

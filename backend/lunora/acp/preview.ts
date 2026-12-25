@@ -18,6 +18,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { ownHostThread } from "./lib/host-thread";
 import {
+    directKey,
     endPreview,
     judgePreview,
     livePreview,
@@ -32,6 +33,7 @@ import {
 } from "./lib/preview";
 import { sessionOfThread } from "./lib/sessions";
 import { verifyDeviceRequest } from "./lib/verify-device";
+import { vPreviewPlace } from "./validators";
 
 const PREVIEW_NONCE_SCOPE = "preview-share";
 const PREVIEW_NONCE_TTL_MS = 2 * DEVICE_SIGNATURE_WINDOW_MS + 60_000;
@@ -152,7 +154,7 @@ export const holdsShare = internalQuery
  * relay as well, after it lost one: claimed once, so a request somebody recorded brings nobody a ticket.
  */
 export const beatShare = internalMutation
-    .input({ ...vNamed, connectId: v.optional(v.string().max(64)) })
+    .input({ ...vNamed, connectId: v.optional(v.string().max(64)), places: v.optional(v.array(vPreviewPlace)) })
     .output(
         v.union(
             v.object({ outcome: v.literal("goes_on"), share: v.string(), until: v.number() }),
@@ -195,8 +197,12 @@ export const beatShare = internalMutation
             return { outcome: "replayed" as const };
         }
 
-        if (now - preview.seenAt >= PREVIEW_BEAT_WRITE_MS) {
-            await ctx.db.patch("acpSessions", session._id, { preview: { ...preview, seenAt: now } });
+        // Where it listens is written down at once: it is told when the share began and when the computer changed its network.
+        const { places = preview.places } = args;
+        const hasMoved = JSON.stringify(places) !== JSON.stringify(preview.places);
+
+        if (hasMoved || now - preview.seenAt >= PREVIEW_BEAT_WRITE_MS) {
+            await ctx.db.patch("acpSessions", session._id, { preview: { ...preview, ...(places !== undefined && { places }), seenAt: now } });
         }
 
         return { outcome: "goes_on" as const, share: preview.share, until: session.previewUntil ?? now };
@@ -216,7 +222,7 @@ export const closeShare = internalMutation
         return null;
     });
 
-const vOpened = v.object({ origin: v.string(), outcome: v.literal("shared"), ticket: v.string(), tunnel: v.string(), until: v.number() });
+const vOpened = v.object({ direct: v.string(), origin: v.string(), outcome: v.literal("shared"), ticket: v.string(), tunnel: v.string(), until: v.number() });
 
 const tunnelOf = (domain: string, share: string): string => `wss://tunnel.${domain}/t/${share}`;
 
@@ -254,6 +260,7 @@ export const openShare = internalAction
         }
 
         return {
+            direct: await directKey(config, share),
             origin: `https://${share}.${config.domain}`,
             outcome: "shared" as const,
             ticket: await mintTicket(config.ticketKey, { kind: "tunnel", share, subject: args.deviceId }, Date.now()),
@@ -319,8 +326,19 @@ const ownShare = async (
  */
 export const openPreviewView = authMutation
     .use(rateLimit("hosts/preview-view"))
-    .input({ threadId: v.id("threads") })
-    .output(v.union(v.object({ action: v.string(), open: v.literal(true), ticket: v.string() }), v.object({ open: v.literal(false) })))
+    // `direct` is asked for by the desktop app alone, which can use it.
+    .input({ direct: v.optional(v.boolean()), threadId: v.id("threads") })
+    .output(
+        v.union(
+            v.object({
+                action: v.string(),
+                direct: v.optional(v.object({ key: v.string(), places: v.array(vPreviewPlace) })),
+                open: v.literal(true),
+                ticket: v.string(),
+            }),
+            v.object({ open: v.literal(false) }),
+        ),
+    )
     .mutation(async ({ args, ctx }) => {
         const session = await ownShare(ctx, ctx.user, args.threadId);
         const config = previewConfig();
@@ -334,7 +352,15 @@ export const openPreviewView = authMutation
 
         const ticket = await mintTicket(config.ticketKey, { kind: "viewer", share: preview.share, subject: await previewOwner(config, ctx.user.userId) }, now);
 
-        return { action: `https://${preview.share}.${config.domain}/__neore/enter`, open: true as const, ticket };
+        const { places = [], share } = preview;
+        const isDirect = args.direct === true && places.length > 0;
+
+        return {
+            action: `https://${share}.${config.domain}/__neore/enter`,
+            open: true as const,
+            ticket,
+            ...(isDirect && { direct: { key: await directKey(config, share), places } }),
+        };
     });
 
 /** Ends the share from any of the owner's devices. The computer stops serving with its next beat, or sooner when the relay hangs up. */
