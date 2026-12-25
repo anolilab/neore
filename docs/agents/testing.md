@@ -33,7 +33,8 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
   globally.
 - CI splits every project's unit tests into three shards by recorded time (`scripts/vitest/time-sharding.ts`). A project
   with a `test:coverage` target spreads `timeSharding(import.meta.url)` into `test`, or every shard runs all its files.
-  `apps/cli` does not: it has no Vitest config to spread it into, and its tests run in about a second. Each test file must
+  `apps/cli` does not: it has no `test:coverage` target, and its tests run in about 15 seconds, most of them those that
+  run the program on a pseudo-terminal (`docs/agents/cli-terminal-ui.md`). Each test file must
   pass alone: a shard can hold any subset.
 - An e2e shard failing with "config.webServer was not able to start" after "JavaScript heap out of memory" is the
   backend's `lunora dev` startup (in-process codegen, ~4.0 GB live heap on 2026-11-21), not the PR's tests. The
