@@ -62,7 +62,6 @@ const emptyDraft = (): BotDraft => {
 const REFUSED_SAVE_CODES = new Set([
     "BAD_REQUEST",
     "FORBIDDEN",
-    "INVALID_ARGUMENT",
     "NOT_FOUND",
     "PAYLOAD_TOO_LARGE",
     "TOO_MANY_REQUESTS",
