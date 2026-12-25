@@ -1,5 +1,5 @@
 import type { ResizablePanelGroup } from "@neore/ui/components/resizable";
-import { usePanelRef } from "@neore/ui/components/resizable";
+import usePanelRef from "@neore/ui/hooks/use-panel-ref";
 import type { ComponentProps } from "react";
 import { useCallback } from "react";
 
