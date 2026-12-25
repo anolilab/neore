@@ -40,11 +40,12 @@ import { recordWorktreesGone } from "../acp/lib/worktree-gone";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
-import { deleteMessage } from "./messages";
+import { threadUsageOf } from "./message-cost";
+import { deleteMessage, listMessagesByThreadIdHandler } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
-import { isThreadLocked, toLockedThreadStub } from "../lib/thread-lock";
-import { meetsThreadPermission, redactThreadForPublicViewer, requireOwnedThread, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
+import { isThreadLocked, throwThreadLocked, toLockedThreadStub } from "../lib/thread-lock";
+import { meetsThreadPermission, redactThreadForPublicViewer, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
 import { type ThreadDoc, vPaginationResult, vThreadCreateFields, vThreadDoc as vThreadDocument, vThreadPatchFields, vThreadStatus } from "./validators";
 import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
@@ -2062,70 +2063,74 @@ export const deleteExpiredTemporaryThreads = internalMutation
         };
     });
 
+/** The rows one usage read sums. */
+const USAGE_PAGE_ROWS = 100;
+
+/**
+ * The token counts of one page of a thread's rows, newest first, from `cursor` (one `getThreadWithData` or an earlier page handed
+ * out). The thread view sums its first page itself and adds the rest from here, after first paint, so opening a chat never reads
+ * its history. A page ends before `stopAtMessageId`, a row the caller has counted already: when new messages push rows off the
+ * first page, only those are read, and `reachedCounted` says the page ended there. `newestMessageId` is what the caller passes as
+ * that row the next time.
+ */
 export const getThreadUsage = query
-    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
+    .input({
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
+        stopAtMessageId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.id("threads"),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
     .output(
         v.object({
-            cachedInputTokens: v.optional(v.number()),
+            cachedInputTokens: v.number(),
+            continueCursor: v.union(v.string(), v.null()),
             inputTokens: v.number(),
+            isDone: v.boolean(),
+            newestMessageId: v.optional(v.string()),
             outputTokens: v.number(),
-            reasoningTokens: v.optional(v.number()),
+            reachedCounted: v.boolean(),
+            reasoningTokens: v.number(),
             totalTokens: v.number(),
         }),
     )
     .query(async ({ args, ctx }) => {
         const identity = await getAuthUserIdentity(ctx);
+        const nothing = {
+            cachedInputTokens: 0,
+            continueCursor: null,
+            inputTokens: 0,
+            isDone: true,
+            outputTokens: 0,
+            reachedCounted: false,
+            reasoningTokens: 0,
+            totalTokens: 0,
+        };
 
-        if (!identity) {
-            return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+        // The readers `getThreadWithData` sends a usage total to: the owner and a person with a grant, no organization or public reader.
+        const access = await resolveThreadReadAccess(ctx, args.threadId, identity?.userId, args.unlockProof);
+
+        if (access?.kind === "locked") {
+            return throwThreadLocked();
         }
 
-        // Ownership check: token usage stats are user-billing-relevant data and
-        // must not leak across thread boundaries.
-        const thread = await ctx.db.get("threads", args.threadId);
-
-        if (!thread || thread.userId !== identity.userId) {
-            return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+        if (access?.kind !== "full" || access.via === "organization") {
+            return nothing;
         }
 
-        await requireOwnedThread(ctx, args.threadId, identity.userId, args.unlockProof);
+        const listed = await listMessagesByThreadIdHandler(ctx, {
+            order: "desc",
+            paginationOpts: { cursor: args.cursor ?? null, numItems: USAGE_PAGE_ROWS },
+            threadId: args.threadId,
+            unlockProof: args.unlockProof,
+        });
+        const counted = args.stopAtMessageId === undefined ? -1 : listed.page.findIndex((row) => row._id === args.stopAtMessageId);
+        const rows = counted === -1 ? listed.page : listed.page.slice(0, counted);
 
-        return getThreadUsageHandler(ctx, args);
+        return {
+            ...threadUsageOf(rows),
+            continueCursor: listed.continueCursor,
+            isDone: listed.isDone || counted !== -1,
+            reachedCounted: counted !== -1,
+            ...(rows[0] && { newestMessageId: rows[0]._id as string }),
+        };
     });
-
-/**
- * Direct handler for thread usage calculation.
- * Exported for hot-path queries to bypass runQuery validator overhead.
- */
-export const getThreadUsageHandler = async (context: QueryContext, args: { threadId: Id<"threads"> }) => {
-    // Reduced from 10,000 to 1,000 for 10x speedup
-    // Sampling recent messages provides 90%+ accuracy for usage stats
-    // Prevents timeout and memory issues on very long threads
-    const messages = await context.db
-        .query("messages")
-        .withIndex("threadId_status_tool_order_stepOrder", (q) => q.eq("threadId", args.threadId))
-        .order("desc")
-        .take(1000);
-
-    const usage = {
-        cachedInputTokens: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        reasoningTokens: 0,
-        totalTokens: 0,
-    };
-
-    for (const message of messages) {
-        if (!message.usage) {
-            continue;
-        }
-
-        usage.inputTokens += message.usage.promptTokens || 0;
-        usage.outputTokens += message.usage.completionTokens || 0;
-        usage.reasoningTokens = (usage.reasoningTokens || 0) + (message.usage.reasoningTokens || 0);
-        usage.cachedInputTokens = (usage.cachedInputTokens || 0) + (message.usage.cachedInputTokens || 0);
-        usage.totalTokens += message.usage.totalTokens || 0;
-    }
-
-    return usage;
-};

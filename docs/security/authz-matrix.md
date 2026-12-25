@@ -232,7 +232,7 @@ for a schema table that is neither policed nor listed:
 | `agent_threads.getThread` | query | query | threads | thread access (owner/grant, or an organization share (read only)); identity (self-resolved) | ok |
 | `agent_threads.getThreadListDataBatch` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.getThreadRelationship` | query | query | threadRelationships, threads | identity (self-resolved); row.userId == caller | ok |
-| `agent_threads.getThreadUsage` | query | query | threads | identity (self-resolved); row.userId == caller | ok |
+| `agent_threads.getThreadUsage` | query | query | threads, messages | identity (self-resolved); `resolveThreadReadAccess` full access through ownership or a live grant (zeros for an organization or public reader); a locked chat needs its proof | ok — token counts only, one page a call |
 | `agent_threads.listPinnedThreads` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.listThreadOrders` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.listThreadsByUserId` | query | query | — | identity (self-resolved); row.userId == caller | ok |
@@ -380,7 +380,7 @@ for a schema table that is neither policed nor listed:
 | `chat_functions.getBrowserSettings` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getCachedFollowupSuggestions` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_functions.getChildThreads` | query | authQuery | threads | row.userId == caller | **fixed** (high) — children filtered to the caller's own |
-| `chat_functions.getFullThreadForExport` | query | authQuery | threads | row.userId == caller | **fixed** (critical) — parent messages read only when the caller owns the parent |
+| `chat_functions.getThreadExportPage` | query | authQuery | threads, messages | row.userId == caller; a locked chat needs its proof | ok — one page of the thread's own rows a call, no other thread is read |
 | `chat_functions.getMessageRateLimit` | query | optionalAuthQuery | — | caller's own counter | ok |
 | `chat_functions.getPinnedThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getStreamingThreadIds` | query | authQuery | — | caller-scoped (ctx.user) | ok |
