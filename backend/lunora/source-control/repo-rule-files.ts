@@ -5,17 +5,16 @@
  * `REPO_RULE_FILE_MAX_BYTES` and `MAX_RULE_FILE_LENGTH` characters, all of one read together at most
  * `REPO_RULE_FILES_READ_BYTES`.
  *
- * A listing pins one commit (`GET /repos/{owner}/{repo}/commits?sha=<branch>&per_page=1`, the default branch when the
- * project names none), then reads only the git trees it needs, by their SHAs: the root's, and each rules folder's on
- * the way to the first holding Markdown (`.agents` before `.agents/rules`). A tree the host cuts (`truncated`) is listed
- * as far as it goes, and the listing says so. A read lists again at the commit it is given, found under this repository
- * (`/git/commits/{sha}`), and takes only the files that listing holds, by their blob SHAs: never a path the listing
- * would not offer, never a commit the host does not find under this repository (or, as the host shares objects, its
- * fork network).
+ * A driver reads the files (`repo-files.ts`); everything here is the same on every host. A listing pins one commit (the
+ * tip of the project's branch, or of the default one), then reads only the folders it needs: the root, and each rules
+ * folder on the way to the first holding Markdown (`.agents` before `.agents/rules`). A folder that is cut is listed
+ * as far as it goes, and the listing says so. A read lists again at the commit it is given, found under this repository,
+ * and takes only the files that listing holds, by their blob SHAs: never a path the listing would not offer, never a
+ * commit the host does not find under this repository (or, where the host shares objects, its fork network).
  *
  * A symlink is a blob holding its target's path. It is followed only to another path of the same listing (a root
  * instruction file, or a file of the rules folder listed), inside the repository, at most `MAX_LINK_HOPS` links deep; any other is listed as `refused`, with why
- * ({@link LinkRefusal}), and never read: the contents API would follow `AGENTS.md → .env` and hand over `.env`.
+ * ({@link LinkRefusal}), and never read: a host that followed `AGENTS.md → .env` would hand over `.env`.
  *
  * A listing holds every root instruction file and at most `MAX_LISTED_FOLDER_FILES` of the rules folder's, the first by
  * path; it counts the rest (`omitted`), and gives each file it would read the blob SHA it reads (a link's final
@@ -28,7 +27,7 @@
  */
 import { MAX_RULE_FILE_LENGTH, MAX_RULE_FILES_BYTES, RULE_FILE_FRONT_MATTER } from "../projects/rule-file-limits";
 import type { HostRequest } from "./origin-fetch";
-import { HostApiError } from "./origin-fetch";
+import type { RepoAtCommit, RepoEntry, RepoFileReader, RepoFolder } from "./repo-files";
 
 /** The root files imported whole, by their standard names, in any case. */
 const ROOT_FILES = new Set(["agents.md", "claude.md", "gemini.md"]);
@@ -47,9 +46,6 @@ export const REPO_RULE_FILE_MAX_BYTES = 400_000;
 /** The bytes one read takes, at most: what a project's rule files may hold stored. */
 export const REPO_RULE_FILES_READ_BYTES = MAX_RULE_FILES_BYTES;
 
-/** A git tree entry's mode for a symlink. */
-const SYMLINK_MODE = "120000";
-
 /** Links followed from one path, at most: a longer chain, or a loop, is refused. */
 export const MAX_LINK_HOPS = 4;
 
@@ -60,7 +56,9 @@ export const MAX_LINKS_FOLLOWED = 16;
  * Host requests one import action makes, at most, every redirect hop and both tries of a 401 together: each is a Worker
  * subrequest. A Worker request may make 50 subrequests on the Free plan, and the action's own make up to 14 more (the
  * session check's five lookups, the rate limit, the repository, and the grant with a token refresh and its store, then
- * again for a 401's forced refresh): 28 + 14 = 42, under the cap with 8 to spare. A listing spends at most 6 on the
+ * again for a 401's forced refresh): 28 + 14 = 42, under the cap with 8 to spare. The counts below are GitHub's, the only
+ * host whose 401 is tried again (another server's saved token cannot be renewed); the others spend a few more on finding
+ * the commit, and GitLab on a large folder's pages and its files' sizes. A listing spends at most 6 on the
  * commit and its trees and {@link MAX_LINKS_FOLLOWED} on links, so without a redirect a repeat always has its trees; a
  * read 6, one per blob it downloads (at most 20 picked) and one per hop of each link picked, followed again (a chain
  * costs its length; at most {@link MAX_LINKS_FOLLOWED} hops in all, as the listing offered only links within them, and
@@ -147,27 +145,15 @@ export interface RepoRuleFileListing {
     truncated: boolean;
 }
 
-export interface RepoAddress {
-    name: string;
-    owner: string;
+/** The repository to read, and how: its driver's reader, and its address (`repo-address.ts`). */
+export interface RuleFileSource {
     /** The branch to list, else the repository's default. */
-    ref?: string;
+    branch?: string;
+    reader: RepoFileReader;
+    repository: string;
 }
 
-interface TreeEntry {
-    mode?: unknown;
-    path?: unknown;
-    sha?: unknown;
-    size?: unknown;
-    type?: unknown;
-}
-
-interface Tree {
-    entries: TreeEntry[];
-    truncated: boolean;
-}
-
-/** A blob of a tree: a file, or a symlink holding its target's path. */
+/** A file of a folder whose size is known, or a symlink holding its target's path. */
 interface Blob {
     link: boolean;
     sha: string;
@@ -177,86 +163,9 @@ interface Blob {
 /** Where a link led: the file a read takes and its path, or why it is not followed (`spent`: the host requests ran out). */
 type Followed = { at: string; blob: Blob } | { refused: LinkRefusal; spent?: true };
 
-const repoPath = ({ name, owner }: RepoAddress): string => `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-
-/** A host answer meaning the commit or blob is not there: 404, 422 (not a valid object), or 409 (an emptied repository). */
-const NOT_THERE = new Set([404, 409, 422]);
-
-const isNotFound = (error: unknown): boolean => error instanceof HostApiError && NOT_THERE.has(error.status);
-
-/** The commit the listing reads at and its root tree, or `undefined` for a repository with no commit (the host answers 409). */
-const headCommit = async (request: HostRequest, address: RepoAddress): Promise<{ commit: string; tree: string } | undefined> => {
-    try {
-        const response = await request(`${repoPath(address)}/commits`, { query: { per_page: 1, ...(address.ref && { sha: address.ref }) } });
-        const [latest] = ((await response.json()) as { commit?: { tree?: { sha?: unknown } }; sha?: unknown }[] | null) ?? [];
-        const commit = latest?.sha;
-        const tree = latest?.commit?.tree?.sha;
-
-        return typeof commit === "string" && COMMIT_SHA.test(commit) && typeof tree === "string" ? { commit, tree } : undefined;
-    } catch (error) {
-        if (error instanceof HostApiError && error.status === 409) {
-            return undefined;
-        }
-
-        throw error;
-    }
-};
-
-/** The root tree of `commit`, looked up under this repository: `undefined` when the repository holds no such commit. */
-const commitTree = async (request: HostRequest, address: RepoAddress, commit: string): Promise<string | undefined> => {
-    try {
-        const response = await request(`${repoPath(address)}/git/commits/${encodeURIComponent(commit)}`);
-        const body = (await response.json()) as { tree?: { sha?: unknown } } | null;
-
-        return typeof body?.tree?.sha === "string" ? body.tree.sha : undefined;
-    } catch (error) {
-        if (isNotFound(error)) {
-            return undefined;
-        }
-
-        throw error;
-    }
-};
-
-/** One level of the tree `sha`. */
-const readTree = async (request: HostRequest, address: RepoAddress, sha: string): Promise<Tree> => {
-    const response = await request(`${repoPath(address)}/git/trees/${encodeURIComponent(sha)}`);
-    const body = (await response.json()) as { tree?: unknown; truncated?: unknown };
-
-    return { entries: Array.isArray(body.tree) ? (body.tree as TreeEntry[]) : [], truncated: body.truncated === true };
-};
-
-/**
- * `content`, base64, decoded as UTF-8, or `undefined` when it is not base64. A byte-order mark is dropped from text, and
- * kept in a link's target (`keepBom`): there it is part of the name, so `\u{FEFF}AGENTS.md` never leads to `AGENTS.md`.
- */
-const decodeBase64 = (content: string, keepBom = false): string | undefined => {
-    let binary: string;
-
-    try {
-        binary = atob(content.replaceAll(/\s/gu, ""));
-    } catch {
-        return undefined;
-    }
-
-    return new TextDecoder("utf-8", { fatal: false, ignoreBOM: keepBom }).decode(Uint8Array.from(binary, (character) => character.codePointAt(0)!));
-};
-
-/** The text of the blob `sha` (a link's, its mark kept), or `undefined` when the host sends it otherwise than as base64 (or no longer has it). */
-const readBlob = async (request: HostRequest, address: RepoAddress, sha: string, link = false): Promise<string | undefined> => {
-    try {
-        const response = await request(`${repoPath(address)}/git/blobs/${encodeURIComponent(sha)}`);
-        const body = (await response.json()) as { content?: unknown; encoding?: unknown };
-
-        return body.encoding === "base64" && typeof body.content === "string" ? decodeBase64(body.content, link) : undefined;
-    } catch (error) {
-        if (isNotFound(error)) {
-            return undefined;
-        }
-
-        throw error;
-    }
-};
+/** A byte-order mark is dropped from a file's text, and kept in a link's target: there it is part of the name, so `\u{FEFF}AGENTS.md` never leads to `AGENTS.md`. */
+const decode = (bytes: Uint8Array | undefined, keepBom: boolean): string | undefined =>
+    bytes && new TextDecoder("utf-8", { fatal: false, ignoreBOM: keepBom }).decode(bytes);
 
 /** Whether `path` is one {@link listRepoRuleFiles} can list: a root instruction file, or a Markdown file right in a rules folder. */
 export const isImportablePath = (path: string): boolean => {
@@ -303,43 +212,41 @@ export const resolveLinkTarget = (linkPath: string, target: string): string | un
     return parts.length > 0 ? parts.join("/") : undefined;
 };
 
-/** A tree entry as a blob; one without a size is none: its bytes could not be checked before reading it. */
-const asBlob = (entry: TreeEntry | undefined): Blob | undefined =>
-    entry?.type === "blob" && typeof entry.sha === "string" && typeof entry.size === "number"
-        ? { link: entry.mode === SYMLINK_MODE, sha: entry.sha, size: entry.size }
-        : undefined;
+/** One without a size is none: its bytes could not be checked before reading it. */
+const asBlob = (entry: RepoEntry | undefined): Blob | undefined =>
+    entry?.type === "file" && entry.size !== undefined ? { link: entry.isLink, sha: entry.sha, size: entry.size } : undefined;
 
 /**
- * The repository at one commit, read lazily from its root tree `root`: a folder's tree once however often asked,
+ * The repository at one commit, read lazily from its root folder `root`: a folder once however often asked,
  * links followed within the budget of {@link MAX_LINKS_FOLLOWED}.
  */
-const snapshot = (request: HostRequest, address: RepoAddress, root: Tree) => {
-    const trees = new Map<string, Tree | undefined>([["", root]]);
-    let { truncated } = root;
+const snapshot = (repo: RepoAtCommit, root: RepoFolder) => {
+    const folders = new Map<string, RepoFolder | undefined>([["", root]]);
+    let truncated = root.isCut;
     let linksLeft = MAX_LINKS_FOLLOWED;
 
-    const treeAt = async (path: string): Promise<Tree | undefined> => {
-        if (trees.has(path)) {
-            return trees.get(path);
+    const folderAt = async (path: string): Promise<RepoFolder | undefined> => {
+        if (folders.has(path)) {
+            return folders.get(path);
         }
 
         const slash = path.lastIndexOf("/");
-        const parent = await treeAt(path.slice(0, Math.max(0, slash)));
-        const entry = parent?.entries.find((candidate) => candidate.type === "tree" && candidate.path === path.slice(slash + 1));
-        const tree = typeof entry?.sha === "string" ? await readTree(request, address, entry.sha) : undefined;
+        const parent = await folderAt(path.slice(0, Math.max(0, slash)));
+        const entry = parent?.entries.find((candidate) => candidate.type === "folder" && candidate.name === path.slice(slash + 1));
+        const folder = entry && (await repo.readFolder(path, entry.sha, isImportablePath));
 
-        truncated ||= tree?.truncated === true;
-        trees.set(path, tree);
+        truncated ||= folder?.isCut === true;
+        folders.set(path, folder);
 
-        return tree;
+        return folder;
     };
 
-    /** The blob at `path`, if its folder's tree holds one. */
+    /** The blob at `path`, if its folder holds one. */
     const blobAt = async (path: string): Promise<Blob | undefined> => {
         const slash = path.lastIndexOf("/");
-        const tree = await treeAt(path.slice(0, Math.max(0, slash)));
+        const folder = await folderAt(path.slice(0, Math.max(0, slash)));
 
-        return asBlob(tree?.entries.find((candidate) => candidate.path === path.slice(slash + 1)));
+        return asBlob(folder?.entries.find((candidate) => candidate.name === path.slice(slash + 1)));
     };
 
     /**
@@ -371,7 +278,7 @@ const snapshot = (request: HostRequest, address: RepoAddress, root: Tree) => {
             let content: string | undefined;
 
             try {
-                content = await readBlob(request, address, current.sha, true);
+                content = decode(await repo.readBlob(current.sha), true);
             } catch (error) {
                 if (error instanceof FetchBudgetSpent) {
                     return { refused: "budget", spent: true };
@@ -402,22 +309,17 @@ const snapshot = (request: HostRequest, address: RepoAddress, root: Tree) => {
     };
 
     /** The blobs of the folder `folder` (`""` for the root) at an importable path, links not yet followed. */
-    const importableIn = (folder: string, tree: Tree): { blob: Blob; path: string }[] =>
-        tree.entries.flatMap((entry) => {
+    const importableIn = (folder: string, { entries }: RepoFolder): { blob: Blob; path: string }[] =>
+        entries.flatMap((entry) => {
             const blob = asBlob(entry);
+            const path = folder ? `${folder}/${entry.name}` : entry.name;
 
-            if (!blob || typeof entry.path !== "string") {
-                return [];
-            }
-
-            const path = folder ? `${folder}/${entry.path}` : entry.path;
-
-            return isImportablePath(path) ? [{ blob, path }] : [];
+            return blob && isImportablePath(path) ? [{ blob, path }] : [];
         });
 
     /**
      * The root instruction files and the first {@link MAX_LISTED_FOLDER_FILES} Markdown files, by path, of the first
-     * rules folder holding any, or whose cut tree may (not its subfolders), links not yet followed; `omitted` counts the folder's files past
+     * rules folder holding any, or that was cut and may (not its subfolders), links not yet followed; `omitted` counts the folder's files past
      * the cap. `offers` accepts the paths a link may lead to: a root file, or a file of that folder (one past the cap
      * included, as it is there), whose files, links left out, are `targets` by blob SHA.
      */
@@ -429,12 +331,12 @@ const snapshot = (request: HostRequest, address: RepoAddress, root: Tree) => {
         let omitted = 0;
 
         for (const folder of RULE_FOLDERS) {
-            const tree = await treeAt(folder);
-            const files = tree ? importableIn(folder, tree) : [];
+            const read = await folderAt(folder);
+            const files = read ? importableIn(folder, read) : [];
 
-            // A cut tree showing no Markdown may still hold some: it is the first rules folder all the same, so the
+            // A cut folder showing no Markdown may still hold some: it is the first rules folder all the same, so the
             // listing stops at it with what it shows and says it was cut, never offering a later folder's.
-            if (files.length > 0 || tree?.truncated === true) {
+            if (files.length > 0 || read?.isCut === true) {
                 const first = files.toSorted((left, right) => left.path.localeCompare(right.path)).slice(0, MAX_LISTED_FOLDER_FILES);
 
                 candidates = [...candidates, ...first];
@@ -486,17 +388,18 @@ const snapshot = (request: HostRequest, address: RepoAddress, root: Tree) => {
  * The root instruction files and the Markdown files of the first rules folder holding any (not its subfolders), by
  * path, at one commit; nothing for a repository with no commit.
  */
-export const listRepoRuleFiles = async (request: HostRequest, address: RepoAddress): Promise<RepoRuleFileListing> => {
-    const head = await headCommit(request, address);
+export const listRepoRuleFiles = async (request: HostRequest, { branch, reader, repository }: RuleFileSource): Promise<RepoRuleFileListing> => {
+    const tip = await reader.openTip(request, repository, branch);
 
-    if (!head) {
+    // The read takes this commit back from the client, which it only does in this form.
+    if (!tip || !COMMIT_SHA.test(tip.commit)) {
         return { files: [], truncated: false };
     }
 
-    const atHead = snapshot(request, address, await readTree(request, address, head.tree));
+    const atHead = snapshot(tip, await tip.readFolder("", undefined, isImportablePath));
     const { files, omitted } = await atHead.list();
 
-    return { commit: head.commit, files, ...(omitted > 0 && { omitted }), truncated: atHead.truncated() };
+    return { commit: tip.commit, files, ...(omitted > 0 && { omitted }), truncated: atHead.truncated() };
 };
 
 /**
@@ -545,24 +448,25 @@ export const repoReadLedger = (): RepoReadLedger => {
  */
 export const readRepoRuleFiles = async (
     request: HostRequest,
-    address: RepoAddress,
+    { reader, repository }: RuleFileSource,
     commit: string,
     picks: ReadonlyArray<RepoRuleFilePick>,
     ledger: RepoReadLedger = repoReadLedger(),
 ): Promise<RepoRuleFileRead[]> => {
+    let repo: RepoAtCommit | undefined;
     let at: ReturnType<typeof snapshot>;
     let scanned: Awaited<ReturnType<ReturnType<typeof snapshot>["scan"]>>;
 
     try {
-        const rootSha = await commitTree(request, address, commit);
+        repo = await reader.openCommit(request, repository, commit);
 
-        if (rootSha === undefined) {
+        if (repo === undefined) {
             return picks.map(({ path }) => {
                 return { path, status: "missing" };
             });
         }
 
-        at = snapshot(request, address, await readTree(request, address, rootSha));
+        at = snapshot(repo, await repo.readFolder("", undefined, isImportablePath));
         scanned = await at.scan();
     } catch (error) {
         if (error instanceof FetchBudgetSpent) {
@@ -648,11 +552,11 @@ export const readRepoRuleFiles = async (
 
             // One at a time, so the read stops spending at its budget.
             try {
-                const fetched = await readBlob(request, address, blob.sha);
+                const fetched = decode(await repo.readBlob(blob.sha), false);
 
                 ledger.blobs.set(blob.sha, fetched);
 
-                // A blob the host no longer sends (or not as base64) is not counted: no text of it is kept.
+                // A blob the host no longer sends (or not as bytes) is not counted: no text of it is kept.
                 if (fetched === undefined) {
                     ledger.bytesLeft += blob.size;
                 }

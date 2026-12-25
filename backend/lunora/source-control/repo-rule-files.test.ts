@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { githubFileReader } from "./drivers/github-files";
 import { createBoundRequester, HostApiError } from "./origin-fetch";
 import type { HostRequest } from "./origin-fetch";
 import { MAX_RULE_FILE_LENGTH } from "../projects/rule-file-limits";
@@ -19,7 +20,7 @@ import {
 } from "./repo-rule-files";
 import type { RepoRuleFileListing, RepoRuleFilePick } from "./repo-rule-files";
 
-const ADDRESS = { name: "hello", owner: "octo", ref: "main" };
+const ADDRESS = { branch: "main", reader: githubFileReader, repository: "octo/hello" };
 const REPO = "/repos/octo/hello";
 const COMMIT = "c".repeat(40);
 
@@ -158,7 +159,7 @@ describe(listRepoRuleFiles, () => {
             [tree("tree-rules")]: { tree: [blob(".draft.md"), blob("style.md")] },
         });
 
-        await expect(listRepoRuleFiles(request, { name: "hello", owner: "octo" })).resolves.toStrictEqual({
+        await expect(listRepoRuleFiles(request, { ...ADDRESS, branch: undefined })).resolves.toStrictEqual({
             commit: COMMIT,
             files: [{ path: ".agents/rules/style.md", sha: "blob-style.md", size: 10, tooLarge: false }],
             truncated: false,

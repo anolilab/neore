@@ -1,4 +1,5 @@
 /** What every driver needs to turn a host's answer into the shapes of `types.ts`, whatever the host. Pure. */
+import { HostApiError } from "../origin-fetch";
 import type { PullRequestFile } from "../types";
 
 /** Longest patch kept for one file, and for all the files of one page. */
@@ -12,6 +13,15 @@ export const toMs = (iso: string | null | undefined): number => {
     const ms = iso ? Date.parse(iso) : NaN;
 
     return Number.isNaN(ms) ? 0 : ms;
+};
+
+/** The default branch a host names, or the refusal for a repository that has none yet. */
+export const requireDefaultBranch = (branch: string | null | undefined): string => {
+    if (!branch) {
+        throw new HostApiError("The repository has no default branch", 422, false, { detail: "This repository has no default branch yet." });
+    }
+
+    return branch;
 };
 
 /** A page number from a client: a whole number from 1 to `max`, whatever it sent. */

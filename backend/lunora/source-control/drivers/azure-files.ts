@@ -324,5 +324,6 @@ export const createFileReads = (context: AzureContext) => {
                 page: current,
             };
         },
+        readBlob,
     };
 };

@@ -449,7 +449,17 @@ describe("github driver: inbox", () => {
 
 describe("github capability report", () => {
     it("declares checks, the inbox, merge, the pull request and the review, and says what Ready to merge approximates", () => {
-        expect(Object.keys(GITHUB_CAPABILITIES.groups)).toEqual(["checks", "freshness", "inbox", "issues", "merge", "pullRequest", "review", "reviewers"]);
+        expect(Object.keys(GITHUB_CAPABILITIES.groups)).toEqual([
+            "checks",
+            "freshness",
+            "inbox",
+            "issues",
+            "merge",
+            "pullRequest",
+            "repository",
+            "review",
+            "reviewers",
+        ]);
         expect(GITHUB_CAPABILITIES.groups.inbox?.readyToMerge).toMatchObject({ degradation: "synthetic", supported: true });
     });
 });

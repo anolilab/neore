@@ -54,10 +54,11 @@ import type {
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
 import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment } from "./github-comments";
+import { githubFileReader } from "./github-files";
 import { githubIssueReader } from "./github-issues";
 import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
-import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, clampPage, fitPatches, toMs } from "./shared";
+import { BODY_MAX_CHARS, BODY_TOO_LONG_REASON, clampPage, fitPatches, requireDefaultBranch, toMs } from "./shared";
 
 export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
 export { BODY_TOO_LONG_REASON } from "./shared";
@@ -121,6 +122,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             guide: NATIVE,
             revert: NATIVE,
         },
+        repository: { readFiles: NATIVE },
         review: {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
@@ -1598,6 +1600,18 @@ const mergeabilitySchema = z.object({
     stack: pullStackSchema,
 });
 
+const getDefaultBranch = async (request: HostRequest, repo: string): Promise<string> => {
+    const parts = splitGithubRepo(repo);
+
+    if (!parts) {
+        throw new HostApiError("Not a GitHub repository address", 404);
+    }
+
+    const read = await readJson(await request(`/repos/${parts.owner}/${parts.name}`));
+
+    return requireDefaultBranch(parse(z.object({ default_branch: z.string().nullish() }), read).default_branch);
+};
+
 const getMergeStatus = async (request: HostRequest, ref: PullRequestRef): Promise<MergeStatus> => {
     const repo = repoPath(ref);
     const settings = parse(mergeSettingsSchema, await readJson(await request(repo)));
@@ -1874,8 +1888,10 @@ export const githubDriver: HostDriver = {
     createPullRequest,
     editComment,
     editPullRequest,
+    files: githubFileReader,
     findOpenPullRequest,
     getBranchSha,
+    getDefaultBranch,
     getMergeStatus,
     getPullRequest,
     git: {

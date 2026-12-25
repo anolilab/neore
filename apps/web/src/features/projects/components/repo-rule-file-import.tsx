@@ -16,6 +16,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
+import { repoHostName, repoLabel } from "../lib/repositories";
 import type { ImportedRuleTexts } from "../lib/rule-file-import";
 import { importRuleTexts, isWholeInstructionFile } from "../lib/rule-file-import";
 
@@ -56,12 +57,6 @@ interface Listing {
 }
 
 type Failure = "budget_spent" | "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "unsupported_host";
-
-const HOST_PREFIX = /^https:\/\/[^/]+\//u;
-const GIT_SUFFIX = /\.git$/u;
-
-/** A repository URL as the person reads it: its path on the host. */
-const repoName = (url: string): string => url.replace(HOST_PREFIX, "").replace(GIT_SUFFIX, "");
 
 /**
  * Whether a found file may hold more characters than a rule file may: its bytes say so only past that many (a character
@@ -225,18 +220,20 @@ const RepoRuleFileImport: FC<{
     const duplicateOf = sameFileAs(found ?? []);
     const shownFailure = failure?.repoId === chosen.id ? failure.reason : undefined;
 
+    const host = repoHostName(chosen.url);
+
     const failureText: Record<Failure | "unknown", string> = {
         // Redirects (a renamed repository) or a 401's repeat after a token refresh spent its requests: only the second
         // passes on a retry, so it says to try again first and names the address for when it keeps happening.
         budget_spent: t`The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files.`,
-        forbidden: t`Your GitHub account cannot read this repository.`,
-        host_error: t`GitHub did not answer. Try again in a moment.`,
-        needs_reconnect: t`Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors.`,
-        not_connected: t`Connect GitHub in Settings → Connectors to import from a repository.`,
+        forbidden: t`Your account on ${host} cannot read this repository.`,
+        host_error: t`${host} did not answer. Try again in a moment.`,
+        needs_reconnect: t`Your sign-in to ${host} has expired. Connect it again in Settings.`,
+        not_connected: t`Connect ${host} in Settings to import from this repository.`,
         not_found: t`The repository or its branch was not found.`,
-        rate_limited: t`GitHub is limiting requests. Try again in a few minutes.`,
+        rate_limited: t`${host} is limiting requests. Try again in a few minutes.`,
         unknown: t`The repository could not be read.`,
-        unsupported_host: t`Only GitHub repositories can be imported from.`,
+        unsupported_host: t`Files cannot be imported from this repository's host.`,
     };
 
     const refusalText: Record<LinkRefusal, string> = {
@@ -392,7 +389,7 @@ const RepoRuleFileImport: FC<{
                     {repositories.map((repo) => (
                         <Label className="flex items-center gap-2 text-sm font-normal" key={repo.id}>
                             <RadioGroupItem value={repo.id} />
-                            {repoName(repo.url)}
+                            {repoLabel(repo.url)}
                         </Label>
                     ))}
                 </RadioGroup>
@@ -400,7 +397,7 @@ const RepoRuleFileImport: FC<{
             <p className="text-muted-foreground text-xs">
                 {repositories.length > 1
                     ? t`Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder.`
-                    : t`Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of ${repoName(chosen.url)}, and for a rules folder.`}
+                    : t`Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of ${repoLabel(chosen.url)}, and for a rules folder.`}
             </p>
             {/* Kept mounted, so a screen reader announces what the search found. */}
             <p className={found?.length === 0 ? "text-sm" : "sr-only"} role="status">
@@ -409,7 +406,7 @@ const RepoRuleFileImport: FC<{
                 {found && found.length > 0 && t`Found ${plural(found.length, { one: "# file", other: "# files" })}.`}
             </p>
             {listing?.truncated && (
-                <p className="text-muted-foreground text-sm">{t`This repository is too large for GitHub to list in full, so some instruction files may be missing here.`}</p>
+                <p className="text-muted-foreground text-sm">{t`This repository is too large for ${host} to list in full, so some instruction files may be missing here.`}</p>
             )}
             {listing && listing.omitted > 0 && (
                 <p className="text-muted-foreground text-sm">
