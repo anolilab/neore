@@ -14,19 +14,14 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
-import { notTypedMarksOfStanding, signInStanding } from "../auth/lib/sign-in-standing";
-import { hasNotTypedMarks } from "../lib/not-typed-text";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { addMessagesHandler } from "../agent/messages";
 import { PULL_REQUEST_OPENER } from "../chat/lib/app-written-prompts";
 import { appWrittenTextPart } from "../chat/lib/attached-text";
-import { insertThread } from "../agent/table-writes";
 import { isValidBranchName } from "../coding-agents/commands";
-import { ownerNewChatMode } from "../chat/lib/new-chat-mode";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
+import { callerOf, openDevelopChat, vCaller } from "./develop-chat";
 import { openHost } from "./open-host";
 import { splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
@@ -50,8 +45,6 @@ export const MAX_THREADS_PER_PULL_REQUEST = 50;
  * read and hide a link that was just made.
  */
 const MAX_LINKS_READ_PER_PULL_REQUEST = 200;
-
-const MAX_TITLE_CHARS = 200;
 
 export const vPullRequestThread = v.object({
     baseBranch: v.optional(v.string()),
@@ -290,19 +283,15 @@ export const partitionLinks = async (
 
 /**
  * The thread-start write, run only after `startWorkOnPullRequest` has held the pull request to the comparison the person
- * confirmed. The sign-in facts are the caller's, read by the action (an internal mutation has no caller): they decide
- * whether the owner's `full` default may reach the new thread, exactly as `callerRestrictsFull` does.
+ * confirmed.
  */
 export const recordWorkOnPullRequest = internalMutation
     .input({
         baseBranch: v.string().max(MAX_LENGTH.short),
         headBranch: v.optional(v.string().max(MAX_LENGTH.short)),
-        impersonated: v.boolean(),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.key),
-        signIn: v.optional(v.string().max(MAX_LENGTH.id)),
-        userId: v.string().max(MAX_LENGTH.id),
-        viaGrant: v.boolean(),
+        ...vCaller,
     })
     .output(v.object({ created: v.boolean(), threadId: v.string() }))
     .mutation(async ({ args, ctx }) => {
@@ -327,48 +316,15 @@ export const recordWorkOnPullRequest = internalMutation
             return { created: false, threadId: attached.threadId };
         }
 
-        const title = `Work on ${address.repository}#${String(address.number)}`.slice(0, MAX_TITLE_CHARS);
+        const title = `Work on ${address.repository}#${String(address.number)}`;
         const url = await pullRequestUrlOf(ctx, userId, address);
-        const { now } = ctx;
-        // A new chat starts in the owner's default mode (`ownerNewChatMode`), read before the thread is written.
-        const permissionMode = await ownerNewChatMode(ctx, userId, async () => await callerRestrictsFullBy(ctx, args));
-        const threadId = await insertThread(ctx.db, {
-            createdBy: userId,
-            mode: "text",
-            ...(permissionMode && { permissionMode }),
-            status: "active",
-            tags: ["chat", "develop"],
-            title,
-            updatedAt: now,
-            userId,
-        });
-        const created = await ctx.db.get("threads", threadId);
-
-        // The same audit record any other new thread gets (`chat.createThread`, through `lib/document-history.ts`).
-        if (created) {
-            await ctx.db.insert("documentHistory", {
-                attribution: { action: "insert", source: "manual" },
-                doc: created,
-                documentId: threadId,
-                isDeleted: false,
-                tableName: "threads",
-                ts: now,
-                userId,
-            });
-        }
-
         // The pull request is the thread's first turn: the agent that reads it knows what it is working on. The app wrote it,
         // so it is no prompt the person typed.
-        await addMessagesHandler(ctx, {
-            fromUser: true,
-            messages: [{ message: { content: [appWrittenTextPart(`${PULL_REQUEST_OPENER}${url}`)], role: "user" }, status: "success" }],
-            threadId,
-            userId,
-        });
+        const threadId = await openDevelopChat(ctx, args, { content: [appWrittenTextPart(`${PULL_REQUEST_OPENER}${url}`)], title });
 
         await ctx.db.insert("pullRequestThreads", {
             ...(baseBranch !== undefined && { baseBranch }),
-            createdAt: now,
+            createdAt: ctx.now,
             ...(headBranch !== undefined && { headBranch }),
             kind: "attached",
             number: address.number,
@@ -383,21 +339,6 @@ export const recordWorkOnPullRequest = internalMutation
 
         return { created: true, threadId };
     });
-
-/** `callerRestrictsFull` for a caller the action read: an admin acting as the owner, a grant, or a sign-in that is not verifiably the owner's own. */
-const callerRestrictsFullBy = async (
-    ctx: MutationCtx,
-    caller: { impersonated: boolean; signIn?: string; userId: string; viaGrant: boolean },
-): Promise<boolean> => {
-    if (caller.impersonated || caller.viaGrant || caller.signIn === undefined) {
-        return true;
-    }
-
-    // From the primary: a replica can still hold a session just ended.
-    const session = await ctx.db.session.findFirst({ consistency: "primary", where: { _id: caller.signIn as Id<"session"> } }).catch(() => null);
-
-    return hasNotTypedMarks(notTypedMarksOfStanding(signInStanding(session, { now: ctx.now, userId: caller.userId, viaGrant: false })));
-};
 
 const HELD_FAILURE_CODE = {
     forbidden: "FORBIDDEN",
@@ -490,17 +431,12 @@ export const startWorkOnPullRequest = authAction
             throw new LunoraError("CONFLICT", "The pull request changed since it was shown. Refresh and try again.");
         }
 
-        const identity = await ctx.auth.getIdentity();
-
         return await ctx.runMutation(internal.source_control.pr_threads.recordWorkOnPullRequest, {
+            ...(await callerOf(ctx)),
             baseBranch: args.expected.baseBranch,
             ...(args.headBranch !== undefined && { headBranch: args.headBranch }),
-            impersonated: Boolean(ctx.user.impersonatedBy),
             number: address.number,
             repository: address.repository,
-            ...(requestSignIn(identity) !== undefined && { signIn: requestSignIn(identity) }),
-            userId: ctx.user.userId,
-            viaGrant: requestSignInIsGrant(identity),
         });
     });
 

@@ -383,6 +383,8 @@ export const schema = defineSchema({
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
         taintedBy: v.optional(v.array(vDeviceTaintSource)),
+        // Which sources `taintedBy` could name when the session was opened (`TAINT_VERSION`). Absent on rows from before it was kept.
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         updatedAt: v.number(),
         userId: v.string(),
@@ -4922,6 +4924,8 @@ export const schema = defineSchema({
          * once, then lost to the window, still makes the call ask. Empty = clean.
          */
         taintedBy: v.array(vDeviceTaintSource),
+        /** Which sources `taintedBy` could name when it was written (`TAINT_VERSION`). Absent on rows from before it was kept. */
+        taintVersion: v.optional(v.number()),
         threadId: v.id("threads"),
         /** The thread's owner, whose shard this row lives on and whose account erases it. */
         userId: v.string(),
@@ -5061,6 +5065,8 @@ export const schema = defineSchema({
         key: v.string(),
         // The issue number on GitHub, GitLab and Azure DevOps, so `#12` finds it.
         number: v.optional(v.number()),
+        // Set on the link of a chat that was opened to work on the issue (`source-control/issue-work.ts`), not on one that only names it.
+        startedWork: v.optional(v.literal(true)),
         threadId: v.id("threads"),
         tracker: v.union(v.literal("azure"), v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
         // Built from the parsed parts of the pasted link, never the pasted text.

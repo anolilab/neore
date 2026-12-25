@@ -15,6 +15,7 @@ import { HostTextContext } from "../lib/use-media";
 import FailureNotice from "./failure-notice";
 import HostMarkdown from "./host-markdown";
 import { IssueLabels, useIssueState } from "./issue-parts";
+import WorkOnIssue from "./work-on-issue";
 
 const Comment = ({ comment }: { comment: IssueComment }) => {
     const { i18n, t } = useLingui();
@@ -100,7 +101,7 @@ const Comments = ({
 };
 
 /** One issue: what it says, what is already being done about it, and the conversation. */
-const IssueView = ({ address, hostLabel }: { address: IssueRef; hostLabel: string }) => {
+const IssueView = ({ address, hostLabel, requestNoun }: { address: IssueRef; hostLabel: string; requestNoun: string }) => {
     const { i18n, t } = useLingui();
     const issue = useIssue(address);
     const failure = issue.isError ? issueFailure(issue.error) : undefined;
@@ -174,6 +175,7 @@ const IssueView = ({ address, hostLabel }: { address: IssueRef; hostLabel: strin
                     )}
                     {detail.bodyTruncated && <p className="text-muted-foreground mt-2 text-xs">{t`The description is cut short.`}</p>}
                 </div>
+                <WorkOnIssue address={address} canStart={detail.state === "open"} hostLabel={hostLabel} requestNoun={requestNoun} url={detail.url} />
                 {detail.pullRequests.length > 0 && <LinkedPullRequests pulls={detail.pullRequests} />}
                 <Comments address={address} first={comments} hostLabel={hostLabel} total={detail.commentCount} />
             </article>

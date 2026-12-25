@@ -117,11 +117,12 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
         };
     };
 
-    const listComments = async (request: HostRequest, ref: IssueRef, after: string | null): Promise<CursorPage<IssueComment>> => {
-        const page = clampPage(after === null ? 1 : Number(after), MAX_PAGE);
-        const response = await request(`${issuePath(ref)}/notes`, {
-            query: { activity_filter: "only_comments", order_by: "created_at", page, per_page: COMMENT_PAGE_SIZE, sort: "asc" },
-        });
+    const readNotes = async (
+        request: HostRequest,
+        ref: IssueRef,
+        query: { page: number; per_page: number; sort: "asc" | "desc" },
+    ): Promise<{ hasNext: boolean; items: IssueComment[] }> => {
+        const response = await request(`${issuePath(ref)}/notes`, { query: { activity_filter: "only_comments", order_by: "created_at", ...query } });
         const items = readable(noteSchema, await readList(response)).flatMap((note): IssueComment[] =>
             // A server that does not know the filter sends its own notes along.
             note.system
@@ -137,9 +138,22 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
                       },
                   ],
         );
-        const hasMore = hasNextPage(response) && page < MAX_PAGE;
+
+        return { hasNext: hasNextPage(response), items };
+    };
+
+    const listComments = async (request: HostRequest, ref: IssueRef, after: string | null): Promise<CursorPage<IssueComment>> => {
+        const page = clampPage(after === null ? 1 : Number(after), MAX_PAGE);
+        const { hasNext, items } = await readNotes(request, ref, { page, per_page: COMMENT_PAGE_SIZE, sort: "asc" });
+        const hasMore = hasNext && page < MAX_PAGE;
 
         return { endCursor: hasMore ? String(page + 1) : null, hasMore, items };
+    };
+
+    const listNewestComments = async (request: HostRequest, ref: IssueRef): Promise<IssueComment[]> => {
+        const { items } = await readNotes(request, ref, { page: 1, per_page: GITLAB_PAGE_SIZE, sort: "desc" });
+
+        return items.toReversed();
     };
 
     const filterQuery = async (request: HostRequest, filter: IssueFilter): Promise<Record<string, string>> => {
@@ -264,6 +278,7 @@ export const gitlabIssueReader = (host: GitlabHost): IssueReader => {
         listComments,
         listFilterOptions,
         listIssues,
+        listNewestComments,
         listRepositories: async (request) => {
             const response = await request(`${host.api}/projects`, {
                 query: {

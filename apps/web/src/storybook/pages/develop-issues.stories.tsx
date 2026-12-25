@@ -73,6 +73,43 @@ export const Open: Story = {
     },
 };
 
+/** Two chats are on the issue already: the newest one is offered first, a new one second. */
+export const ChatsOnTheIssue: Story = {
+    args: { url: `${LIST_URL}&number=518` },
+    parameters: {
+        msw: {
+            handlers: handlers({
+                chats: [
+                    {
+                        archived: false,
+                        createdAt: ago(20 * MINUTE),
+                        createdBy: "owner",
+                        current: true,
+                        threadId: "thread_a",
+                        title: "Work on acme/storefront#518",
+                    },
+                    {
+                        archived: true,
+                        createdAt: ago(900 * MINUTE),
+                        createdBy: "agent",
+                        current: false,
+                        threadId: "thread_b",
+                        title: "Why does the Pay button stay disabled?",
+                    },
+                ],
+            }),
+        },
+    },
+    play: async ({ canvas }) => {
+        const chats = await canvas.findByRole("region", { name: "Chats working on this issue" }, PAGE_WAIT);
+
+        await expect(await within(chats).findByRole("link", { name: "Open the chat" }, PAGE_WAIT)).toBeVisible();
+        await expect(within(chats).getByRole("button", { name: "Start another chat" })).toBeVisible();
+        await expect(within(chats).getByText("Linked by the agent")).toBeVisible();
+        chats.scrollIntoView({ block: "center" });
+    },
+};
+
 /** Move, open, leave: the focus is on the row that was opened when the issue is closed again. */
 export const Keyboard: Story = {
     play: async ({ canvas }) => {

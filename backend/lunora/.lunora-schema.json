@@ -4414,6 +4414,12 @@
             }
           ]
         },
+        "taintVersion": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "taintedBy": {
           "kind": "array",
           "nullable": false,
@@ -36548,6 +36554,12 @@
           "optional": false,
           "unique": false
         },
+        "taintVersion": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "taintedBy": {
           "kind": "array",
           "nullable": false,
@@ -37460,6 +37472,13 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "startedWork": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
         },
         "threadId": {
           "kind": "id",

@@ -53,7 +53,7 @@ const vComments = v.object({
     ),
 });
 
-const vIssueReadFailed = v.object({
+export const vIssueReadFailed = v.object({
     readAs: v.string(),
     /** When the host lets this account ask again (epoch ms), if it said. */
     retryAt: v.optional(v.number()),
@@ -65,7 +65,7 @@ const vRef = { number: v.number(), repository: v.string().max(MAX_LENGTH.short) 
 type IssueReadOutcome<T> = (T & { readAs: string; status: "ok" }) | { readAs: string; retryAt?: number; status: ReadFailure };
 
 /** One read of the host for the caller, with the account it was made under (`readAs`) on every answer. */
-const readIssues = async <T extends object>(
+export const readIssues = async <T extends object>(
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     readAs: string,
     /** The repository the read is about, or the server where there is none: it names the host. */
