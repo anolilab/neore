@@ -263,6 +263,7 @@ vi.mock("electron", () => {
 
     return {
         app: {
+            commandLine: { appendSwitch: () => {} },
             focus: () => {},
             getPath: () => fakeElectron.userData,
             getVersion: () => "0.0.0-test",
