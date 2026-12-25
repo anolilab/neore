@@ -46,11 +46,13 @@ import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
+import { findUv } from "../acp/uv-tools";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
 import { startFolderOf } from "../acp/worktree-start";
 import { WorktreeSweep } from "../acp/worktree-sweep";
+import type { Browser } from "../browser";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
@@ -604,8 +606,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
             plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
-            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             questions: coreQuestionGate(core),
+            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
             spawn: spawnAgent,
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
@@ -1510,6 +1512,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.mcpImportCancel, (reviewId) => mcpImports.cancel(readMcpImportReviewId(reviewId)));
 
     // Command servers are read and added by the person in this window; the page has no channel to any of these.
+    local(LOCAL_CHANNEL.browserGet, () => options.browser?.enabled() === true);
+    local(LOCAL_CHANNEL.browserSet, (enabled) => {
+        if (typeof enabled !== "boolean") {
+            throw new TypeError("the browser panel's switch must be on or off");
+        }
+
+        options.browser?.setEnabled(enabled);
+
+        return options.browser?.enabled() === true;
+    });
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -1933,7 +1945,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     // The registry is read when the window searches, never otherwise: there is no timer and no check of installed
     // agents against it, so nothing updates an agent but an install the user confirms again.
     const requireRegistry = (): AgentRegistry => {
-        state.registry ??= new AgentRegistry({ fetch: options.fetch, hasNpmTools: () => findNodeTools() !== undefined, supported: acpSupported });
+        state.registry ??= new AgentRegistry({ fetch: options.fetch, hasNpmTools: () => findNodeTools() !== undefined, hasUv: () => findUv() !== undefined, supported: acpSupported });
 
         return state.registry;
     };
@@ -2185,6 +2197,8 @@ const promptSummary = ({ body }: Prompt): string => {
 };
 
 export interface DeviceIpcOptions {
+    /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
+    browser?: Pick<Browser, "enabled" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */

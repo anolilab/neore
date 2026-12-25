@@ -528,8 +528,7 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
                 },
                 sendInvitationEmail: async (data) => {
                     await sendOrganizationInvite({
-                        acceptUrl: `${SITE_URL}/w/${data.organization.slug}?invite=${data.id}`,
-                        invitationId: data.id,
+                        acceptUrl: new URL(`/auth/accept-invitation/${data.id}`, SITE_URL).href,
                         inviterEmail: data.inviter.user.email,
                         inviterName: data.inviter.user.name || "Team Admin",
                         organizationName: data.organization.name,

@@ -24,6 +24,7 @@ import {
     SECRET_HEADER_VALUE_MAX as HEADER_VALUE_MAX,
     SECRET_PROVIDER_KEY_MAX as PROVIDER_KEY_MAX,
     secretFormatProblem,
+    secretProviderName,
 } from "@neore/backend/request-secret-limits";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { Button } from "@neore/ui/components/button";
@@ -36,8 +37,6 @@ import { useId, useRef, useState } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
-
-import { providerLabel } from "./rate-limit-pause";
 
 type SecretUse = { header: string; kind: "mcp_header"; server: string } | { kind: "provider_key"; provider: string };
 
@@ -168,7 +167,7 @@ const RequestSecretPrompt: FC<{ part: ToolPart }> = ({ part }) => {
         const { use } = field;
 
         if (use?.kind === "provider_key") {
-            const provider = providerLabel(use.provider) ?? use.provider;
+            const provider = secretProviderName(use.provider);
 
             return t`Will be saved as your ${provider} API key`;
         }

@@ -12,6 +12,8 @@ import {
     login,
     logout,
     models,
+    policyCheck,
+    policyShow,
     reportError,
     skillsList,
     skillsRun,
@@ -88,6 +90,14 @@ Knowledge base
   kb ls
   kb search <query>
 
+Organization policy
+  policy show [--org ID]              Show the policy of each organization you belong to (or one).
+                                      Needs a key with the models:read scope.
+  policy check <file|->               Check a policy document offline, with the rules the server
+                                      applies to a save ("-" reads stdin). Exit 0: the document is valid
+                                      (a warning names what would leave search on keywords); 1: invalid.
+                                      Whether a save succeeds is still the server's call.
+
 Global options
   --json            Machine-readable output (NDJSON for streams)
   --api-url URL     Override the API URL      (env NEORE_API_URL)
@@ -117,6 +127,8 @@ const HANDLERS: Record<string, Handler> = {
     login,
     logout,
     models,
+    "policy check": policyCheck,
+    "policy show": policyShow,
     "skills ls": skillsList,
     "skills run": skillsRun,
     "tasks create": tasksCreate,

@@ -3,7 +3,7 @@ import type { FC } from "react";
 
 import grain from "../assets/grain.png?url";
 import type { Slat } from "./beam-geometry";
-import { branchPath, leavePath, railPath, SLATS, turnPath } from "./beam-geometry";
+import { branchPath, fallPath, leavePath, railPath, SLATS, turnPath } from "./beam-geometry";
 
 /** Speckled like print. A still mask, so scrolling never repaints it. */
 const PRINTED = { maskImage: `url(${grain})`, maskSize: "96px" } as const;
@@ -88,6 +88,22 @@ export const BeamLeave: FC = () => (
                 <g className="-translate-x-32 scale-60 md:-translate-x-90 md:scale-100">
                     {SLATS.map((slat) => (
                         <Line key={slat.name} path={leavePath(slat.d, { level: -137, turn: -300 })} slat={slat} />
+                    ))}
+                </g>
+            </svg>
+        </svg>
+    </div>
+);
+
+/** The beam falls past the window from its top right, at the slats' own lean, red first. For a wide page on ink. */
+export const BeamFall: FC<{ className?: string }> = ({ className }) => (
+    <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 overflow-clip rtl:-scale-x-100", className)} style={PRINTED}>
+        <svg className="size-full" fill="none">
+            <svg className="overflow-visible" x="100%">
+                {/* As far from the edge at the top as the page's own margin is wide on a common window. */}
+                <g transform="translate(-60 0) scale(1.7)">
+                    {SLATS.map((slat) => (
+                        <Line key={slat.name} path={fallPath(slat.d)} slat={slat} />
                     ))}
                 </g>
             </svg>
