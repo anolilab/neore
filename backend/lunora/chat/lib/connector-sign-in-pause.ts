@@ -1,10 +1,10 @@
 /**
- * A connector's grant that goes bad AFTER a run started: the run waits for the person to sign in again instead of the tool
+ * The grant of a connector, or of an MCP server the person added, that goes bad AFTER a run started: the run waits for the person to sign in again instead of the tool
  * failing with a hint the model can only relay.
  *
- * A call to a connector tool that would run unasked asks instead while the connector's grant says the person must sign in
- * again (`oauth.needsSignIn`, a row read). The request is recorded as a sign-in request (`connectorSignIn` on the approval row),
- * which can be approved only once the connector is signed in (`claimToolApproval`). A tool that asks anyway keeps its plain
+ * A call to such a tool that would run unasked asks instead while the grant says the person must sign in again
+ * (`oauth.needsSignIn`, a row read). The request is recorded as a sign-in request (`connectorSignIn` or `serverSignIn` on the
+ * approval row), which can be approved only once that connector or server is signed in (`respondToToolApproval`). A tool that asks anyway keeps its plain
  * approval: a sign-in answer must never stand in for an approval the person owes. A grant already unusable at run start has no
  * tools in the run, so nothing can pause for it; that case is the card above the composer.
  *
@@ -23,30 +23,45 @@ type Tool = ToolSet[string];
  * does, since a reply that ends first never makes it.
  */
 export const CONNECTOR_SIGN_IN_ASKED =
-    "The call was not run: this connector's sign-in was refused. Calling the tool again asks the person to sign in again and waits for their answer. If you do not call it again, tell the person to reconnect this connector in Settings → Connectors.";
+    "The call was not run: the sign-in for this tool's server was refused. Calling the tool again asks the person to sign in again and waits for their answer. If you do not call it again, tell the person to sign in to it again in Settings.";
 
 /** What a call is told when the person chose to go on without the connector: fixed text, never the provider's. */
 export const CONNECTOR_SIGN_IN_DECLINED =
-    "The call was not run: the person chose to continue without this connector. Do not call its tools again in this reply; carry on without it.";
+    "The call was not run: the person chose to continue without this tool's server. Do not call its tools again in this reply; carry on without it.";
 
-/** The `error.data.code` of an approval refused because its connector is still signed out. */
+/** The `error.data.code` of an approval refused because its connector or server is still signed out. */
 export const CONNECTOR_STILL_SIGNED_OUT = "CONNECTOR_STILL_SIGNED_OUT";
 
-/** Tool call id → the catalogue connector's slug, for each call this run paused as a sign-in request. */
-export type ConnectorSignInCalls = Record<string, string>;
+/** What a paused call waits for: a catalogue connector, by its slug, or one of the person's own servers, by the name it is saved under. */
+export type SignInTarget = { name: string; source: "server" } | { slug: string; source: "connector" };
+
+/** Tool call id → what must be signed in to, for each call this run paused as a sign-in request. */
+export type ConnectorSignInCalls = Record<string, SignInTarget>;
+
+/** What an approval row says it waits for, or `undefined` for every other request. */
+export const signInTargetOf = (row: {
+    connectorSignIn?: { slug: string; source: "connector" } | null;
+    serverSignIn?: { name: string } | null;
+}): SignInTarget | undefined => {
+    if (row.connectorSignIn) {
+        return row.connectorSignIn;
+    }
+
+    return row.serverSignIn ? { name: row.serverSignIn.name, source: "server" } : undefined;
+};
 
 interface ConnectorOf {
     needsSignIn: () => Promise<boolean>;
-    slug: string;
+    target: SignInTarget;
 }
 
-/** `tools` with the sign-in pause on every connector tool that would run unasked. Tools that ask, and every other tool, are untouched. */
+/** `tools` with the sign-in pause on every tool of a connector or a signed-in own server that would run unasked. Tools that ask, and every other tool, are untouched. */
 export const withConnectorSignInPause = (
     tools: ToolSet,
     run: {
         /** Filled as calls pause: the run records them with their approval ids when it ends (`finishRun`). */
         calls: ConnectorSignInCalls;
-        /** The connector a runtime tool name belongs to, with its grant's hooks; `undefined` for every other tool. */
+        /** The connector or own server a runtime tool name belongs to, with its grant's hooks; `undefined` for every other tool. */
         connectorOf: (runtimeName: string) => ConnectorOf | undefined;
         /** Whether the rollout flag is on for this person; asked once per run, before any grant is read, so a person with it off costs no read. */
         enabled: () => Promise<boolean>;
@@ -71,7 +86,7 @@ export const withConnectorSignInPause = (
             continue;
         }
 
-        const { needsSignIn, slug } = connector;
+        const { needsSignIn, target } = connector;
         const own = tool.needsApproval;
         // A failed read never holds a run: it counts as signed in.
         const signedOut = async (): Promise<boolean> => {
@@ -94,7 +109,7 @@ export const withConnectorSignInPause = (
                 return false;
             }
 
-            run.calls[options.toolCallId] = slug;
+            run.calls[options.toolCallId] = target;
 
             return true;
         };

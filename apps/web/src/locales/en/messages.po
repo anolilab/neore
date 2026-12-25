@@ -610,10 +610,10 @@ msgstr "{0} ({1, plural, one {# member} other {# members}})"
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
-#. placeholder {0}: pendingTrust?.server.name ?? ""
-#. placeholder {1}: pendingTrust?.mcpServerHost ?? ""
-#. placeholder {2}: pendingTrust?.mcpServerHost ?? ""
-#: src/features/settings/components/chat/mcp-settings.tsx
+#. placeholder {0}: request?.serverName ?? ""
+#. placeholder {1}: request?.mcpServerHost ?? ""
+#. placeholder {2}: request?.mcpServerHost ?? ""
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "{0} ({1}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {2}. Continue only if you trust this server with that account."
 msgstr "{0} ({1}) asks you to sign in at {trustHosts}, which is a different site. The access you grant there will be sent to {2}. Continue only if you trust this server with that account."
 
@@ -1892,6 +1892,10 @@ msgstr "{selectedCount} of {MAX_PARALLEL} selected"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "{server} · until {until}"
 msgstr "{server} · until {until}"
+
+#: src/features/chat/thread/use-connector-sign-in.tsx
+msgid "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
+msgstr "{serverName} needs an OAuth client of your own. Sign in to it from this list to set one up."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{shortened, plural, one {# name was} other {# names were}} shortened to {titleLimit} characters."
@@ -16376,7 +16380,7 @@ msgstr "Failed to start import"
 msgid "Failed to start test run"
 msgstr "Failed to start test run"
 
-#: src/features/chat/thread/use-connector-sign-in.ts
+#: src/features/chat/thread/use-connector-sign-in.tsx
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "Failed to start the connection"
@@ -19599,7 +19603,7 @@ msgstr "I saved my {providerName} API key."
 msgid "I saved the {headerName} header for my {server} MCP server."
 msgstr "I saved the {headerName} header for my {server} MCP server."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "I trust this server"
 msgstr "I trust this server"
 
@@ -35696,7 +35700,7 @@ msgstr "Sign in again to send."
 msgid "Sign in as yourself to change this. It can't be changed while impersonating."
 msgstr "Sign in as yourself to change this. It can't be changed while impersonating."
 
-#: src/features/settings/components/chat/mcp-settings.tsx
+#: src/features/settings/components/chat/mcp/trust-server-dialog.tsx
 msgid "Sign in on another site?"
 msgstr "Sign in on another site?"
 

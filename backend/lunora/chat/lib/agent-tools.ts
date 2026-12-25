@@ -159,7 +159,7 @@ export interface BuildAgentToolsOptions {
      * run's thread (`threadId`, else `permissionModeThreadId`, else the bot lookup's thread: a sub-agent child's lead) is read as well.
      */
     projectId?: string;
-    /** Ask for the connectors this run could not use (`BuildAgentToolsResult.signedOutConnectors`): the interactive chat run only. */
+    /** Ask for the connectors and own servers this run could not use (`BuildAgentToolsResult.signedOutConnectors`): the interactive chat run only. */
     reportSignedOutConnectors?: boolean;
     searchMode: SearchMode;
     /**
@@ -267,6 +267,29 @@ const readSignedOutConnectors = async (
         return listed.filter((part) => !connected.has(part.slug) && (keep === undefined || keep(part.slug)));
     } catch (error: unknown) {
         toolsLogger.warn("[TOOLS] Signed-out connectors unavailable:", error);
+
+        return [];
+    }
+};
+
+/**
+ * The person's own servers among the run's that need signing in again, for the same line and note. Read only when one of them has no
+ * sign-in in this run, and the rollout flag is asked only when there is something to report. A failed read reports nothing.
+ */
+const readSignedOutServers = async (ctx: ActionCtx, userId: string, selected: ReadonlyArray<MCPServerConfig>): Promise<ConnectorStatePart[]> => {
+    const unsigned = new Set(selected.filter((server) => !server.connectorSlug && !server.oauth).map((server) => server.name));
+
+    if (unsigned.size === 0) {
+        return [];
+    }
+
+    try {
+        const listed = await ctx.runQuery(internal.connectors.signed_out.listSignedOutServers, { userId });
+        const parts = listed.filter((part) => unsigned.has(part.slug));
+
+        return parts.length > 0 && (await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId)) ? parts : [];
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Signed-out servers unavailable:", error);
 
         return [];
     }
@@ -573,6 +596,9 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     selectedServers = [...selectedServers, ...(snapshot ? connectorServers.filter((s) => snapshot.mcpServerNames.includes(s.name)) : connectorServers)];
     selectedServers = selectedServers.filter((server) => botMayKeep(server));
 
+    // The person's own servers this run would use and cannot: read once their grants were tried, as the connectors above.
+    const signedOutServers = options.reportSignedOutConnectors === true ? await readSignedOutServers(ctx, userId, selectedServers) : [];
+
     const refusedServers = selectedServers.filter((server) => urlCarriesLogin(server.url)).map((server) => server.name);
     const noDevices: DeviceToolsResult = { descriptors: new Map(), tools: {} };
     const [mcpResult, deviceResult] = await Promise.all([
@@ -760,7 +786,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         timedGrants,
     });
 
-    // A connector whose grant goes bad mid-run waits for the person's sign-in (`connector-sign-in-pause.ts`): only a run that opted in,
+    // A connector, or a server the person added, whose grant goes bad mid-run waits for the person's sign-in (`connector-sign-in-pause.ts`): only a run that opted in,
     // never one nobody watches or an outside agent's.
     const connectorSignInCalls: ConnectorSignInCalls = {};
     const serversByConnector = new Map(selectedServers.flatMap((server) => (server.connectorSlug ? [[server.connectorSlug, server] as const] : [])));
@@ -770,10 +796,21 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             : withConnectorSignInPause(permissionedTools, {
                   calls: connectorSignInCalls,
                   connectorOf: (name) => {
-                      const slug = mcpResult.descriptors.get(name)?.connectorSlug;
-                      const oauth = slug === undefined ? undefined : serversByConnector.get(slug)?.oauth;
+                      const mcp = mcpResult.descriptors.get(name);
 
-                      return slug !== undefined && oauth?.needsSignIn ? { needsSignIn: oauth.needsSignIn, slug } : undefined;
+                      if (mcp?.connectorSlug !== undefined) {
+                          const needsSignIn = serversByConnector.get(mcp.connectorSlug)?.oauth?.needsSignIn;
+
+                          return needsSignIn && { needsSignIn, target: { slug: mcp.connectorSlug, source: "connector" } };
+                      }
+
+                      // The person's own server, found by the name it is saved under. A name two saved servers share, one switched off included, cannot
+                      // say which one to sign in to: the answer would never be accepted (`isOwnServerSignedIn`), so nothing waits for it.
+                      const serverName = mcp?.serverName;
+                      const isUnique = (allMcpServers as MCPServerConfig[]).filter((server) => server.name === serverName).length === 1;
+                      const server = isUnique ? selectedServers.find((candidate) => !candidate.connectorSlug && candidate.name === serverName) : undefined;
+
+                      return server?.oauth?.needsSignIn && { needsSignIn: server.oauth.needsSignIn, target: { name: server.name, source: "server" } };
                   },
                   enabled: async () => await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId),
                   requiresApproval: new Set(requiresApproval),
@@ -857,7 +894,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...(refusedServers.length > 0 && { refusedServers }),
         repeatable: Object.keys(tools).filter((name) => isSafeToRepeat(name, describe(name))),
         requiresApproval,
-        ...(signedOutConnectors.length > 0 && { signedOutConnectors }),
+        ...(signedOutConnectors.length + signedOutServers.length > 0 && { signedOutConnectors: [...signedOutConnectors, ...signedOutServers] }),
         tools,
         unattendedSendOrPay: unattendedSendOrPay.map((name) => {
             const mcp = mcpResult.descriptors.get(name);

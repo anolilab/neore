@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A paused tool call that waits for a connector's sign-in, shown as that: the connector needs the person to sign in again, with
+ * A paused tool call that waits for the sign-in of a connector or of the person's own server, shown as that: it needs the person to sign in again, with
  * **Sign in** and **Continue without it**. The run stays paused. When the sign-in completes (the callback returns here and the
  * connector's state changes) the same card turns to "Signed in", and **Continue** answers the request, which the server accepts
  * only after it reads the connector as signed in itself. **Continue without it** denies the call and the run goes on without the
@@ -12,7 +12,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { CONNECTOR_SIGN_IN_FLAG } from "@neore/backend/agent/connector-state-shape";
+import { CONNECTOR_SIGN_IN_FLAG, connectorStateKey } from "@neore/backend/agent/connector-state-shape";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -31,7 +31,7 @@ type Answer = "continue" | "without";
 
 interface ConnectorSignInApprovalProps {
     approvalId: string;
-    request: { name: string; signedIn: boolean; slug: string; state: "closed" | "continued" | "declined" | "open" };
+    request: { name: string; signedIn: boolean; slug: string; source: "connector" | "server"; state: "closed" | "continued" | "declined" | "open" };
     threadId: Id<"threads">;
     tool: string;
 }
@@ -40,15 +40,15 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
-    const { name, signedIn, slug, state } = request;
+    const { name, signedIn, state } = request;
     const [answer, setAnswer] = useState<Answer | null>(null);
     // The answer that was refused because the request had been closed, before the live read said so.
     const [refusedAsClosed, setRefusedAsClosed] = useState(false);
     const closed = refusedAsClosed || state === "closed";
     const answered = answer !== null || state === "continued" || state === "declined";
     const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.respondToToolApproval.mutationOptions());
-    const { signIn, startingSlug } = useConnectorSignIn();
-    const starting = startingSlug === slug;
+    const { dialog, signIn, startingKey } = useConnectorSignIn();
+    const starting = startingKey === connectorStateKey(request);
 
     const respond = (next: Answer) => {
         setAnswer(next);
@@ -115,7 +115,7 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
                             <span className="sr-only">, {name}</span>
                         </Button>
                     ) : (
-                        <Button disabled={isPending || startingSlug !== undefined} onClick={() => signIn(slug)} size="sm">
+                        <Button disabled={isPending || startingKey !== undefined} onClick={() => signIn(request)} size="sm">
                             <KeyRound aria-hidden="true" />
                             {starting ? t`Opening…` : t`Sign in`}
                             <span className="sr-only">, {name}</span>
@@ -128,6 +128,7 @@ const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId,
                     </Button>
                 </div>
             )}
+            {dialog}
         </div>
     );
 };

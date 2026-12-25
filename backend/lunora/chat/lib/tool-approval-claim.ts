@@ -13,7 +13,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { loadActivePathTail } from "../../agent/branch-rows";
 import { isToolApprovalRunExpired } from "./tool-approval-cleanup";
-import type { ConnectorSignInCalls } from "./connector-sign-in-pause";
+import type { ConnectorSignInCalls, SignInTarget } from "./connector-sign-in-pause";
+import { signInTargetOf } from "./connector-sign-in-pause";
 import type { ToolRunConfig } from "./tool-run-config";
 import { admitOwnedThread, resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { findLiveGrant } from "../../agent/live-grant";
@@ -25,11 +26,11 @@ export type ClaimResult =
     | { kind: "already-resolved"; status: "approved" | "denied" | "pending"; streamId: string | null }
     | {
           config: ToolRunConfig;
-          /** Set when the request waits for a connector's sign-in: `respondToToolApproval` approves it only once that connector is signed in. */
-          connectorSignIn?: { slug: string; source: "connector" };
           kind: "claimed";
           ownerId: string;
           runId: Id<"toolApprovalRuns">;
+          /** Set when the request waits for a sign-in: `respondToToolApproval` approves it only once that connector or server is signed in. */
+          signIn?: SignInTarget;
           toolName: string | null;
       };
 
@@ -306,12 +307,14 @@ export const claimToolApproval = async (
     // Only ever widened to `true`: a further pause spreads this config, so every later continuation keeps it.
     const config = answeredByImpersonator ? { ...run.config, impersonated: true } : run.config;
 
+    const signIn = signInTargetOf(run);
+
     return {
         config,
-        ...(run.connectorSignIn !== undefined && { connectorSignIn: run.connectorSignIn }),
         kind: "claimed",
         ownerId: run.userId,
         runId: run._id,
+        ...(signIn && { signIn }),
         toolName: pending.toolName,
     };
 };
@@ -339,12 +342,12 @@ export const collectApprovalRequestIds = (savedMessages: ReadonlyArray<{ message
     return ids;
 };
 
-/** The requests among a run's saved ones that wait for a connector's sign-in (`calls`: tool call id → connector slug, from the run's own record). */
+/** The requests among a run's saved ones that wait for a sign-in (`calls`: tool call id → what to sign in to, from the run's own record), by kind. */
 export const collectConnectorSignIns = (
     savedMessages: ReadonlyArray<{ message?: { content?: unknown; role?: string } }> | undefined,
     calls: Readonly<ConnectorSignInCalls> | undefined,
-): { approvalId: string; slug: string }[] => {
-    const found: { approvalId: string; slug: string }[] = [];
+): { connectorSignIns: { approvalId: string; slug: string }[]; serverSignIns: { approvalId: string; name: string }[] } => {
+    const found = { connectorSignIns: [] as { approvalId: string; slug: string }[], serverSignIns: [] as { approvalId: string; name: string }[] };
 
     if (!calls) {
         return found;
@@ -360,13 +363,15 @@ export const collectConnectorSignIns = (
         }
 
         for (const part of content as StoredPart[]) {
-            const slug =
+            const target =
                 part.type === "tool-approval-request" && part.toolCallId !== undefined && Object.hasOwn(calls, part.toolCallId)
                     ? calls[part.toolCallId]
                     : undefined;
 
-            if (part.approvalId && slug !== undefined) {
-                found.push({ approvalId: part.approvalId, slug });
+            if (part.approvalId && target?.source === "connector") {
+                found.connectorSignIns.push({ approvalId: part.approvalId, slug: target.slug });
+            } else if (part.approvalId && target?.source === "server") {
+                found.serverSignIns.push({ approvalId: part.approvalId, name: target.name });
             }
         }
     }

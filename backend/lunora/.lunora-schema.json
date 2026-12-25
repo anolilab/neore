@@ -39875,6 +39875,20 @@
           "optional": true,
           "unique": false
         },
+        "serverSignIn": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "name": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "status": {
           "kind": "union",
           "nullable": false,
