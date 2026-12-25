@@ -745,6 +745,8 @@ msgid "{0} items were created. Skills, schedules and webhooks are switched off; 
 msgstr "Se crearon {0} elementos. Las skills, las programaciones y los webhooks están desactivados; actívalos uno a uno cuando estés listo."
 
 #. placeholder {0}: formatNumber(Math.max(1, Math.ceil(bytes / 1024)), i18n.locale)
+#. placeholder {0}: formatNumber(Math.max(1, Math.round(bytes / 1024)), i18n.locale)
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{0} KB"
 msgstr "{0} KB"
@@ -2460,6 +2462,10 @@ msgstr "Un chat que se ejecuta en tu ordenador no puede iniciar un chat lateral.
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A coding agent needs a repository to work on"
 msgstr "Un agente de programación necesita un repositorio en el que trabajar"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "A coding agent on your computer gets them too, if you let Neore share them there."
+msgstr "Un agente de programación en tu ordenador también las recibe, si permites que Neore las comparta allí."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A coding-agent chat runs on your computer and cannot be shared."
@@ -7551,6 +7557,10 @@ msgstr "Cambiado por un administrador"
 msgid "Changed on {hostLabel}"
 msgstr "Cambiado en {hostLabel}"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Changed since it was last sent ({deliveredAt}). The agent gets the new version with your next message."
+msgstr "Ha cambiado desde el último envío ({deliveredAt}). El agente recibirá la nueva versión con tu próximo mensaje."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "Cambiado desde este turno"
@@ -10774,6 +10784,10 @@ msgstr "No se pudo cargar esta configuración. Recarga la página para intentarl
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Could not load tools: {error}"
 msgstr "No se pudieron cargar las herramientas: {error}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Could not load what the agent was told."
+msgstr "No se pudo cargar lo que se le ha indicado al agente."
 
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Could not load where this memory came from."
@@ -18487,6 +18501,10 @@ msgstr "Objetivo: ejecutar hasta terminar"
 msgid "Goals"
 msgstr "Objetivos"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Goes to the agent with your next message."
+msgstr "Se enviará al agente con tu próximo mensaje."
+
 #: src/features/marketing/data/models-data.ts
 msgid "Good balance of cost and capability"
 msgstr "Buen equilibrio entre coste y capacidad"
@@ -21799,6 +21817,14 @@ msgstr "Si se deja vacío, es hoy."
 msgid "Left organization successfully"
 msgstr "Has salido de la organización"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: its file pattern looks like a secret"
+msgstr "omitido: su patrón de archivos parece un secreto"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "left out: too large to send"
+msgstr "omitido: demasiado grande para enviarlo"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Left to Right (LTR)"
 msgstr "De izquierda a derecha (LTR)"
@@ -22601,6 +22627,7 @@ msgstr "Cargando..."
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/files/files-tree.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/chat/thread/sent-secret-card.tsx
@@ -26609,6 +26636,10 @@ msgstr "No aprobado en este ordenador."
 msgid "Not attached:"
 msgstr "No adjuntado:"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Not available for this chat."
+msgstr "No disponible para este chat."
+
 #: src/features/tasks/components/task-unavailable-tools.tsx
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "No disponibles en esta ejecución: {list}. Estas herramientas pueden enviar o pagar, así que necesitan tu aprobación, y no había nadie para darla."
@@ -26839,6 +26870,10 @@ msgstr "No se inicia nada nuevo: ni respuestas, ni tareas, ni rutinas, ni contes
 #: src/features/marketing/landing-chat/site-links.ts
 msgid "Nothing to install"
 msgstr "Nada que instalar"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Nothing to send: you have no enabled skills of your own, and no rule files or team notes of yours apply to this chat."
+msgstr "Nada que enviar: no tienes habilidades propias activadas y ningún archivo de reglas ni nota de equipo tuya se aplica a este chat."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
@@ -33150,10 +33185,18 @@ msgstr "rtl"
 msgid "Rubric"
 msgstr "Rúbrica"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file"
+msgstr "Archivo de reglas"
+
 #. placeholder {0}: index + 1
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule file {0}"
 msgstr "Archivo de reglas {0}"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Rule file, name only"
+msgstr "Archivo de reglas, solo el nombre"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -35848,6 +35891,7 @@ msgid "Sizes of the largest shards"
 msgstr "Tamaños de los shards más grandes"
 
 #: src/features/chat/forward/forward-dialog.tsx
+#: src/features/chat/host/host-guidance.tsx
 #: src/features/evals/components/run-dialog.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Skill"
@@ -35945,6 +35989,10 @@ msgstr "Habilidades de {0}"
 #: src/features/skills/components/skills-page.tsx
 msgid "Skills views"
 msgstr "Vistas de habilidades"
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Skills, rules and notes"
+msgstr "Habilidades, reglas y notas"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
@@ -38410,6 +38458,10 @@ msgstr "Nombre del equipo"
 msgid "Team name is required"
 msgstr "El nombre del equipo es obligatorio"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "Team note"
+msgstr "Nota de equipo"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Team notes"
 msgstr "Notas de equipo"
@@ -39115,6 +39167,14 @@ msgstr "El agente no había abierto su sesión."
 msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
 msgstr "El agente no ha abierto su sesión o ha terminado. Espera a que esté listo e inténtalo de nuevo."
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this."
+msgstr "El agente ya tiene esto."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent has this. Last sent {deliveredAt}."
+msgstr "El agente ya tiene esto. Último envío: {deliveredAt}."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "El agente está terminando una acción en el navegador, que puede durar más de un minuto. Vuelve a intentarlo en breve."
@@ -39190,6 +39250,10 @@ msgstr "El agente inicia una sesión nueva con un resumen de este chat."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "El agente sigue recordando toda la conversación, incluidos los turnos posteriores. Tu próximo mensaje le indicará que se restauraron archivos."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "The agent was told that earlier skills and rules no longer apply. They are withdrawn, not removed from its memory, until its session ends."
+msgstr "Se le indicó al agente que las habilidades y reglas anteriores ya no se aplican. Están retiradas, pero no se borran de su memoria hasta que termine su sesión."
 
 #: src/features/chat/move/move-copy.ts
 msgid "The agent was working on a message."
@@ -41448,6 +41512,10 @@ msgstr "Este ordenador no pudo leer esos ajustes. No se envió nada."
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Este ordenador no reanudó su propia sesión, así que se transfirió la conversación"
 
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer does not share your skills and rule files with its agents. To change that, open the Neore app there, go to This computer, and turn on “Let Neore send my skills and project rules to coding agents on this computer”."
+msgstr "Este ordenador no comparte tus habilidades ni archivos de reglas con sus agentes. Para cambiarlo, abre allí la app de Neore, ve a «This computer» y activa «Let Neore send my skills and project rules to coding agents on this computer»."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer has no settings file for the agents you picked."
 msgstr "Este ordenador no tiene un archivo de ajustes para los agentes que elegiste."
@@ -41508,6 +41576,10 @@ msgstr "Este ordenador solo se puede usar en algunos proyectos y ninguno está d
 #: src/features/devices/components/devices-settings.tsx
 msgid "This computer may only be used in some projects. Choose the project to start the agent in."
 msgstr "Este ordenador solo se puede usar en algunos proyectos. Elige el proyecto en el que iniciar el agente."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "This computer may only work on other projects, so its agent is told nothing here."
+msgstr "Este ordenador solo puede trabajar en otros proyectos, así que aquí no se le indica nada a su agente."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This computer must be paired first."
@@ -42749,6 +42821,10 @@ msgstr "Los tokens usados en tu propio endpoint no se cobran como créditos. Los
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Tokyo"
 msgstr "Tokio"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Told to the agent"
+msgstr "Indicado al agente"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "tone"
@@ -47134,6 +47210,10 @@ msgstr "Tu descarga está lista. Si no se abrió, usa este enlace:"
 #: src/features/chat/core/hooks/use-prompt-link-draft.ts
 msgid "Your draft is kept. The prompt from the link was not added."
 msgstr "Tu borrador se conserva. No se añadió el prompt del enlace."
+
+#: src/features/chat/host/host-guidance.tsx
+msgid "Your enabled skills are too large to send. Turn some off, and the rest go with your next message."
+msgstr "Tus habilidades activadas son demasiado grandes para enviarlas. Desactiva algunas y el resto se enviará con tu próximo mensaje."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Your export will include: profile, settings, conversations, files metadata, prompts, and usage history. The download link expires in 7 days."
