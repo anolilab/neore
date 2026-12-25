@@ -5070,7 +5070,6 @@ msgstr "Applying..."
 msgid "approval"
 msgstr "approval"
 
-#: src/features/chat/thread-list/thread-node.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Approval"
 msgstr "Approval"
@@ -7663,10 +7662,6 @@ msgstr "Chats see the name and this line, and read the file when it applies."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "Chats that use its models will stop working until you pick another model."
-
-#: src/features/chat/shared/shared-view-switch.tsx
-msgid "Chats to show"
-msgstr "Chats to show"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -23816,7 +23811,6 @@ msgstr "Milestone: {0}"
 msgid "Min"
 msgstr "Min"
 
-#: src/features/chat/shared/shared-view-switch.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Mine"
@@ -25589,10 +25583,6 @@ msgstr "No data"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "No Data"
 msgstr "No Data"
-
-#: src/features/chat/header/thread-download-button.tsx
-msgid "No data to export"
-msgstr "No data to export"
 
 #: src/features/evals/components/evals-page.tsx
 msgid "No datasets yet"
@@ -30617,10 +30607,6 @@ msgstr "Query complexity tiers assigned by the routing engine"
 msgid "Query usage analytics and costs"
 msgstr "Query usage analytics and costs"
 
-#: src/features/chat/thread-list/thread-node.tsx
-msgid "Question"
-msgstr "Question"
-
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/components/model-detail-page.tsx
@@ -34881,7 +34867,7 @@ msgstr "Share your workflow with the community. Others can browse, view, and for
 msgid "shared"
 msgstr "shared"
 
-#: src/features/chat/shared/shared-view-switch.tsx
+#: src/features/chat/thread-list/section-bar.tsx
 msgid "Shared"
 msgstr "Shared"
 
@@ -42279,6 +42265,10 @@ msgstr "To do"
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "To review"
+msgstr "To review"
+
 #. placeholder {0}: device.name
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
@@ -43950,6 +43940,7 @@ msgstr "Uruguay"
 msgid "US"
 msgstr "US"
 
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/projects/components/project-usage-summary.tsx
@@ -45867,7 +45858,6 @@ msgstr "Workflows"
 
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
-#: src/features/chat/thread-list/section-bar.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx

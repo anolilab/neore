@@ -173,11 +173,15 @@ const isInLinkedGroup = (groups: ThreadGroup[], id: unknown): boolean =>
 
 /**
  * Whether a drag must be ignored: nothing is reordered or moved while the list is the stored placeholder rather than live data,
- * and nothing is dragged from or onto a stand-in group even then, nor in a search group with linked hits.
+ * and nothing is dragged from or onto a stand-in group even then, nor in a search group with linked hits. A chat can
+ * still be dragged out of a group that says so (`canDragOut`).
  */
 export const isDragBlocked = (groups: ThreadGroup[], isPlaceholderData: boolean, activeId: unknown, overId: unknown): boolean =>
     isPlaceholderData ||
-    isInPlaceholderGroup(groups, activeId) ||
+    isInPlaceholderGroup(
+        groups.filter((group) => group.canDragOut !== true),
+        activeId,
+    ) ||
     isInPlaceholderGroup(groups, overId) ||
     isInLinkedGroup(groups, activeId) ||
     isInLinkedGroup(groups, overId);

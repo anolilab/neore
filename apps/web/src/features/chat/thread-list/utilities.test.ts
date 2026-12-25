@@ -194,6 +194,17 @@ describe("isDragBlocked", () => {
         expect(isDragBlocked(groups, false, "a", "held")).toBe(true);
     });
 
+    it("lets a chat be dragged out of To review, but not reordered in it or dropped onto it", () => {
+        const review = [
+            ...groups,
+            { canDragOut: true, groupType: "toReview", isPlaceholder: true, threads: [{ threadId: "r1" }, { threadId: "r2" }], title: "To review" },
+        ] as ThreadGroup[];
+
+        expect(isDragBlocked(review, false, "r1", "project-p1")).toBe(false);
+        expect(isDragBlocked(review, false, "r1", "r2")).toBe(true);
+        expect(isDragBlocked(review, false, "a", "r1")).toBe(true);
+    });
+
     it("blocks every drag in a search group with a linked hit, since a drop saves the whole group's order", () => {
         const searched = [
             {
