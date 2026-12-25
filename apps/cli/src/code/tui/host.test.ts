@@ -3,6 +3,7 @@
  * tests are skipped (CI builds none for the CLI). The model is a scripted server on this computer; no provider is reached.
  * How to run them: `docs/agents/cli-terminal-ui.md`.
  */
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
@@ -19,6 +20,8 @@ const CTRL_D = "\u{4}";
 const CTRL_N = "\u{E}";
 const CTRL_X = "\u{18}";
 const CTRL_Y = "\u{19}";
+/** Nobody else on this computer sleeps for just as long. */
+const LONG_COMMAND = `sleep ${String(100_000 + process.pid)}`;
 
 interface Message {
     content?: unknown;
@@ -43,6 +46,10 @@ const answerTo = (messages: ReadonlyArray<Message>): Record<string, unknown> => 
 
     if (prompt.includes("write")) {
         return call("write_file", { content: "hello\nworld\n", path: "made.txt" });
+    }
+
+    if (prompt.includes("take long")) {
+        return call("bash", { command: LONG_COMMAND });
     }
 
     if (prompt.includes("run")) {
@@ -70,8 +77,8 @@ describe.skipIf(HOST === "")("neore code with the real agent", () => {
     let server: Server;
     let env: Record<string, string>;
     const runs: TerminalRun[] = [];
-    const open = async (): Promise<TerminalRun> => {
-        const run = new TerminalRun(bench, { agent: HOST, env, rows: 30 });
+    const open = async (more: Record<string, string> = {}): Promise<TerminalRun> => {
+        const run = new TerminalRun(bench, { agent: HOST, env: { ...env, ...more }, rows: 30 });
 
         runs.push(run);
         await run.sees("Ready");
@@ -190,6 +197,22 @@ describe.skipIf(HOST === "")("neore code with the real agent", () => {
         expect(again.screen).toContain("| I am the scripted model.");
         again.type(CTRL_D);
         await again.ended();
+    });
+
+    it("ends the command it runs when the program fails", async () => {
+        const run = await open({ NODE_OPTIONS: `--import=${bench.faulty}` });
+        const commands = (): string => spawnSync("/usr/bin/pgrep", ["-f", LONG_COMMAND], { encoding: "utf8" }).stdout;
+
+        run.type("take long\r");
+        await run.sees("Ctrl-Y  allow this once");
+        run.type(CTRL_Y);
+        await run.sees("[running] Run: sleep");
+        // The clock of the turn draws the screen, so this is looked at again.
+        await run.until(() => commands() !== "");
+        process.kill(run.pid, "SIGXCPU");
+        expect(await run.ended()).toEqual({ code: 1, signal: 0 });
+        expect(run.screen).toContain("Error: planted");
+        expect(commands()).toBe("");
     });
 
     it("lists and stops a background process, cancels a turn, and leaves nothing behind", async () => {

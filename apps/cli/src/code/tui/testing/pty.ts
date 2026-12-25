@@ -89,17 +89,6 @@ export class Workbench {
         });
     }
 
-    /** Resolves once no agent runs: one that is killed takes a moment to be gone. */
-    public async agentsGone(): Promise<void> {
-        const until = Date.now() + WAIT_LIMIT_MS;
-
-        while (this.liveAgents().length > 0 && Date.now() < until) {
-            await new Promise<void>((resolve) => {
-                setImmediate(resolve);
-            });
-        }
-    }
-
     public remove(): void {
         rmSync(this.folder, { force: true, recursive: true });
     }

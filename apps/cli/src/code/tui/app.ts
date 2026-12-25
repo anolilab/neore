@@ -173,6 +173,8 @@ export class CodeApp {
 
     private frameMs = MIN_FRAME_MS;
 
+    private hasCrashed = false;
+
     private isLeaveArmed = false;
 
     private isPasteStalled = false;
@@ -257,6 +259,9 @@ export class CodeApp {
         this.terminal.open({
             onContinue: () => {
                 this.redraw();
+            },
+            onCrash: (error) => {
+                this.onCrash(error);
             },
             onExit: () => {
                 // Nothing waits for it any more, so it is not asked first. It is a no-op for an agent that has ended.
@@ -474,6 +479,24 @@ export class CodeApp {
         };
 
         work.then(draw).catch(draw);
+    }
+
+    /**
+     * An error nobody caught, in a program that may be half broken. The commands of the agent run in process groups of their own, so
+     * the agent has to end them: it is stopped as always, and by force only when that takes too long.
+     */
+    private onCrash(error: unknown): void {
+        // One is told: what the first broke may go on failing until the agent has ended.
+        if (!this.hasCrashed) {
+            this.hasCrashed = true;
+            this.context.io.stderr.write(`${readable(error instanceof Error ? (error.stack ?? error.message) : String(error), this.options)}\n`);
+            // Nothing more is read: another frame could fail the same way.
+            this.connection.close(new Error("The program failed."));
+        }
+
+        if (!this.isLeaving) {
+            this.leave(EXIT.error);
+        }
     }
 
     private leave(code: number): void {

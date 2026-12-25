@@ -11,6 +11,8 @@ export type StopSignal = "SIGHUP" | "SIGQUIT" | "SIGTERM" | "SIGUSR2";
 export interface TerminalListeners {
     /** The program is in the foreground again after `suspend` or a stop from outside: everything has to be drawn anew. */
     onContinue: () => void;
+    /** An error nobody caught. The terminal has been given back, and the program goes on for as long as its orderly end takes. */
+    onCrash: (error: unknown) => void;
     /** The process ends now, whatever the reason: only what is done at once is done. */
     onExit: () => void;
     onInput: (text: string) => void;
@@ -69,10 +71,9 @@ export class TtyTerminal implements Terminal {
     public open(listeners: TerminalListeners): void {
         this.listeners = listeners;
         this.isOpen = true;
-        // `exit` is the net under every other way out (an error nobody caught, `process.exit`); the monitor comes before the error
-        // is printed, so it is printed on the ordinary screen.
+        // `exit` is the net under every other way out (`process.exit`, a loop with nothing left in it).
         process.on("exit", this.onExit);
-        process.on("uncaughtExceptionMonitor", this.restoreNow);
+        process.on("uncaughtException", this.onCrash);
 
         for (const signal of STOP_SIGNALS) {
             process.on(signal, this.onStopSignal);
@@ -116,7 +117,7 @@ export class TtyTerminal implements Terminal {
         }
 
         process.off("exit", this.onExit);
-        process.off("uncaughtExceptionMonitor", this.restoreNow);
+        process.off("uncaughtException", this.onCrash);
         this.listeners = undefined;
     }
 
@@ -165,6 +166,11 @@ export class TtyTerminal implements Terminal {
 
         this.enter();
         this.listeners?.onContinue();
+    };
+
+    private readonly onCrash = (error: unknown): void => {
+        this.restoreNow();
+        this.listeners?.onCrash(error);
     };
 
     private readonly onData = (chunk: Buffer | string): void => {

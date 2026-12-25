@@ -26,6 +26,8 @@ const UNSEEN = /[\u{1B}\u{202E}\u{200B}]/u;
 // eslint-disable-next-line no-control-regex -- any colour or weight, which is every style but the reset
 const ANY_STYLE = /\u{1B}\[[1-9][\d;]*m/u;
 
+const RUNNING = /runs (\d+)\./u;
+
 // The program's signals, pseudo-terminals and shells here are POSIX ones.
 describe.skipIf(process.platform === "win32")("neore code on a terminal", () => {
     let bench: Workbench;
@@ -465,15 +467,33 @@ describe.skipIf(process.platform === "win32")("neore code on a terminal", () => 
             await expectRestored(run, signal === "SIGTERM" ? 143 : 129);
         });
 
-        it("takes an agent that will not go with it when it fails", async () => {
+        it("still has the agent end its command when it fails", async () => {
+            const run = await open({ env: { NODE_OPTIONS: `--import=${bench.faulty}` } });
+
+            run.type("command\r");
+            await run.sees("| runs ");
+
+            const command = Number(RUNNING.exec(run.screen)?.[1]);
+
+            process.kill(run.pid, "SIGXCPU");
+            await expectRestored(run, 1);
+            expect(run.screen).toContain("Error: planted");
+            expect(() => process.kill(command, 0)).toThrow("ESRCH");
+        });
+
+        it("ends an agent that will not go by force when it fails", async () => {
             const run = await open({ env: { NODE_OPTIONS: `--import=${bench.faulty}` } });
 
             run.type("stubborn\r");
             await run.sees("stuck");
             process.kill(run.pid, "SIGXCPU");
-            expect(await run.ended()).toEqual({ code: 1, signal: 0 });
-            await bench.agentsGone();
-            expect(bench.liveAgents()).toEqual([]);
+            await run.sees("Error: planted");
+            // A second failure changes nothing: the agent still has its time. A signal does not wait for it.
+            process.kill(run.pid, "SIGXCPU");
+            await run.sees("Stopping the agent");
+            process.kill(run.pid, "SIGTERM");
+            await expectRestored(run, 1);
+            expect(run.screen.split("Error: planted")).toHaveLength(2);
         });
 
         it("ends with its agent when the terminal goes away", async () => {

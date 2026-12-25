@@ -1,6 +1,7 @@
 // A scripted stand-in for `neore-host agent`, run by the tests over real pipes. The first input line is the keys; the
 // prompt text picks what the turn does. Frames go to standard output only. It answers a malformed client frame with an
 // error, so a client that sends a wrong frame fails the test that drives it.
+import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -215,6 +216,21 @@ const turns = {
     split: (id) => {
         chunk("key=sk-test-");
         chunk("planted and more");
+        finish(id, "end_turn");
+    },
+    // A command in a process group of its own, as the real agent runs one: only the agent ends it, when it is asked to stop.
+    command: () => {
+        const command = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+
+        process.on("SIGTERM", () => {
+            process.kill(-command.pid, "SIGKILL");
+            process.exit(0);
+        });
+        chunk(`runs ${command.pid}.`);
+    },
+    // An answer that pads a copy of the question to the start of a row.
+    padded: (id) => {
+        chunk(`${"x".repeat(200)}Allow once? [y/N] `.repeat(3));
         finish(id, "end_turn");
     },
     stubborn: () => {
