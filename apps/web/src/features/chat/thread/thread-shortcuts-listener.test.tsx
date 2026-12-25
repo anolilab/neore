@@ -4,6 +4,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -138,21 +139,22 @@ describe("thread shortcuts", () => {
         state.confirmBeforeDelete = true;
     });
 
-    it("the read shortcut turns the open chat's mark around, for its owner and only once it was answered", () => {
-        const press = () => fireEvent.keyDown(document.body, { code: "KeyU", ctrlKey: true, key: "U", shiftKey: true });
+    it("the read shortcut turns the open chat's mark around, for its owner and only once it was answered", async () => {
+        const user = userEvent.setup();
+        const press = async () => await user.keyboard("{Control>}{Shift>}U{/Shift}{/Control}");
         const { rerender } = render(listener({ isUnseen: false, lastReplyAt: 20 }));
 
-        press();
+        await press();
         expect(state.markUnread).toHaveBeenCalledWith("t1", 20);
 
         rerender(listener({ isUnseen: true, lastReplyAt: 20 }));
-        press();
+        await press();
         expect(state.markRead).toHaveBeenCalledWith("t1");
 
         rerender(listener({ isOwner: false, lastReplyAt: 20 }));
-        press();
+        await press();
         rerender(listener());
-        press();
+        await press();
         expect(state.markUnread).toHaveBeenCalledTimes(1);
         expect(state.markRead).toHaveBeenCalledTimes(1);
     });
