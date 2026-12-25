@@ -32,6 +32,24 @@ A file inside another file is not read: not a spreadsheet embedded in a
 presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
 gives its list of files and the text of its plain-text entries.
 
+## XML limits
+
+The XML parts of a document (Word styles, OpenDocument, EPUB, OPML, PowerPoint, Office
+metadata, MathML in HTML, JATS and DocBook formulas) are read with a copy of the roxmltree
+parser that bounds its own cost. A part is refused, never cut short, when:
+
+- one element has more than 4,096 attributes, or declares more than 4,096 namespaces;
+- the namespaces copied into nested elements, and the prefix lookups among them, add up to more
+  than 1 M steps or 16 times the part's size, whichever is larger;
+- entity references (an EPUB's packaging files may declare entities) expand to more than 8 MiB
+  or 8 times the part's size, whichever is larger.
+
+Real files stay far under these: the widest element in Word, Excel, PowerPoint and OpenDocument
+files has about 40 attributes. What a refused part does depends on the part: a main document
+part (an ODT or ODP `content.xml`, an OPML file, an EPUB's packaging files) fails the whole
+document, a PowerPoint slide is dropped (a deck of such slides reads as empty), and a style,
+metadata or formula part is left out of the result.
+
 ## How the backend reaches it
 
 The Worker is **private**: it has no `workers.dev` URL and no route. The

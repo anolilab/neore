@@ -41,6 +41,19 @@ ingestion.
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
   slide listed twice, with zip entries that share bytes, or with XML namespace
   declarations the check cannot follow (PowerPoint writes none such).
+- XML is read with a patched roxmltree (`vendor/roxmltree/`, changes in its `PATCHES.md`),
+  because the cost is in the parser: the duplicate-attribute check was quadratic, every
+  element that declares a namespace copied all those in scope, and entity expansion was
+  unbounded. `ParsingOptions` has budgets, with defaults, because xberg only ever builds
+  its options as `ParsingOptions { allow_dtd: true, ..Default::default() }` or calls
+  `Document::parse`: 4,096 attributes (and namespace declarations) per element,
+  `max(1 M, 16 x input bytes)` namespace steps and `max(8 MiB, 8 x input bytes)` bytes of
+  entity expansion per document. A part over a budget is refused, not truncated. The
+  cases are in `src/xml_attacks.rs`; their timings need `cargo test --release`
+  (`test:rust` runs them). An xberg or roxmltree bump must re-apply `PATCHES.md`.
+  Not covered, because the cost is outside roxmltree: xberg copies a JATS or DocBook
+  formula's start tag with a quadratic scan of its own (65,000 attributes: 3.4 s), and its
+  HTML reader takes 0.7 s for a custom element of 65,000 attributes.
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.

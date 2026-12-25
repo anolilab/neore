@@ -63,3 +63,9 @@ codegen-units = 1
 # drops the name section afterwards.
 strip = "debuginfo"
 panic = "abort"
+
+[patch.crates-io]
+# xberg parses Word styles, OpenDocument, EPUB, OPML, PowerPoint, Office metadata and MathML with
+# roxmltree, which has no bound on attributes per element, on inherited namespaces or on entity
+# expansion. The patched copy refuses those (see vendor/roxmltree/PATCHES.md). Re-apply the patches on a bump.
+roxmltree = { path = "vendor/roxmltree" }

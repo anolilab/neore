@@ -14,6 +14,8 @@ mod shape;
 mod slides;
 #[cfg(test)]
 mod test_fixtures;
+#[cfg(test)]
+mod xml_attacks;
 
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;

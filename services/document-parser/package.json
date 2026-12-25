@@ -13,7 +13,7 @@
         "lint:types": "tsc --noEmit",
         "lint:types:fast": "tsrs --noEmit",
         "test": "pnpm run test:rust && pnpm run test:worker",
-        "test:rust": "cargo test --locked",
+        "test:rust": "cargo test --locked && cargo test --locked --release xml_attacks -- --test-threads=1",
         "test:worker": "vitest run"
     },
     "devDependencies": {

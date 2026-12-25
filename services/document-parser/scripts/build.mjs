@@ -42,9 +42,12 @@ const newestInput = () => {
         join(packageDir, "Cargo.lock"),
         join(packageDir, ".cargo", "config.toml"),
         fileURLToPath(import.meta.url),
-        ...readdirSync(join(packageDir, "src"), { recursive: true, withFileTypes: true })
-            .filter((entry) => entry.isFile())
-            .map((entry) => join(entry.parentPath, entry.name)),
+        // `vendor/roxmltree` is compiled into the module too.
+        ...["src", join("vendor", "roxmltree", "src")].flatMap((directory) =>
+            readdirSync(join(packageDir, directory), { recursive: true, withFileTypes: true })
+                .filter((entry) => entry.isFile())
+                .map((entry) => join(entry.parentPath, entry.name)),
+        ),
     ];
 
     return Math.max(...files.filter((file) => existsSync(file)).map((file) => statSync(file).mtimeMs));
