@@ -417,7 +417,7 @@ export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean |
 };
 
 /** Whether the run's session organization could not be confirmed (`setRunSessionOrganizationUnknown`): what a fact it learns must not be filed under. */
-export const runSessionOrganizationUnknown = (ctx: object): boolean => (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true;
+const runSessionOrganizationUnknown = (ctx: object): boolean => (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true;
 
 /**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best

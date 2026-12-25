@@ -211,12 +211,13 @@ export const rememberFactFor = async (
     // Nothing is saved and the prompt is not claimed, so the user can ask again, when the fact has no organization to be filed under:
     // the run's cannot be told and the chat names none (it would be filed as the person's own), or the person no longer belongs to it
     // (nothing could read the fact).
-    const member =
+    const unfileable =
         organization === null
-            ? null
-            : await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId: organization, userId: args.userId }).catch(() => null);
+            ? sessionOrganizationUnknown === true
+            : (await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId: organization, userId: args.userId }).catch(() => null)) ===
+              null;
 
-    if (organization === null ? sessionOrganizationUnknown === true : member === null) {
+    if (unfileable) {
         return { facts: [], status: "unavailable" };
     }
 
