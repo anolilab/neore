@@ -71,7 +71,7 @@ export const pullSchema = z.object({
     autoCompleteSetBy: identitySchema.nullish(),
     closedBy: identitySchema.nullish(),
     closedDate: z.string().nullish(),
-    completionOptions: z.object({ mergeStrategy: z.string().nullish() }).nullish(),
+    completionOptions: z.object({ deleteSourceBranch: z.boolean().nullish(), mergeStrategy: z.string().nullish() }).nullish(),
     createdBy: identitySchema.nullish(),
     creationDate: z.string(),
     description: z.string().nullish(),

@@ -8,9 +8,20 @@ import z from "zod/v4";
 
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
-import type { CursorPage, Discussion, PullRequestRef, PullRequestReview, ReviewThread, ThreadComment } from "../types";
+import { sendInParts } from "../labels-reviewers";
+import { discard } from "../response";
+import type {
+    CursorPage,
+    Discussion,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
+    PullRequestRef,
+    PullRequestReview,
+    ReviewThread,
+    ThreadComment,
+} from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
-import type { AzureContext, Iteration, Me } from "./azure-context";
+import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
 import { identitySchema, inParallel, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
 import { toMs } from "./shared";
@@ -89,6 +100,10 @@ const requireThread = (threadId: string): string => {
 
     return threadId;
 };
+
+/** The people and groups on a pull request, but for the ones who declined. */
+export const reviewersOf = (pull: Pull): string[] =>
+    (pull.reviewers ?? []).filter((reviewer) => reviewer.hasDeclined !== true).map((reviewer) => loginOf(reviewer));
 
 const pageOf = <T>(items: T[], after: string | null): CursorPage<T> => {
     const asked = Number(after ?? 0);
@@ -291,7 +306,75 @@ export const createReviewCalls = (context: AzureContext) => {
         return { complete, people };
     };
 
+    const requestReviewers = async (request: HostRequest, ref: PullRequestRef, logins: string[]): Promise<void> => {
+        const wanted = [...new Set(logins.map((login) => login.toLowerCase()))];
+
+        if (wanted.length === 0 || wanted.length > MAX_REVIEWERS_PER_CALL || wanted.some((login) => !isReviewerLogin(login))) {
+            throw new HostApiError("Not a list of account names", 422);
+        }
+
+        const pull = await context.readPull(request, ref);
+        const asked = new Set((pull.reviewers ?? []).map((reviewer) => loginOf(reviewer).toLowerCase()));
+        // Adding someone a second time could take their vote back.
+        const missing = wanted.filter((login) => !asked.has(login));
+
+        if (missing.length === 0) {
+            return;
+        }
+
+        const { complete, people } = await findPeople(request, pull.repository.project.id, missing);
+        const unknown = missing.filter((login) => !people.has(login));
+
+        if (unknown.length > 0) {
+            throw new HostApiError("Not a member of the project", 422, false, {
+                detail: complete
+                    ? `Nobody in a team of this project has the account name ${unknown.join(", ")}.`
+                    : `This project has more people than are looked through here, and ${unknown.join(", ")} was not among them. Add them on Azure DevOps.`,
+            });
+        }
+
+        const ids = [...people.values()];
+        const added = await context.write(request, `${context.pullPath(ref)}/reviewers`, z.object({ value: z.array(identitySchema) }), "review request", {
+            json: ids.map((id) => {
+                return { id };
+            }),
+            method: "POST",
+        });
+
+        if (ids.some((id) => added.value.every((reviewer) => !sameId(reviewer.id, id)))) {
+            throw unconfirmed("review request");
+        }
+    };
+
     return {
+        /** Azure DevOps takes one label and one person to remove in a call, so a change goes out as several. A label it does not know is made. */
+        changeLabelsAndReviewers: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            { addLabels, addReviewers, removeLabels, removeReviewers }: LabelsAndReviewersChange,
+        ): Promise<LabelsAndReviewers> => {
+            const path = context.pullPath(ref);
+            const { reviewers } = await context.readPull(request, ref);
+            const leaving = new Set(removeReviewers.map((login) => login.toLowerCase()));
+            const removed = (reviewers ?? []).filter((reviewer) => leaving.has(loginOf(reviewer).toLowerCase()));
+            const refusal = await sendInParts([
+                ...addLabels.map((name) => async () => {
+                    await discard(await context.ask(request, `${path}/labels`, { json: { name }, method: "POST" }));
+                }),
+                ...removeLabels.map((name) => async () => {
+                    await discard(await context.ask(request, `${path}/labels/${encodeURIComponent(name)}`, { method: "DELETE" }));
+                }),
+                ...(addReviewers.length > 0 ? [async () => await requestReviewers(request, ref, addReviewers)] : []),
+                ...removed.map(({ id }) => async () => {
+                    await discard(await context.ask(request, `${path}/reviewers/${encodeURIComponent(id)}`, { method: "DELETE" }));
+                }),
+            ]);
+            const after = await context.readPull(request, ref).catch(() => {
+                throw unconfirmed("change");
+            });
+
+            return { labels: (after.labels ?? []).map(({ name }) => name), reviewers: reviewersOf(after), ...(refusal !== undefined && { refusal }) };
+        },
         editComment: async (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }): Promise<void> => {
             const { comment, thread } = partsOf(commentId);
             const path = `${context.pullPath(ref)}/threads/${thread}/comments/${comment}`;
@@ -337,45 +420,7 @@ export const createReviewCalls = (context: AzureContext) => {
 
             return { id: `${thread}:${String(reply.id)}` };
         },
-        requestReviewers: async (request: HostRequest, ref: PullRequestRef, logins: string[]): Promise<void> => {
-            const wanted = [...new Set(logins.map((login) => login.toLowerCase()))];
-
-            if (wanted.length === 0 || wanted.length > MAX_REVIEWERS_PER_CALL || wanted.some((login) => !isReviewerLogin(login))) {
-                throw new HostApiError("Not a list of account names", 422);
-            }
-
-            const pull = await context.readPull(request, ref);
-            const asked = new Set((pull.reviewers ?? []).map((reviewer) => loginOf(reviewer).toLowerCase()));
-            // Adding someone a second time could take their vote back.
-            const missing = wanted.filter((login) => !asked.has(login));
-
-            if (missing.length === 0) {
-                return;
-            }
-
-            const { complete, people } = await findPeople(request, pull.repository.project.id, missing);
-            const unknown = missing.filter((login) => !people.has(login));
-
-            if (unknown.length > 0) {
-                throw new HostApiError("Not a member of the project", 422, false, {
-                    detail: complete
-                        ? `Nobody in a team of this project has the account name ${unknown.join(", ")}.`
-                        : `This project has more people than are looked through here, and ${unknown.join(", ")} was not among them. Add them on Azure DevOps.`,
-                });
-            }
-
-            const ids = [...people.values()];
-            const added = await context.write(request, `${context.pullPath(ref)}/reviewers`, z.object({ value: z.array(identitySchema) }), "review request", {
-                json: ids.map((id) => {
-                    return { id };
-                }),
-                method: "POST",
-            });
-
-            if (ids.some((id) => added.value.every((reviewer) => !sameId(reviewer.id, id)))) {
-                throw unconfirmed("review request");
-            }
-        },
+        requestReviewers,
         reviewSubmittedAt: async (request: HostRequest, ref: PullRequestRef, reviewId: string): Promise<number> => {
             const standing = await readReviews(request, ref);
             const review = standing.find((item) => item.id === reviewId);

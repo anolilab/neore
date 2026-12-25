@@ -231,6 +231,25 @@ describe("asking for reviewers", () => {
         expect(endless.writes()).toEqual([]);
     });
 
+    it("change with the labels in one go: a call for each label, the people by their ids", async () => {
+        const { request, writes } = organization({
+            ...routes,
+            [`DELETE ${PULL}/labels/needs%20work`]: {},
+            [`DELETE ${PULL}/reviewers/${GRACE.id}`]: {},
+            [`POST ${PULL}/labels`]: { name: "ui" },
+            [PULL]: [pull({ reviewers: [{ ...GRACE, vote: 0 }] }), pull(), pull({ labels: [{ name: "ui" }], reviewers: [{ ...member, vote: 0 }] })],
+        });
+        const change = { addLabels: ["ui"], addReviewers: ["linus@acme.test"], removeLabels: ["needs work"], removeReviewers: [GRACE.uniqueName] };
+
+        await expect(driver.changeLabelsAndReviewers?.(request, REF, change)).resolves.toEqual({ labels: ["ui"], reviewers: [member.uniqueName] });
+        expect(writes().map((entry) => `${entry.method} ${entry.path.replace(PULL, "")}`)).toEqual([
+            "POST /labels",
+            "DELETE /labels/needs%20work",
+            "POST /reviewers",
+            `DELETE /reviewers/${GRACE.id}`,
+        ]);
+    });
+
     it("asks nobody when one name is unknown", async () => {
         const { request, writes } = organization(routes);
 

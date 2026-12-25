@@ -4,6 +4,7 @@ import { api } from "@neore/backend/api";
 import { ago, DAY, HOUR, MINUTE } from "../clock";
 import type { LunoraFixture } from "../lunora";
 import { lunora } from "../lunora";
+import { getActivePersona, sessionFor } from "../session";
 import { developFixtures } from "./workspace";
 
 const supported = { degradation: "none", supported: true } as const;
@@ -15,7 +16,8 @@ const HOST = {
             checks: { approveRuns: supported, requiredState: supported, rerun: supported },
             freshness: { conditionalPolling: supported, webhooks: supported },
             inbox: { drafts: supported, mine: supported, needsMyReview: supported, readyToMerge: supported },
-            merge: { auto: supported, now: supported, stack: supported },
+            labels: { edit: supported },
+            merge: { auto: supported, deleteSourceBranch: supported, now: supported, squashMessage: supported, stack: supported },
             pullRequest: {
                 checks: supported,
                 commits: supported,
@@ -25,6 +27,7 @@ const HOST = {
                 edit: supported,
                 files: supported,
                 guide: supported,
+                maintainerEdits: supported,
             },
             review: {
                 batchedSubmit: supported,
@@ -37,7 +40,7 @@ const HOST = {
                 verdictRequestChanges: supported,
                 viewedMarks: supported,
             },
-            reviewers: { request: supported },
+            reviewers: { remove: supported, request: supported },
         },
         reportedAt: ago(HOUR),
         version: 1,
@@ -253,13 +256,22 @@ const VIEWED: Viewed = { endCursor: null, files: [{ path: "src/hooks/use-thread-
 export const MERGE_CLEAN: Merge = {
     autoMergeAllowed: true,
     autoMergeEnabled: false,
+    branchDeletion: "offered",
     methods: ["squash", "merge", "rebase"],
     stack: null,
     state: "clean",
     status: "ok",
 };
 
-export const MERGE_BLOCKED: Merge = { autoMergeAllowed: true, autoMergeEnabled: true, methods: ["squash"], stack: null, state: "blocked", status: "ok" };
+export const MERGE_BLOCKED: Merge = {
+    autoMergeAllowed: true,
+    autoMergeEnabled: true,
+    branchDeletion: "offered",
+    methods: ["squash"],
+    stack: null,
+    state: "blocked",
+    status: "ok",
+};
 
 /** #482 on top of a stack of three: merging it lands #480 and #481 too; #479 at the bottom has merged already. */
 export const MERGE_STACKED: Merge = {
@@ -360,6 +372,7 @@ export interface DevelopReviewOptions {
     guide?: Guide | null;
     heldRuns?: HeldRuns;
     merge?: Merge;
+    pull?: ReturnOf<typeof api.source_control.functions.getPullRequest>;
     threads?: Threads;
 }
 
@@ -371,6 +384,7 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
     return [
         ...developFixtures(),
         lunora(api.source_control.functions.getDevelopHost, { connected: true, host: HOST } as never),
+        ...(options.pull === undefined ? [] : [lunora(api.source_control.functions.getPullRequest, options.pull)]),
         lunora(api.source_control.functions.getPullRequestFiles, {
             // The comparison the host read the page at: the pull request's own head and base, so line actions are offered.
             comparison: { baseBranch: "main", baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567", headSha: HEAD_SHA },
@@ -393,8 +407,50 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
         lunora(api.source_control.review_drafts.getReviewDraft, options.draft === undefined ? null : options.draft),
         lunora(api.source_control.merge_functions.getMergeStatus, options.merge ?? MERGE_CLEAN),
         lunora(api.source_control.guide_functions.getGuide, options.guide === undefined ? GUIDE : options.guide),
+        lunora(api.source_control.issue_functions.getIssueFilterOptions, () => ({
+            labels: [
+                { color: "d73a4a", name: "bug" },
+                { color: "0e8a16", name: "performance" },
+                { color: null, name: "sidebar" },
+            ],
+            people: ["ada", "grace", "linus"],
+            readAs: sessionFor(getActivePersona())?.user.id ?? "",
+            status: "ok" as const,
+        })),
         lunora(api.devices.functions.listDevices, []),
         lunora(api.source_control.freshness.listWatchedRepositories, { limit: 20, watched: [] }),
         lunora(api.source_control.freshness.refreshWatchedRepositories, { polled: 0, status: "ok" }),
     ];
+};
+
+/** A change from a fork whose author lets the maintainers push to it. */
+export const FORKED_PULL: NonNullable<DevelopReviewOptions["pull"]> = {
+    detail: {
+        additions: 12,
+        authorLogin: "linus",
+        baseBranch: "main",
+        baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+        body: "Fixes the title of an archived thread.",
+        bodyTruncated: false,
+        changedFiles: 5,
+        commitCount: 1,
+        createdAt: ago(DAY),
+        deletions: 3,
+        draft: false,
+        headBranch: "archived-titles",
+        headInBaseRepository: false,
+        headSha: HEAD_SHA,
+        labels: ["bug", "sidebar"],
+        maintainerEdits: true,
+        mergeState: "clean",
+        number: 482,
+        repository: "acme/storefront",
+        reviewers: ["ada", "grace"],
+        state: "open",
+        title: "Keep the title of an archived thread",
+        updatedAt: ago(HOUR),
+        url: "https://github.com/acme/storefront/pull/482",
+    },
+    leftOut: { commits: 0, files: 0 },
+    status: "ok",
 };

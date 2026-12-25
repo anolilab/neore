@@ -267,6 +267,7 @@ describe("the merge status of a stacked pull request", () => {
         vi.spyOn(DEVELOP_DRIVER, "getMergeStatus").mockResolvedValue({
             autoMergeAllowed: true,
             autoMergeEnabled: false,
+            branchDeletion: "none",
             methods: ["squash"],
             stack: STACK,
             state: "clean",
@@ -275,6 +276,7 @@ describe("the merge status of a stacked pull request", () => {
         expect(await asUser().action(getMergeStatus as never, ref as never)).toEqual({
             autoMergeAllowed: true,
             autoMergeEnabled: false,
+            branchDeletion: "none",
             methods: ["squash"],
             stack: STACK,
             state: "clean",

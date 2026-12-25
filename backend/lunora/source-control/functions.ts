@@ -65,7 +65,9 @@ const vDetail = v.object({
     headBranch: v.string(),
     headInBaseRepository: v.boolean(),
     headSha: v.string(),
+    labels: v.optional(v.array(v.string())),
     lineCountsUnknown: v.optional(v.literal(true)),
+    maintainerEdits: v.optional(v.boolean()),
     mergeState: v.optional(
         v.union(
             v.literal("behind"),
@@ -79,6 +81,7 @@ const vDetail = v.object({
     ),
     number: v.number(),
     repository: v.string(),
+    reviewers: v.optional(v.array(v.string())),
     state: v.union(v.literal("closed"), v.literal("merged"), v.literal("open")),
     title: v.string(),
     updatedAt: v.number(),

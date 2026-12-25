@@ -13,6 +13,7 @@ import {
     developReviewFixtures,
     DISCUSSIONS_TO_SETTLE,
     DRAFT,
+    FORKED_PULL,
     GUIDE,
     HEAD_SHA,
     MARKS_KEPT_IN_NEORE,
@@ -293,6 +294,34 @@ export const MergeConfirm: Story = {
 
         // The dialog fades (on a phone, slides) in: wait for the end of it rather than judging its first frame.
         await waitFor(() => expect(note).toBeVisible(), PAGE_WAIT);
+        await expect(screen.getByRole("checkbox", { name: "Delete the branch ada/thread-title-cache after the merge" })).not.toBeChecked();
+        await expect(screen.getByRole("textbox", { name: "Commit title" })).toBeVisible();
+    },
+};
+
+/** A pull request from a fork: who may push to its branch is shown and switched here. */
+export const ForkMaintainerEdits: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ pull: FORKED_PULL }) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("switch", { name: "Let maintainers push to this branch" }, PAGE_WAIT)).toBeChecked();
+        await expect(canvas.getByText("Reviewers: ada, grace")).toBeVisible();
+    },
+};
+
+/** Labels and reviewers change in one dialog and one save. */
+export const LabelsAndReviewers: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Labels and reviewers" }, PAGE_WAIT));
+
+        const dialog = within(await screen.findByRole("dialog", { name: "Labels and reviewers" }, PAGE_WAIT));
+        const save = await dialog.findByRole("button", { name: "Save" });
+
+        await expect(save).toHaveAttribute("aria-disabled", "true");
+        await userEvent.type(dialog.getByRole("combobox", { name: "Labels" }), "bug");
+        await userEvent.click(await screen.findByRole("option", { name: "bug" }, PAGE_WAIT));
+        await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled", "true"));
     },
 };
 

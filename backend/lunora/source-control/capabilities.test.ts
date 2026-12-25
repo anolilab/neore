@@ -17,8 +17,11 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "inbox.needsMyReview": true,
     "inbox.readyToMerge": true,
     "issues.read": true,
+    "labels.edit": true,
     "merge.auto": true,
+    "merge.deleteSourceBranch": true,
     "merge.now": true,
+    "merge.squashMessage": true,
     "merge.stack": true,
     "pullRequest.checks": true,
     "pullRequest.commits": true,
@@ -29,6 +32,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "pullRequest.edit": true,
     "pullRequest.files": true,
     "pullRequest.guide": true,
+    "pullRequest.maintainerEdits": true,
     "pullRequest.revert": true,
     "repository.readFiles": true,
     "review.batchedSubmit": true,
@@ -41,6 +45,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "review.verdictComment": true,
     "review.verdictRequestChanges": true,
     "review.viewedMarks": true,
+    "reviewers.remove": true,
     "reviewers.request": true,
 };
 

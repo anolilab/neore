@@ -63,8 +63,8 @@ msgstr "„{0}” wystartuje, gdy jego zależności zostaną ukończone"
 
 #. placeholder {0}: i18n.number(MAX_LOGIN)
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "\"{badLogin}\" is not a valid login. A login starts with a letter or digit, has at most {0} characters, and uses only letters, digits, and single hyphens or underscores."
-msgstr "„{badLogin}” nie jest prawidłowym loginem. Login zaczyna się od litery lub cyfry, ma co najwyżej {0} znaków i zawiera tylko litery, cyfry oraz pojedyncze myślniki lub podkreślenia."
+#~ msgid "\"{badLogin}\" is not a valid login. A login starts with a letter or digit, has at most {0} characters, and uses only letters, digits, and single hyphens or underscores."
+#~ msgstr "„{badLogin}” nie jest prawidłowym loginem. Login zaczyna się od litery lub cyfry, ma co najwyżej {0} znaków i zawiera tylko litery, cyfry oraz pojedyncze myślniki lub podkreślenia."
 
 #: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" cannot be attached: this file type is not supported."
@@ -1362,6 +1362,15 @@ msgstr "{hostLabel} nie mógł ich scalić: {0}"
 msgid "{hostLabel} could not merge these."
 msgstr "{hostLabel} nie mógł ich scalić."
 
+#. placeholder {0}: answer.refusal
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "{hostLabel} did not take these: {names}. It says: {0}"
+msgstr "{hostLabel} nie przyjął: {names}. Odpowiedź: {0}"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "{hostLabel} did not take these: {names}. What you see now is what it has."
+msgstr "{hostLabel} nie przyjął: {names}. Teraz widzisz to, co jest tam zapisane."
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
 msgstr "{hostLabel} nie wymienia tego {requestNoun} w jego stosie, więc nie można go tu scalić."
@@ -1385,6 +1394,10 @@ msgstr "{hostLabel} scala je w tle. Nie są jeszcze scalone."
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "Brak połączenia z {hostLabel}."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "{hostLabel} is set to delete the branch {headBranch} with this merge."
+msgstr "{hostLabel} ma ustawione usunięcie gałęzi {headBranch} wraz z tym scaleniem."
 
 #. placeholder {0}: current.leftOut
 #: src/features/develop/components/guide-tab.tsx
@@ -1559,7 +1572,7 @@ msgstr "jeszcze {left}"
 msgid "{local} your time today"
 msgstr "Dziś {local} twojego czasu"
 
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Proś o co najwyżej # recenzenta naraz.} few {Proś o co najwyżej # recenzentów naraz.} many {Proś o co najwyżej # recenzentów naraz.} other {Proś o co najwyżej # recenzenta naraz.}}"
 
@@ -2790,6 +2803,10 @@ msgstr "Opiekun repozytorium ukrył ten komentarz."
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
 msgstr "Wiadomość przychodzi z aplikacji czatu, kropka przesuwa się w dół do agenta, a odpowiedź pojawia się w tym samym czacie."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "A message needs a title."
+msgstr "Wiadomość musi mieć tytuł."
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "A message you send here is queued, and it is sent after you resume the reply."
@@ -7423,7 +7440,7 @@ msgstr "Kanada"
 #: src/features/coding-agents/components/setup-fix-dialog.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -9298,6 +9315,7 @@ msgid "Commit finished"
 msgstr "Commit zakończony"
 
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/develop/components/merge-panel.tsx
 msgid "Commit message"
 msgstr "Komunikat commita"
 
@@ -9328,6 +9346,10 @@ msgstr "Commituj zmiany, które wprowadziłeś w tym czacie, i wypchnij je. Wyko
 "6. Przed wypchnięciem sprawdź, dokąd idzie push i co zawiera. Znajdź repozytorium, do którego ten czat ma publikować, i potwierdź, że rzeczywisty cel pusha gałęzi to dokładnie to repozytorium, bez wypisywania adresu URL, który może zawierać dane logowania. Sprawdź, że żadne mapowanie pusha nie kieruje gałęzi o tej samej nazwie na inną gałąź. Wypisz commity, które push by opublikował, oraz commity, które pull request dodałby do swojej gałęzi bazowej (domyślnej, chyba że otwarty pull request tej gałęzi ma inną). Jeśli cel jest nieoczekiwany lub jest ich kilka, albo commit nie pochodzi z tego czatu lub nie możesz tego stwierdzić, zatrzymaj się i zapytaj mnie. Nie przepisuj wspólnej historii, by go usunąć. Potem wypchnij gałąź pod jej własną nazwą do sprawdzonego celu, bez dołączania tagów. Nie rób force-push i nie pomijaj hooków git ani podpisywania commitów.\n"
 "7. Jeśli gałąź nie ma otwartego pull requestu, otwórz go do domyślnej gałęzi, z tytułem i opisem, które napiszesz sam. Opis mówi, co się zmieniło, dlaczego i jak to przetestowano. Jeśli gałąź ma już otwarty pull request, nie otwieraj kolejnego; push go zaktualizuje.\n"
 "8. Odpowiedz linkiem do pull requestu, SHA commita i sprawdzeniami, które uruchomiłeś."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Commit title"
+msgstr "Tytuł commita"
 
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Commits"
@@ -12851,6 +12873,10 @@ msgstr "Usunąć zadanie „{deleteTitle}”?"
 msgid "Delete Team"
 msgstr "Usuń zespół"
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Delete the branch {branch} after the merge"
+msgstr "Usuń gałąź {branch} po scaleniu"
+
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bot-computer-status.tsx
 msgid "Delete the computer of {0}"
@@ -15116,8 +15142,8 @@ msgid "Enter the host name only, without https://."
 msgstr "Wpisz samą nazwę hosta, bez https://."
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
-msgstr "Wpisz loginy osób, które {hostLabel} ma poprosić o recenzję tego {requestNoun}. Już poproszeni recenzenci pozostają poproszeni."
+#~ msgid "Enter the logins of the people {hostLabel} should ask to review this {requestNoun}. Reviewers already requested stay requested."
+#~ msgstr "Wpisz loginy osób, które {hostLabel} ma poprosić o recenzję tego {requestNoun}. Już poproszeni recenzenci pozostają poproszeni."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Enter to send, Shift+Enter for a new line."
@@ -15597,6 +15623,10 @@ msgstr "Wszystko z planu Team"
 #: src/features/chat/thread/paused-banner.tsx
 msgid "Everything is paused. Nothing new starts until you resume."
 msgstr "Wszystko jest wstrzymane. Nic nowego nie ruszy, dopóki nie wznowisz."
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Everything you change here is saved on this {requestNoun} at once."
+msgstr "Wszystko, co tu zmienisz, zostanie zapisane razem: {requestNoun}."
 
 #: src/features/chat/thread-list/runner-filter-items.tsx
 msgid "Everywhere"
@@ -21848,8 +21878,14 @@ msgid "Label (optional)"
 msgstr "Etykieta (opcjonalnie)"
 
 #: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
+#: src/features/develop/components/pull-request-view.tsx
 msgid "Labels"
 msgstr "Etykiety"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Labels and reviewers"
+msgstr "Etykiety i recenzenci"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -22271,6 +22307,10 @@ msgstr "Zostaw wiadomość"
 msgid "Leave all unchecked to search every indexed file."
 msgstr "Pozostaw wszystko niezaznaczone, aby przeszukać każdy zindeksowany plik."
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Leave both empty and {hostLabel} words the commit."
+msgstr "Zostaw oba pola puste, a {hostLabel} sam opisze commit."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Leave ChatGPT. Take your chats with you."
 msgstr "Zostaw ChatGPT. Zabierz swoje czaty."
@@ -22397,6 +22437,10 @@ msgstr "Zezwól na uruchomienie"
 #: src/features/develop/components/held-runs.tsx
 msgid "Let it run: {0}"
 msgstr "Zezwól na uruchomienie: {0}"
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Let maintainers push to this branch"
+msgstr "Pozwól opiekunom wypychać zmiany do tej gałęzi"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -23302,8 +23346,8 @@ msgid "Login updated"
 msgstr "Login zaktualizowany"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Logins"
-msgstr "Loginy"
+#~ msgid "Logins"
+#~ msgstr "Loginy"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "Logins saved for the agent's browser. Signing in with them comes in a later update: the server will type the password into the site, and the AI never sees it."
@@ -23626,6 +23670,14 @@ msgstr "Zachowaj oryginalną strukturę"
 #: src/features/workflow/types/index.ts
 msgid "Maintain subject consistency across generations"
 msgstr "Zachowaj spójność obiektu między generacjami"
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Maintainers may no longer push to this branch."
+msgstr "Opiekunowie nie mogą już wypychać zmian do tej gałęzi."
+
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Maintainers may push to this branch now."
+msgstr "Opiekunowie mogą teraz wypychać zmiany do tej gałęzi."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Major improvements in reasoning and instruction following"
@@ -24376,6 +24428,10 @@ msgstr "Scalone czaty zostaną zarchiwizowane"
 msgid "Merged into a similar memory"
 msgstr "Scalone z podobnym wspomnieniem"
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "Merged on {hostLabel}, and the branch {headBranch} is deleted."
+msgstr "Scalono w {hostLabel}, a gałąź {headBranch} usunięto."
+
 #. placeholder {0}: shortList(pullRequests)
 #: src/features/develop/components/stack-merge.tsx
 msgid "Merged on {hostLabel}: {0}."
@@ -24384,6 +24440,10 @@ msgstr "Scalono na {hostLabel}: {0}."
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "Scalono w {hostLabel}."
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "Merged on {hostLabel}. The branch {headBranch} could not be deleted: delete it there."
+msgstr "Scalono w {hostLabel}. Nie udało się usunąć gałęzi {headBranch}: usuń ją tam."
 
 #. placeholder {0}: String(STACK_MERGE_MAX)
 #: src/features/develop/components/stack-merge.tsx
@@ -27237,6 +27297,10 @@ msgstr "Nie dodano teraz: naraz dodawanych jest {MAX_IMPORT_PER_REQUEST} serwer�
 msgid "Not added: the list of servers is full"
 msgstr "Nie dodano: lista serwerów jest pełna"
 
+#: src/features/develop/components/pull-request-actions-panel.tsx
+msgid "Not all of it was changed"
+msgstr "Nie wszystko zostało zmienione"
+
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not answered"
 msgstr "Bez odpowiedzi"
@@ -27263,7 +27327,7 @@ msgstr "Niedostępne w tym uruchomieniu: {list}. Te narzędzia mogą wysyłać l
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
-#: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Not changed"
 msgstr "Bez zmian"
 
@@ -33108,8 +33172,8 @@ msgid "Repository to watch"
 msgstr "Repozytorium do obserwowania"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Request"
-msgstr "Poproś"
+#~ msgid "Request"
+#~ msgstr "Poproś"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Request changes"
@@ -33124,8 +33188,8 @@ msgid "Request Data Export"
 msgstr "Poproś o eksport danych"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Request reviewers"
-msgstr "Poproś recenzentów"
+#~ msgid "Request reviewers"
+#~ msgstr "Poproś recenzentów"
 
 #: src/lib/toast.ts
 msgid "Request timed out"
@@ -33148,8 +33212,8 @@ msgid "Requesting..."
 msgstr "Wysyłanie żądania..."
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Requesting…"
-msgstr "Wysyłanie prośby…"
+#~ msgid "Requesting…"
+#~ msgstr "Wysyłanie prośby…"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 #: src/features/settings/components/chat/usage-settings.tsx
@@ -33632,8 +33696,8 @@ msgid "Review our privacy policy and data processing practices"
 msgstr "Zapoznaj się z naszą polityką prywatności i praktykami przetwarzania danych"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
-msgid "Review requested on {hostLabel}."
-msgstr "Poproszono o recenzję w {hostLabel}."
+#~ msgid "Review requested on {hostLabel}."
+#~ msgstr "Poproszono o recenzję w {hostLabel}."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Review requested on a pull request"
@@ -33680,6 +33744,14 @@ msgstr "Recenzja: {reason}"
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Reviewer note"
 msgstr "Uwaga recenzenta"
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Reviewers"
+msgstr "Recenzenci"
+
+#: src/features/develop/components/pull-request-view.tsx
+msgid "Reviewers: {reviewers}"
+msgstr "Recenzenci: {reviewers}"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -34260,6 +34332,7 @@ msgstr "Arabia Saudyjska"
 #: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
@@ -34457,6 +34530,7 @@ msgid "Saved memories"
 msgstr "Zapisane wspomnienia"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Saved on {hostLabel}."
 msgstr "Zapisano w {hostLabel}."
 
@@ -34512,6 +34586,7 @@ msgstr "Zapisywanie..."
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
@@ -43012,6 +43087,10 @@ msgstr "To zastępuje całe zapisane zasady. Nie można pokazać, co zawierały,
 msgid "This reply cannot be paused. You can stop it instead."
 msgstr "Tej odpowiedzi nie można wstrzymać. Możesz ją zamiast tego zatrzymać."
 
+#: src/features/develop/components/merge-panel.tsx
+msgid "This repository deletes the branch {branch} by itself once it is merged."
+msgstr "To repozytorium samo usuwa gałąź {branch} po scaleniu."
+
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."
 msgstr "To repozytorium jest już na liście."
@@ -44483,6 +44562,7 @@ msgid "Type @ to refer to a connected text node or image"
 msgstr "Wpisz @, aby odwołać się do połączonego węzła tekstowego lub obrazu"
 
 #: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/pull-request-labels-action.tsx
 msgid "Type a label's exact name."
 msgstr "Wpisz dokładną nazwę etykiety."
 
@@ -44513,6 +44593,10 @@ msgstr "Rodzaj elementu"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Type some visible text to save this message."
 msgstr "Wpisz widoczny tekst, aby zapisać tę wiadomość."
+
+#: src/features/develop/components/pull-request-labels-action.tsx
+msgid "Type the login of the person to ask, without an @."
+msgstr "Wpisz login osoby, bez @."
 
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx
 msgid "Type to search"

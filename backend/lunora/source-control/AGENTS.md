@@ -74,6 +74,8 @@
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
 
+- **Labels, reviewers, branches** (`labels-reviewers.ts`) — one save is one call of the driver, which reads again: the host's state is the answer, never what was asked. A label
+  is looked up first where the host would make it up. `deleteSourceBranch` is checked by the DRIVER right before the merge (`branchDeletion`), whatever the page offered.
 - **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it: the person
   confirms the exact list, `stackChange` re-reads it in `beforeWrite` and refuses any difference, and `bypass_rules` is the literal `false`, no
   argument anywhere. Read [the whole rule](../../../docs/agents/backend-source-control.md#stack-merge) before changing it.

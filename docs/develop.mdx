@@ -72,6 +72,24 @@ page does not show them. A mark goes back to "changed since" when a push
 changes that file. Marks are deleted two weeks after Neore sees the pull
 request merged or closed, and at the latest 90 days after your last one.
 
+## Labels, reviewers and who may push
+
+**Labels and reviewers** changes both in one dialog and one save, and
+then shows what the host has. If the host passes over a part of the
+change (a GitLab project on the free tier takes one reviewer, say),
+Develop names it. On GitHub and GitLab a label has to exist in the
+repository; Azure DevOps makes a new one.
+
+For a change from a fork, **Let maintainers push to this branch** shows
+what the author chose and switches it. Azure DevOps has no such setting.
+
+## Merge options
+
+The merge dialog offers to delete the branch, unless it is protected,
+the default branch, in another repository, or the branch another open
+pull request is to merge into: GitHub would close that one. With a squash you can also
+word the commit. Leave both fields empty and the host words it.
+
 ## Open comments count as findings
 
 On GitLab and Azure DevOps a comment on the change as a whole can be

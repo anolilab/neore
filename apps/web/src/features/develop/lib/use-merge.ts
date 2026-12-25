@@ -51,7 +51,13 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
             onSettled: async (outcome) => await refresh(...(outcome?.status === "rejected" ? ["pull", "merge"] : ["merge"])),
         }),
         merge: useMutation({
-            mutationFn: async (input: { expected: MergeComparison; headSha: string; method: MergeMethod }) => await merge({ ...address, ...input }),
+            mutationFn: async (input: {
+                commit?: { body: string; title: string };
+                deleteSourceBranch?: boolean;
+                expected: MergeComparison;
+                headSha: string;
+                method: MergeMethod;
+            }) => await merge({ ...address, ...input }),
             // A merge the host may have taken is refreshed too: the page then shows what the host says.
             onSettled: async () => await refresh("pull", "merge", "checks"),
         }),

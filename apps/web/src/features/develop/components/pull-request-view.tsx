@@ -229,6 +229,8 @@ const PullRequestView = ({
     const tabLabels: Record<DevelopTab, string> = { checks: t`Checks`, commits: t`Commits`, description: t`Description`, files: t`Files`, guide: t`Guide` };
     const stateLabels = { closed: t`Closed`, merged: t`Merged`, open: t`Open` };
     const href = safeExternalUrl(detail.url);
+    const labels = detail.labels ?? [];
+    const reviewers = (detail.reviewers ?? []).join(", ");
 
     return (
         <article aria-labelledby="develop-pr-title" className="space-y-4">
@@ -268,6 +270,16 @@ const PullRequestView = ({
                     )}
                     <span className="text-muted-foreground">{t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}</span>
                 </p>
+                {labels.length > 0 && (
+                    <ul aria-label={t`Labels`} className="flex flex-wrap gap-1">
+                        {labels.map((label) => (
+                            <li key={label}>
+                                <Badge variant="outline">{label}</Badge>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {reviewers !== "" && <p className="text-muted-foreground text-sm">{t`Reviewers: ${reviewers}`}</p>}
             </header>
             {(pull.isError || refreshRefused) && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -295,6 +307,7 @@ const PullRequestView = ({
                     baseBranch={detail.baseBranch}
                     baseSha={detail.baseSha ?? ""}
                     capabilities={host.capabilities}
+                    headBranch={detail.headBranch}
                     headSha={detail.headSha}
                     hostLabel={host.label}
                     requestNoun={requestNoun}
@@ -311,6 +324,9 @@ const PullRequestView = ({
                     editing: holdEdit,
                     ...(detail.baseSha !== undefined &&
                         detail.baseSha !== "" && { expected: { baseBranch: detail.baseBranch, baseSha: detail.baseSha, headSha: detail.headSha } }),
+                    labels: detail.labels ?? [],
+                    ...(detail.maintainerEdits !== undefined && { maintainerEdits: detail.maintainerEdits }),
+                    reviewers: detail.reviewers ?? [],
                     stale: headerStale,
                     state: detail.state,
                     title: detail.title,

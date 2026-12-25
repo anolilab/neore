@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useAction } from "@/lib/lunora/crpc";
 
+import type { LabelsAndReviewersChange } from "./labels-reviewers";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
 
@@ -16,7 +17,8 @@ export const usePullRequestActions = (address: PullRequestAddress) => {
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
     const edit = useAction(api.source_control.pull_request_actions.editPullRequest);
-    const requestReviewers = useAction(api.source_control.pull_request_actions.requestReviewers);
+    const changeLabelsAndReviewers = useAction(api.source_control.pull_request_actions.changeLabelsAndReviewers);
+    const setMaintainerEdits = useAction(api.source_control.pull_request_actions.setMaintainerEdits);
     const revert = useAction(api.source_control.pull_request_actions.revertPullRequest);
     // The open pull request and the inbox rows of this account both show titles and the list of open requests.
     const refresh = async () =>
@@ -53,10 +55,16 @@ export const usePullRequestActions = (address: PullRequestAddress) => {
                 await refreshIfChanged(outcome, error);
             },
         }),
-        requestReviewers: useMutation({
+        labelsAndReviewers: useMutation({
             networkMode: "always",
             retry: 0,
-            mutationFn: async (logins: string[]) => await requestReviewers({ ...address, logins }),
+            mutationFn: async (change: LabelsAndReviewersChange) => await changeLabelsAndReviewers({ ...address, ...change }),
+            onSettled: refreshIfChanged,
+        }),
+        maintainerEdits: useMutation({
+            networkMode: "always",
+            retry: 0,
+            mutationFn: async (allowed: boolean) => await setMaintainerEdits({ ...address, allowed }),
             onSettled: refreshIfChanged,
         }),
         revert: useMutation({

@@ -17,7 +17,7 @@ import { AZURE_COMMIT_LIMIT, AZURE_FILE_LIMIT, createFileReads } from "./azure-f
 import { createMergeCalls, DESCRIPTION_MAX_CHARS, isMerged, mergeStateNow } from "./azure-merge";
 import { createPolicyReads } from "./azure-policies";
 import { azureFileReader } from "./azure-repo-files";
-import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
+import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL, reviewersOf } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
 import { createWorkItemReader } from "./azure-work-items";
 import { BODY_MAX_CHARS, clampPage, requireDefaultBranch, toMs } from "./shared";
@@ -66,11 +66,14 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
                 "The work items of the repository's project: Azure DevOps keeps them for a project, not for a repository. Their rich text is shown as plain text.",
             ),
         },
+        labels: { edit: divergent("One call for each label. A label that does not exist yet is made.") },
         merge: {
             auto: divergent(
                 "Azure DevOps merges whatever is on the branch once its policies are met: commits pushed after you turned it on are merged too. With nothing left to wait for, it merges at once.",
             ),
+            deleteSourceBranch: NATIVE,
             now: divergent("Merge, squash and rebase. The semi-linear merge of Azure DevOps is not offered."),
+            squashMessage: NATIVE,
             stack: NOT_OFFERED,
         },
         pullRequest: {
@@ -83,6 +86,8 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             edit: divergent("A description is at most 4000 characters."),
             files: NATIVE,
             guide: NATIVE,
+            // Who may push to a fork is a permission of the fork there, not of the pull request.
+            maintainerEdits: NOT_OFFERED,
             revert: NATIVE,
         },
         repository: { readFiles: NATIVE },
@@ -102,6 +107,7 @@ const AZURE_CAPABILITIES: HostCapabilityReport = {
             viewedMarks: synthetic("Kept in Neore: Azure DevOps has no viewed marks another app can set."),
         },
         reviewers: {
+            remove: NATIVE,
             request: divergent("Finds members of the project's teams by the email address they sign in with, up to 100 teams and 2000 members of each."),
         },
     },
@@ -210,12 +216,14 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             headBranch: branchOf(pull.sourceRefName),
             headInBaseRepository: pull.forkSource == null,
             headSha: pull.head,
+            labels: (pull.labels ?? []).map((label) => label.name),
             // Counting them takes both versions of every file.
             lineCountsUnknown: true,
             ...(state === "merged" && closedAt > 0 && { mergedAt: closedAt }),
             mergeState: mergeStateNow(pull),
             number: pull.pullRequestId,
             repository: ref.repository,
+            reviewers: reviewersOf(pull),
             state,
             title: pull.title,
             // The newest time the host gives: the last push it tried to merge, or the end.

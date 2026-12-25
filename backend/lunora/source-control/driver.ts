@@ -25,6 +25,8 @@ import type {
     InboxPage,
     InboxSection,
     BackgroundMerge,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
     MergedPullRequest,
     MergeMethod,
     MergeRequest,
@@ -90,6 +92,11 @@ export interface HostDriver {
     /** The `Authorization` header the host's API takes for a token; `Bearer <token>` when left out. */
     readonly authorization?: (token: string) => string;
     /**
+     * Changes labels and reviewers in as few calls as the host takes, then reads them again: what comes back is what the host has. A
+     * label the repository does not have is refused where the host would make it up. Optional, with `labels.edit`.
+     */
+    changeLabelsAndReviewers?: (request: HostRequest, ref: PullRequestRef, change: LabelsAndReviewersChange) => Promise<LabelsAndReviewers>;
+    /**
      * Compares the head commit `headSha` with the base branch `baseBranch` of the pull request's repository. By the commit,
      * not the head's branch name: a fork's branch is not in this repository, its commit is in the host's network.
      */
@@ -153,6 +160,7 @@ export interface HostDriver {
     /**
      * Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. The call checks only the head, so
      * `beforeWrite` runs immediately before it (after the head is validated): the caller's base check, which narrows the window to the write.
+     * Asked to delete the source branch, it refuses before the merge unless `getMergeStatus` would offer that.
      */
     mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<MergedPullRequest>;
     /**
@@ -237,6 +245,8 @@ export interface HostDriver {
         headSha: string,
         beforeWrite?: () => Promise<void>,
     ) => Promise<void>;
+    /** Lets the repository's maintainers push to the branch of a pull request from another repository, or stops it. With `pullRequest.maintainerEdits`. */
+    setMaintainerEdits?: (request: HostRequest, ref: PullRequestRef, allowed: boolean) => Promise<void>;
     setThreadResolved: (request: HostRequest, ref: PullRequestRef, threadId: string, resolved: boolean) => Promise<void>;
     /**
      * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after

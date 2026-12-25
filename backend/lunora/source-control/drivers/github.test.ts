@@ -454,6 +454,7 @@ describe("github capability report", () => {
             "freshness",
             "inbox",
             "issues",
+            "labels",
             "merge",
             "pullRequest",
             "repository",

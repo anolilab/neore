@@ -5,17 +5,6 @@ import { useLingui } from "@lingui/react/macro";
 import type { IssueStateFilter } from "@neore/backend/source-control/issue-types";
 import { isIssuePerson, ISSUE_LABEL_MAX_CHARS, ISSUE_ME, ISSUE_NOBODY, ISSUE_STATES, ISSUE_TEXT_MAX_CHARS } from "@neore/backend/source-control/issue-types";
 import { Button } from "@neore/ui/components/button";
-import {
-    Combobox,
-    ComboboxChip,
-    ComboboxChips,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-    ComboboxList,
-    ComboboxPopup,
-    ComboboxValue,
-} from "@neore/ui/components/combobox";
 import { Input } from "@neore/ui/components/input";
 import cn from "@neore/ui/utils/cn";
 import { BookMarked, ListFilter } from "lucide-react";
@@ -28,8 +17,8 @@ import type { IssuesSearch } from "../lib/issues-search";
 import { activeFilters } from "../lib/issues-search";
 import { repoOf } from "../lib/search";
 import { useIssueFilterOptions, useIssueRepositories } from "../lib/use-issues";
-import FilterCombobox, { stopsEscape, withTyped } from "./filter-combobox";
-import { LabelDot } from "./issue-parts";
+import ChipsCombobox from "./chips-combobox";
+import FilterCombobox from "./filter-combobox";
 
 /** A pause this long in typing sends the search: each one is a request the host counts. */
 const TYPING_PAUSE_MS = 350;
@@ -88,76 +77,6 @@ const TextFilter = ({ onArrowDown, onChange, value }: { onArrowDown: () => void;
             type="search"
             value={draft}
         />
-    );
-};
-
-const LabelsFilter = ({
-    colors,
-    onChange,
-    onOpen,
-    options,
-    value,
-}: {
-    colors: ReadonlyMap<string, string | null>;
-    onChange: (labels: string[]) => void;
-    onOpen: () => void;
-    options: ReadonlyArray<string>;
-    value: string[];
-}) => {
-    const { t } = useLingui();
-    const [typed, setTyped] = useState("");
-    const known = [...value.filter((name) => !options.includes(name)), ...options];
-
-    return (
-        <Combobox
-            autoHighlight
-            items={withTyped(known, typed, isLabel)}
-            multiple
-            onInputValueChange={(next: string, details) => {
-                if (!stopsEscape(details)) {
-                    setTyped(next);
-                }
-            }}
-            onOpenChange={(open: boolean) => {
-                if (open) {
-                    onOpen();
-                }
-            }}
-            onValueChange={(next: string[], details) => {
-                if (!stopsEscape(details)) {
-                    onChange(next);
-                }
-            }}
-            value={value}
-        >
-            <ComboboxChips className="w-full sm:w-auto sm:min-w-44">
-                <ComboboxValue>
-                    {(labels: string[]) => (
-                        <>
-                            {labels.map((label) => (
-                                <ComboboxChip aria-label={label} key={label}>
-                                    {label}
-                                </ComboboxChip>
-                            ))}
-                            <ComboboxInput aria-label={t`Labels`} placeholder={labels.length === 0 ? t`Labels` : undefined} />
-                        </>
-                    )}
-                </ComboboxValue>
-            </ComboboxChips>
-            <ComboboxPopup aria-label={t`Labels`}>
-                <ComboboxEmpty>{t`Type a label's exact name.`}</ComboboxEmpty>
-                <ComboboxList>
-                    {(item: string) => (
-                        <ComboboxItem key={item} value={item}>
-                            <span className="flex min-w-0 items-center gap-2">
-                                <LabelDot color={colors.get(item) ?? null} />
-                                <span className="truncate">{item}</span>
-                            </span>
-                        </ComboboxItem>
-                    )}
-                </ComboboxList>
-            </ComboboxPopup>
-        </Combobox>
     );
 };
 
@@ -290,8 +209,12 @@ const IssueFilters = ({
                             options={[ISSUE_ME, ISSUE_NOBODY, ...people]}
                             value={search.assignee}
                         />
-                        <LabelsFilter
+                        <ChipsCombobox
+                            accepts={isLabel}
+                            className="sm:w-auto sm:min-w-44"
                             colors={new Map(labels.map((label) => [label.name, label.color]))}
+                            emptyText={t`Type a label's exact name.`}
+                            label={t`Labels`}
                             onChange={(next) => onSearchChange({ ...search, labels: next.length === 0 ? undefined : next })}
                             onOpen={wantOptions}
                             options={labels.map((label) => label.name)}

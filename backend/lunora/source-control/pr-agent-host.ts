@@ -14,6 +14,7 @@ import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import type { HostDriver } from "./driver";
 import type { HostTokenOutcome } from "./host-token";
+import { problemWith, sendLabelsAndReviewers } from "./labels-reviewers";
 import type { OpenHost } from "./open-host";
 import { openHost } from "./open-host";
 import { stackOrUnreadable } from "./drivers/github-stack";
@@ -29,6 +30,9 @@ import type {
     ConfirmedStack,
     CursorPage,
     Discussion,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
+    MergedPullRequest,
     MergeMethod,
     PullRequestDetail,
     PullRequestEdit,
@@ -270,8 +274,10 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
                 draft: detail.draft,
                 headBranch: detail.headBranch,
                 headSha: detail.headSha,
+                labels: detail.labels ?? [],
                 number: ref.number,
                 repository: ref.repository,
+                reviewers: detail.reviewers ?? [],
                 state: detail.state,
                 title: detail.title,
                 url: detail.url,
@@ -879,6 +885,24 @@ export const editForAgent = async (
     return !sent && written.status === "unconfirmed" ? { status: "host_error" } : written;
 };
 
+/** Changes labels and reviewers of the linked pull request, and hands back what the host has afterwards. */
+export const changeLabelsAndReviewersForAgent = async (
+    dependencies: PullRequestAgentDependencies,
+    wanted: WantedPullRequest,
+    change: LabelsAndReviewersChange,
+): Promise<AgentWriteOutcome<LabelsAndReviewers & { notApplied: string[] }> | { problem: string; status: "bad_change" }> => {
+    const picked = await target(dependencies, wanted);
+
+    if (picked.status !== "ok") {
+        return picked;
+    }
+
+    const { driver, readToken } = await dependencies.hostOf(picked.ref);
+    const problem = problemWith(driver, change);
+
+    return problem === null ? await sendLabelsAndReviewers(driver, await readToken(), picked.ref, change) : { problem, status: "bad_change" };
+};
+
 /** The method a merge uses: the one asked for when the repository allows it, else squash, else the first it allows. */
 export const pickMergeMethod = (allowed: MergeMethod[], asked: MergeMethod | undefined): MergeMethod | undefined => {
     if (asked !== undefined) {
@@ -1016,8 +1040,8 @@ export const mergeForAgent = async (
     wanted: WantedPullRequest,
     headSha: string,
     method: MergeMethod | undefined,
-    stack?: ConfirmedStack,
-): Promise<AgentWriteOutcome<{ sha: string | null }> | StackMergeAgentOutcome | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
+    { deleteSourceBranch, stack }: { deleteSourceBranch?: boolean; stack?: ConfirmedStack } = {},
+): Promise<AgentWriteOutcome<MergedPullRequest> | StackMergeAgentOutcome | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
@@ -1026,7 +1050,11 @@ export const mergeForAgent = async (
 
     const { driver, readToken } = await dependencies.hostOf(picked.ref);
 
-    if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
+    if (
+        !isHostCapabilityAvailable(driver.view.capabilities, "merge.now") ||
+        // A stack's branches are the bases of the pull requests above them.
+        (deleteSourceBranch === true && (stack !== undefined || !isHostCapabilityAvailable(driver.view.capabilities, "merge.deleteSourceBranch")))
+    ) {
         return { status: "unsupported" };
     }
 
@@ -1066,5 +1094,10 @@ export const mergeForAgent = async (
         return { status: "not_stacked" };
     }
 
-    return await writeToHost(driver, token, async (request) => await driver.mergePullRequest(request, picked.ref, { headSha, method: chosen }));
+    return await writeToHost(
+        driver,
+        token,
+        async (request) =>
+            await driver.mergePullRequest(request, picked.ref, { headSha, method: chosen, ...(deleteSourceBranch !== undefined && { deleteSourceBranch }) }),
+    );
 };
