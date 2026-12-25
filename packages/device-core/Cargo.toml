@@ -30,8 +30,9 @@ headless = ["keychain", "dep:ureq"]
 # host built with it still links no keyring; the addon never turns it on.
 mcp-bridge = ["dep:ureq"]
 # `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
-# independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on.
-agent = ["dep:ureq"]
+# independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on. The host that ships
+# is built with it, and it brings the bridge: that is how a coding agent of any kind reaches the app's own MCP server.
+agent = ["mcp-bridge"]
 # What only the tests use: `store::test_keychain` (the in-memory keychain the integration tests install), the agent's
 # `Replay` provider, and `actions::Confinement::pretend_no_sandbox` (plan as on a computer with no sandbox). Off in
 # every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
@@ -40,6 +41,11 @@ test-support = []
 # The Windows-only confinement tests (`tests/winconfine_windows.rs`): they start real confined processes, take minutes and
 # share one process-wide session, so the main run leaves them to their own CI steps. They need no agent, so no network stack.
 windows-confinement-tests = []
+
+# The person's MCP servers in Neore's own agent, with the real binary.
+[[test]]
+name = "agent_connected"
+required-features = ["agent"]
 
 # The relay of `neore-host mcp-bridge` against a fake MCP server.
 [[test]]

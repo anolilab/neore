@@ -5399,6 +5399,10 @@ msgstr "otro modelo"
 msgid "Another move was already under way."
 msgstr "Ya había otro traslado en curso."
 
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Another of your servers has the same address, so coding agents can use neither. Remove one of them first."
+msgstr "Otro de tus servidores tiene la misma dirección, así que los agentes de programación no pueden usar ninguno. Elimina uno de ellos primero."
+
 #: src/features/chat/handoff/handoff-copy.ts
 #: src/features/chat/move/move-copy.ts
 msgid "Another repository"
@@ -9057,6 +9061,10 @@ msgstr "Claude Code u OpenAI Codex cambia el código de tu web. Ves cada cambio 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Claude Code or OpenAI Codex works in a folder on your computer, or in a cloud sandbox. On your computer, other agents that speak ACP work too. You read every changed line, and can open a pull request from it."
 msgstr "Claude Code u OpenAI Codex trabaja en una carpeta de tu ordenador o en un entorno aislado en la nube. En tu ordenador también funcionan otros agentes que hablan ACP. Lees cada línea cambiada y puedes abrir un pull request a partir de ella."
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Claude Code, Codex and other agents in the desktop app can call its tools. Your sign-in stays with Neore. Anything that is not read-only asks you first. New chats pick up a change."
+msgstr "Claude Code, Codex y otros agentes de la aplicación de escritorio pueden usar sus herramientas. Tu inicio de sesión se queda en Neore. Todo lo que no sea de solo lectura te pregunta antes. Los chats nuevos aplican el cambio."
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Claude Code, in the cloud"
@@ -17063,6 +17071,10 @@ msgstr "No se pudo cancelar la tarea"
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Failed to change tag color"
 msgstr "No se pudo cambiar el color de la etiqueta"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Failed to change what coding agents can use"
+msgstr "No se pudo cambiar lo que pueden usar los agentes de programación"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Failed to clear filter rules"
@@ -47801,6 +47813,10 @@ msgstr "Usar en los chats nuevos"
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
 msgstr "Usar en el chat"
+
+#: src/features/settings/components/chat/coding-agent-switch.tsx
+msgid "Use in coding agents on my computers"
+msgstr "Usar en agentes de programación en mis ordenadores"
 
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Use in composer"
