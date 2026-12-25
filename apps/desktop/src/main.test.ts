@@ -336,6 +336,14 @@ vi.mock("electron", () => {
                     fakeElectron.permissionRequest = listener;
                 },
             },
+            // The browser panel's own session (`browser/index.ts`), locked down when the app starts.
+            fromPartition: () => {
+                return {
+                    setPermissionCheckHandler: () => {},
+                    setPermissionRequestHandler: () => {},
+                    webRequest: { onBeforeRequest: () => {} },
+                };
+            },
         },
         shell: {
             openExternal: async (url: string) => {
