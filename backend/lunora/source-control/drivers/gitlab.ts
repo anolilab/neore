@@ -12,6 +12,7 @@ import type { HostDriver } from "../driver";
 import { graphqlRequest } from "../graphql";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
+import { pathOnServer, serverAddressOf } from "../repo-address";
 import { discard, parse, readJson } from "../response";
 import type {
     CheckRun,
@@ -65,6 +66,7 @@ type GitlabReads = Pick<
     | "listReviews"
     | "listThreads"
     | "normalizeRepository"
+    | "pullRequestUrl"
     | "readComparison"
     | "readLogin"
     | "reviewSubmittedAt"
@@ -72,7 +74,7 @@ type GitlabReads = Pick<
 >;
 
 interface GitlabServer {
-    /** The path the server is mounted under (`gitlab`), without slashes at its ends. Unset at the root of its origin. */
+    /** The folder the server is mounted under, `/gitlab`; empty or unset at the root of its origin. */
     basePath?: string;
     /** `https://gitlab.com`. */
     origin: string;
@@ -88,14 +90,6 @@ const isProject = (project: string): boolean => {
     const segments = project.split("/");
 
     return segments.length >= 2 && segments.length <= MAX_SEGMENTS && segments.every((segment) => SEGMENT.test(segment));
-};
-
-const requireProject = (project: string): string => {
-    if (!isProject(project)) {
-        throw new HostApiError("Not a GitLab project address", 404);
-    }
-
-    return project;
 };
 
 const userSchema = z.object({ id: z.int(), username: z.string() });
@@ -361,12 +355,23 @@ const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<stri
 const reviewIdOf = (state: "approved" | "requested_changes", user: number, at: number): string => `${state}:${String(user)}:${String(at)}`;
 
 export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): GitlabReads => {
-    const root = basePath === "" ? "" : `/${basePath}`;
-    const webRoot = `${origin}${root}/`;
-    const api = `${root}/api/v4`;
+    const webRoot = `${origin}${basePath}`;
+    const api = `${basePath}/api/v4`;
+    const server = serverAddressOf({ basePath, origin });
     const logins = new WeakMap<HostRequest, Promise<string>>();
 
-    const projectPath = (project: string): string => `${api}/projects/${encodeURIComponent(requireProject(project))}`;
+    /** The project's path in GitLab's own form: a repository's address without the server in front of it. */
+    const projectOf = (address: string): string => {
+        const project = pathOnServer(address, server);
+
+        if (project === null || !isProject(project)) {
+            throw new HostApiError("Not a GitLab project address", 404);
+        }
+
+        return project;
+    };
+
+    const projectPath = (address: string): string => `${api}/projects/${encodeURIComponent(projectOf(address))}`;
 
     const mergeRequestPath = (ref: PullRequestRef): string => {
         if (!Number.isSafeInteger(ref.number) || ref.number < 1) {
@@ -377,15 +382,15 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
     };
 
     /** A link the host sent, kept only when it leads to this server. */
-    const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(webRoot) ? url : null);
+    const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${webRoot}/`) ? url : null);
 
-    const pageUrl = (ref: PullRequestRef): string => `${webRoot}${ref.repository}/-/merge_requests/${String(ref.number)}`;
+    const pullRequestUrl = (ref: PullRequestRef): string => `${webRoot}/${projectOf(ref.repository)}/-/merge_requests/${String(ref.number)}`;
 
     const readMergeRequest = async (request: HostRequest, ref: PullRequestRef, query?: Record<string, string>): Promise<MergeRequest> =>
         parse(mergeRequestSchema, await readJson(await request(mergeRequestPath(ref), { query })));
 
     const askGraphql = async <T>(request: HostRequest, query: string, mergeRequest: MergeRequest, schema: z.ZodType<T>): Promise<T> =>
-        await graphqlRequest(request, query, { id: `gid://gitlab/MergeRequest/${String(mergeRequest.id)}` }, schema, `${root}/api/graphql`);
+        await graphqlRequest(request, query, { id: `gid://gitlab/MergeRequest/${String(mergeRequest.id)}` }, schema, `${basePath}/api/graphql`);
 
     const headOf = (mergeRequest: MergeRequest): string => mergeRequest.sha ?? mergeRequest.diff_refs?.head_sha ?? "";
 
@@ -407,9 +412,9 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
 
     const toSummary = (item: z.infer<typeof listedSchema>): PullRequestSummary[] => {
         const url = webUrl(item.web_url);
-        const [repo = ""] = item.references.full.split("!", 1);
+        const [project = ""] = item.references.full.split("!", 1);
 
-        return url === null || !isProject(repo)
+        return url === null || !isProject(project)
             ? []
             : [
                   {
@@ -419,7 +424,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                       draft: item.draft === true,
                       labels: item.labels ?? [],
                       number: item.iid,
-                      repository: repo,
+                      repository: `${server}/${project}`,
                       title: item.title,
                       updatedAt: toMs(item.updated_at),
                       url,
@@ -490,7 +495,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
             state: stateOf(mergeRequest.state),
             title: mergeRequest.title,
             updatedAt: toMs(mergeRequest.updated_at),
-            url: webUrl(mergeRequest.web_url) ?? pageUrl(ref),
+            url: webUrl(mergeRequest.web_url) ?? pullRequestUrl(ref),
         };
     };
 
@@ -648,7 +653,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                             createdAt: toMs(note.created_at),
                             // A reply is posted to the discussion, so a comment's id names both.
                             id: `${discussion.id}:${String(note.id)}`,
-                            url: `${pageUrl(ref)}#note_${String(note.id)}`,
+                            url: `${pullRequestUrl(ref)}#note_${String(note.id)}`,
                         };
                     }),
                     id: discussion.id,
@@ -796,10 +801,11 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         },
         listThreads,
         normalizeRepository: (input) => {
-            const project = input.trim();
+            const project = pathOnServer(input.trim(), server);
 
-            return isProject(project) ? project : null;
+            return project !== null && isProject(project) ? `${server}/${project}` : null;
         },
+        pullRequestUrl,
         readComparison: async (request, ref) => {
             const mergeRequest = await readMergeRequest(request, ref);
 
@@ -816,6 +822,6 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
 
             return review.submittedAt;
         },
-        webOrigin: origin,
+        webOrigin: webRoot,
     };
 };

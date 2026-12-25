@@ -43,6 +43,7 @@ export const isNetworkTier = (value: string): value is NetworkTier => (NETWORK_T
 export interface FirstPartyRoute {
     /** The provider's own address; absent means the provider's default. */
     baseUrl?: string;
+
     /**
      * US dollars per million tokens a provider's cache serves (`readPerMillion`) and takes (`writePerMillion`). Eval-side only, never sent to the
      * agent: the agent then prices cached tokens at the input rate and calls its cost approximate, and the eval takes the difference off (`cacheCorrection`).

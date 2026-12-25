@@ -26,6 +26,10 @@ pub(super) struct Session {
     pub(super) cwd: String,
     /// The folder's own part of the system prompt (project instructions), read once when the session opened.
     pub(super) context: String,
+    /// Arm `s10`: how the instruction files looked when `context` was made (`None` without the arm), and the line that says
+    /// they changed since the session opened (empty until they do). See `refresh.rs`.
+    pub(super) instruction_stamp: Option<Vec<(String, String)>>,
+    pub(super) instruction_note: String,
     pub(super) history: Vec<Message>,
     pub(super) models: Arc<Vec<ModelEntry>>,
     pub(super) cost: f64,
@@ -55,6 +59,8 @@ impl Session {
             mode: MODES[0].0.to_owned(),
             cwd: cwd.to_owned(),
             context,
+            instruction_stamp: None,
+            instruction_note: String::new(),
             history: Vec::new(),
             models,
             cost: 0.0,
@@ -361,7 +367,12 @@ impl Agent {
         } else {
             Saving::Off
         };
-        let session = Session::new(cwd, self.session_context(cwd), models, saving);
+        // The stamp is taken before the files are read, so a file written in between counts as changed at the next turn.
+        let stamp = self.instruction_stamp(cwd);
+        let mut session = Session::new(cwd, self.session_context(cwd), models, saving);
+
+        session.instruction_stamp = stamp;
+
         let mut result = self.session_result(&session);
 
         result["sessionId"] = json!(session_id);

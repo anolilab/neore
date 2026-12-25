@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /** A project group's actions trigger is a three-dot icon; it must carry its own accessible name. */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@lingui/react/macro", () => {
@@ -68,14 +68,33 @@ describe("GroupHeader", () => {
         expect(screen.getByRole("button", { expanded: false, name: TODAY_NAME })).toBeTruthy();
     });
 
-    it("colours the Needs you group's label with the attention token, and no other group's", () => {
+    it("shows no 0 for a project whose chats are all listed in the sections above, unlike for an empty one", () => {
+        const project = { groupType: "project" as const, projectId: "p1", threads: [], title: "Work" };
+        const { rerender } = render(<GroupHeader {...baseProps} group={{ ...project, isEmptiedBySections: true }} />);
+
+        expect(screen.queryByText("0")).toBeNull();
+
+        rerender(<GroupHeader {...baseProps} group={project} />);
+
+        expect(screen.getByText("0")).toBeTruthy();
+    });
+
+    it("colours the Needs you group's count with the attention token, and no other group's", () => {
         const { rerender } = render(<GroupHeader {...baseProps} group={{ groupType: "needsYou", isPlaceholder: true, threads: [], title: "Needs you" }} />);
 
-        expect(screen.getByRole("button", { name: NEEDS_YOU_NAME }).parentElement?.classList.contains("text-attention")).toBe(true);
+        expect(
+            within(screen.getByRole("button", { name: NEEDS_YOU_NAME }))
+                .getByText("0")
+                .classList.contains("text-attention"),
+        ).toBe(true);
 
         rerender(<GroupHeader {...baseProps} group={{ groupType: "today", threads: [], title: "Today" }} />);
 
-        expect(screen.getByRole("button", { name: TODAY_NAME }).parentElement?.classList.contains("text-attention")).toBe(false);
+        expect(
+            within(screen.getByRole("button", { name: TODAY_NAME }))
+                .getByText("0")
+                .classList.contains("text-attention"),
+        ).toBe(false);
     });
 
     describe("a collection", () => {

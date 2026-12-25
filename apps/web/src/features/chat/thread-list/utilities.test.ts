@@ -91,6 +91,10 @@ describe(buildMatchSnippet, () => {
         expect(buildMatchSnippet(text, "NEEDLE", 4)).toBe("…a a needle b b…");
     });
 
+    it("centres on a quoted phrase, not on its quotation marks", () => {
+        expect(buildMatchSnippet(`${"a ".repeat(50)}go live${" b".repeat(50)}`, 'launch "go live"', 4)).toBe("…a a go live b b…");
+    });
+
     it("keeps short text whole and collapses whitespace", () => {
         expect(buildMatchSnippet("find\n  the needle", "needle")).toBe("find the needle");
     });
@@ -188,6 +192,17 @@ describe("isDragBlocked", () => {
         expect(isDragBlocked(groups, false, "a", "b")).toBe(false);
         expect(isDragBlocked(groups, false, "held", "b")).toBe(true);
         expect(isDragBlocked(groups, false, "a", "held")).toBe(true);
+    });
+
+    it("lets a chat be dragged out of To review, but not reordered in it or dropped onto it", () => {
+        const review = [
+            ...groups,
+            { canDragOut: true, groupType: "toReview", isPlaceholder: true, threads: [{ threadId: "r1" }, { threadId: "r2" }], title: "To review" },
+        ] as ThreadGroup[];
+
+        expect(isDragBlocked(review, false, "r1", "project-p1")).toBe(false);
+        expect(isDragBlocked(review, false, "r1", "r2")).toBe(true);
+        expect(isDragBlocked(review, false, "a", "r1")).toBe(true);
     });
 
     it("blocks every drag in a search group with a linked hit, since a drop saves the whole group's order", () => {

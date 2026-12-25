@@ -80,7 +80,7 @@ export interface HandoffSource {
 /**
  * The turns from the path ending at `leaf` upward, newest first, until `stopAtId` (exclusive), the top of the
  * path, or as much as the tail and the summary's input can use. The text limit does not bound a path of rows with no text (images,
- * files), so a caller that reads inside a mutation passes `maxPages`: the walk stops after that many pages of rows and says it left earlier ones out.
+ * files), so the walk also stops after `maxPages` pages of rows ({@link MAX_SEARCH_PAGES} unless a caller sets fewer) and says it left earlier ones out.
  * Rows weigh up to 2 MB, so a page count does not bound the bytes: a `meter` does. Its pages end when the stored bytes read pass its limit,
  * the next page starts at the row that ended the last (none skipped), and once it is spent the walk stops and says it left earlier rows out.
  * `successOnly` leaves out the text of a row that did not finish; the row still counts as a message seen.
@@ -109,7 +109,7 @@ export const collectHandoffSource = async (
         cursor._id !== options.stopAtId &&
         characters < limit &&
         !reachedReset &&
-        pages < (options.maxPages ?? Infinity) &&
+        pages < (options.maxPages ?? MAX_SEARCH_PAGES) &&
         (meter === undefined || meter.used < meter.limit)
     ) {
         pages += 1;

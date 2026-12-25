@@ -125,25 +125,26 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
         },
         queryKey: [QUERY_ROOT, userId ?? null, organizationId],
         refetchInterval: isVisible ? SHARED_REFRESH_MS : false,
-        // The list on screen reads on every focus; the header's read only when it is a minute old, so a new share shows the switch
+        // The list on screen reads on every focus; the sidebar's read only when it is a minute old, so a new share shows the section
         // without a reload and a focus never loops.
         refetchOnWindowFocus: isVisible ? "always" : true,
         staleTime: isVisible ? 0 : SHARED_REFRESH_MS,
     });
 };
 
-/** What the sidebar shows: whether the Mine / Shared switch is offered, and which side the account last chose (saved per account, in this browser). */
+/** What the sidebar shows: whether the Shared section is offered and how many chats it holds, and whether the account last chose it (saved per account, in this browser). */
 export const useSharedView = () => {
     const { data: session } = useAuthSession();
     const { data: read, isError, isLoading } = useSharedThreads();
     const userId = session?.user?.id;
     const chosen = useUIStateStore((state) => userId !== undefined && state.preferences.sharedViewUsers?.[userId] === true);
     const setUserPreferences = useUIStateStore((state) => state.setUserPreferences);
-    // While the lists load the switch shows, and the saved choice is kept; once they have loaded, no row (a grant or an organization share)
-    // means nothing to switch to, so the list is Mine and an empty Shared view is never the default.
+    // While the lists load the saved choice is kept; once they have loaded, no row (a grant or an organization share) means nothing to
+    // switch to, so the list is the person's own and an empty Shared view is never the default.
     // A read that failed with nothing in hand keeps Shared reachable, so its error panel and "Try again" can be; only a read that succeeded
-    // with two empty lists sends the view back to Mine.
-    const canShow = isLoading || (isError && read === undefined) || (read?.rows.length ?? 0) > 0 || read?.incomplete === true;
+    // with two empty lists sends the view back to the own chats.
+    const hasRows = (read?.rows.length ?? 0) > 0 || read?.incomplete === true;
+    const canShow = isLoading || (isError && read === undefined) || hasRows;
 
     const setShared = useCallback(
         (isShared: boolean) => {
@@ -159,6 +160,9 @@ export const useSharedView = () => {
         [setUserPreferences, userId],
     );
 
-    // With nothing shared the saved choice waits, and the list shows Mine.
-    return { canShow, isShared: canShow && chosen, setShared };
+    // With nothing shared the saved choice waits, and the list shows the own chats.
+    const isShared = canShow && chosen;
+
+    // Offered only once a read found something: somebody nothing was shared with never sees it, not even while the read is out or has failed.
+    return { count: read?.rows.length ?? 0, isOffered: isShared || hasRows, isShared, setShared };
 };

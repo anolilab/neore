@@ -37,9 +37,9 @@ use sha2::{Digest, Sha256};
 
 use self::builtin::{Builtin, Kind};
 use self::files::Reading;
-use super::acp::{ContextFn, CwdCheckFn};
+use super::acp::{ContextFn, CwdCheckFn, StampFn};
 use super::arms::Arms;
-use super::context::session_context;
+use super::context::{instruction_stamp, session_context};
 use super::secrets::Scrubber;
 use super::tools::{Ctx, Tool, Tools};
 use crate::actions::{self, Action};
@@ -199,6 +199,22 @@ impl Toolkit {
                             .map(notes::Notes::explanation)
                             .unwrap_or_default()
                 })
+                .unwrap_or_default()
+        })
+    }
+
+    /// How the instruction files of the folder a session works in look now (arm `s10`): `stat` only, nothing opened or read.
+    /// Empty for a folder that is not an approved one, or when the tools are off.
+    pub fn instruction_stamp_fn(self: &Arc<Self>) -> StampFn {
+        let kit = Arc::clone(self);
+
+        Arc::new(move |cwd: &str| {
+            let Ok(active) = kit.active() else {
+                return Vec::new();
+            };
+
+            kit.admit(cwd)
+                .map(|cwd| instruction_stamp(&cwd, &active.roots))
                 .unwrap_or_default()
         })
     }

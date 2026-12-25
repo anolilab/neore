@@ -38,10 +38,23 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     const { editMessage } = useChatActions();
     const { threadId } = useChatThread();
     const crpc = useCRPC();
-    const { isPending, mutateAsync: editReply } = useMutation(crpc.agent.branches.editAssistantReply.mutationOptions());
+    const { mutateAsync: editReply } = useMutation(crpc.agent.branches.editAssistantReply.mutationOptions());
 
     // Edit state from store
     const stopEditing = useChatUIStore((state) => state.stopEditing);
+
+    // The ref stops a second Enter pressed before the first one is rendered; each submit starts a paid reply.
+    const isSubmittingRef = useRef(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const isOpenRef = useRef(true);
+
+    useEffect(() => {
+        isOpenRef.current = true;
+
+        return () => {
+            isOpenRef.current = false;
+        };
+    }, []);
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -76,29 +89,41 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
         textarea.style.height = `${textarea.scrollHeight}px`;
     }, [editText]);
 
-    const handleSubmit = async () => {
-        if (!editText.trim() || isPending || isOverCap) {
-            return;
-        }
-
+    /** Saves the text; `false` when it was not taken. */
+    const save = async (text: string): Promise<boolean> => {
         if (message.role !== "assistant") {
-            await editMessage(message.id, editText.trim());
-            stopEditing();
-
-            return;
+            return await editMessage(message.id, text);
         }
 
         if (!isValidThreadId(threadId)) {
+            return false;
+        }
+
+        // The reactive message list delivers the saved reply, so nothing to refresh here.
+        await editReply({ messageId: message.id, text, threadId: threadId as Id<"threads"> });
+
+        return true;
+    };
+
+    const handleSubmit = async () => {
+        if (!editText.trim() || isSubmittingRef.current || isOverCap) {
             return;
         }
 
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
+
         try {
-            // The reactive message list delivers the saved reply, so nothing to refresh here.
-            await editReply({ messageId: message.id, text: editText.trim(), threadId: threadId as Id<"threads"> });
-            stopEditing();
+            // A save that was not taken leaves the box open with its text, to be tried again. One closed meanwhile closes nothing: another
+            // message may be open for editing by then.
+            if ((await save(editText.trim())) && isOpenRef.current) {
+                stopEditing();
+            }
         } catch (error) {
-            // Stay open with the text kept, so the edit can be retried.
             showError(error as Error);
+        } finally {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
         }
     };
 
@@ -107,6 +132,12 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     };
 
     const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+        // While an input method composes, Enter picks a word and Escape drops it. Safari ends the composition before the key, which it then marks 229.
+        // eslint-disable-next-line no-restricted-syntax, unicorn/prefer-keyboard-event-key -- keyCode is the only signal Safari gives for that key
+        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+            return;
+        }
+
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             handleSubmit();
@@ -148,6 +179,8 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
                         onChange={handleTextChange}
                         onKeyDown={handleKeyDown}
                         placeholder={message.role === "assistant" ? t`Edit the reply...` : t`Edit your message...`}
+                        // What is typed after the submit would be lost when the box closes.
+                        readOnly={isSubmitting}
                         ref={textareaRef}
                         rows={1}
                         spellCheck
@@ -165,7 +198,7 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
                     <XIcon className="mr-1 h-4 w-4" />
                     {t`Cancel`}
                 </Button>
-                <Button disabled={!editText.trim() || isPending || isOverCap} onClick={handleSubmit} size="sm" variant="default">
+                <Button disabled={!editText.trim() || isSubmitting || isOverCap} onClick={handleSubmit} size="sm" variant="default">
                     <CheckIcon className="mr-1 h-4 w-4" />
                     {t`Save`}
                 </Button>

@@ -247,8 +247,11 @@ export const runReloadMessage = async (env: ReloadMessageEnv, messageId: string)
     }
 };
 
-/** The body of the provider's `editMessage`: replaces the user message `messageId` and answers the new text as a sibling branch. */
-export const runEditMessage = async (env: EditMessageEnv, messageId: string, rawText: string) => {
+/**
+ * The body of the provider's `editMessage`: replaces the user message `messageId` and answers the new text as a sibling branch. `false`
+ * when the edit was not taken, so its text must be kept.
+ */
+export const runEditMessage = async (env: EditMessageEnv, messageId: string, rawText: string): Promise<boolean> => {
     const {
         authHeader,
         handleError,
@@ -270,7 +273,7 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
     setError(null);
 
     if (!threadId || !isAuthenticated) {
-        return;
+        return false;
     }
 
     // The local branch never reaches the server's filter, so hidden characters leave the edit before either branch sees it.
@@ -278,20 +281,20 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
 
     // Only hidden characters is not a message (the server refuses it the same way).
     if (removed > 0 && newText.trim() === "") {
-        return;
+        return false;
     }
 
     const currentMessages = messagesRef.current;
     const messageIndex = currentMessages.findIndex((m) => m.id === messageId);
 
     if (messageIndex === -1) {
-        return;
+        return false;
     }
 
     const message = currentMessages[messageIndex];
 
     if (!message || message.role !== "user") {
-        return;
+        return false;
     }
 
     startTurn();
@@ -332,6 +335,8 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
 
         setOptimisticMessages((previous) => [...previous, optimisticEdit]);
 
+        let isSaved = false;
+
         await sendLocalTurn({
             attachedText,
             branch: { kind: "edit", messageId },
@@ -345,6 +350,7 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
                 }
             },
             onSaved: ({ message: saveWarning }) => {
+                isSaved = true;
                 trackEvent("message_edited", {});
 
                 if (saveWarning) {
@@ -356,7 +362,7 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
             threadId,
         });
 
-        return;
+        return isSaved;
     }
 
     setIsRegenerating(true);
@@ -392,6 +398,8 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
             streamingMessageRef.current = { messageId: data.messageId, threadId: data.threadId };
             trackEvent("message_edited", {});
         }
+
+        return true;
     } catch (error_) {
         // Restore hidden messages and clear regenerating state on error
         setIsRegenerating(false);
@@ -401,5 +409,7 @@ export const runEditMessage = async (env: EditMessageEnv, messageId: string, raw
         }
 
         handleError(error_);
+
+        return false;
     }
 };

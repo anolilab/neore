@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { runGitCommand } from "../commit";
 import type { CreateResult, Listing } from "../worktree";
-import { gitIn, gitlinksOf, need, parentsOf, recordsOf } from "./enumerate";
+import { gitIn, gitlinksOf, need, parentsOf, recordsOf, requireNoLossyFilter } from "./enumerate";
 import type { MoveEnvironment } from "./environment";
 import type { Observed } from "./files";
 
@@ -153,6 +153,13 @@ export const holdsOnlyOurs = async (created: Created, aside: string, listing: Li
     const attached = await run(["symbolic-ref", "-q", "HEAD"], { timeoutMs: STEP_MS });
 
     if (head.code !== 0 || branch.code !== 0 || attached.code !== 0 || head.stdout.trim() !== created.base || branch.stdout.trim() !== created.base || attached.stdout.trim() !== `refs/heads/${created.branch}`) {
+        return false;
+    }
+
+    // Before any `status`: a clean filter runs on every tracked file it reads and can make a changed one read as unchanged, as in a plan. A refusal is a "no".
+    try {
+        await requireNoLossyFilter(run);
+    } catch {
         return false;
     }
 

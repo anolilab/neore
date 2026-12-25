@@ -4,7 +4,7 @@
  * for the network to come back. Both follow the active organization, so a switch loads them again for the new one.
  */
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -104,7 +104,14 @@ const RECT = new DOMRect(0, 400, 600, 0);
 const promptMatch: SlashCommandMatch = { command: "prompt", from: 1, query: "", startOffset: 0, text: "/prompt ", to: 9, wholeDraft: true };
 const skillMatch: SlashCommandMatch = { command: "skill", from: 1, query: "", startOffset: 0, text: "/skill ", to: 8, wholeDraft: true };
 
-const popup = (client: QueryClient, match: SlashCommandMatch | null, warm: boolean) => (
+interface Edits {
+    onPrepend: (text: string) => void;
+    onReplace: (from: number, to: number, text: string) => void;
+}
+
+const NO_EDITS: Edits = { onPrepend: () => {}, onReplace: () => {} };
+
+const popup = (client: QueryClient, match: SlashCommandMatch | null, warm: boolean, edits: Edits = NO_EDITS) => (
     <QueryClientProvider client={client}>
         <SlashCommandPopup
             currentThreadId="a"
@@ -113,7 +120,7 @@ const popup = (client: QueryClient, match: SlashCommandMatch | null, warm: boole
             match={match}
             models={[]}
             onDismiss={() => {}}
-            onReplace={() => {}}
+            {...edits}
             readDraft={() => ""}
             warm={warm}
         />
@@ -219,6 +226,26 @@ describe("SlashCommandPopup prompts and skills", () => {
         expect(await screen.findByText("Release notes")).toBeTruthy();
         expect(screen.queryByText("Code review")).toBeNull();
         expect(harness.calls).toStrictEqual({ prompts: 2, skills: 2 });
+    });
+
+    it("lists the skills a $ names by prefix, and puts a pick from mid-draft at the start, where a skill runs", async () => {
+        expect.hasAssertions();
+
+        const client = new QueryClient();
+        const edits = { onPrepend: vi.fn(), onReplace: vi.fn() };
+        // "check this $co": the words before it stay.
+        const midDraft: SlashCommandMatch = { command: "skill", from: 12, query: "co", startOffset: 11, text: "$co", to: 15, trigger: "$", wholeDraft: false };
+        const view = render(popup(client, midDraft, true, edits));
+
+        fireEvent.click(await screen.findByText("Code review"));
+
+        expect(edits.onReplace).toHaveBeenCalledWith(12, 15, "");
+        expect(edits.onPrepend).toHaveBeenCalledWith("/review ");
+
+        // The description says "Reviews code": it is not what `$` searches.
+        view.rerender(popup(client, { ...midDraft, query: "reviews" }, true, edits));
+
+        expect(screen.queryByText("Code review")).toBeNull();
     });
 
     it("runs the load while offline instead of holding it for reconnect", async () => {

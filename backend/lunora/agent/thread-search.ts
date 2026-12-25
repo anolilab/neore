@@ -18,6 +18,7 @@ import { organizationAllowsEmbeddingsOrThrow, sessionEmbeddingSpace } from "../c
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
+import { isChildRunThread, ownChatsFirst } from "../chat/lib/typed-chat-kind";
 import { authAction, rateLimit } from "../lib/crpc";
 import { callOnShard } from "../lib/cross-shard";
 import { patchRow } from "../lib/patch";
@@ -516,9 +517,9 @@ export const threadIdsForVectors = internalQuery
  */
 export const visibleThreadsForSearch = internalQuery
     .input({ threadIds: v.array(v.string()), userId: v.string() })
-    .output(v.array(v.object({ archived: v.boolean(), threadId: v.string(), title: v.union(v.string(), v.null()) })))
+    .output(v.array(v.object({ archived: v.boolean(), isChildRun: v.boolean(), threadId: v.string(), title: v.union(v.string(), v.null()) })))
     .query(async ({ args, ctx }) => {
-        const rows: { archived: boolean; threadId: string; title: string | null }[] = [];
+        const rows: { archived: boolean; isChildRun: boolean; threadId: string; title: string | null }[] = [];
 
         for (const threadId of args.threadIds) {
             const thread = (await ctx.db.get("threads", threadId as Id<"threads">)) as Doc<"threads"> | null;
@@ -527,7 +528,7 @@ export const visibleThreadsForSearch = internalQuery
                 continue;
             }
 
-            rows.push({ archived: thread.status === "archived", threadId, title: nullable(thread.title) });
+            rows.push({ archived: thread.status === "archived", isChildRun: isChildRunThread(thread), threadId, title: nullable(thread.title) });
         }
 
         return rows;
@@ -662,13 +663,15 @@ const searchByMeaning = async (
     });
     const scoreOf = new Map(ranked.map((entry) => [entry.threadId, entry.score] as const));
 
-    return rows
+    const wanted = rows
         .filter((row) => args.archivedOnly !== true || row.archived)
+        .toSorted((a, b) => (scoreOf.get(b.threadId) ?? 0) - (scoreOf.get(a.threadId) ?? 0));
+
+    return ownChatsFirst(wanted, (row) => row.isChildRun)
+        .slice(0, MEANING_RESULT_LIMIT)
         .map((row) => {
             return { archived: row.archived, score: scoreOf.get(row.threadId) ?? 0, threadId: row.threadId, title: row.title };
-        })
-        .toSorted((a, b) => b.score - a.score)
-        .slice(0, MEANING_RESULT_LIMIT);
+        });
 };
 
 /**
