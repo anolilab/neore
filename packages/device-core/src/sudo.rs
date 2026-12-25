@@ -36,7 +36,7 @@ use std::{fs, io, thread};
 use zeroize::Zeroizing;
 
 use crate::sudo_client::{installed_sudo, ANSWER_ENV, SESSION_ENV, SOCKET_ENV};
-use crate::sudo_command::{parse, shown_word, MAX_SHOWN};
+use crate::sudo_command::{parse, shown_word, Line, MAX_SHOWN};
 use crate::sudo_process;
 use crate::sudo_wire::{
     read_message, read_with_files, write_message, write_with_files, Execute, Outcome, Password,
@@ -67,6 +67,8 @@ pub struct Question {
     pub agent: String,
     /// The whole command line that will run, with nothing in it that does not show.
     pub command: String,
+    /// It writes files with what an editor of the agent's choice makes of them (`sudo -e`).
+    pub edits: bool,
     /// The folder it runs in.
     pub folder: String,
     /// The file the program is, when the line names it without a folder.
@@ -304,9 +306,13 @@ impl Broker {
 
                     continue;
                 };
-                let Some(place) = Place::take(&serving, MAX_CALLERS) else {
+                let place = Place::take(&serving, MAX_CALLERS);
+
+                // An agent can fill the places, and `sudo`'s own question must still get through: root starts only a few of those.
+                if place.is_none() && !served.is_asked_by_sudo(&stream) {
                     continue;
-                };
+                }
+
                 let served = Arc::clone(&served);
 
                 thread::spawn(move || {
@@ -500,12 +506,24 @@ impl Drop for Runner {
 
 /// What a command of an agent is, once it was read and checked.
 struct Job {
-    args: Vec<String>,
     cwd: String,
     env: BTreeMap<String, String>,
+    line: Line,
     question: Question,
     session: String,
     streams: Streams,
+}
+
+impl Job {
+    /// Whether the program is still the file the person was shown: the agent can put another one in front of it in its `PATH`
+    /// while they read.
+    fn runs_what_was_shown(&self) -> bool {
+        found_as(&self.line, &self.env, &self.cwd) == self.question.program
+    }
+}
+
+fn found_as(line: &Line, env: &BTreeMap<String, String>, cwd: &str) -> Option<String> {
+    line.found_as(env.get("PATH")?, Path::new(cwd))
 }
 
 impl Served {
@@ -541,6 +559,12 @@ impl Served {
                 write_message(&mut stream, &outcome)
             }
         }
+    }
+
+    fn is_asked_by_sudo(&self, stream: &UnixStream) -> bool {
+        sudo_process::peer(stream)
+            .and_then(sudo_process::info)
+            .is_some_and(|info| (self.programs.is_root)(info.parent))
     }
 
     /// The password for the question `id`, once, and only when `peer` was started by `sudo`, which the runner of that
@@ -617,18 +641,17 @@ impl Served {
             command: line.shown().ok_or_else(|| {
                 format!("the command is longer than the {MAX_SHOWN} characters Neore can show. Put it in a script")
             })?,
+            edits: line.edits,
             folder: shown_word(&cwd),
-            program: env
-                .get("PATH")
-                .and_then(|path| line.found_as(path, folder)),
+            program: found_as(&line, &env, &cwd),
             refused: false,
         };
 
         Ok((
             Job {
-                args: line.args,
                 cwd,
                 env,
+                line,
                 question,
                 session: session.to_owned(),
                 streams,
@@ -701,6 +724,11 @@ impl Served {
         }
 
         drop(one_question);
+
+        if !job.runs_what_was_shown() {
+            return Outcome::Refused("the program is not the file that was shown any more".into());
+        }
+
         // The command's own now: whoever reads its output must see the end of it.
         drop(job);
 
@@ -828,7 +856,7 @@ impl Served {
         let sent = write_with_files(
             &mut socket,
             &Execute {
-                args: job.args.clone(),
+                args: job.line.args.clone(),
                 cwd: job.cwd.clone(),
                 env: job.env.clone(),
                 sudo: self.programs.sudo.to_string_lossy().into_owned(),

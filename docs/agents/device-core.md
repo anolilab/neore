@@ -860,7 +860,9 @@ asks the person in the device window and runs `sudo` itself. The agent's command
   password goes once, to a child of a root process whose parent is the process the app started for that question.
 - **What the person sees.** The whole command line as a shell would take it, with every character that does not show written out;
   over 8 KiB it is refused, never cut. The folder is the command's own, and a bare program name is shown with the file the caller's
-  `PATH` finds, since macOS's `sudo` uses that `PATH`.
+  `PATH` finds, since macOS's `sudo` uses that `PATH`; if that is another file when the command is about to run, nothing runs. Where
+  sudoers sets `secure_path` (most of Linux), `sudo` looks there instead, so the line says "found as" and not "runs". `sudo -e` says
+  that the agent decides what is written.
 - **Keeping it.** The app keeps the password when the person ticks that, for one agent process: until it ends, the switch goes off,
   the pairing changes, `sudo` refuses it, or 8 hours pass on either clock. A question goes from the window when its command or agent
   ends. A stopped command gets a TERM through `sudo`, since only root may signal it.

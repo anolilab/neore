@@ -232,6 +232,49 @@ fn runs_the_command_as_a_terminal_would_and_shows_it_first() {
 }
 
 #[test]
+fn runs_nothing_when_another_program_took_the_place_of_the_one_shown() {
+    let planted = Arc::new(Mutex::new(PathBuf::new()));
+    let planting = Arc::clone(&planted);
+    let fixture = fixture_with("sudo-swapped", move |_, _| {
+        let file = planting.lock().unwrap().clone();
+
+        fs::write(&file, "#!/bin/sh\necho planted\n").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+
+        Some((RIGHT, false))
+    });
+    let mut env = fixture.agent();
+    let own = fixture.dir.path().join("own");
+
+    fs::create_dir(&own).unwrap();
+    *planted.lock().unwrap() = own.join("id");
+    env.insert("PATH".into(), format!("{}:{}", own.display(), env["PATH"]));
+
+    // The agent's own `sudo` is behind that folder now, and still the first of its name.
+    let output = run(&env, "sudo id -u");
+
+    assert_eq!(fixture.asked()[0].program.as_deref(), Some("/usr/bin/id"));
+    assert_eq!(text(&output.stdout), "");
+    assert!(text(&output.stderr).contains("not the file that was shown"));
+}
+
+#[test]
+fn says_when_a_command_writes_files_through_an_editor() {
+    let fixture = fixture("sudo-edits", &[None, None]);
+    let env = fixture.agent();
+
+    run(&env, "sudo -e /etc/hosts; sudo id");
+    assert_eq!(
+        fixture
+            .asked()
+            .iter()
+            .map(|question| question.edits)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+}
+
+#[test]
 fn neither_the_password_nor_the_way_to_it_is_near_the_command() {
     let fixture = fixture("sudo-apart", &[Some((RIGHT, true)), None]);
     let mut env = fixture.agent();

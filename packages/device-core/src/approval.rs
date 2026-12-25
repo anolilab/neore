@@ -95,6 +95,8 @@ pub enum PromptBody {
         agent: String,
         /// The whole command line that will run.
         command: String,
+        /// It writes files with what an editor of the agent's choice makes of them (`sudo -e`).
+        edits: bool,
         folder: String,
         /// The file the program is, when the line names it without a folder.
         program: Option<String>,

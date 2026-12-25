@@ -79,6 +79,7 @@ impl DeviceState {
             let Question {
                 agent,
                 command,
+                edits,
                 folder,
                 program,
                 refused,
@@ -89,6 +90,7 @@ impl DeviceState {
                     PromptBody::Sudo {
                         agent,
                         command,
+                        edits,
                         folder,
                         program,
                         refused,

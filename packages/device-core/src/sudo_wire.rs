@@ -233,15 +233,20 @@ pub fn read_with_files<T: DeserializeOwned>(
 
     let mut received = Vec::new();
 
-    // SAFETY: the headers are walked with the system's own macros over what `recvmsg` wrote; each descriptor in an
-    // `SCM_RIGHTS` message is new to this process and owned by nobody else.
+    let end = control.0.as_ptr() as usize + (header.msg_controllen as usize).min(control.0.len());
+
+    // SAFETY: the headers are walked with the system's own macros over what `recvmsg` wrote, and a descriptor is read only
+    // where it wrote one (`end`): a message that was cut still says its full length. Each is new to this process and owned by
+    // nobody else.
     unsafe {
         let mut next = libc::CMSG_FIRSTHDR(&raw const header);
 
         while !next.is_null() {
             if (*next).cmsg_level == libc::SOL_SOCKET && (*next).cmsg_type == libc::SCM_RIGHTS {
-                let bytes = ((*next).cmsg_len as usize).saturating_sub(libc::CMSG_LEN(0) as usize);
                 let first = libc::CMSG_DATA(next).cast::<libc::c_int>();
+                let bytes = ((*next).cmsg_len as usize)
+                    .saturating_sub(libc::CMSG_LEN(0) as usize)
+                    .min(end.saturating_sub(first as usize));
 
                 for index in 0..bytes / std::mem::size_of::<libc::c_int>() {
                     let descriptor = OwnedFd::from_raw_fd(first.add(index).read_unaligned());
@@ -255,7 +260,7 @@ pub fn read_with_files<T: DeserializeOwned>(
         }
     }
 
-    if header.msg_flags & libc::MSG_CTRUNC != 0 {
+    if header.msg_flags & libc::MSG_CTRUNC != 0 || received.len() > 3 {
         return Err(io::Error::other("too many descriptors"));
     }
 
@@ -274,13 +279,15 @@ const CLOSED_IN_CHILDREN: libc::c_int = libc::MSG_CMSG_CLOEXEC;
 #[cfg(not(target_os = "linux"))]
 const CLOSED_IN_CHILDREN: libc::c_int = 0;
 
-/// Room for one control message with three descriptors, aligned as its header must be.
+/// Room for as many descriptors as either system lets anybody send at once (253 on Linux, about 500 on macOS), aligned as a header
+/// must be. Three are wanted, and the rest are closed: macOS gives a process every descriptor of a message that was cut, and
+/// one it cannot see it could never close.
 #[repr(align(8))]
-struct Control([u8; 64]);
+struct Control([u8; 4096]);
 
 impl Control {
     fn new() -> Self {
-        Self([0; 64])
+        Self([0; 4096])
     }
 }
 
@@ -322,6 +329,58 @@ mod tests {
 
         reader.read_to_string(&mut text).unwrap();
         assert_eq!(text, "through");
+    }
+
+    /// More descriptors than the three end the connection, and every one that arrived is closed with it.
+    #[test]
+    fn too_many_descriptors_are_refused_and_not_kept() {
+        for count in [4, 14, 250] {
+            refuses_and_closes(count);
+        }
+    }
+
+    fn refuses_and_closes(count: usize) {
+        let (one, mut two) = UnixStream::pair().unwrap();
+        let (reader, writer) = std::io::pipe().unwrap();
+        let descriptors = vec![writer.as_raw_fd(); count];
+        let mut control = [0u64; 512];
+        let mut head = [0u8; 4];
+        let mut part = libc::iovec {
+            iov_base: head.as_mut_ptr().cast(),
+            iov_len: head.len(),
+        };
+        let size = std::mem::size_of_val(descriptors.as_slice());
+
+        // SAFETY: as in `write_with_files`, with a buffer that holds them all.
+        unsafe {
+            let mut header: libc::msghdr = std::mem::zeroed();
+
+            header.msg_iov = &raw mut part;
+            header.msg_iovlen = 1;
+            header.msg_control = control.as_mut_ptr().cast();
+            header.msg_controllen = libc::CMSG_SPACE(size as u32) as _;
+
+            let first = libc::CMSG_FIRSTHDR(&raw const header);
+
+            (*first).cmsg_level = libc::SOL_SOCKET;
+            (*first).cmsg_type = libc::SCM_RIGHTS;
+            (*first).cmsg_len = libc::CMSG_LEN(size as u32) as _;
+            std::ptr::copy_nonoverlapping(
+                descriptors.as_ptr().cast::<u8>(),
+                libc::CMSG_DATA(first),
+                size,
+            );
+            assert_eq!(libc::sendmsg(one.as_raw_fd(), &raw const header, 0), 4);
+        }
+
+        assert!(read_with_files::<Request>(&mut two).is_err());
+        drop(writer);
+
+        // The pipe ends only when no copy of its other side is left open here.
+        let mut text = String::new();
+        let mut reader = File::from(OwnedFd::from(reader));
+
+        assert_eq!(reader.read_to_string(&mut text).unwrap(), 0);
     }
 
     #[test]

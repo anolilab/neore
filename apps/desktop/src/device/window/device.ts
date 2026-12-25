@@ -206,7 +206,16 @@ const renderPrompt = (prompt: Prompt | null): void => {
             );
             setHidden("prompt-warning", !body.refused);
             setText("prompt-warning", "sudo did not accept the last password.");
-            setText("prompt-detail", [body.command, `in ${body.folder}`, ...body.program === null ? [] : [`runs ${body.program}`]].join("\n"));
+            setText(
+                "prompt-detail",
+                [
+                    body.command,
+                    `in ${body.folder}`,
+                    // Where the administrator gave sudo folders of its own to look in, it may find another file of that name there.
+                    ...body.program === null ? [] : [`found as ${body.program}`],
+                    ...body.edits ? ["The agent chooses the editor, so it decides what is written to these files."] : [],
+                ].join("\n"),
+            );
             setHidden("prompt-secret-box", false);
             setText("prompt-secret-label", "Your password on this computer");
             setHidden("prompt-keep-box", false);

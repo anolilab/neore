@@ -2385,7 +2385,7 @@ describe("passphrases", () => {
     it("names the agent in the notice for a sudo question, not its command", () => {
         fake.coreEmit?.(
             JSON.stringify({
-                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
+                prompt: { body: { agent: "Codex", command: "sudo deploy --token abc", edits: false, folder: "/work", kind: "sudo", program: null, refused: false }, expiresAt: 1, id: 5 },
                 type: "prompt",
             }),
         );

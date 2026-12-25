@@ -55,6 +55,8 @@ enum Kind {
 pub struct Line {
     /// What the installed `sudo` gets: the caller's words without `-k`.
     pub args: Vec<String>,
+    /// `-e`: opens the files in the caller's own editor and writes back what that leaves.
+    pub edits: bool,
     /// Where in `args` the program is. None for `-s`, `-i` and `-e`, which name none.
     program: Option<usize>,
 }
@@ -155,6 +157,7 @@ pub fn parse(words: &[String]) -> Option<Line> {
 
     Some(Line {
         args,
+        edits,
         program: program.filter(|_| !edits && !shell),
     })
 }
