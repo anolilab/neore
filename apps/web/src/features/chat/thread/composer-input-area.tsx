@@ -22,8 +22,10 @@ import { buttonVariants } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import cn from "@neore/ui/utils/cn";
 import { clsx } from "clsx";
 import {
+    ArrowUpIcon,
     CornerDownRightIcon,
     KeyRoundIcon,
     ListPlusIcon,
@@ -31,7 +33,6 @@ import {
     MonitorIcon,
     PencilIcon,
     PlusIcon,
-    SendIcon,
     Square,
     UploadIcon,
     VoicemailIcon,
@@ -58,6 +59,8 @@ const ComposerVoiceInput = lazy(() => import("./composer-voice-input"));
 interface ComposerInputAreaProps {
     /** Content to render between editor and submit button (e.g., prompt improvement button) */
     afterTextarea?: ReactNode;
+    /** Stands in for the plus as the attachment control: a large frame beside the text (the picture's shape). */
+    attachFrame?: ReactNode;
     /** Auto focus on mount */
     autoFocus?: boolean;
     /** Banned word error message */
@@ -102,6 +105,8 @@ interface ComposerInputAreaProps {
     isStreaming?: boolean;
     /** Whether file uploads are in progress (the send stays enabled and goes out once they finish) */
     isUploading?: boolean;
+    /** A control beside the text that is not the attachment one (the voice, when the message is read aloud) */
+    leading?: ReactNode;
     /** Max rows for editor */
     maxRows?: number;
     /** The suggestion is held back while the composer holds attachments; see the editor. */
@@ -180,6 +185,7 @@ export interface ComposerInputAreaRef {
 
 const ComposerInputArea = ({
     afterTextarea,
+    attachFrame,
     autoFocus = true,
     bannedWordError,
     bannedWordMatches,
@@ -197,6 +203,7 @@ const ComposerInputArea = ({
     isStreaming = false,
     isSendWaiting = false,
     isUploading = false,
+    leading,
     maxRows = 5,
     onAddAttachment,
     onCancel,
@@ -261,18 +268,20 @@ const ComposerInputArea = ({
     const lengthNoticeId = useId();
     const overCapDescription = isOverCap ? lengthNoticeId : undefined;
 
-    // Beside the text row, and beside the recording bar while that covers the row.
-    const stopButton = (
+    const hasAttachMenu = Boolean(onDraw || onCaptureScreen || onAttachSecret || onRecordVoiceNote);
+    const controlShape = compact ? "my-1.5 size-[30px] rounded-[9px]" : "size-9 rounded-full max-sm:size-11";
+    const attachClass = attachFrame
+        ? "bg-muted text-muted-foreground hover:text-foreground focus-visible:ring-ring group/frame grid size-24 shrink-0 place-items-center rounded-[14px] outline-none focus-visible:ring-2 disabled:opacity-50 max-sm:size-21"
+        : cn(buttonVariants({ size: "icon", variant: "ghost" }), controlShape);
+    const attachIcon = attachFrame ?? <PlusIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />;
+
+    const stopButton = compact ? (
         <Tooltip>
             <TooltipTrigger
                 render={
                     <button
                         aria-label={t`Stop generating`}
-                        className={clsx(
-                            buttonVariants({ size: "icon", variant: "default" }),
-                            "my-2 size-[30px] rounded-[9px]",
-                            compact && "my-1.5 size-[30px]",
-                        )}
+                        className={cn(buttonVariants({ size: "icon", variant: "default" }), controlShape)}
                         onClick={onCancel}
                         type="button"
                     >
@@ -282,266 +291,261 @@ const ComposerInputArea = ({
             />
             <TooltipContent side="bottom">{t`Stop generating`}</TooltipContent>
         </Tooltip>
+    ) : null;
+
+    const attachControl = onAddAttachment && (
+        <Tooltip>
+            {/* When draw or screen capture is available, fold the actions into a dropdown */}
+            {hasAttachMenu ? (
+                <DropdownMenu>
+                    {/* TooltipTrigger wraps DropdownMenuTrigger: Base UI merges hover handlers from both onto the final <button> element */}
+                    <TooltipTrigger
+                        render={
+                            <DropdownMenuTrigger
+                                render={
+                                    <button aria-label={t`Add attachment`} className={attachClass} disabled={disabled} type="button">
+                                        {attachIcon}
+                                    </button>
+                                }
+                            />
+                        }
+                    />
+                    <DropdownMenuContent side="top">
+                        <DropdownMenuItem onClick={onAddAttachment}>
+                            <UploadIcon />
+                            {t`Upload file`}
+                        </DropdownMenuItem>
+                        {onDraw && (
+                            <DropdownMenuItem onClick={onDraw}>
+                                <PencilIcon />
+                                {t`Draw image`}
+                            </DropdownMenuItem>
+                        )}
+                        {onCaptureScreen && (
+                            <DropdownMenuItem onClick={onCaptureScreen}>
+                                <MonitorIcon aria-hidden="true" />
+                                {t`Capture screen`}
+                            </DropdownMenuItem>
+                        )}
+                        {onRecordVoiceNote && (
+                            <DropdownMenuItem onClick={onRecordVoiceNote}>
+                                <VoicemailIcon aria-hidden="true" />
+                                {t`Record voice note`}
+                            </DropdownMenuItem>
+                        )}
+                        {onAttachSecret && (
+                            <DropdownMenuItem onClick={onAttachSecret}>
+                                <KeyRoundIcon aria-hidden="true" />
+                                {t`Attach a secret`}
+                            </DropdownMenuItem>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            ) : (
+                <TooltipTrigger
+                    render={
+                        <button aria-label={t`Add attachment`} className={attachClass} disabled={disabled} onClick={onAddAttachment} type="button">
+                            {attachIcon}
+                        </button>
+                    }
+                />
+            )}
+            <TooltipContent side="bottom">{t`Add attachment`}</TooltipContent>
+        </Tooltip>
+    );
+
+    /* Tiptap editor with slash commands, @ mentions, variables, and banned word highlighting */
+    const editor = (
+        <div className={clsx("relative", compact ? "w-120 grow" : "px-3.5 pt-1", compact && onAddAttachment && "ml-1.5")}>
+            <ComposerTextCounter text={value} threshold={300} />
+            <ComposerTiptapEditor
+                autoFocus={autoFocus}
+                bannedWordMatches={bannedWordMatches}
+                currentThreadId={currentThreadId}
+                customVariables={customVariables}
+                describedBy={overCapDescription}
+                disabled={disabled}
+                invalid={isOverCap}
+                isHistoryRecalled={isHistoryRecalled}
+                isStreaming={isStreaming}
+                maxRows={maxRows}
+                nextPromptHeld={nextPromptHeld}
+                nextPromptScope={nextPromptScope}
+                nextPromptSuggestion={nextPromptSuggestion}
+                onCancel={onCancel}
+                onChange={onChange}
+                onFork={onFork}
+                onHistoryNavigate={onHistoryNavigate}
+                onPaste={onPaste}
+                onPromptSearch={onPromptSearch}
+                onReviewSecrets={onReviewSecrets}
+                onSelectChat={onSelectChat}
+                onSelectFileUpload={onSelectFileUpload}
+                onSelectVaultFile={onSelectVaultFile}
+                onSendAndNext={onSendAndNext}
+                onSubmit={onSubmit}
+                placeholder={placeholder}
+                ref={tiptapRef}
+                requestCompletion={requestCompletion}
+                suggestions={suggestions}
+                value={value}
+            />
+        </div>
+    );
+
+    /* Voice input (empty) and send, or steer and queue while a reply runs.
+       Voice input stays mounted with hidden prop so active recognition sessions
+       survive when transcribed text makes the input non-empty. */
+    const actions = isStreaming ? (
+        <>
+            {onSteer && (followUp === "steer" || followUp === "steer-restart") && canSend && !isUploading && (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <button
+                                aria-describedby={overCapDescription}
+                                aria-label={followUp === "steer-restart" ? t`Interrupt and restart` : t`Steer the reply`}
+                                className={cn(buttonVariants({ size: "icon", variant: "outline" }), controlShape)}
+                                disabled={disabled || isOverCap}
+                                onClick={onSteer}
+                                type="button"
+                            >
+                                <CornerDownRightIcon aria-hidden="true" className="size-4" />
+                            </button>
+                        }
+                    />
+                    <TooltipContent side="bottom">
+                        {followUp === "steer-restart"
+                            ? t`Interrupt and restart — stops the current reply and sends this`
+                            : t`Steer — the current reply reads this at its next step`}
+                    </TooltipContent>
+                </Tooltip>
+            )}
+            {canQueueWhileStreaming && (canSend || isUploading) && (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <button
+                                aria-describedby={overCapDescription}
+                                aria-label={isUploading ? t`Waiting for uploads to complete…` : t`Queue message`}
+                                className={cn(buttonVariants({ size: "icon", variant: "outline" }), controlShape)}
+                                disabled={disabled || isUploading || isOverCap}
+                                onClick={onQueue ?? onSubmit}
+                                type="button"
+                            >
+                                {isUploading ? (
+                                    <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
+                                ) : (
+                                    <ListPlusIcon aria-hidden="true" className="size-4" />
+                                )}
+                            </button>
+                        }
+                    />
+                    <TooltipContent side="bottom">{isUploading ? queueUploadTooltip : t`Queue message — sends when the current reply finishes`}</TooltipContent>
+                </Tooltip>
+            )}
+            {stopButton}
+        </>
+    ) : (
+        <>
+            {/* Unmounted while a voice note is recorded: that ends a dictation, and its shortcut cannot open the microphone again. */}
+            {!recordingBar && (
+                <Suspense fallback={null}>
+                    <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} threadId={currentThreadId} />
+                </Suspense>
+            )}
+            {(!compact || canSend || isUploading) && (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <button
+                                aria-describedby={overCapDescription}
+                                aria-label={t`Send message`}
+                                // It turns on with the first letter and off with the last: no fade for something that happens on every message.
+                                className={cn(buttonVariants({ size: "icon", variant: "default" }), controlShape, "transition-none")}
+                                disabled={disabled || isOverCap || !(canSend || isUploading)}
+                                onClick={onSubmit}
+                                type="button"
+                            >
+                                {isSendWaiting ? <Loader2Icon className="size-4 animate-spin" /> : <ArrowUpIcon aria-hidden="true" className="size-4.5" />}
+                            </button>
+                        }
+                    />
+                    <TooltipContent side="bottom">{isUploading ? uploadTooltip : sendTooltip}</TooltipContent>
+                </Tooltip>
+            )}
+        </>
     );
 
     return (
         <>
-            {/* Before input content (attachments, etc.) */}
-            {beforeInput}
-
-            {recordingBar && (
-                <div className="flex w-full items-center gap-2">
-                    <div className="min-w-0 flex-1">{recordingBar}</div>
-                    {isStreaming && stopButton}
+            {/* On the tray's top edge, so what runs and its Stop are always in one place. */}
+            {isStreaming && !compact && (
+                <div className="flex items-center gap-2.5 px-2 ps-3 pt-0.5 pb-2">
+                    <span aria-hidden="true" className="bg-foreground size-2 shrink-0 rounded-full" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{t`Replying`}</span>
+                    <button
+                        aria-label={t`Stop generating`}
+                        className={cn(buttonVariants({ size: "sm", variant: "outline" }), "bg-surface-panel h-8 rounded-full px-3.5 max-sm:h-11")}
+                        onClick={onCancel}
+                        type="button"
+                    >
+                        {t`Stop`}
+                    </button>
                 </div>
             )}
+            <div className={clsx("w-full", !compact && "surface-raised rounded-[21px]")}>
+                {/* Before input content (attachments, etc.) */}
+                {beforeInput}
 
-            <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
-                {/* Add attachment button */}
-                {onAddAttachment && (
-                    <>
-                        {/* When draw or screen capture is available, fold the actions into a dropdown */}
-                        {onDraw || onCaptureScreen || onAttachSecret || onRecordVoiceNote ? (
-                            <Tooltip>
-                                <DropdownMenu>
-                                    {/* TooltipTrigger wraps DropdownMenuTrigger — Base UI merges
-                                            hover handlers from both onto the final <button> element */}
-                                    <TooltipTrigger
-                                        render={
-                                            <DropdownMenuTrigger
-                                                render={
-                                                    <button
-                                                        aria-label={t`Add attachment`}
-                                                        className={clsx(
-                                                            buttonVariants({ size: "icon", variant: "ghost" }),
-                                                            "my-2 size-[30px] rounded-[9px]",
-                                                            compact && "my-1.5 size-[30px]",
-                                                        )}
-                                                        disabled={disabled}
-                                                        type="button"
-                                                    >
-                                                        <PlusIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />
-                                                    </button>
-                                                }
-                                            />
-                                        }
-                                    />
-                                    <DropdownMenuContent side="top">
-                                        <DropdownMenuItem onClick={onAddAttachment}>
-                                            <UploadIcon />
-                                            {t`Upload file`}
-                                        </DropdownMenuItem>
-                                        {onDraw && (
-                                            <DropdownMenuItem onClick={onDraw}>
-                                                <PencilIcon />
-                                                {t`Draw image`}
-                                            </DropdownMenuItem>
-                                        )}
-                                        {onCaptureScreen && (
-                                            <DropdownMenuItem onClick={onCaptureScreen}>
-                                                <MonitorIcon aria-hidden="true" />
-                                                {t`Capture screen`}
-                                            </DropdownMenuItem>
-                                        )}
-                                        {onRecordVoiceNote && (
-                                            <DropdownMenuItem onClick={onRecordVoiceNote}>
-                                                <VoicemailIcon aria-hidden="true" />
-                                                {t`Record voice note`}
-                                            </DropdownMenuItem>
-                                        )}
-                                        {onAttachSecret && (
-                                            <DropdownMenuItem onClick={onAttachSecret}>
-                                                <KeyRoundIcon aria-hidden="true" />
-                                                {t`Attach a secret`}
-                                            </DropdownMenuItem>
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <TooltipContent side="bottom">{t`Add attachment`}</TooltipContent>
-                            </Tooltip>
-                        ) : (
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={
-                                        <button
-                                            aria-label={t`Add attachment`}
-                                            className={clsx(
-                                                buttonVariants({ size: "icon", variant: "ghost" }),
-                                                "my-2 size-[30px] rounded-[9px]",
-                                                compact && "my-1.5 size-[30px]",
-                                            )}
-                                            disabled={disabled}
-                                            onClick={onAddAttachment}
-                                            type="button"
-                                        >
-                                            <PlusIcon aria-hidden="true" className="text-foreground size-4 dark:text-white" />
-                                        </button>
-                                    }
-                                />
-                                <TooltipContent side="bottom">{t`Add attachment`}</TooltipContent>
-                            </Tooltip>
-                        )}
-                    </>
-                )}
-
-                {/* Tiptap editor with slash commands, @ mentions, variables, and banned word highlighting */}
-                <div className={clsx("relative w-120 grow", onAddAttachment && "ml-1.5")}>
-                    <ComposerTextCounter text={value} threshold={300} />
-                    <ComposerTiptapEditor
-                        autoFocus={autoFocus}
-                        bannedWordMatches={bannedWordMatches}
-                        currentThreadId={currentThreadId}
-                        customVariables={customVariables}
-                        describedBy={overCapDescription}
-                        disabled={disabled}
-                        invalid={isOverCap}
-                        isHistoryRecalled={isHistoryRecalled}
-                        isStreaming={isStreaming}
-                        maxRows={maxRows}
-                        nextPromptHeld={nextPromptHeld}
-                        nextPromptScope={nextPromptScope}
-                        nextPromptSuggestion={nextPromptSuggestion}
-                        onCancel={onCancel}
-                        onChange={onChange}
-                        onFork={onFork}
-                        onHistoryNavigate={onHistoryNavigate}
-                        onPaste={onPaste}
-                        onPromptSearch={onPromptSearch}
-                        onReviewSecrets={onReviewSecrets}
-                        onSelectChat={onSelectChat}
-                        onSelectFileUpload={onSelectFileUpload}
-                        onSelectVaultFile={onSelectVaultFile}
-                        onSendAndNext={onSendAndNext}
-                        onSubmit={onSubmit}
-                        placeholder={placeholder}
-                        ref={tiptapRef}
-                        requestCompletion={requestCompletion}
-                        suggestions={suggestions}
-                        value={value}
-                    />
-                </div>
-
-                {/* After editor content (prompt improvement button, etc.) */}
-                {!recordingBar && afterTextarea}
-
-                {/* Right separator — only when no afterTextarea (which renders its own) */}
-                {!afterTextarea && (
-                    <div className={clsx("flex self-stretch", compact ? "py-1.5" : "py-2")}>
-                        <Separator className="h-full" orientation="vertical" />
+                {recordingBar && (
+                    <div className={clsx("flex w-full items-center gap-2", !compact && "px-3 py-1")}>
+                        <div className="min-w-0 flex-1">{recordingBar}</div>
+                        {isStreaming && stopButton}
                     </div>
                 )}
 
-                {/* Voice input (empty) / Submit-Cancel (has text or streaming) — share one slot.
-                    Voice input stays mounted with hidden prop so active recognition sessions
-                    survive when transcribed text makes the input non-empty. */}
-                {isStreaming ? (
-                    <>
-                        {onSteer && (followUp === "steer" || followUp === "steer-restart") && canSend && !isUploading && (
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={
-                                        <button
-                                            aria-describedby={overCapDescription}
-                                            aria-label={followUp === "steer-restart" ? t`Interrupt and restart` : t`Steer the reply`}
-                                            className={clsx(
-                                                buttonVariants({ size: "icon", variant: "outline" }),
-                                                "my-2 size-[30px] rounded-[9px]",
-                                                compact && "my-1.5 size-[30px]",
-                                            )}
-                                            disabled={disabled || isOverCap}
-                                            onClick={onSteer}
-                                            type="button"
-                                        >
-                                            <CornerDownRightIcon aria-hidden="true" className="size-4" />
-                                        </button>
-                                    }
-                                />
-                                <TooltipContent side="bottom">
-                                    {followUp === "steer-restart"
-                                        ? t`Interrupt and restart — stops the current reply and sends this`
-                                        : t`Steer — the current reply reads this at its next step`}
-                                </TooltipContent>
-                            </Tooltip>
+                {compact ? (
+                    <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
+                        {attachControl}
+                        {editor}
+                        {!recordingBar && afterTextarea}
+                        {!afterTextarea && (
+                            <div className="flex self-stretch py-1.5">
+                                <Separator className="h-full" orientation="vertical" />
+                            </div>
                         )}
-                        {canQueueWhileStreaming && (canSend || isUploading) && (
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={
-                                        <button
-                                            aria-describedby={overCapDescription}
-                                            aria-label={isUploading ? t`Waiting for uploads to complete…` : t`Queue message`}
-                                            className={clsx(
-                                                buttonVariants({ size: "icon", variant: "outline" }),
-                                                "my-2 size-[30px] rounded-[9px]",
-                                                compact && "my-1.5 size-[30px]",
-                                            )}
-                                            disabled={disabled || isUploading || isOverCap}
-                                            onClick={onQueue ?? onSubmit}
-                                            type="button"
-                                        >
-                                            {isUploading ? (
-                                                <Loader2Icon aria-hidden="true" className="size-4 animate-spin" />
-                                            ) : (
-                                                <ListPlusIcon aria-hidden="true" className="size-4" />
-                                            )}
-                                        </button>
-                                    }
-                                />
-                                <TooltipContent side="bottom">
-                                    {isUploading ? queueUploadTooltip : t`Queue message — sends when the current reply finishes`}
-                                </TooltipContent>
-                            </Tooltip>
-                        )}
-                        {stopButton}
-                    </>
+                        {actions}
+                    </div>
                 ) : (
-                    <>
-                        {/* Unmounted while a voice note is recorded: that ends a dictation, and its shortcut cannot open the microphone again. */}
-                        {!recordingBar && (
-                            <Suspense fallback={null}>
-                                <ComposerVoiceInput compact={compact} disabled={disabled} hidden={!isEmpty || isUploading} threadId={currentThreadId} />
-                            </Suspense>
-                        )}
-                        {(canSend || isUploading) && (
-                            <Tooltip>
-                                <TooltipTrigger
-                                    render={
-                                        <button
-                                            aria-describedby={overCapDescription}
-                                            aria-label={t`Send message`}
-                                            className={clsx(
-                                                buttonVariants({ size: "icon", variant: "default" }),
-                                                "my-2 size-[30px] rounded-[9px]",
-                                                compact && "my-1.5 size-[30px]",
-                                            )}
-                                            disabled={disabled || isOverCap}
-                                            onClick={onSubmit}
-                                            type="button"
-                                        >
-                                            {isSendWaiting ? <Loader2Icon className="size-4 animate-spin" /> : <SendIcon className="size-4" />}
-                                        </button>
-                                    }
-                                />
-                                <TooltipContent side="bottom">{isUploading ? uploadTooltip : sendTooltip}</TooltipContent>
-                            </Tooltip>
-                        )}
-                    </>
+                    <div className={clsx("w-full", recordingBar ? "hidden" : "flex")}>
+                        {(attachFrame || leading) && <div className="flex shrink-0 items-center py-2 ps-2">{attachFrame ? attachControl : leading}</div>}
+                        <div className="flex min-w-0 grow flex-col justify-between">
+                            {editor}
+                            <div className="flex items-center gap-1 px-2 pb-2">
+                                {!attachFrame && attachControl}
+                                <div className="grow" />
+                                {!recordingBar && afterTextarea}
+                                {actions}
+                            </div>
+                        </div>
+                    </div>
                 )}
-            </div>
 
-            {/* Banned word error message */}
-            {bannedWordError && <div className="px-3 pb-2 text-sm text-red-600 dark:text-red-400">{bannedWordError}</div>}
+                {/* Banned word error message */}
+                {bannedWordError && <div className="px-3 pb-2 text-sm text-red-600 dark:text-red-400">{bannedWordError}</div>}
 
-            {/* Always mounted so a screen reader announces the change when it appears */}
-            <div aria-live="polite" className="text-muted-foreground px-3 text-xs" role="status">
-                {hiddenNotice}
+                {/* Always mounted so a screen reader announces the change when it appears */}
+                <div aria-live="polite" className="text-muted-foreground px-3 text-xs" role="status">
+                    {hiddenNotice}
+                </div>
+                {/* A send that starts waiting for uploads is announced here; the send button keeps its name */}
+                <div aria-live="polite" className="sr-only">
+                    {isSendWaiting ? t`Sending once uploads finish…` : null}
+                </div>
+                <ComposerLengthNotice chars={value.length} id={lengthNoticeId} onAttachAsFile={onAttachDraftAsFile} tooLongForFile={tooLongForFile} />
+                {secretNotice}
             </div>
-            {/* A send that starts waiting for uploads is announced here; the send button keeps its name */}
-            <div aria-live="polite" className="sr-only">
-                {isSendWaiting ? t`Sending once uploads finish…` : null}
-            </div>
-            <ComposerLengthNotice chars={value.length} id={lengthNoticeId} onAttachAsFile={onAttachDraftAsFile} tooLongForFile={tooLongForFile} />
-            {secretNotice}
         </>
     );
 };

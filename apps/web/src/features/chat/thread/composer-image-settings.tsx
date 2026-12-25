@@ -9,18 +9,22 @@ import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { clsx } from "clsx";
 import { Ban, Hash, Images, Shuffle, Wand2, Zap } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useMemo } from "react";
 
 import { CinemaToggleButton } from "@/features/chat/components/cinema-studio";
 import type { ImageGenerationSettings } from "@/features/chat/core/stores/model-store";
 
+import { ComposerMenuRow } from "./composer-menu";
+import { COMPOSER_MENU_SELECT, COMPOSER_STRIP_SELECT } from "./composer-strip-select";
 import { aspectRatiosFor } from "./image-aspect-ratios";
 
 interface ComposerImageSettingsProps {
     className?: string;
     disabled?: boolean;
     onSettingsChange: (settings: Partial<ImageGenerationSettings>) => void;
+    /** `main` shows what is changed most, `more` the rest. Both when left out. */
+    part?: "main" | "more";
     settings: ImageGenerationSettings;
     supportedAspectRatios?: ReadonlyArray<string>;
     supportsNegativePrompt?: boolean;
@@ -80,10 +84,15 @@ const AspectRatioPreview: FC<{ ratio: ImageSize }> = ({ ratio }) => {
     return <div className="border-muted-foreground/50 shrink-0 border" style={{ height: size.height, width: size.width }} />;
 };
 
+/** In the More menu a setting stands on a row with its name; in a strip it stands alone. */
+const Setting: FC<{ children: ReactNode; inMenu: boolean; label: string }> = ({ children, inMenu, label }) =>
+    inMenu ? <ComposerMenuRow label={label}>{children}</ComposerMenuRow> : children;
+
 const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
     className,
     disabled,
     onSettingsChange,
+    part,
     settings,
     supportedAspectRatios,
     supportsNegativePrompt,
@@ -92,7 +101,9 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
 
     const availableAspectRatios = useMemo(() => aspectRatiosFor(supportedAspectRatios), [supportedAspectRatios]);
 
-    const triggerClass = "h-7 gap-1.5 border-border/50 px-2 text-xs";
+    const triggerClass = part === undefined ? "h-7 gap-1.5 border-border/50 px-2 text-xs" : { main: COMPOSER_STRIP_SELECT, more: COMPOSER_MENU_SELECT }[part];
+    const showsMain = part !== "more";
+    const showsMore = part !== "main";
 
     const aspectRatioItems = availableAspectRatios.map((ratio) => {
         return { label: typeof ratio.label === "string" ? ratio.label : i18n._(ratio.label), value: ratio.value };
@@ -102,11 +113,11 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
     });
 
     return (
-        <div className={clsx("flex flex-wrap items-center gap-1", className)}>
+        <div className={clsx(part === "more" ? "flex flex-col items-start gap-0.5" : "flex flex-wrap items-center gap-1", className)}>
             {/* ── Group 1: visual style ── */}
 
             {/* Aspect ratio */}
-            {availableAspectRatios.length > 1 && (
+            {showsMain && availableAspectRatios.length > 1 && (
                 <Tooltip>
                     <TooltipTrigger
                         render={
@@ -118,7 +129,10 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                                     value={settings.aspectRatio}
                                 >
                                     <SelectTrigger aria-label={t`Aspect ratio`} className={triggerClass}>
-                                        <AspectRatioPreview ratio={settings.aspectRatio} />
+                                        {/* On a narrow strip the frame beside the text shows the shape already. */}
+                                        <span className="contents @max-[26rem]/strip:hidden">
+                                            <AspectRatioPreview ratio={settings.aspectRatio} />
+                                        </span>
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -142,159 +156,177 @@ const ComposerImageSettings: FC<ComposerImageSettingsProps> = ({
                 </Tooltip>
             )}
 
-            {/* Quality */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                items={QUALITY_OPTIONS}
-                                onValueChange={(value) => onSettingsChange({ quality: value as "hd" | "standard" })}
-                                value={settings.quality || "standard"}
-                            >
-                                <SelectTrigger aria-label={t`Quality`} className={triggerClass}>
-                                    <Zap className="text-muted-foreground size-3 shrink-0" />
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {QUALITY_OPTIONS.map((option) => (
-                                        <SelectItem key={option.value} value={option.value}>
-                                            {option.value === "hd" ? t`HD — sharp & detailed` : t`Standard — fast & efficient`}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Quality`}</TooltipContent>
-            </Tooltip>
-
-            {/* Style */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                items={styleItems}
-                                onValueChange={(value) => onSettingsChange({ style: value || undefined })}
-                                value={settings.style || ""}
-                            >
-                                <SelectTrigger aria-label={t`Style`} className={triggerClass}>
-                                    <Wand2 className="text-muted-foreground size-3 shrink-0" />
-                                    <SelectValue placeholder={t`Auto`} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {STYLE_OPTIONS.map((option) => (
-                                        <SelectItem key={option.value || "auto"} value={option.value || "auto"}>
-                                            {i18n._(option.label)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Style`}</TooltipContent>
-            </Tooltip>
-
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
-
-            {/* ── Group 2: output count ── */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                onValueChange={(value) => onSettingsChange({ numImages: Number(value) })}
-                                value={String(settings.numImages ?? 1)}
-                            >
-                                <SelectTrigger aria-label={t`Number of images`} className={triggerClass}>
-                                    <Images className="text-muted-foreground size-3 shrink-0" />
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {COUNT_OPTIONS.map((option) => (
-                                        <SelectItem key={option.value} value={String(option.value)}>
-                                            <Plural one="# image" other="# images" value={option.value} />
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Number of images`}</TooltipContent>
-            </Tooltip>
-
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
-
-            {/* ── Group 3: seed ── */}
-            <div className="border-border/50 flex h-7 items-center rounded-md border">
-                <Hash className="text-muted-foreground mx-1.5 size-3 shrink-0" />
-                <input
-                    className="focus-visible:ring-ring/50 w-14 [appearance:textfield] bg-transparent text-xs focus:outline-none focus-visible:ring-1 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                    disabled={disabled}
-                    max={2_147_483_647}
-                    min={0}
-                    onChange={(e) => onSettingsChange({ seed: e.target.value ? Number(e.target.value) : undefined })}
-                    placeholder={t`Random`}
-                    type="number"
-                    value={settings.seed ?? ""}
-                />
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <button
-                                aria-label={t`Random seed`}
-                                className={clsx(
-                                    "text-muted-foreground hover:text-foreground border-border/50 flex h-full items-center border-l px-1.5 transition-colors",
-                                    disabled && "cursor-not-allowed opacity-50",
-                                )}
-                                disabled={disabled}
-                                onClick={() => onSettingsChange({ seed: Math.floor(Math.random() * 2_147_483_647) })}
-                                type="button"
-                            >
-                                <Shuffle className="size-3" />
-                            </button>
-                        }
-                    />
-                    <TooltipContent side="top">{t`Random seed`}</TooltipContent>
-                </Tooltip>
-            </div>
-
-            {/* Negative prompt — only when model supports it */}
-            {supportsNegativePrompt && (
+            {showsMore && (
                 <>
-                    <Separator className="mx-0.5 h-4" orientation="vertical" />
+                    {/* Quality */}
+                    <Setting inMenu={part === "more"} label={t`Quality`}>
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <div className="inline-flex">
+                                        <Select
+                                            disabled={disabled}
+                                            items={QUALITY_OPTIONS}
+                                            onValueChange={(value) => onSettingsChange({ quality: value as "hd" | "standard" })}
+                                            value={settings.quality || "standard"}
+                                        >
+                                            <SelectTrigger aria-label={t`Quality`} className={triggerClass}>
+                                                <Zap className="text-muted-foreground size-3 shrink-0" />
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {QUALITY_OPTIONS.map((option) => (
+                                                    <SelectItem key={option.value} value={option.value}>
+                                                        {option.value === "hd" ? t`HD — sharp & detailed` : t`Standard — fast & efficient`}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                }
+                            />
+                            <TooltipContent side="top">{t`Quality`}</TooltipContent>
+                        </Tooltip>
+                    </Setting>
+
+                    {/* Style */}
+                    <Setting inMenu={part === "more"} label={t`Style`}>
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <div className="inline-flex">
+                                        <Select
+                                            disabled={disabled}
+                                            items={styleItems}
+                                            onValueChange={(value) => onSettingsChange({ style: value || undefined })}
+                                            value={settings.style || ""}
+                                        >
+                                            <SelectTrigger aria-label={t`Style`} className={triggerClass}>
+                                                <Wand2 className="text-muted-foreground size-3 shrink-0" />
+                                                <SelectValue placeholder={t`Auto`} />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {STYLE_OPTIONS.map((option) => (
+                                                    <SelectItem key={option.value || "auto"} value={option.value || "auto"}>
+                                                        {i18n._(option.label)}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                }
+                            />
+                            <TooltipContent side="top">{t`Style`}</TooltipContent>
+                        </Tooltip>
+                    </Setting>
+                </>
+            )}
+            {part === undefined && <Separator className="mx-0.5 h-4" orientation="vertical" />}
+
+            {showsMain && (
+                <>
+                    {/* ── Group 2: output count ── */}
                     <Tooltip>
                         <TooltipTrigger
                             render={
-                                <div className="border-border/50 inline-flex h-7 items-center rounded-md border">
-                                    <Ban className="text-muted-foreground mx-1.5 size-3 shrink-0" />
-                                    <input
-                                        className="focus-visible:ring-ring/50 w-28 bg-transparent text-xs focus:outline-none focus-visible:ring-1"
+                                <div className="inline-flex">
+                                    <Select
                                         disabled={disabled}
-                                        onChange={(e) => onSettingsChange({ negativePrompt: e.target.value || undefined })}
-                                        placeholder={t`Avoid...`}
-                                        type="text"
-                                        value={settings.negativePrompt ?? ""}
-                                    />
+                                        onValueChange={(value) => onSettingsChange({ numImages: Number(value) })}
+                                        value={String(settings.numImages ?? 1)}
+                                    >
+                                        <SelectTrigger aria-label={t`Number of images`} className={triggerClass}>
+                                            <Images className="text-muted-foreground size-3 shrink-0 @max-[26rem]/strip:hidden" />
+                                            {part === "main" ? <Plural one="# image" other="# images" value={settings.numImages ?? 1} /> : <SelectValue />}
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {COUNT_OPTIONS.map((option) => (
+                                                <SelectItem key={option.value} value={String(option.value)}>
+                                                    <Plural one="# image" other="# images" value={option.value} />
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                             }
                         />
-                        <TooltipContent side="top">{t`Negative prompt — what to exclude`}</TooltipContent>
+                        <TooltipContent side="top">{t`Number of images`}</TooltipContent>
                     </Tooltip>
                 </>
             )}
+            {part === undefined && <Separator className="mx-0.5 h-4" orientation="vertical" />}
 
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
+            {showsMore && (
+                <>
+                    {/* ── Group 3: seed ── */}
+                    <Setting inMenu={part === "more"} label={t`Seed`}>
+                        <div className="border-border/50 flex h-7 items-center rounded-md border">
+                            <Hash className="text-muted-foreground mx-1.5 size-3 shrink-0" />
+                            <input
+                                className="focus-visible:ring-ring/50 w-14 [appearance:textfield] bg-transparent text-xs focus:outline-none focus-visible:ring-1 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                disabled={disabled}
+                                max={2_147_483_647}
+                                min={0}
+                                onChange={(e) => onSettingsChange({ seed: e.target.value ? Number(e.target.value) : undefined })}
+                                placeholder={t`Random`}
+                                type="number"
+                                value={settings.seed ?? ""}
+                            />
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={
+                                        <button
+                                            aria-label={t`Random seed`}
+                                            className={clsx(
+                                                "text-muted-foreground hover:text-foreground border-border/50 flex h-full items-center border-l px-1.5 transition-colors",
+                                                disabled && "cursor-not-allowed opacity-50",
+                                            )}
+                                            disabled={disabled}
+                                            onClick={() => onSettingsChange({ seed: Math.floor(Math.random() * 2_147_483_647) })}
+                                            type="button"
+                                        >
+                                            <Shuffle className="size-3" />
+                                        </button>
+                                    }
+                                />
+                                <TooltipContent side="top">{t`Random seed`}</TooltipContent>
+                            </Tooltip>
+                        </div>
+                    </Setting>
 
-            {/* ── Cinema toggle ── */}
-            <CinemaToggleButton compact disabled={disabled} value={settings.cinema ?? DEFAULT_CINEMA} />
+                    {/* Negative prompt — only when model supports it */}
+                    {supportsNegativePrompt && (
+                        <>
+                            {part === undefined && <Separator className="mx-0.5 h-4" orientation="vertical" />}
+                            <Setting inMenu={part === "more"} label={t`Leave out`}>
+                                <Tooltip>
+                                    <TooltipTrigger
+                                        render={
+                                            <div className="border-border/50 inline-flex h-7 items-center rounded-md border">
+                                                <Ban className="text-muted-foreground mx-1.5 size-3 shrink-0" />
+                                                <input
+                                                    className="focus-visible:ring-ring/50 w-28 bg-transparent text-xs focus:outline-none focus-visible:ring-1"
+                                                    disabled={disabled}
+                                                    onChange={(e) => onSettingsChange({ negativePrompt: e.target.value || undefined })}
+                                                    placeholder={t`Avoid...`}
+                                                    type="text"
+                                                    value={settings.negativePrompt ?? ""}
+                                                />
+                                            </div>
+                                        }
+                                    />
+                                    <TooltipContent side="top">{t`Negative prompt — what to exclude`}</TooltipContent>
+                                </Tooltip>
+                            </Setting>
+                        </>
+                    )}
+
+                    {part === undefined && <Separator className="mx-0.5 h-4" orientation="vertical" />}
+
+                    {/* ── Cinema toggle ── */}
+                    <CinemaToggleButton compact disabled={disabled} value={settings.cinema ?? DEFAULT_CINEMA} />
+                </>
+            )}
         </div>
     );
 };

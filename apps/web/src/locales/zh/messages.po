@@ -368,6 +368,7 @@ msgstr "{0, plural, other {# 个文件}}"
 
 #. placeholder {0}: items.length
 #. placeholder {0}: option.value
+#. placeholder {0}: settings.numImages ?? 1
 #: ../../packages/ui/src/components/image-gallery.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -2964,6 +2965,10 @@ msgstr "目标用于归组任务，其进度取决于已完成的任务数量。
 msgid "a goal is pinned"
 msgstr "已置顶目标"
 
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "A goal is pinned: run until done"
+msgstr "已固定目标：持续到完成"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "群聊。所有者的问题由三个智能体依次回答：安全审查员、性能审查员，以及负责总结的负责人。"
@@ -5442,6 +5447,10 @@ msgstr "已回答"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "未参考对话即作答：此聊天在你的电脑上运行。"
 
+#: src/features/chat/thread/composer-trailing-controls.tsx
+msgid "Answers in"
+msgstr "回答语言"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "并排查看回答"
@@ -6456,6 +6465,7 @@ msgstr "自动"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -6786,7 +6796,7 @@ msgstr "备用模型"
 msgid "balanced"
 msgstr "均衡"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Balanced"
 msgstr "均衡"
 
@@ -8321,7 +8331,7 @@ msgstr "聊天"
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
-#: src/features/chat/thread/composer-search-mode.tsx
+#: src/features/chat/thread/composer.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -10175,8 +10185,8 @@ msgid "Composer"
 msgstr "输入框"
 
 #: src/features/chat/thread/composer-options-overflow.tsx
-msgid "Composer options"
-msgstr "输入框选项"
+#~ msgid "Composer options"
+#~ msgstr "输入框选项"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10737,6 +10747,7 @@ msgstr "{name} 的内容"
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/composer-context.tsx
+#: src/features/chat/thread/composer-trailing-controls.tsx
 #: src/features/settings/components/personalization/memory-types.ts
 msgid "Context"
 msgstr "上下文"
@@ -13065,7 +13076,7 @@ msgstr "借助 Kimi K2.5 透明思考能力的深度推理任务"
 msgid "Deep research and higher limits"
 msgstr "深度研究和更高的限额"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Deep research, many queries"
 msgstr "深度研究，多次查询"
 
@@ -19745,7 +19756,6 @@ msgstr "前往你的页面"
 msgid "Go up to {parent}"
 msgstr "返回上一级：{parent}"
 
-#: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -19771,8 +19781,8 @@ msgstr "目标：{goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Goal: run until done"
-msgstr "目标：运行直至完成"
+#~ msgid "Goal: run until done"
+#~ msgstr "目标：运行直至完成"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
@@ -20331,8 +20341,8 @@ msgstr "高度"
 
 #. placeholder {0}: sessionData.user.name
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "Hello {0}! What would you like to do today?"
-msgstr "你好，{0}！今天想做点什么？"
+#~ msgid "Hello {0}! What would you like to do today?"
+#~ msgstr "你好，{0}！今天想做点什么？"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -20739,8 +20749,8 @@ msgid "Hover a day, or focus the chart and use the arrow keys."
 msgstr "将鼠标悬停在某一天上，或聚焦图表后使用方向键。"
 
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "How can I help you today?"
-msgstr "今天有什么可以帮你？"
+#~ msgid "How can I help you today?"
+#~ msgstr "今天有什么可以帮你？"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "How do I cancel?"
@@ -23303,6 +23313,10 @@ msgstr "留空则使用已连接节点的输入"
 msgid "Leave Organization"
 msgstr "离开组织"
 
+#: src/features/chat/thread/composer-image-settings.tsx
+msgid "Leave out"
+msgstr "排除内容"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "退出选择或导航"
@@ -23352,6 +23366,10 @@ msgstr "法律"
 #: src/features/auth/components/auth/gate-page.tsx
 msgid "Legal"
 msgstr "法律信息"
+
+#: src/features/chat/thread/composer-video-settings.tsx
+msgid "Length"
+msgstr "时长"
 
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
@@ -26181,6 +26199,7 @@ msgid "More files match. Type more of the name to narrow the list."
 msgstr "还有更多文件匹配。请输入更多名称以缩小范围。"
 
 #: src/features/auth/components/settings/security/session-cell.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "More options"
 msgstr "更多选项"
 
@@ -28118,6 +28137,10 @@ msgstr "没有已停用的记忆。"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
 msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "No search"
+msgstr "不搜索"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
@@ -32990,7 +33013,7 @@ msgstr "面向生产使用的快速推理"
 msgid "Quick iteration cycles at high quality"
 msgstr "高质量的快速迭代"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Quick lookup, fewer queries"
 msgstr "快速查找，较少查询"
 
@@ -34488,7 +34511,7 @@ msgstr "回复内容"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "回复工具默认关闭。你可以按连接开启，并选择允许使用的工具组。"
 
-#: src/features/chat/thread/composer-status-line.tsx
+#: src/features/chat/thread/composer-input-area.tsx
 msgid "Replying"
 msgstr "正在回复"
 
@@ -36185,6 +36208,7 @@ msgstr "搜索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/develop/components/issue-list.tsx
 msgid "Search"
@@ -36250,10 +36274,14 @@ msgstr "搜索连接器..."
 msgid "Search data..."
 msgstr "搜索数据..."
 
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search depth"
+msgstr "搜索深度"
+
 #. placeholder {0}: labels[depth]
 #: src/features/chat/thread/composer-research-depth.tsx
-msgid "Search depth: {0}"
-msgstr "搜索深度：{0}"
+#~ msgid "Search depth: {0}"
+#~ msgstr "搜索深度：{0}"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Search failed for \"{searchQuery}\". Try again."
@@ -36325,9 +36353,7 @@ msgstr "搜索麦克风..."
 msgid "Search mode"
 msgstr "搜索模式"
 
-#. placeholder {0}: currentMode.label
 #. placeholder {0}: draft.searchMode.id
-#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Search mode: {0}"
 msgstr "搜索模式：{0}"
@@ -36336,6 +36362,10 @@ msgstr "搜索模式：{0}"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Search mode: {0}."
 msgstr "搜索模式：{0}。"
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search mode: {currentLabel}"
+msgstr "搜索模式：{currentLabel}"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Search models by name, ID, or provider..."
@@ -36596,6 +36626,7 @@ msgstr "查看新功能 →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "查看你的 AI 工具在电脑上保存了哪些技能，并把想要的导入你的账户。电脑在告知或发送任何内容之前都会先询问你，并且不会更改电脑上的任何内容。"
 
+#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
 msgstr "种子"
@@ -38735,6 +38766,10 @@ msgstr "部分评论未读取"
 msgid "Some images from this run could not be saved."
 msgstr "此次运行中的部分图像无法保存。"
 
+#: src/features/chat/thread/composer.tsx
+msgid "some settings are changed"
+msgstr "部分设置已更改"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
@@ -39057,7 +39092,7 @@ msgid "speech-to-text"
 msgstr "语音转文字"
 
 #: src/features/chat/thread/composer-audio-settings.tsx
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Speed"
 msgstr "语速"
 
@@ -39220,7 +39255,7 @@ msgstr "标准 Pin"
 msgid "Standard postcard"
 msgstr "标准明信片"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Standard search depth"
 msgstr "标准搜索深度"
 
@@ -39654,6 +39689,7 @@ msgstr "股票"
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-input-area.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -41215,7 +41251,6 @@ msgstr "文本"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
-#: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -43016,8 +43051,8 @@ msgid "The most demanding software engineering tasks requiring OpenAI's maximum 
 msgstr "需要 OpenAI 最强编程能力的最高要求软件工程任务"
 
 #: src/features/chat/goal/composer-goal.tsx
-msgid "The most review rounds before it stops"
-msgstr "停止前最多的审查轮数"
+#~ msgid "The most review rounds before it stops"
+#~ msgstr "停止前最多的审查轮数"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The move did not finish."
@@ -45438,7 +45473,7 @@ msgstr "此工作流可能已取消发布或被删除。"
 msgid "This worktree was kept"
 msgstr "此工作树已保留"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Thorough"
 msgstr "深入"
 
@@ -45929,8 +45964,8 @@ msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "工具按各自的设置运行；快速检查可放行低风险调用"
 
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Tools run without asking"
-msgstr "工具无需询问即可运行"
+#~ msgid "Tools run without asking"
+#~ msgstr "工具无需询问即可运行"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -47007,6 +47042,14 @@ msgstr "在聊天配对之前，机器人只会回复该聊天为私人聊天。
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "直到某个日期"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done"
+msgstr "直到完成"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most"
+msgstr "直到完成，最多"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -48861,6 +48904,14 @@ msgstr "量子计算有哪些最新进展？"
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "2025 年评分最高的效率应用有哪些？"
 
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today, {firstName}?"
+msgstr "{firstName}，今天做点什么？"
+
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today?"
+msgstr "今天做点什么？"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "What blocks {name}"
 msgstr "阻碍 {name} 的问题"
@@ -49226,6 +49277,7 @@ msgstr "项目在哪里？"
 msgid "Where it goes"
 msgstr "用于何处"
 
+#: src/features/chat/thread/composer-context.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
 msgstr "运行位置"

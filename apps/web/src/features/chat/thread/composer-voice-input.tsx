@@ -22,7 +22,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import { clsx } from "clsx";
+import cn from "@neore/ui/utils/cn";
 import { Loader2Icon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -485,7 +485,10 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                         render={
                             <button
                                 aria-label={t`Cancel voice input`}
-                                className={clsx(buttonVariants({ size: "icon", variant: "ghost" }), "my-2 size-[34px]", compact && "my-1.5 size-[30px]")}
+                                className={cn(
+                                    buttonVariants({ size: "icon", variant: "ghost" }),
+                                    compact ? "my-1.5 size-[30px]" : "size-9 rounded-full max-sm:size-11",
+                                )}
                                 onBlur={() => {
                                     cancelFocusedRef.current = false;
                                 }}
@@ -511,10 +514,9 @@ const ComposerVoiceInput: FC<ComposerVoiceInputProps> = ({ compact, disabled, hi
                             aria-disabled={isBlocked || undefined}
                             aria-label={label}
                             aria-pressed={status === "listening"}
-                            className={clsx(
+                            className={cn(
                                 buttonVariants({ size: "icon", variant: isListening ? "default" : "ghost" }),
-                                "my-2 size-[34px]",
-                                compact && "my-1.5 size-[30px]",
+                                compact ? "my-1.5 size-[30px]" : "size-9 rounded-full max-sm:size-11",
                                 isBlocked && "cursor-not-allowed opacity-50",
                                 status === "listening" && "animate-pulse bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
                             )}

@@ -23,11 +23,10 @@ import type { Id } from "@neore/backend/dataModel";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, Image, Mic, Video } from "lucide-react";
+import { AudioLines, Image, MessageCircle, Video } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import type { FC, ReactNode, RefObject } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMediaMatch } from "rooks";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view";
@@ -51,7 +50,7 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { markPrefilledDraft } from "@/features/chat/core/utils/draft-origin";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
-import ComposerGoal from "@/features/chat/goal/composer-goal";
+import ComposerGoal, { ComposerGoalRounds } from "@/features/chat/goal/composer-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
 import { improverForMode } from "@/features/chat/prompt-improvement/lib/improver-mode";
@@ -62,17 +61,17 @@ import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { ComposerBase } from "./composer-base";
-import ComposerContext from "./composer-context";
+import ComposerContext, { ComposerNewChatActions } from "./composer-context";
 import ComposerFollowupSuggestions from "./composer-followup-suggestions";
 import type { ComposerInputRef } from "./composer-input";
 import ComposerInput from "./composer-input";
 import ComposerMCPSelector from "./composer-mcp-selector";
-import ComposerModelSelector from "./composer-model-selector";
+import ComposerModelSelector, { ComposerAutoModel, useComposerModel } from "./composer-model-selector";
 import ComposerThreadPermissionMode, { usePermissionModeSaving } from "./composer-permission-mode";
 import ComposerReferencesButton from "./composer-references-button";
-import ComposerResearchDepth from "./composer-research-depth";
 import ComposerSearchMode from "./composer-search-mode";
 import ComposerSearchSuggestions from "./composer-search-suggestions";
+import ComposerShapeFrame from "./composer-shape-frame";
 import ComposerStatusLine from "./composer-status-line";
 import ComposerTrailingControls from "./composer-trailing-controls";
 import { clampAspectRatio } from "./image-aspect-ratios";
@@ -135,27 +134,19 @@ interface ComposerProps {
     welcomeBelow?: boolean;
 }
 
-type ComposerModeOption = { icon: typeof FileText; id: ComposerMode; label: MessageDescriptor };
+type ComposerModeOption = { icon: typeof Image; id: ComposerMode; label: MessageDescriptor };
 
 // COMPOSER_MODE_OPTIONS is a non-empty array, so [0] is always defined
 const COMPOSER_MODE_OPTIONS: ComposerModeOption[] = [
-    { icon: FileText, id: "text", label: msg`Text` },
+    { icon: MessageCircle, id: "text", label: msg`Chat` },
     { icon: Image, id: "image", label: msg`Image` },
     { icon: Video, id: "video", label: msg`Video` },
-    { icon: Mic, id: "audio", label: msg`Audio` },
+    { icon: AudioLines, id: "audio", label: msg`Audio` },
 ];
-
-// Icon accent color per mode
-const MODE_ICON_COLOR: Record<ComposerMode, string> = {
-    audio: "text-rose-500 dark:text-rose-400",
-    image: "text-violet-500 dark:text-violet-400",
-    text: "text-foreground",
-    video: "text-sky-500 dark:text-sky-400",
-};
 
 const isComposerMode = (value: unknown): value is ComposerMode => COMPOSER_MODE_OPTIONS.some((option) => option.id === value);
 
-/** The output mode switch: a segmented control at the top of the composer panel. */
+/** What the composer makes: the switch on the tray's top edge. */
 export const ComposerModeSwitcher: FC<{
     disabled?: boolean;
     mode: ComposerMode;
@@ -166,7 +157,7 @@ export const ComposerModeSwitcher: FC<{
     return (
         <ToggleGroup
             aria-label={t`Output mode`}
-            className="surface-well rounded-[11px] p-0.5"
+            className="gap-0.5 max-sm:w-full"
             disabled={disabled}
             onValueChange={(value) => {
                 const next = value?.[0];
@@ -182,13 +173,13 @@ export const ComposerModeSwitcher: FC<{
             {COMPOSER_MODE_OPTIONS.map(({ icon: Icon, id, label }) => (
                 <ToggleGroupItem
                     className={cn(
-                        "text-muted-foreground hover:text-foreground h-6 gap-1.5 rounded-[9px] px-2 text-xs font-normal hover:bg-transparent aria-pressed:bg-transparent",
-                        "aria-pressed:surface-flat aria-pressed:text-foreground",
+                        "text-muted-foreground hover:text-foreground h-8.5 gap-1.5 rounded-full px-3.5 text-sm font-medium hover:bg-transparent",
+                        "aria-pressed:surface-edge aria-pressed:bg-surface-panel aria-pressed:text-foreground max-sm:h-11 max-sm:flex-1 max-sm:px-1.5",
                     )}
                     key={id}
                     value={id}
                 >
-                    <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", mode === id && MODE_ICON_COLOR[id])} />
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
                     {i18n._(label)}
                 </ToggleGroupItem>
             ))}
@@ -227,6 +218,7 @@ const useModeHints = (): Record<ComposerMode, string> => {
  * Internal composer input that's wrapped by slash commands.
  */
 const ComposerInputWrapper: FC<{
+    attachFrame?: ReactNode;
     autoFocus: boolean;
     compact?: boolean;
     disabled?: boolean;
@@ -235,6 +227,7 @@ const ComposerInputWrapper: FC<{
     /** The style the improver uses here, in place of the person's chosen one (image mode). */
     improveStyle?: UserOptimizerStyle;
     inputRef?: RefObject<ComposerInputRef | null>;
+    leading?: ReactNode;
     onOpenDraw?: () => void;
     onSubmit: () => void;
     onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
@@ -242,12 +235,14 @@ const ComposerInputWrapper: FC<{
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;
 }> = ({
+    attachFrame,
     autoFocus,
     compact,
     disabled,
     improvePrompt = true,
     improveStyle,
     inputRef,
+    leading,
     onOpenDraw,
     onSubmit,
     onSubmitOverride,
@@ -255,12 +250,14 @@ const ComposerInputWrapper: FC<{
     suggestPrompt = true,
 }) => (
     <ComposerInput
+        attachFrame={attachFrame}
         autoFocus={autoFocus}
         compact={compact}
         data-composer-input
         disabled={disabled}
         improvePrompt={improvePrompt}
         improveStyle={improveStyle}
+        leading={leading}
         maxRows={5}
         onOpenDraw={onOpenDraw}
         onSubmit={onSubmit}
@@ -270,9 +267,6 @@ const ComposerInputWrapper: FC<{
         suggestPrompt={suggestPrompt}
     />
 );
-
-// Tailwind's `max-sm:` (below 40rem), which the toolbar's touch sizing uses: the two switch together at any browser font size.
-const PHONE_QUERY = "(width < 40rem)";
 
 const Composer: FC<ComposerProps> = ({
     animateEntrance = true,
@@ -287,10 +281,9 @@ const Composer: FC<ComposerProps> = ({
     textControl,
     welcomeBelow = false,
 }) => {
+    const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    // A phone also folds the context meter into the toolbar's options button (below Tailwind's `sm`, as the toolbar's touch sizing; the header's overflow has its own pixel query).
-    const isPhone = useMediaMatch(PHONE_QUERY);
     const modeHints = useModeHints();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
     const composerInputRef = useRef<ComposerInputRef>(null);
@@ -308,7 +301,9 @@ const Composer: FC<ComposerProps> = ({
     // A message sent while the mode is being saved would run under the old mode, so the input waits for the save.
     const modeSaving = usePermissionModeSaving(validThreadId);
     const isEmpty = useChatIsEmpty();
-    const { isStreaming, sseStreamState } = useChatIsStreaming();
+    // A model that runs in the browser takes one plain turn: no gateway, so no web search, and no tools, so no permission mode.
+    const { isLocalModel, isStreaming, sseStreamState } = useChatIsStreaming();
+    const composerModel = useComposerModel();
     // Disable input while SSE streaming is in progress to prevent message loss
     const isSSEStreaming = !!sseStreamState;
 
@@ -590,66 +585,43 @@ const Composer: FC<ComposerProps> = ({
         return <HostComposer className={className} threadId={thread._id} />;
     }
 
+    // Not in a comparison fan-out, which files nothing.
+    const offersContext = !minimal && !onSubmitOverride;
     // The improver's part in this mode (text, image) or none (video, audio).
     const improver = improverForMode(composerMode);
 
-    const renderModeSettings = () => {
+    /** The settings of a media mode: the ones changed most stand in the strip, the rest are rows of More. */
+    const renderMediaSettings = (part: "main" | "more"): ReactNode => {
         if (composerMode === "image") {
             return (
-                <m.div
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    initial={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    key="image-settings"
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                >
-                    <Suspense fallback={<div className="h-7 w-32 animate-pulse rounded bg-gray-100 dark:bg-neutral-800" />}>
-                        <ComposerImageSettings
-                            disabled={isSSEStreaming}
-                            onSettingsChange={setImageSettings}
-                            settings={imageSettings}
-                            supportedAspectRatios={modelAspectRatios}
-                            supportsNegativePrompt={supportsNegativePrompt}
-                        />
-                    </Suspense>
-                </m.div>
+                <ComposerImageSettings
+                    disabled={isSSEStreaming}
+                    key={part}
+                    onSettingsChange={setImageSettings}
+                    part={part}
+                    settings={imageSettings}
+                    supportedAspectRatios={modelAspectRatios}
+                    supportsNegativePrompt={supportsNegativePrompt}
+                />
             );
         }
 
         if (composerMode === "video") {
-            return (
-                <m.div
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    initial={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    key="video-settings"
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                >
-                    <Suspense fallback={<div className="h-7 w-32 animate-pulse rounded bg-gray-100 dark:bg-neutral-800" />}>
-                        <ComposerVideoSettings disabled={isSSEStreaming} onSettingsChange={setVideoSettings} settings={videoSettings} />
-                    </Suspense>
-                </m.div>
-            );
+            return <ComposerVideoSettings disabled={isSSEStreaming} key={part} onSettingsChange={setVideoSettings} part={part} settings={videoSettings} />;
         }
 
-        if (composerMode === "audio") {
-            return (
-                <m.div
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    initial={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
-                    key="audio-settings"
-                    transition={{ duration: 0.15, ease: "easeOut" }}
-                >
-                    <Suspense fallback={<div className="h-7 w-32 animate-pulse rounded bg-gray-100 dark:bg-neutral-800" />}>
-                        <ComposerAudioSettings disabled={isSSEStreaming} onSettingsChange={setAudioSettings} settings={audioSettings} />
-                    </Suspense>
-                </m.div>
-            );
-        }
-
-        return null;
+        return composerMode === "audio" && part === "main" ? (
+            <ComposerAudioSettings disabled={isSSEStreaming} onSettingsChange={setAudioSettings} part="main" settings={audioSettings} />
+        ) : null;
     };
+    const mediaMore = composerMode === "image" || composerMode === "video" ? renderMediaSettings("more") : null;
+    const shownCinema = composerMode === "image" ? imageSettings.cinema : videoSettings.cinema;
+    const hasMediaChange =
+        (composerMode === "image" &&
+            (imageSettings.quality === "hd" || Boolean(imageSettings.style) || imageSettings.seed !== undefined || Boolean(imageSettings.negativePrompt))) ||
+        (mediaMore !== null && Boolean(shownCinema?.camera ?? shownCinema?.lens ?? shownCinema?.focalLength ?? shownCinema?.aperture));
+    // The picture's shape beside the text, which is also where one to start from is added.
+    const shape = composerMode === "image" ? imageSettings.aspectRatio : videoSettings.aspectRatio;
 
     return (
         <LazyMotion features={domAnimation}>
@@ -743,101 +715,68 @@ const Composer: FC<ComposerProps> = ({
                     bottomToolbar={
                         <>
                             {composerMode === "text" && textControl}
-                            <ComposerModelSelector />
-                            {composerMode === "text" && <ComposerThreadPermissionMode />}
-
-                            {/* Search mode - only for text mode */}
-                            <AnimatePresence initial={animateEntrance} mode="popLayout">
-                                {composerMode === "text" && (
-                                    <m.div
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.9 }}
-                                        initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.9 }}
-                                        key="search-mode"
-                                        transition={SLIDE_TRANSITION}
-                                    >
-                                        <ComposerSearchMode disabled={isSSEStreaming} mode={searchMode} onModeChange={setSearchMode} />
-                                    </m.div>
-                                )}
-                            </AnimatePresence>
-                            {/* Research depth - only when a search mode is active */}
-                            <AnimatePresence initial={animateEntrance} mode="popLayout">
-                                {composerMode === "text" && searchMode !== "chat" && (
-                                    <m.div
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.9 }}
-                                        initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.9 }}
-                                        key="research-depth"
-                                        transition={SLIDE_TRANSITION}
-                                    >
-                                        <ComposerResearchDepth depth={researchDepth} disabled={isSSEStreaming} onDepthChange={setResearchDepth} />
-                                    </m.div>
-                                )}
-                            </AnimatePresence>
-                            {/* Run until done - a goal needs an account and a text message */}
-                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} />}
-                            {/* MCP server selector - only for text mode */}
-                            <AnimatePresence initial={animateEntrance} mode="popLayout">
-                                {composerMode === "text" && (
-                                    <m.div
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.9 }}
-                                        initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.9 }}
-                                        key="mcp-selector"
-                                        transition={SLIDE_TRANSITION}
-                                    >
-                                        <ComposerMCPSelector disabled={isSSEStreaming} />
-                                    </m.div>
-                                )}
-                            </AnimatePresence>
+                            <ComposerModelSelector composerModel={composerModel} />
+                            {composerMode === "text" ? (
+                                <>
+                                    {!isLocalModel && (
+                                        <ComposerSearchMode
+                                            depth={researchDepth}
+                                            disabled={isSSEStreaming}
+                                            mode={searchMode}
+                                            onDepthChange={setResearchDepth}
+                                            onModeChange={setSearchMode}
+                                        />
+                                    )}
+                                    {/* Run until done - a goal needs an account and a text message */}
+                                    {!isAnonymous && <ComposerGoal disabled={isSSEStreaming} />}
+                                    {!isLocalModel && <ComposerThreadPermissionMode />}
+                                    <ComposerMCPSelector disabled={isSSEStreaming} />
+                                </>
+                            ) : (
+                                <Suspense fallback={null}>{renderMediaSettings("main")}</Suspense>
+                            )}
                             {/* Reference images picker - only for image models that support reference inputs */}
-                            <AnimatePresence initial={animateEntrance} mode="popLayout">
-                                {composerMode === "image" && maxReferenceImages > 0 && (
-                                    <m.div
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.9 }}
-                                        initial={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.9 }}
-                                        key="references-picker"
-                                        transition={SLIDE_TRANSITION}
-                                    >
-                                        <ComposerReferencesButton disabled={isSSEStreaming} maxReferenceImages={maxReferenceImages} threadId={validThreadId} />
-                                    </m.div>
-                                )}
-                            </AnimatePresence>
+                            {composerMode === "image" && maxReferenceImages > 0 && (
+                                <ComposerReferencesButton disabled={isSSEStreaming} maxReferenceImages={maxReferenceImages} threadId={validThreadId} />
+                            )}
                             <div className="grow" />
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
                             <ComposerTrailingControls
                                 disabled={isSSEStreaming}
+                                extra={[
+                                    composerMode === "text" && <ComposerAutoModel key="auto" state={composerModel} />,
+                                    composerMode === "text" && !isAnonymous && <ComposerGoalRounds disabled={isSSEStreaming} key="rounds" />,
+                                    mediaMore && (
+                                        <Suspense fallback={null} key="media">
+                                            {mediaMore}
+                                        </Suspense>
+                                    ),
+                                    offersContext && isNewThread && (
+                                        <ComposerNewChatActions busy={isStreaming || isSubmitting} key="new-chat" textMode={composerMode === "text"} />
+                                    ),
+                                ]}
                                 isAnonymous={isAnonymous}
-                                isPhone={isPhone}
                                 minimal={minimal}
+                                note={hasMediaChange ? t`some settings are changed` : undefined}
                                 textMode={composerMode === "text"}
                                 threadId={validThreadId}
                             />
                         </>
                     }
                     compact={compact}
-                    // Where the chat is filed, under the panel. Not in a comparison fan-out, which files nothing.
-                    context={
-                        !minimal && !onSubmitOverride ? <ComposerContext busy={isStreaming || isSubmitting} textMode={composerMode === "text"} /> : undefined
-                    }
+                    // Where the chat is filed, under the tray.
+                    context={offersContext ? <ComposerContext busy={isStreaming || isSubmitting} textMode={composerMode === "text"} /> : undefined}
                     mode={composerMode}
-                    modeSettings={
-                        composerMode === "text" ? null : (
-                            <AnimatePresence initial={animateEntrance} mode="wait">
-                                {renderModeSettings()}
-                            </AnimatePresence>
-                        )
-                    }
                     modeTabs={
                         !compact && !validThreadId ? (
                             <ComposerModeSwitcher disabled={isSSEStreaming} mode={composerMode} onModeChange={handleModeChange} />
                         ) : undefined
                     }
-                    status={<ComposerStatusLine researchDepth={researchDepth} searchMode={searchMode} textMode={composerMode === "text"} />}
+                    status={<ComposerStatusLine textMode={composerMode === "text"} />}
                     touchToolbar
                 >
                     <ComposerInputWrapper
+                        attachFrame={composerMode === "image" || composerMode === "video" ? <ComposerShapeFrame ratio={shape} /> : undefined}
                         autoFocus={autoFocus}
                         compact={compact}
                         // The thread composer stays editable while a turn streams —
@@ -847,6 +786,18 @@ const Composer: FC<ComposerProps> = ({
                         improvePrompt={improver.enabled}
                         improveStyle={improver.style}
                         inputRef={composerInputRef}
+                        leading={
+                            composerMode === "audio" ? (
+                                <Suspense fallback={<div className="size-24 max-sm:size-21" />}>
+                                    <ComposerAudioSettings
+                                        disabled={isSSEStreaming}
+                                        onSettingsChange={setAudioSettings}
+                                        part="voice"
+                                        settings={audioSettings}
+                                    />
+                                </Suspense>
+                            ) : undefined
+                        }
                         onOpenDraw={compact ? undefined : () => setIsDrawOpen(true)}
                         onSubmit={() => {}}
                         onSubmitOverride={onSubmitOverride}

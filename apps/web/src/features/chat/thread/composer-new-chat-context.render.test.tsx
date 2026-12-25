@@ -3,13 +3,15 @@
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { FC } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 
-import ComposerContext from "./composer-context";
+import ComposerPlace, { ComposerNewChatActions } from "./composer-context";
+import ComposerOptionsOverflow from "./composer-options-overflow";
 import { useDraftTaskStore } from "./draft-task-store";
 
 // Unit tests do not compile the Lingui macros.
@@ -281,6 +283,14 @@ const flush = async () => {
 };
 
 const openMenu = async () => fireEvent.click(await screen.findByRole("button", { name: "Where it runs: Cloud" }));
+
+/** The two places a new chat's context shows in: under the tray, and in the More menu. */
+const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = (props) => (
+    <>
+        <ComposerPlace {...props} />
+        <ComposerNewChatActions {...props} />
+    </>
+);
 
 describe("new chat context row", () => {
     it("shows the project, where it runs and Add to task", async () => {
@@ -878,6 +888,16 @@ describe("new chat context row", () => {
 
         view.rerender(pane(true));
         expect(state.finalFocus?.current).toBe(screen.getByRole("textbox"));
+    });
+
+    it("closes the More menu for the task form, and returns focus to the menu's button", async () => {
+        const onOpenChange = vi.fn();
+
+        render(<ComposerOptionsOverflow items={[<ComposerContext busy={false} key="new-chat" textMode />]} onOpenChange={onOpenChange} open />);
+        fireEvent.click(await screen.findByRole("button", { name: "Add to task" }));
+
+        await waitFor(() => expect(state.finalFocus?.current).toBe(screen.getByRole("button", { hidden: true, name: "More options" })));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
     it("lets the new account start while the earlier account's start is still in flight", async () => {

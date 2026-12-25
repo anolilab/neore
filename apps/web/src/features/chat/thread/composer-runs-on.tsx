@@ -28,7 +28,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { AccountIdentity } from "./account-identity";
 import { currentAccount, sameAccount } from "./account-identity";
-import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
+import { COMPOSER_MENU_VALUE } from "./composer-menu";
 import { useDraftTaskStore } from "./draft-task-store";
 
 interface StartInput {
@@ -216,14 +216,14 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             >
                 <DropdownMenuTrigger
                     render={
-                        <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || starting} type="button">
+                        <button aria-label={t`Where it runs: Cloud`} className={COMPOSER_MENU_VALUE} disabled={disabled || starting} type="button">
                             <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-                            <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
+                            {t`Cloud`}
                             <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                         </button>
                     }
                 />
-                <DropdownMenuContent align="start" className="w-72" side="bottom">
+                <DropdownMenuContent align="start" className="w-72" side="top">
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
                         <DropdownMenuCheckboxItem checked>

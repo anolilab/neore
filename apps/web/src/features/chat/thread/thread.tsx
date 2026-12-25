@@ -294,10 +294,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     // Show message list when we have messages OR when streaming is active.
     // isStreaming covers the brief transition after activeStreamId clears.
     const showMessageList = !isEmpty || isStreaming;
-    // A new text chat (no thread id yet, so the `/chat` page) in the one-chat view puts the composer under the greeting in the vertical
+    // Nothing is made yet on the `/chat` page, whatever the mode: the greeting stands there, not an empty gallery.
+    const isBlank = isNewThread && !showMessageList;
+    // A new chat (no thread id yet, so the `/chat` page) in the one-chat view puts the composer under the greeting in the vertical
     // centre. The first send navigates to the chat's own page, where `isNewThread` is already false: the composer is at the bottom from its
     // first render there, with no second centred one. A failed send does not navigate, so the draft stays where it was typed.
-    const centredLayout = isNewThread && composerMode === "text" && !showMessageList && !splitPane;
+    const centredLayout = isBlank && !splitPane;
 
     const handleScrollToBottom = () => {
         viewportRef.current?.scrollToBottom();
@@ -331,12 +333,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
-                            "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text",
+                            "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text" || isBlank,
                             // The greeting and the composer sit together in the vertical centre (no phone, no touch screen: see `use-centred-composer.ts`).
                             "md:pointer-fine:justify-center": centredLayout,
                         })}
                     >
-                        {composerMode !== "text" && (
+                        {composerMode !== "text" && !isBlank && (
                             <div className="flex w-full flex-1 flex-col">
                                 <MediaGalleryView className="flex-1 pb-6" composerActive={composerActive} maxWidth={maxWidth} />
                             </div>
@@ -355,7 +357,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 <ThreadMinimap className="sticky top-4 hidden self-start md:flex" />
                             </div>
                         )}
-                        {composerMode === "text" && !showMessageList && (
+                        {!showMessageList && (composerMode === "text" || isBlank) && (
                             <div
                                 className={clsx(
                                     "flex flex-1 flex-col items-center justify-center",

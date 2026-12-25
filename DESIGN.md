@@ -256,6 +256,11 @@ Motion answers something the person did. Nothing loops and nothing slides in whi
 - **Link:** the text colour with an underline. Without the underline nobody can see it is a link.
 - **Focus:** a 2px ring in ink or paper, never a colour. A filled control has a gap between its fill and the ring.
 - **Selected row:** a step of grey and ink text, not a colour.
+- **Composer:** a white card on a grey tray. The card holds what the person says: the text, what is attached, dictate and send. The
+  tray holds how it is done. Its top edge shows the one thing that matters now: what to make on a new chat, then what is running
+  with its Stop, then the request that waits for an answer. Its bottom edge has the model and the settings used most, each said
+  once; the rest is under "More". In image and video mode a frame beside the text has the shape of the picture and takes one to
+  start from; in audio mode it is the voice.
 
 The spectrum comes in six patterns. Each one has to mean something:
 
