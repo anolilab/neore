@@ -54,6 +54,17 @@ describe("tool progress chunks", () => {
         ]);
     });
 
+    it("relays a call that is being written with its phase, in the live stream and in the body", async () => {
+        const writing = { ...tool, phase: "writing", progress: 12, serverName: "" };
+
+        await write({ text: "", toolProgress: writing });
+
+        const { chunks } = await read();
+
+        expect(chunks[0]?.toolProgress).toStrictEqual(writing);
+        expect(await harness.run(async (context: any) => await context.runQuery(getStreamText, { streamId }))).toMatchObject({ toolProgress: [writing] });
+    });
+
     it("leaves the reply's text and the stream's status as they were", async () => {
         await write({ text: "Hello" });
         await write({ text: "", toolProgress: { ...tool, progress: 1 } });

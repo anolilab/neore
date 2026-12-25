@@ -11,6 +11,7 @@ import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import Assistant from "@/features/chat/assistant";
 import { useLinkSearchAsWritten, usePromptLinkDraft } from "@/features/chat/core/hooks/use-prompt-link-draft";
+import useSavedDefaultModel from "@/features/chat/core/hooks/use-saved-default-model";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { hasPendingComposerAttach } from "@/features/chat/core/utils/composer-submit";
 import { holdLandingDraft } from "@/features/chat/core/utils/draft-origin";
@@ -57,6 +58,9 @@ const ChatPage = () => {
     // TanStack keys each history entry; a new navigation gets a new key.
     const navigationKey = location.state.__TSR_key;
     const { t } = useLingui();
+
+    useSavedDefaultModel();
+
     const shownNotificationRef = useRef<string | undefined>(undefined);
     const initialMessageReadRef = useRef(false);
     const navigate = useNavigate();

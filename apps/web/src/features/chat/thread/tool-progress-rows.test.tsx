@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return { i18n: { locale: "en" }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
     };
 });
@@ -71,6 +71,28 @@ describe("tool progress rows", () => {
         );
 
         expect(screen.getAllByRole("progressbar")).toHaveLength(2);
+    });
+
+    it("shows a call that is being written with what it is about and how much of it there is, then that it runs", () => {
+        const writing = {
+            message: "Quarterly report",
+            phase: "writing" as const,
+            progress: 1240,
+            serverName: "",
+            toolCallId: "call_3",
+            toolName: "createDocument",
+        };
+        const { rerender } = render(<ToolProgressRows state={[writing]} />);
+
+        expect(screen.getByText("createDocument")).toBeDefined();
+        expect(screen.getByText("Quarterly report")).toBeDefined();
+        expect(screen.getByText("Writing the call… 1,240 characters")).toBeDefined();
+        expect(screen.queryByRole("progressbar")).toBeNull();
+
+        rerender(<ToolProgressRows state={[{ ...writing, phase: "running" }]} />);
+
+        expect(screen.getByText("Running…")).toBeDefined();
+        expect(screen.queryByText("Writing the call… 1,240 characters")).toBeNull();
     });
 
     describe("live region", () => {

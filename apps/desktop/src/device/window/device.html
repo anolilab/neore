@@ -160,6 +160,15 @@
                 </label>
                 <p id="browser-error" class="error" role="alert"></p>
                 <div id="browser-more" hidden>
+                    <p id="browser-agents-help" class="muted">
+                        Off by default. When on, an agent in a chat of yours can open pages here, read them, and click and type in them. Every action is shown to you first, in words, and runs only
+                        if you allow it. Each agent has a browser profile of its own, and you can take its page over at any time. What it reads goes to the model of that chat.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="browser-agents" aria-describedby="browser-agents-help" disabled />
+                        Let agents use the browser panel, asking me each time
+                    </label>
+                    <p id="browser-agents-error" class="error" hidden></p>
                     <h3 id="browser-profiles-heading">Browser profiles</h3>
                     <p class="muted">Each keeps its own logins. Yours is used by the tabs you open; each agent has one of its own and cannot use yours.</p>
                     <ul id="browser-profiles" aria-labelledby="browser-profiles-heading"></ul>
@@ -179,6 +188,42 @@
                     </form>
                     <p id="browser-import-status" class="muted" role="status" aria-live="polite"></p>
                 </div>
+
+                <h2 id="inference-heading">Inference servers on your network</h2>
+                <p id="inference-help" class="muted">
+                    Off by default. Model servers (Ollama, LM Studio, llama.cpp, vLLM) on this computer or your private network. Only this computer talks to them: their addresses
+                    and keys stay here and never reach Neore's servers. An address on the internet is refused.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="inference-enabled" aria-describedby="inference-help" disabled />
+                    Use inference servers on my network
+                </label>
+                <div id="inference-body" hidden>
+                    <p id="inference-chats-help" class="muted">
+                        The Neore app in this computer's window then offers these servers under Custom Endpoints. It learns their names and models, never an address or a key, and the
+                        chats go through this computer: yours first, then coding agents. While this is on, other programs of your account on this computer could use the servers too.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="inference-chats" aria-describedby="inference-chats-help" />
+                        Offer these servers to my Neore chats
+                    </label>
+                    <ul id="inference-servers" aria-labelledby="inference-heading"></ul>
+                    <form id="inference-add" novalidate>
+                        <label for="inference-address">Address</label>
+                        <input id="inference-address" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="192.168.1.20:11434" required />
+                        <label for="inference-name">Name (optional)</label>
+                        <input id="inference-name" type="text" autocomplete="off" maxlength="60" />
+                        <label for="inference-key">Key (optional)</label>
+                        <input id="inference-key" type="password" autocomplete="off" maxlength="4096" aria-describedby="inference-key-help" />
+                        <p id="inference-key-help" class="muted">Kept in this computer's secret storage. Over http:// it travels your network unencrypted.</p>
+                        <p id="inference-no-keys" class="warning" hidden>This system has no secret storage, so a key cannot be kept.</p>
+                        <button type="submit" class="primary">Add server</button>
+                    </form>
+                    <button type="button" id="inference-find">Find servers</button>
+                    <ul id="inference-found" aria-label="Servers found"></ul>
+                    <p id="inference-notice" class="muted" role="status" aria-live="polite"></p>
+                </div>
+                <p id="inference-error" class="error" role="alert"></p>
 
                 <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
                 <p id="sign-in-remote-help" class="muted">

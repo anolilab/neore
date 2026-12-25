@@ -13,11 +13,14 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
-import { app, dialog, ipcMain, session, WebContentsView } from "electron";
+import { app, dialog, ipcMain, session, View, WebContentsView } from "electron";
 
 import { markAsDownloaded } from "../copy-file.js";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
+import type { AgentTab, BrowserQuestion } from "./agent/agent-browser.js";
+import { AgentBrowser } from "./agent/agent-browser.js";
+import { PageDriver } from "./agent/driver.js";
 import { BROWSER_CHANNEL, BROWSER_EVENT, GO_ACTIONS } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
 import { clearDownloads } from "./downloads.js";
@@ -36,7 +39,7 @@ import type { ProfileView } from "./profiles.js";
 import { clearProfile, listProfiles } from "./profiles.js";
 import { readAnswer } from "./questions.js";
 import { profileSession } from "./session.js";
-import { createSettingsStore } from "./settings.js";
+import { createSettingsStore, MAX_AGENTS } from "./settings.js";
 import { siteAccess } from "./site-access.js";
 
 const WINDOW_DIR = path.join(__dirname, "browser-window");
@@ -48,10 +51,14 @@ const SWEEP_MS = 60_000;
 const MAX_FIND = 500;
 
 export interface Browser {
+    /** Answers a question of the core about an agent's call; undefined for one that takes no answer. */
+    agent: (question: BrowserQuestion) => Promise<object | undefined>;
     /** Signs a profile out everywhere and empties it, after the person confirms. `false` when they do not. */
     clearProfile: (profile: unknown) => Promise<boolean>;
     /** Whether the person has switched the panel on. */
     enabled: () => boolean;
+    /** Ends what agents did here for an account that no longer has this computer. Their profiles stay, for when it comes back. */
+    forgetAgents: () => void;
     /** Copies the person's login for one site from another browser here, after they confirm; undefined when they do not. */
     importCookies: (request: unknown) => Promise<ImportResult | undefined>;
     /** The browsers a login can be copied from. */
@@ -89,6 +96,12 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
         },
     });
     let shown: PageView | undefined;
+    const beneath = new Set<PageView>();
+    /** Lies between a tab with no page yet and the agents' pages under it, which would otherwise show through. */
+    const cover = new View();
+
+    cover.setBackgroundColor("#808080");
+
     const { webContents } = controls;
 
     webContents.setWindowOpenHandler(() => {
@@ -127,6 +140,31 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
         }
     };
 
+    /** The pages agents work in, under everything else. */
+    const setBeneath = (pages: PageView[]): void => {
+        for (const page of beneath) {
+            if (pages.includes(page)) {
+                continue;
+            }
+
+            beneath.delete(page);
+
+            // The one that has just come on screen is already where it belongs.
+            if (page !== shown) {
+                win.contentView.removeChildView(page.view);
+            }
+        }
+
+        for (const page of pages) {
+            if (beneath.has(page)) {
+                continue;
+            }
+
+            beneath.add(page);
+            win.contentView.addChildView(page.view, 0);
+        }
+    };
+
     /** Tells the site how much room it has; undefined gives it the whole window. A site whose process is gone cannot be told: asking crashes the app. */
     const setSiteRoom = (viewSize: Size | undefined): void => {
         const site = win.webContents;
@@ -161,13 +199,23 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
         },
         hide: () => {
             replace(undefined);
+            setBeneath([]);
+            win.contentView.removeChildView(cover);
             win.contentView.removeChildView(controls);
             setSiteRoom(undefined);
             win.webContents.focus();
         },
-        show: (layout, page) => {
+        show: (layout, page, agentPages) => {
             if (!win.contentView.children.includes(controls)) {
+                win.contentView.addChildView(cover);
                 win.contentView.addChildView(controls);
+            }
+
+            cover.setBounds(layout.page);
+            setBeneath(agentPages);
+
+            for (const agentPage of agentPages) {
+                agentPage.view.setBounds(layout.page);
             }
 
             controls.setBounds(layout.controls);
@@ -222,6 +270,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
                 contents.send(BROWSER_EVENT.changed);
             }
         },
+        onTabClosed: (id) => agents.forget(id),
         openPage: (profile) => openPage(profile, downloads),
         revokeAccess: (profile, origin) => siteAccess.revokeMedia(profile, origin),
         saveWidth: (width) => settings.update({ width }),
@@ -230,7 +279,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     });
 
     const cookieCopies = path.join(app.getPath("userData"), "browser-import");
-    const profiles = (): ProfileView[] => listProfiles(app.getPath("userData"), {});
+    const profiles = (): ProfileView[] => listProfiles(app.getPath("userData"), settings.get().agents);
     const profileLabel = (id: string): string => profiles().find((profile) => profile.id === id)?.label ?? id;
 
     clearCookieCopies(cookieCopies);
@@ -247,6 +296,46 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         session: (profile) => profileSession(profile, downloads),
         sources: () => cookieSources({ home: homedir(), platform: process.platform }),
     });
+
+    const drivers = new WeakMap<PageView, PageDriver>();
+    const agentTab = (id: string, page: PageView): AgentTab => {
+        const driver = drivers.get(page) ?? new PageDriver(page.contents);
+
+        drivers.set(page, driver);
+
+        return {
+            driver,
+            id,
+            isAsking: () => page.state().question !== undefined,
+            load: async (url) => await page.load(url),
+            url: () => page.state().url,
+        };
+    };
+    const agents = new AgentBrowser(
+        {
+            mark: (id, mark) => panel.markAgent(id, mark),
+            peek: (id) => {
+                const page = panel.peek(id);
+
+                return page === undefined ? undefined : agentTab(id, page);
+            },
+            show: (id, profile) => {
+                const shown = settings.get().enabled && attach() ? panel.agentTab(id, profile) : undefined;
+
+                return shown === undefined ? undefined : agentTab(shown.id, shown.page);
+            },
+        },
+        {
+            now: Date.now,
+            onProfile: (profile, name) => {
+                const { [profile]: before, ...others } = settings.get().agents;
+
+                if (before !== name) {
+                    settings.update({ agents: Object.fromEntries([...Object.entries(others), [profile, name]].slice(-MAX_AGENTS)) });
+                }
+            },
+        },
+    );
 
     const requireEnabled = (): void => {
         if (!settings.get().enabled) {
@@ -363,6 +452,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     });
     handle(BROWSER_CHANNEL.answer, (id, questionId, answer) => panel.answer(tabId(id), tabId(questionId), readAnswer(answer)));
+    handle(BROWSER_CHANNEL.hold, (id, isHeld) => agents.hold(tabId(id), isHeld === true));
     handle(BROWSER_CHANNEL.revokeAccess, (id) => panel.revokeAccess(tabId(id)));
     handle(BROWSER_CHANNEL.find, (id, text, forward) => panel.search(tabId(id), tabId(text).slice(0, MAX_FIND), forward !== false));
     handle(BROWSER_CHANNEL.height, (height) => {
@@ -377,6 +467,13 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     });
 
     return {
+        agent: async (question) => {
+            if (question.phase !== "cancel" && !settings.get().enabled) {
+                return { error: "The browser panel is switched off on this computer." };
+            }
+
+            return await agents.answer(question);
+        },
         clearProfile: async (profile) => {
             requireEnabled();
 
@@ -399,6 +496,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             return agreed;
         },
         enabled: () => settings.get().enabled,
+        forgetAgents: () => {
+            agents.reset();
+            panel.closeAgentTabs();
+        },
         importCookies: async (request) => {
             requireEnabled();
 

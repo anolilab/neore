@@ -14,6 +14,9 @@ const REFUSALS = {
 
 const FAILED = msg`That did not work. Try again.`;
 
+/** What to tell the person about an agent the computer was never asked about: no sign-in method is known until it is checked. */
+export const uncheckedAgentText = (i18n: Pick<I18n, "_">): string => i18n._(REFUSALS.AGENT_UNCHECKED);
+
 /** What to tell the person when a sign-in request was refused, in their language (the backend's own sentences are English). */
 export const signInRefusalText = (error: unknown, i18n: Pick<I18n, "_">): string => {
     const code = ((typeof error === "object" && error !== null ? error : {}) as { data?: { code?: unknown } }).data?.code;

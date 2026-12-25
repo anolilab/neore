@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { AlarmClock, Archive, CircleAlert, MessagesSquare, Users } from "lucide-react";
+import { AlarmClock, Archive, MessagesSquare, Users } from "lucide-react";
 import type { FC, MouseEvent } from "react";
 import { useEffect } from "react";
 
@@ -18,13 +18,12 @@ type BarKey = SectionKey | "shared";
 const SECTION_ICONS: Record<BarKey, FC<{ "aria-hidden"?: boolean; className?: string }>> = {
     active: MessagesSquare,
     archived: Archive,
-    needsYou: CircleAlert,
     shared: Users,
     snoozed: AlarmClock,
 };
 
 /** Sections that only show while something is in them (or while the filter still names them). */
-const HIDDEN_WHEN_EMPTY: ReadonlySet<SectionKey> = new Set<SectionKey>(["needsYou", "snoozed"]);
+const HIDDEN_WHEN_EMPTY: ReadonlySet<SectionKey> = new Set<SectionKey>(["snoozed"]);
 
 /**
  * Which sections of the thread list show. A click shows only that section; a shift-click adds it to, or takes it out of, the
@@ -56,7 +55,6 @@ const SectionBar: FC = () => {
     const labels: Record<BarKey, string> = {
         active: t`Active`,
         archived: t`Archived`,
-        needsYou: t`Needs you`,
         shared: t`Shared`,
         snoozed: t`Snoozed`,
     };
@@ -130,28 +128,25 @@ const SectionBar: FC = () => {
                         <Tooltip key={key}>
                             <TooltipTrigger
                                 render={
-                                    // The button is its own container: the name shows inline only where the longest one fits uncut (two sections fit theirs, three do not).
+                                    // The button is its own container, so its content never widens it. A pressed cell grows for its name and always shows it
+                                    // (cut with an ellipsis if it must), so a phone without hover says where the person is. The others show theirs only where the
+                                    // longest fits uncut (two sections fit theirs, three do not).
                                     <button
                                         aria-label={count === undefined ? label : t`${label}, ${count}`}
                                         aria-pressed={isPressed}
                                         className={cn(
-                                            "@container/section text-muted-foreground hover:text-foreground focus-visible:ring-ring any-pointer-coarse:min-h-11 flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-medium tabular-nums focus-visible:ring-2 focus-visible:outline-none",
-                                            isPressed && "bg-surface-row-active surface-hairline text-foreground",
+                                            "@container/section text-muted-foreground hover:text-foreground focus-visible:ring-ring any-pointer-coarse:min-h-11 flex h-[30px] min-w-0 items-center justify-center gap-1.5 rounded-lg text-[12.5px] font-medium tabular-nums focus-visible:ring-2 focus-visible:outline-none",
+                                            isPressed ? "bg-surface-row-active surface-hairline text-foreground flex-[2_1_0%] px-1.5" : "flex-1",
                                         )}
                                         onClick={(event) => handleClick(key, event)}
                                         type="button"
                                     >
                                         <Icon aria-hidden className="size-3.5 shrink-0" />
-                                        <span aria-hidden="true" className="hidden truncate @min-[6rem]/section:inline">
+                                        <span aria-hidden="true" className={cn("truncate", isPressed ? "inline" : "hidden @min-[6rem]/section:inline")}>
                                             {label}
                                         </span>
                                         {/* A space between the name and the number: axe reads the visible text against the aria-label ("Active, 6"), minus punctuation. */}
-                                        {count !== undefined && count > 0 && (
-                                            <>
-                                                {" "}
-                                                <span className={cn(key === "needsYou" && "text-attention")}>{count}</span>
-                                            </>
-                                        )}
+                                        {count !== undefined && count > 0 && <> {count}</>}
                                     </button>
                                 }
                             />

@@ -17,7 +17,10 @@
  */
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import type { ArgsOf } from "@lunora/react";
+import { MODEL_LOOKUP } from "@neore/ai/models";
 import type { AgentInput } from "@neore/backend/agent-creation-input";
+import type { api } from "@neore/backend/api";
 import type { ChatMove } from "@neore/backend/chat/arrange-chats-input";
 import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
@@ -343,6 +346,47 @@ const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, 
     );
 };
 
+interface DelegationApprovalProps {
+    approvalId: string | undefined;
+    input: unknown;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/** The card of a delegation: which model the sub-agent runs on, when its role or skill names one of its own. The call asks for that even where it is allowed. */
+const DelegationApproval: FC<DelegationApprovalProps> = ({ approvalId, input, isOwner, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const { host, role, skill } = (input ?? {}) as { host?: unknown; role?: string; skill?: string };
+    // A worker on a computer runs that computer's agent: no model of the person's is involved.
+    const names = isOwner && threadId !== undefined && host === undefined && (typeof role === "string" || typeof skill === "string");
+    const { data: modelId } = useQuery(
+        crpc.sub_agents.delegation_model.getDelegationModel.queryOptions(
+            names
+                ? {
+                      ...(typeof role === "string" && { role: role as ArgsOf<typeof api.sub_agents.delegation_model.getDelegationModel>["role"] }),
+                      ...(typeof skill === "string" && { skill }),
+                      threadId: threadId as Id<"threads">,
+                  }
+                : skipToken,
+        ),
+    );
+    const modelName = modelId ? (MODEL_LOOKUP.get(modelId)?.name ?? modelId) : undefined;
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            canAllowForAPeriod
+            heading={modelName ? t`Allow "${tool}" to run on ${modelName}?` : t`Allow "${tool}"?`}
+            input={input}
+            isOwner={isOwner}
+            threadId={threadId}
+            tool={tool}
+        />
+    );
+};
+
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const { thread, threadId } = useChatThread();
@@ -428,6 +472,10 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
 
     if (moves !== null) {
         return <ArrangeChatsApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} moves={moves} threadId={threadId} tool={tool} />;
+    }
+
+    if (!mcp && tool === "delegateToSubAgent") {
+        return <DelegationApproval approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
     const plain = (

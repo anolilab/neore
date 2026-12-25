@@ -12,9 +12,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
-import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
 import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
+import { MAX_HOST_PROMPT_CHARS } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import { useMutation } from "@tanstack/react-query";

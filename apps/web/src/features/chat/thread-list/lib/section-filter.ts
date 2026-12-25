@@ -1,18 +1,24 @@
 import type { BranchNode, ThreadGroup } from "../types";
 import { getGroupType } from "../utilities";
 
-/** The sections the section bar offers. "active" is the normal list: everything that is not snoozed or archived. */
-export type SectionKey = "active" | "archived" | "needsYou" | "snoozed";
+/**
+ * The sections the section bar offers. "active" is the normal list: everything that is not snoozed or archived, Needs you
+ * (the group at its top) included.
+ */
+export type SectionKey = "active" | "archived" | "snoozed";
 
-export const SECTION_KEYS: ReadonlyArray<SectionKey> = ["active", "needsYou", "snoozed", "archived"];
+export const SECTION_KEYS: ReadonlyArray<SectionKey> = ["active", "snoozed", "archived"];
 
 export const DEFAULT_SECTION_FILTER: ReadonlyArray<SectionKey> = ["active"];
 
 export type SectionCounts = Readonly<Record<SectionKey, number>>;
 
-export const EMPTY_SECTION_COUNTS: SectionCounts = { active: 0, archived: 0, needsYou: 0, snoozed: 0 };
+export const EMPTY_SECTION_COUNTS: SectionCounts = { active: 0, archived: 0, snoozed: 0 };
 
-/** What a saved or incoming value means as a filter: known keys in bar order, and never empty. */
+/**
+ * What a saved or incoming value means as a filter: known keys in bar order, and never empty. A key the bar no longer offers
+ * (a saved "needsYou" or "working") is dropped; a filter left with none is Active.
+ */
 export const sanitizeSectionFilter = (value: unknown): SectionKey[] => {
     if (!Array.isArray(value)) {
         return [...DEFAULT_SECTION_FILTER];
@@ -41,14 +47,11 @@ export const nextSectionFilter = (current: ReadonlyArray<SectionKey>, key: Secti
     return remaining.length > 0 ? [...remaining] : [...current];
 };
 
-/** The section a group belongs to. Project groups hold only active threads, so they count as Active, and so do To review and Working. */
+/** The section a group belongs to. Project groups hold only active threads, so they count as Active, and so do Needs you, To review and Working. */
 export const sectionOfGroup = (group: ThreadGroup): SectionKey => {
     switch (getGroupType(group)) {
         case "archived": {
             return "archived";
-        }
-        case "needsYou": {
-            return "needsYou";
         }
         case "snoozed": {
             return "snoozed";
@@ -59,7 +62,7 @@ export const sectionOfGroup = (group: ThreadGroup): SectionKey => {
     }
 };
 
-/** Thread counts per section from the built groups. Needs you is part of Active too, as the list shows it there. */
+/** Thread counts per section from the built groups. */
 export const countSections = (groups: ReadonlyArray<ThreadGroup>): SectionCounts => {
     const counts = { ...EMPTY_SECTION_COUNTS } as Record<SectionKey, number>;
 
@@ -67,10 +70,6 @@ export const countSections = (groups: ReadonlyArray<ThreadGroup>): SectionCounts
         const section = sectionOfGroup(group);
 
         counts[section] += group.threads.length;
-
-        if (section === "needsYou") {
-            counts.active += group.threads.length;
-        }
     }
 
     return counts;
@@ -109,13 +108,9 @@ export const ancestorsOf = (node: BranchNode, threadId: string): string[] | unde
     return undefined;
 };
 
-/** Whether a filter shows a group. Needs you shows under Active as well as on its own. */
-const showsGroup = (filter: ReadonlyArray<SectionKey>, section: SectionKey): boolean =>
-    filter.includes(section) || (section === "needsYou" && filter.includes("active"));
-
 /**
  * The groups a section filter shows. A group the filter hides is kept, cut to the one root that holds the open thread, so the
- * thread being read never leaves the list. A derived section the person picked (Needs you, Snoozed, Archived) is shown
+ * thread being read never leaves the list. A derived section the person picked (Snoozed, Archived) is shown
  * open, whatever its collapsed state: Archived and Snoozed start collapsed, and picking one must show its threads. Other shown
  * groups are passed through unchanged, as the same objects.
  */
@@ -129,7 +124,7 @@ export const filterGroupsBySection = (
     for (const group of groups) {
         const section = sectionOfGroup(group);
 
-        if (showsGroup(filter, section)) {
+        if (filter.includes(section)) {
             result.push(group);
         } else if (openThreadId !== undefined) {
             const root = group.threads.find((thread) => containsThread(thread, openThreadId));

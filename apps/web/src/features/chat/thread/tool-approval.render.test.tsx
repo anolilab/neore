@@ -96,6 +96,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 
             return {
                 skills: { functions: { getAvailableSkillTools: query("tools") } },
+                sub_agents: { delegation_model: { getDelegationModel: query("delegationModel") } },
                 chat: {
                     sidebar_agent: { describeArrangement: query("arrangement") },
                     connector_sign_in_request: { getConnectorSignInRequest: query("signInRequest") },
@@ -195,6 +196,19 @@ describe("tool approval card", () => {
         render(<ToolApproval part={part("tool-mcp_Blog__get_post")} />);
 
         expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
+    });
+
+    it("names the model a delegation would run on when its role or skill has one of its own", () => {
+        queries.delegationModel = "vendor/fast-model";
+
+        const { unmount } = render(<ToolApproval part={part("tool-delegateToSubAgent", { role: "review", task: "Check it" })} />);
+
+        expect(screen.getByRole("group", { name: 'Allow "delegateToSubAgent" to run on vendor/fast-model?' })).toBeTruthy();
+
+        unmount();
+        render(<ToolApproval part={part("tool-delegateToSubAgent", { task: "Check it" })} />);
+
+        expect(screen.getByRole("group", { name: 'Allow "delegateToSubAgent"?' })).toBeTruthy();
     });
 
     it("offers neither for a device tool, whose call is approved again on the device", () => {

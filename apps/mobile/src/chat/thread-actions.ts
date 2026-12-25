@@ -1,18 +1,18 @@
 import type { LunoraClient } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { nextSnoozeChoiceAt } from "@neore/client-runtime";
 
 import { isRateLimited } from "@/browser/browser-view-state";
 
 /** The slice of the client this uses, so tests can fake it. */
 export type ThreadActionClient = Pick<LunoraClient, "action" | "mutation">;
 
-export type SnoozeChoice = "hour" | "nextWeek" | "tomorrow";
-
 export type ThreadAction
     = | { kind: "archive" }
         | { kind: "delete" }
         | { kind: "pin" }
+        | { kind: "restore" }
         | { kind: "snooze"; until: number }
         | { kind: "unpin" }
         | { kind: "unsnooze" };
@@ -32,32 +32,6 @@ export interface ActionResult {
     unsent: string[];
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-const MORNING_HOUR = 9;
-const MONDAY = 1;
-
-const morningAfter = (now: Date, daysAhead: number): number => {
-    const target = new Date(now);
-
-    target.setDate(target.getDate() + daysAhead);
-    target.setHours(MORNING_HOUR, 0, 0, 0);
-
-    return target.getTime();
-};
-
-/** When a snooze choice ends, in the phone's local time: an hour on, tomorrow 09:00, or the next Monday 09:00. Same as the web list. */
-export const snoozeUntil = (choice: SnoozeChoice, now: Date): number => {
-    if (choice === "hour") {
-        return now.getTime() + HOUR_MS;
-    }
-
-    if (choice === "tomorrow") {
-        return morningAfter(now, 1);
-    }
-
-    return morningAfter(now, (MONDAY + 7 - now.getDay()) % 7 || 7);
-};
-
 const thread = (threadId: string): Id<"threads"> => threadId as Id<"threads">;
 
 /**
@@ -71,8 +45,8 @@ const applyToOne = async (
     threadId: string,
     chosenAt: number,
 ): Promise<boolean> => {
-    if (action.kind === "archive") {
-        await client.action(api.chat.functions.updateThread, { status: "archived", threadId: thread(threadId) });
+    if (action.kind === "archive" || action.kind === "restore") {
+        await client.action(api.chat.functions.updateThread, { status: action.kind === "archive" ? "archived" : "active", threadId: thread(threadId) });
 
         return true;
     }
@@ -162,7 +136,7 @@ export const applyThreadAction = async (
     client: ThreadActionClient,
     action: ThreadAction,
     threadIds: ReadonlyArray<string>,
-    chosenAt: number = Date.now(),
+    chosenAt: number = nextSnoozeChoiceAt(Date.now()),
 ): Promise<ActionResult> => {
     if (action.kind === "delete") {
         return deleteInChunks(client, threadIds);
@@ -196,6 +170,7 @@ const PAST: Record<ThreadAction["kind"], string> = {
     archive: "Archived",
     delete: "Deleted",
     pin: "Pinned",
+    restore: "Restored",
     snooze: "Snoozed",
     unpin: "Unpinned",
     unsnooze: "Woke",
