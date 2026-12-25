@@ -9396,6 +9396,7 @@ msgstr "このドキュメントを表示するには、別のチャットで開
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "このファイルをパネルで表示するには、開いているドキュメントを閉じてください。"
 
@@ -24989,6 +24990,11 @@ msgstr "スキーママイグレーションとバックアップ付きのマネ
 msgid "Manual Edit"
 msgstr "手動編集"
 
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "{0} という名前のファイルが多数あります。「ファイル」タブで検索してください。"
+
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "ひとつのチャットに、たくさんのモデル。質問する、画像や動画を作る、コードを変える。どのモデルに任せるかは自分で選べます。無料で始められます。"
@@ -29654,6 +29660,10 @@ msgstr "{filename} を開く"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "{modelName} をチャット全体で開く"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "{place} を開く"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49487,6 +49497,10 @@ msgstr "ブラウザーがまだ開いているか確認できませんでした
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "この確認がまだ開いているかを確かめられませんでした。"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "どのファイルですか?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

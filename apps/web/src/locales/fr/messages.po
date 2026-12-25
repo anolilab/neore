@@ -9396,6 +9396,7 @@ msgstr "Fermez le document ouvert dans une autre conversation pour afficher cell
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/host/host-quote-chips.tsx
+#: src/features/chat/thread/reply-file-link.tsx
 msgid "Close the open document to view this file in the panel."
 msgstr "Fermez le document ouvert pour afficher ce fichier dans le panneau."
 
@@ -24989,6 +24990,11 @@ msgstr "Postgres géré avec migrations de schéma et sauvegardes"
 msgid "Manual Edit"
 msgstr "Modification manuelle"
 
+#. placeholder {0}: baseName(path)
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Many files are named {0}. Search for it in the Files tab."
+msgstr "De nombreux fichiers s’appellent {0}. Cherchez-le dans l’onglet Fichiers."
+
 #: src/routes/(public)/index.tsx
 msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
 msgstr "Plusieurs modèles dans un seul chat. Posez une question, créez des images et des vidéos ou modifiez du code, et choisissez le modèle qui s’en charge. Gratuit pour commencer."
@@ -29654,6 +29660,10 @@ msgstr "Ouvrir {filename}"
 #: src/features/chat/thread/comparison-view.tsx
 msgid "Open {modelName} in full chat"
 msgstr "Ouvrir {modelName} dans une conversation complète"
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Open {place}"
+msgstr "Ouvrir {place}"
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Open a {requestNoun} with the change (needs the repository's host connected)"
@@ -49487,6 +49497,10 @@ msgstr "Impossible de vérifier si le navigateur est toujours ouvert."
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Whether this check is still open could not be checked."
 msgstr "Impossible de vérifier si cette vérification est encore ouverte."
+
+#: src/features/chat/thread/reply-file-link.tsx
+msgid "Which file?"
+msgstr "Quel fichier ?"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Which model for what"

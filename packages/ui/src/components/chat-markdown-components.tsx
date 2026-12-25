@@ -2,6 +2,7 @@ import type { ComponentProps, FC } from "react";
 import type { Components, ExtraProps } from "streamdown";
 import { defaultComponents } from "streamdown";
 
+import { fileOfCode, fileOfHref, useFileReference } from "../utils/file-reference";
 import { ChatCode, ChatTable } from "./chat-markdown";
 
 type BlockTag = "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ol" | "p" | "ul";
@@ -52,5 +53,31 @@ const LiteralImage: FC<ImageProps> = ({ alt, src }) => (
     <span className="text-muted-foreground break-all">{`![${alt ?? ""}](${typeof src === "string" ? src : ""})`}</span>
 );
 
-/** {@link chatMarkdownComponents} for a coding agent's reply on the user's computer: no Markdown image is loaded. */
-export const hostMarkdownComponents: Components = { ...chatMarkdownComponents, img: LiteralImage };
+type CodeProps = ComponentProps<typeof ChatCode>;
+type LinkProps = ComponentProps<"a"> & ExtraProps;
+
+/** Inline code that names a file, drawn by the app as something to open (`file-reference.ts`); every other code as usual. */
+// eslint-disable-next-line react-refresh/only-export-components -- private to this module, as above
+const HostCode: FC<CodeProps> = (props) => {
+    const { children, "data-block": block } = props;
+    const renderFile = useFileReference();
+    const reference = renderFile !== null && block === undefined && typeof children === "string" ? fileOfCode(children) : undefined;
+    const code = <ChatCode {...props} />;
+
+    return reference === undefined ? code : (renderFile?.(reference, code) ?? code);
+};
+
+const DefaultLink = defaultComponents.a as FC<LinkProps>;
+
+/** A link whose address is a path in the agent's folder: the page has no such address, so the app opens the file. */
+// eslint-disable-next-line react-refresh/only-export-components -- private to this module, as above
+const HostLink: FC<LinkProps> = (props) => {
+    const { children, href } = props;
+    const renderFile = useFileReference();
+    const reference = renderFile !== null && href !== undefined ? fileOfHref(href) : undefined;
+
+    return (reference === undefined ? null : renderFile?.(reference, children)) ?? <DefaultLink {...props} />;
+};
+
+/** {@link chatMarkdownComponents} for a coding agent's reply on the user's computer: no Markdown image is loaded, and a file it names can be opened. */
+export const hostMarkdownComponents: Components = { ...chatMarkdownComponents, a: HostLink, code: HostCode, img: LiteralImage };

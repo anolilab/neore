@@ -115,6 +115,20 @@ A coding agent runs on a paired computer, not in the web app. Install one in the
 
 The coding setup checklist at the top of that page tracks the three steps: pair a computer, add an SSH server, and install a coding agent. A step completes by itself once your devices show it, and you can skip a step and resume it later.
 
+### Files an agent names in its reply
+
+A file name in a coding agent's reply is a link when there is something to
+open:
+
+- With a line, as in `src/app.ts:42`, the file opens in the side panel with
+  that line selected.
+- Without one, a file that this reply changed opens at its part of the diff;
+  any other opens in the side panel.
+- When several files have the name, you choose which.
+
+The files are on your computer, so they open in the desktop app, in your own
+chats. The diff is kept with the reply and opens everywhere.
+
 ### Sign in with your Claude or ChatGPT plan
 
 On your own computer, Claude and Codex can use the plan you already
