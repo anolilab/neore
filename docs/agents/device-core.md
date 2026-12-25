@@ -367,10 +367,25 @@ whose digest is the one the person was shown (`Ctx::approved`).
 
 **All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
 and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
-name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
-in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
-restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
-and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+name in another folder is never removed). A name taken since the check is not removed. A file saved by someone
+else since the check fails the batch, and neither the write nor the undo goes over it (the reply names the files that could not be
+put back). What it does not cover: a process killed in the middle leaves the files written so far (no journal), each of them whole;
+planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+**Replacing a file** (`fs/replace.rs`, used by `fs_write`, `write_file`, `edit_file` and `apply_patch`). The new text goes to
+`.neore-write-…` beside the file, is flushed, takes over the owner, mode, access list and extended attributes, and changes places
+with the old file in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` on Windows). The file that came
+out is looked at only then: when it is not the one that was judged, it goes back and the write is refused (`fs::CHANGED`), so a
+save in the last moment is not lost. A process killed in the middle can leave the `.neore-write-…` file, never a cut original.
+Written in place instead, over the old text and cut last: a file with another hard link, one in a folder this user may not write,
+one whose owner or attributes cannot be carried over, and on Windows a cloud placeholder or a file another program holds open. A
+write that fails there puts the old bytes back; only a crash or a power cut in the middle of it can mix the two texts. A Linux file
+system without the exchange gets a last look and a plain rename, which leaves a moment between the two.
+
+**Held to what was read** (`reads.rs`). A write carries what the file must still be (`Action::Write::expected`): as it was when the
+call was planned, so a save while the person is asked is kept. The engine, and the host for a server (`RunParams.chat`), also
+remember a fingerprint of every file each chat read or wrote (in memory, 4,096 of them) and refuse an `fs_write` from an older
+reading before anyone is asked. A chat that never read the file may still replace it: the person is shown the whole write.
 
 ## The `search` and `find_files` tools
 

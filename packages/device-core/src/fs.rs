@@ -1528,6 +1528,7 @@ pub fn write_with(
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+    use std::io::Write;
 
     fn scratch(name: &str) -> TestDir {
         let dir = TestDir::new(&format!("device-fs-{name}"));

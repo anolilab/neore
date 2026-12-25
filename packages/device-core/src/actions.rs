@@ -747,6 +747,7 @@ mod tests {
                 json!({ "path": ".git/config", "content": "x", "overwrite": true })
             ) == Ok(Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Holds(fs::Fingerprint::of(b"[core]")),
                 overwrite: true,
                 path: root.join(".git/config"),
                 rules: fs::WriteRules::default(),
@@ -758,6 +759,7 @@ mod tests {
                 json!({ "path": ".git/hooks/pre-commit", "content": "x" })
             ) == Ok(Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Any,
                 overwrite: false,
                 path: root.join(".git/hooks/pre-commit"),
                 rules: fs::WriteRules::default(),
@@ -940,6 +942,7 @@ mod tests {
         let outcome = run(
             Action::Write {
                 content: "x".into(),
+                expected: fs::Expected::Any,
                 overwrite: true,
                 path: roots[0].join(".git/config"),
                 rules,

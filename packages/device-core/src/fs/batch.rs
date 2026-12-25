@@ -435,4 +435,70 @@ mod tests {
         // The report does not claim that nothing was changed when the undo could not be sure.
         assert!(error.contains("could not be put back"), "{error}");
     }
+
+    /// Runs the batch for real, with `save` made by someone else before the change with this number.
+    fn with_a_save_before(
+        number: usize,
+        save: impl Fn(),
+        roots: &[PathBuf],
+        changes: &[Change],
+    ) -> Result<(), String> {
+        write_each(roots, changes, &WriteRules::default(), |index, change| {
+            if index == number {
+                save();
+            }
+
+            write_one(roots, change, &WriteRules::default())
+        })
+    }
+
+    #[test]
+    fn a_file_saved_since_the_check_keeps_the_save_and_the_earlier_files_are_put_back() {
+        let (dir, roots) = setup("saved-since");
+        let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+
+        let error = with_a_save_before(
+            1,
+            || std::fs::write(&b, "saved by the person").unwrap(),
+            &roots,
+            &[
+                change(a.clone(), Some("a"), "A"),
+                change(b.clone(), Some("b"), "B"),
+            ],
+        )
+        .unwrap_err();
+
+        assert!(error.contains(super::super::CHANGED), "{error}");
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "a");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "saved by the person");
+    }
+
+    #[test]
+    fn the_undo_leaves_a_file_that_was_saved_after_the_batch_wrote_it() {
+        let (dir, roots) = setup("saved-after");
+        let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+
+        let error = with_a_save_before(
+            1,
+            || {
+                std::fs::write(&a, "saved by the person").unwrap();
+                std::fs::write(&b, "changed").unwrap();
+            },
+            &roots,
+            &[
+                change(a.clone(), Some("a"), "A"),
+                change(b.clone(), Some("b"), "B"),
+            ],
+        )
+        .unwrap_err();
+
+        assert!(error.contains("could not be put back"), "{error}");
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "saved by the person");
+    }
 }

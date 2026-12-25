@@ -3336,6 +3336,108 @@ mod tests {
         vectors::assert_nothing_escaped(&root);
     }
 
+    /// A chat's write from an older reading is refused unasked, and one the person approved does not go over what was
+    /// saved while the prompt was open.
+    #[test]
+    fn a_write_never_goes_over_a_save_the_chat_has_not_seen() {
+        use std::sync::mpsc::channel;
+        use std::sync::Arc;
+
+        crate::store::test_keychain::install();
+
+        let dir = TestDir::at("device-write-over-a-save");
+        stdfs::create_dir_all(dir.join("root")).unwrap();
+
+        let root = stdfs::canonicalize(dir.join("root")).unwrap();
+        let file = root.join("a.txt");
+        let secret = "0123456789abcdef".repeat(4);
+
+        stdfs::write(&file, "first").unwrap();
+        store::save(
+            &dir.join("device.json"),
+            &Settings {
+                pairing: Some(Pairing {
+                    account_label: "me".into(),
+                    device_id: "dev1".into(),
+                    secret: secret.clone(),
+                }),
+                roots: vec![root.to_string_lossy().into_owned()],
+                ..Settings::default()
+            },
+        )
+        .unwrap();
+
+        let (events, received) = channel();
+        let state = Arc::new(DeviceState::new(
+            &dir,
+            Box::new(move |event| {
+                let _ = events.send(event);
+            }),
+        ));
+        let (prompted, prompts) = channel();
+        // What the person saves while a prompt is open.
+        let while_asked: Arc<Mutex<Option<&'static str>>> = Arc::default();
+        let (person, saves, saved_file) =
+            (Arc::clone(&state), Arc::clone(&while_asked), file.clone());
+
+        std::thread::spawn(move || {
+            while let Ok(event) = received.recv_timeout(Duration::from_secs(60)) {
+                if let Event::Prompt { prompt } = event {
+                    if let Some(text) = saves.lock().unwrap().take() {
+                        stdfs::write(&saved_file, text).unwrap();
+                    }
+
+                    let _ = prompted.send(());
+                    person.prompt_answer(prompt.id, "once").unwrap();
+                }
+            }
+        });
+
+        let call = |id: &str, tool: &str, input: Value| -> Value {
+            let signed = envelope::sign_value(
+                &secret,
+                Domain::Call,
+                &json!({
+                    "v": 1, "kind": "call", "callId": id, "deviceId": "dev1", "tool": tool, "input": input,
+                    "threadId": "t1", "threadTitle": "T", "taintedBy": [],
+                    "issuedAt": now_ms(), "expiresAt": now_ms() + 60_000, "nonce": id,
+                }),
+            );
+
+            serde_json::from_str(&state.execute(&signed).unwrap().payload).unwrap()
+        };
+        let read = |id: &str| call(id, "fs_read", json!({ "path": "a.txt" }));
+        let write = |id: &str| {
+            call(
+                id,
+                "fs_write",
+                json!({ "path": "a.txt", "content": "mine", "overwrite": true }),
+            )
+        };
+
+        assert_eq!(read("n1")["status"], "completed");
+        stdfs::write(&file, "saved by the person").unwrap();
+
+        let asked = prompts.try_iter().count();
+        let refused = write("n2");
+
+        assert_eq!(refused["error"], crate::fs::CHANGED, "{refused}");
+        assert_eq!(prompts.try_iter().count(), 0, "asked {asked} before");
+        assert_eq!(stdfs::read_to_string(&file).unwrap(), "saved by the person");
+
+        read("n3");
+        *while_asked.lock().unwrap() = Some("saved while asked");
+
+        let refused = write("n4");
+
+        assert_eq!(refused["error"], crate::fs::CHANGED, "{refused}");
+        assert_eq!(stdfs::read_to_string(&file).unwrap(), "saved while asked");
+
+        read("n5");
+        assert_eq!(write("n6")["status"], "completed");
+        assert_eq!(stdfs::read_to_string(&file).unwrap(), "mine");
+    }
+
     /// Approving must not run a call under folders the owner withdrew while the prompt was open.
     #[test]
     fn an_approval_is_refused_when_the_shared_folder_was_removed_while_asking() {

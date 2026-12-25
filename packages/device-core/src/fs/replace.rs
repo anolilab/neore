@@ -143,7 +143,10 @@ pub(super) fn replace(
         Err(error) => return Err(error),
     };
 
-    if !target.metadata()?.is_file() {
+    // Before the text is read: a save during the reading then counts as one after it.
+    let judged = target.metadata()?;
+
+    if !judged.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "is not a plain file",
@@ -171,7 +174,7 @@ pub(super) fn replace(
     }
 
     if !linked {
-        match swap::swap(roots, path, target, content, expected)? {
+        match swap::swap(roots, path, (target, &judged), content, expected)? {
             None => return Ok(()),
             Some(kept) => target = kept,
         }
@@ -184,7 +187,7 @@ pub(super) fn replace(
 pub(super) fn create(roots: &[PathBuf], path: &Path, content: &[u8]) -> io::Result<()> {
     let mut file = confined::open_file(roots, path, Open::Create)?;
 
-    file.write_all(content).inspect_err(|_| {
+    put(&mut file, content).inspect_err(|_| {
         let _ = confined::remove_file(roots, path);
     })
 }
@@ -288,19 +291,17 @@ mod swap {
     /// Puts `content` in the place of `target`, the open file at `path`. `Some(target)` when it has to be written in place.
     ///
     /// The two files change places in one step, and only then is the one that came out looked at: it must be the very file
-    /// that was judged, unchanged since. One saved in between goes back under its name, so it is never lost, whatever the
-    /// timing.
+    /// that was judged, unchanged since. One saved in between goes back under its name.
     pub(super) fn swap(
         roots: &[PathBuf],
         path: &Path,
-        target: File,
+        (target, judged): (File, &std::fs::Metadata),
         content: &[u8],
         _expected: &Expected,
     ) -> io::Result<Option<File>> {
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return Ok(Some(target));
         };
-        let judged = target.metadata()?;
         let dir = open_dir(roots, parent, false)?;
         let name = c_name(name.as_bytes())?;
         let staged = c_name(staged_name().as_bytes())?;
@@ -333,7 +334,7 @@ mod swap {
             Ok(()) => true,
             // A file system that cannot swap two names: looked at once more, then renamed over, with the short window that leaves.
             Err(error) if cannot_exchange(&error) => {
-                if !is_still(&dir, &name, &judged) {
+                if !is_still(&dir, &name, judged) {
                     unlink(&dir, &staged);
 
                     return Err(changed());
@@ -361,7 +362,7 @@ mod swap {
 
         if swapped {
             // The old file has the staged name now.
-            let same = is_still(&dir, &staged, &judged);
+            let same = is_still(&dir, &staged, judged);
 
             if !same {
                 exchange(&dir, &staged, &name)?;
@@ -602,7 +603,7 @@ mod swap {
     pub(super) fn swap(
         roots: &[PathBuf],
         path: &Path,
-        target: File,
+        (target, _judged): (File, &std::fs::Metadata),
         content: &[u8],
         expected: &Expected,
     ) -> io::Result<Option<File>> {
