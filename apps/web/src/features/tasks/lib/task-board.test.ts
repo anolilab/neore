@@ -46,6 +46,8 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         sourceThreadId: null,
         status: "todo",
         successCriteria: null,
+        timezone: null,
+        timezoneMode: null,
         title: id,
         updatedAt: 1,
         ...overrides,

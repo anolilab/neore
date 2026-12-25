@@ -31,6 +31,7 @@ import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
+import { zoneAfterSlot } from "../lib/schedule-zone";
 import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -1139,12 +1140,13 @@ export const checkDueTasks = internalMutation
             // this one run. `updatedAt` is left alone, including on a skip: only a task that
             // really starts changes, and the stale-round check above reads `updatedAt` as the
             // run's last sign of life.
-            const advance = { nextRunAt: nextRecurrenceAt(dueTask.cronExpression, now) };
+            const { next: nextRunAt, timezone } = await zoneAfterSlot(ctx, dueTask, nextRecurrenceAt(dueTask.cronExpression, now, dueTask.timezone), now);
+            const advance = withoutUndefined({ nextRunAt, timezone });
             // The skip a slot this sweep cannot run leaves on the task: the latest real slot, or nothing when the
             // schedule had no real slot to skip. Bounded work, so a skipped task never holds up the rest of the batch.
             const { cronExpression, nextRunAt: dueSlot } = dueTask;
             const skipRecord = (reason: TaskSkipReason) => {
-                const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt);
+                const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone);
 
                 return withoutUndefined(at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason });
             };
