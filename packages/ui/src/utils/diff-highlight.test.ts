@@ -95,6 +95,13 @@ describe(highlightDiff, () => {
         expect(tokens.every((line) => line === undefined)).toBe(true);
     });
 
+    it("keeps a line plain when its tokens do not say exactly what the patch says", () => {
+        const patch = added(["const a = 1;", "const b = 2;", "const c = 3;", "const d = 4;"]).join("\n");
+        const tokens = highlightDiff(patch, "a.ts", THEMES, () => [{ className: "keyword", value: "const" }, { value: " a = 1;\nconst b = ;\nconst c = 3;" }]);
+
+        expect(tokens.map((line) => line !== undefined)).toStrictEqual([false, true, false, true, false]);
+    });
+
     // With the JSX grammar this does not end: its time doubles with every tag that is not closed.
     it.each(["a.tsx", "a.jsx", "a.md"])("reads nested tags that do not close in %s without a JSX grammar", (path) => {
         const fence = path.endsWith(".md") ? "```tsx" : "";

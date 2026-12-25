@@ -154,9 +154,9 @@ interface SideLine {
 }
 
 /** The tokenizer recurses, so a crafted line can overflow its stack: that block is plain text, and the diff is still drawn. */
-const tokenizeBlock = (code: string, language: string): ReturnType<typeof tokenizeUntrusted> | undefined => {
+const tokenizeBlock = (tokenize: typeof tokenizeUntrusted, code: string, language: string): ReturnType<typeof tokenizeUntrusted> | undefined => {
     try {
-        return tokenizeUntrusted(code, language);
+        return tokenize(code, language);
     } catch {
         return undefined;
     }
@@ -202,7 +202,12 @@ const safePrefix = (side: ReadonlyArray<SideLine>): ReadonlyArray<SideLine> => {
  * that spans lines is coloured on all of them. The language comes from `path`, or from the file headers of a patch with several files.
  * What is a hunk's line is decided by the counts in its header, so a removed `-- comment` is not taken for a file header.
  */
-export const highlightDiff = (patch: string, path: string | undefined, themes: readonly [string, string]): ReadonlyArray<DiffLineTokens> => {
+export const highlightDiff = (
+    patch: string,
+    path: string | undefined,
+    themes: readonly [string, string],
+    tokenize: typeof tokenizeUntrusted = tokenizeUntrusted,
+): ReadonlyArray<DiffLineTokens> => {
     const lines = patch.split("\n", DIFF_HIGHLIGHT_LIMITS.patchLines);
     const result = Array.from<DiffLineTokens>({ length: lines.length });
     const styleOf = createStyles(themes);
@@ -224,7 +229,7 @@ export const highlightDiff = (patch: string, path: string | undefined, themes: r
 
         charsLeft -= code.length;
 
-        const tokens = tokenizeBlock(code, language);
+        const tokens = tokenizeBlock(tokenize, code, language);
 
         if (tokens === undefined) {
             return;
@@ -246,10 +251,14 @@ export const highlightDiff = (patch: string, path: string | undefined, themes: r
             }
         }
 
-        for (const [position, { index }] of block.entries()) {
+        for (const [position, line] of block.entries()) {
+            const lineTokens = tokenLines[position];
+            // The tokens are drawn in place of the line, so they must say exactly what the patch says.
+            const isExact = lineTokens?.map((token) => token.value).join("") === line.code;
+
             // A context line whose leading space was stripped has no sign to put back.
-            if (lines[index] !== "") {
-                result[index] = tokenLines[position];
+            if (isExact && lines[line.index] !== "") {
+                result[line.index] = lineTokens;
             }
         }
     };

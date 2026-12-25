@@ -75,14 +75,21 @@ export const resolveLanguage = (language: string): string | undefined => {
  * their colours and words in JSX text can be coloured as code.
  */
 const JSX_LANGUAGES: ReadonlySet<string> = new Set(["jsx", "tsrx", "tsx"]);
-const untrustedHighlighter = createHighlighter({
-    fallbackLanguage: "plaintext",
-    languages: Object.values(languages).map((language) => (JSX_LANGUAGES.has(language.name) ? { ...language, tokenize: languages.ts.tokenize } : language)),
-});
+const createUntrustedHighlighter = () =>
+    createHighlighter({
+        fallbackLanguage: "plaintext",
+        languages: Object.values(languages).map((language) => (JSX_LANGUAGES.has(language.name) ? { ...language, tokenize: languages.ts.tokenize } : language)),
+    });
+
+// Made on first use: this module loads at startup, in the browser and in the Worker, and most pages show no diff.
+const untrusted: { highlighter?: ReturnType<typeof createUntrustedHighlighter> } = {};
 
 /** Tokenizes text from an untrusted source, without the cache below, which is kept for chat code blocks. `language` comes from `resolveLanguage`. */
-export const tokenizeUntrusted = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> =>
-    untrustedHighlighter.tokenize(source, { lang: language }).tokens;
+export const tokenizeUntrusted = (source: string, language: string): ReadonlyArray<{ className?: string; value: string }> => {
+    untrusted.highlighter ??= createUntrustedHighlighter();
+
+    return untrusted.highlighter.tokenize(source, { lang: language }).tokens;
+};
 
 const CACHE_LIMIT = 64;
 const cache = new Map<string, HighlightResult>();
