@@ -1136,6 +1136,12 @@
           "optional": true,
           "unique": false
         },
+        "agentStoppedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "awaitingForkResult": {
           "kind": "boolean",
           "nullable": false,

@@ -1,7 +1,5 @@
 # CHAT FEATURES KNOWLEDGE BASE
 
-**Parent:** ../../AGENTS.md
-
 ## OVERVIEW
 
 Core chat functionality with AI-powered conversations, thread management, and real-time messaging.
@@ -90,6 +88,7 @@ file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a
 - Never send a draft attachment that is not complete. A send pressed during an upload waits (`thread/upload-send-wait.ts`);
   a failed upload stops it, any edit (removing a file included) ends it with a notice, and a chat or account change, a
   manual Stop or a manual send that goes out ends it quietly. Keep the pending check in `handleSubmit` when changing it.
+- **Voice notes** (`thread/voice-note/`, `core/utils/voice-note.ts`): the words travel on the attachment (`PendingAttachment.voiceNote`), so every path that copies or stores an attachment keeps them, and every send reads them with `voiceTranscriptOf`. Recorded as 16 kHz mono WAV only (the server refuses the rest). What the model gets is said before the send (`note-target-source.tsx`), and never more than is known. An unsent recording is played from its own peaks: the CSP lets media play from `blob:`, not a script fetch it. Text put back into an editor is `getTypedUserText`, never `message.text`, which holds the transcript.
 - A collected chat renders once, inside its collection section (`use-thread-groups.ts` cuts it out before every other bucket), and the
   collection's status is read from its chats as their rows show it (`thread-list/lib/collection-state.ts`, the rank in
   `@neore/client-runtime`). A drop on a collection header or its chats files the dragged chat and changes nothing else; a member dropped
