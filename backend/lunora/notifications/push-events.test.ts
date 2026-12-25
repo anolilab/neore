@@ -36,7 +36,17 @@ describe("pushEventOf", () => {
     });
 
     it("leaves every other notification unclassified, so it is always pushed", () => {
-        for (const type of ["task_stuck", "daily_brief", "usage_alert", "device_paired", "review_request", "connector_sign_in", "chat_import", "data_export"]) {
+        for (const type of [
+            "archived_chats",
+            "task_stuck",
+            "daily_brief",
+            "usage_alert",
+            "device_paired",
+            "review_request",
+            "connector_sign_in",
+            "chat_import",
+            "data_export",
+        ]) {
             expect(pushEventOf(type, undefined)).toBeUndefined();
             expect(pushEventOf(type, "success")).toBeUndefined();
             expect(pushEventOf(type, "failure")).toBeUndefined();
@@ -48,7 +58,17 @@ describe("pushEventOf", () => {
         const block = NOTIFICATION_TYPE_UNION.exec(source)?.[1] ?? "";
         const declared = [...block.matchAll(LITERAL)].map((match) => match[1] ?? "");
         const classified = ["ask_user", "coding_agent", "eval", "secret_request", "sub_agent", "task", "teammate_message", "tool_approval", "trigger"];
-        const always = ["chat_import", "connector_sign_in", "daily_brief", "data_export", "device_paired", "review_request", "task_stuck", "usage_alert"];
+        const always = [
+            "archived_chats",
+            "chat_import",
+            "connector_sign_in",
+            "daily_brief",
+            "data_export",
+            "device_paired",
+            "review_request",
+            "task_stuck",
+            "usage_alert",
+        ];
 
         expect(declared.toSorted(byName)).toStrictEqual([...classified, ...always].toSorted(byName));
     });

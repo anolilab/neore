@@ -42,6 +42,15 @@
   reported it, and UNSET (never 0) while none did: a provider that sends no breakdown is unknown. It rides the record
   (`ReplyUsageArgs`, `recordReplyUsage`, `forwardReplyUsage`) into the total, skill and project rows and the account export. The
   organization ledger, the backfill and the usage page do not carry it yet.
+- **Run analytics** (`run-analytics.ts`, `run-analytics-logic.ts`) — opt-in, off by default: a run is told to product analytics only with
+  the person's stored choice (`gdpr/consent.ts`) and while its organization's telemetry is not off, both read by the job that sends
+  (`mayMeasure`), so a later withdrawal or deletion still holds. Every run path calls `reportRunEnd` once, where the run ENDS; a pause is
+  not an end, and nothing after the call may report the run again. It does not wait for the scheduler. A run that pauses for an answer hands its name and tokens on in the snapshot
+  (`ToolRunConfig.measured`, `chat/lib/measured-run.ts`). All rounds of a headless goal are one run; each speaker of a group turn is one.
+  A run that waited out a limit or whose worker died is reported where its saved steps are booked (`recordPausedRunUsage`). Not reported: a
+  run refused before its model call was set up, an approval nobody answered, a run whose worker died and that cannot be resumed.
+  A headless caller names itself (`feature`, required). A new event or property goes in `run-analytics-logic.ts`; never a prompt, title,
+  id, file name or a model outside the catalogue. The person is `analyticsIdOf(userId)`, which account deletion erases: never change the hash.
 - **Erasure and export** — the export's steps, budgets and retries are documented
   once, in `gdpr/README.md` (account deletion and the usage export). Keep the rules
   here to what a change to `usage/` must keep: deletion checks on every write

@@ -11,6 +11,7 @@ import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { MAX_LENGTH } from "../../lib/validators";
+import { vMeasuredRun } from "../../usage/run-features";
 import { vGroupRunSnapshot } from "../group/validators";
 
 export const vToolRunConfig = v.object({
@@ -67,6 +68,8 @@ export const vToolRunConfig = v.object({
      * for. A continuation does not run an approved call whose name now stands for another. Absent on an older snapshot: no check.
      */
     mcpToolOrigins: v.optional(v.record(v.string(), v.string())),
+    /** For product analytics (`usage/run-analytics.ts`): the part that ends the run reports all of it. Absent on a snapshot that predates it. */
+    measured: v.optional(vMeasuredRun),
     /**
      * Set when the run that paused fed memory extraction (it extracted its own prompt
      * and steers at the pause). The continuation then extracts only what it adds: the

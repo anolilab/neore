@@ -56,6 +56,7 @@ import { toRedactedNotificationViews } from "./functions";
 import { notify } from "./notify";
 import { sumMessageCosts } from "../agent/message-cost";
 import { DAILY_BRIEF_SKILL_KEY, reasoningOfUsage } from "../usage/activity-logic";
+import { reportRunEnd } from "../usage/run-analytics";
 import { scheduleReplyUsage } from "../usage/schedule";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -385,6 +386,16 @@ export const runDailyBrief = internalAction
                 replyKey: `daily_brief:${claim.localDay}`,
                 skillKey: DAILY_BRIEF_SKILL_KEY,
                 userId,
+            });
+
+            const { reasoningTokens, tokens } = usage;
+
+            reportRunEnd(ctx.scheduler as never, userId, {
+                feature: "daily_brief",
+                organizationId: null,
+                outcome: "completed",
+                tokens,
+                ...(reasoningTokens !== undefined && { reasoningTokens }),
             });
         }
 
