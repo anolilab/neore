@@ -1,6 +1,6 @@
 /** What every driver needs to turn a host's answer into the shapes of `types.ts`, whatever the host. Pure. */
 import { HostApiError } from "../origin-fetch";
-import type { PullRequestFile } from "../types";
+import type { PullRequestFile, PullRequestReview } from "../types";
 
 /** Longest patch kept for one file, and for all the files of one page. */
 export const PATCH_MAX_CHARS = 60_000;
@@ -13,6 +13,20 @@ export const toMs = (iso: string | null | undefined): number => {
     const ms = iso ? Date.parse(iso) : NaN;
 
     return Number.isNaN(ms) ? 0 : ms;
+};
+
+/**
+ * Names the commit of each approval on a host that keeps only its time: the head that the last push before it left. One that no
+ * listed push precedes stays without a commit.
+ */
+export const withCommits = (reviews: PullRequestReview[], pushes: ReadonlyArray<{ at: number; commitSha: string }>): PullRequestReview[] => {
+    const newestFirst = pushes.toSorted((left, right) => right.at - left.at);
+
+    return reviews.map((review) => {
+        const push = review.state === "approved" ? newestFirst.find(({ at }) => at <= review.submittedAt) : undefined;
+
+        return push === undefined ? review : { ...review, commitSha: push.commitSha };
+    });
 };
 
 /** The default branch a host names, or the refusal for a repository that has none yet. */

@@ -313,12 +313,12 @@ msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again fr
 msgstr "{0, plural, other {# 个对话将不再置顶。你可以在列表中重新置顶。}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
 msgstr "{0, plural, other {# 项检查失败}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, other {# 项检查仍在运行}}"
 
@@ -417,7 +417,7 @@ msgid "{0, plural, one {# node} other {# nodes}}"
 msgstr "{0, plural, other {# 个节点}}"
 
 #. placeholder {0}: rollup.optionalFailing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# optional check failed.} other {# optional checks failed.}}"
 msgstr "{0, plural, other {# 项可选检查失败。}}"
 
@@ -448,22 +448,22 @@ msgid "{0, plural, one {# reply} other {# replies}}"
 msgstr "{0, plural, other {# 条回复}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is failing} other {# required checks are failing}}"
 msgstr "{0, plural, other {# 项必需检查失败}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required check is still running} other {# required checks are still running}}"
 msgstr "{0, plural, other {# 项必需检查仍在运行}}"
 
 #. placeholder {0}: rollup.failing
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is failing} other {# required or unknown checks are failing}}"
 msgstr "{0, plural, other {# 项必需或未知检查失败}}"
 
 #. placeholder {0}: rollup.pending
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "{0, plural, one {# required or unknown check is still running} other {# required or unknown checks are still running}}"
 msgstr "{0, plural, other {# 项必需或未知检查仍在运行}}"
 
@@ -1028,6 +1028,10 @@ msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "已添加 {applied} 个，{refused} 个未添加：{reason}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{approvals, plural, one {# approval.} other {# approvals.}}"
+msgstr "{approvals, plural, other {# 个批准。}}"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "{asker} has a few questions"
 msgstr "{asker}有几个问题"
@@ -1059,6 +1063,10 @@ msgstr "{cellsUpdated, plural, other {已粘贴 # 个单元格，跳过 {cellsSk
 #: ../../packages/ui/src/hooks/use-data-grid.ts
 msgid "{cellsUpdated, plural, one {# cell pasted} other {# cells pasted}}"
 msgstr "{cellsUpdated, plural, other {已粘贴 # 个单元格}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{changesRequested, plural, one {# reviewer asks for changes.} other {# reviewers ask for changes.}}"
+msgstr "{changesRequested, plural, other {# 位审查者请求更改。}}"
 
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{characterCount, plural, one {# character} other {# characters}}"
@@ -1245,6 +1253,10 @@ msgstr "{duplicates, plural, other {# 个文件与另一个已选文件是同一
 msgid "{duration, plural, one {Thought for # second} other {Thought for # seconds}}"
 msgstr "{duration, plural, other {思考了 # 秒}}"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{earlierApprovals, plural, one {# approval on an earlier commit.} other {# approvals on an earlier commit.}}"
+msgstr "{earlierApprovals, plural, other {# 个针对较早提交的批准。}}"
+
 #: src/features/workflow/components/version-history.tsx
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, other {# 条连线}}"
@@ -1386,6 +1398,10 @@ msgstr "{hostLabel} 未接受：{names}。现在显示的是它实际保存的�
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
 msgstr "{hostLabel}未在其堆栈中列出此{requestNoun}，因此无法在此合并。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{hostLabel} does not say yet whether this merges cleanly into {baseBranch}."
+msgstr "{hostLabel} 尚未说明此更改能否无冲突地合并到 {baseBranch}。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1855,6 +1871,14 @@ msgstr "{nodeCount, plural, other {# 个节点}}"
 msgid "{onlineCount} online"
 msgstr "{onlineCount} 人在线"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {# unresolved thread.} other {# unresolved threads.}}"
+msgstr "{open, plural, other {# 个未解决的讨论。}}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{open, plural, one {At least # unresolved thread.} other {At least # unresolved threads.}}"
+msgstr "{open, plural, other {至少 # 个未解决的讨论。}}"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "{openCount} open comments"
 msgstr "{openCount} 条未解决的评论"
@@ -2123,6 +2147,10 @@ msgstr "{total, plural, other {已使用 # 个工具 · {tail}}}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "{undatedApprovals, plural, one {# approval, but for which commit is not known.} other {# approvals, but for which commit is not known.}}"
+msgstr "{undatedApprovals, plural, other {# 个批准，但不知道针对哪个提交。}}"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
@@ -4535,7 +4563,7 @@ msgstr "全部对话"
 msgid "All chats in this pane"
 msgstr "此窗格中的所有对话"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All checks passed."
 msgstr "所有检查均已通过。"
 
@@ -4635,11 +4663,11 @@ msgstr "所有提供商 + BYOK"
 msgid "All real {0} work goes to this model, even quick work."
 msgstr "所有实际的{0}工作都交给此模型，即使是简短的工作。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required checks passed."
 msgstr "所有必需检查均已通过。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "All required or unknown checks passed."
 msgstr "所有必需或未知检查均已通过。"
 
@@ -6505,6 +6533,10 @@ msgstr "基础"
 msgid "Base (agent loop only): ~2,300 tokens"
 msgstr "基础（仅智能体循环）：约 2,300 个 token"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Base branch"
+msgstr "基础分支"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "base url"
 msgstr "基础 URL"
@@ -8227,6 +8259,7 @@ msgid "Checking…"
 msgstr "正在检查…"
 
 #: src/features/develop/components/pull-request-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 #: src/features/evals/components/case-fields.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/evals/components/run-detail.tsx
@@ -9559,6 +9592,10 @@ msgstr "比较三台笔记本电脑"
 msgid "Comparing \"{0}\" (baseline) with \"{1}\""
 msgstr "正在比较“{0}”（基线）与“{1}”"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Comparing with {baseBranch}…"
+msgstr "正在与 {baseBranch} 比较…"
+
 #: src/features/workflow/templates/index.ts
 msgid "comparison"
 msgstr "对比"
@@ -9861,6 +9898,10 @@ msgstr "已确认"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Conflicts with {base}"
 msgstr "与 {base} 存在冲突"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Conflicts with {baseBranch}."
+msgstr "与 {baseBranch} 存在冲突。"
 
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/settings/connectors/git-servers.tsx
@@ -11324,6 +11365,10 @@ msgstr "无法读取该聊天"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "无法读取该聊天。如果已锁定，请先解锁。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the checks."
+msgstr "无法读取检查。"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "Could not read the file."
 msgstr "无法读取该文件。"
@@ -11336,6 +11381,14 @@ msgstr "无法读取导入进度。"
 msgid "Could not read the pasted list"
 msgstr "无法读取粘贴的列表"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the review threads."
+msgstr "无法读取审查讨论。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read the reviews."
+msgstr "无法读取审查。"
+
 #: src/features/chat/thread/queue-chip-options.tsx
 msgid "Could not read this skill's settings."
 msgstr "无法读取此技能的设置。"
@@ -11347,6 +11400,10 @@ msgstr "无法读取阻碍 {name} 的问题。重试"
 #: src/features/develop/components/stack-merge.tsx
 msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
 msgstr "无法读取此次合并的进度。请再次检查，或在{hostLabel}上查看。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Could not read whether this merges cleanly into {baseBranch}."
+msgstr "无法读取此更改能否无冲突地合并到 {baseBranch}。"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
@@ -14323,6 +14380,10 @@ msgstr "每次任务运行也算一条消息。检查后重新运行会再次计
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
 msgstr "每个触发器都会创建一个新对话，并以最多 25 次迭代运行你的智能体（深度工作模式）。结果会显示在你的对话列表中。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Earlier reviews could not all be read."
+msgstr "未能读取全部早期审查。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Early access to Alibaba's upcoming model capabilities"
@@ -26554,6 +26615,7 @@ msgid "No chats yet. Start one above."
 msgstr "还没有对话，在上方开始一个吧。"
 
 #: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "No checks have run for this commit."
 msgstr "此提交尚未运行任何检查。"
 
@@ -26589,6 +26651,22 @@ msgstr "此分类中暂无社区工作流。"
 #: src/features/skills/components/computer-skills-dialog.tsx
 msgid "No computer is paired. Install the desktop app and pair it in Settings → Devices."
 msgstr "没有已配对的电脑。请安装桌面应用，并在“设置 → 设备”中配对。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, {behindBy, plural, one {# commit} other {# commits}} behind {baseBranch}."
+msgstr "无冲突，落后 {baseBranch} {behindBy, plural, other {# 个提交}}。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, and up to date with {baseBranch}."
+msgstr "无冲突，且已与 {baseBranch} 同步。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts, but behind {baseBranch}."
+msgstr "无冲突，但落后于 {baseBranch}。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No conflicts. Could not read how far this is behind {baseBranch}."
+msgstr "无冲突。无法读取落后 {baseBranch} 的程度。"
 
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "No connectors available in this category"
@@ -26686,7 +26764,7 @@ msgstr "此项目中没有额外指令。重置即可重新使用你的默认设
 msgid "No facts found in the pasted text."
 msgstr "粘贴的文本中未找到事实。"
 
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "No failures in the checks shown."
 msgstr "所显示的检查中没有失败项。"
 
@@ -26934,6 +27012,10 @@ msgstr "无可用的节点执行数据。"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "No notes or decisions yet."
 msgstr "还没有笔记或决策。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "No one has approved this yet."
+msgstr "尚无人批准。"
 
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 msgid "No optimized prompt received"
@@ -27554,6 +27636,10 @@ msgstr "尚未搜索全部已归档聊天。"
 msgid "Not every shared chat is listed."
 msgstr "并未列出所有共享聊天。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not everything could be read"
+msgstr "部分内容无法读取"
+
 #: src/features/develop/components/failure-notice.tsx
 msgid "Not found"
 msgstr "未找到"
@@ -27606,6 +27692,14 @@ msgstr "未重新运行"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Not read yet."
 msgstr "尚未读取。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready"
+msgstr "未就绪"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Not ready yet"
+msgstr "尚未就绪"
 
 #: src/features/settings/components/chat/deliver-to-select.tsx
 msgid "Not sent"
@@ -27695,6 +27789,10 @@ msgstr "这里没有内容。"
 #: src/features/develop/components/issue-list.tsx
 msgid "Nothing in {repo} matches these filters."
 msgstr "{repo} 中没有符合这些筛选条件的内容。"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Nothing in the way"
+msgstr "没有阻碍"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -28330,6 +28428,10 @@ msgstr "此处仅列出前 {0} 个项目。"
 msgid "Only the first {MAX_DOCUMENTS_PER_IMPORT} documents were imported."
 msgstr "仅导入了前 {MAX_DOCUMENTS_PER_IMPORT} 个文档。"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Only the first review threads were read."
+msgstr "仅读取了前一部分审查讨论。"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Only the most recent days of this period are included."
 msgstr "仅包含此期间最近的几天。"
@@ -28513,6 +28615,10 @@ msgstr "打开聊天"
 msgid "Open chats"
 msgstr "已打开的对话"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open checks"
+msgstr "打开检查"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "打开“代码”"
@@ -28616,6 +28722,7 @@ msgid "Open on {0}"
 msgstr "在 {0} 上打开"
 
 #: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Open on {hostLabel}"
 msgstr "在 {hostLabel} 上打开"
 
@@ -28634,6 +28741,10 @@ msgstr "在新标签页中打开预览"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open revert"
 msgstr "打开撤销"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Open review"
+msgstr "打开审查"
 
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Open run thread"
@@ -32199,9 +32310,17 @@ msgstr "正在读取“{attachmentName}”…"
 msgid "Reading order"
 msgstr "阅读顺序"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the checks…"
+msgstr "正在读取检查…"
+
 #: src/features/chat/move/move-dialog.tsx
 msgid "Reading the folder on your computer…"
 msgstr "正在读取你电脑上的文件夹…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reading the reviews…"
+msgstr "正在读取审查…"
 
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "Reading this document took too long."
@@ -32218,6 +32337,10 @@ msgstr "就绪"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Ready to merge"
 msgstr "可合并"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Ready to merge?"
+msgstr "可以合并了吗？"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Real clicks for everything"
@@ -32603,6 +32726,7 @@ msgstr "正在优化草稿…"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
 #: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "Refresh"
 msgstr "刷新"
 
@@ -33583,6 +33707,10 @@ msgstr "解决"
 msgid "Resolve conflicts"
 msgstr "解决冲突"
 
+#: src/features/develop/components/readiness-card.tsx
+msgid "Resolve on {hostLabel}"
+msgstr "在 {hostLabel} 上解决"
+
 #: src/features/develop/lib/fix-prompts.ts
 msgid "Resolve the merge conflicts between {requestNoun} {address} and its base branch. Bring the base branch into the {requestNoun}'s branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the {requestNoun} no longer reports a conflict and its checks are green."
 msgstr "解决{requestNoun} {address} 与其基础分支之间的合并冲突。将基础分支合入{requestNoun}的分支，解决每个冲突，使双方的更改都能继续正常工作，然后推送。解决后在本地运行测试并证明它们已通过；然后确认{requestNoun}不再报告冲突，且其检查项均为绿色。"
@@ -33973,6 +34101,10 @@ msgstr "审查者"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Reviewers: {reviewers}"
 msgstr "审查者：{reviewers}"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Reviews"
+msgstr "审查"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/chat/guest-links/use-guest-link-revoke.tsx
@@ -42318,6 +42450,7 @@ msgid "This {requestNoun} is not open."
 msgstr "此{requestNoun}未打开。"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/readiness-card.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
 
@@ -42398,12 +42531,12 @@ msgid "This branch has commits that are not on a remote yet, and only a commit f
 msgstr "此分支有尚未推送到远程的提交，而这里只推送此聊天的提交。"
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch has conflicts with its base branch."
-msgstr "此分支与其基础分支有冲突。"
+#~ msgid "This branch has conflicts with its base branch."
+#~ msgstr "此分支与其基础分支有冲突。"
 
 #: src/features/develop/components/merge-panel.tsx
-msgid "This branch is behind its base branch."
-msgstr "此分支落后于其基础分支。"
+#~ msgid "This branch is behind its base branch."
+#~ msgstr "此分支落后于其基础分支。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This branch was changed meanwhile. Check it and save again."
@@ -46725,7 +46858,7 @@ msgid "Waiting for {0} to come back"
 msgstr "正在等待 {0} 恢复"
 
 #. placeholder {0}: rollup.waiting.join(", ")
-#: src/features/develop/components/checks-tab.tsx
+#: src/features/develop/lib/use-checks-summary.ts
 msgid "Waiting for {0}."
 msgstr "正在等待 {0}。"
 
@@ -46764,6 +46897,10 @@ msgstr "正在等待智能体…"
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Waiting for the agent's sign-in link…"
 msgstr "正在等待智能体的登录链接…"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Waiting for the latest state"
+msgstr "正在等待最新状态"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Waiting for the linked server on your computer. It is busy or not running. Stop ends the wait."
@@ -47774,6 +47911,10 @@ msgstr "此文件夹的工作树已关闭。请在那台电脑的 Neore 桌面�
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "世界知识"
+
+#: src/features/develop/components/readiness-card.tsx
+msgid "Worth a look"
+msgstr "值得看一下"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Write"

@@ -462,6 +462,32 @@ it("lists the newest approval first", async () => {
     expect(items.map(({ authorLogin }) => authorLogin)).toEqual(["user3", "user2", "user1"]);
 });
 
+it("names the push each approval was given on, when asked for the commits", async () => {
+    const approval = (id: number, at: string) => {
+        return { approved_at: at, user: { id, username: `user${String(id)}` } };
+    };
+    const routes = {
+        [`${MR}/approvals`]: { approved_by: [approval(1, "2026-10-03T00:00:00Z"), approval(2, "2026-10-01T12:00:00Z"), approval(3, "2026-09-01T00:00:00Z")] },
+        [`${MR}/reviewers`]: [],
+        [`${MR}/versions`]: [
+            { created_at: "2026-10-01T00:00:00Z", head_commit_sha: "first" },
+            { created_at: "2026-10-02T00:00:00Z", head_commit_sha: "second" },
+        ],
+    };
+    const plain = fakeHost(routes);
+    const { items } = await driver.listReviews(fakeHost(routes).request, REF, { commits: true });
+
+    expect(items.map(({ authorLogin, commitSha }) => [authorLogin, commitSha])).toEqual([
+        ["user1", "second"],
+        ["user2", "first"],
+        ["user3", undefined],
+    ]);
+
+    await driver.listReviews(plain.request, REF);
+
+    expect(plain.calls.some(({ path }) => path.endsWith("/versions"))).toBe(false);
+});
+
 describe("the lists of the signed-in user", () => {
     const LIST = "/api/v4/merge_requests";
     const listed = (number: number, overrides: Record<string, unknown> = {}) => {

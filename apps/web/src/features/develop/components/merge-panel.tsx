@@ -108,7 +108,7 @@ const MergeOptions = ({
 };
 
 /**
- * Merge, and merge-when-ready, for an open change. Both ask first, name the method and the commit
+ * Merge, and merge-when-ready, for an open change: the foot of the readiness card. Both ask first, name the method and the commit
  * being merged, and are shown only where the capability report declares them. The host decides
  * whether its rules allow it; when it refuses, its reason is what is shown here.
  */
@@ -121,7 +121,7 @@ const MergePanel = ({
     headSha,
     hostLabel,
     requestNoun,
-    stale = false,
+    stale: headerStale = false,
 }: {
     address: PullRequestAddress;
     /** The base branch and commit the page names: the merge is held to them, so a retarget with the same head is refused. */
@@ -140,7 +140,9 @@ const MergePanel = ({
     const messages = useReviewMessages(hostLabel);
     const canMerge = isHostCapabilityAvailable(capabilities, "merge.now");
     const canAutoMerge = isHostCapabilityAvailable(capabilities, "merge.auto");
-    const status = useMergeStatus(address, canMerge || canAutoMerge);
+    const status = useMergeStatus(address, { baseBranch, baseSha, headSha }, canMerge || canAutoMerge);
+    // After a push or a retarget the panel stays in its place with the earlier answer, and nothing merges until the host has given the new one.
+    const stale = headerStale || status.isPlaceholderData;
     const actions = useChecksAndMergeActions(address);
     const [chosen, setChosen] = useState<MergeMethod | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
@@ -194,10 +196,11 @@ const MergePanel = ({
     const method = allowedMethod ?? "merge";
     const methodLabels: Record<MergeMethod, string> = { merge: t`Merge commit`, rebase: t`Rebase and merge`, squash: t`Squash and merge` };
     const stateHints: Record<MergeState, string> = {
-        behind: t`This branch is behind its base branch.`,
+        // The card's own row says how the branch stands against its base.
+        behind: "",
         blocked: t`${hostLabel} has rules this ${requestNoun} does not meet yet. You can still try: ${hostLabel} will say what is missing.`,
         clean: t`${hostLabel} says this is ready to merge.`,
-        conflicting: t`This branch has conflicts with its base branch.`,
+        conflicting: "",
         draft: t`This ${requestNoun} is still a draft.`,
         unknown: "",
         unstable: t`Checks that are not required are failing.`,
@@ -287,10 +290,10 @@ const MergePanel = ({
     const dialog = pending === null ? null : dialogs[pending];
 
     return (
-        <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4" ref={panel} tabIndex={-1}>
-            <h3 className="text-[15px] font-semibold" id={titleId}>
+        <section aria-labelledby={titleId} className="space-y-3" ref={panel} tabIndex={-1}>
+            <h4 className="text-sm font-medium" id={titleId}>
                 {t`Merge`}
-            </h3>
+            </h4>
             {stateHints[state] !== "" && <p className="text-muted-foreground text-xs">{stateHints[state]}</p>}
             {stale && (
                 <p className="text-muted-foreground text-xs" role="status">

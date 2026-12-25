@@ -6,6 +6,7 @@
  */
 import z from "zod/v4";
 
+import type { ListReviewsOptions } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { sendInParts } from "../labels-reviewers";
@@ -24,7 +25,7 @@ import { COMMENT_CHANGED_REASON } from "../types";
 import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
 import { identitySchema, inParallel, isServiceAccount, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
-import { newestAfter, toMs } from "./shared";
+import { newestAfter, toMs, withCommits } from "./shared";
 
 export const MAX_REVIEWERS_PER_CALL = 20;
 
@@ -435,10 +436,24 @@ export const createReviewCalls = (context: AzureContext) => {
             }
         },
         listDiscussions,
-        listReviews: async (request: HostRequest, ref: PullRequestRef): Promise<{ items: PullRequestReview[]; total: number }> => {
+        listReviews: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            options?: ListReviewsOptions,
+        ): Promise<{ items: PullRequestReview[]; total: number }> => {
             const items = await readReviews(request, ref);
 
-            return { items, total: items.length };
+            // A vote outlives a push here unless a branch policy resets it, and it names no commit.
+            if (options?.commits !== true || items.every((review) => review.state !== "approved")) {
+                return { items, total: items.length };
+            }
+
+            const iterations = await context.readIterations(request, ref);
+            const pushes = iterations.flatMap(({ createdDate, sourceRefCommit }) =>
+                sourceRefCommit?.commitId && createdDate ? [{ at: toMs(createdDate), commitSha: sourceRefCommit.commitId }] : [],
+            );
+
+            return { items: withCommits(items, pushes), total: items.length };
         },
         listThreads,
         newestNoteAt,

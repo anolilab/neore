@@ -109,7 +109,7 @@ const refSchema = z.object({ name: z.string(), objectId: z.string() });
 
 const projectSchema = z.object({ id: z.string(), lastUpdateTime: z.string().nullish() });
 
-const iterationSchema = z.object({ id: z.int().positive(), sourceRefCommit: commitRefSchema.nullish() });
+const iterationSchema = z.object({ createdDate: z.string().nullish(), id: z.int().positive(), sourceRefCommit: commitRefSchema.nullish() });
 
 export type Iteration = z.infer<typeof iterationSchema>;
 

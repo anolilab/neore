@@ -1009,13 +1009,13 @@ describe("the review count", () => {
     it("leaves a draft out of the total as well as the list", async () => {
         const request: HostRequest = async () =>
             Response.json([
-                { body: "seen", id: 1, state: "APPROVED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "a" } },
+                { body: "seen", commit_id: "c1", id: 1, state: "APPROVED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "a" } },
                 { body: "mine, not sent", id: 2, state: "PENDING", submitted_at: null, user: { login: "me" } },
             ]);
 
         const reviews = await githubDriver.listReviews(request, REF);
 
-        expect(reviews).toMatchObject({ items: [{ body: "seen" }], total: 1 });
+        expect(reviews).toMatchObject({ items: [{ body: "seen", commitSha: "c1" }], total: 1 });
     });
 
     it("puts the later of two reviews sent in the same second first, and keeps the reviewer's standing", async () => {

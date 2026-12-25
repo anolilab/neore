@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { githubDriver } from "./drivers/github";
 import { createGitlabDriver } from "./drivers/gitlab";
-import { changeRequestsOf, failingCheckNamesOf, readUnresolvedDiscussions, STATUS_MAX_DISCUSSION_PAGES, STATUS_REVIEW_BODY_MAX_CHARS } from "./pr-status";
+import {
+    changeRequestsOf,
+    failingCheckNamesOf,
+    readUnresolvedDiscussions,
+    reviewStandingOf,
+    STATUS_MAX_DISCUSSION_PAGES,
+    STATUS_REVIEW_BODY_MAX_CHARS,
+} from "./pr-status";
 import type { CheckRun, CheckState, Discussion, PullRequestReview, ReviewState } from "./types";
 
 let id = 0;
@@ -67,6 +74,35 @@ describe(changeRequestsOf, () => {
         ];
 
         expect(changeRequestsOf(reviews)).toStrictEqual([]);
+    });
+});
+
+describe(reviewStandingOf, () => {
+    it("counts each reviewer's latest verdict once, and no stranger's", () => {
+        const reviews = [
+            review("ann", "commented"),
+            review("ann", "approved"),
+            review("ann", "changes_requested"),
+            review("bob", "dismissed"),
+            review("bob", "approved"),
+            review("col", "changes_requested"),
+            review("drive-by", "approved", "", "NONE"),
+        ];
+
+        expect(reviewStandingOf(reviews, "head")).toStrictEqual({ approvals: 0, changesRequested: 1, earlierApprovals: 0, undatedApprovals: 1 });
+    });
+
+    it("counts an approval for the head on screen only when it was given on it", () => {
+        const reviews = [
+            { ...review("ann", "approved"), commitSha: "head" },
+            { ...review("bob", "approved"), commitSha: "before" },
+            review("col", "approved"),
+            // The verdict that counts is the latest, on whichever commit it was given.
+            { ...review("dee", "approved"), commitSha: "before" },
+            { ...review("dee", "approved"), commitSha: "head" },
+        ];
+
+        expect(reviewStandingOf(reviews, "head")).toStrictEqual({ approvals: 1, changesRequested: 0, earlierApprovals: 2, undatedApprovals: 1 });
     });
 });
 

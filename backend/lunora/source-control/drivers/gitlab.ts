@@ -118,6 +118,7 @@ export const GITLAB_CAPABILITIES: HostCapabilityReport = {
             },
             editComments: NATIVE,
             lineComments: NATIVE,
+            read: NATIVE,
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
             resolveDiscussions: NATIVE,
             resolveThreads: NATIVE,

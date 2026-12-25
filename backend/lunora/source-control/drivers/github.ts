@@ -141,6 +141,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             batchedSubmit: NATIVE,
             editComments: NATIVE,
             lineComments: NATIVE,
+            read: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
             // A comment on the pull request as a whole stands on its own there.
@@ -690,6 +691,7 @@ const REVIEW_BODY_MAX_CHARS = 20_000;
 const submittedReviewSchema = z.object({
     author_association: z.string().optional(),
     body: z.string().nullable().optional(),
+    commit_id: z.string().nullable().optional(),
     id: z.number(),
     state: z.string(),
     submitted_at: z.string().nullable().optional(),
@@ -872,6 +874,7 @@ const listReviews = async (request: HostRequest, ref: PullRequestRef, options?: 
                 ...(review.data.user?.id !== undefined && { authorId: String(review.data.user.id) }),
                 authorLogin: review.data.user?.login ?? "",
                 body: (review.data.body ?? "").slice(0, REVIEW_BODY_MAX_CHARS),
+                ...(review.data.commit_id && { commitSha: review.data.commit_id }),
                 id: String(review.data.id),
                 state,
                 submittedAt: toMs(review.data.submitted_at),

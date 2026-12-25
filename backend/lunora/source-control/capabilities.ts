@@ -77,6 +77,8 @@ export type HostCapabilityGroups = {
         /** Rewrites the user's own comments. */
         editComments?: Capability;
         lineComments?: Capability;
+        /** Reads the reviewers' verdicts and the review threads, whether or not the user can answer them here. */
+        read?: Capability;
         replies?: Capability;
         /** Comments on the pull request as a whole can be settled like the threads on its lines; one left open is a review finding. */
         resolveDiscussions?: Capability;

@@ -126,15 +126,13 @@ const reviewerKeyOf = (review: PullRequestReview): string => {
 };
 
 /**
- * The reviewers whose latest verdict asks for changes. `reviews` is newest first; a comment-only review keeps the
- * verdict before it, and a later approval or a dismissal ends it. A review from someone without a standing on the
- * repository (when the host names it) does not count.
+ * Each reviewer's latest verdict (an approval, a request for changes or a dismissal). `reviews` is newest first; a comment-only
+ * review keeps the verdict before it. A review from someone without a standing on the repository (when the host names it) does not count.
  */
-export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): ChangeRequest[] => {
+const latestVerdictsOf = (reviews: ReadonlyArray<PullRequestReview>): PullRequestReview[] => {
     const decided = new Set<string>();
-    const requests: ChangeRequest[] = [];
 
-    for (const review of reviews) {
+    return reviews.filter((review) => {
         const reviewer = reviewerKeyOf(review);
 
         if (
@@ -142,17 +140,42 @@ export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): Cha
             (review.authorAssociation !== undefined && !BLOCKING_REVIEWERS.has(review.authorAssociation)) ||
             (review.state !== "approved" && review.state !== "changes_requested" && review.state !== "dismissed")
         ) {
-            continue;
+            return false;
         }
 
         decided.add(reviewer);
 
-        if (review.state === "changes_requested") {
-            requests.push({ authorLogin: review.authorLogin === "" ? UNNAMED_REVIEWER : review.authorLogin, ...excerptOf(review.body) });
-        }
-    }
+        return true;
+    });
+};
 
-    return requests;
+/** The reviewers whose latest verdict asks for changes; a later approval or a dismissal ends the request. */
+export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): ChangeRequest[] =>
+    latestVerdictsOf(reviews)
+        .filter((review) => review.state === "changes_requested")
+        .map((review) => {
+            return { authorLogin: review.authorLogin === "" ? UNNAMED_REVIEWER : review.authorLogin, ...excerptOf(review.body) };
+        });
+
+/**
+ * How many reviewers' latest verdict approves the change, and how many ask for changes. An approval counts as one of `headSha` only when it
+ * was given on it; one of another commit is in `earlierApprovals`, one whose commit the host does not name in `undatedApprovals`.
+ */
+export const reviewStandingOf = (
+    reviews: ReadonlyArray<PullRequestReview>,
+    headSha: string,
+): { approvals: number; changesRequested: number; earlierApprovals: number; undatedApprovals: number } => {
+    const verdicts = latestVerdictsOf(reviews);
+    const approved = verdicts.filter((review) => review.state === "approved");
+    const approvals = approved.filter((review) => review.commitSha === headSha).length;
+    const undatedApprovals = approved.filter((review) => review.commitSha === undefined).length;
+
+    return {
+        approvals,
+        changesRequested: verdicts.filter((review) => review.state === "changes_requested").length,
+        earlierApprovals: approved.length - approvals - undatedApprovals,
+        undatedApprovals,
+    };
 };
 
 /**

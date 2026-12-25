@@ -30,10 +30,10 @@ import FilesTab from "./files-tab";
 import GuideTab from "./guide-tab";
 import type { HostInfo } from "./host-info";
 import HostMarkdown from "./host-markdown";
-import MergePanel from "./merge-panel";
 import { createNewCommentStore } from "./new-comment-session";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
 import type { EditDraft } from "./pull-request-edit-action";
+import ReadinessCard from "./readiness-card";
 import ReviewPanel from "./review-panel";
 import WorkOnPullRequest from "./work-on-pull-request";
 
@@ -47,6 +47,9 @@ const TAB_CAPABILITY: Record<DevelopTab, HostCapabilityKey> = {
     files: "pullRequest.files",
     guide: "pullRequest.guide",
 };
+
+/** The ring names where focus went when a row above leads here. */
+const PANEL = "focus-visible:ring-ring mt-3 rounded-xl focus-visible:ring-2 focus-visible:ring-offset-2";
 
 const createStores = () => {
     return { draftEdits: createDraftEditStore(), newComments: createNewCommentStore(), texts: new Map<string, KeptText>() };
@@ -125,6 +128,22 @@ const PullRequestView = ({
 
     // A successful refresh takes the focused header Try again button away: focus that was on it and fell to the document goes to the header.
     const header = useRef<HTMLElement>(null);
+    const views = useRef<HTMLDivElement>(null);
+    // The tab a row of the readiness card leads to, until its panel is on screen: the tabs sit below, so the reader is taken there.
+    const goingTo = useRef<DevelopTab | null>(null);
+    const arrive = () => {
+        const panel = goingTo.current === null ? null : views.current?.querySelector<HTMLElement>(`[data-view="${CSS.escape(goingTo.current)}"]`);
+
+        if (panel) {
+            goingTo.current = null;
+            views.current?.scrollIntoView({ block: "start" });
+            // A click by mouse leaves no visible focus of its own: the panel shows that it has it.
+            panel.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
+        }
+    };
+
+    useLayoutEffect(arrive);
+
     const retryFocused = useRef(false);
 
     useLayoutEffect(() => {
@@ -243,6 +262,12 @@ const PullRequestView = ({
     const href = safeExternalUrl(detail.url);
     const labels = detail.labels ?? [];
     const reviewers = (detail.reviewers ?? []).join(", ");
+    const openTab = (target: DevelopTab) => {
+        goingTo.current = target;
+        onTabChange(target);
+        // The tab may be open already: nothing renders then.
+        arrive();
+    };
 
     return (
         <article aria-labelledby="develop-pr-title" className="space-y-4">
@@ -313,18 +338,23 @@ const PullRequestView = ({
                 // The branches it records come from this page: they wait for a comparison the host has just confirmed, as a merge does.
                 stale={comparisonUnconfirmed}
             />
-            {detail.state === "open" && !detail.draft && (
-                <MergePanel
+            {detail.state === "open" && (
+                <ReadinessCard
                     address={address}
                     baseBranch={detail.baseBranch}
                     baseSha={detail.baseSha ?? ""}
                     capabilities={host.capabilities}
+                    draft={detail.draft}
                     headBranch={detail.headBranch}
                     headSha={detail.headSha}
                     hostLabel={host.label}
+                    mergeState={detail.mergeState}
+                    onOpenTab={(target) => (tabs.includes(target) ? () => openTab(target) : undefined)}
+                    pullUrl={detail.url}
                     requestNoun={requestNoun}
                     // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
                     stale={comparisonUnconfirmed}
+                    unconfirmed={refreshRefused || pull.isError || detail.baseSha === undefined || detail.baseSha === ""}
                 />
             )}
             <PullRequestActionsPanel
@@ -360,7 +390,14 @@ const PullRequestView = ({
             ) : (
                 <HostTextContext value={hostText}>
                     <KeptTexts value={scope.stores.texts}>
-                        <Tabs onValueChange={(value) => onTabChange(value as DevelopTab)} value={current}>
+                        <Tabs
+                            onValueChange={(value) => {
+                                goingTo.current = null;
+                                onTabChange(value as DevelopTab);
+                            }}
+                            ref={views}
+                            value={current}
+                        >
                             <TabsList aria-label={t`${requestNoun} views`}>
                                 {tabs.map((candidate) => (
                                     <TabsTrigger key={candidate} value={candidate}>
@@ -368,7 +405,7 @@ const PullRequestView = ({
                                     </TabsTrigger>
                                 ))}
                             </TabsList>
-                            <TabsContent className="space-y-6 pt-3" value="description">
+                            <TabsContent className={`${PANEL} space-y-6`} data-view="description" value="description">
                                 <div className="surface-raised rounded-xl p-4">
                                     {detail.body.trim() === "" ? (
                                         <p className="text-muted-foreground text-sm">{t`No description provided.`}</p>
@@ -381,7 +418,7 @@ const PullRequestView = ({
                                     <Conversation address={address} capabilities={host.capabilities} hostLabel={host.label} />
                                 )}
                             </TabsContent>
-                            <TabsContent className="pt-3" value="commits">
+                            <TabsContent className={PANEL} data-view="commits" value="commits">
                                 {current === "commits" && (
                                     <CommitsTab
                                         address={address}
@@ -395,7 +432,7 @@ const PullRequestView = ({
                                     />
                                 )}
                             </TabsContent>
-                            <TabsContent className="pt-3" value="files">
+                            <TabsContent className={PANEL} data-view="files" value="files">
                                 {current === "files" && (
                                     <FilesTab
                                         address={address}
@@ -416,7 +453,7 @@ const PullRequestView = ({
                                     />
                                 )}
                             </TabsContent>
-                            <TabsContent className="pt-3" value="guide">
+                            <TabsContent className={PANEL} data-view="guide" value="guide">
                                 {current === "guide" && (
                                     <GuideTab
                                         address={address}
@@ -431,7 +468,7 @@ const PullRequestView = ({
                                     />
                                 )}
                             </TabsContent>
-                            <TabsContent className="pt-3" value="checks">
+                            <TabsContent className={PANEL} data-view="checks" value="checks">
                                 {current === "checks" && (
                                     <ChecksTab
                                         address={address}

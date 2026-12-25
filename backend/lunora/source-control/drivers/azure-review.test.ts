@@ -142,6 +142,29 @@ describe("the reviews", () => {
         // A vote since changed is a review that is gone.
         await expect(driver.reviewSubmittedAt(request, REF, `${GRACE.id}:10:0`)).rejects.toMatchObject({ status: 404 });
     });
+
+    it("names the push each approval was given on, when asked for the commits", async () => {
+        const routes = {
+            [ITERATIONS]: listed(
+                { createdDate: "2026-12-01T00:00:00Z", id: 1, sourceRefCommit: { commitId: BASE } },
+                { createdDate: "2026-12-02T00:00:00Z", id: 2, sourceRefCommit: { commitId: HEAD } },
+            ),
+            [PULL]: pull({ reviewers: [{ ...GRACE, vote: 10 }] }),
+        };
+        const commitAt = async (at: string) => {
+            const { items } = await driver.listReviews(organization({ ...routes, [THREADS]: listed(voted("10", at)) }).request, REF, { commits: true });
+
+            return items[0]?.commitSha;
+        };
+
+        await expect(commitAt("2026-12-01T10:00:00Z")).resolves.toBe(BASE);
+        await expect(commitAt("2026-12-02T10:00:00Z")).resolves.toBe(HEAD);
+        await expect(commitAt("2026-11-30T10:00:00Z")).resolves.toBeUndefined();
+
+        const plain = organization({ [PULL]: routes[PULL], [THREADS]: listed(voted("10", "2026-12-01T10:00:00Z")) });
+
+        await expect(driver.listReviews(plain.request, REF)).resolves.toMatchObject({ total: 1 });
+    });
 });
 
 describe("one comment", () => {
