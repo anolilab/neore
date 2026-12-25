@@ -15,6 +15,7 @@ import { isFirstPartyAgent, requireSupported } from "./agent-platform";
 import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
+import type { ConnectedServers } from "./connected-servers";
 import { ForkHeldError } from "./fork-held";
 import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
 import { GATEWAY_NOTICE } from "./gateway-token";
@@ -193,6 +194,8 @@ export interface ManagerOptions {
     cancelGraceMs?: number;
     /** Records the files of this computer's folders around each coding turn (`checkpoints/`). Absent (a server's manager): no turn is recorded. */
     checkpoints?: Pick<Checkpoints, "afterTurn" | "beforeTurn">;
+    /** The person's MCP servers for agents on this computer (`connected-servers.ts`). Absent, and for a folder on a server: an agent is given none. */
+    connectedServers?: ConnectedServers;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
@@ -593,6 +596,8 @@ export class AcpManager {
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
                         ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
+                        // Only for a session the backend sees, on this computer: the servers are reached over its loopback address.
+                        ...(root !== undefined && this.options.connectedServers !== undefined && { connectedServers: this.options.connectedServers }),
                         firstParty: plan.firstParty,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,

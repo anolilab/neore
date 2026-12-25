@@ -404,6 +404,14 @@ impl DeviceCore {
         blocking(env, move || state.pair(&device_id, &secret, &account_label))
     }
 
+    /// The program that connects a coding agent to this app's own MCP server: the shipped host binary, after it was hashed.
+    #[napi]
+    pub fn mcp_bridge_program<'env>(&self, env: &'env Env) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || state.mcp_bridge_program())
+    }
+
     /// The signed tool manifest (`{ payload, signature }`, JSON): this computer's, or the named server's, which
     /// is signed with that server's own secret. `takes_simulators`: whether the backend knows that kind of tool; without it they
     /// are left out.

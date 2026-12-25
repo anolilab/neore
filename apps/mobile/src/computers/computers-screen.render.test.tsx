@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { agentStarts } from "./agent-starts";
 import { ComputersScreen } from "./computers-screen";
+import { signInText } from "./sign-in/text";
 import { computersText } from "./text";
 
 const harness = vi.hoisted(() => {
@@ -17,7 +18,7 @@ const harness = vi.hoisted(() => {
 
 const stable = vi.hoisted(() => {
     return {
-        client: { mutation: undefined as unknown, query: async () => harness.computers },
+        client: { action: undefined as unknown, mutation: undefined as unknown, query: async () => harness.computers },
         navigation: { isFocused: () => harness.isFocused },
         offline: { refreshTick: 0, reportRead: () => {} },
         router: {
@@ -25,7 +26,7 @@ const stable = vi.hoisted(() => {
                 harness.replace.push(href);
             },
         },
-        session: { hasToken: true, status: "signed-in" },
+        session: { hasToken: true, status: "signed-in", user: null as { id: string } | null },
         writeControl: { disabled: false, reason: undefined as string | undefined },
     };
 });
@@ -50,7 +51,7 @@ vi.mock(import("react-native"), () => ({
 } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- navigation needs a native navigator
-vi.mock(import("expo-router"), () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => harness.params, useNavigation: () => stable.navigation, useRouter: () => stable.router } as never));
+vi.mock(import("expo-router"), () => ({ Link: ({ children }: { children: ReactNode }) => children, Stack: { Screen: () => null }, useLocalSearchParams: () => harness.params, useNavigation: () => stable.navigation, useRouter: () => stable.router } as never));
 
 // eslint-disable-next-line no-restricted-syntax -- native module
 vi.mock(import("expo-crypto"), () => ({
@@ -111,6 +112,10 @@ describe(ComputersScreen, () => {
         harness.uuids = 0;
         mutation.mockReset().mockResolvedValue({ started: true, threadId: "t9" });
         stable.client.mutation = mutation;
+        stable.client.action = vi.fn(async () => {
+            return { isOn: true };
+        });
+        stable.session.user = null;
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
     });
@@ -119,6 +124,41 @@ describe(ComputersScreen, () => {
         act(() => {
             mounted.root.unmount();
         });
+    });
+
+    it("offers the agent sign-in only to an account the server has the rollout on for", async () => {
+        const { entry } = signInText("en");
+
+        await open(computer());
+
+        expect(content()).not.toContain(entry);
+
+        act(() => {
+            mounted.root.unmount();
+        });
+        stable.session.user = { id: "alice" };
+        mounted.root = createRoot(mounted.container);
+        await open(computer());
+        await vi.waitFor(() => {
+            expect(content()).toContain(entry);
+        });
+
+        act(() => {
+            mounted.root.unmount();
+        });
+        stable.client.action = vi.fn(async () => {
+            return { isOn: false };
+        });
+        mounted.root = createRoot(mounted.container);
+        await open(computer());
+        await vi.waitFor(() => {
+            expect(stable.client.action).toHaveBeenCalledTimes(1);
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(content()).not.toContain(entry);
     });
 
     it("starts the agent once for a double press, online only, and opens its chat", async () => {

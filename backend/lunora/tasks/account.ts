@@ -22,7 +22,7 @@ import { LunoraError } from "lunorash/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { readRunPlanOf } from "../auth/lib/plan";
-import { createRatelimit, getUserTier } from "../lib/rate-limiter";
+import { createRatelimit, getUserTier, type RateLimitKey } from "../lib/rate-limiter";
 
 export interface TaskAccount {
     isAdmin: boolean;
@@ -73,7 +73,7 @@ export const requireTaskAccount = async (ctx: QueryCtx, userId: string): Promise
  * made on the user's behalf in a conversation, such as an agent-switch summary) is not a task run, so it spends
  * the chat allowance alone.
  */
-export const roundQuotaKeys = (account: TaskAccount, kind: "chat" | "task" = "task"): string[] => {
+export const roundQuotaKeys = (account: TaskAccount, kind: "chat" | "task" = "task"): RateLimitKey[] => {
     if (account.isAdmin) {
         return [];
     }

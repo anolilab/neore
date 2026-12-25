@@ -26,6 +26,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "arrangeChats",
     "askUser",
     "canvasAI",
+    "checkLimits",
     "createAgent",
     "createDesign",
     "createDocument",

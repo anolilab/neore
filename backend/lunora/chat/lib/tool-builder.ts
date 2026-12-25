@@ -35,6 +35,7 @@ import {
     delegateToCodingAgentTool,
     delegateToSubAgentTool,
     changeLabelsAndReviewersTool,
+    checkLimitsTool,
     editPullRequestTool,
     fileOperationsTool,
     findPlaceTool,
@@ -186,6 +187,8 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
 ];
 // Delegating a self-contained piece of work to a headless sub-agent (`sub-agents/`)
 const SUB_AGENT_TOOLS = [ToolName.DelegateToSubAgent, ToolName.MessageWorker];
+// What is left of the person's limits: every mode, since a skill can add a delegation or a paid tool to any of them, and a person can ask in any
+const LIMIT_TOOLS = [ToolName.CheckLimits];
 
 const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
     academic: [
@@ -197,6 +200,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
     chat: [
         ToolName.CodeExecution,
@@ -211,6 +215,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
     code: [
         ToolName.CodeSearch,
@@ -224,6 +229,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
     crypto: [
         ToolName.CoinData,
@@ -234,10 +240,20 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
-    github: [ToolName.GithubSearch, ToolName.DateTime, ...CODING_AGENT_TOOLS, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
-    reddit: [ToolName.RedditSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
-    spotify: [ToolName.SpotifySearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
+    github: [
+        ToolName.GithubSearch,
+        ToolName.DateTime,
+        ...CODING_AGENT_TOOLS,
+        ...DOCUMENT_TOOLS,
+        ...MEMORY_TOOLS,
+        ...INTERACTION_TOOLS,
+        ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
+    ],
+    reddit: [ToolName.RedditSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS, ...LIMIT_TOOLS],
+    spotify: [ToolName.SpotifySearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS, ...LIMIT_TOOLS],
     stocks: [
         ToolName.StockChart,
         ToolName.CurrencyConverter,
@@ -247,6 +263,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
     web: [
         ToolName.WebSearch,
@@ -266,8 +283,18 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
-    wolfram: [ToolName.WolframAlpha, ToolName.CodeExecution, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
+    wolfram: [
+        ToolName.WolframAlpha,
+        ToolName.CodeExecution,
+        ToolName.DateTime,
+        ...DOCUMENT_TOOLS,
+        ...MEMORY_TOOLS,
+        ...INTERACTION_TOOLS,
+        ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
+    ],
     writing: [
         ToolName.TextTranslate,
         ToolName.ListLanguages,
@@ -278,9 +305,10 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
         ...KNOWLEDGE_TOOLS,
+        ...LIMIT_TOOLS,
     ],
-    x: [ToolName.XSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
-    youtube: [ToolName.YoutubeSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS],
+    x: [ToolName.XSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS, ...LIMIT_TOOLS],
+    youtube: [ToolName.YoutubeSearch, ToolName.DateTime, ...DOCUMENT_TOOLS, ...MEMORY_TOOLS, ...INTERACTION_TOOLS, ...KNOWLEDGE_TOOLS, ...LIMIT_TOOLS],
 };
 
 /**
@@ -412,6 +440,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     // Design Tools
     [ToolName.CanvasAI]: canvasAITool,
     [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
+    [ToolName.CheckLimits]: checkLimitsTool,
     // Code Execution Tools
     [ToolName.CodeExecution]: codeExecutionTool,
     [ToolName.CodeSearch]: codeSearchTool,
@@ -635,6 +664,7 @@ const TOOLS_BY_CATEGORY = {
     subAgent: [ToolName.DelegateToSubAgent, ToolName.MessageWorker],
     travel: [ToolName.FlightTracker],
     utility: [
+        ToolName.CheckLimits,
         ToolName.DateTime,
         ToolName.TextTranslate,
         ToolName.ListLanguages,

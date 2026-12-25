@@ -144,6 +144,39 @@ describe("private-chat-only tool results at save time", () => {
         }
     });
 
+    it("keeps checkLimits' numbers in a private chat, and only whether each limit has room once the chat was shared", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const left = {
+                codingAgents: { canStartNow: 1, state: "available" },
+                credits: { cap: 500, left: 300, state: "available", used: 200 },
+                limits: [{ cap: 20, left: 0, limit: "messages", resetsAt: 1, state: "used_up", used: 20 }],
+                space: "organization",
+                subAgents: { canStartNow: 2, maxAtOnce: 3, running: 1, state: "available" },
+            };
+            const kept = await saveToolRow(harness, threadId, [resultPart("checkLimits", left, "call-1")]);
+
+            expect(kept[0]?.output.value).toStrictEqual(left);
+
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            const stored = await saveToolRow(harness, threadId, [resultPart("checkLimits", left, "call-2")]);
+
+            expect(stored[0]?.output.value).toStrictEqual({
+                codingAgents: { state: "available" },
+                credits: { state: "available" },
+                limits: [{ limit: "messages", state: "used_up" }],
+                numbersWithheld: true,
+                space: "organization",
+                subAgents: { state: "available" },
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("withholds a listed tool's result in a shared chat and leaves a tool not listed beside it untouched", async () => {
         const harness = lunoraTest(schema as never);
 
