@@ -188,7 +188,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                 {inputs > 0 &&
                     Array.from({ length: inputs }, (_, i) => (
                         <Handle
-                            className="!bg-muted-foreground !border-background !h-3 !w-3"
+                            className="bg-muted-foreground! border-background! h-3! w-3!"
                             id={`input-${i}`}
                             key={`input-${i}`}
                             position={Position.Left}
@@ -203,7 +203,7 @@ const BaseNode = ({ children, color, data, footer, icon, id, inputs = 1, nodeTyp
                 {outputs > 0 &&
                     Array.from({ length: outputs }, (_, i) => (
                         <Handle
-                            className="!bg-muted-foreground !border-background !h-3 !w-3"
+                            className="bg-muted-foreground! border-background! h-3! w-3!"
                             id={`output-${i}`}
                             key={`output-${i}`}
                             position={Position.Right}
