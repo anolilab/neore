@@ -16,7 +16,7 @@ import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Square } from "lucide-react";
+import { ArrowUp, Loader2 } from "lucide-react";
 import type { FC, KeyboardEvent } from "react";
 import { lazy, Suspense, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -44,7 +44,9 @@ import {
     withReturned,
 } from "@/features/chat/split/direct-sends";
 import { useKeptBoxDraft } from "@/features/chat/split/use-kept-box-draft";
+import { FoldAway } from "@/features/chat/thread/composer-fold";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
+import { COMPOSER_CARD, COMPOSER_ROUND_CONTROL, COMPOSER_STRIP, COMPOSER_TRAY, ComposerRunning } from "@/features/chat/thread/composer-tray";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
@@ -1240,28 +1242,12 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         );
     };
 
+    // What the person is busy with keeps the box open, and opens it when it is put there from elsewhere (`thread/composer-fold.tsx`). A
+    // field that is off takes no click that could open it, so its box does not fold.
+    const keepsOpen = text.trim() !== "" || quotes.length > 0 || editing !== undefined || forkOpen || blocked;
+
     return (
-        <div className={cn("relative flex w-full flex-col gap-2", className)}>
-            <RequestKeys>
-                {waiting !== undefined && waiting.length > 0 && (
-                    <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
-                        {waiting.map((request) => (
-                            <PermissionRequestCard
-                                busy={answer.isPending}
-                                key={request.requestId}
-                                onAnswer={(choice) => answerRequest(request, choice)}
-                                request={request}
-                            />
-                        ))}
-                    </ul>
-                )}
-                {HAS_PREVIEWS && (
-                    <Suspense fallback={null}>
-                        <HostPreview threadId={threadId} />
-                    </Suspense>
-                )}
-                <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            </RequestKeys>
+        <div className={cn("not-prose relative flex w-full flex-col gap-2", className)}>
             <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
@@ -1302,353 +1288,418 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </p>
             )}
             <DeviceLoadWarnings device={devices?.find((device) => device._id === session?.deviceId)} />
-            {offerContinue && (
-                <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" role="status">
-                    <span>{t`The last turn stopped before it finished.`}</span>
-                    <Button
-                        disabled={sending}
-                        onClick={() => {
-                            submit(t`Continue where you left off.`);
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                    >
-                        {t`Continue`}
-                    </Button>
+            <div className={COMPOSER_TRAY}>
+                <div className="flex flex-col gap-2 not-empty:pb-2">
+                    <RequestKeys>
+                        {waiting !== undefined && waiting.length > 0 && (
+                            <ul aria-label={t`Permission requests from the agent`} className="flex flex-col gap-2">
+                                {waiting.map((request) => (
+                                    <PermissionRequestCard
+                                        busy={answer.isPending}
+                                        key={request.requestId}
+                                        onAnswer={(choice) => answerRequest(request, choice)}
+                                        request={request}
+                                    />
+                                ))}
+                            </ul>
+                        )}
+                        {HAS_PREVIEWS && (
+                            <Suspense fallback={null}>
+                                <HostPreview threadId={threadId} />
+                            </Suspense>
+                        )}
+                        <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
+                    </RequestKeys>
                 </div>
-            )}
-            <p aria-live="polite" className="sr-only" role="status">
-                {queue.items.length > 0 ? queuedCount : ""}
-            </p>
-            {queue.items.length > 0 && (
-                <section aria-label={queuedLabel} className="flex flex-col gap-2">
-                    <ol className="flex flex-col gap-1">
-                        {queue.items.map((item, index) => (
-                            // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
-                            <li
-                                className={cn(
-                                    "bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
-                                    carriesFileQuote(item.text) && "ph-no-capture",
-                                )}
-                                key={item.id}
-                            >
-                                {editing?.id === item.id ? (
-                                    <div className="flex min-w-0 flex-1 flex-col gap-2">
-                                        <textarea
-                                            aria-label={t`Edit queued message`}
-                                            className="bg-background w-full resize-none rounded-md border px-2 py-1 text-sm"
-                                            maxLength={MAX_HOST_PROMPT_CHARS}
-                                            onChange={(event) => setEditing({ id: item.id, text: event.target.value })}
-                                            ref={editorRef}
-                                            rows={2}
-                                            spellCheck
-                                            value={editing.text}
-                                        />
-                                        {onlyHidden && (
-                                            <p className="text-muted-foreground text-xs" id="host-queue-edit-note" role="status">
-                                                {t`This text is only hidden characters, so there is nothing to save.`}
-                                            </p>
+                {offerContinue && (
+                    <div className="flex items-center justify-between gap-2 px-2 ps-3 pt-0.5 pb-2 text-sm" role="status">
+                        <span>{t`The last turn stopped before it finished.`}</span>
+                        <Button
+                            disabled={sending}
+                            onClick={() => {
+                                submit(t`Continue where you left off.`);
+                            }}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                        >
+                            {t`Continue`}
+                        </Button>
+                    </div>
+                )}
+                <p aria-live="polite" className="sr-only" role="status">
+                    {queue.items.length > 0 ? queuedCount : ""}
+                </p>
+                <FoldAway>
+                    {queue.items.length > 0 && (
+                        <section aria-label={queuedLabel} className="flex flex-col gap-2 px-1.5 pt-1 pb-2.5">
+                            <ol className="flex flex-col gap-1">
+                                {queue.items.map((item, index) => (
+                                    // A queued prompt that quotes lines of a file is kept out of analytics capture, its edit box included.
+                                    <li
+                                        className={cn(
+                                            "surface-flat flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm",
+                                            carriesFileQuote(item.text) && "ph-no-capture",
                                         )}
-                                        <span className="flex gap-1">
+                                        key={item.id}
+                                    >
+                                        {editing?.id === item.id ? (
+                                            <div className="flex min-w-0 flex-1 flex-col gap-2">
+                                                <textarea
+                                                    aria-label={t`Edit queued message`}
+                                                    className="bg-background w-full resize-none rounded-md border px-2 py-1 text-sm"
+                                                    maxLength={MAX_HOST_PROMPT_CHARS}
+                                                    onChange={(event) => setEditing({ id: item.id, text: event.target.value })}
+                                                    ref={editorRef}
+                                                    rows={2}
+                                                    spellCheck
+                                                    value={editing.text}
+                                                />
+                                                {onlyHidden && (
+                                                    <p className="text-muted-foreground text-xs" id="host-queue-edit-note" role="status">
+                                                        {t`This text is only hidden characters, so there is nothing to save.`}
+                                                    </p>
+                                                )}
+                                                <span className="flex gap-1">
+                                                    <Button
+                                                        aria-describedby={onlyHidden ? "host-queue-edit-note" : undefined}
+                                                        disabled={
+                                                            cleanPromptText(editing.text) === "" || cleanPromptText(editing.text).length > MAX_HOST_PROMPT_CHARS
+                                                        }
+                                                        onClick={saveEdit}
+                                                        size="sm"
+                                                        type="button"
+                                                    >
+                                                        {t`Save`}
+                                                    </Button>
+                                                    <Button
+                                                        onClick={() => {
+                                                            setEditing(undefined);
+                                                            boxRef.current?.focus();
+                                                        }}
+                                                        size="sm"
+                                                        type="button"
+                                                        variant="ghost"
+                                                    >
+                                                        {t`Cancel`}
+                                                    </Button>
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <span className="min-w-0 truncate">{item.text}</span>
+                                        )}
+                                        <span className="flex shrink-0 gap-1">
+                                            {index === 0 && queue.paused && (
+                                                <Button
+                                                    disabled={blocked || sending}
+                                                    onClick={() => {
+                                                        setQueueError(undefined);
+                                                        setPaused(threadId, false);
+                                                    }}
+                                                    size="sm"
+                                                    type="button"
+                                                >
+                                                    {t`Send next`}
+                                                </Button>
+                                            )}
+                                            {/* An unpaused head goes next anyway; a paused one is sent alone, the messages behind it stay paused (Send next resumes them all). */}
+                                            {editing?.id !== item.id && (index > 0 || running || queue.paused) && (
+                                                <Button
+                                                    aria-label={t`Send queued message ${index + 1} now`}
+                                                    disabled={sendNowFor(item.id, machine) === undefined}
+                                                    onClick={() => sendNow(item.id)}
+                                                    size="sm"
+                                                    type="button"
+                                                    variant="outline"
+                                                >
+                                                    {t`Send now`}
+                                                </Button>
+                                            )}
+                                            {editing?.id !== item.id && (
+                                                <Button
+                                                    aria-label={t`Edit queued message ${index + 1}`}
+                                                    disabled={!canEditQueued(machine, item.id)}
+                                                    onClick={() => setEditing({ id: item.id, text: item.text })}
+                                                    size="sm"
+                                                    type="button"
+                                                    variant="ghost"
+                                                >
+                                                    {t`Edit`}
+                                                </Button>
+                                            )}
                                             <Button
-                                                aria-describedby={onlyHidden ? "host-queue-edit-note" : undefined}
-                                                disabled={cleanPromptText(editing.text) === "" || cleanPromptText(editing.text).length > MAX_HOST_PROMPT_CHARS}
-                                                onClick={saveEdit}
-                                                size="sm"
-                                                type="button"
-                                            >
-                                                {t`Save`}
-                                            </Button>
-                                            <Button
+                                                aria-label={t`Remove queued message ${index + 1}`}
+                                                disabled={phase.kind === "sending" && phase.itemId === item.id}
                                                 onClick={() => {
-                                                    setEditing(undefined);
-                                                    boxRef.current?.focus();
+                                                    // The refusal reason belongs to the head only: removing a later message leaves it.
+                                                    if (index === 0) {
+                                                        setQueueError(undefined);
+                                                    }
+
+                                                    remove(threadId, item.id);
                                                 }}
                                                 size="sm"
                                                 type="button"
                                                 variant="ghost"
                                             >
-                                                {t`Cancel`}
+                                                {t`Remove`}
                                             </Button>
                                         </span>
-                                    </div>
-                                ) : (
-                                    <span className="min-w-0 truncate">{item.text}</span>
-                                )}
-                                <span className="flex shrink-0 gap-1">
-                                    {index === 0 && queue.paused && (
-                                        <Button
-                                            disabled={blocked || sending}
-                                            onClick={() => {
-                                                setQueueError(undefined);
-                                                setPaused(threadId, false);
-                                            }}
-                                            size="sm"
-                                            type="button"
-                                        >
-                                            {t`Send next`}
-                                        </Button>
-                                    )}
-                                    {/* An unpaused head goes next anyway; a paused one is sent alone, the messages behind it stay paused (Send next resumes them all). */}
-                                    {editing?.id !== item.id && (index > 0 || running || queue.paused) && (
-                                        <Button
-                                            aria-label={t`Send queued message ${index + 1} now`}
-                                            disabled={sendNowFor(item.id, machine) === undefined}
-                                            onClick={() => sendNow(item.id)}
-                                            size="sm"
-                                            type="button"
-                                            variant="outline"
-                                        >
-                                            {t`Send now`}
-                                        </Button>
-                                    )}
-                                    {editing?.id !== item.id && (
-                                        <Button
-                                            aria-label={t`Edit queued message ${index + 1}`}
-                                            disabled={!canEditQueued(machine, item.id)}
-                                            onClick={() => setEditing({ id: item.id, text: item.text })}
-                                            size="sm"
-                                            type="button"
-                                            variant="ghost"
-                                        >
-                                            {t`Edit`}
-                                        </Button>
-                                    )}
-                                    <Button
-                                        aria-label={t`Remove queued message ${index + 1}`}
-                                        disabled={phase.kind === "sending" && phase.itemId === item.id}
-                                        onClick={() => {
-                                            // The refusal reason belongs to the head only: removing a later message leaves it.
-                                            if (index === 0) {
-                                                setQueueError(undefined);
-                                            }
-
-                                            remove(threadId, item.id);
-                                        }}
-                                        size="sm"
-                                        type="button"
-                                        variant="ghost"
-                                    >
-                                        {t`Remove`}
+                                    </li>
+                                ))}
+                            </ol>
+                            {queueError !== undefined && (
+                                <p className="text-destructive text-xs" role="alert">
+                                    {queueError}
+                                </p>
+                            )}
+                            {readFailed && (
+                                <div className="text-destructive flex items-center gap-2 text-xs" role="alert">
+                                    <span>{t`The chat's state could not be read, so queued messages wait.`}</span>
+                                    <Button onClick={retryReads} size="sm" type="button" variant="outline">
+                                        {t`Retry`}
                                     </Button>
-                                </span>
-                            </li>
-                        ))}
-                    </ol>
-                    {queueError !== undefined && (
-                        <p className="text-destructive text-xs" role="alert">
-                            {queueError}
-                        </p>
+                                </div>
+                            )}
+                            {queue.paused ? (
+                                <p className="text-muted-foreground text-xs" role="status">
+                                    {t`The queue is paused. Send next to go on with the queued messages.`}
+                                </p>
+                            ) : (
+                                running && (
+                                    <p className="text-muted-foreground text-xs" role="status">
+                                        {t`Queued messages go out in order once the reply ends.`}
+                                    </p>
+                                )
+                            )}
+                        </section>
                     )}
-                    {readFailed && (
-                        <div className="text-destructive flex items-center gap-2 text-xs" role="alert">
-                            <span>{t`The chat's state could not be read, so queued messages wait.`}</span>
-                            <Button onClick={retryReads} size="sm" type="button" variant="outline">
-                                {t`Retry`}
-                            </Button>
-                        </div>
-                    )}
-                    {queue.paused ? (
-                        <p className="text-muted-foreground text-xs" role="status">
-                            {t`The queue is paused. Send next to go on with the queued messages.`}
-                        </p>
-                    ) : (
-                        running && (
-                            <p className="text-muted-foreground text-xs" role="status">
-                                {t`Queued messages go out in order once the reply ends.`}
-                            </p>
-                        )
-                    )}
-                </section>
-            )}
-            {usage !== undefined && usage.size > 0 && (
-                <div className="flex justify-end">
-                    <ContextUsageMeter
-                        contextWindow={usage.size}
-                        detail={usage.cost === undefined ? undefined : t`Cost reported by the agent: ${formatReportedCost(usage.cost, i18n.locale)}`}
-                        usedTokens={usage.used}
-                    />
-                </div>
-            )}
-            {/* Keyed by the session too: a new session in the thread starts with no change of its own waiting. */}
-            <HostOptions
-                ended={status === "ended"}
-                key={`${threadId}:${session?._id ?? ""}`}
-                optionResult={session?.optionResult}
-                sessionId={session?._id ?? ""}
-                state={session?.agentState}
-                threadId={threadId}
-            />
-            <HostFork
-                capabilities={session?.capabilities}
-                disabled={starting}
-                inWorktree={session?.worktree?.state === "active"}
-                onForked={forkMade}
-                onOpenChange={setForkOpen}
-                open={forkOpen}
-                threadId={threadId}
-            />
-            <HostQuoteChips
-                onEditPrompt={(quote) => {
-                    const next = `${quote.text}\n\n${boxText.current}`.trimEnd();
+                </FoldAway>
+                {running && <ComposerRunning disabled={cancel.isPending} onStop={stop} />}
+                <FoldAway holdsField when={running}>
+                    <div className={COMPOSER_CARD} data-keeps-open={keepsOpen || undefined}>
+                        <HostQuoteChips
+                            onEditPrompt={(quote) => {
+                                const next = `${quote.text}\n\n${boxText.current}`.trimEnd();
 
-                    dropQuotes([quote.id]);
-                    pendingCursor.current = next.length;
-                    boxText.current = next;
-                    setText(next);
-                    boxRef.current?.focus();
-                }}
-                onRemove={(quoteId) => {
-                    dropQuotes([quoteId]);
-                    // The chip that had focus is gone: focus goes back to the box, not to the page.
-                    boxRef.current?.focus();
-                }}
-                quotes={quotes}
-            />
-            <div className="flex items-end gap-2">
-                <div className="relative min-w-0 flex-1">
-                    {menuOpen && (
-                        <ul
-                            aria-label={t`Commands from ${agentLabel}`}
-                            className="bg-popover surface-edge absolute bottom-full left-0 z-10 mb-1 max-h-64 w-full max-w-md overflow-auto rounded-xl p-1 text-sm"
-                            id={listId}
-                            ref={list}
-                            role="listbox"
-                        >
-                            {choices.map((command, index) => (
-                                // The keyboard picks from the box (aria-activedescendant), so an option is not focused and needs no key listener.
-                                // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the box owns the keyboard path for these options
-                                <li
-                                    aria-selected={index === active}
-                                    className={cn("flex cursor-pointer flex-col gap-0.5 rounded px-2 py-1.5", index === active && "bg-accent")}
-                                    id={`${listId}-${index}`}
-                                    key={command.name}
-                                    onClick={() => pick(command)}
-                                    onMouseDown={(event) => {
-                                        // Keeps the textarea focused; the pick runs on the click, which a touch or assistive technology also sends.
-                                        event.preventDefault();
-                                    }}
-                                    role="option"
+                                dropQuotes([quote.id]);
+                                pendingCursor.current = next.length;
+                                boxText.current = next;
+                                setText(next);
+                                boxRef.current?.focus();
+                            }}
+                            onRemove={(quoteId) => {
+                                dropQuotes([quoteId]);
+                                // The chip that had focus is gone: focus goes back to the box, not to the page.
+                                boxRef.current?.focus();
+                            }}
+                            quotes={quotes}
+                        />
+                        <div className="relative min-w-0">
+                            {menuOpen && (
+                                <ul
+                                    aria-label={t`Commands from ${agentLabel}`}
+                                    className="bg-popover surface-edge absolute bottom-full left-0 z-10 mb-1 max-h-64 w-full max-w-md overflow-auto rounded-xl p-1 text-sm"
+                                    id={listId}
+                                    ref={list}
+                                    role="listbox"
                                 >
-                                    <span className="flex items-baseline gap-2">
-                                        <span className="font-mono font-medium">{`/${command.name}`}</span>
-                                        {command.hint !== undefined && command.hint !== "" && (
-                                            <span className="text-muted-foreground font-mono text-xs">{command.hint}</span>
-                                        )}
-                                        {command.builtin !== true && (
-                                            <span className="text-muted-foreground ml-auto shrink-0 rounded border px-1 text-xs">{agentLabel}</span>
-                                        )}
-                                    </span>
-                                    {command.description !== undefined && command.description !== "" && (
-                                        <span className="text-muted-foreground text-xs">{command.description}</span>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <textarea
-                        aria-activedescendant={menuOpen ? `${listId}-${active}` : undefined}
-                        aria-autocomplete="list"
-                        aria-controls={menuOpen ? listId : undefined}
-                        aria-describedby={limitNote ? "host-composer-limit" : undefined}
-                        aria-expanded={menuOpen}
-                        aria-invalid={limitNote || undefined}
-                        aria-label={t`Message to the coding agent`}
-                        className="bg-background min-h-11 w-full resize-none rounded-lg border px-3 py-2 text-sm disabled:opacity-60"
-                        // The box is the composer's focus area for F6, as the cloud composer's editor is (`composer-tiptap/editor-attributes.ts`).
-                        data-focus-area="composer"
-                        disabled={blocked}
-                        onBlur={() => setFocused(false)}
-                        onChange={(event) => {
-                            // Typed and pasted text both come through here, whole: a length limit on the element would cut a paste
-                            // before its hidden characters are removed. A joiner at the end waits for the next letter.
-                            const element = event.currentTarget;
-                            const { selectionStart, selectionEnd, value } = element;
+                                    {choices.map((command, index) => (
+                                        // The keyboard picks from the box (aria-activedescendant), so an option is not focused and needs no key listener.
+                                        // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the box owns the keyboard path for these options
+                                        <li
+                                            aria-selected={index === active}
+                                            className={cn("flex cursor-pointer flex-col gap-0.5 rounded px-2 py-1.5", index === active && "bg-accent")}
+                                            id={`${listId}-${index}`}
+                                            key={command.name}
+                                            onClick={() => pick(command)}
+                                            onMouseDown={(event) => {
+                                                // Keeps the textarea focused; the pick runs on the click, which a touch or assistive technology also sends.
+                                                event.preventDefault();
+                                            }}
+                                            role="option"
+                                        >
+                                            <span className="flex items-baseline gap-2">
+                                                <span className="font-mono font-medium">{`/${command.name}`}</span>
+                                                {command.hint !== undefined && command.hint !== "" && (
+                                                    <span className="text-muted-foreground font-mono text-xs">{command.hint}</span>
+                                                )}
+                                                {command.builtin !== true && (
+                                                    <span className="text-muted-foreground ml-auto shrink-0 rounded border px-1 text-xs">{agentLabel}</span>
+                                                )}
+                                            </span>
+                                            {command.description !== undefined && command.description !== "" && (
+                                                <span className="text-muted-foreground text-xs">{command.description}</span>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <textarea
+                                aria-activedescendant={menuOpen ? `${listId}-${active}` : undefined}
+                                aria-autocomplete="list"
+                                aria-controls={menuOpen ? listId : undefined}
+                                aria-describedby={limitNote ? "host-composer-limit" : undefined}
+                                aria-expanded={menuOpen}
+                                aria-invalid={limitNote || undefined}
+                                aria-label={t`Message to the coding agent`}
+                                className="block field-sizing-content max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-base outline-none disabled:opacity-60"
+                                // The box is the composer's focus area for F6, as the cloud composer's editor is (`composer-tiptap/editor-attributes.ts`).
+                                data-focus-area="composer"
+                                disabled={blocked}
+                                onBlur={() => setFocused(false)}
+                                onChange={(event) => {
+                                    // Typed and pasted text both come through here, whole: a length limit on the element would cut a paste
+                                    // before its hidden characters are removed. A joiner at the end waits for the next letter.
+                                    const element = event.currentTarget;
+                                    const { selectionStart, selectionEnd, value } = element;
 
-                            // Refused before any scan: the controlled value stays as it was.
-                            if (exceedsRawInputLimit(value, MAX_HOST_PROMPT_CHARS)) {
-                                refusals.current += 1;
-                                setRefusedPaste(true);
-                                toast.error(messages.too_large);
+                                    // Refused before any scan: the controlled value stays as it was.
+                                    if (exceedsRawInputLimit(value, MAX_HOST_PROMPT_CHARS)) {
+                                        refusals.current += 1;
+                                        setRefusedPaste(true);
+                                        toast.error(messages.too_large);
 
-                                return;
-                            }
+                                        return;
+                                    }
 
-                            setRefusedPaste(false);
+                                    setRefusedPaste(false);
 
-                            // Any edit reopens the menu: a dismissal holds for the text it was made on, and only until the next edit.
-                            setClosedFor(undefined);
-                            setActiveIndex(0);
+                                    // Any edit reopens the menu: a dismissal holds for the text it was made on, and only until the next edit.
+                                    setClosedFor(undefined);
+                                    setActiveIndex(0);
 
-                            const { removed, text: clean } = stripHiddenText(value, { keepTrailingJoiner: true });
-                            const hidden = removed > 0 ? findHiddenText(value, { keepTrailingJoiner: true }) : [];
+                                    const { removed, text: clean } = stripHiddenText(value, { keepTrailingJoiner: true });
+                                    const hidden = removed > 0 ? findHiddenText(value, { keepTrailingJoiner: true }) : [];
 
-                            // The controlled value is set back to the clean text after this handler, which moves the caret to the end.
-                            // The menu's caret is where the person left it, once that has happened.
-                            setCursor(caretAfterRemoval(caretOf(element), hidden));
+                                    // The controlled value is set back to the clean text after this handler, which moves the caret to the end.
+                                    // The menu's caret is where the person left it, once that has happened.
+                                    setCursor(caretAfterRemoval(caretOf(element), hidden));
 
-                            if (removed > 0) {
-                                // A stable id: repeated removals update one notification instead of stacking.
-                                toast.info(t`Hidden characters were removed from your message.`, { id: "host-composer-hidden-text" });
+                                    if (removed > 0) {
+                                        // A stable id: repeated removals update one notification instead of stacking.
+                                        toast.info(t`Hidden characters were removed from your message.`, { id: "host-composer-hidden-text" });
 
-                                // Put the selection where the person left it, once the controlled value has been set.
-                                const start = caretAfterRemoval(selectionStart, hidden);
-                                const end = caretAfterRemoval(selectionEnd, hidden);
+                                        // Put the selection where the person left it, once the controlled value has been set.
+                                        const start = caretAfterRemoval(selectionStart, hidden);
+                                        const end = caretAfterRemoval(selectionEnd, hidden);
 
-                                queueMicrotask(() => element.setSelectionRange(start, end));
-                            }
+                                        queueMicrotask(() => element.setSelectionRange(start, end));
+                                    }
 
-                            boxText.current = clean;
-                            setText(clean);
-                        }}
-                        onClick={(event) => moveCaret(event.currentTarget)}
-                        onFocus={() => setFocused(true)}
-                        onKeyDown={onKeyDown}
-                        onKeyUp={(event) => moveCaret(event.currentTarget)}
-                        placeholder={t`Message the agent on your computer`}
-                        ref={boxRef}
-                        role="combobox"
-                        rows={2}
-                        spellCheck
-                        value={text}
-                    />
-                </div>
-                {running && !steerOnSend && !interrupting && !anyTried && canInterruptAndSend() && (
-                    <Button disabled={cancel.isPending || !canSubmit} onClick={interrupt} type="button" variant="outline">
-                        {t`Interrupt and send`}
-                    </Button>
-                )}
-                {running && (
-                    <Button aria-label={t`Stop`} disabled={cancel.isPending} onClick={stop} type="button" variant="outline">
-                        <Square aria-hidden="true" className="size-4" />
-                    </Button>
-                )}
-                <Button disabled={!canSubmit} onClick={sendOrInterrupt} type="button">
-                    {sendLabel}
-                </Button>
+                                    boxText.current = clean;
+                                    setText(clean);
+                                }}
+                                onClick={(event) => moveCaret(event.currentTarget)}
+                                onFocus={() => setFocused(true)}
+                                onKeyDown={onKeyDown}
+                                onKeyUp={(event) => moveCaret(event.currentTarget)}
+                                placeholder={t`Message the agent on your computer`}
+                                ref={boxRef}
+                                role="combobox"
+                                rows={1}
+                                spellCheck
+                                value={text}
+                            />
+                        </div>
+                        <FoldAway>
+                            <div className="flex items-center justify-end gap-1.5 px-2 pb-2">
+                                {running && !steerOnSend && !interrupting && !anyTried && canInterruptAndSend() && (
+                                    <Button
+                                        className="h-9 rounded-full px-3.5 max-sm:h-11"
+                                        disabled={cancel.isPending || !canSubmit}
+                                        onClick={interrupt}
+                                        type="button"
+                                        variant="outline"
+                                    >
+                                        {t`Interrupt and send`}
+                                    </Button>
+                                )}
+                                {steering || queueing ? (
+                                    <Button className="h-9 rounded-full px-3.5 max-sm:h-11" disabled={!canSubmit} onClick={sendOrInterrupt} type="button">
+                                        {sendLabel}
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        aria-label={sendLabel}
+                                        className={cn(COMPOSER_ROUND_CONTROL, "transition-none")}
+                                        disabled={!canSubmit}
+                                        onClick={sendOrInterrupt}
+                                        size="icon"
+                                        type="button"
+                                    >
+                                        <ArrowUp aria-hidden="true" className="size-4.5" />
+                                    </Button>
+                                )}
+                            </div>
+                        </FoldAway>
+                    </div>
+                </FoldAway>
+                <FoldAway>
+                    <div className={COMPOSER_STRIP}>
+                        {/* Keyed by the session too: a new session in the thread starts with no change of its own waiting. */}
+                        <HostOptions
+                            ended={status === "ended"}
+                            key={`${threadId}:${session?._id ?? ""}`}
+                            optionResult={session?.optionResult}
+                            sessionId={session?._id ?? ""}
+                            state={session?.agentState}
+                            threadId={threadId}
+                        />
+                        {usage !== undefined && usage.size > 0 && (
+                            <div className="ms-auto px-2">
+                                <ContextUsageMeter
+                                    contextWindow={usage.size}
+                                    detail={
+                                        usage.cost === undefined ? undefined : t`Cost reported by the agent: ${formatReportedCost(usage.cost, i18n.locale)}`
+                                    }
+                                    usedTokens={usage.used}
+                                />
+                            </div>
+                        )}
+                    </div>
+                </FoldAway>
             </div>
+            <FoldAway>
+                <HostFork
+                    capabilities={session?.capabilities}
+                    disabled={starting}
+                    inWorktree={session?.worktree?.state === "active"}
+                    onForked={forkMade}
+                    onOpenChange={setForkOpen}
+                    open={forkOpen}
+                    threadId={threadId}
+                />
+            </FoldAway>
             {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
                 since this mount: a cached one can be the agent this thread ran before a switch. */}
-            {sessionConfirmed && session !== undefined && session !== null && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <HostContextRow
-                        agentLabel={session.agentLabel}
-                        deviceId={session.deviceId}
-                        deviceName={deviceName}
-                        folderId={session.folderId}
-                        folderLabel={session.folderLabel}
-                    />
-                    {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
+            <FoldAway>
+                {sessionConfirmed && session !== undefined && session !== null && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <HostContextRow
+                            agentLabel={session.agentLabel}
+                            deviceId={session.deviceId}
+                            deviceName={deviceName}
+                            folderId={session.folderId}
+                            folderLabel={session.folderLabel}
+                        />
+                        {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
                         nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
                         opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}
-                    {unlockProof === undefined ? (
-                        <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} sessionId={session._id} threadId={threadId} />
-                    ) : (
-                        <span className="text-muted-foreground text-xs">{t`Cloning is off while this chat is unlocked with its passcode.`}</span>
-                    )}
-                </div>
-            )}
+                        {unlockProof === undefined ? (
+                            <HostClone
+                                ended={status === "ended"}
+                                folderLabel={session.folderLabel}
+                                key={session._id}
+                                sessionId={session._id}
+                                threadId={threadId}
+                            />
+                        ) : (
+                            <span className="text-muted-foreground text-xs">{t`Cloning is off while this chat is unlocked with its passcode.`}</span>
+                        )}
+                    </div>
+                )}
+            </FoldAway>
             {waitsForSetting && (
                 <p className="text-muted-foreground text-xs" role="status">
                     {t`Checking whether a message sent now interrupts the reply or waits behind it.`}

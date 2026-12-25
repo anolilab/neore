@@ -45,6 +45,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 
 import type { ChatReference } from "./chat-reference";
+import { FoldAway } from "./composer-fold";
 import { ComposerLengthNotice } from "./composer-length-notice";
 import ComposerTextCounter from "./composer-text-counter";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap/composer-tiptap-editor";
@@ -53,6 +54,7 @@ import type { BannedWordMatch } from "./composer-tiptap/extensions/banned-word-d
 import type { VaultFileRef } from "./composer-tiptap/file-mention-popup";
 import type { GhostRequest } from "./composer-tiptap/ghost-completion-controller";
 import { sendShortcutLabel } from "./composer-tiptap/send-behavior";
+import { COMPOSER_CARD, COMPOSER_ROUND_CONTROL, ComposerRunning } from "./composer-tray";
 
 const ComposerVoiceInput = lazy(() => import("./composer-voice-input"));
 
@@ -258,6 +260,9 @@ const ComposerInputArea = ({
     const isEmpty = !value.trim();
     // A draft with only a finished attachment is sendable, so it needs the send control as much as typed text does.
     const canSend = !isEmpty || hasCompletedAttachments;
+    // A draft, a file, a reference or a recording is what the person is busy with: the box stays open for it, and opens when one is put in (`composer-fold.tsx`).
+    const keepsOpen = canSend || isUploading || nextPromptHeld === true || Boolean(recordingBar);
+
     // A send pressed during an upload waits for it, and the button says so until the send goes out.
     // The send keeps its name while uploads run. The tooltip says what the press does, and the status region announces a wait.
     const uploadTooltip = isSendWaiting ? t`Sending once uploads finish…` : t`Send when uploads finish`;
@@ -269,7 +274,7 @@ const ComposerInputArea = ({
     const overCapDescription = isOverCap ? lengthNoticeId : undefined;
 
     const hasAttachMenu = Boolean(onDraw || onCaptureScreen || onAttachSecret || onRecordVoiceNote);
-    const controlShape = compact ? "my-1.5 size-[30px] rounded-[9px]" : "size-9 rounded-full max-sm:size-11";
+    const controlShape = compact ? "my-1.5 size-[30px] rounded-[9px]" : COMPOSER_ROUND_CONTROL;
     const attachClass = attachFrame
         ? "bg-muted text-muted-foreground hover:text-foreground focus-visible:ring-ring group/frame grid size-24 shrink-0 place-items-center rounded-[14px] outline-none focus-visible:ring-2 disabled:opacity-50 max-sm:size-21"
         : cn(buttonVariants({ size: "icon", variant: "ghost" }), controlShape);
@@ -479,73 +484,63 @@ const ComposerInputArea = ({
 
     return (
         <>
-            {/* On the tray's top edge, so what runs and its Stop are always in one place. */}
-            {isStreaming && !compact && (
-                <div className="flex items-center gap-2.5 px-2 ps-3 pt-0.5 pb-2">
-                    <span aria-hidden="true" className="bg-foreground size-2 shrink-0 rounded-full" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{t`Replying`}</span>
-                    <button
-                        aria-label={t`Stop generating`}
-                        className={cn(buttonVariants({ size: "sm", variant: "outline" }), "bg-surface-panel h-8 rounded-full px-3.5 max-sm:h-11")}
-                        onClick={onCancel}
-                        type="button"
-                    >
-                        {t`Stop`}
-                    </button>
-                </div>
-            )}
-            <div className={clsx("w-full", !compact && "surface-raised rounded-[21px]")}>
-                {/* Before input content (attachments, etc.) */}
-                {beforeInput}
+            {isStreaming && !compact && <ComposerRunning onStop={onCancel} stopName={t`Stop generating`} />}
+            <FoldAway holdsField when={isStreaming}>
+                <div className={clsx("w-full", !compact && COMPOSER_CARD)} data-keeps-open={keepsOpen || undefined}>
+                    {/* Before input content (attachments, etc.) */}
+                    {beforeInput}
 
-                {recordingBar && (
-                    <div className={clsx("flex w-full items-center gap-2", !compact && "px-3 py-1")}>
-                        <div className="min-w-0 flex-1">{recordingBar}</div>
-                        {isStreaming && stopButton}
-                    </div>
-                )}
+                    {recordingBar && (
+                        <div className={clsx("flex w-full items-center gap-2", !compact && "px-3 py-1")}>
+                            <div className="min-w-0 flex-1">{recordingBar}</div>
+                            {isStreaming && stopButton}
+                        </div>
+                    )}
 
-                {compact ? (
-                    <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
-                        {attachControl}
-                        {editor}
-                        {!recordingBar && afterTextarea}
-                        {!afterTextarea && (
-                            <div className="flex self-stretch py-1.5">
-                                <Separator className="h-full" orientation="vertical" />
-                            </div>
-                        )}
-                        {actions}
-                    </div>
-                ) : (
-                    <div className={clsx("w-full", recordingBar ? "hidden" : "flex")}>
-                        {(attachFrame || leading) && <div className="flex shrink-0 items-center py-2 ps-2">{attachFrame ? attachControl : leading}</div>}
-                        <div className="flex min-w-0 grow flex-col justify-between">
+                    {compact ? (
+                        <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
+                            {attachControl}
                             {editor}
-                            <div className="flex items-center gap-1 px-2 pb-2">
-                                {!attachFrame && attachControl}
-                                <div className="grow" />
-                                {!recordingBar && afterTextarea}
-                                {actions}
+                            {!recordingBar && afterTextarea}
+                            {!afterTextarea && (
+                                <div className="flex self-stretch py-1.5">
+                                    <Separator className="h-full" orientation="vertical" />
+                                </div>
+                            )}
+                            {actions}
+                        </div>
+                    ) : (
+                        <div className={clsx("w-full", recordingBar ? "hidden" : "flex")}>
+                            {(attachFrame || leading) && <div className="flex shrink-0 items-center py-2 ps-2">{attachFrame ? attachControl : leading}</div>}
+                            <div className="flex min-w-0 grow flex-col justify-between">
+                                {editor}
+                                <FoldAway>
+                                    <div className="flex items-center gap-1 px-2 pb-2">
+                                        {!attachFrame && attachControl}
+                                        <div className="grow" />
+                                        {!recordingBar && afterTextarea}
+                                        {actions}
+                                    </div>
+                                </FoldAway>
                             </div>
                         </div>
+                    )}
+
+                    {/* Banned word error message */}
+                    {bannedWordError && <div className="px-3 pb-2 text-sm text-red-600 dark:text-red-400">{bannedWordError}</div>}
+
+                    {/* Always mounted so a screen reader announces the change when it appears */}
+                    <div aria-live="polite" className="text-muted-foreground px-3 text-xs" role="status">
+                        {hiddenNotice}
                     </div>
-                )}
-
-                {/* Banned word error message */}
-                {bannedWordError && <div className="px-3 pb-2 text-sm text-red-600 dark:text-red-400">{bannedWordError}</div>}
-
-                {/* Always mounted so a screen reader announces the change when it appears */}
-                <div aria-live="polite" className="text-muted-foreground px-3 text-xs" role="status">
-                    {hiddenNotice}
+                    {/* A send that starts waiting for uploads is announced here; the send button keeps its name */}
+                    <div aria-live="polite" className="sr-only">
+                        {isSendWaiting ? t`Sending once uploads finish…` : null}
+                    </div>
+                    <ComposerLengthNotice chars={value.length} id={lengthNoticeId} onAttachAsFile={onAttachDraftAsFile} tooLongForFile={tooLongForFile} />
+                    {secretNotice}
                 </div>
-                {/* A send that starts waiting for uploads is announced here; the send button keeps its name */}
-                <div aria-live="polite" className="sr-only">
-                    {isSendWaiting ? t`Sending once uploads finish…` : null}
-                </div>
-                <ComposerLengthNotice chars={value.length} id={lengthNoticeId} onAttachAsFile={onAttachDraftAsFile} tooLongForFile={tooLongForFile} />
-                {secretNotice}
-            </div>
+            </FoldAway>
         </>
     );
 };

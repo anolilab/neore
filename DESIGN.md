@@ -260,7 +260,9 @@ Motion answers something the person did. Nothing loops and nothing slides in whi
   tray holds how it is done. Its top edge shows the one thing that matters now: what to make on a new chat, then what is running
   with its Stop, then the request that waits for an answer. Its bottom edge has the model and the settings used most, each said
   once; the rest is under "More". In image and video mode a frame beside the text has the shape of the picture and takes one to
-  start from; in audio mode it is the voice.
+  start from; in audio mode it is the voice. The box for an agent on the person's own computer is the same box. While someone reads
+  further up, it folds to one line and gives its room to the text: the message field, or what is running with its Stop. A click, a
+  key or the end of the chat opens it, and a draft or a waiting request keeps it open. The text never moves when it folds.
 
 The spectrum comes in six patterns. Each one has to mean something:
 
