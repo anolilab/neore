@@ -4,6 +4,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { hostCapabilityOf, isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { ReviewVerdict } from "@neore/backend/source-control/types";
+import { isApprovalFromEarlier, VERDICT_CAPABILITIES } from "@neore/client-runtime";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
@@ -13,7 +14,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
 import { useHeldState } from "../lib/held-state";
-import { VERDICT_CAPABILITIES } from "../lib/review";
 import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
@@ -161,7 +161,7 @@ const ReviewPanel = ({
 
     // An approval given on an earlier commit does not follow a push: a draft with no comments would otherwise be posted on the new head
     // with it. It shows as unchosen until the reviewer approves again, and any save before then takes it back.
-    const approvalFromEarlier = stored?.verdict === "approve" && stored.comments.length === 0 && stored.commitId !== headSha;
+    const approvalFromEarlier = isApprovalFromEarlier(stored, headSha);
     const earlierApproval = t`Your approval was given on an earlier version of this change. Choose Approve again to approve the new version.`;
     const locked = stored?.submitting === true || submitting || actions.submit.isPending;
     const batched = hostCapabilityOf(capabilities, "review.batchedSubmit");

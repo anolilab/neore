@@ -4,15 +4,14 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
+import type { DiffLineKind, NumberedDiffLine } from "@neore/client-runtime";
+import { diffLineTarget, groupByLine, lineKey, numberDiffLines, threadLineKey, unplacedThreads } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
 import { MessageSquarePlus } from "lucide-react";
 import type { RefObject } from "react";
 import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
-import type { DiffLineKind, NumberedDiffLine } from "../lib/diff";
-import { diffLineTarget, numberDiffLines } from "../lib/diff";
-import { groupByLine, lineKey, threadLineKey, unplacedThreads } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";

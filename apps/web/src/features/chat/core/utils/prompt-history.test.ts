@@ -3,6 +3,17 @@ import { describe, expect, it } from "vitest";
 import { buildPromptHistoryEntries, buildPromptHistoryMarks, isStillRecalled, navigatePromptHistory } from "./prompt-history";
 
 describe(buildPromptHistoryEntries, () => {
+    it("recalls what was typed beside a voice note, never what was said in it", () => {
+        const said = { providerMetadata: { neore: { voiceTranscript: true } }, text: "Move the review", type: "text" };
+
+        expect(
+            buildPromptHistoryEntries([
+                { parts: [{ text: "about the launch", type: "text" }, said], role: "user", text: "about the launch Move the review" },
+                { parts: [said], role: "user", text: "Move the review" },
+            ]),
+        ).toStrictEqual(["about the launch"]);
+    });
+
     it("returns user messages newest first, skipping assistant and blank ones", () => {
         expect(
             buildPromptHistoryEntries([
