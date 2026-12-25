@@ -14,11 +14,14 @@ import type { LocalModelTarget } from "@/features/settings/lib/custom-models";
 import { findLocalModelTarget } from "@/features/settings/lib/custom-models";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { readNativeInferenceServers } from "@/lib/native/device-bridge";
 import { acquireUnloadGuard } from "@/lib/unload-guard";
 
 import type { LatestPerFrame } from "../lib/latest-per-frame";
 import { createLatestPerFrame } from "../lib/latest-per-frame";
 import { describeLocalError } from "../lib/local-errors";
+import { currentBaseUrl, isNetworkServer, liveBaseUrl } from "../lib/network-servers";
+import type { LocalWait } from "../lib/openai-sse";
 import { isReplyStopKind } from "../lib/reply-guard";
 import type { HistoryMessage } from "../lib/run-local-turn";
 import { runLocalTurn } from "../lib/run-local-turn";
@@ -34,8 +37,12 @@ export interface LocalTurnSendOptions {
     branch?: { kind: "edit" | "regenerate"; messageId: string };
     /** The draft's not-typed mark (`draft-origin.ts`), saved on the prompt. */
     draftFrom?: DraftOrigin;
+    /** The uploaded files of `images`, saved on the prompt. A regenerate or an edit names none: the prompt's own stay on it. */
+    fileIds?: ReadonlyArray<string>;
     /** The conversation BEFORE this prompt. */
     history: ReadonlyArray<HistoryMessage>;
+    /** The prompt's images: files of this browser, or links to stored ones. */
+    images?: ReadonlyArray<Blob | string>;
     language?: string;
     /** Never reached the model (or stopped before a token): the caller restores the composer. */
     onNotSaved: (message: string | undefined) => void;
@@ -59,6 +66,8 @@ export interface LocalModelTurn {
     streamingThreadId: string | undefined;
     /** Set when `model` runs on a `local-browser` endpoint; `undefined` for the gateway path. */
     target: LocalModelTarget | undefined;
+    /** What the running turn waits for before the model answers. */
+    wait: LocalWait | undefined;
 }
 
 interface LiveReply {
@@ -70,6 +79,8 @@ interface LiveReply {
     text: string;
     /** The thread the turn was sent in; unset for a turn that creates its thread. */
     threadId?: string;
+    /** Set while the request waits for a server on the network. */
+    wait?: LocalWait;
 }
 
 /** The local model `model` runs on, or `undefined` when its turns go through the gateway. */
@@ -79,7 +90,23 @@ export const useLocalModelTarget = (model: string): LocalModelTarget | undefined
     // Only a `custom:` model can be local; every other chat skips the query.
     const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(model) && !isAnonymous ? {} : skipToken));
 
-    return useMemo(() => findLocalModelTarget(providers, model), [providers, model]);
+    const saved = useMemo(() => findLocalModelTarget(providers, model), [providers, model]);
+    // The app may have moved its address since the endpoint was saved: another program can hold the port after a restart.
+    const { data: origin } = useQuery({
+        queryFn:
+            saved && isNetworkServer(saved.baseUrl)
+                ? async () => {
+                      const offered = await readNativeInferenceServers();
+
+                      return offered?.origin ?? null;
+                  }
+                : skipToken,
+        queryKey: ["local-models", "network-origin"],
+        retry: false,
+        staleTime: 30_000,
+    });
+
+    return useMemo(() => saved && { ...saved, baseUrl: currentBaseUrl(saved.baseUrl, origin ?? undefined) }, [origin, saved]);
 };
 
 /**
@@ -126,7 +153,9 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
             attachedText,
             branch,
             draftFrom,
+            fileIds,
             history,
+            images,
             language,
             onNotSaved,
             onSaved,
@@ -163,14 +192,29 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
             pendingUpdateRef.current = update;
 
             try {
+                // Asked at each send: the address saved with the endpoint may be another program's by now, and the chat's text goes there.
+                const baseUrl = isNetworkServer(target.baseUrl) ? await liveBaseUrl(target.baseUrl) : target.baseUrl;
+
+                if (baseUrl === undefined) {
+                    update.cancel();
+                    setLive(null);
+                    onNotSaved(i18n._(describeLocalError({ kind: "app-needed" })));
+
+                    return;
+                }
+
                 const result = await runLocalTurn({
                     ...(attachedText && { attachedText }),
-                    baseUrl: target.baseUrl,
+                    baseUrl,
                     describeError: (info) => i18n._(describeLocalError(info)),
                     history,
+                    images,
                     modelId: target.modelId,
                     onUpdate: (text, reasoning) => {
                         update.push({ reasoning, text });
+                    },
+                    onWait: (wait) => {
+                        setLive((current) => (current?.sendId === sendId ? { ...current, wait } : current));
                     },
                     prompt,
                     save: async (input) => {
@@ -178,6 +222,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
                             ...input,
                             ...(branch && { branch: { kind: branch.kind, messageId: branch.messageId as Id<"messages"> } }),
                             ...draftFromField(draftFrom),
+                            ...(fileIds && fileIds.length > 0 && { fileIds: fileIds as Id<"chatFiles">[] }),
                             ...(language && { language }),
                             model,
                             ...(!threadId && temporary),
@@ -255,7 +300,15 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
 
     const isStreaming = live !== null && !live.persistedId;
 
-    return { cancel, isStreaming, send, streamingMessage, streamingThreadId: isStreaming ? live.threadId : undefined, target };
+    return {
+        cancel,
+        isStreaming,
+        send,
+        streamingMessage,
+        streamingThreadId: isStreaming ? live.threadId : undefined,
+        target,
+        wait: isStreaming ? live.wait : undefined,
+    };
 };
 
 export default useLocalModelTurn;

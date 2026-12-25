@@ -91,7 +91,7 @@ export interface SendToHostInput {
     appWritten?: boolean;
     /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
     fromMessageId?: string;
-    /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
+    /** The turn may carry the person's account guidance (`lib/host-context-send.ts`): their own send and the pull-request guide's, unless an admin is acting as them. */
     hostContext?: boolean;
     /** The marks of text the person did not type, saved on the prompt. */
     notTyped?: NotTypedMarks;
@@ -343,7 +343,7 @@ export const sendToHost = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(vSendResult)
-    // This is the person's own send, from `/hosts/send`: the one send that carries their account guidance, unless an admin is acting as them.
+    // This is the person's own send, from `/hosts/send`: it carries their account guidance, unless an admin is acting as them.
     .mutation(async ({ args: { impersonated, ...args }, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true }));
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });

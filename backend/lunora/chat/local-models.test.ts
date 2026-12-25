@@ -203,6 +203,55 @@ describe(saveLocalTurnHandler, () => {
     });
 });
 
+describe("images on a local prompt", () => {
+    const seedFile = async (id: string, mediaType: string, userId = OWNER) => {
+        const fileId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("chatFiles", { filename: id, hash: id, lastTouchedAt: 1, mediaType, refcount: 0, storageId: `agent-files/${id}` }),
+        );
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("chatFileAccess", { createdAt: 1, fileId, userId }));
+
+        return fileId as string;
+    };
+    const promptOf = async (id: string) => {
+        const row = await harness.run(async (ctx: any) => await ctx.db.get("messages", id));
+
+        return { content: row.message.content, fileIds: row.fileIds };
+    };
+    const imagePart = (id: string) => {
+        return { image: `storage:agent-files/${id}`, mediaType: "image/png", type: "image" };
+    };
+
+    it("saves them on the prompt, alone or after its text, and an edit keeps them", async () => {
+        await seedEndpoint(OWNER, "local-browser");
+
+        const fileId = await seedFile("cat", "image/png");
+        const alone = await save(OWNER, { fileIds: [fileId], prompt: "" });
+        const first = await save(OWNER, { fileIds: [fileId, fileId], prompt: "What is this?" });
+        const edited = await save(OWNER, {
+            branch: { kind: "edit", messageId: first.userMessageId },
+            prompt: "And this?",
+            threadId: first.threadId,
+        });
+
+        expect(await promptOf(alone.userMessageId)).toStrictEqual({ content: [imagePart("cat")], fileIds: [fileId] });
+        expect(await promptOf(first.userMessageId)).toStrictEqual({ content: [{ text: "What is this?", type: "text" }, imagePart("cat")], fileIds: [fileId] });
+        expect(await promptOf(edited.userMessageId)).toStrictEqual({ content: [imagePart("cat"), { text: "And this?", type: "text" }], fileIds: [fileId] });
+    });
+
+    it("refuses a file that is not an image, and another user's image, before a chat is made", async () => {
+        await seedEndpoint(OWNER, "local-browser");
+
+        const document = await seedFile("notes", "application/pdf");
+        const foreign = await seedFile("theirs", "image/png", "someone-else");
+
+        await expect(save(OWNER, { fileIds: [document] })).rejects.toThrow("Image not found");
+        await expect(save(OWNER, { fileIds: [foreign] })).rejects.toThrow("Image not found");
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("threads").collect())).toHaveLength(0);
+    });
+});
+
 describe("regenerate and edit on the local path", () => {
     /** The displayed path, oldest first, with the switcher position of each row that has siblings. */
     const activePath = async (threadId: string) => {

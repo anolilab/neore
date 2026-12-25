@@ -38,7 +38,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
-import { isRecording, parseVoiceTranscript, recordingsIn, storedTranscriptOf, textBesideNote, voiceNoteTextOf, voiceTranscriptPart } from "./lib/voice-note";
+import { isRecording, parseVoiceTranscript, storedTranscriptOf, textBesideNote, voiceNoteTextOf, voiceTranscriptPart } from "./lib/voice-note";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
@@ -2319,7 +2319,7 @@ const editMessageAttached = async (
     const {
         content,
         draftFrom: rawDraftFrom,
-        fileIds: sentFileIds,
+        fileIds,
         messageId,
         unlockProof,
         voiceTranscript: rawVoiceTranscript,
@@ -2352,13 +2352,13 @@ const editMessageAttached = async (
     }
 
     // The body is untrusted JSON: a file list that is not a list is refused before anything iterates it.
-    if (sentFileIds !== undefined && !Array.isArray(sentFileIds)) {
+    if (fileIds !== undefined && !Array.isArray(fileIds)) {
         return Response.json({ error: "Could not attach the file" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
     // Validate fileIds format if provided
-    if (sentFileIds && sentFileIds.length > 0) {
-        for (const fileId of sentFileIds) {
+    if (fileIds && fileIds.length > 0) {
+        for (const fileId of fileIds) {
             if (!isValidDocumentIdFormat(fileId)) {
                 return Response.json({ error: `Invalid file ID format: ${fileId}` }, { headers: { "Content-Type": "application/json" }, status: 400 });
             }
@@ -2432,9 +2432,6 @@ const editMessageAttached = async (
         if ((await context.runQuery(internal.source_control.pr_watch_wake_lease.wakeLeaseHeldFor, { threadId: threadId as Id<"threads"> })) === true) {
             return Response.json({ code: "PR_WATCH_WAKING", error: "A pull request watch is replying to this chat. Try again in a moment." }, { status: 409 });
         }
-
-        // A client edits the text and names no files: a voice note is part of what was said, so it stays with the message's other files.
-        const fileIds = sentFileIds ?? (recordingsIn(message.message?.content).length > 0 ? (message.fileIds as string[] | undefined) : undefined);
 
         const threadAttach = await beginThreadAttach(context, { fileIds, regenerate: false, threadId, unlockProof, userId });
 

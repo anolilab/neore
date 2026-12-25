@@ -27,6 +27,7 @@ import {
     FileTextIcon,
     Gauge,
     GitBranch,
+    HardDrive,
     Hash,
     ImageIcon,
     MicIcon,
@@ -87,11 +88,17 @@ const formatTokPerSec = (tokPerSec: number): string => `${tokPerSec.toFixed(1)} 
 /** Format a duration in milliseconds to a compact string like "0.41s". */
 const formatDuration = (ms: number): string => `${(ms / 1000).toFixed(2)}s`;
 
-/** Renders tok/s, total tokens, first-token latency and cost for a completed assistant message. */
-const MessageStatsBar: FC<{ cost: UIMessage["cost"]; usage: UIMessage["usage"] }> = ({ cost, usage }) => {
-    const { i18n } = useLingui();
+/** Renders tok/s, total tokens, first-token latency and cost for a completed assistant message; "Local" instead of a cost for one that ran on the person's own computer or model server. */
+const MessageStatsBar: FC<{ cost: UIMessage["cost"]; isLinked: boolean; isLocal: boolean; usage: UIMessage["usage"] }> = ({
+    cost,
+    isLinked,
+    isLocal: isLocalReply,
+    usage,
+}) => {
+    const { i18n, t } = useLingui();
+    const isLocal = isLocalReply || isLinked;
 
-    if (!usage && !cost) {
+    if (!usage && !cost && !isLocal) {
         return null;
     }
 
@@ -100,7 +107,7 @@ const MessageStatsBar: FC<{ cost: UIMessage["cost"]; usage: UIMessage["usage"] }
     const ttftMs = usage?.ttftMs;
     const tokPerSec = durationMs && durationMs > 0 && completionTokens > 0 ? (completionTokens / durationMs) * 1000 : null;
 
-    if (tokPerSec === null && completionTokens === 0 && ttftMs === undefined && !cost) {
+    if (tokPerSec === null && completionTokens === 0 && ttftMs === undefined && !cost && !isLocal) {
         return null;
     }
 
@@ -124,7 +131,13 @@ const MessageStatsBar: FC<{ cost: UIMessage["cost"]; usage: UIMessage["usage"] }
                     {formatDuration(ttftMs)}
                 </span>
             )}
-            {cost && <MessageCostBadge cost={cost} usage={usage} />}
+            {isLocal && (
+                <span className="flex items-center gap-1">
+                    <HardDrive aria-hidden="true" className="size-3 shrink-0" />
+                    {isLinked ? t`Local, linked server` : t`Local`}
+                </span>
+            )}
+            {cost && !isLocal && <MessageCostBadge cost={cost} usage={usage} />}
         </div>
     );
 };
@@ -467,7 +480,12 @@ const DefaultActionBar: FC<ActionBarProps> = memo(({ isCopied, isHovered, isStre
                 {isAssistant && (
                     <>
                         <div className="grow" />
-                        <MessageStatsBar cost={message.cost} usage={message.usage} />
+                        <MessageStatsBar
+                            cost={message.cost}
+                            isLinked={message.linkedServer === true}
+                            isLocal={message.localReply === true}
+                            usage={message.usage}
+                        />
                         <div className="grow" />
                         <MessageModelBadge model={message.model} />
                     </>

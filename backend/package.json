@@ -73,6 +73,7 @@
         "./ask-user-limits": "./lunora/chat/tools/ask-user-constants.ts",
         "./sent-secret-limits": "./lunora/chat/tools/send-secret-constants.ts",
         "./request-secret-limits": "./lunora/chat/tools/request-secret-constants.ts",
+        "./secret-destination": "./lunora/chat/lib/secret-destination.ts",
         "./knowledge/citations": "./lunora/knowledge/citations.ts",
         "./memory/import-file-limits": "./lunora/memory/import-file-limits.ts",
         "./messenger/reply-tools": "./lunora/messenger/lib/reply-tools.ts",

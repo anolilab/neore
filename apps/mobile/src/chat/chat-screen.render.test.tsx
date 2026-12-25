@@ -39,7 +39,7 @@ const harness = vi.hoisted(() => {
         /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
         hostSession: null as { status: string } | null,
         /** What a read of the running computer turn answers (`getStreamBody`). */
-        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[] }; text: string } | undefined,
+        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[]; waitsForServer?: true }; text: string } | undefined,
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
         /** The screen's live queries, in the order it opened them. */
@@ -67,6 +67,8 @@ const harness = vi.hoisted(() => {
         savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
+        /** Whether the native header is drawn, for a test of the chat's title. */
+        showsHeader: false,
         /** The `draftFrom` of each start the screen sent, in order. */
         startedDrafts: [] as (string | undefined)[],
         /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
@@ -192,6 +194,7 @@ vi.mock(import("react-native"), () => ({
     ),
     ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Share: { share: async () => {} },
+    StyleSheet: { absoluteFill: {} },
     Text: ({ children }: { children: ReactNode }) => {
         harness.textRenders.push(String(children));
 
@@ -246,6 +249,16 @@ vi.mock(import("expo-router"), async () => {
     const { useEffect } = await import("react");
 
     return {
+        // The header's title is drawn by the native stack.
+        Stack: {
+            Screen: ({ options }: { options: { headerTitle?: () => ReactNode } }) => {
+                if (!harness.showsHeader) {
+                    return null;
+                }
+
+                return <header>{options.headerTitle?.()}</header>;
+            },
+        },
         useFocusEffect: (effect: () => (() => void) | undefined) => {
             useEffect(effect, [effect]);
         },
@@ -1993,6 +2006,25 @@ describe("the chat screen of a chat that runs on a computer", () => {
         expect(harness.announcements).toStrictEqual(["Sending to your computer", "Working", "The agent finished."]);
     });
 
+    it("says that the agent's own model server is what the turn waits for, until it is back", async () => {
+        await open();
+        harness.hostTurn = { hostActivity: { tools: [], waitsForServer: true }, text: "" };
+        push("getActiveStreamForThread", { hostState: "received", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Waiting for the linked server on your computer");
+        });
+
+        harness.hostTurn = { text: "Looking at it." };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Waiting for the agent");
+        });
+
+        expect(content()).not.toContain("linked server");
+    });
+
     it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {
         answer = () => Response.json({ error: "offline" }, { status: 409 });
         await open();
@@ -2056,5 +2088,59 @@ describe("the chat screen of a chat that runs on a computer", () => {
         await press("Send", () => expect(content()).toContain("This chat is locked"));
 
         expect(content()).not.toContain("my-app");
+    });
+});
+
+describe("the chat screen's title", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const action = Promise.withResolvers<string>();
+    const back = vi.fn<() => void>();
+
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        harness.showsHeader = true;
+        harness.routeThreadId = "t1";
+        back.mockClear();
+        Object.assign(stable.router, { back, canGoBack: () => true, replace: back });
+        Object.assign(stable.client, {
+            action: async () => await action.promise,
+            subscribe: (query: { __lunoraRef: string }, _args: unknown, onValue: (value: unknown) => void) => {
+                // eslint-disable-next-line no-underscore-dangle -- the client's own name for the query's path
+                if (query.__lunoraRef.endsWith("getThread")) {
+                    onValue({ status: "active", title: "Fix the build", userId: "u1" });
+                }
+
+                return () => {};
+            },
+        });
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        harness.showsHeader = false;
+    });
+
+    it("closes no other screen when the chat was left before its archive was answered", async () => {
+        const press = (label: string) => {
+            act(() => {
+                [...mounted.container?.querySelectorAll("button") ?? []].find((button) => button.textContent?.startsWith(label))?.click();
+            });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        press("Fix the build");
+        press("Archive");
+        act(() => {
+            mounted.root?.unmount();
+        });
+        await act(async () => {
+            action.resolve("ok");
+            await action.promise;
+        });
+
+        expect(back).not.toHaveBeenCalled();
     });
 });

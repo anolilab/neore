@@ -119,8 +119,11 @@ vi.mock("electron", () => {
             handle: (channel: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(channel, handler),
         },
         Notification: Object.assign(NotificationStub, { isSupported: () => true }),
+        safeStorage: { isEncryptionAvailable: () => false },
     };
 });
+
+const agentRunsKill = vi.hoisted(() => vi.fn());
 
 vi.mock("./addon", () => {
     const CoreStub = function (_dataDirectory: string, onEvent: (json: string) => void) {
@@ -130,6 +133,9 @@ vi.mock("./addon", () => {
     };
 
     return {
+        loadAgentRuns: () => {
+            return { end: async () => {}, killAll: agentRunsKill, mark: () => null, watch: () => {} };
+        },
         loadDeviceCore: () => {
             if (fake.coreThrows) {
                 throw new Error("Cannot find module '@neore/device-core-node'");
@@ -152,7 +158,7 @@ vi.mock("./ssh-config", async (importOriginal) => {
 const spawnAgent = vi.hoisted(() => vi.fn());
 
 vi.mock("../acp/process", () => {
-    return { acpSupported: true, spawnAgent };
+    return { acpSupported: true, agentSpawner: () => spawnAgent };
 });
 
 const registryFetch = vi.hoisted(() => vi.fn());
@@ -167,6 +173,7 @@ const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
+const { CHAT_SERVERS_CHANNEL, INFERENCE_CHANNEL } = await import("../inference/channels");
 
 const SITE_ORIGIN = new URL("https://neore.example");
 /** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
@@ -256,6 +263,7 @@ const makeCore = () => {
         acpPermissionAnswerBatch: vi.fn(() => 2),
         acpPermissionAnswerRemote: vi.fn(),
         acpPermissionAsk: vi.fn(async () => '{"outcome":"cancelled"}'),
+        acpPermissionCancel: vi.fn(() => true),
         acpPermissionCancelSession: vi.fn(),
         acpPermissionDecline: vi.fn(),
         acpPermissionDeclineRemote: vi.fn(),
@@ -2419,6 +2427,23 @@ describe("local channels (the device window)", () => {
     });
 });
 
+describe("the inference servers' channels", () => {
+    it("answer the device window only: the site can read no address and register no server", async () => {
+        for (const channel of Object.values(INFERENCE_CHANNEL)) {
+            expect(() => invoke(channel, siteEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+            expect(() => invoke(channel, foreignEvent(), { action: "enable", enabled: true })).toThrow("device: not the device window");
+        }
+
+        invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        expect(await invoke(INFERENCE_CHANNEL.view, localEvent())).toMatchObject({ enabled: false, servers: [] });
+    });
+
+    it("tell the site nothing while the person offers no server, and another origin never", async () => {
+        expect(await invoke(CHAT_SERVERS_CHANNEL, siteEvent())).toBeNull();
+        expect(() => invoke(CHAT_SERVERS_CHANNEL, foreignEvent())).toThrow();
+    });
+});
+
 describe("coding-agent channels", () => {
     const ACP_CHANNELS = [
         LOCAL_CHANNEL.acpCancel,
@@ -2790,6 +2815,8 @@ describe("shutdown", () => {
         emitApp("will-quit");
 
         expect(core.stop).toHaveBeenCalledTimes(1);
+        // What the agents and terminals detached goes too.
+        expect(agentRunsKill).toHaveBeenCalledTimes(1);
     });
 });
 

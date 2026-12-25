@@ -35,6 +35,7 @@ const refuse: PermissionGate = {
     ask: async () => {
         return { outcome: "cancelled" };
     },
+    cancelRequest: () => false,
     cancelSession: () => {},
 };
 

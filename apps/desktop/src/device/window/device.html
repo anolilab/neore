@@ -189,6 +189,54 @@
                     <p id="browser-import-status" class="muted" role="status" aria-live="polite"></p>
                 </div>
 
+                <h2 id="inference-heading">Inference servers on your network</h2>
+                <p id="inference-help" class="muted">
+                    Off by default. Model servers (Ollama, LM Studio, llama.cpp, vLLM) on this computer or your private network. Only this computer talks to them: their addresses
+                    and keys stay here and never reach Neore's servers. An address on the internet is refused.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="inference-enabled" aria-describedby="inference-help" disabled />
+                    Use inference servers on my network
+                </label>
+                <div id="inference-body" hidden>
+                    <p id="inference-chats-help" class="muted">
+                        The Neore app in this computer's window then offers these servers under Custom Endpoints. It learns their names and models, never an address or a key, and the
+                        chats go through this computer: yours first, then coding agents. While this is on, other programs of your account on this computer could use the servers too.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="inference-chats" aria-describedby="inference-chats-help" />
+                        Offer these servers to my Neore chats
+                    </label>
+                    <ul id="inference-servers" aria-labelledby="inference-heading"></ul>
+                    <form id="inference-add" novalidate>
+                        <label for="inference-address">Address</label>
+                        <input id="inference-address" type="text" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="192.168.1.20:11434" required />
+                        <label for="inference-name">Name (optional)</label>
+                        <input id="inference-name" type="text" autocomplete="off" maxlength="60" />
+                        <label for="inference-key">Key (optional)</label>
+                        <input id="inference-key" type="password" autocomplete="off" maxlength="4096" aria-describedby="inference-key-help" />
+                        <p id="inference-key-help" class="muted">Kept in this computer's secret storage. Over http:// it travels your network unencrypted.</p>
+                        <p id="inference-no-keys" class="warning" hidden>This system has no secret storage, so a key cannot be kept.</p>
+                        <button type="submit" class="primary">Add server</button>
+                    </form>
+                    <button type="button" id="inference-find">Find servers</button>
+                    <ul id="inference-found" aria-label="Servers found"></ul>
+                    <p id="inference-notice" class="muted" role="status" aria-live="polite"></p>
+                    <h3 id="inference-agents-heading">Coding agents</h3>
+                    <p id="inference-agents-help" class="muted">
+                        A linked coding agent sends its model requests to your server, never to a cloud model. While the server is down, its turns wait. Only the model requests
+                        are covered: the agent's updates, its own telemetry and the tools it runs still use the internet. The agent's own settings are not changed,
+                        and it goes back to them, a cloud account included, when you unlink it or turn off this switch or the one at the top.
+                    </p>
+                    <label class="check touch">
+                        <input type="checkbox" id="inference-agents" aria-describedby="inference-agents-help" />
+                        Let coding agents use these servers
+                    </label>
+                    <p id="inference-agents-none" class="muted" hidden>No agent on this computer can be linked. Codex, OpenCode and Pi can, once you have added them.</p>
+                    <ul id="inference-agent-links" aria-labelledby="inference-agents-heading"></ul>
+                </div>
+                <p id="inference-error" class="error" role="alert"></p>
+
                 <h2 id="sign-in-remote-heading">Sign in to coding agents from my other devices</h2>
                 <p id="sign-in-remote-help" class="muted">
                     Off by default. When on, your other signed-in devices (the web app, your phone) can check whether an agent on this computer is signed in, start a

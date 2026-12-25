@@ -69,6 +69,8 @@ export interface QuestionView {
     id: number;
     message: string;
     sessionId: string;
+    /** How long the core still waits for an answer. */
+    waitLeftMs: number;
 }
 
 /** What a registry install pinned; set only on an agent that came from one. */
@@ -192,6 +194,8 @@ export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "
     /** Present (and `true`) only for a session whose agent lists and stops its own background processes: the window shows the processes panel for it. */
     processControl?: true;
     queued: number;
+    /** Its turn waits for the model server the agent is linked to, which is busy or down. */
+    waitsForServer?: true;
 };
 
 export interface ProbeResult {

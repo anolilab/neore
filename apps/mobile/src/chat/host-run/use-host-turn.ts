@@ -20,15 +20,17 @@ export interface HostTurn {
     /** The step the agent is on, in its own words. */
     step: string | undefined;
     text: string;
+    /** The turn waits for the model server the agent is linked to, which is busy or down. */
+    waitsForServer: boolean;
 }
 
 const turnOf = (body: StreamBody): HostTurn => {
     const step = body.hostActivity?.tools.findLast((tool) => tool.status === "in_progress")?.title;
 
-    return { step, text: body.text };
+    return { step, text: body.text, waitsForServer: body.hostActivity?.waitsForServer === true };
 };
 
-const isSameTurn = (one: HostTurn, other: HostTurn): boolean => one.step === other.step && one.text === other.text;
+const isSameTurn = (one: HostTurn, other: HostTurn): boolean => one.step === other.step && one.text === other.text && one.waitsForServer === other.waitsForServer;
 
 /**
  * The coding agent's turn running in the chat, read from its stored stream: the same for a turn sent here, on the web or on the computer,
@@ -117,7 +119,7 @@ export const useHostTurn = ({
     }, [hasEnded]);
 
     if (shown === undefined || (streamId !== undefined && shown.streamId !== streamId)) {
-        return streamId === undefined ? undefined : { step: undefined, text: "" };
+        return streamId === undefined ? undefined : { step: undefined, text: "", waitsForServer: false };
     }
 
     return streamId === undefined && shown.rowId !== undefined && shown.rowId !== lastRowId ? undefined : shown.turn;

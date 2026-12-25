@@ -5,6 +5,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@neore/ui/components/hover-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
@@ -40,6 +41,7 @@ import useChangelogStore from "@/features/changelog/stores/changelog-store";
 import UsageCard from "@/features/chat/sidebar/usage-card";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import NavUser from "@/features/layout/components/nav-user";
+import { RAIL_NAV_ITEM, RAIL_NAV_NAME } from "@/features/layout/components/rail-nav-item";
 import { useModalState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationBell from "@/features/notifications/components/notification-bell";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
@@ -54,12 +56,10 @@ type NavLinkDef = {
     /** PostHog feature flag that must be enabled to show this link. */
     featureFlag?: string;
     icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-    /** i18n message descriptor used as the aria-label */
-    labelKey: MessageDescriptor;
     matcher: (pathname: string) => boolean;
     /** Hide this link for anonymous / guest users. */
     requiresAuth?: boolean;
-    /** Visible text where the row shows a label (phone sheet). */
+    /** The link's visible text and its one accessible name (the rail's name under the icon, the phone sheet's row), and its tooltip. */
     shortLabelKey: MessageDescriptor;
     to: string;
     /** Replace `to` with the user's last-opened chat URL at runtime. */
@@ -69,7 +69,6 @@ type NavLinkDef = {
 export const NAV_LINK_DEFS: NavLinkDef[] = [
     {
         icon: House,
-        labelKey: msg`Open Home`,
         shortLabelKey: msg`Home`,
         matcher: (p) => p === "/dashboard" || p === "/dashboard/",
         requiresAuth: true,
@@ -77,7 +76,6 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         icon: MessageSquare,
-        labelKey: msg`Open messages`,
         shortLabelKey: msg`Chat`,
         matcher: (p) => p.startsWith("/chat"),
         to: "/chat",
@@ -85,21 +83,18 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         icon: FileText,
-        labelKey: msg`Open Prompts`,
         shortLabelKey: msg`Prompts`,
         matcher: (p) => p.startsWith("/prompts"),
         to: "/prompts",
     },
     {
         icon: Zap,
-        labelKey: msg`Open Skills`,
         shortLabelKey: msg`Skills`,
         matcher: (p) => p.startsWith("/skills"),
         to: "/skills",
     },
     {
         icon: ListChecks,
-        labelKey: msg`Open Tasks`,
         shortLabelKey: msg`Tasks`,
         matcher: (p) => p.startsWith("/tasks"),
         requiresAuth: true,
@@ -107,7 +102,6 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         icon: FlaskConical,
-        labelKey: msg`Open Evals`,
         shortLabelKey: msg`Evals`,
         matcher: (p) => p.startsWith("/evals"),
         requiresAuth: true,
@@ -115,7 +109,6 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         icon: GitPullRequest,
-        labelKey: msg`Open Develop`,
         shortLabelKey: msg`Develop`,
         matcher: (p) => p.startsWith("/develop"),
         requiresAuth: true,
@@ -123,7 +116,6 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     },
     {
         icon: NotebookText,
-        labelKey: msg`Open Pages`,
         shortLabelKey: msg`Pages`,
         matcher: (p) => p.startsWith("/pages"),
         requiresAuth: true,
@@ -132,14 +124,12 @@ export const NAV_LINK_DEFS: NavLinkDef[] = [
     {
         featureFlag: "workflow",
         icon: Workflow,
-        labelKey: msg`Open Workflows`,
         shortLabelKey: msg`Workflows`,
         matcher: (p) => p.startsWith("/workflow"),
         to: "/workflow",
     },
     {
         icon: File,
-        labelKey: msg`Open Vault`,
         shortLabelKey: msg`Vault`,
         matcher: (p) => p.startsWith("/vault"),
         requiresAuth: true,
@@ -242,7 +232,7 @@ const RailScroller: FC<{ children: ReactNode }> = ({ children }) => {
         <div
             className={cn(
                 CLUSTER,
-                "-mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-y-contain",
+                "-mx-2 min-h-0 w-[calc(100%+1rem)] overflow-y-auto overscroll-y-contain rail-names:mx-0 rail-names:w-full",
                 // Scrolling: a thin bar with a gutter on both edges, so the 40px links stay on the rail's centre line whatever width the
                 // platform draws the bar at. Not scrolling: no bar at all.
                 isScrolling ? "[scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]" : "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
@@ -323,12 +313,12 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
     );
 
     return (
-        <div className={cn("z-20 hidden w-16 shrink-0 md:block", top ? "h-full pb-(--shell-gap)" : "h-dvh")} id="sidebar-shortcut">
+        <div className={cn("z-20 hidden w-(--rail-width) shrink-0 md:block", top ? "h-full pb-(--shell-gap)" : "h-dvh")} id="sidebar-shortcut">
             {/* Under the bar the rail is a surface of its own: the panel's corners on its outer edge and the panel's gap below it, told
                 from the page by its tint alone. Elsewhere it is the full-height launcher with its hairline edge. */}
             <div
                 className={cn(
-                    "bg-surface-rail text-foreground flex h-full flex-col items-center px-2 pb-2",
+                    "bg-surface-rail text-foreground flex h-full flex-col items-center px-2 pb-2 rail-names:px-1",
                     top ? "rounded-e-(--shell-panel-radius) dark:bg-surface-panel" : "shadow-[inset_-1px_0_0_var(--surface-edge)]",
                 )}
             >
@@ -351,19 +341,26 @@ const SidebarShortcut: FC<SidebarShortcutProps> = ({ top, userDropdown = false }
                 <RailScroller>
                     <UsageCard className="mb-1" />
 
-                    {navLinks.map(({ icon: Icon, labelKey, matcher, to }) => {
+                    {navLinks.map(({ icon: Icon, matcher, shortLabelKey, to }) => {
                         const isActive = matcher(location.pathname);
+                        const name = t(shortLabelKey);
 
                         return (
-                            <Link
-                                aria-current={isActive ? "page" : undefined}
-                                aria-label={t(labelKey)}
-                                className={cn(RAIL_ITEM, isActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
-                                key={to}
-                                to={to}
-                            >
-                                <Icon className="size-5" strokeWidth={1.5} />
-                            </Link>
+                            <Tooltip key={to}>
+                                <TooltipTrigger
+                                    render={
+                                        <Link
+                                            aria-current={isActive ? "page" : undefined}
+                                            className={cn(RAIL_ITEM, RAIL_NAV_ITEM, isActive ? RAIL_ITEM_CURRENT : RAIL_ITEM_IDLE)}
+                                            to={to}
+                                        >
+                                            <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.5} />
+                                            <span className={RAIL_NAV_NAME}>{name}</span>
+                                        </Link>
+                                    }
+                                />
+                                <TooltipContent side="right">{name}</TooltipContent>
+                            </Tooltip>
                         );
                     })}
                 </RailScroller>

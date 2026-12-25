@@ -1,7 +1,7 @@
 "use client";
 
 import { Plural, useLingui } from "@lingui/react/macro";
-import { LM_STUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL, validateLocalEndpointUrl } from "@neore/ai/models";
+import { buildCustomModelId, LM_STUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL, validateLocalEndpointUrl } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
@@ -19,10 +19,13 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
+import LocalServerFinder from "@/features/local-models/components/local-server-finder";
 import LocalSetupGuide from "@/features/local-models/components/local-setup-guide";
 import OllamaModelManager from "@/features/local-models/components/ollama-model-manager";
+import type { FoundServer } from "@/features/local-models/lib/find-local-servers";
 import { listLocalModels } from "@/features/local-models/lib/local-client";
 import { describeLocalError, diagnoseLocalError } from "@/features/local-models/lib/local-errors";
+import { endpointKey } from "@/features/local-models/lib/network-servers";
 import type { CustomProviderView } from "@/features/settings/lib/custom-models";
 import { isNativeProviderView, parseModelListInput } from "@/features/settings/lib/custom-models";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
@@ -41,6 +44,7 @@ interface FormState {
     id?: string;
     /** The saved key should be deleted on save. */
     isClearingKey: boolean;
+    leanTools: boolean;
     modelsText: string;
     name: string;
     supportsTools: boolean;
@@ -49,7 +53,16 @@ interface FormState {
 
 type ProbeState = { error: string; status: "error" } | { latencyMs: number; modelCount: number; status: "ok" } | { status: "idle" };
 
-const EMPTY_FORM: FormState = { apiKey: "", baseUrl: "", isClearingKey: false, modelsText: "", name: "", supportsTools: false, type: "openai" };
+const EMPTY_FORM: FormState = {
+    apiKey: "",
+    baseUrl: "",
+    isClearingKey: false,
+    leanTools: false,
+    modelsText: "",
+    name: "",
+    supportsTools: false,
+    type: "openai",
+};
 
 const toForm = (provider: EndpointView): FormState => {
     return {
@@ -57,6 +70,7 @@ const toForm = (provider: EndpointView): FormState => {
         baseUrl: provider.baseUrl,
         id: provider.id,
         isClearingKey: false,
+        leanTools: provider.leanTools,
         modelsText: provider.models.map((m) => m.id).join("\n"),
         name: provider.name,
         supportsTools: provider.supportsTools,
@@ -80,6 +94,9 @@ const CustomProvidersSettings: FC = () => {
     const providers = useMemo(() => allProviders.filter(isEndpointView), [allProviders]);
     const { mutateAsync: saveProvider } = useMutation(crpc.chat.custom_providers.saveCustomProvider.mutationOptions());
     const { isPending: isDeleting, mutateAsync: deleteProvider } = useMutation(crpc.chat.custom_providers.deleteCustomProvider.mutationOptions());
+    const { data: preferences } = useQuery(crpc.auth.functions.getAIUserPreferences.queryOptions({}));
+    const savedDefaultModels = preferences?.defaultModels as Record<string, string> | undefined;
+    const { mutateAsync: updatePreferences } = useMutation(crpc.auth.functions.updateAIUserPreferences.mutationOptions());
     const probeAction = useAction(api.chat.custom_providers.probeCustomProvider);
     const { isPending: isProbing, mutateAsync: probe } = useMutation({ mutationFn: probeAction });
 
@@ -227,6 +244,7 @@ const CustomProvidersSettings: FC = () => {
                 baseUrl: form.baseUrl.trim(),
                 enabled: editing?.enabled ?? true,
                 id: form.id,
+                leanTools: !isLocal && form.supportsTools && form.leanTools,
                 // Keep display names the server reported for ids that survived the edit.
                 models: models.map((m) => {
                     return { id: m.id, name: existingNames.get(m.id) };
@@ -261,6 +279,83 @@ const CustomProvidersSettings: FC = () => {
             }
         },
         [saveProvider, t],
+    );
+
+    /** Local endpoints by what tells their addresses apart (`endpointKey`). */
+    const localEndpoints = useMemo(
+        () => new Map(providers.filter((provider) => provider.type === "local-browser").map((provider) => [endpointKey(provider.baseUrl), provider])),
+        [providers],
+    );
+
+    const addFoundServer = useCallback(
+        async ({ baseUrl, models, name }: FoundServer): Promise<string | undefined> => {
+            try {
+                const { id } = await saveProvider({
+                    baseUrl,
+                    enabled: true,
+                    models: models.map((model) => {
+                        return { id: model };
+                    }),
+                    name,
+                    supportsTools: false,
+                    type: "local-browser",
+                });
+
+                return id;
+            } catch (error) {
+                toast.error(errorMessage(error, t`Failed to save endpoint`));
+
+                return undefined;
+            }
+        },
+        [saveProvider, t],
+    );
+
+    const handleAddFound = useCallback(
+        async (server: FoundServer) => {
+            if ((await addFoundServer(server)) !== undefined) {
+                toast.success(t`Endpoint added — its models are now in the model picker`);
+            }
+        },
+        [addFoundServer, t],
+    );
+
+    const handleMakeDefault = useCallback(
+        async (server: FoundServer, modelId: string) => {
+            const existing = localEndpoints.get(endpointKey(server.baseUrl));
+            // An endpoint added before may be off, or not list a model pulled since: the default must be one the picker offers.
+            const isOffered = existing?.enabled === true && existing.models.some((model) => model.id === modelId);
+            const providerId = existing ? existing.id : await addFoundServer(server);
+
+            if (providerId === undefined) {
+                return;
+            }
+
+            try {
+                if (existing && !isOffered) {
+                    await saveProvider({
+                        baseUrl: existing.baseUrl,
+                        enabled: true,
+                        id: existing.id,
+                        models: existing.models.some((model) => model.id === modelId) ? existing.models : [...existing.models, { id: modelId }],
+                        name: existing.name,
+                        supportsTools: false,
+                        type: existing.type,
+                    });
+                }
+
+                await updatePreferences({
+                    defaultModels: {
+                        ...savedDefaultModels,
+                        textToText: buildCustomModelId(providerId, modelId),
+                    },
+                });
+                toast.success(t`New chats now start on ${modelId}`);
+            } catch (error) {
+                toast.error(errorMessage(error, t`Failed to update default model`));
+            }
+        },
+        [addFoundServer, localEndpoints, savedDefaultModels, saveProvider, t, updatePreferences],
     );
 
     /** The Ollama manager's "show installed models in picker": replace the endpoint's list. */
@@ -329,9 +424,13 @@ const CustomProvidersSettings: FC = () => {
                 <div className="space-y-1 py-3">
                     <p className="text-sm font-medium">{t`Two ways to connect`}</p>
                     <p className="text-muted-foreground max-w-2xl text-xs">
-                        {t`OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose "On this computer": your browser then talks to it directly — text only, not billed, and only in this browser.`}
+                        {t`OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose "On this computer": your browser then talks to it directly — no tools, not billed, and only in this browser.`}
                     </p>
                 </div>
+
+                {!isLoading && preferences !== undefined && (
+                    <LocalServerFinder addedUrls={new Set(localEndpoints.keys())} onAdd={handleAddFound} onMakeDefault={handleMakeDefault} />
+                )}
 
                 {isLoading && <p className="text-muted-foreground py-3 text-sm">{t`Loading...`}</p>}
 
@@ -593,6 +692,25 @@ const CustomProvidersSettings: FC = () => {
                                     checked={form.supportsTools}
                                     id={fieldId("tools")}
                                     onCheckedChange={(checked) => update({ supportsTools: checked })}
+                                />
+                            </div>
+                        )}
+
+                        {!isLocalForm && form.supportsTools && (
+                            <div className="flex items-start justify-between gap-4">
+                                <div>
+                                    <Label className="text-sm" htmlFor={fieldId("lean")}>
+                                        {t`Start with a few tools`}
+                                    </Label>
+                                    <p className="text-muted-foreground text-xs" id={fieldId("lean-hint")}>
+                                        {t`For small models: sends a short list of tools with each request and lets the model search for the others. Shorter prompts, same tools.`}
+                                    </p>
+                                </div>
+                                <Switch
+                                    aria-describedby={fieldId("lean-hint")}
+                                    checked={form.leanTools}
+                                    id={fieldId("lean")}
+                                    onCheckedChange={(checked) => update({ leanTools: checked })}
                                 />
                             </div>
                         )}

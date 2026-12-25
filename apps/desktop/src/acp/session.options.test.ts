@@ -17,6 +17,7 @@ const PRIVATE = /private/u;
 
 const refuse: PermissionGate = {
     ask: async () => ({ optionId: "no", outcome: "selected" } as never),
+    cancelRequest: () => false,
     cancelSession: () => {},
 } as never;
 
