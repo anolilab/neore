@@ -79,6 +79,9 @@ import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "../
 import { createLiveToolCalls } from "../lib/live-tool-calls";
 import { pipeToPersistentChunks, type PipedStream, stopWhenStopped, toolProgressSink } from "../lib/persist-stream";
 import { writeLoopStopNotice } from "../loop-stop";
+import { reportRunEnd } from "../../usage/run-analytics";
+import { countsOfRows, type RunEnding, type RunFacts } from "../../usage/run-analytics-logic";
+import type { SavedRowLike } from "../../usage/activity-logic";
 import type { SearchMode } from "../lib/tool-builder";
 import type { ToolRunConfig } from "../lib/tool-run-config";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
@@ -283,6 +286,19 @@ const runSpeaker = async (
     stopped: boolean;
 }> => {
     let mcpClients: MCPClient[] = [];
+    let measured: Pick<RunFacts, "effort" | "model"> = { model: turn.baseModel };
+    let savedRows: () => ReadonlyArray<SavedRowLike> = () => [];
+    let waits = false;
+    // Each speaker is a run of its own for product analytics. On a resumed turn `userId` is the owner; the run is its starter's.
+    const reportEnd = (outcome: RunEnding): void => {
+        reportRunEnd(ctx.scheduler as never, turn.startedBy ?? turn.userId, {
+            ...measured,
+            ...countsOfRows(savedRows()),
+            feature: "group",
+            organizationId: turn.permissionOrganizationId,
+            outcome,
+        });
+    };
 
     try {
         // The rules of the thread's space, the organization's model list included (a speaker is one run of the chat).
@@ -388,6 +404,9 @@ const runSpeaker = async (
             skillEffort: speaker.config?.reasoningEffort,
             threadEffort: turn.reasoningEffort.thread,
         });
+
+        measured = { model, ...(reasoningEffort !== undefined && { effort: reasoningEffort }) };
+
         const streamTextArgs: Record<string, unknown> = {
             ...buildRunStreamArgs({
                 backupModelIds,
@@ -427,6 +446,9 @@ const runSpeaker = async (
             admittedRun: true,
             saveStreamDeltas: false,
         });
+
+        savedRows = () => result.savedMessages ?? [];
+
         const timingStart = Date.now();
         const markSpeaker = async (messageIds: string[]) => {
             if (messageIds.length > 0) {
@@ -476,6 +498,7 @@ const runSpeaker = async (
 
             // What the speaker finished before the stop is a reply like any other on the usage page.
             await recordRun(undefined);
+            reportEnd("stopped");
 
             return { lastMessageId: undefined, looped: undefined, paused: false, stopped: true };
         };
@@ -505,6 +528,7 @@ const runSpeaker = async (
             mcpServerNames: toolResult.mcpServerNames,
             mcpToolFingerprints: toolResult.mcpToolFingerprints,
             mcpToolOrigins: toolResult.mcpToolOrigins,
+            measured: { ...countsOfRows(result.savedMessages ?? []), feature: "group" },
             model,
             reasoningEffort,
             replyKey: turn.replyKey,
@@ -536,6 +560,8 @@ const runSpeaker = async (
             return await stoppedAt(error);
         }
 
+        waits = paused;
+
         // A loop the guard ended closes with its line; a speaker that paused again has no finished reply yet.
         const looped = paused ? undefined : loopGuard.finding;
 
@@ -548,7 +574,18 @@ const runSpeaker = async (
         });
         await recordRun(firstTokenTime);
 
+        if (!paused) {
+            reportEnd("completed");
+        }
+
         return { awaitingInput, lastMessageId: savedIds.at(-1), looped, paused, stopped: false };
+    } catch (error) {
+        // Nothing above throws once the speaker is reported as finished or stopped; one that waits is reported by its continuation.
+        if (!waits) {
+            reportEnd("failed");
+        }
+
+        throw error;
     } finally {
         await closeMCPClients(mcpClients);
     }

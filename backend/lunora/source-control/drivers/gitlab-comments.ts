@@ -11,8 +11,8 @@ import { discard, parse, readJson } from "../response";
 import type { CursorPage, Discussion, PullRequestRef, ReviewThread, ThreadComment } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
 import type { GitlabHost, MergeRequest } from "./gitlab-host";
-import { byId, hasNextPage, headOf, isSameText, pageInfoSchema, plainText, readable, readList, readWritten, userSchema } from "./gitlab-host";
-import { clampPage, toMs } from "./shared";
+import { byId, hasNextPage, headOf, isBotAccount, isSameText, pageInfoSchema, plainText, readable, readList, readWritten, userSchema } from "./gitlab-host";
+import { clampPage, newestAfter, toMs } from "./shared";
 
 const DISCUSSION_PAGE_SIZE = 50;
 const MAX_DISCUSSION_PAGE = 100;
@@ -21,6 +21,10 @@ const RIGHTS_PAGE_SIZE = 100;
 /** Pages of rights one read goes through. A discussion past them is not offered to be resolved. */
 const MAX_RIGHTS_PAGES = 10;
 const COMMENT_MAX_CHARS = 20_000;
+/** Notes one look for a changed one reads, the last changed first. */
+const CHANGED_NOTES = 100;
+/** Notes one query asks the edit time of: GitLab limits how much a query may ask. */
+const EDITS_PER_QUERY = 25;
 
 const DISCUSSION_ID = /^[\da-f]{40}$/u;
 /** `<discussion>:<note>` from a list, or the note alone from a comment just posted. */
@@ -49,6 +53,14 @@ const noteSchema = z.object({
 type Note = z.infer<typeof noteSchema>;
 
 const discussionSchema = z.object({ id: z.string(), notes: z.array(noteSchema) });
+
+const changedNoteSchema = z.object({ author: userSchema.nullable(), created_at: z.string(), id: z.int(), system: z.boolean(), updated_at: z.string() });
+
+/** Whose hand a note was last changed by, and when: set by an edit of its text alone, while resolving or reopening it only moves `updated_at`. */
+const editsSchema = z.record(
+    z.string(),
+    z.object({ lastEditedAt: z.string().nullable(), lastEditedBy: z.object({ username: z.string() }).nullable() }).nullable(),
+);
 
 const createdSchema = z.object({ id: z.int() });
 
@@ -84,22 +96,28 @@ interface DiscussionPage {
     hasMore: boolean;
     /** Each with the notes people wrote; GitLab's own notes are left out, and a discussion of only those with them. */
     items: { id: string; notes: Note[] }[];
+    systemNotes: number;
 }
 
-type GitlabComments = Required<Pick<HostDriver, "editComment" | "listDiscussions" | "listThreads" | "postComment" | "replyToThread" | "setThreadResolved">>;
+type GitlabComments = Required<
+    Pick<HostDriver, "editComment" | "listDiscussions" | "listThreads" | "newestNoteAt" | "postComment" | "replyToThread" | "setThreadResolved">
+>;
 
 export const gitlabComments = (host: GitlabHost): GitlabComments => {
     const readPage = async (request: HostRequest, path: string, after: string | null): Promise<DiscussionPage> => {
         const page = clampPage(after === null ? 1 : Number(after), MAX_DISCUSSION_PAGE);
         const response = await request(`${path}/discussions`, { query: { page, per_page: DISCUSSION_PAGE_SIZE } });
+        let systemNotes = 0;
         const items = readable(discussionSchema, await readList(response)).flatMap(({ id, notes }) => {
             const written = notes.filter((note) => !note.system);
+
+            systemNotes += notes.length - written.length;
 
             return written.length === 0 ? [] : [{ id, notes: written }];
         });
         const hasMore = hasNextPage(response) && page < MAX_DISCUSSION_PAGE;
 
-        return { endCursor: hasMore ? String(page + 1) : null, hasMore, items };
+        return { endCursor: hasMore ? String(page + 1) : null, hasMore, items, systemNotes };
     };
 
     /** Which of `wanted` the signed-in user may resolve: a developer any, the merge request's author any, anyone else their own. */
@@ -135,6 +153,30 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
         return allowed;
     };
 
+    /** When the text of each of `notes` was last edited. A server before 15.9 cannot say: there only a new note counts. */
+    const readEdits = async (request: HostRequest, notes: z.infer<typeof changedNoteSchema>[], login: string): Promise<number[]> => {
+        const fields = notes
+            .filter((note) => note.updated_at !== note.created_at)
+            .map(({ id }) => `n${String(id)}: note(id: "gid://gitlab/Note/${String(id)}") { lastEditedAt lastEditedBy { username } }`);
+        const queries = Array.from({ length: Math.ceil(fields.length / EDITS_PER_QUERY) }, (_, index) =>
+            fields.slice(index * EDITS_PER_QUERY, (index + 1) * EDITS_PER_QUERY).join(" "),
+        );
+
+        try {
+            const answers = await Promise.all(queries.map(async (query) => await host.askGraphql(request, `query { ${query} }`, {}, editsSchema)));
+
+            return answers
+                .flatMap((edits) => Object.values(edits))
+                .flatMap((edit) => (edit?.lastEditedBy == null || edit.lastEditedBy.username === login ? [] : [toMs(edit.lastEditedAt)]));
+        } catch (error) {
+            if (error instanceof HostApiError && error.status === 422) {
+                return [];
+            }
+
+            throw error;
+        }
+    };
+
     const toComments = (ref: PullRequestRef, discussion: string, notes: Note[], login: string): ThreadComment[] =>
         notes.map((note) => {
             return {
@@ -145,6 +187,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                 ...(note.author?.username === login && { canEdit: true }),
                 createdAt: toMs(note.created_at),
                 id: `${discussion}:${String(note.id)}`,
+                ...(note.author !== null && isBotAccount(note.author) && { isBot: true as const }),
                 url: `${host.pullRequestUrl(ref)}#note_${String(note.id)}`,
             };
         });
@@ -207,7 +250,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                 return [];
             }
 
-            const { isResolved } = resolutionOf(notes);
+            const { isResolved, resolvable } = resolutionOf(notes);
             const mayResolve = allowed.has(id);
 
             return [
@@ -218,6 +261,7 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
                     canUnresolve: mayResolve && isResolved,
                     comments: toComments(ref, id, notes, login),
                     id,
+                    isResolvable: resolvable,
                     isResolved,
                 },
             ];
@@ -252,6 +296,18 @@ export const gitlabComments = (host: GitlabHost): GitlabComments => {
         },
         listDiscussions,
         listThreads,
+        newestNoteAt: async (request, ref, since) => {
+            const [response, login] = await Promise.all([
+                request(`${host.mergeRequestPath(ref)}/notes`, { query: { order_by: "updated_at", per_page: CHANGED_NOTES, sort: "desc" } }),
+                host.readLogin(request),
+            ]);
+
+            const changed = readable(changedNoteSchema, await readList(response)).filter(
+                (note) => !note.system && note.author !== null && note.author.username !== login && !isBotAccount(note.author) && toMs(note.updated_at) > since,
+            );
+
+            return newestAfter(since, [...changed.map((note) => toMs(note.created_at)), ...(await readEdits(request, changed, login))]);
+        },
         postComment: async (request, ref, body) => {
             const response = await host.write(request, `${host.mergeRequestPath(ref)}/notes`, { json: { body: plainText(body) }, method: "POST" });
 

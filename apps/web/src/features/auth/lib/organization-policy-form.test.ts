@@ -37,6 +37,30 @@ describe("a draft of a policy", () => {
         expect(isDraftDirty(null, policyToDraft(null))).toBe(false);
     });
 
+    it("turns telemetry off for members, and back to their own choice", () => {
+        const off = draftToPolicy(FULL, { ...policyToDraft(FULL), telemetryOff: true });
+
+        expect(off).toEqual({ ...FULL, telemetry: "off" });
+        expect(policyToDraft(off).telemetryOff).toBe(true);
+        expect(draftToPolicy(off, { ...policyToDraft(off), telemetryOff: false })).toEqual(FULL);
+
+        // `on` says the same as leaving the key out: it is kept as the owner wrote it, not read as a change.
+        const on: OrganizationPolicy = { ...FULL, telemetry: "on" };
+
+        expect(draftToPolicy(on, policyToDraft(on))).toEqual(on);
+        expect(isDraftDirty(on, policyToDraft(on))).toBe(false);
+    });
+
+    it("compares a document put into the form with the stored policy, whatever order its keys are in", () => {
+        const same: OrganizationPolicy = Object.fromEntries(Object.entries(FULL).toReversed()) as OrganizationPolicy;
+        const other: OrganizationPolicy = { schemaVersion: 1, telemetry: "on" };
+
+        expect(isDraftDirty(FULL, policyToDraft(same), same)).toBe(false);
+        expect(isDraftDirty(FULL, policyToDraft(other), other)).toBe(true);
+        // The document replaces the stored policy: nothing of the old one is carried over.
+        expect(draftToPolicy(other, policyToDraft(other))).toEqual(other);
+    });
+
     it("keeps every setting and key the person did not touch when one thing changes", () => {
         const draft = { ...policyToDraft(FULL), permissionCap: "off" as const };
         const saved = draftToPolicy(FULL, draft);

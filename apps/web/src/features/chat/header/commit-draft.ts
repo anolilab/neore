@@ -73,14 +73,14 @@ export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] 
  * The prompt that asks the chat's agent for the TEXT of a commit and a pull request, and nothing else: it must not run git itself, since
  * the app commits and pushes the files after the person has read the text. The reply is read back by {@link parseDraft}.
  */
-export const buildDraftPrompt = (i18n: Pick<I18n, "_">): string =>
+export const buildDraftPrompt = (i18n: Pick<I18n, "_">, requestNoun: string): string =>
     i18n._(
-        msg`Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.
+        msg`Write the text for a commit and a ${requestNoun} for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.
 Reply with ONE fenced json block and nothing after it, in exactly this shape:
 \`\`\`json
 { "commit": "...", "title": "...", "body": "..." }
 \`\`\`
-"commit" is the commit message: a short subject in the imperative, a blank line, then why the change was made. "title" is a short pull request title. "body" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made.`,
+"commit" is the commit message: a short subject in the imperative, a blank line, then why the change was made. "title" is a short ${requestNoun} title. "body" is the ${requestNoun} description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made.`,
     );
 
 const textOf = (message: DraftMessage): string =>

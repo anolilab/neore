@@ -401,3 +401,47 @@ still waiting is in the data export of both (`gdpr/steps.ts#collectHeldMessages`
 sender's read by the same route with their own terms put back. A build from before the held states keeps `held` on an
 entry it strips, so roll back no further than the first build that knows them. That build does not latch: while a latched
 reply waits on an approval, or its messages may be regenerated, roll back no further than the first build that does.
+
+## Deleting old archived chats
+
+Off unless the person, for their own chats, or an organization's owner, for that organization's chats, chose 30, 90 or 365 days.
+
+**The window** (`retentionWindowOf`). Each side is `days`, `off` or `unreadable`. The shorter of two windows wins. `unreadable` on either side
+stops both, the person's own window included: a policy that cannot be read may say "never", and nobody would know. A person who left the
+organization is under its policy no longer. A window carries `since`, the time it was last changed.
+
+**Due** (`isRetentionDue`). Archived and untouched for the whole window, counted from the latest of the archive time, a message, a reply and a
+rename or move (`quietSince`). Any activity therefore starts the window again.
+
+**The notice** (`noticeState`). One `archivedChatRetention` row a chat says it was announced, and when. It is `ready` after 7 days, and `void`
+when the chat was touched since, when the window changed after it (`noticeAt < since`, also to a shorter one or by an organization), when the
+chat is no longer due, or after 21 days, because the inbox drops its rows after 30 and the person may never have seen it. A void notice is
+thrown away and the chat needs a new one, with a new week. Turning the setting off therefore stops what was already announced, at once.
+
+**What keeps a chat** (`rowKeepsThread`, `keptHere`, `keptByOthers`; every line is a row of `KEEPERS` in the fixture). Beyond the pinned,
+waiting, running, shared, task and pull request cases, it also keeps a chat in a pinned project (auto-archive leaves those alone too), the
+chat of a messenger conversation, a chat anyone can open by its public link or a snapshot link that still works, a chat with an open guest
+link or a guest's note, and a sub-agent's own chat while its parent is there.
+
+**A guest's sign-up** (`lib/account-merge.ts`) moves neither the guest's window (the account keeps its own `userSettings` row) nor a notice the
+guest got (an `announced` row is dropped): the account's own choice and a notice of its own come first. A chat the guest kept stays kept.
+
+**Row-level security hides invites and grants from a chat's own owner**, so a guarded read of them answers "not shared". These reads, and the
+policy of an organization the person is not in at the moment, go through `systemDb`; only the decision leaves the file.
+
+**An organization owner sees a number**, never a title or which member: `previewOrganizationArchivedRetention` asks each member's shard and adds
+up. It counts fixed groups of 20 members or more, named by a page number and never by a member's id, because an owner who could choose where a
+group starts could count one member alone. It says when somebody could not be counted.
+
+**The sweep** (`archive-retention-sweep.ts`) runs in the shard's housekeeping and has two steps that never meet in one transaction. Once a day it
+announces: one notice with a number, and in the same transaction one `announced` row a chat (200 at most), so a notice that was not written
+leaves nothing to delete. It first asks whether the person or one of their organizations has a window at all, so everybody else's archive is
+never read. And once an hour it hands chats whose week is over to a job each, 20 at most, the ones tried longest ago first.
+
+**The deleting mutation** (`deleteAnnouncedChat`) trusts nothing the sweep saw. It reads the `.global()` rows first (shares, project, policy,
+membership), then this shard's (setting, chat, notice, everything in `keptHere`), and starts the delete in that same transaction through
+`beginThreadDelete`, the first page of the delete every other path uses. A pin, a message or the setting switched off in between wins. A reason
+to keep the chat removes its row, so it needs a new notice and a new week. An error takes everything back.
+
+A shard with no activity for 30 days gets no housekeeping (`HOUSEKEEPING_HORIZON_MS`), so the chats of a person who stays away are not deleted
+until they are back; by then the notice is void and a new one comes first.

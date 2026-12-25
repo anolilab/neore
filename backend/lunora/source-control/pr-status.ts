@@ -1,7 +1,7 @@
 /**
  * What stands between a linked pull request and its merge, for the chat header's pull request chip: failing checks,
- * a conflict with the base branch, and reviewers whose latest verdict asks for changes. One action reads it with the
- * person's own connection and hands back names and short excerpts only; the page caches the answer per pull request.
+ * a conflict with the base branch, reviewers whose latest verdict asks for changes, and comments on the pull request as a whole
+ * that nobody has resolved yet, where the host tracks that. One action reads it with the person's own connection and hands back names and short excerpts only; the page caches the answer per pull request.
  * Host text (check names, review bodies, branch names) is data: the page quotes it, it never becomes an instruction.
  */
 import { v } from "lunorash/server";
@@ -11,12 +11,15 @@ import type { ActionCtx } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
+import { isHostCapabilityAvailable } from "./capabilities";
+import type { HostDriver } from "./driver";
 import { openHost } from "./open-host";
+import type { HostRequest } from "./origin-fetch";
 import { recordMergedPullRequest } from "./pr-merged";
 import { readFromHost } from "./read-host";
 import { requireAddress } from "./pr-threads";
-import type { CheckRun, PullRequestReview } from "./types";
-import { vFailed } from "./validators";
+import type { CheckRun, CursorPage, Discussion, PullRequestRef, PullRequestReview } from "./types";
+import { vFailed, vRequestNoun } from "./validators";
 
 /** Failing checks named in the answer; the rest are counted. */
 export const STATUS_MAX_FAILING_CHECKS = 10;
@@ -24,7 +27,11 @@ export const STATUS_MAX_FAILING_CHECKS = 10;
 export const STATUS_MAX_CHECK_PAGES = 3;
 /** Reviewers asking for changes named in the answer; the rest are counted. */
 export const STATUS_MAX_CHANGE_REQUESTS = 5;
-/** Characters of one review's text handed over. */
+/** Unresolved comments named in the answer; the rest are counted. */
+export const STATUS_MAX_DISCUSSIONS = 5;
+/** Pages of comments read for them: the host lists the oldest first, and an old one can still be open. */
+export const STATUS_MAX_DISCUSSION_PAGES = 3;
+/** Characters of one review's or comment's text handed over. */
 export const STATUS_REVIEW_BODY_MAX_CHARS = 500;
 
 export interface ChangeRequest {
@@ -32,6 +39,70 @@ export interface ChangeRequest {
     body: string;
     bodyTruncated: boolean;
 }
+
+interface UnresolvedDiscussion {
+    authorLogin: string;
+    /** The comment that opened it. */
+    body: string;
+    bodyTruncated: boolean;
+    canReply: boolean;
+    canResolve: boolean;
+    /** The comment a reply goes to. */
+    commentId: string;
+    id: string;
+    replies: number;
+}
+
+const excerptOf = (body: string): { body: string; bodyTruncated: boolean } => {
+    const truncated = body.length > STATUS_REVIEW_BODY_MAX_CHARS;
+
+    return { body: truncated ? body.slice(0, STATUS_REVIEW_BODY_MAX_CHARS) : body, bodyTruncated: truncated };
+};
+
+/** The comments on the pull request as a whole that are still to be settled, oldest first; nothing for a host that does not track that. */
+export const readUnresolvedDiscussions = async (
+    driver: HostDriver,
+    request: HostRequest,
+    ref: PullRequestRef,
+): Promise<{ complete: boolean; items: UnresolvedDiscussion[] }> => {
+    const { capabilities } = driver.view;
+    const { listDiscussions } = driver;
+    const items: UnresolvedDiscussion[] = [];
+
+    if (listDiscussions === undefined || !isHostCapabilityAvailable(capabilities, "review.resolveDiscussions")) {
+        return { complete: true, items };
+    }
+
+    let after: string | null = null;
+
+    for (let read = 0; read < STATUS_MAX_DISCUSSION_PAGES; read += 1) {
+        const page: CursorPage<Discussion> = await listDiscussions(request, ref, after);
+
+        for (const { canReply, canResolve, comments, id, isResolvable, isResolved } of page.items) {
+            const [first, ...replies] = comments;
+
+            if (isResolvable && !isResolved && first !== undefined) {
+                items.push({
+                    authorLogin: first.authorLogin,
+                    ...excerptOf(first.body),
+                    canReply: canReply && isHostCapabilityAvailable(capabilities, "review.replies"),
+                    canResolve,
+                    commentId: first.id,
+                    id,
+                    replies: replies.length,
+                });
+            }
+        }
+
+        if (!page.hasMore) {
+            return { complete: true, items };
+        }
+
+        after = page.endCursor;
+    }
+
+    return { complete: false, items };
+};
 
 /**
  * Standings whose verdict holds a pull request back, as on the host, where only reviewers with write access block a merge.
@@ -55,15 +126,13 @@ const reviewerKeyOf = (review: PullRequestReview): string => {
 };
 
 /**
- * The reviewers whose latest verdict asks for changes. `reviews` is newest first; a comment-only review keeps the
- * verdict before it, and a later approval or a dismissal ends it. A review from someone without a standing on the
- * repository (when the host names it) does not count.
+ * Each reviewer's latest verdict (an approval, a request for changes or a dismissal). `reviews` is newest first; a comment-only
+ * review keeps the verdict before it. A review from someone without a standing on the repository (when the host names it) does not count.
  */
-export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): ChangeRequest[] => {
+const latestVerdictsOf = (reviews: ReadonlyArray<PullRequestReview>): PullRequestReview[] => {
     const decided = new Set<string>();
-    const requests: ChangeRequest[] = [];
 
-    for (const review of reviews) {
+    return reviews.filter((review) => {
         const reviewer = reviewerKeyOf(review);
 
         if (
@@ -71,23 +140,42 @@ export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): Cha
             (review.authorAssociation !== undefined && !BLOCKING_REVIEWERS.has(review.authorAssociation)) ||
             (review.state !== "approved" && review.state !== "changes_requested" && review.state !== "dismissed")
         ) {
-            continue;
+            return false;
         }
 
         decided.add(reviewer);
 
-        if (review.state === "changes_requested") {
-            const truncated = review.body.length > STATUS_REVIEW_BODY_MAX_CHARS;
+        return true;
+    });
+};
 
-            requests.push({
-                authorLogin: review.authorLogin === "" ? UNNAMED_REVIEWER : review.authorLogin,
-                body: truncated ? review.body.slice(0, STATUS_REVIEW_BODY_MAX_CHARS) : review.body,
-                bodyTruncated: truncated,
-            });
-        }
-    }
+/** The reviewers whose latest verdict asks for changes; a later approval or a dismissal ends the request. */
+export const changeRequestsOf = (reviews: ReadonlyArray<PullRequestReview>): ChangeRequest[] =>
+    latestVerdictsOf(reviews)
+        .filter((review) => review.state === "changes_requested")
+        .map((review) => {
+            return { authorLogin: review.authorLogin === "" ? UNNAMED_REVIEWER : review.authorLogin, ...excerptOf(review.body) };
+        });
 
-    return requests;
+/**
+ * How many reviewers' latest verdict approves the change, and how many ask for changes. An approval counts as one of `headSha` only when it
+ * was given on it; one of another commit is in `earlierApprovals`, one whose commit the host does not name in `undatedApprovals`.
+ */
+export const reviewStandingOf = (
+    reviews: ReadonlyArray<PullRequestReview>,
+    headSha: string,
+): { approvals: number; changesRequested: number; earlierApprovals: number; undatedApprovals: number } => {
+    const verdicts = latestVerdictsOf(reviews);
+    const approved = verdicts.filter((review) => review.state === "approved");
+    const approvals = approved.filter((review) => review.commitSha === headSha).length;
+    const undatedApprovals = approved.filter((review) => review.commitSha === undefined).length;
+
+    return {
+        approvals,
+        changesRequested: verdicts.filter((review) => review.state === "changes_requested").length,
+        earlierApprovals: approved.length - approvals - undatedApprovals,
+        undatedApprovals,
+    };
 };
 
 /**
@@ -107,15 +195,34 @@ const vOpen = v.object({
     failingChecksMore: v.number(),
     headBranch: v.string(),
     headSha: v.string(),
+    /** The host's name, for the words around a reply or a resolve made from the chat. */
+    hostLabel: v.string(),
     /** The host had not worked out yet whether it merges cleanly: a conflict may show on a later read. */
     mergeUnknown: v.boolean(),
     number: v.number(),
     repository: v.string(),
+    requestNoun: vRequestNoun,
     state: v.literal("open"),
     status: v.literal("ok"),
     title: v.string(),
     /** Checks the host has but did not list in the one page read: a failure may be among them. */
     unlistedChecks: v.number(),
+    unresolvedDiscussions: v.array(
+        v.object({
+            authorLogin: v.string(),
+            body: v.string(),
+            bodyTruncated: v.boolean(),
+            canReply: v.boolean(),
+            canResolve: v.boolean(),
+            commentId: v.string(),
+            id: v.string(),
+            replies: v.number(),
+        }),
+    ),
+    /** Unresolved comments past the ones named, among those read. */
+    unresolvedDiscussionsMore: v.number(),
+    /** Comments were left unread: some of them may be unresolved too. */
+    unresolvedDiscussionsUnread: v.boolean(),
     url: v.string(),
 });
 
@@ -188,10 +295,11 @@ export const getPullRequestStatus = authAction
             }
 
             // The merge state comes with the pull request when the host answers it there; only otherwise is it asked for.
-            const [checks, mergeState, reviews] = await Promise.all([
+            const [checks, mergeState, reviews, discussions] = await Promise.all([
                 driver.listChecks(request, ref, detail.headSha, STATUS_MAX_CHECK_PAGES),
                 detail.mergeState ?? driver.getMergeStatus(request, ref).then((merge) => merge.state),
                 driver.listReviews(request, ref),
+                readUnresolvedDiscussions(driver, request, ref),
             ]);
             const failing = failingCheckNamesOf(checks.checks);
             const changeRequests = changeRequestsOf(reviews.items);
@@ -205,12 +313,17 @@ export const getPullRequestStatus = authAction
                 failingChecksMore: Math.max(0, failing.length - STATUS_MAX_FAILING_CHECKS),
                 headBranch: detail.headBranch,
                 headSha: detail.headSha,
+                hostLabel: driver.view.label,
                 mergeUnknown: mergeState === "unknown",
                 number: ref.number,
                 repository: ref.repository,
+                requestNoun: driver.view.requestNoun,
                 state: "open" as const,
                 title: detail.title,
                 unlistedChecks: Math.max(0, checks.total - checks.checks.length),
+                unresolvedDiscussions: discussions.items.slice(0, STATUS_MAX_DISCUSSIONS),
+                unresolvedDiscussionsMore: Math.max(0, discussions.items.length - STATUS_MAX_DISCUSSIONS),
+                unresolvedDiscussionsUnread: !discussions.complete,
                 url: detail.url,
             };
         });

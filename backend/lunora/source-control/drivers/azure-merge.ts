@@ -8,11 +8,22 @@ import z from "zod/v4";
 import type { CreatedPullRequest, CreatePullRequestInput } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
-import type { MergedPullRequest, MergeMethod, MergeRequest, MergeState, MergeStatus, PullRequestEdit, PullRequestRef, RevertPullRequestResult } from "../types";
+import type {
+    BranchDeletion,
+    MergedPullRequest,
+    MergeMethod,
+    MergeRequest,
+    MergeState,
+    MergeStatus,
+    PullRequestEdit,
+    PullRequestRef,
+    RevertPullRequestResult,
+} from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import type { AzureContext, Pull, PullAtHead } from "./azure-context";
 import { branchOf, loginOf, mergedHeadOf, pullSchema, refOf, requireSha, sameId, unconfirmed, withReason, withLineFeeds } from "./azure-context";
 import type { AzurePolicies } from "./azure-policies";
+import { BRANCH_STAYS_REASON, commitMessageOf } from "./shared";
 
 /** The host refuses a longer description. */
 export const DESCRIPTION_MAX_CHARS = 4000;
@@ -120,6 +131,33 @@ export const createMergeCalls = (context: AzureContext, policies: AzurePolicies)
         });
 
         return pulls.find((pull) => pull.forkSource == null && pull.sourceRefName === sourceRefName);
+    };
+
+    /** Whether the source branch may go with the merge. */
+    const branchDeletionOf = async (request: HostRequest, ref: PullRequestRef, pull: Pull): Promise<BranchDeletion> => {
+        if (pull.forkSource != null) {
+            return "none";
+        }
+
+        const [{ defaultBranch }, isGuarded] = await Promise.all([
+            context.read(request, context.repoPath(ref.repository), z.object({ defaultBranch: z.string().nullish() })),
+            policies.isGuarded(request, pull, pull.sourceRefName),
+        ]);
+
+        if (isGuarded || defaultBranch == null || defaultBranch === pull.sourceRefName) {
+            return "none";
+        }
+
+        // One that merges into this branch could not be completed any more.
+        const stacked = await context.list(request, `${context.repoPath(ref.repository)}/pullrequests`, pullSchema, {
+            query: { $top: 1, "searchCriteria.status": "active", "searchCriteria.targetRefName": pull.sourceRefName },
+        });
+
+        if (stacked.length > 0) {
+            return "none";
+        }
+
+        return pull.completionOptions?.deleteSourceBranch === true ? "chosen" : "offered";
     };
 
     /**
@@ -293,7 +331,11 @@ export const createMergeCalls = (context: AzureContext, policies: AzurePolicies)
         },
         getMergeStatus: async (request: HostRequest, ref: PullRequestRef): Promise<MergeStatus> => {
             const pull = await context.readPullAtHead(request, ref);
-            const [evaluations, strategies] = await Promise.all([policies.listEvaluations(request, pull), policies.listMergeStrategies(request, pull)]);
+            const [evaluations, strategies, branchDeletion] = await Promise.all([
+                policies.listEvaluations(request, pull),
+                policies.listMergeStrategies(request, pull),
+                branchDeletionOf(request, ref, pull),
+            ]);
             const state = mergeStateNow(pull);
             const unmet = evaluations.filter((evaluation) => evaluation.status !== "approved");
             const isBlocked = unmet.some((evaluation) => evaluation.configuration.isBlocking);
@@ -303,6 +345,7 @@ export const createMergeCalls = (context: AzureContext, policies: AzurePolicies)
             return {
                 autoMergeAllowed: pull.status === "active" && pull.isDraft !== true,
                 autoMergeEnabled: hasAutoComplete(pull),
+                branchDeletion,
                 // Every policy has to allow a method. The oldest kind only says that a squash is asked for.
                 methods: (Object.keys(STRATEGIES) as MergeMethod[]).filter((method) =>
                     strategies.every((settings) =>
@@ -318,10 +361,15 @@ export const createMergeCalls = (context: AzureContext, policies: AzurePolicies)
         mergePullRequest: async (
             request: HostRequest,
             ref: PullRequestRef,
-            { headSha, method }: MergeRequest,
+            { commit, deleteSourceBranch, headSha, method }: MergeRequest,
             beforeWrite?: () => Promise<void>,
         ): Promise<MergedPullRequest> => {
             requireSha(headSha);
+
+            if (deleteSourceBranch === true && (await branchDeletionOf(request, ref, await context.readPull(request, ref))) === "none") {
+                throw new HostApiError("The branch may not be deleted", 422, false, { detail: BRANCH_STAYS_REASON });
+            }
+
             await beforeWrite?.();
 
             let accepted: Pull;
@@ -330,7 +378,12 @@ export const createMergeCalls = (context: AzureContext, policies: AzurePolicies)
                 accepted = await withReason(
                     async () =>
                         await patchPull(request, ref, "merge", {
-                            completionOptions: { bypassPolicy: false, mergeStrategy: STRATEGIES[method].name },
+                            completionOptions: {
+                                bypassPolicy: false,
+                                mergeStrategy: STRATEGIES[method].name,
+                                ...(deleteSourceBranch !== undefined && { deleteSourceBranch }),
+                                ...(method === "squash" && commit !== undefined && { mergeCommitMessage: commitMessageOf(commit) }),
+                            },
                             // The host refuses the merge when the source branch is no longer at this commit.
                             lastMergeSourceCommit: { commitId: headSha },
                             status: "completed",

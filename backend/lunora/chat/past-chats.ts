@@ -8,7 +8,9 @@ import type { ThreadDoc, TypedPromptRow } from "../agent/validators";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { readMemoryEnabled } from "../memory/functions";
+import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { listsSentPrompts, sentPromptOf } from "./functions";
+import { isAppWrittenInThread } from "./lib/app-written-prompts";
 import { createLineageJudge } from "./lib/past-chat-lineage";
 import { pastChatsRefusal } from "./lib/private-chat";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX, pastChatSnippet, pastChatTitle } from "./lib/past-chat-snippet";
@@ -25,12 +27,30 @@ const PAST_CHAT_WINDOW_MAX = 400;
 /** Thread lookups that run at once inside one search. */
 const PAST_CHAT_LOOKUP_BATCH = 16;
 /**
- * `threadRelationships` reads one search may make (`past-chat-lineage.ts`: one per untagged chat on the way to a source, each
- * read once); past it an untagged chat not judged yet is no source.
+ * `threadRelationships` reads one search may make for its text matches, and at most as many again for its linked chats
+ * (`past-chat-lineage.ts`: one per untagged chat on the way to a source, each read once); past it an untagged chat not judged
+ * yet is no source.
  */
 const PAST_CHAT_LINEAGE_READS = 64;
 
-const vPastChatHit = v.object({ sentAt: v.number(), snippet: v.string(), title: v.string() });
+const vPastChatHit = v.object({
+    /** The pull request or issue the query names, on a chat found by its link to it. */
+    linked: v.optional(v.string()),
+    sentAt: v.number(),
+    /** Empty on a linked chat its person typed nothing into near the start. */
+    snippet: v.string(),
+    title: v.string(),
+});
+
+/** The tag of a chat started on a pull request (`recordWorkOnPullRequest`): the app writes its first message, the person the rest. */
+const PULL_REQUEST_CHAT_TAG = "develop";
+
+/** What tells whether a chat is one the person types into. */
+type JudgedThread = Pick<ThreadDoc, "createdBy" | "externalThreadId" | "messengerConnectionId" | "tags">;
+
+const sentAtOf = (message: TypedPromptRow): number => message.createdAt ?? message._creationTime;
+/** A branch copies its rows with the same words and send time. */
+const copyKeyOf = (message: TypedPromptRow, words: string): string => `${String(sentAtOf(message))}\u{0}${words}`;
 
 /**
  * Links only the server writes when it copies a chat's rows into a new one: a branch (`branchThread`) and a side chat
@@ -60,7 +80,11 @@ const vPastChatUnavailable = v.union(v.literal("background_run"), v.literal("mem
  * bot, as memory reads the bot's notes and the user's own; a chat with no bot (or one whose bot is gone) reads only chats
  * with no bot. A hit holds every word of the query (the last one also as the start of a longer word), as the index matches. Branch copies (the same words
  * sent at the same time) list once. `truncated` says the last index window was full and fewer hits than asked for were
- * found, so an older match may not have been searched. `preparing` says the index is still being built after a deploy, so nothing was searched yet.
+ * found, so an older match may not have been searched. `preparing` says the index is still being built after a deploy, so no words were searched yet.
+ *
+ * A query that is wholly one pull request or issue reference (`threadsLinkedToReference`) lists the chats linked to it first,
+ * under the same rules and before the text matches: each once, with what its person typed first. A pull request's own chat, which
+ * the text search leaves out for its app-written opening, counts here.
  */
 export const searchPastChats = internalQuery
     .input({
@@ -115,11 +139,11 @@ export const searchPastChats = internalQuery
         // A bot that is gone, or no longer the caller's, scopes nothing: the chat reads as one with no bot.
         const bot = current.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: current.botId, userId }) : null;
         const scopeBot = bot ? current.botId : undefined;
-        const inScope = (thread: ThreadDoc): boolean => (thread.botId ?? null) === null || thread.botId === scopeBot;
+        const inScope = (thread: Pick<ThreadDoc, "botId">): boolean => (thread.botId ?? null) === null || thread.botId === scopeBot;
         const threads = new Map<string, ThreadDoc | null>();
 
         // A chat judged by itself, with no link read: a tagged or messenger chat by its kind, an import as no source.
-        const judgedWithoutLinks = (thread: ThreadDoc): "no" | "yes" | undefined => {
+        const judgedByKind = (thread: JudgedThread): "no" | "yes" | undefined => {
             if ((thread.tags ?? []).length > 0 || thread.externalThreadId !== undefined || thread.messengerConnectionId !== undefined) {
                 return isTypedChatKind(thread) ? "yes" : "no";
             }
@@ -127,6 +151,22 @@ export const searchPastChats = internalQuery
             // An imported conversation (`chat-import/`) holds words typed elsewhere, whatever it is linked to.
             return thread.createdBy?.startsWith("import:") === true ? "no" : undefined;
         };
+        // For a chat found by its link, a pull request's own chat is one the person types into.
+        const judgedWhenLinked = (thread: JudgedThread): "no" | "yes" | undefined =>
+            judgedByKind({ ...thread, tags: (thread.tags ?? []).filter((tag) => tag !== PULL_REQUEST_CHAT_TAG) });
+
+        // It lists only what `listsSentPrompts` does (`isSearchEligible`), in every organization, as the text search below.
+        const linkedThreads = await threadsLinkedToReference(
+            context,
+            userId,
+            query,
+            undefined,
+            (thread) => thread._id !== threadId && inScope(thread) && judgedWhenLinked(thread) !== "no",
+        );
+
+        for (const { thread } of linkedThreads) {
+            threads.set(thread._id, thread as ThreadDoc);
+        }
 
         const threadOf = async (id: string): Promise<ThreadDoc | null> => {
             if (!threads.has(id)) {
@@ -140,35 +180,74 @@ export const searchPastChats = internalQuery
         // chat) as the chat it was copied from, and only while every chat on the way there is one the search may list
         // (`listsSentPrompts`): a branch made before its parent was locked, trashed or deleted holds that chat's prompts.
         // An import and a link of another kind are no source. `past-chat-lineage.ts` decides which chats to read and when.
-        const lineage = createLineageJudge(
-            {
-                judgedWithoutLinks: (id) => {
-                    const thread = threads.get(id) ?? null;
+        const lineageBy = (judged: typeof judgedByKind) =>
+            createLineageJudge(
+                {
+                    judgedWithoutLinks: (id) => {
+                        const thread = threads.get(id) ?? null;
 
-                    return thread ? judgedWithoutLinks(thread) : "no";
-                },
-                readParents: async (id) => {
-                    const links = await context.db
-                        .query("threadRelationships")
-                        .withIndex("by_thread", (q) => q.eq("threadId", id as Id<"threads">))
-                        .take(PAST_CHAT_LINKS_READ);
-                    const parents: string[] = [];
+                        return thread ? judged(thread) : "no";
+                    },
+                    readParents: async (id) => {
+                        const links = await context.db
+                            .query("threadRelationships")
+                            .withIndex("by_thread", (q) => q.eq("threadId", id as Id<"threads">))
+                            .take(PAST_CHAT_LINKS_READ);
+                        const parents: string[] = [];
 
-                    // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
-                    for (const link of links) {
-                        if (
-                            COPY_LINKS.has(link.branchType) &&
-                            (link.userId ?? userId) === userId &&
-                            listsSentPrompts(await threadOf(link.parentThreadId), userId)
-                        ) {
-                            parents.push(link.parentThreadId);
+                        // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
+                        for (const link of links) {
+                            if (
+                                COPY_LINKS.has(link.branchType) &&
+                                (link.userId ?? userId) === userId &&
+                                listsSentPrompts(await threadOf(link.parentThreadId), userId)
+                            ) {
+                                parents.push(link.parentThreadId);
+                            }
                         }
-                    }
 
-                    return parents;
+                        return parents;
+                    },
                 },
-            },
-            PAST_CHAT_LINEAGE_READS,
+                PAST_CHAT_LINEAGE_READS,
+            );
+        const lineage = lineageBy(judgedByKind);
+
+        const linkedOrder = await lineageBy(judgedWhenLinked).select(
+            linkedThreads.map(({ thread }) => {
+                return { key: thread._id, threadId: thread._id };
+            }),
+            new Set(),
+            wanted,
+        );
+        const linkedIds = new Set<string>(linkedOrder.map((index) => linkedThreads[index]!.thread._id));
+        const linkedPrompts = new Set<string>();
+        const linkedHits = await Promise.all(
+            linkedOrder.map(async (index) => {
+                const { thread, ...reference } = linkedThreads[index]!;
+                const rows = await context.runQuery(internal.agent.messages.openingTypedPrompts, { threadId: thread._id, userId });
+                const opening = rows.find((row) => {
+                    const prompt = sentPromptOf(row);
+
+                    return (
+                        prompt !== undefined &&
+                        prompt.draftFrom === undefined &&
+                        !isAppWrittenInThread({ order: row.order, text: prompt.typed }, [...(thread.tags ?? []), PULL_REQUEST_CHAT_TAG])
+                    );
+                });
+                const words = opening?.typedText ?? "";
+
+                if (opening) {
+                    linkedPrompts.add(copyKeyOf(opening, words));
+                }
+
+                return {
+                    linked: "issue" in reference ? `issue ${reference.issue}` : `pull request ${reference.repository}#${String(reference.number)}`,
+                    sentAt: opening ? sentAtOf(opening) : thread._creationTime,
+                    snippet: pastChatSnippet(words, terms),
+                    title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE),
+                };
+            }),
         );
 
         const collect = async (window: number) => {
@@ -181,12 +260,14 @@ export const searchPastChats = internalQuery
                     ? [{ message, typed: prompt.typed }]
                     : [];
             });
-            const sentAt = (message: TypedPromptRow): number => message.createdAt ?? message._creationTime;
-            // A branch copies its rows with the same words and send time: one hit per copy, and none for a copy of a prompt
-            // of the chat this answers in (its parent's or a sibling branch's row).
-            const copyKey = (message: TypedPromptRow, words: string): string => `${String(sentAt(message))}\u{0}${words}`;
-            const seen = new Set(typed.filter(({ message }) => message.threadId === threadId).map(({ message, typed: words }) => copyKey(message, words)));
-            const elsewhere = typed.filter(({ message }) => message.threadId !== threadId);
+            // One hit per copy of a branch's row, and none for a copy of a prompt of the chat this answers in (its parent's or a
+            // sibling branch's row) or of one a linked chat already shows.
+            const seen = new Set([
+                ...linkedPrompts,
+                ...typed.filter(({ message }) => message.threadId === threadId).map(({ message, typed: words }) => copyKeyOf(message, words)),
+            ]);
+            // A linked chat is listed already, once.
+            const elsewhere = typed.filter(({ message }) => message.threadId !== threadId && !linkedIds.has(message.threadId));
             const unseen = [...new Set(elsewhere.map(({ message }) => message.threadId))].filter((id) => !threads.has(id));
 
             for (let start = 0; start < unseen.length; start += PAST_CHAT_LOOKUP_BATCH) {
@@ -206,22 +287,22 @@ export const searchPastChats = internalQuery
             const candidates = elsewhere.flatMap(({ message, typed: words }) => {
                 const thread = threads.get(message.threadId) ?? null;
 
-                return listable(thread) ? [{ key: copyKey(message, words), message, thread, words }] : [];
+                return listable(thread) ? [{ key: copyKeyOf(message, words), message, thread, words }] : [];
             });
             const chosen = await lineage.select(
                 candidates.map(({ key, thread }) => {
                     return { key, threadId: thread._id };
                 }),
                 seen,
-                wanted,
+                wanted - linkedHits.length,
             );
-            const hits = chosen.map((index) => {
+            const matches = chosen.map((index) => {
                 const { message, thread, words } = candidates[index]!;
 
-                return { sentAt: sentAt(message), snippet: pastChatSnippet(words, terms), title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE) };
+                return { sentAt: sentAtOf(message), snippet: pastChatSnippet(words, terms), title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE) };
             });
 
-            return { filled, hits };
+            return { filled, hits: [...linkedHits, ...matches] };
         };
 
         try {
@@ -235,16 +316,16 @@ export const searchPastChats = internalQuery
             // A full window with every asked-for hit found is a complete answer; only one that came up short may be missing some.
             const truncated = filled && hits.length < wanted;
 
-            context.log.event("chat.search_past_chats", { listed: hits.length, truncated, widened });
+            context.log.event("chat.search_past_chats", { linked: linkedHits.length, listed: hits.length, truncated, widened });
 
             return truncated ? { hits, truncated: true as const } : { hits };
         } catch (error) {
             // After a deploy that adds `typed_text_search`, Lunora refuses the index until its backfill covers the existing
             // messages: "not ready yet", not a failure and not "no match".
             if (isSearchIndexBuilding(error)) {
-                context.log.event("chat.search_past_chats", { listed: 0, preparing: true, widened: false });
+                context.log.event("chat.search_past_chats", { linked: linkedHits.length, listed: linkedHits.length, preparing: true, widened: false });
 
-                return { hits: [], preparing: true as const };
+                return { hits: linkedHits, preparing: true as const };
             }
 
             throw error;

@@ -18,7 +18,7 @@ import { allowsNavigation, allowsRequest } from "./request-filter";
 /** An error code that is a navigation the page started elsewhere (ERR_ABORTED), not a failed load. */
 const ABORTED = -3;
 
-export const previewTitle = (host: string): string => `Preview: ${host} (a server the agent started)`;
+export const previewTitle = (host: string, isShared = false): string => `${isShared ? "Shared: " : ""}Preview: ${host} (a server the agent started)`;
 
 /** The session may reach its own origin and nothing else, and is given no permission, download or device. */
 const lockDown = (ses: Session, origin: string): void => {
@@ -142,6 +142,11 @@ export const openPreviewWindow = (target: OpenablePreview): PreviewWindowHandle 
         },
         onClosed: (listener) => {
             closed.push(listener);
+        },
+        setShared: (isShared) => {
+            if (!win.isDestroyed()) {
+                win.setTitle(previewTitle(target.host, isShared));
+            }
         },
     };
 };

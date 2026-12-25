@@ -49,7 +49,12 @@ describe("discussions", () => {
         );
 
         expect(onFiles.items.map(({ id }) => id)).toEqual([OTHER]);
-        expect(overall).toMatchObject({ endCursor: "2", hasMore: true, items: [{ canReply: true, canResolve: true, id: THREAD, isResolved: false }] });
+        expect(overall.systemNotes).toBe(1);
+        expect(overall).toMatchObject({
+            endCursor: "2",
+            hasMore: true,
+            items: [{ canReply: true, canResolve: true, id: THREAD, isResolvable: true, isResolved: false }],
+        });
         expect(overall.items[0]?.comments).toMatchObject([
             { canEdit: true, id: `${THREAD}:1126`, url: `${ORIGIN}/group/sub/project/-/merge_requests/11#note_1126` },
             { authorLogin: "root", bodyTruncated: true, id: `${THREAD}:1129` },
@@ -99,10 +104,22 @@ describe("discussions", () => {
         expect(items.map(({ canResolve }) => canResolve)).toEqual([true, false]);
     });
 
+    it.each([
+        [{ bot: true, id: 9, username: "renovate" }, true],
+        [{ bot: false, id: 9, username: "project_1_bot_x" }, undefined],
+        // A server older than 19.5 does not say; the names of token accounts are GitLab's own.
+        [{ id: 9, username: "project_123_bot_4ffca233d8298ea1" }, true],
+        [{ id: 9, username: "robot" }, undefined],
+    ])("tells whether %j is a bot", async (author, isBot) => {
+        const { overall } = await read([{ id: THREAD, notes: [note({ author })] }], {});
+
+        expect(overall.items[0]?.comments[0]?.isBot).toBe(isBot);
+    });
+
     it("cannot resolve a plain comment, and can answer it", async () => {
         const { overall } = await read([{ id: THREAD, notes: [note({ resolvable: false })] }], { [THREAD]: true });
 
-        expect(overall.items[0]).toMatchObject({ canReply: true, canResolve: false, isResolved: false });
+        expect(overall.items[0]).toMatchObject({ canReply: true, canResolve: false, isResolvable: false, isResolved: false });
     });
 });
 
@@ -155,5 +172,45 @@ describe("writing", () => {
         ])("leaves %s comment alone", async (_case, stored, status) => {
             await expect(edit(stored)).resolves.toEqual({ outcome: status, writes: [] });
         });
+    });
+});
+
+describe("the newest comment by someone else", () => {
+    const SINCE = Date.UTC(2026, 11, 2);
+    const someone = (id: number, created: string, updated: string, overrides: Record<string, unknown> = {}) =>
+        note({ author: { id: 1, username: "root" }, created_at: created, id, updated_at: updated, ...overrides });
+    const newest = async (notes: unknown[], edits: unknown = {}) => {
+        const { calls, request } = fakeHost({ "/api/graphql": { data: edits }, "/api/v4/user": { username: "user2" }, [`${MR}/notes`]: notes });
+
+        return { calls, time: await driver.newestNoteAt(request, REF, SINCE) };
+    };
+    const OLD = "2026-12-01T10:00:00Z";
+    const NEW = "2026-12-03T10:00:00Z";
+
+    it("is a new one, found in one page with the last change first", async () => {
+        const { calls, time } = await newest([someone(1, NEW, NEW)]);
+
+        expect(time).toBe(Date.parse(NEW));
+        expect(calls.find(({ path }) => path === `${MR}/notes`)?.query).toMatchObject({ order_by: "updated_at", sort: "desc" });
+        expect(calls.some(({ path }) => path === "/api/graphql")).toBe(false);
+    });
+
+    it("is an old one that was edited, also when it was resolved right after", async () => {
+        const edited = { lastEditedAt: "2026-12-02T10:00:00Z", lastEditedBy: { username: "root" } };
+
+        await expect(newest([someone(1, OLD, NEW)], { n1: edited })).resolves.toMatchObject({ time: Date.UTC(2026, 11, 2, 10) });
+    });
+
+    it.each([
+        // For a note never edited, GitLab gives the time of its last change of any kind, and nobody's name.
+        ["one that was only resolved or reopened", someone(1, OLD, NEW), { n1: { lastEditedAt: NEW, lastEditedBy: null } }],
+        ["one the user edited", someone(1, OLD, NEW), { n1: { lastEditedAt: NEW, lastEditedBy: { username: "user2" } } }],
+        ["one this account may not read", someone(1, OLD, NEW), { n1: null }],
+        ["the user's own", someone(1, NEW, NEW, { author: { id: 2, username: "user2" } }), {}],
+        ["one GitLab wrote", someone(1, NEW, NEW, { system: true }), {}],
+        ["a bot's", someone(1, NEW, NEW, { author: { id: 3, username: "project_4_bot" } }), {}],
+        ["one from before", someone(1, OLD, OLD), {}],
+    ])("is not %s", async (_name, entry, edits) => {
+        await expect(newest([entry], edits)).resolves.toMatchObject({ time: null });
     });
 });

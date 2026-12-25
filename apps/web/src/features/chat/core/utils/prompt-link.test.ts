@@ -25,6 +25,15 @@ describe(readPromptLinkSearch, () => {
     });
 });
 
+describe("the repository of a link", () => {
+    it("is taken with a prompt only, without hidden characters, and never too long a one", () => {
+        expect(readPromptLinkSearch({ prompt: "Hi", repo: " gitlab.com/group/app\u{200B} " })).toStrictEqual({ prompt: "Hi", repo: "gitlab.com/group/app" });
+        expect(readPromptLinkSearch({ repo: "octo/hello" })).toStrictEqual({});
+        expect(readPromptLinkSearch({ prompt: "Hi", repo: " " })).toStrictEqual({ prompt: "Hi" });
+        expect(readPromptLinkSearch({ prompt: "Hi", repo: "a".repeat(2049) })).toStrictEqual({ prompt: "Hi" });
+    });
+});
+
 describe(buildPromptLink, () => {
     it("copies text cut inside an emoji pair, with the replacement character for the lone half", () => {
         const link = new URL(buildPromptLink("https://app.test", { prompt: "cut \u{D83D} here" }));

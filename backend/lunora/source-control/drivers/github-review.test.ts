@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest, HostRequestOptions } from "../origin-fetch";
 import type { ReviewSubmission } from "../types";
+import type { HostDriver } from "../driver";
 import { githubDriver } from "./github";
 
 const REF = { number: 7, repository: "octo/hello" };
@@ -319,6 +320,9 @@ describe("replies and resolving", () => {
 });
 
 /** A pull request whose files GitHub tracks per viewer, behind the GraphQL operations the driver uses. */
+/** The host keeps the marks itself, so the driver has both calls. */
+const viewedDriver = githubDriver as Required<HostDriver>;
+
 const viewedHost = (initial: Record<string, string>) => {
     const state = { ...initial };
     const { request, sent } = host((call) => {
@@ -354,12 +358,12 @@ describe("viewed marks", () => {
     it("round-trips: a mark made here is on the host, and the host's state reads back", async () => {
         const { request, sent, state } = viewedHost({ "a.ts": "UNVIEWED", "b.ts": "DISMISSED", "c.ts": "VIEWED" });
 
-        await githubDriver.setViewed(request, REF, "a.ts", true);
+        await viewedDriver.setViewed(request, REF, "a.ts", true);
 
         expect(state["a.ts"]).toBe("VIEWED");
         expect(sent.find((call) => call.json.query.includes("mutation"))?.json.variables).toEqual({ path: "a.ts", pullRequestId: "PR_node" });
 
-        const page = await githubDriver.listViewed(request, REF, null);
+        const page = await viewedDriver.listViewed(request, REF, null);
 
         expect(page.items).toEqual([
             { path: "a.ts", state: "viewed" },
@@ -367,9 +371,9 @@ describe("viewed marks", () => {
             { path: "c.ts", state: "viewed" },
         ]);
 
-        await githubDriver.setViewed(request, REF, "a.ts", false);
+        await viewedDriver.setViewed(request, REF, "a.ts", false);
 
-        const { items } = await githubDriver.listViewed(request, REF, null);
+        const { items } = await viewedDriver.listViewed(request, REF, null);
 
         expect(items[0]).toEqual({ path: "a.ts", state: "unviewed" });
     });
@@ -378,7 +382,7 @@ describe("viewed marks", () => {
         const { request, sent } = viewedHost({ "a.ts": "UNVIEWED" });
         const seenBefore: string[] = [];
 
-        await githubDriver.setViewed(request, REF, "a.ts", true, async () => {
+        await viewedDriver.setViewed(request, REF, "a.ts", true, async () => {
             seenBefore.push(...sent.map((call) => (call.json.query.includes("mutation") ? "mutation" : "lookup")));
         });
 
@@ -388,7 +392,7 @@ describe("viewed marks", () => {
         const refused = viewedHost({ "a.ts": "UNVIEWED" });
 
         await expect(
-            githubDriver.setViewed(refused.request, REF, "a.ts", true, async () => {
+            viewedDriver.setViewed(refused.request, REF, "a.ts", true, async () => {
                 throw new Error("moved");
             }),
         ).rejects.toThrow("moved");
@@ -403,14 +407,14 @@ describe("viewed marks", () => {
                 : { data: { repository: { pullRequest: { id: "PR_node" } } } },
         );
 
-        await expect(githubDriver.setViewed(failing.request, REF, "a.ts", true)).rejects.toMatchObject({ status: 403 });
+        await expect(viewedDriver.setViewed(failing.request, REF, "a.ts", true)).rejects.toMatchObject({ status: 403 });
     });
 
     it("does not take a null or empty answer to the mutation for success", async () => {
         for (const data of [null, {}]) {
             const odd = host((call) => (call.json.query.includes("mutation") ? { data } : { data: { repository: { pullRequest: { id: "PR_node" } } } }));
 
-            await expect(githubDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toBeDefined();
+            await expect(viewedDriver.setViewed(odd.request, REF, "a.ts", true)).rejects.toBeDefined();
         }
     });
 });
