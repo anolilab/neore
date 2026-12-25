@@ -44,8 +44,7 @@ const vAgentKey = v.string().min(1).max(128);
 
 /** How long an ended attempt is still shown, so its reason can be read. */
 const SHOW_ENDED_MS = 10 * 60_000;
-/** Waits that found the budget full are tried again this many times, this far apart. */
-const CHAIN_RETRIES = 8;
+/** A wait that found the budget full is tried again this long after, until the attempt's own deadline. */
 const CHAIN_RETRY_MS = 1500;
 
 const vAttemptView = v.object({
@@ -295,9 +294,11 @@ export const startAgentSignIn = authMutation
         }
 
         // One sign-in at a time per computer, whichever agent: each waiting one keeps a wait call open, and the budget of two leaves room for a cancel.
-        const { page: recent } = await ctx.db.agentSignIns.findMany({ limit: 50, where: { deviceId: device._id } });
+        const running = await Promise.all(
+            (["starting", "waiting"] as const).map(async (state) => await ctx.db.agentSignIns.findMany({ limit: 20, where: { deviceId: device._id, state } })),
+        );
 
-        if (recent.some((row) => (row.state === "starting" || row.state === "waiting") && ctx.now < row.deadline)) {
+        if (running.some(({ page }) => page.some((row) => ctx.now < row.deadline))) {
             throw new LunoraError("CONFLICT", "A sign-in is running on this computer", { data: { code: AGENT_SIGN_IN_REFUSALS.RUNNING } });
         }
 
@@ -375,10 +376,10 @@ export const cancelAgentSignIn = authMutation
 /**
  * The next wait of a sign-in that is still going. Made by the backend when a start or a wait ends without an end of the attempt, so the end is learned
  * however long the person takes. Gives up (the row ends with a fixed word) when the computer cannot be reached, or the switch went off; waits for room
- * in the sign-in budget a few times first.
+ * in the sign-in budget until the attempt's deadline.
  */
 export const chainAgentSignInWait = internalMutation
-    .input({ rowId: v.id("agentSignIns"), tries: v.number() })
+    .input({ rowId: v.id("agentSignIns") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const row = await ctx.db.agentSignIns.findFirst({ where: { _id: args.rowId } });
@@ -421,8 +422,9 @@ export const chainAgentSignInWait = internalMutation
         );
 
         if ("error" in result) {
-            if (result.error === "busy" && args.tries < CHAIN_RETRIES) {
-                await ctx.scheduler.runAfter(CHAIN_RETRY_MS, internal.devices.auth.chainAgentSignInWait, { rowId: row._id, tries: args.tries + 1 });
+            // A full budget (two Checks, a cancel) says nothing about the computer: the wait is asked again until the attempt's deadline, which ends it.
+            if (result.error === "busy") {
+                await ctx.scheduler.runAfter(CHAIN_RETRY_MS, internal.devices.auth.chainAgentSignInWait, { rowId: row._id });
             } else {
                 await failAttempt(ctx, row, "unreachable", now);
             }

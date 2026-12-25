@@ -72,20 +72,29 @@ export const failAttempt = async (ctx: Pick<MutationCtx, "db">, row: Row, reason
     }
 };
 
-/** Writes what an agent said about its account for the device: one entry per agent, newest answer wins. */
+/** Writes what an agent said about its account for the device: one entry per agent, newest answer wins. `changes`: the call signed it in or out rather than asked. */
 const rememberAccount = async (
     ctx: Pick<MutationCtx, "db">,
     device: Doc<"devices">,
     agentKey: string,
     change: { canSignOut?: boolean; methods?: StatusDocument["methods"]; state: StatusDocument["state"] },
-    now: number,
+    asked: number,
+    changes: boolean,
 ): Promise<void> => {
     const known = device.agentAuth ?? [];
     const before = known.find((entry) => entry.agentKey === agentKey);
+
+    // Calls run side by side and complete in any order: an answer to a call asked before the one the entry holds is older news. Two asked in the same
+    // millisecond cannot be told apart by time, so the one that changed the account (a sign-out, a sign-in that finished) is the later: a Check that
+    // completes after it does not undo it.
+    if (before !== undefined && (asked < before.checkedAt || (asked === before.checkedAt && !changes))) {
+        return;
+    }
+
     const entry = {
         agentKey,
         canSignOut: change.canSignOut ?? before?.canSignOut ?? false,
-        checkedAt: now,
+        checkedAt: asked,
         methods: change.methods ?? before?.methods ?? [],
         state: change.state,
     };
@@ -94,13 +103,19 @@ const rememberAccount = async (
 };
 
 /** Notes that the last ask about an agent failed, with a fixed word, and leaves what it said before. */
-const rememberProblem = async (ctx: Pick<MutationCtx, "db">, device: Doc<"devices">, agentKey: string, problem: string, now: number): Promise<void> => {
+const rememberProblem = async (ctx: Pick<MutationCtx, "db">, device: Doc<"devices">, agentKey: string, problem: string, asked: number): Promise<void> => {
     const known = device.agentAuth ?? [];
     const before = known.find((entry) => entry.agentKey === agentKey);
+
+    // A failure of a call asked no later than the newest answer the entry holds does not replace it.
+    if (before !== undefined && asked <= before.checkedAt) {
+        return;
+    }
+
     const entry = {
         agentKey,
         canSignOut: before?.canSignOut ?? false,
-        checkedAt: before?.checkedAt ?? now,
+        checkedAt: before?.checkedAt ?? asked,
         methods: before?.methods ?? [],
         problem,
         state: before?.state ?? ("unknown" as const),
@@ -117,6 +132,7 @@ const applyAttempt = async (
     document: AttemptDocument,
     chain: boolean,
     now: number,
+    order: number,
 ): Promise<void> => {
     if (isTerminal(row.state) || (row.attemptId !== "" && row.attemptId !== document.attemptId)) {
         return;
@@ -142,14 +158,14 @@ const applyAttempt = async (
     });
 
     if (document.state === "signed_in") {
-        await rememberAccount(ctx, device, row.agentKey, { state: "signed_in" }, now);
+        await rememberAccount(ctx, device, row.agentKey, { state: "signed_in" }, order, true);
 
         return;
     }
 
     // The next wait is the backend's, so the attempt's end is learned however long the person takes and whether or not a tab is open.
     if (chain && (document.state === "starting" || waiting)) {
-        await ctx.scheduler.runAfter(0, internal.devices.auth.chainAgentSignInWait, { rowId: row._id, tries: 0 });
+        await ctx.scheduler.runAfter(0, internal.devices.auth.chainAgentSignInWait, { rowId: row._id });
     }
 };
 
@@ -169,10 +185,10 @@ export const onAuthCallEnded = async (ctx: Pick<MutationCtx, "db" | "scheduler">
     // A status, and a sign-out: what the agent says about its account.
     if (call.toolName === "acp_auth_status" || (call.toolName === "acp_auth_step" && input.action === "sign_out")) {
         if (document?.kind === "status") {
-            await rememberAccount(ctx, device, agentKey, document, now);
+            await rememberAccount(ctx, device, agentKey, document, call.createdAt, call.toolName === "acp_auth_step");
         } else if (document?.kind !== "attempt") {
             // A sign-in of this agent was running, so the computer answered with it instead: nothing was learned about the account, and nothing failed.
-            await rememberProblem(ctx, device, agentKey, reason, now);
+            await rememberProblem(ctx, device, agentKey, reason, call.createdAt);
         }
 
         return;
@@ -191,7 +207,7 @@ export const onAuthCallEnded = async (ctx: Pick<MutationCtx, "db" | "scheduler">
 
     if (document?.kind === "attempt") {
         // A cancel never schedules a wait: the one already open learns the end, and a second would run beside it.
-        await applyAttempt(ctx, device, row, document, input.action !== "cancel", now);
+        await applyAttempt(ctx, device, row, document, input.action !== "cancel", now, call.createdAt);
 
         return;
     }

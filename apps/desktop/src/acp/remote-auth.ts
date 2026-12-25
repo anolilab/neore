@@ -39,10 +39,14 @@ const MAX_NAME_CHARS = 80;
 const METHOD_ID = /^[\u{21}-\u{7E}]{1,128}$/u;
 const MAX_METHODS = 8;
 
+/** With the `u` flag a surrogate that has no partner is matched alone; a pair is one character and is not. */
+const UNMATCHED_SURROGATE = /[\uD800-\uDFFF]/gu;
+
 // eslint-disable-next-line no-control-regex -- control characters are what is being removed
 const CONTROL = /[\u{0}-\u{1F}\u{7F}-\u{9F}]/gu;
 
-const clean = (text: string): string => text.replaceAll(CONTROL, " ").trim().slice(0, MAX_NAME_CHARS);
+/** Whole characters only: an unmatched surrogate (a cut an earlier step made) becomes U+FFFD, and the cut falls between code points, since the core refuses an unmatched one. */
+const clean = (text: string): string => [...text.replaceAll(UNMATCHED_SURROGATE, "\u{FFFD}").replaceAll(CONTROL, " ").trim()].slice(0, MAX_NAME_CHARS).join("");
 
 /** What the agent says about its account, as the core signs it. A method whose id or name the core would refuse is left out. */
 export const statusDocument = (status: SignInStatus): string => {

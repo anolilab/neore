@@ -133,6 +133,7 @@ export const vAccountState = v.union(v.literal("signed_in"), v.literal("signed_o
 export const vAgentAuth = v.object({
     agentKey: v.string().max(128),
     canSignOut: v.boolean(),
+    /** When the call that produced this entry was asked, not when it was answered: an answer to an earlier ask than that is older news and changes nothing. */
     checkedAt: v.number(),
     methods: v.array(vAgentSignInMethod).max(8),
     problem: v.optional(v.string().max(40)),

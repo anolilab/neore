@@ -144,6 +144,11 @@ const firstOf = async (deviceId: string, list: "agents" | "attempts") => {
 
     return state?.[list][0];
 };
+const stateOfAgent = async (deviceId: string): Promise<string | undefined> => {
+    const agent = await firstOf(deviceId, "agents");
+
+    return agent?.state as string | undefined;
+};
 const view = async (deviceId: string) =>
     (await as(ownerId).query(auth.getAgentAuth as never, { deviceId } as never)) as {
         agents: { agentKey: string; methods: unknown[]; problem?: string; state?: string }[];
@@ -170,7 +175,7 @@ const runChain = async (): Promise<void> => {
     const row = await newestRow();
     const rowId = row?._id;
 
-    await harness.run(async (ctx: any) => await ctx.runMutation(auth.chainAgentSignInWait, { rowId, tries: 0 }));
+    await harness.run(async (ctx: any) => await ctx.runMutation(auth.chainAgentSignInWait, { rowId }));
 };
 
 /** Sets fields of the newest sign-in row, as a clock that moved would have. */
@@ -302,6 +307,120 @@ describe("who may ask, and what is refused before a call is signed", () => {
         expect(await rows()).toStrictEqual([expect.objectContaining({ attemptId: "", state: "starting" })]);
         await answer(deviceId, secret, callId, waiting());
         expect(await rows()).toStrictEqual([expect.objectContaining({ attemptId: "att1", link: LINK, state: "waiting" })]);
+    });
+
+    it("finds a running sign-in among many ended ones, whatever their number", async () => {
+        const { deviceId } = await checked();
+
+        await harness.run(async (ctx: any) => {
+            const callId = (await ctx.db.insert("deviceCalls", {
+                createdAt: 0,
+                deadline: 1,
+                deviceId,
+                deviceName: "Laptop",
+                envelope: "",
+                input: "",
+                signature: "",
+                status: "completed",
+                taintedBy: [],
+                toolName: "acp_auth_start",
+                userId: ownerId,
+            })) as string;
+            const base = { attemptId: "x", callId, deadline: 1, deviceId, methodName: "Device", revision: 1, startedAt: 1, updatedAt: 1, userId: ownerId };
+
+            for (let index = 0; index < 60; index += 1) {
+                await ctx.db.insert("agentSignIns", { ...base, agentKey: `ended${String(index)}`, state: "failed" });
+            }
+
+            await ctx.db.insert("agentSignIns", { ...base, agentKey: "other-agent", deadline: Date.now() + 60_000, state: "waiting" });
+        });
+        await expect(start(deviceId)).rejects.toMatchObject({ data: { code: "SIGN_IN_RUNNING" } });
+    });
+
+    it("keeps asking for the next wait while the budget is full, until the attempt's deadline ends it", async () => {
+        const { deviceId, secret } = await checked();
+        const { callId } = await start(deviceId);
+
+        await answer(deviceId, secret, callId, waiting());
+
+        // Two Checks fill the budget: the wait cannot be made yet, which says nothing about the computer.
+        await as(ownerId).mutation(auth.checkAgentAuth as never, { agentKey: AGENT, deviceId } as never);
+        await as(ownerId).mutation(auth.checkAgentAuth as never, { agentKey: AGENT, deviceId } as never);
+
+        const retries = () => harness.scheduler.list().filter((job) => job.functionPath?.includes("chainAgentSignInWait") === true).length;
+        const before = retries();
+
+        for (let round = 0; round < 12; round += 1) {
+            await runChain();
+        }
+
+        expect(await newestRow()).toMatchObject({ link: LINK, state: "waiting" });
+        expect(retries()).toBe(before + 12);
+
+        await patchRow({ deadline: Date.now() - 1 });
+        await runChain();
+        expect(await newestRow()).toMatchObject({ error: "timed_out", state: "failed" });
+    });
+
+    it("keeps a sign-out over a Check asked in the same millisecond, whichever completes last", async () => {
+        const { deviceId, secret } = await pair();
+        const ask = async () =>
+            ((await as(ownerId).mutation(auth.checkAgentAuth as never, { agentKey: AGENT, deviceId } as never)) as { callId: string }).callId;
+        const signOut = async () =>
+            ((await as(ownerId).mutation(auth.signOutAgent as never, { agentKey: AGENT, deviceId } as never)) as { callId: string }).callId;
+        const sameInstant = async (at: number, ...ids: string[]) => {
+            await harness.run(async (ctx: any) => {
+                for (const id of ids) {
+                    await ctx.db.patch("deviceCalls", id, { createdAt: at });
+                }
+            });
+        };
+
+        // The Check completes last.
+        const check = await ask();
+        const out = await signOut();
+
+        await sameInstant(Date.now() - 1000, check, out);
+        await answer(deviceId, secret, out, status("signed_out"));
+        await answer(deviceId, secret, check, status("signed_in"));
+        expect(await stateOfAgent(deviceId)).toBe("signed_out");
+
+        // The Check completes first.
+        const again = await ask();
+        const outAgain = await signOut();
+
+        await sameInstant(Date.now() - 500, again, outAgain);
+        await answer(deviceId, secret, again, status("signed_in"));
+        expect(await stateOfAgent(deviceId)).toBe("signed_in");
+        await answer(deviceId, secret, outAgain, status("signed_out"));
+        expect(await stateOfAgent(deviceId)).toBe("signed_out");
+    });
+
+    it("keeps the newest answer about an account when an older Check completes after it", async () => {
+        const { deviceId, secret } = await pair();
+        const ask = async () =>
+            ((await as(ownerId).mutation(auth.checkAgentAuth as never, { agentKey: AGENT, deviceId } as never)) as { callId: string }).callId;
+        const older = await ask();
+        const newer = await ask();
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("deviceCalls", older, { createdAt: Date.now() - 5000 });
+        });
+        await answer(deviceId, secret, newer, status("signed_out"));
+        await answer(deviceId, secret, older, status("signed_in"));
+        const afterOlder = await firstOf(deviceId, "agents");
+
+        expect(afterOlder?.state).toBe("signed_out");
+
+        // A failure of the older call does not replace it either.
+        const failing = await ask();
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("deviceCalls", failing, { createdAt: Date.now() - 9000 });
+        });
+        await answer(deviceId, secret, failing, "", "refused: sign_in_off");
+        expect(await firstOf(deviceId, "agents")).toMatchObject({ state: "signed_out" });
+        expect(await firstOf(deviceId, "agents")).not.toHaveProperty("problem");
     });
 
     it("applies the answers of an attempt the computer kept running under its id after the backend ended it and a second start took it back", async () => {

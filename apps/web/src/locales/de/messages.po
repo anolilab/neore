@@ -35282,7 +35282,7 @@ msgstr "Melde dich mit deinem Konto an, um es zu nutzen."
 #. placeholder {0}: method.name
 #: src/features/devices/components/agent-sign-in.tsx
 msgid "Sign in with {0}"
-msgstr ""
+msgstr "Mit {0} anmelden"
 
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"

@@ -1285,6 +1285,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A coding agent is being installed.");
         }
 
+        if (state.signIn?.hasRunning() === true) {
+            work.push("A coding agent is being signed in.");
+        }
+
         return work;
     });
 

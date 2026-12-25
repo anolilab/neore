@@ -217,6 +217,17 @@ export class AgentSignIn {
         return await this.probe(agentKey);
     }
 
+    /** A sign-in is running: quitting now would cut it off. */
+    public hasRunning(): boolean {
+        for (const attempt of this.attempts.values()) {
+            if (attempt.running) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Every sign-in this app run has started, running or over, until the next check of that agent. */
     public attemptsNow(): SignInAttempt[] {
         return Array.from(this.attempts, ([, attempt]) => attempt.snapshot);
@@ -467,6 +478,11 @@ export class AgentSignIn {
                         }
 
                         return loginCommand(plan, login, handshake.agentName || agentKey);
+                    }
+
+                    // Cancelled while the agent was starting: `authenticate` is not sent, or the agent would begin a login nobody is waiting for.
+                    if (attempt.signal.aborted) {
+                        throw new Error("stopped");
                     }
 
                     await Promise.race([authenticate(connection, method.id), stopped]);

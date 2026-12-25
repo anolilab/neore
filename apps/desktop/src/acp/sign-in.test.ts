@@ -627,17 +627,50 @@ describe("signing in from another device", { timeout: 30_000 }, () => {
         const { gate } = signedOutSetup();
         const { signIn } = setUp(
             { FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "browser", FAKE_AGENT_GATE: gate, FAKE_AGENT_METHODS: "browser" },
-            { linkWaitMs: 400, remoteMethods: new Map([["fake-agent", new Set(["browser"])]]) },
+            { linkWaitMs: 1500, remoteMethods: new Map([["fake-agent", new Set(["browser"])]]) },
         );
 
         signIn.start("fake", "browser", { remote: true });
         await expect.poll(stateOf(signIn), POLL).toBe("failed");
         expect(attemptOf(signIn)).toMatchObject({ reason: "no_link" });
+        // The login had started before the wait ran out (else there would be nothing to end): an empty record is a failure, not a pass.
+        expect(logged("authAgent")).not.toHaveLength(0);
 
         for (const agent of logged("authAgent")) {
             // eslint-disable-next-line no-await-in-loop -- one agent
             await expectGone(agent as number);
         }
+    });
+
+    it("sends no `authenticate` for a sign-in cancelled while the agent was still starting", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        signIn.start("fake", "device", { remote: true });
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        // The agent still finishes its handshake; it is then stopped without being asked to log in.
+        await expect.poll(() => scratch.methods().includes("initialize"), POLL).toBe(true);
+        await new Promise((resolve) => {
+            setTimeout(resolve, 200);
+        });
+        expect(scratch.methods()).not.toContain("authenticate");
+    });
+
+    it("says a sign-in is running from its start to its end, for the quit question", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: path.join(scratch.dir, "never") }, REMOTE);
+
+        expect(signIn.hasRunning()).toBe(false);
+        signIn.start("fake", "device", { remote: true });
+        expect(signIn.hasRunning()).toBe(true);
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        expect(signIn.hasRunning()).toBe(true);
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        expect(signIn.hasRunning()).toBe(false);
     });
 
     it("does not hand a sign-in started on this computer to another device", async () => {

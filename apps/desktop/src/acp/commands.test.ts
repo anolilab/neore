@@ -1494,7 +1494,7 @@ describe("a sign-in call from another device", () => {
         expect(stored).not.toContain("ABCD-1234");
 
         // The same call delivered again (its answer was lost): acknowledged without running again, and with no document to sign.
-        const again = await make(applied, { apply: () => "accepted" }).execute(envelope, "sig");
+        const again = await make(applied).execute(envelope, "sig");
 
         expect(listOf(again)).toBeUndefined();
         expect(outcomeOf(again)).toBe("accepted");

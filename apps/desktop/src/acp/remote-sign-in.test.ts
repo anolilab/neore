@@ -15,6 +15,11 @@ import type { SignInAttempt, SignInStatus } from "./sign-in";
 const SHARED_FILE = fileURLToPath(new URL("../../../../packages/device-core/tests/common/remote_sign_in.json", import.meta.url));
 const SHARED = JSON.parse(readFileSync(SHARED_FILE, "utf8")) as { agent: string; method: string }[];
 
+/** An escaped unpaired surrogate in JSON text. */
+const LONE_ESCAPE = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/iu;
+
+const UNMATCHED = /[\uD800-\uDFFF]/u;
+
 const byText = (left: string, right: string): number => left.localeCompare(right);
 
 describe("the methods another device may start", () => {
@@ -66,6 +71,25 @@ describe("the documents the calls answer with", () => {
 
         expect(document).not.toContain("sk-secret");
         expect(JSON.parse(document)).not.toHaveProperty("error");
+    });
+
+    it("cuts a method name between characters and leaves no unmatched surrogate, which the core refuses", () => {
+        // An emoji is two UTF-16 units: a cut by units at 80 would split it, and a lone half would be signed as an escape.
+        const astral = `${"x".repeat(79)}\u{1F600}more`;
+        const lone = `a\u{D83D}${"y".repeat(5)}`;
+
+        for (const name of [astral, lone]) {
+            const document = attemptDocument(attempt({ methodName: name }));
+            const parsed = JSON.parse(document) as { methodName: string };
+
+            expect(parsed.methodName).not.toMatch(UNMATCHED);
+            expect([...parsed.methodName].length).toBeLessThanOrEqual(80);
+            expect(document).not.toMatch(LONE_ESCAPE);
+        }
+
+        const kept = JSON.parse(attemptDocument(attempt({ methodName: astral }))) as { methodName: string };
+
+        expect(kept.methodName).toBe(`${"x".repeat(79)}\u{1F600}`);
     });
 
     it("cleans a method name and leaves out a method the core would refuse", () => {

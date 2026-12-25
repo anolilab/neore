@@ -46,6 +46,6 @@
   `output`**: `completeDeviceCall` skips it for these tools, `onAcpCallEnded` hands it to `onAuthCallEnded`, which writes the state to the `agentSignIns` row and
   `devices.agentAuth` (state and methods only). The `https` link and the agent's own words beside it live in the row ONLY while `state` is `waiting` and are cleared by every end
   (a terminal answer, a failed or expired call, the reaper `sweepAgentSignIns`, `revokeDevice`, the erasure); the export holds neither. `agentSignIns` stays out of `AUDIT_TABLES`,
-  and no log line, error or reason holds a field of the document: a reason is one of the fixed words. A late answer (another attempt, an older `revision`, a finished row) changes
+  and no log line, error or reason holds a field of the document: a reason is one of the fixed words. A late answer (another attempt, an older `revision`, a finished row, or a Check asked before the one `devices.agentAuth[].checkedAt` holds) changes
   nothing; one sign-in runs per computer, and a start deletes that agent's earlier rows, so an answer finds one row. The waits are the backend's (`chainAgentSignInWait`, scheduled by a start or wait that ends non-terminal); a cancel never schedules one. Never relay a pasted code:
   there is no such field. Reasoning: `docs/agents/desktop-agent-sign-in.md`.
