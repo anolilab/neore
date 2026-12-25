@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
-import ComposerContext from "./composer-context";
+import { ComposerNewChatActions } from "./composer-context";
 import { useDraftTaskStore } from "./draft-task-store";
 
 // Unit tests do not compile the Lingui macros.
@@ -131,7 +131,7 @@ vi.mock("@/features/tasks/components/task-form-dialog", () => {
 
 const open = async () => {
     useChatUIStore.setState({ composerText: "Fix the flaky test" });
-    render(<ComposerContext busy={false} textMode />);
+    render(<ComposerNewChatActions busy={false} textMode />);
     fireEvent.click(await screen.findByRole("button", { name: "Add to task" }));
     await screen.findByRole("dialog");
 };

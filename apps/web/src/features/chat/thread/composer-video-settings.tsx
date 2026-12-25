@@ -13,10 +13,14 @@ import type { FC } from "react";
 import { CinemaToggleButton } from "@/features/chat/components/cinema-studio";
 import type { VideoGenerationSettings } from "@/features/chat/core/stores/model-store";
 
+import { COMPOSER_STRIP_SELECT } from "./composer-strip-select";
+
 interface ComposerVideoSettingsProps {
     className?: string;
     disabled?: boolean;
     onSettingsChange: (settings: Partial<VideoGenerationSettings>) => void;
+    /** `main` shows what is changed most, `more` the rest. Both when left out. */
+    part?: "main" | "more";
     settings: VideoGenerationSettings;
 }
 
@@ -56,7 +60,7 @@ const AspectRatioPreview: FC<{ ratio: string }> = ({ ratio }) => {
     return <div className="border-muted-foreground/50 shrink-0 border" style={{ height: size.height, width: size.width }} />;
 };
 
-const ComposerVideoSettings: FC<ComposerVideoSettingsProps> = ({ className, disabled, onSettingsChange, settings }) => {
+const ComposerVideoSettings: FC<ComposerVideoSettingsProps> = ({ className, disabled, onSettingsChange, part, settings }) => {
     const { i18n, t } = useLingui();
 
     const aspectRatioItems = ASPECT_RATIOS.map((ratio) => {
@@ -74,75 +78,108 @@ const ComposerVideoSettings: FC<ComposerVideoSettingsProps> = ({ className, disa
         return secs > 0 ? `${mins}m${secs}s` : `${mins}m`;
     };
 
-    const triggerClass = "h-7 gap-1.5 border-border/50 px-2 text-xs";
+    const triggerClass = part === "main" ? COMPOSER_STRIP_SELECT : "h-7 gap-1.5 border-border/50 px-2 text-xs";
+    const showsMain = part !== "more";
+    const showsMore = part !== "main";
 
     return (
         <div className={clsx("flex flex-wrap items-center gap-1", className)}>
-            {/* ── Aspect ratio ── */}
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        <div className="inline-flex">
-                            <Select
-                                disabled={disabled}
-                                items={aspectRatioItems}
-                                onValueChange={(value) => onSettingsChange({ aspectRatio: value ?? undefined })}
-                                value={settings.aspectRatio}
-                            >
-                                <SelectTrigger className={triggerClass}>
-                                    <AspectRatioPreview ratio={settings.aspectRatio} />
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {ASPECT_RATIOS.map((ratio) => (
-                                        <SelectItem key={ratio.value} value={ratio.value}>
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-4">
-                                                    <AspectRatioPreview ratio={ratio.value} />
-                                                </div>
-                                                <span>{typeof ratio.label === "string" ? ratio.label : i18n._(ratio.label)}</span>
-                                                <span className="text-muted-foreground text-xs">{i18n._(ratio.description)}</span>
-                                            </div>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    }
-                />
-                <TooltipContent side="top">{t`Aspect ratio`}</TooltipContent>
-            </Tooltip>
+            {showsMain && (
+                <>
+                    {/* ── Aspect ratio ── */}
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <div className="inline-flex">
+                                    <Select
+                                        disabled={disabled}
+                                        items={aspectRatioItems}
+                                        onValueChange={(value) => onSettingsChange({ aspectRatio: value ?? undefined })}
+                                        value={settings.aspectRatio}
+                                    >
+                                        <SelectTrigger aria-label={t`Aspect ratio`} className={triggerClass}>
+                                            <AspectRatioPreview ratio={settings.aspectRatio} />
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {ASPECT_RATIOS.map((ratio) => (
+                                                <SelectItem key={ratio.value} value={ratio.value}>
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="w-4">
+                                                            <AspectRatioPreview ratio={ratio.value} />
+                                                        </div>
+                                                        <span>{typeof ratio.label === "string" ? ratio.label : i18n._(ratio.label)}</span>
+                                                        <span className="text-muted-foreground text-xs">{i18n._(ratio.description)}</span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            }
+                        />
+                        <TooltipContent side="top">{t`Aspect ratio`}</TooltipContent>
+                    </Tooltip>
+                </>
+            )}
+            {part === "main" && (
+                <Select
+                    disabled={disabled}
+                    items={DURATION_MARKS.map((duration) => {
+                        return { label: formatDuration(duration), value: String(duration) };
+                    })}
+                    onValueChange={(value) => onSettingsChange({ duration: Number(value) })}
+                    value={settings.duration === undefined ? "" : String(settings.duration)}
+                >
+                    <SelectTrigger aria-label={t`Length`} className={triggerClass}>
+                        <SelectValue placeholder={t`Length`} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {DURATION_MARKS.map((duration) => (
+                            <SelectItem key={duration} value={String(duration)}>
+                                {formatDuration(duration)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            )}
+            {part === undefined && (
+                <>
+                    <Separator className="mx-0.5 h-4" orientation="vertical" />
 
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
+                    {/* ── Duration presets (ToggleGroup — single-select) ── */}
+                    <ToggleGroup
+                        className="gap-0"
+                        disabled={disabled}
+                        onValueChange={(values) => {
+                            if (!values || values.length === 0) {
+                                return; // prevent deselection;
+                            }
 
-            {/* ── Duration presets (ToggleGroup — single-select) ── */}
-            <ToggleGroup
-                className="gap-0"
-                disabled={disabled}
-                onValueChange={(values) => {
-                    if (!values || values.length === 0) {
-                        return; // prevent deselection;
-                    }
+                            const next = values.find((v) => v !== String(settings.duration)) ?? values[0];
 
-                    const next = values.find((v) => v !== String(settings.duration)) ?? values[0];
+                            if (next !== undefined) onSettingsChange({ duration: Number(next) });
+                        }}
+                        size="default"
+                        value={settings.duration === undefined ? [] : [String(settings.duration)]}
+                        variant="outline"
+                    >
+                        {DURATION_MARKS.map((duration) => (
+                            <ToggleGroupItem key={duration} value={String(duration)}>
+                                {formatDuration(duration)}
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
 
-                    if (next !== undefined) onSettingsChange({ duration: Number(next) });
-                }}
-                size="default"
-                value={settings.duration === undefined ? [] : [String(settings.duration)]}
-                variant="outline"
-            >
-                {DURATION_MARKS.map((duration) => (
-                    <ToggleGroupItem key={duration} value={String(duration)}>
-                        {formatDuration(duration)}
-                    </ToggleGroupItem>
-                ))}
-            </ToggleGroup>
-
-            <Separator className="mx-0.5 h-4" orientation="vertical" />
-
-            {/* ── Cinema toggle ── */}
-            <CinemaToggleButton compact disabled={disabled} value={settings.cinema || { enabled: true }} />
+                    <Separator className="mx-0.5 h-4" orientation="vertical" />
+                </>
+            )}
+            {showsMore && (
+                <>
+                    {/* ── Cinema toggle ── */}
+                    <CinemaToggleButton compact disabled={disabled} value={settings.cinema || { enabled: true }} />
+                </>
+            )}
         </div>
     );
 };

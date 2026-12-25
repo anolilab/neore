@@ -368,6 +368,7 @@ msgstr "{0, plural, other {# 個のファイル}}"
 
 #. placeholder {0}: items.length
 #. placeholder {0}: option.value
+#. placeholder {0}: settings.numImages ?? 1
 #: ../../packages/ui/src/components/image-gallery.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -2976,6 +2977,10 @@ msgstr "目標はタスクをまとめるものです。進捗は完了したタ
 msgid "a goal is pinned"
 msgstr "目標がピン留めされています"
 
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "A goal is pinned: run until done"
+msgstr "目標が固定されています：完了まで続けます"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "グループチャットです。所有者の質問には、セキュリティレビュアー、パフォーマンスレビュアー、そして要点をまとめるリードの 3 つのエージェントが順番に答えます。"
@@ -5466,6 +5471,10 @@ msgstr "回答済み"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "会話を使わずに回答しました。このチャットはお使いのコンピュータ上で実行されています。"
 
+#: src/features/chat/thread/composer-trailing-controls.tsx
+msgid "Answers in"
+msgstr "回答の言語"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "並べて読める回答"
@@ -6486,6 +6495,7 @@ msgstr "自動"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -6817,7 +6827,7 @@ msgstr "バックアップモデル"
 msgid "balanced"
 msgstr "バランス型"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Balanced"
 msgstr "バランス"
 
@@ -8356,7 +8366,7 @@ msgstr "チャット"
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
-#: src/features/chat/thread/composer-search-mode.tsx
+#: src/features/chat/thread/composer.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -10232,8 +10242,8 @@ msgid "Composer"
 msgstr "コンポーザー"
 
 #: src/features/chat/thread/composer-options-overflow.tsx
-msgid "Composer options"
-msgstr "コンポーザーのオプション"
+#~ msgid "Composer options"
+#~ msgstr "コンポーザーのオプション"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10798,6 +10808,7 @@ msgstr "{name} の内容"
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/composer-context.tsx
+#: src/features/chat/thread/composer-trailing-controls.tsx
 #: src/features/settings/components/personalization/memory-types.ts
 msgid "Context"
 msgstr "コンテキスト"
@@ -13155,7 +13166,7 @@ msgstr "詳細リサーチ"
 msgid "Deep research and higher limits"
 msgstr "詳細なリサーチとより高い上限"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Deep research, many queries"
 msgstr "詳細なリサーチ、多数のクエリ"
 
@@ -19867,7 +19878,6 @@ msgstr "ページ一覧へ移動"
 msgid "Go up to {parent}"
 msgstr "{parent} へ上る"
 
-#: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -19893,8 +19903,8 @@ msgstr "目標：{goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Goal: run until done"
-msgstr "目標: 完了するまで実行"
+#~ msgid "Goal: run until done"
+#~ msgstr "目標: 完了するまで実行"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
@@ -20453,8 +20463,8 @@ msgstr "高さ"
 
 #. placeholder {0}: sessionData.user.name
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "Hello {0}! What would you like to do today?"
-msgstr "こんにちは、{0} さん！今日は何をしますか？"
+#~ msgid "Hello {0}! What would you like to do today?"
+#~ msgstr "こんにちは、{0} さん！今日は何をしますか？"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -20865,8 +20875,8 @@ msgid "Hover a day, or focus the chart and use the arrow keys."
 msgstr "日にカーソルを合わせるか、グラフにフォーカスして矢印キーを使用してください。"
 
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "How can I help you today?"
-msgstr "今日はどのようなご用件ですか？"
+#~ msgid "How can I help you today?"
+#~ msgstr "今日はどのようなご用件ですか？"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "How do I cancel?"
@@ -23435,6 +23445,10 @@ msgstr "接続されたノードの入力を使う場合は空欄のままにし
 msgid "Leave Organization"
 msgstr "組織から退出"
 
+#: src/features/chat/thread/composer-image-settings.tsx
+msgid "Leave out"
+msgstr "除外するもの"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "選択またはナビゲーションを終了"
@@ -23484,6 +23498,10 @@ msgstr "法務"
 #: src/features/auth/components/auth/gate-page.tsx
 msgid "Legal"
 msgstr "法的情報"
+
+#: src/features/chat/thread/composer-video-settings.tsx
+msgid "Length"
+msgstr "長さ"
 
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
@@ -26347,6 +26365,7 @@ msgid "More files match. Type more of the name to narrow the list."
 msgstr "ほかにも一致するファイルがあります。名前をさらに入力して絞り込んでください。"
 
 #: src/features/auth/components/settings/security/session-cell.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "More options"
 msgstr "その他のオプション"
 
@@ -28305,6 +28324,10 @@ msgstr "使われなくなったメモリはありません。"
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
 msgstr "実行はまだありません。実行を開始してすべてのケースを採点しましょう。"
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "No search"
+msgstr "検索しない"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
@@ -33229,7 +33252,7 @@ msgstr "本番利用向けの高速推論"
 msgid "Quick iteration cycles at high quality"
 msgstr "高品質での素早い反復サイクル"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Quick lookup, fewer queries"
 msgstr "簡単な調べもの、少数のクエリ"
 
@@ -34732,9 +34755,13 @@ msgstr "返信の本文"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "返信ツールは既定でオフです。接続ごとにオンにし、使用してよいグループを選択します。"
 
-#: src/features/chat/thread/composer-status-line.tsx
+#: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "返信中"
+
+#: src/features/chat/thread/composer-tray.tsx
+msgid "Replying. Open the message box"
+msgstr "返信中。メッセージ欄を開く"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -36439,6 +36466,7 @@ msgstr "検索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/develop/components/issue-list.tsx
 msgid "Search"
@@ -36504,10 +36532,14 @@ msgstr "コネクタを検索..."
 msgid "Search data..."
 msgstr "データを検索..."
 
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search depth"
+msgstr "検索の深さ"
+
 #. placeholder {0}: labels[depth]
 #: src/features/chat/thread/composer-research-depth.tsx
-msgid "Search depth: {0}"
-msgstr "検索の深さ：{0}"
+#~ msgid "Search depth: {0}"
+#~ msgstr "検索の深さ：{0}"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Search failed for \"{searchQuery}\". Try again."
@@ -36579,9 +36611,7 @@ msgstr "マイクを検索..."
 msgid "Search mode"
 msgstr "検索モード"
 
-#. placeholder {0}: currentMode.label
 #. placeholder {0}: draft.searchMode.id
-#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Search mode: {0}"
 msgstr "検索モード：{0}"
@@ -36590,6 +36620,10 @@ msgstr "検索モード：{0}"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Search mode: {0}."
 msgstr "検索モード: {0}。"
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search mode: {currentLabel}"
+msgstr "検索モード：{currentLabel}"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Search models by name, ID, or provider..."
@@ -36850,6 +36884,7 @@ msgstr "新機能を見る →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "AI ツールがコンピューターに保存しているスキルを確認し、必要なものをアカウントに取り込めます。何かを伝えたり送ったりする前にコンピューターが確認を求め、コンピューター側は何も変更されません。"
 
+#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
 msgstr "シード"
@@ -39002,6 +39037,10 @@ msgstr "一部のコメントは未読み込み"
 msgid "Some images from this run could not be saved."
 msgstr "この実行の一部の画像を保存できませんでした。"
 
+#: src/features/chat/thread/composer.tsx
+msgid "some settings are changed"
+msgstr "一部の設定が変更されています"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "一部のステップに料金データがありませんでした。合計は最小値です。"
@@ -39324,7 +39363,7 @@ msgid "speech-to-text"
 msgstr "音声からテキスト"
 
 #: src/features/chat/thread/composer-audio-settings.tsx
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Speed"
 msgstr "速度"
 
@@ -39487,7 +39526,7 @@ msgstr "標準ピン"
 msgid "Standard postcard"
 msgstr "標準ポストカード"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Standard search depth"
 msgstr "標準の検索の深さ"
 
@@ -39920,7 +39959,7 @@ msgstr "株式"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -41491,7 +41530,6 @@ msgstr "テキスト"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
-#: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -43293,8 +43331,8 @@ msgid "The most demanding software engineering tasks requiring OpenAI's maximum 
 msgstr "OpenAI の最高のコーディング能力を必要とする、最も要求の厳しいソフトウェアエンジニアリングタスク"
 
 #: src/features/chat/goal/composer-goal.tsx
-msgid "The most review rounds before it stops"
-msgstr "停止するまでの最大レビューラウンド数"
+#~ msgid "The most review rounds before it stops"
+#~ msgstr "停止するまでの最大レビューラウンド数"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The move did not finish."
@@ -45743,7 +45781,7 @@ msgstr "このワークフローは非公開にされたか、削除された可
 msgid "This worktree was kept"
 msgstr "このワークツリーは保持されました"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Thorough"
 msgstr "徹底的"
 
@@ -46242,8 +46280,8 @@ msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "ツールはそれぞれの設定で実行され、簡易チェックで低リスクの呼び出しを許可できます"
 
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Tools run without asking"
-msgstr "ツールは確認なしで実行されます"
+#~ msgid "Tools run without asking"
+#~ msgstr "ツールは確認なしで実行されます"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -47325,6 +47363,18 @@ msgstr "チャットがペアリングされるまで、ボットは非公開で
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "指定日時まで"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done"
+msgstr "完了まで"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most"
+msgstr "完了まで、最大"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "完了まで、最大{maxRounds}ラウンド"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -49192,6 +49242,14 @@ msgstr "量子コンピューティングの最新の動向は？"
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "2025 年に評価の高い生産性アプリは？"
 
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today, {firstName}?"
+msgstr "今日は何を作りますか、{firstName}さん？"
+
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today?"
+msgstr "今日は何を作りますか？"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "What blocks {name}"
 msgstr "{name} をブロックしているもの"
@@ -49557,6 +49615,7 @@ msgstr "プロジェクトはどこにありますか？"
 msgid "Where it goes"
 msgstr "保存先"
 
+#: src/features/chat/thread/composer-context.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
 msgstr "実行場所"

@@ -9,7 +9,8 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
 import { currentAccount } from "./account-identity";
-import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
+import { COMPOSER_MENU_ACTION } from "./composer-menu";
+import { ComposerMenuContext } from "./composer-menu-context";
 import { DraftTaskOwnerContext, useDraftTaskStore } from "./draft-task-store";
 
 /**
@@ -22,6 +23,7 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
     const { t } = useLingui();
     const userId = useAuthSession().data?.user?.id;
     const owner = use(DraftTaskOwnerContext);
+    const menu = use(ComposerMenuContext);
     const reading = useDraftTaskStore((state) => (owner === undefined ? false : (state.entries[owner]?.reading ?? false)));
     const ask = useDraftTaskStore((state) => state.ask);
     const unavailable = !ready || userId === undefined || owner === undefined;
@@ -29,22 +31,33 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
     return (
         <button
             aria-busy={reading || unavailable}
-            className={CONTEXT_CHIP_CLASS}
+            className={COMPOSER_MENU_ACTION}
             disabled={reading || unavailable}
             onClick={(event) => {
-                if (userId !== undefined && owner !== undefined) {
-                    // Read now, not by subscription: the row does not re-render on every key.
-                    ask({ account: currentAccount(), draft: useChatUIStore.getState().composerText, owner, projectId, trigger: event.currentTarget, userId });
+                if (userId === undefined || owner === undefined) {
+                    return;
                 }
+
+                // Read now, not by subscription: the row does not re-render on every key.
+                // The form returns focus to `trigger`, and this button is hidden once the menu around it closes.
+                ask({
+                    account: currentAccount(),
+                    draft: useChatUIStore.getState().composerText,
+                    owner,
+                    projectId,
+                    trigger: menu?.trigger.current ?? event.currentTarget,
+                    userId,
+                });
+                menu?.close();
             }}
             type="button"
         >
             {reading ? (
-                <Loader2Icon aria-hidden="true" className="size-3 shrink-0 animate-spin" />
+                <Loader2Icon aria-hidden="true" className="size-3.5 shrink-0 animate-spin" />
             ) : (
-                <ListTodoIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                <ListTodoIcon aria-hidden="true" className="size-3.5 shrink-0" />
             )}
-            <span className="@max-[22rem]/context:sr-only">{t`Add to task`}</span>
+            {t`Add to task`}
         </button>
     );
 };

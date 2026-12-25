@@ -9,7 +9,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
-import { Separator } from "@neore/ui/components/separator";
 import cn from "@neore/ui/utils/cn";
 import { ChevronDown, Sparkles } from "lucide-react";
 import type { FC } from "react";
@@ -96,12 +95,9 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
 
     return (
         <>
-            <div className="flex self-stretch py-4">
-                <Separator className="h-full" orientation="vertical" />
-            </div>
             <div className="flex items-center">
                 <TooltipIconButton
-                    className={cn("mx-0 my-4 p-2 transition-opacity ease-in", isOpen && "bg-accent text-accent-foreground")}
+                    className={cn("size-9 rounded-full max-sm:size-11", isOpen && "bg-accent text-accent-foreground")}
                     disabled={isImproving}
                     onClick={handleClick}
                     tooltip={getTooltip()}
@@ -114,7 +110,7 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                     <DropdownMenu>
                         <DropdownMenuTrigger
                             aria-label={t`Choose prompt improvement style`}
-                            className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring my-4 -ml-1 flex items-center rounded p-1 text-[10px] focus-visible:ring-1 focus-visible:outline-none"
+                            className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring -ms-1 flex items-center rounded p-1 text-[10px] focus-visible:ring-1 focus-visible:outline-none"
                             disabled={isImproving}
                             type="button"
                         >
@@ -142,9 +138,6 @@ const ComposerPromptImprovementButton: FC<ComposerPromptImprovementButtonProps> 
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}
-            </div>
-            <div className="mr-1 flex py-2">
-                <Separator className="h-6" orientation="vertical" />
             </div>
         </>
     );

@@ -368,6 +368,7 @@ msgstr "{0, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}
 
 #. placeholder {0}: items.length
 #. placeholder {0}: option.value
+#. placeholder {0}: settings.numImages ?? 1
 #: ../../packages/ui/src/components/image-gallery.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "{0, plural, one {# image} other {# images}}"
@@ -2976,6 +2977,10 @@ msgstr "Cel grupuje zadania. Jego postęp wynika z tego, ile z nich jest ukończ
 msgid "a goal is pinned"
 msgstr "cel jest przypięty"
 
+#: src/features/chat/thread/composer-status-line.tsx
+msgid "A goal is pinned: run until done"
+msgstr "Przypięto cel: działa aż do skutku"
+
 #: src/features/marketing/use-cases/visuals/group-chats-visual.tsx
 msgid "A group chat. A question from the owner is answered by three agents in turn: a security reviewer, a performance reviewer, and a lead who sums up."
 msgstr "Czat grupowy. Pytanie właściciela rozpatrują kolejno trzej agenci: recenzent bezpieczeństwa, recenzent wydajności i lider, który podsumowuje."
@@ -5466,6 +5471,10 @@ msgstr "Odpowiedziano"
 msgid "Answered without the conversation: this chat runs on your computer."
 msgstr "Odpowiedziano bez rozmowy: ten czat działa na Twoim komputerze."
 
+#: src/features/chat/thread/composer-trailing-controls.tsx
+msgid "Answers in"
+msgstr "Odpowiada w języku"
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Answers side by side"
 msgstr "Odpowiedzi obok siebie"
@@ -6486,6 +6495,7 @@ msgstr "auto"
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
@@ -6817,7 +6827,7 @@ msgstr "Modele zapasowe"
 msgid "balanced"
 msgstr "zrównoważony"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Balanced"
 msgstr "Zrównoważony"
 
@@ -8356,7 +8366,7 @@ msgstr "czat"
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
 #: src/features/chat/split/tab-info.tsx
-#: src/features/chat/thread/composer-search-mode.tsx
+#: src/features/chat/thread/composer.tsx
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/components/workspace-switch.tsx
@@ -10232,8 +10242,8 @@ msgid "Composer"
 msgstr "Kompozytor"
 
 #: src/features/chat/thread/composer-options-overflow.tsx
-msgid "Composer options"
-msgstr "Opcje kompozytora"
+#~ msgid "Composer options"
+#~ msgstr "Opcje kompozytora"
 
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Composer status"
@@ -10798,6 +10808,7 @@ msgstr "Zawartość pliku {name}"
 #: src/features/chat/host/host-context-row.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/composer-context.tsx
+#: src/features/chat/thread/composer-trailing-controls.tsx
 #: src/features/settings/components/personalization/memory-types.ts
 msgid "Context"
 msgstr "Kontekst"
@@ -13155,7 +13166,7 @@ msgstr "Pogłębione badanie"
 msgid "Deep research and higher limits"
 msgstr "Dogłębne badania i wyższe limity"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Deep research, many queries"
 msgstr "Dogłębne badanie, wiele zapytań"
 
@@ -19867,7 +19878,6 @@ msgstr "Przejdź do swoich stron"
 msgid "Go up to {parent}"
 msgstr "Przejdź wyżej do: {parent}"
 
-#: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -19893,8 +19903,8 @@ msgstr "Cel: {goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Goal: run until done"
-msgstr "Cel: działaj do skutku"
+#~ msgid "Goal: run until done"
+#~ msgstr "Cel: działaj do skutku"
 
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Goals"
@@ -20453,8 +20463,8 @@ msgstr "Wysokość"
 
 #. placeholder {0}: sessionData.user.name
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "Hello {0}! What would you like to do today?"
-msgstr "Cześć, {0}! Co chcesz dziś zrobić?"
+#~ msgid "Hello {0}! What would you like to do today?"
+#~ msgstr "Cześć, {0}! Co chcesz dziś zrobić?"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
@@ -20865,8 +20875,8 @@ msgid "Hover a day, or focus the chart and use the arrow keys."
 msgstr "Najedź na dzień lub ustaw fokus na wykresie i użyj strzałek."
 
 #: src/features/chat/thread/thread-welcome.tsx
-msgid "How can I help you today?"
-msgstr "Jak mogę ci dziś pomóc?"
+#~ msgid "How can I help you today?"
+#~ msgstr "Jak mogę ci dziś pomóc?"
 
 #: src/features/marketing/search-pages/pricing-page.tsx
 msgid "How do I cancel?"
@@ -23435,6 +23445,10 @@ msgstr "Pozostaw puste, aby użyć danych z połączonego węzła"
 msgid "Leave Organization"
 msgstr "Opuść organizację"
 
+#: src/features/chat/thread/composer-image-settings.tsx
+msgid "Leave out"
+msgstr "Pomiń"
+
 #: src/features/keyboard/hooks/use-shortcut-labels.ts
 msgid "Leave selection or navigation"
 msgstr "Wyjdź z zaznaczenia lub nawigacji"
@@ -23484,6 +23498,10 @@ msgstr "prawne"
 #: src/features/auth/components/auth/gate-page.tsx
 msgid "Legal"
 msgstr "Informacje prawne"
+
+#: src/features/chat/thread/composer-video-settings.tsx
+msgid "Length"
+msgstr "Długość"
 
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
@@ -26347,6 +26365,7 @@ msgid "More files match. Type more of the name to narrow the list."
 msgstr "Pasuje więcej plików. Wpisz więcej nazwy, aby zawęzić listę."
 
 #: src/features/auth/components/settings/security/session-cell.tsx
+#: src/features/chat/thread/composer-options-overflow.tsx
 msgid "More options"
 msgstr "Więcej opcji"
 
@@ -28305,6 +28324,10 @@ msgstr "Brak wycofanych wspomnień."
 #: src/features/evals/components/dataset-panel.tsx
 msgid "No runs yet. Start one to score every case."
 msgstr "Nie ma jeszcze przebiegów. Uruchom jeden, aby ocenić każdy przypadek."
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "No search"
+msgstr "Bez wyszukiwania"
 
 #: src/features/chat/thread/sent-secret-card.tsx
 msgid "No secret was sent."
@@ -33229,7 +33252,7 @@ msgstr "Szybkie wnioskowanie do zastosowań produkcyjnych"
 msgid "Quick iteration cycles at high quality"
 msgstr "Szybkie iteracje w wysokiej jakości"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Quick lookup, fewer queries"
 msgstr "Szybkie sprawdzenie, mniej zapytań"
 
@@ -34732,9 +34755,13 @@ msgstr "Treść odpowiedzi"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "Narzędzia odpowiedzi są domyślnie wyłączone. Włączasz je dla każdego połączenia i wybierasz, z jakich grup mogą korzystać."
 
-#: src/features/chat/thread/composer-status-line.tsx
+#: src/features/chat/thread/composer-tray.tsx
 msgid "Replying"
 msgstr "Odpowiada"
+
+#: src/features/chat/thread/composer-tray.tsx
+msgid "Replying. Open the message box"
+msgstr "Odpowiada. Otwórz pole wiadomości"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Repos, issues, PRs, and code search"
@@ -36439,6 +36466,7 @@ msgstr "szukaj"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
+#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 #: src/features/develop/components/issue-list.tsx
 msgid "Search"
@@ -36504,10 +36532,14 @@ msgstr "Szukaj konektorów..."
 msgid "Search data..."
 msgstr "Szukaj danych..."
 
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search depth"
+msgstr "Głębokość wyszukiwania"
+
 #. placeholder {0}: labels[depth]
 #: src/features/chat/thread/composer-research-depth.tsx
-msgid "Search depth: {0}"
-msgstr "Głębokość wyszukiwania: {0}"
+#~ msgid "Search depth: {0}"
+#~ msgstr "Głębokość wyszukiwania: {0}"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "Search failed for \"{searchQuery}\". Try again."
@@ -36579,9 +36611,7 @@ msgstr "Szukaj mikrofonów..."
 msgid "Search mode"
 msgstr "Tryb wyszukiwania"
 
-#. placeholder {0}: currentMode.label
 #. placeholder {0}: draft.searchMode.id
-#: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Search mode: {0}"
 msgstr "Tryb wyszukiwania: {0}"
@@ -36590,6 +36620,10 @@ msgstr "Tryb wyszukiwania: {0}"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Search mode: {0}."
 msgstr "Tryb wyszukiwania: {0}."
+
+#: src/features/chat/thread/composer-search-mode.tsx
+msgid "Search mode: {currentLabel}"
+msgstr "Tryb wyszukiwania: {currentLabel}"
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Search models by name, ID, or provider..."
@@ -36850,6 +36884,7 @@ msgstr "Zobacz, co nowego →"
 msgid "See which skills your AI tools keep on a computer, and take the ones you want into your account. The computer asks you before it tells or sends anything, and nothing on it is changed."
 msgstr "Zobacz, jakie umiejętności Twoje narzędzia AI trzymają na komputerze, i przenieś wybrane na swoje konto. Komputer pyta Cię, zanim coś przekaże lub wyśle, i nic na nim nie jest zmieniane."
 
+#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Seed"
 msgstr "Seed"
@@ -39002,6 +39037,10 @@ msgstr "część komentarzy nieodczytana"
 msgid "Some images from this run could not be saved."
 msgstr "Nie udało się zapisać niektórych obrazów z tego uruchomienia."
 
+#: src/features/chat/thread/composer.tsx
+msgid "some settings are changed"
+msgstr "niektóre ustawienia są zmienione"
+
 #: src/features/chat/thread/message-cost-badge.tsx
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Niektóre kroki nie miały danych o cenach; suma jest wartością minimalną."
@@ -39324,7 +39363,7 @@ msgid "speech-to-text"
 msgstr "mowa na tekst"
 
 #: src/features/chat/thread/composer-audio-settings.tsx
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Speed"
 msgstr "Szybkość"
 
@@ -39487,7 +39526,7 @@ msgstr "Standardowy pin"
 msgid "Standard postcard"
 msgstr "Standardowa pocztówka"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Standard search depth"
 msgstr "Standardowa głębokość wyszukiwania"
 
@@ -39920,7 +39959,7 @@ msgstr "Akcje giełdowe"
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/chat/group/group-participant-bar.tsx
 #: src/features/chat/header/direct-commit.tsx
-#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tray.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/develop/components/watched-repositories.tsx
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -41491,7 +41530,6 @@ msgstr "tekst"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
-#: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/models-page.tsx
 #: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -43293,8 +43331,8 @@ msgid "The most demanding software engineering tasks requiring OpenAI's maximum 
 msgstr "Najbardziej wymagające zadania inżynierii oprogramowania wymagające maksymalnych możliwości programistycznych OpenAI"
 
 #: src/features/chat/goal/composer-goal.tsx
-msgid "The most review rounds before it stops"
-msgstr "Maksymalna liczba rund recenzji, zanim się zatrzyma"
+#~ msgid "The most review rounds before it stops"
+#~ msgstr "Maksymalna liczba rund recenzji, zanim się zatrzyma"
 
 #: src/features/chat/move/move-copy.ts
 msgid "The move did not finish."
@@ -45743,7 +45781,7 @@ msgstr "Ten przepływ pracy mógł zostać wycofany z publikacji lub usunięty."
 msgid "This worktree was kept"
 msgstr "Ten worktree został zachowany"
 
-#: src/features/chat/thread/composer-research-depth.tsx
+#: src/features/chat/thread/research-depth.ts
 msgid "Thorough"
 msgstr "Dokładny"
 
@@ -46242,8 +46280,8 @@ msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "Narzędzia działają według własnych ustawień; szybkie sprawdzenie może zwolnić wywołania niskiego ryzyka"
 
 #: src/features/chat/thread/composer-status-line.tsx
-msgid "Tools run without asking"
-msgstr "Narzędzia działają bez pytania"
+#~ msgid "Tools run without asking"
+#~ msgstr "Narzędzia działają bez pytania"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -47325,6 +47363,18 @@ msgstr "Dopóki czat nie zostanie sparowany, bot odpowiada tylko, że jest prywa
 #: src/features/workflow/components/nodes/wait-node.tsx
 msgid "Until a date"
 msgstr "Do określonej daty"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done"
+msgstr "Do skutku"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most"
+msgstr "Do skutku, najwyżej"
+
+#: src/features/chat/goal/composer-goal.tsx
+msgid "Until done, at most {maxRounds} rounds"
+msgstr "Do skutku, najwyżej {maxRounds} rund"
 
 #: src/features/pages/components/page-tree-item.tsx
 #: src/features/pages/components/page-view.tsx
@@ -49192,6 +49242,14 @@ msgstr "Jakie są najnowsze osiągnięcia w obliczeniach kwantowych?"
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "Jakie są najlepiej oceniane aplikacje do produktywności w 2025 roku?"
 
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today, {firstName}?"
+msgstr "Co dziś robimy, {firstName}?"
+
+#: src/features/chat/thread/thread-welcome.tsx
+msgid "What are we making today?"
+msgstr "Co dziś robimy?"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "What blocks {name}"
 msgstr "Co blokuje {name}"
@@ -49557,6 +49615,7 @@ msgstr "Gdzie jest projekt?"
 msgid "Where it goes"
 msgstr "Dokąd trafia"
 
+#: src/features/chat/thread/composer-context.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
 msgstr "Gdzie działa"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useMemo, useState } from "react";
 
 import ComposerAskAside from "@/features/chat/aside/composer-ask-aside";
@@ -15,17 +15,22 @@ import usePinnedGoalShown from "@/features/chat/goal/use-pinned-goal-shown";
 
 import ComposerContextCount from "./composer-context-count";
 import ComposerLanguageSelector from "./composer-language-selector";
+import { ComposerMenuRow } from "./composer-menu";
 import type { ContextLevel } from "./composer-options-overflow";
 import ComposerOptionsOverflow from "./composer-options-overflow";
 import useResponseLanguage from "./use-response-language";
 
+const NO_ROWS: ReactNode[] = [];
+
 interface ComposerTrailingControlsProps {
     /** A reply is streaming: the pinned goal cannot change meanwhile. */
     disabled: boolean;
+    /** More rows for the menu, before its own: Auto, the finer settings of a media mode, what a new chat can do. */
+    extra?: ReactNode[];
     isAnonymous: boolean;
-    /** A phone folds the context meter into the menu too, where the row has room for the model, the mode and the goal at touch size. */
-    isPhone: boolean;
     minimal: boolean;
+    /** Says which of `extra` is not at its default, see `ComposerOptionsOverflow`. */
+    note?: string;
     /** The text mode: a goal and a side question apply to text messages only. */
     textMode: boolean;
     /** The chat's id. Unset for a chat not yet created, which has no pin and no side question. */
@@ -33,32 +38,33 @@ interface ComposerTrailingControlsProps {
 }
 
 /** How full the chat's context window is, read as the meter reads it. */
-const useContextLevel = (): ContextLevel => {
+const useContextLevel = (): { hasMeter: boolean; level: ContextLevel } => {
     const { threadId } = useChatThread();
     const usage = useThreadUsage(threadId);
     const { contextWindow } = useModelInfo(threadId);
     const share = contextWindow ? (usage?.totalTokens ?? 0) / contextWindow : 0;
 
+    const hasMeter = Boolean(contextWindow);
+
     if (share >= 1) {
-        return "full";
+        return { hasMeter, level: "full" };
     }
 
     if (share >= 0.9) {
-        return "critical";
+        return { hasMeter, level: "critical" };
     }
 
-    return share >= 0.7 ? "high" : "none";
+    return { hasMeter, level: share >= 0.7 ? "high" : "none" };
 };
 
 /**
- * The end of the composer's settings row: the context meter, and one options button holding the pinned goal, a side question and
- * the response language. On a phone the meter sits in the menu as well, and the button carries its warning.
+ * The end of the composer's settings row: one button that holds everything used now and then.
  */
-const ComposerTrailingControls: FC<ComposerTrailingControlsProps> = ({ disabled, isAnonymous, isPhone, minimal, textMode, threadId }) => {
+const ComposerTrailingControls: FC<ComposerTrailingControlsProps> = ({ disabled, extra = NO_ROWS, isAnonymous, minimal, note, textMode, threadId }) => {
     const { i18n, t } = useLingui();
     const [open, setOpen] = useState(false);
     const { isLocal } = useGoalModelTarget();
-    const contextLevel = useContextLevel();
+    const { hasMeter, level: contextLevel } = useContextLevel();
     const pinned = usePinnedGoalShown();
     const { defaultLanguage, language } = useResponseLanguage();
     // A goal needs an account and a text message in a chat that exists, and never reaches a model that runs in the browser.
@@ -75,10 +81,10 @@ const ComposerTrailingControls: FC<ComposerTrailingControlsProps> = ({ disabled,
 
     return (
         <>
-            {!isPhone && <ComposerContextCount className="px-2" />}
             <ComposerOptionsOverflow
-                contextLevel={isPhone ? contextLevel : "none"}
+                contextLevel={textMode ? contextLevel : "none"}
                 items={[
+                    ...extra,
                     pinThreadId !== undefined && <PinnedGoal disabled={disabled} key="pin" threadId={pinThreadId} />,
                     showAside && (
                         <ComposerAskAside
@@ -88,10 +94,17 @@ const ComposerTrailingControls: FC<ComposerTrailingControlsProps> = ({ disabled,
                             }}
                         />
                     ),
-                    isPhone && <ComposerContextCount className="px-2" key="meter" />,
-                    <ComposerLanguageSelector key="language" />,
+                    textMode && hasMeter && (
+                        <ComposerMenuRow key="meter" label={t`Context`}>
+                            <ComposerContextCount className="px-2" />
+                        </ComposerMenuRow>
+                    ),
+                    <ComposerMenuRow key="language" label={t`Answers in`}>
+                        <ComposerLanguageSelector />
+                    </ComposerMenuRow>,
                 ]}
                 languageName={languageName}
+                note={note}
                 onOpenChange={setOpen}
                 open={open}
                 pinnedGoal={pinThreadId !== undefined && pinned}

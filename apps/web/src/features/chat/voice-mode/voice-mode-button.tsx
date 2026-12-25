@@ -112,10 +112,11 @@ const VoiceModeButton: FC<VoiceModeButtonProps> = ({ disabled = false }) => {
                             aria-pressed={isActive}
                             className={cn(
                                 buttonVariants({ size: isActive ? "sm" : "icon", variant: isActive ? "secondary" : "ghost" }),
-                                "my-4 gap-1.5",
-                                !isActive && "size-[34px]",
+                                "gap-1.5 rounded-full",
+                                !isActive && "size-9 max-sm:size-11",
                                 indicator === "listening" && "bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700",
                             )}
+                            data-keeps-open={isActive || undefined}
                             data-state={indicator}
                             disabled={disabled && !isActive}
                             onClick={() => {
