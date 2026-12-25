@@ -28,6 +28,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
+import { MAX_SECRET_SCAN_CHARS, useHeldSecretsStore } from "@/features/chat/core/stores/held-secrets-store";
 import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
 import {
@@ -40,8 +41,11 @@ import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/sto
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { LOAD_MARKS, useLoadMark } from "@/lib/analytics/load-marks";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { showInfo } from "@/lib/toast";
 
 import type { ChatReference } from "../chat-reference";
+import { SECRET_ATTACH_FLAG } from "../use-composer-secret-review";
 import { cleanEditorText } from "./clean-editor-text";
 import { readComposerText } from "./composer-text";
 import { composerEditorAttributes } from "./editor-attributes";
@@ -57,6 +61,7 @@ import PromptHistoryKeys from "./extensions/prompt-history-keys";
 import PromptSearchKey from "./extensions/prompt-search-key";
 import PullRequestChip from "./extensions/pull-request-chip";
 import QuoteChip, { refreshQuoteChipLabels } from "./extensions/quote-chip";
+import SecretChip from "./extensions/secret-chip";
 import type { SlashCommandMatch } from "./extensions/slash-command";
 import SlashCommand from "./extensions/slash-command";
 import SubmitOnEnter from "./extensions/submit-on-enter";
@@ -143,6 +148,8 @@ export interface ComposerTiptapEditorProps {
      * (or return `false`) and Ctrl+R stays the browser's reload.
      */
     onPromptSearch?: () => boolean;
+    /** Opens the review of the secrets held out of the draft: a press on one's chip. */
+    onReviewSecrets?: () => void;
     /** Called when a chat is selected from the @ popup, to attach its text */
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
@@ -233,6 +240,7 @@ const ComposerTiptapEditor = ({
     onChange,
     onHistoryNavigate,
     onPromptSearch,
+    onReviewSecrets,
     isHistoryRecalled,
     onPaste,
     onSelectChat,
@@ -339,11 +347,19 @@ const ComposerTiptapEditor = ({
     // shortcuts read the options captured when the editor was built, so a handler assigned onto it later is lost; the
     // extensions read this ref at key time instead. No popup check here: an open popup (one with items) takes Enter, the
     // arrows and Escape on `window` in the capture phase, and a match without items must still let Enter send.
-    const keyHandlersRef = useRef({ isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit });
+    // A paste or a drop has its secrets taken out before it is in the draft (`extensions/secret-chip.ts`), in every composer.
+    const holdsSecrets = useFeatureFlagEnabled(SECRET_ATTACH_FLAG) === true;
+    const holdsSecretsRef = useRef(holdsSecrets);
+
+    useEffect(() => {
+        holdsSecretsRef.current = holdsSecrets;
+    }, [holdsSecrets]);
+
+    const keyHandlersRef = useRef({ isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onReviewSecrets, onSendAndNext, onSubmit });
 
     useLayoutEffect(() => {
-        keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit };
-    }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit]);
+        keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onReviewSecrets, onSendAndNext, onSubmit };
+    }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onReviewSecrets, onSendAndNext, onSubmit]);
 
     // Create editor
     const editor = useEditor({
@@ -456,6 +472,31 @@ const ComposerTiptapEditor = ({
                 },
             }),
             PullRequestChip,
+            // eslint-disable-next-line react-hooks/refs -- tiptap calls these options from editor events, never during render
+            SecretChip.configure({
+                labels: () => {
+                    return {
+                        gone: t`Secret no longer held`,
+                        providerKey: (provider) => t`${provider} API key`,
+                        review: t`Review the secret`,
+                        secret: t`Secret`,
+                    };
+                },
+                holdText: (text, before) => {
+                    if (!holdsSecretsRef.current) {
+                        return text;
+                    }
+
+                    if (text.length > MAX_SECRET_SCAN_CHARS) {
+                        showInfo(t`This text is too long to check for secrets, so it was not inserted.`);
+
+                        return null;
+                    }
+
+                    return useHeldSecretsStore.getState().hold(text, before).text;
+                },
+                onReview: () => keyHandlersRef.current.onReviewSecrets?.(),
+            }),
             // eslint-disable-next-line react-hooks/refs -- tiptap calls these options from editor events, never during render
             SlashCommand.configure({
                 onStateChange: handleSlashStateChange,

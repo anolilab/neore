@@ -85,6 +85,6 @@ test.describe("Public navigation", () => {
         await page.goto(PUBLIC_PATHS.models);
 
         await expect(page.getByRole("navigation").first()).toBeVisible();
-        await expect(page.getByText("Text & chat")).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Every model" })).toBeVisible();
     });
 });

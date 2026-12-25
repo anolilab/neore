@@ -55,3 +55,6 @@ export const leavePath = (d: number, { level, turn }: { level: number; turn: num
 };
 
 export const railPath = (d: number): string => `M${d} -20V${FAR}`;
+
+/** One straight fall to the left from above the drawing. The violet slat lies outermost, on the right. */
+export const fallPath = (d: number): string => `M${LEAN * 40 - d * DIAGONAL} -40L${LEAN * (40 - FAR) - d * DIAGONAL} ${FAR - 40}`;

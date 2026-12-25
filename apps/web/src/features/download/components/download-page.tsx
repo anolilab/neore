@@ -1,12 +1,12 @@
 "use client";
 
-import { Trans, useLingui } from "@lingui/react/macro";
-import { buttonVariants } from "@neore/ui/components/button";
+import { useLingui } from "@lingui/react/macro";
+import { Button, buttonVariants } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { useMemo, useSyncExternalStore } from "react";
 
-import LandingFooter from "@/features/marketing/components/landing-footer";
-import SiteHeader from "@/features/marketing/landing-chat/site-header";
+import PublicPage, { HEADING, SECTION } from "@/features/marketing/components/public-page";
+import { COLUMN } from "@/features/marketing/landing-chat/column";
 import { trackEvent } from "@/lib/analytics";
 
 import type { DesktopArch, DesktopPlatform } from "../lib/detect-platform";
@@ -30,6 +30,8 @@ const PLATFORM_NAMES: Record<Exclude<DesktopPlatform, "other">, string> = {
     macos: "macOS",
     windows: "Windows",
 };
+
+const PLATFORMS = ["macos", "windows", "linux"] as const;
 
 const INSTALLERS: Installer[] = [
     { arch: "arm64", files: "Apple Silicon (.dmg)", platform: "macos" },
@@ -59,120 +61,93 @@ const DownloadPage = () => {
 
     const primaryPlatform = detected.platform === "other" ? null : detected.platform;
 
+    const track = (platform: Exclude<DesktopPlatform, "other">, arch: DesktopArch | undefined) => {
+        trackEvent("desktop_download_clicked", { arch: arch ?? "unknown", platform });
+    };
+
     return (
-        <div className="bg-brand-white text-brand-obsidian min-h-screen">
-            <SiteHeader />
-
-            <main className="border-brand-silver container mx-auto border-x" data-nav-theme="light">
-                <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-10">
-                    <p className="text-primary-text mb-4 font-mono text-xs font-medium tracking-widest uppercase">
-                        <Trans>Desktop</Trans>
-                    </p>
-                    <h1 className="mb-4 text-4xl font-bold tracking-tight sm:text-5xl">
-                        <Trans>Download Neore for desktop</Trans>
-                    </h1>
-                    <p className="text-brand-graphite mb-10 leading-relaxed">
-                        <Trans>
-                            The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once
-                            that release is published.
-                        </Trans>
-                    </p>
-
-                    {primaryPlatform ? (
-                        <div className="mb-12">
-                            <a
-                                className={cn(buttonVariants({ size: "lg" }))}
-                                href={RELEASES_URL}
-                                onClick={() => {
-                                    trackEvent("desktop_download_clicked", {
-                                        arch: detected.arch ?? "unknown",
-                                        platform: primaryPlatform,
-                                    });
-                                }}
-                            >
-                                {t`Download for ${PLATFORM_NAMES[primaryPlatform]}`}
-                            </a>
-                            {detected.arch === undefined && (
-                                <p className="text-brand-graphite mt-3 text-sm">
-                                    <Trans>Your browser does not say which processor you have, so choose the matching installer below.</Trans>
-                                </p>
-                            )}
+        <PublicPage
+            action={
+                primaryPlatform && (
+                    <a
+                        className={cn(buttonVariants({ size: "xl" }))}
+                        href={RELEASES_URL}
+                        onClick={() => {
+                            track(primaryPlatform, detected.arch);
+                        }}
+                    >
+                        {t`Download for ${PLATFORM_NAMES[primaryPlatform]}`}
+                    </a>
+                )
+            }
+            ground="download"
+            lead={<p>{t`The desktop app gives the assistant the folders you share. It asks before it acts.`}</p>}
+            title={t`On your computer`}
+        >
+            <section aria-label={t`All installers`} className={SECTION}>
+                <div className="grid gap-x-8 gap-y-14 md:grid-cols-3">
+                    {PLATFORMS.map((platform) => (
+                        <div key={platform}>
+                            <h2 className={HEADING}>{PLATFORM_NAMES[platform]}</h2>
+                            <ul className="border-border mt-6 border-t">
+                                {INSTALLERS.filter((installer) => installer.platform === platform).map(({ arch, files }) => (
+                                    <li className="border-border flex items-center justify-between gap-4 border-b" key={arch}>
+                                        <span>{files}</span>
+                                        <a
+                                            className="focus-visible:ring-ring shrink-0 rounded-md py-3 underline underline-offset-4 outline-none focus-visible:ring-2"
+                                            href={RELEASES_URL}
+                                            onClick={() => {
+                                                track(platform, arch);
+                                            }}
+                                        >
+                                            {t`Download`}
+                                            <span className="sr-only">
+                                                {" "}
+                                                {PLATFORM_NAMES[platform]} {files}
+                                            </span>
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    ) : null}
-
-                    {/* The region exists before its message does, so a screen reader announces the change. */}
-                    <div role="status">
-                        {installed ? (
-                            <p className="text-brand-graphite mb-12 text-sm">
-                                <Trans>Neore is installed on this device.</Trans>
-                            </p>
-                        ) : null}
-                    </div>
-
-                    {!installed && canInstall ? (
-                        <div className="mb-12">
-                            <p className="text-brand-graphite mb-4 text-sm">
-                                <Trans>Or install Neore in this browser. It then opens in its own window, like an app.</Trans>
-                            </p>
-                            <button
-                                className={cn(buttonVariants({ size: "lg", variant: "outline" }))}
-                                onClick={() => {
-                                    void install();
-                                }}
-                                type="button"
-                            >
-                                <Trans>Install Neore as an app</Trans>
-                            </button>
-                        </div>
-                    ) : null}
-
-                    {!installed && !canInstall && isIos ? (
-                        <p className="text-brand-graphite mb-12 text-sm">
-                            <Trans>To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen.</Trans>
-                        </p>
-                    ) : null}
-
-                    <section aria-labelledby="all-installers-heading">
-                        <h2 className="mb-4 text-2xl font-semibold tracking-tight" id="all-installers-heading">
-                            <Trans>All installers</Trans>
-                        </h2>
-                        <ul className="divide-brand-silver border-brand-silver divide-y rounded-md border">
-                            {INSTALLERS.map((installer) => (
-                                <li className="flex items-center justify-between gap-4 px-4 py-3" key={`${installer.platform}-${installer.arch}`}>
-                                    <span className="text-sm">
-                                        <span className="font-medium">{PLATFORM_NAMES[installer.platform]}</span>
-                                        <span className="text-brand-graphite"> · {installer.files}</span>
-                                    </span>
-                                    <a
-                                        className="text-primary-text text-sm font-medium hover:underline"
-                                        href={RELEASES_URL}
-                                        onClick={() => {
-                                            trackEvent("desktop_download_clicked", {
-                                                arch: installer.arch,
-                                                platform: installer.platform,
-                                            });
-                                        }}
-                                    >
-                                        <Trans>Download</Trans>
-                                        <span className="sr-only">
-                                            {" "}
-                                            {PLATFORM_NAMES[installer.platform]} {installer.files}
-                                        </span>
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                        <p className="text-brand-graphite mt-4 text-sm">
-                            <Trans>
-                                Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published.
-                            </Trans>
-                        </p>
-                    </section>
+                    ))}
                 </div>
-            </main>
-
-            <LandingFooter />
-        </div>
+                <div className="text-muted-foreground mt-10 max-w-[70ch] space-y-3 text-pretty">
+                    <p>{t`Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published.`}</p>
+                    {primaryPlatform && detected.arch === undefined && (
+                        <p>{t`Your browser does not say which processor you have, so choose the matching installer above.`}</p>
+                    )}
+                </div>
+            </section>
+            {/* The region exists before its message does, so a screen reader announces the change. */}
+            <div className={COLUMN} role="status">
+                {installed && <p className="pt-14 text-lg">{t`Neore is installed on this device.`}</p>}
+            </div>
+            {!installed && canInstall && (
+                <section aria-labelledby="install-in-browser" className={SECTION}>
+                    <h2 className={HEADING} id="install-in-browser">
+                        {t`Or from this browser`}
+                    </h2>
+                    <p className="text-muted-foreground mt-4 mb-7 max-w-[52ch] text-lg text-pretty">
+                        {t`Or install Neore in this browser. It then opens in its own window, like an app.`}
+                    </p>
+                    <Button
+                        onClick={() => {
+                            void install();
+                        }}
+                        size="xl"
+                        variant="outline"
+                    >
+                        {t`Install Neore as an app`}
+                    </Button>
+                </section>
+            )}
+            {!installed && !canInstall && isIos && (
+                <p className={cn(COLUMN, "pt-14 text-lg text-pretty")}>
+                    {t`To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen.`}
+                </p>
+            )}
+        </PublicPage>
     );
 };
 

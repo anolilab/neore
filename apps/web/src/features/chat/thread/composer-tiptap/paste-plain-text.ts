@@ -1,10 +1,31 @@
+import { secretTokenParts } from "@neore/ai/utils";
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
+import type { Node, Schema } from "@tiptap/pm/model";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import { TextSelection } from "@tiptap/pm/state";
 
 const LINE_BREAK = /\r\n?|\n/;
+
+/** A line of a paste as the editor's nodes: text, with a chip for each token of a held secret (`extensions/secret-chip.ts`). */
+const lineNodes = (schema: Schema, line: string): Node[] => {
+    const chip = schema.nodes.secretChip;
+
+    if (!chip) {
+        return line === "" ? [] : [schema.text(line)];
+    }
+
+    // In the order they stand in the line; a secret named twice is two chips.
+    return secretTokenParts(line).flatMap(([text, id]) => [...(text === "" ? [] : [schema.text(text)]), ...(id === undefined ? [] : [chip.create({ id })])]);
+};
+
+/** `text` as a paste of it: a paragraph a line, open at both ends, so it joins the text around the caret. Every line is kept. */
+export const linesSlice = (schema: Schema, text: string): Slice => {
+    const paragraphs = text.split(LINE_BREAK).map((line) => schema.nodes.paragraph?.create(null, lineNodes(schema, line)));
+
+    return new Slice(Fragment.from(paragraphs.filter((paragraph) => paragraph !== undefined)), 1, 1);
+};
 
 /**
  * A copy from the composer puts one line break between its lines in `text/plain`, as the draft has them. With the
@@ -26,12 +47,6 @@ export const pastePlainText = (editor: Editor, text: string, at?: EditorState): 
         return false;
     }
 
-    const { paragraph } = schema.nodes;
-
-    if (!paragraph) {
-        return false;
-    }
-
     if (at) {
         if (at.doc !== tr.doc) {
             return false;
@@ -40,8 +55,7 @@ export const pastePlainText = (editor: Editor, text: string, at?: EditorState): 
         tr.setSelection(at.selection);
     }
 
-    const paragraphs = text.split(LINE_BREAK).map((line: string) => paragraph.create(null, line === "" ? null : schema.text(line)));
-    const slice = new Slice(Fragment.from(paragraphs), 1, 1);
+    const slice = linesSlice(schema, text);
 
     // Its own undo step: a paste that finishes right after typing next to it would otherwise undo with that typing.
     editor.view.dispatch(closeHistory(tr).replaceSelection(slice).scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
@@ -68,13 +82,13 @@ export const appendPlainText = (editor: Editor, text: string): boolean => {
 
     if (tr.doc.lastChild?.isTextblock) {
         if (first !== "") {
-            tr.insertText(first, tr.doc.content.size - 1);
+            tr.insert(tr.doc.content.size - 1, lineNodes(schema, first));
         }
     } else if (first !== "") {
         rest.unshift(first);
     }
 
-    const paragraphs = rest.map((line: string) => paragraph.create(null, line === "" ? null : schema.text(line)));
+    const paragraphs = rest.map((line: string) => paragraph.create(null, lineNodes(schema, line)));
 
     tr.insert(tr.doc.content.size, paragraphs);
 

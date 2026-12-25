@@ -23,8 +23,14 @@ const harness = vi.hoisted(() => {
         answeredFor: undefined as string | null | undefined,
         /** The answer holds no policy. */
         policyless: false,
+        /** The stored policy no longer parses (the server answers `unreadable`, not an error). */
+        unreadable: false,
         read: vi.fn(async (organizationId: string) => {
             const answeredFor = harness.answeredFor === undefined ? organizationId : harness.answeredFor;
+
+            if (harness.unreadable) {
+                return { organizationId: answeredFor, policy: null, revision: 4, unreadable: true as const, updatedAt: 1 };
+            }
 
             if (harness.policyless) {
                 return { organizationId: answeredFor, policy: null };
@@ -127,6 +133,7 @@ beforeEach(() => {
     harness.anonymous = false;
     harness.answeredFor = undefined;
     harness.policyless = false;
+    harness.unreadable = false;
     harness.fail = false;
     harness.organizationError = null;
     harness.organizationId = null;
@@ -274,6 +281,19 @@ describe("useEffectiveSetting", () => {
 
         expect(result.current.pending).toBe(false);
         expect(result.current.readOnly("memoryEnabled")).toBe(false);
+    });
+
+    it("treats a stored policy the server answers as unreadable as a policy that cannot be read, not as none", async () => {
+        harness.unreadable = true;
+        harness.organizationId = "org-a";
+
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        await waitFor(() => {
+            expect(result.current.unavailable).toBe(true);
+        });
+        expect(result.current.readOnly("memoryEnabled")).toBe(true);
+        expect(result.current.note("memoryEnabled")).toContain("could not be read");
     });
 
     it("reports a policy that cannot be read, and says so, instead of showing the stored value as what a run reads", async () => {

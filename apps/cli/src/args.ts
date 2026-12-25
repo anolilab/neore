@@ -25,6 +25,7 @@ export const OPTIONS = {
     limit: { type: "string" },
     model: { short: "m", type: "string" },
     "no-stream": { type: "boolean" },
+    org: { type: "string" },
     reasoning: { type: "boolean" },
     skill: { type: "string" },
     thread: { short: "t", type: "string" },
@@ -42,6 +43,7 @@ export type Flags = {
 /** Commands with subcommands, and the subcommands each accepts. */
 export const GROUPS = {
     kb: ["upload", "search", "ls"],
+    policy: ["show", "check"],
     skills: ["ls", "run"],
     tasks: ["ls", "create", "run", "status"],
     thread: ["start", "send"],
@@ -96,8 +98,17 @@ const refuseFreshElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--org` picks the organization `policy show` reads; any other command would drop it. */
+const refuseOrgElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "policy show" && flags.org !== undefined && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --org. It is for \`policy show\`.`);
+    }
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
+
+    refuseOrgElsewhere(parsed);
 
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);

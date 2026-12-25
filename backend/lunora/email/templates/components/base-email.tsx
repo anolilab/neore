@@ -1,57 +1,57 @@
-import { Body, Container, Head, Html, Img, Link, Preview, Text } from "./primitives";
 import type { ReactNode } from "react";
-import { Fragment } from "react";
 
+import { Body, Button, Container, Head, Heading, Html, Link, Preview, Section, Text } from "./primitives";
 import { styles } from "./styles";
 
 export interface BaseEmailProperties {
-    brandLogoUrl?: string;
-    brandName?: string;
-    brandTagline?: string;
     children: ReactNode;
-    footerLinks?: { href: string; text: string }[];
-    footerText?: string;
+    /** The line an inbox shows after the subject. */
     previewText: string;
+    title: ReactNode;
 }
 
-/** Hoisted so the default prop is referentially stable across renders. */
-const NO_FOOTER_LINKS: { href: string; text: string }[] = [];
+/** Every email we send: our name, what it is about, and who sent it. */
+export const BaseEmail = ({ children, previewText, title }: BaseEmailProperties) => {
+    const pageUrl = (path: string): string => new URL(path, process.env.SITE_URL ?? "http://localhost:5173").href;
 
-export const BaseEmail = ({
-    brandLogoUrl,
-    brandName = "Better Auth",
-    brandTagline = "Simple, secure authentication for your applications",
-    children,
-    footerLinks = NO_FOOTER_LINKS,
-    footerText,
-    previewText,
-}: BaseEmailProperties) => (
-    <Html>
-        <Head />
-        <Body style={styles.main}>
-            <Preview>{previewText}</Preview>
-            <Container style={styles.container}>
+    return (
+        <Html>
+            <Head />
+            <Body style={styles.main}>
+                <Preview>{previewText}</Preview>
+                <Container style={styles.container}>
+                    <Text style={styles.name}>Neore</Text>
+                    <Heading style={styles.h1}>{title}</Heading>
+                    {children}
+                    <Text style={styles.footer}>
+                        Sent by Neore.{" "}
+                        <Link href={pageUrl("/datenschutz")} style={{ ...styles.link, color: styles.footer.color }}>
+                            Privacy
+                        </Link>
+                        {" and "}
+                        <Link href={pageUrl("/impressum")} style={{ ...styles.link, color: styles.footer.color }}>
+                            imprint
+                        </Link>
+                    </Text>
+                </Container>
+            </Body>
+        </Html>
+    );
+};
+
+/** The one thing to do, and its address for a client that shows no button. */
+export const EmailAction = ({ children, href }: { children: ReactNode; href: string }) => (
+    <>
+        <Section style={{ margin: "24px 0 0" }}>
+            <Button href={href} style={styles.action}>
                 {children}
-
-                {brandLogoUrl && <Img alt={`${brandName} Logo`} height="32" src={brandLogoUrl} width="32" />}
-
-                <Text style={styles.footer}>
-                    {footerLinks.map((link, index) => (
-                        <Fragment key={link.href}>
-                            <Link href={link.href} style={{ ...styles.link, color: "#898989" }} target="_blank">
-                                {link.text}
-                            </Link>
-                            {index < footerLinks.length - 1 && " • "}
-                        </Fragment>
-                    ))}
-                    {footerLinks.length > 0 && <br />}
-                    {footerText || (
-                        <>
-                            {brandName},{brandTagline.toLowerCase()}
-                        </>
-                    )}
-                </Text>
-            </Container>
-        </Body>
-    </Html>
+            </Button>
+        </Section>
+        <Text style={{ ...styles.quiet, wordBreak: "break-all" }}>
+            Or open this address:{" "}
+            <Link href={href} style={{ ...styles.link, color: styles.quiet.color }}>
+                {href}
+            </Link>
+        </Text>
+    </>
 );

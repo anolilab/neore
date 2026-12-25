@@ -235,6 +235,20 @@ const AcceptInvitationCard = ({ className, classNames }: AcceptInvitationCardPro
         return <AcceptInvitationSkeleton className={className} classNames={classNames} />;
     }
 
+    // A guest has no address, so the backend would call the invitation unknown.
+    if (sessionData.user.isAnonymous) {
+        const here = `/auth/accept-invitation/${invitationId}`;
+
+        return (
+            <div className="flex flex-col items-start gap-6">
+                <p className="text-muted-foreground text-base">{t`You are browsing as a guest. Sign in with the email address this invitation was sent to.`}</p>
+                <a className="text-base font-medium underline underline-offset-4" href={`/auth/sign-in?redirectTo=${encodeURIComponent(here)}`}>
+                    {t`Sign in`}
+                </a>
+            </div>
+        );
+    }
+
     return <AcceptInvitationContent className={className} classNames={classNames} invitationId={invitationId} />;
 };
 

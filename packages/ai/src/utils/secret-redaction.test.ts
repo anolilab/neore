@@ -321,6 +321,16 @@ describe("redactSecrets", () => {
     });
 });
 
+describe("labels joined on one line", () => {
+    it("reads each value up to the next label", () => {
+        const value = ["Summer", "2024"].join("");
+
+        expect(redactSecrets(`api_key: ${value};token: ${value}`)).toBe(`api_key: ${REDACTED};token: ${REDACTED}`);
+        expect(redactSecrets(`api_key=${value},secret=${value}`)).toBe(`api_key=${REDACTED},secret=${REDACTED}`);
+        expect(redactSecrets(`token: ${value};x=1`)).toBe(`token: ${REDACTED}`);
+    });
+});
+
 describe(redactMultilineSecrets, () => {
     const LABEL = join("DB_", "PASSWORD=");
     const FACT = "The user likes green tea";

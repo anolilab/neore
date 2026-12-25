@@ -10,8 +10,7 @@ import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import useCheckout from "@/features/billing/hooks/use-checkout";
 
 import Answer from "./answer";
-
-const SALES_EMAIL = "sales@neore.ai";
+import { SALES_HREF } from "./site-links";
 
 /** The button of a paid plan: sign up, sign in once registration is known to be by invitation, or upgrade when signed in. */
 const PaidPlanButton: FC<{ plan: "pro" | "team"; signUpLabel: string }> = ({ plan, signUpLabel }) => {
@@ -78,7 +77,7 @@ const PricingAnswer: FC = () => {
         },
         {
             action: (
-                <a className={cn(buttonVariants({ size: "xl", variant: "outline" }))} href={`mailto:${SALES_EMAIL}`}>
+                <a className={cn(buttonVariants({ size: "xl", variant: "outline" }))} href={SALES_HREF}>
                     {t`Contact sales`}
                 </a>
             ),

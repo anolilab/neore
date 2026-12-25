@@ -22,6 +22,8 @@ pub mod acp_install;
 #[cfg(feature = "keychain")]
 pub mod acp_install_npm;
 #[cfg(feature = "keychain")]
+pub mod acp_install_uv;
+#[cfg(feature = "keychain")]
 pub mod acp_move;
 pub mod acp_permission;
 pub mod acp_question;
