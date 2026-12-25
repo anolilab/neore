@@ -275,6 +275,7 @@ const OWNER_TABLES = [
     "userSkills",
     "watchedRepositories",
     "workflowExecutions",
+    "workflowPools",
     "workflowPresence",
     "workflowVersions",
 ] as const;

@@ -2672,10 +2672,14 @@ export const schema = defineSchema({
         dueAt: v.optional(v.number()),
         error: v.optional(v.string()),
         executionId: v.id("workflowExecutions"),
+        // The step is `ready` but a limit is full; the next step that ends sends its job (`workflow/engine.ts`).
+        held: v.optional(v.boolean()),
         input: v.optional(v.any()),
         nodeId: v.string(),
         nodeType: v.string(),
         output: v.optional(v.any()),
+        // The person's shared limit this step counts against (`workflowPools`).
+        pool: v.optional(v.string()),
         // An agent step's instructions as they were sent, with secrets redacted, and the chat it ran in.
         prompt: v.optional(v.string()),
         // What an ask step put to its owner, with its placeholders filled.
@@ -6114,9 +6118,13 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user", ["userId"])
         .index("by_status", ["status"])
+        .index("by_user_and_status", ["userId", "status"])
         .index("by_status_and_deadlineAt", ["status", "deadlineAt"])
         .index("by_project", ["projectId"])
         .index("by_project_and_status", ["projectId", "status"]),
+
+    // A limit steps share by naming it: at most `limit` of them run at once, over all of the person's runs.
+    workflowPools: defineTable({ limit: v.number(), name: v.string(), userId: v.string() }).shardBy("userId").index("by_user_and_name", ["userId", "name"]),
 
     workflowPresence: defineTable({
         cursorPosition: v.optional(v.union(v.object({ x: v.number(), y: v.number() }), v.null())),

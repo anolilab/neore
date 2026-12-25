@@ -946,6 +946,9 @@ for a schema table that is neither policed nor listed:
 | `workflow_gallery.unpublishWorkflow` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_gallery.updateGalleryMeta` | mutation | authMutation + RL | projects | row.userId == caller | ok |
 | `workflow_generate.generateWorkflowFromPrompt` | action | authAction + RL | — | caller-scoped (ctx.user) | accepted — rate-limited; platform-paid |
+| `workflow_pools.deletePool` | mutation | authMutation + RL | workflowPools | caller-scoped (ctx.user) | ok |
+| `workflow_pools.listPools` | query | authQuery | workflowPools | caller-scoped (ctx.user) | ok |
+| `workflow_pools.setPool` | mutation | authMutation + RL | workflowPools | caller-scoped (ctx.user) | ok |
 | `workflow_presence.checkNodeLock` | query | authQuery | projects | workflow owner; row.userId == caller | ok |
 | `workflow_presence.disconnect` | mutation | authMutation | — | row.userId == caller | ok |
 | `workflow_presence.heartbeat` | mutation | authMutation | projects, workflowPresence | workflow owner; row.userId == caller | accepted — no rate limit; own rows only |
