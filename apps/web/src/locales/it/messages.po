@@ -5740,6 +5740,7 @@ msgstr "Approvazioni in Neore: uno strumento impostato su Chiedi si ferma prima 
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread/tool-approval-view.tsx
+#: src/features/develop/components/approve-action.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -5806,6 +5807,10 @@ msgstr "Approvata e non in bozza. Le protezioni del branch non vengono verificat
 msgid "Approved automatically — low risk"
 msgstr "Approvato automaticamente: rischio basso"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Approved by you"
+msgstr "Approvato da te"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "approved hosts"
 msgstr "host approvati"
@@ -5822,6 +5827,7 @@ msgstr "Configurazioni di repository approvate"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 #: src/features/chat/thread-list/components/review-approval.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/develop/components/approve-action.tsx
 msgid "Approving…"
 msgstr "Approvazione in corso…"
 
@@ -10340,6 +10346,10 @@ msgstr "Configurato"
 msgid "Confirm"
 msgstr "Conferma"
 
+#: src/features/develop/components/approve-action.tsx
+msgid "Confirm approval"
+msgstr "Conferma approvazione"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Confirm before archiving a chat"
 msgstr "Conferma prima di archiviare una chat"
@@ -11480,6 +11490,10 @@ msgstr "Impossibile compattare la conversazione. Riprova."
 #: src/features/develop/components/checks-tab.tsx
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "Impossibile confermare che {0} sia stato riavviato. Controlla su {hostLabel} prima di riprovare."
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Could not confirm that the approval was posted. Check on {hostLabel} before you try again."
+msgstr "Impossibile confermare che l’approvazione sia stata pubblicata. Controlla su {hostLabel} prima di riprovare."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
@@ -18556,6 +18570,10 @@ msgstr "Trovare, leggere e confrontare fonti."
 #: src/features/workflow/types/index.ts
 msgid "Fine-tune CFG scale, sampler, scheduler, and seed"
 msgstr "Regola con precisione scala CFG, sampler, scheduler e seed"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Finish review"
+msgstr "Completa la revisione"
 
 #. placeholder {0}: pending.name
 #: src/features/skills/components/skill-builder-setup.tsx
@@ -28895,6 +28913,10 @@ msgstr "Niente da interrompere: quell’esecuzione era già terminata."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "Nothing was archived. Try again."
 msgstr "Nessuna chat è stata archiviata. Riprova."
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Nothing was posted. Try again in a moment."
+msgstr "Non è stato pubblicato nulla. Riprova tra un momento."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Nothing. The import is in the free plan, which has 20 messages a day. Pro has 1,000 and every model, for $20 a month."
@@ -50299,6 +50321,10 @@ msgstr "Ricevi una notifica quando un’esecuzione termina, richiede la tua revi
 msgid "You handed the browser back to the agent."
 msgstr "Hai restituito il browser all'agente."
 
+#: src/features/develop/components/approve-action.tsx
+msgid "You have a review of this change under way. Finish or discard it first. Nothing was posted."
+msgstr "Hai una revisione di questa modifica in corso. Completala o scartala prima. Non è stato pubblicato nulla."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "You have as many suggestions waiting as you can. Withdraw one first."
 msgstr "Hai il massimo di suggerimenti in attesa. Ritirane uno prima."
@@ -51104,6 +51130,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "La tua domanda a parte"
+
+#: src/features/develop/components/approve-action.tsx
+msgid "Your sign-in changed before the approval was sent. Nothing was posted."
+msgstr "L’accesso è cambiato prima dell’invio dell’approvazione. Non è stato pubblicato nulla."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Your sign-in to {host} has expired. Connect it again in Settings."

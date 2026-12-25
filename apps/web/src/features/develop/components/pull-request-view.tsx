@@ -20,6 +20,7 @@ import { DEVELOP_TABS } from "../lib/search";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { HostTextContext } from "../lib/use-media";
 import { useRequestNoun } from "../lib/use-request-noun";
+import ApproveAction from "./approve-action";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
 import Conversation from "./conversation";
@@ -128,6 +129,7 @@ const PullRequestView = ({
 
     // A successful refresh takes the focused header Try again button away: focus that was on it and fell to the document goes to the header.
     const header = useRef<HTMLElement>(null);
+    const reviewPanel = useRef<HTMLDivElement>(null);
     const views = useRef<HTMLDivElement>(null);
     // The tab a row of the readiness card leads to, until its panel is on screen: the tabs sit below, so the reader is taken there.
     const goingTo = useRef<DevelopTab | null>(null);
@@ -290,6 +292,25 @@ const PullRequestView = ({
                             <ExternalLink aria-hidden className="size-3" />
                         </a>
                     )}
+                    {detail.state === "open" && !detail.draft && (
+                        <ApproveAction
+                            address={address}
+                            authorLogin={detail.authorLogin}
+                            baseBranch={detail.baseBranch}
+                            baseSha={detail.baseSha ?? ""}
+                            capabilities={host.capabilities}
+                            hasTypedSummary={(scope.summary ?? "").trim() !== ""}
+                            headSha={detail.headSha}
+                            hostLabel={host.label}
+                            // Another version of the change is another approval to confirm.
+                            key={`${detail.headSha}|${detail.baseBranch}|${detail.baseSha ?? ""}`}
+                            onFinishReview={() => {
+                                reviewPanel.current?.scrollIntoView({ block: "start" });
+                                reviewPanel.current?.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
+                            }}
+                            stale={comparisonUnconfirmed}
+                        />
+                    )}
                 </div>
                 <h2 className="text-lg font-semibold break-words" id="develop-pr-title">
                     {detail.title}
@@ -374,17 +395,19 @@ const PullRequestView = ({
                     title: detail.title,
                 }}
             />
-            <ReviewPanel
-                address={address}
-                baseBranch={detail.baseBranch}
-                baseSha={detail.baseSha ?? ""}
-                capabilities={host.capabilities}
-                headSha={detail.headSha}
-                hostLabel={host.label}
-                requestNoun={requestNoun}
-                stale={comparisonUnconfirmed}
-                summary={holdSummary}
-            />
+            <div className="focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-2" ref={reviewPanel} tabIndex={-1}>
+                <ReviewPanel
+                    address={address}
+                    baseBranch={detail.baseBranch}
+                    baseSha={detail.baseSha ?? ""}
+                    capabilities={host.capabilities}
+                    headSha={detail.headSha}
+                    hostLabel={host.label}
+                    requestNoun={requestNoun}
+                    stale={comparisonUnconfirmed}
+                    summary={holdSummary}
+                />
+            </div>
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>
             ) : (

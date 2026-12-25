@@ -6,10 +6,11 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { HostApiError } from "./origin-fetch";
-import { getReviewStanding, getReviewThreads, setFileViewed, submitReview } from "./review-functions";
+import { approvePullRequest, getReviewStanding, getReviewThreads, setFileViewed, submitReview } from "./review-functions";
 
 const { sessionFrom, standing } = vi.hoisted(() => {
     return {
@@ -46,6 +47,14 @@ vi.mock("../connectors/lib/github-token", async (importOriginal) => {
             return { accessToken: "token", renew: async () => renewed };
         },
     };
+});
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/internal", async (importOriginal) => {
+    const { registeredApi } = await import("../../test/registered-api");
+
+    return registeredApi(await importOriginal(), registry);
 });
 
 // The claim and release are internal mutations the in-process harness cannot reach: the port wiring under test is the post, so the draft's
@@ -93,7 +102,32 @@ vi.mock("./read-host", async (importOriginal) => {
     };
 });
 
+const reviewInternal = await import("./review-internal");
+const { filedRepoOf, hostOriginOf } = await import("./host-drivers");
+
+registerModule(registry, "source_control_review_internal", reviewInternal);
+
 let harness: ReturnType<typeof lunoraTest>;
+
+/** The person's own draft of the pull request under test. */
+const insertDraft = async (draft: Record<string, unknown>) => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("reviewDrafts", {
+            body: "",
+            comments: [],
+            commitId: "a".repeat(40),
+            createdAt: Date.now(),
+            hostOrigin: hostOriginOf("octo/hello"),
+            number: 7,
+            repository: filedRepoOf("octo/hello"),
+            revision: 1,
+            updatedAt: Date.now(),
+            userId: "user-a",
+            verdict: null,
+            ...draft,
+        });
+    });
+};
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
@@ -138,8 +172,25 @@ describe("where the reviews stand", () => {
             total: 2,
         });
 
-        expect(await readStanding()).toEqual({ approvals: 1, changesRequested: 0, complete: true, earlierApprovals: 1, status: "ok", undatedApprovals: 0 });
+        vi.spyOn(DEVELOP_DRIVER, "readLogin").mockResolvedValue("Ann");
+
+        expect(await readStanding()).toEqual({
+            approvals: 1,
+            changesRequested: 0,
+            complete: true,
+            earlierApprovals: 1,
+            status: "ok",
+            undatedApprovals: 0,
+            viewer: { login: "Ann", verdict: "approved" },
+        });
         expect(listReviews.mock.calls[0]?.[2]).toEqual({ commits: true });
+    });
+
+    it("still counts the reviews when the host does not say who the user is", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "listReviews").mockResolvedValue({ items: [], total: 0 });
+        vi.spyOn(DEVELOP_DRIVER, "readLogin").mockRejectedValue(new Error("no"));
+
+        expect(await readStanding()).toMatchObject({ approvals: 0, status: "ok", viewer: null });
     });
 
     it("is not asked of a host that does not offer it", async () => {
@@ -388,5 +439,72 @@ describe("a review posted against the comparison the reviewer confirmed", () => 
 
             expect(await submit(seen)).toMatchObject({ status: "ok" });
         });
+    });
+});
+
+describe("an approval sent on its own", () => {
+    const seen = { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) };
+    const approve = async (extra: Record<string, unknown> = {}) =>
+        (await harness
+            .withIdentity({ userId: "user-a" })
+            .action(approvePullRequest as never, { confirmedBy: "user-a", expected: seen, number: 7, repository: "octo/hello", ...extra } as never)) as any;
+
+    beforeEach(() => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("posts an approval of the version the reviewer saw, with no text and no comment", async () => {
+        const post = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.com/r/1" });
+
+        await insertDraft({ verdict: "approve" });
+        expect(await approve()).toEqual({ reviewUrl: "https://example.com/r/1", status: "ok" });
+        expect(post.mock.calls[0]?.[2]).toMatchObject({ body: "", comments: [], commitId: seen.headSha, verdict: "approve" });
+
+        // Chosen in the panel and now said: it does not stay there to be posted again.
+        const left = await harness.run(async (ctx: any) => await ctx.db.reviewDrafts.findFirst({ where: { userId: "user-a" } }));
+
+        expect(left).toBeNull();
+    });
+
+    it("is refused, with nothing posted, while a review is under way, for another account, and once the change has moved on", async () => {
+        const post = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        expect(await approve({ confirmedBy: "user-b" })).toMatchObject({ status: "rejected" });
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, headSha: "b".repeat(40) });
+        expect(await approve()).toMatchObject({ status: "rejected" });
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        await insertDraft({ comments: [{ body: "x", createdAt: 1, id: "c", line: 1, path: "a.ts", side: "new", startLine: null }] });
+        expect(await approve()).toEqual({ status: "review_started" });
+        expect(post).not.toHaveBeenCalled();
+    });
+});
+
+describe("a review under way", () => {
+    const ask = async (draft: Record<string, unknown> | null) => {
+        if (draft !== null) {
+            await insertDraft(draft);
+        }
+
+        return (await harness.run(
+            async (ctx: any) =>
+                await ctx.runQuery(reviewInternal.hasReviewUnderWay as never, { number: 7, repository: "octo/hello", userId: "user-a" } as never),
+        )) as boolean;
+    };
+
+    it.each([
+        ["no draft", null, false],
+        ["an approval chosen and nothing else", { verdict: "approve" }, false],
+        ["a summary", { body: "Nearly", verdict: "approve" }, true],
+        ["another verdict", { verdict: "request_changes" }, true],
+        ["a comment", { comments: [{ body: "x", createdAt: 1, id: "c", line: 1, path: "a.ts", side: "new", startLine: null }] }, true],
+        ["one that is being posted", { submittingAt: Date.now(), verdict: "approve" }, true],
+    ])("is told by %s", async (_name, draft, expected) => {
+        expect(await ask(draft)).toBe(expected);
     });
 });
