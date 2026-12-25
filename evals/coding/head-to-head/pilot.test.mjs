@@ -6,7 +6,7 @@ import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
-import { gate, loadPlan, remaining, spentBy } from "./pilot.mjs";
+import { gate, loadPlan, remaining, spentBy, weightOf } from "./pilot.mjs";
 
 const plan = loadPlan();
 
@@ -80,7 +80,9 @@ describe("pilot.mjs", () => {
         const fine = gate(plan, fresh);
 
         assert.equal(fine.ok, true, fine.lines.join("\n"));
-        assert.ok(Math.abs(fine.projectedUsd - (2.1 / 3 + 4 / 3 + 2.4 / 3) * plan.runsPerAgent) < 1e-9);
+        const scale = weightOf(plan, [...plan.stage1, ...plan.stage2, ...plan.repeat]) / weightOf(plan, plan.stage1);
+
+        assert.ok(Math.abs(fine.projectedUsd - (2.1 + 4 + 2.4) * scale) < 1e-9);
 
         put(first, 9, 3);
 

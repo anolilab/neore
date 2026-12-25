@@ -15,5 +15,10 @@
     },
     "stage1": ["a-py-click-wrap-words", "b-py-click-long-session", "c-go-01-store-get-ok"],
     "stage2": ["a-go-spork-bench-driver-age", "a-go-spork-engine-gpu-age", "b-py-click-duration-session", "c-py-02-fallback-colon", "c-rs-04-alias-recover"],
-    "repeat": ["a-py-click-wrap-words", "a-go-spork-engine-gpu-age"]
+    "repeat": ["a-py-click-wrap-words", "a-go-spork-engine-gpu-age"],
+    "trackWeights": {
+        "a": 1,
+        "b": 16,
+        "c": 0.6
+    }
 }

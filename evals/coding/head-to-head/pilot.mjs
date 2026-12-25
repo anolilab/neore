@@ -64,9 +64,12 @@ export const remaining = (plan, pilot, agent) => {
 };
 
 /**
- * The first-stage gate: what stage one cost per run, scaled to the pilot's runs for each agent, must project under the ceiling in all and under each agent's share.
+ * The first-stage gate: what stage one cost, scaled to the pilot's runs by the weight of their tracks for each agent, must project under the ceiling in all and under each agent's share.
  * Returns `{ ok, lines, projectedUsd }`.
  */
+/** The weight of a list of tasks: the sum of the weight of each one's track (the first letter of its id). */
+export const weightOf = (plan, ids) => ids.reduce((sum, id) => sum + (plan.trackWeights?.[id[0]] ?? 1), 0);
+
 export const gate = (plan, pilot) => {
     const lines = [];
     let projected = 0;
@@ -83,13 +86,15 @@ export const gate = (plan, pilot) => {
             continue;
         }
 
-        const total = (spent / runs) * plan.runsPerAgent;
+        // Stage one holds one run of each track, and a long session costs many times what a fix does, so what a run costs on average says little about the rest: the pilot's cost is stage one's
+        // scaled by the weight of the tracks the whole pilot runs against the weight of the tracks stage one ran (`trackWeights`, from the measured cost of a run of each track).
+        const total = (spent * weightOf(plan, [...plan.stage1, ...plan.stage2, ...plan.repeat])) / weightOf(plan, plan.stage1);
         const within = total <= settings.shareUsd;
 
         projected += total;
         ok &&= within;
         lines.push(
-            `${agent}: stage one ${String(runs)} runs, $${spent.toFixed(2)}; the pilot's ${String(plan.runsPerAgent)} runs project to $${total.toFixed(2)} (share $${String(settings.shareUsd)}${within ? "" : ", OVER"})`,
+            `${agent}: stage one ${String(runs)} runs, $${spent.toFixed(2)}; the pilot's ${String(plan.runsPerAgent)} runs (weighted by track) project to $${total.toFixed(2)} (share $${String(settings.shareUsd)}${within ? "" : ", OVER"})`,
         );
     }
 

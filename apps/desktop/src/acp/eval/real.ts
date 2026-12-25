@@ -29,8 +29,8 @@ export const MARKER = ".real-build.json";
 /** How long one prompt of a task of the track may run (the plan's step 6): 10 minutes for a pull request, 25 for a long session, 15 for a fixture. */
 export const PROMPT_LIMITS_MS: Readonly<Record<RealTrack, number>> = { a: 600_000, b: 1_500_000, c: 900_000 };
 
-/** The most one run may cost, by track (dollars): the pilot's per-run caps, 3 for a bug fix or a fixture and 4 for a long session. */
-export const RUN_CAPS_USD: Readonly<Record<RealTrack, number>> = { a: 3, b: 4, c: 3 };
+/** The most one run may cost, by track (dollars): the pilot's per-run caps, 3 for a bug fix or a fixture and 6 for a long session of 30 prompts or more. */
+export const RUN_CAPS_USD: Readonly<Record<RealTrack, number>> = { a: 3, b: 6, c: 3 };
 
 interface Marker {
     schema: 1;
