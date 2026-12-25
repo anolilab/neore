@@ -247,6 +247,13 @@ jobs:
               shell: "bash"
               run: "pnpm lint:eslint"
 
+            # The rules that need type information run in oxlint: ESLint with them took 6 minutes on the backend
+            # and ran out of memory. Without the packages built and the backend generated they check nothing, so
+            # this step stays after the two above.
+            - name: "Type-aware oxlint"
+              shell: "bash"
+              run: "pnpm lint:oxlint:types"
+
     actionlint:
         name: "Actionlint"
         runs-on: "ubuntu-24.04"

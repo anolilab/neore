@@ -295,7 +295,7 @@ export const requestDataExport = authMutation
         // Its expiry and timeout are swept on this shard (`lib/shard-housekeeping.ts`).
         await noteShardActivity(ctx, userId);
 
-        ctx.scheduler.runAfter(0, internal.gdpr.workflow_actions.startExportWorkflow, {
+        await ctx.scheduler.runAfter(0, internal.gdpr.workflow_actions.startExportWorkflow, {
             requestId,
             userEmail,
             userId,
@@ -344,7 +344,7 @@ export const requestAccountDeletion = authMutation.use(rateLimit("gdpr/request")
     // Its expiry and timeout are swept on this shard (`lib/shard-housekeeping.ts`).
     await noteShardActivity(ctx, userId);
 
-    ctx.scheduler.runAfter(0, internal.gdpr.workflow_actions.startDeletionWorkflow, {
+    await ctx.scheduler.runAfter(0, internal.gdpr.workflow_actions.startDeletionWorkflow, {
         requestId,
         userEmail,
         userId,
