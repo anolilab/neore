@@ -11,6 +11,7 @@ import { createAzureDriver } from "./drivers/azure";
 import { AZURE_ORIGIN } from "./drivers/azure-context";
 import { createGitlabDriver } from "./drivers/gitlab";
 import { isOnServer, serverAddressOf, serverHostOf } from "./repo-address";
+import { repoOfUrl } from "./repo-url";
 
 /** A connected server, without its token. */
 export type HostServer = Pick<Doc<"sourceControlConnections">, "basePath" | "kind" | "origin">;
@@ -76,6 +77,28 @@ export const filedRepoOf = (repo: string): string => (serverHostOf(repo) === nul
 /** What a person calls the place a driver's repositories are: the host's name, or the address of the server to connect. */
 export const hostNameOf = ({ view, webOrigin }: Pick<HostDriver, "view" | "webOrigin">): string =>
     view.connectorSlug === "" ? webOrigin.replace("https://", "") : view.label;
+
+/**
+ * What stands between a person and a pull request on the host of a clone URL. `ready`: the connector's host (whether that is signed in
+ * is only known to an action), or a server they connected. `connect`: any other server, by the name of what to connect.
+ * `unsupported`: a host no driver speaks to.
+ */
+export const pullRequestAccessOf = (
+    servers: ReadonlyArray<HostServer>,
+    cloneUrl: string,
+): { host: string; status: "connect" } | { status: "ready" | "unsupported" } => {
+    const address = repoOfUrl(cloneUrl);
+
+    if (address === undefined) {
+        return { status: "unsupported" };
+    }
+
+    if (serverHostOf(address) === null || serverOf(servers, address) !== undefined) {
+        return { status: "ready" };
+    }
+
+    return { host: hostNameOf(driverForAddress([], address)), status: "connect" };
+};
 
 /** The origin rows about a repository are filed under. */
 export const hostOriginOf = (repo: string): string => {

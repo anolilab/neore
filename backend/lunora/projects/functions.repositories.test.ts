@@ -131,6 +131,7 @@ let harness: ReturnType<typeof lunoraTest>;
 
 beforeAll(async () => {
     registerModule(registry, "projects_functions", await import("./functions"));
+    registerModule(registry, "source_control_host_connections_internal", await import("../source-control/host-connections-internal"));
     registerModule(registry, "agent_projects", await import("../agent/projects"));
 }, 30_000);
 
@@ -800,7 +801,7 @@ describe("a repository for a rule-file import", () => {
         await expect(forImport(OWNER, other, repoId)).resolves.toBeNull();
     });
 
-    it("imports through the actions only for the owner, only instruction files, and only from GitHub", async () => {
+    it("imports through the actions only for the owner, only instruction files, and only from a host that can be read", async () => {
         const organizationId = "org-1";
         const projectId = (await harness.run(async (ctx: any) => {
             await ctx.db.insert("member", { createdAt: 1, organizationId, role: "member", userId: MEMBER });
@@ -808,12 +809,14 @@ describe("a repository for a rule-file import", () => {
             return await ctx.db.insert("projects", { createdAt: 0, organizationId, title: "owned", userId: OWNER });
         })) as string;
         const add = (url: string) => harness.withIdentity({ userId: OWNER }).mutation(addProjectRepo as never, { projectId, url } as never) as Promise<string>;
-        const elsewhere = await add("https://gitlab.com/acme/web");
+        const elsewhere = await add("https://codeberg.org/acme/web");
+        const onServer = await add("https://git.example.com/acme/web");
         const onGithub = await add("acme/web");
         const list = (userId: string, repoId: string) => harness.withIdentity({ userId }).action(listRepoRuleFiles as never, { projectId, repoId } as never);
 
         await expect(list(MEMBER, onGithub)).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(list(OWNER, elsewhere)).resolves.toStrictEqual({ status: "unsupported_host" });
+        await expect(list(OWNER, onServer)).resolves.toStrictEqual({ status: "not_connected" });
         // A walk its host requests ran out for is told apart from the host's error: a retry meets the same redirects.
         await expect(list(OWNER, onGithub)).resolves.toStrictEqual({ status: "budget_spent" });
         await expect(

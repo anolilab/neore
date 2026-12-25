@@ -63,7 +63,7 @@ describe(pullRequestMessageText, () => {
             ),
         ].map((match) => match[1] ?? "");
 
-        expect(messages.length).toBeGreaterThanOrEqual(6);
+        expect(messages.length).toBeGreaterThanOrEqual(4);
 
         for (const message of messages) {
             expect(pullRequestMessageText(i18n, message), message).toBe(`translated: ${message}`);

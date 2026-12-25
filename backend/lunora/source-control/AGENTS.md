@@ -11,6 +11,7 @@
   `pull-request-url.ts` and `issue-reference.ts` only.
 - **Connected servers** (`host-connections.ts`, table `sourceControlConnections`) — an access token is bound to the `origin` and
   `basePath` it was saved for: no write changes the address of a stored row, and connecting the same server again needs a new token.
+  Removing one ends the account's Develop reads in every open tab: the web removes a server through `use-remove-host-connection.ts` only.
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
   answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
 - **Azure DevOps** (`drivers/azure*.ts`) — the organization is the server's `basePath`; its old `visualstudio.com` address is read as `dev.azure.com/<organization>`. A token the host does not take gets a sign-in page (302, 203 or 200), or data as "Anonymous" where a project is public: every request goes through `context.ask`, and `readMe` refuses that id. The head of an open pull request is the tip of its source branch (`readPullAtHead`): `lastMergeSourceCommit` trails a push, and until it has caught up nothing the host judged counts (`isSettled`). Files and commits are read by commit pair, patches are made here (`azure-diff.ts`), a review's comments are looked for on the host before they are posted (`azure-submit.ts`), a merge counts only once it has run, and every value in a WIQL query is `quoted`.

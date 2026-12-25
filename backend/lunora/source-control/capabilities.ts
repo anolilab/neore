@@ -56,6 +56,10 @@ export type HostCapabilityGroups = {
         /** Opens a pull request that reverts a merged one. */
         revert?: Capability;
     };
+    repository?: {
+        /** Lists a folder and reads a file at a commit. */
+        readFiles?: Capability;
+    };
     review?: {
         batchedSubmit?: Capability;
         /** Rewrites the user's own comments. */

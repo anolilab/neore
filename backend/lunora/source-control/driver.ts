@@ -10,6 +10,7 @@
 import type { HostKind } from "./identity";
 import type { IssueReader } from "./issue-reader";
 import type { HostRequest } from "./origin-fetch";
+import type { RepoFileReader } from "./repo-files";
 import type {
     BranchComparison,
     CheckLog,
@@ -109,6 +110,8 @@ export interface HostDriver {
     /** Changes the title and/or description; a field left out stays as it is. */
     /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
     editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
+    /** Reads the repository's files at a commit. Optional, with `repository.readFiles`. */
+    readonly files?: RepoFileReader;
     /**
      * The open pull request already made from `head` (a branch of `repository`), if any. Asked before a create, so a
      * create whose answer was lost and is retried records the pull request the host holds instead of opening another.
@@ -116,6 +119,8 @@ export interface HostDriver {
     findOpenPullRequest?: (request: HostRequest, input: { head: string; repository: string }) => Promise<CreatedPullRequest | undefined>;
     /** The commit `branch` of `repo` points at now; `undefined` for a name the host cannot be asked about. */
     getBranchSha: (request: HostRequest, repo: string, branch: string) => Promise<string | undefined>;
+    /** The branch a pull request is opened against by default. A repository without a commit has none, which is refused (422). */
+    getDefaultBranch: (request: HostRequest, repo: string) => Promise<string>;
     getMergeStatus: (request: HostRequest, ref: PullRequestRef) => Promise<MergeStatus>;
     getPullRequest: (request: HostRequest, ref: PullRequestRef) => Promise<PullRequestDetail>;
     /** Optional: without it a repository of this host is cloned with no credential, and nothing is pushed to it. */

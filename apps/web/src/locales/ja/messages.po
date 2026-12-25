@@ -1329,6 +1329,22 @@ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません�
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} could not be reached to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くために {host} に接続できませんでした。ブランチはプッシュ済みです。"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} did not answer. Try again in a moment."
+msgstr "{host} から応答がありませんでした。しばらくしてからもう一度お試しください。"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "{host} is limiting requests. Try again in a few minutes."
+msgstr "{host} がリクエストを制限しています。数分後にもう一度お試しください。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くには、{host} を再接続する必要があります。ブランチはプッシュ済みです。"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}がこれらをマージキューに追加しました。まだマージされていません。チェックが通るとキューがマージします。"
@@ -9752,6 +9768,14 @@ msgstr "接続"
 msgid "Connect {0}"
 msgstr "{0} を接続"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Connect {host} in Settings to import from this repository."
+msgstr "このリポジトリからインポートするには、設定で {host} を接続してください。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くには、設定で {host} を接続してください。ブランチはプッシュ済みです。"
+
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect {label}"
 msgstr "{label} に接続"
@@ -9814,12 +9838,12 @@ msgid "Connect Feishu / Lark"
 msgstr "Feishu / Lark を接続"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Connect GitHub in Settings → Connectors to import from a repository."
-msgstr "リポジトリからインポートするには、設定 → コネクタで GitHub を接続してください。"
+#~ msgid "Connect GitHub in Settings → Connectors to import from a repository."
+#~ msgstr "リポジトリからインポートするには、設定 → コネクタで GitHub を接続してください。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くには、設定で GitHub を接続してください。ブランチはプッシュ済みです。"
+#~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くには、設定で GitHub を接続してください。ブランチはプッシュ済みです。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -17401,6 +17425,10 @@ msgstr "以前のチャットのファイルと画像、編集または再生成
 msgid "Files cannot be attached in a locked chat."
 msgstr "ロックされたチャットではファイルを添付できません。"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Files cannot be imported from this repository's host."
+msgstr "このリポジトリのホストからはファイルをインポートできません。"
+
 #: src/features/chat/thread/host-changes.tsx
 msgid "Files changed by this turn"
 msgstr "このターンで変更されたファイル"
@@ -18696,20 +18724,20 @@ msgid "GitHub"
 msgstr "GitHub"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub could not be reached to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くための GitHub に接続できませんでした。ブランチはプッシュ済みです。"
+#~ msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くための GitHub に接続できませんでした。ブランチはプッシュ済みです。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub did not answer. Try again in a moment."
-msgstr "GitHub から応答がありませんでした。しばらくしてからもう一度お試しください。"
+#~ msgid "GitHub did not answer. Try again in a moment."
+#~ msgstr "GitHub から応答がありませんでした。しばらくしてからもう一度お試しください。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "GitHub is limiting requests. Try again in a few minutes."
-msgstr "GitHub がリクエストを制限しています。数分後にもう一度お試しください。"
+#~ msgid "GitHub is limiting requests. Try again in a few minutes."
+#~ msgstr "GitHub がリクエストを制限しています。数分後にもう一度お試しください。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くには、GitHub を再接続する必要があります。ブランチはプッシュ済みです。"
+#~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くには、GitHub を再接続する必要があります。ブランチはプッシュ済みです。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -23422,7 +23450,7 @@ msgstr ""
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
 msgstr "リポジトリのルートにある AGENTS.md、CLAUDE.md、GEMINI.md と、ルールフォルダーを探します。"
 
-#. placeholder {0}: repoName(chosen.url)
+#. placeholder {0}: repoLabel(chosen.url)
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the root of {0}, and for a rules folder."
 msgstr "{0} のルートにある AGENTS.md、CLAUDE.md、GEMINI.md と、ルールフォルダーを探します。"
@@ -27968,8 +27996,8 @@ msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an 
 msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Only GitHub repositories can be imported from."
-msgstr "インポートできるのは GitHub リポジトリだけです。"
+#~ msgid "Only GitHub repositories can be imported from."
+#~ msgstr "インポートできるのは GitHub リポジトリだけです。"
 
 #: src/features/evals/components/run-comparison.tsx
 msgid "Only in one run"
@@ -42969,8 +42997,12 @@ msgid "This repository is already listed."
 msgstr "このリポジトリはすでに登録されています。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
-msgstr "このリポジトリは大きすぎて GitHub がすべてを一覧表示できないため、一部の指示ファイルがここに表示されていない可能性があります。"
+msgid "This repository is too large for {host} to list in full, so some instruction files may be missing here."
+msgstr "このリポジトリは大きすぎて {host} がすべてを一覧にできないため、一部の指示ファイルがここに表示されていない可能性があります。"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+#~ msgid "This repository is too large for GitHub to list in full, so some instruction files may be missing here."
+#~ msgstr "このリポジトリは大きすぎて GitHub がすべてを一覧表示できないため、一部の指示ファイルがここに表示されていない可能性があります。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository URL is too long."
@@ -47951,6 +47983,10 @@ msgstr "アカウントにはすでに API キーの上限数があるため、�
 msgid "Your account and all associated data are being deleted. This cannot be cancelled."
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
 
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your account on {host} cannot read this repository."
+msgstr "{host} のアカウントではこのリポジトリを読み取れません。"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
 msgstr "あなたの回答"
@@ -48198,12 +48234,12 @@ msgid "Your Git servers could not be loaded."
 msgstr "Git サーバーを読み込めませんでした。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub account cannot read this repository."
-msgstr "お使いの GitHub アカウントはこのリポジトリを読み取れません。"
+#~ msgid "Your GitHub account cannot read this repository."
+#~ msgstr "お使いの GitHub アカウントはこのリポジトリを読み取れません。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
-msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
-msgstr "GitHub のサインインの有効期限が切れました。設定 → コネクタで GitHub を再接続してください。"
+#~ msgid "Your GitHub sign-in has expired. Connect GitHub again in Settings → Connectors."
+#~ msgstr "GitHub のサインインの有効期限が切れました。設定 → コネクタで GitHub を再接続してください。"
 
 #. placeholder {0}: formatNumber(contextStats.estimatedTokens, i18n.locale)
 #: src/features/chat/thread/composer-input.tsx
@@ -48486,6 +48522,10 @@ msgstr ""
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Your side question"
 msgstr "あなたのサイドクエスチョン"
+
+#: src/features/projects/components/repo-rule-file-import.tsx
+msgid "Your sign-in to {host} has expired. Connect it again in Settings."
+msgstr "{host} へのサインインの有効期限が切れました。設定でもう一度接続してください。"
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your skills could not be loaded."
