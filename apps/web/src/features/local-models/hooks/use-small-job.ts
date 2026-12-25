@@ -8,7 +8,7 @@ import type { LocalErrorInfo } from "../lib/local-errors";
 import { diagnoseLocalError } from "../lib/local-errors";
 import { backgroundBaseUrl, isNetworkServer, liveBaseUrl } from "../lib/network-servers";
 import type { SmallJob } from "../lib/small-job";
-import { askSmallJob } from "../lib/small-job";
+import { askSmallJob, QUEUED_JOB_TIMEOUT_MS } from "../lib/small-job";
 
 /** Why the local model wrote no text, in the words of a chat with it (`describeLocalError`). */
 export class SmallJobError extends Error {
@@ -47,7 +47,12 @@ const useSmallJob = () => {
             let text: string | undefined;
 
             try {
-                text = await askSmallJob({ ...job, baseUrl: backgroundBaseUrl(baseUrl), model: target.modelId });
+                text = await askSmallJob({
+                    ...job,
+                    baseUrl: backgroundBaseUrl(baseUrl),
+                    model: target.modelId,
+                    ...(isNetworkServer(baseUrl) && { timeoutMs: QUEUED_JOB_TIMEOUT_MS }),
+                });
             } catch (error) {
                 throw new SmallJobError(await diagnoseLocalError(error, baseUrl));
             }

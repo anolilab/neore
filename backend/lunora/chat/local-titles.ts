@@ -16,7 +16,10 @@ import { sha256Hex } from "../lib/crypto";
 import { MAX_LENGTH } from "../lib/validators";
 import { capTitlePrompt } from "./lib/first-user-prompt";
 import { deriveLocalThreadTitle } from "./lib/local-turn";
-import { maskRowsOnThisShard } from "./sensitive-terms-store";
+import { spellsOwnTerm } from "./sensitive-terms-store";
+
+/** A title as it is stored: on one line, without characters that do not show. */
+const cleanTitle = (title: string): string => asTitle(stripHiddenText(title).text.replaceAll(/\s+/gu, " "));
 
 /** The title a chat on a paired computer starts with (`acp/ingest.ts#sessionTitle`): the agent and the folder. */
 const hostTitleOf = async (context: Pick<QueryContext, "db">, threadId: Id<"threads">): Promise<string | undefined> => {
@@ -32,7 +35,13 @@ const hostTitleOf = async (context: Pick<QueryContext, "db">, threadId: Id<"thre
 const isUnwritten = async (context: Pick<QueryContext, "db">, thread: Doc<"threads">, prompt: string): Promise<boolean> => {
     const { title } = thread;
 
-    if (title === undefined || title === "" || title === DEFAULT_THREAD_TITLE || title === deriveLocalThreadTitle(prompt)) {
+    if (
+        title === undefined ||
+        title === "" ||
+        title === DEFAULT_THREAD_TITLE ||
+        title === cleanTitle(deriveLocalThreadTitle(prompt)) ||
+        title === deriveLocalThreadTitle(prompt)
+    ) {
         return true;
     }
 
@@ -99,13 +108,12 @@ const keepTitle = async (
     thread: Doc<"threads">,
     { expectedTitleDigest, promptId, title }: { expectedTitleDigest: string; promptId?: string; title: string },
 ): Promise<boolean> => {
-    const clean = asTitle(stripHiddenText(title).text.replaceAll(/\s+/gu, " "));
-
-    // Everyone the chat is shared with reads its title: one that spells a term the owner masks is not kept.
-    const masked = clean === "" || !thread.userId ? undefined : await maskRowsOnThisShard(context, thread, thread.userId, [{ text: clean }]);
+    const clean = cleanTitle(title);
 
     return (
-        masked?.rows[0]?.text === clean &&
+        clean !== "" &&
+        // Everyone the chat is ever shared with reads its title: one that spells a term the owner masks is not kept.
+        !(thread.userId && (await spellsOwnTerm(context, thread.userId, clean))) &&
         (await writeTitleIfUnchanged(context, { expectedTitleDigest, fromLocalModel: true, promptId, threadId: thread._id, title: clean }))
     );
 };

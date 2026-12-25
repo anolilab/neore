@@ -136,6 +136,14 @@ const errorBody = (message: string, cause?: FailureCause | LocalRefusal): string
     // `error.message` is where every client of these APIs looks; `cause` is for Neore's own page.
     JSON.stringify({ error: { ...(cause !== undefined && { cause }), message, type: "neore_gateway_error" } });
 
+const readsStream = (body: Buffer | undefined): boolean => {
+    try {
+        return (JSON.parse(body?.toString("utf8") ?? "") as { stream?: unknown }).stream === true;
+    } catch {
+        return false;
+    }
+};
+
 /** A request line can hold what is no path (`//`): that is an address no door has. */
 const pathOf = (url: string | undefined): string | undefined => {
     try {
@@ -315,8 +323,9 @@ export class Door {
         const { log, now = Date.now, onWait, origin, router } = this.#options;
         const askedAt = now();
         const gone = new AbortController();
-        // The page reads a stream: it can be told of a wait. An agent gets the server's own status and headers, once they are known.
-        const isTold = origin !== undefined && target.path === "/v1/chat/completions";
+        // A page that reads a stream can be told of a wait in it; one that waits for a whole answer (a title) just waits. An agent gets
+        // the server's own status and headers, once they are known.
+        const isTold = origin !== undefined && target.path === "/v1/chat/completions" && readsStream(body);
         const waiting: { beat?: ReturnType<typeof setInterval>; last?: Wait } = {};
         const usage = createUsageReader();
         const entry: RequestEntry = { at: askedAt, durationMs: 0, serverId: target.serverId, source: target.priority, waitedMs: 0 };

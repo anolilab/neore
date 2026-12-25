@@ -9,7 +9,7 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, Check, GitPullRequestArrow, Loader2 } from "lucide-react";
 import type { FC } from "react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
@@ -109,23 +109,50 @@ const usePullRequestError = (pullRequest: PullRequestState): string => {
 const LOCAL_DRAFT_TOKENS = 1500;
 
 /** Writes the text from the chat's changes, by the model the person chose for small texts. Offered only when they chose one. */
-const LocalDraftButton: FC<{ isDisabled: boolean; onDraft: (draft: CommitDraft) => void }> = ({ isDisabled, onDraft }) => {
+const LocalDraftButton: FC<{ draft: CommitDraft; isDisabled: boolean; onDraft: (draft: CommitDraft) => void }> = ({ draft, isDisabled, onDraft }) => {
     const { i18n, t } = useLingui();
     const { messages } = useChatMessages();
     const { data: settings } = useUserSettings();
     const askModel = useSmallJob();
     const model = settings?.backgroundModel;
+    const closed = useRef<AbortController | null>(null);
+    /** The form as it was when the model was asked. */
+    const asked = useRef(draft);
     const { data, error, isPending, mutate } = useMutation({
-        mutationFn: async (chosen: string) =>
-            commitDraftOf(await askModel(chosen, { maxTokens: LOCAL_DRAFT_TOKENS, prompt: commitPromptOf(messages), system: COMMIT_SYSTEM_PROMPT })) ?? null,
+        mutationFn: async (chosen: string) => {
+            const answer = await askModel(chosen, {
+                maxTokens: LOCAL_DRAFT_TOKENS,
+                prompt: commitPromptOf(messages),
+                signal: closed.current?.signal,
+                system: COMMIT_SYSTEM_PROMPT,
+            });
+
+            return commitDraftOf(answer) ?? null;
+        },
         networkMode: "always",
-        onSuccess: (draft) => {
-            if (draft) {
-                onDraft(draft);
+        onSuccess: (written) => {
+            if (written) {
+                // What the person typed while the model wrote is theirs.
+                onDraft({
+                    body: draft.body === asked.current.body ? written.body : draft.body,
+                    commit: draft.commit === asked.current.commit ? written.commit : draft.commit,
+                    title: draft.title === asked.current.title ? written.title : draft.title,
+                });
             }
         },
         retry: 0,
     });
+
+    // Nobody reads the text once the dialog is closed: the model may stop.
+    useEffect(() => {
+        const controller = new AbortController();
+
+        closed.current = controller;
+
+        return () => {
+            controller.abort();
+        };
+    }, []);
 
     if (!model) {
         return null;
@@ -142,7 +169,20 @@ const LocalDraftButton: FC<{ isDisabled: boolean; onDraft: (draft: CommitDraft) 
     return (
         <>
             {/* Focusable while it works: a disabled button would drop the focus it was pressed with. */}
-            <Button aria-disabled={isPending} disabled={isDisabled} onClick={() => !isPending && mutate(model)} size="sm" variant="outline">
+            <Button
+                aria-disabled={isPending}
+                disabled={isDisabled}
+                onClick={() => {
+                    if (isPending) {
+                    	return;
+                    }
+
+                    asked.current = draft;
+                    mutate(model);
+                }}
+                size="sm"
+                variant="outline"
+            >
                 {isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
                 {isPending ? t`Your local model is writing…` : t`Write with my local model`}
             </Button>
@@ -241,6 +281,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         <Trans>Use the agent&apos;s text</Trans>
                     </Button>
                     <LocalDraftButton
+                        draft={draft}
                         isDisabled={paths.length === 0 || busy || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
                         onDraft={fill}
                     />

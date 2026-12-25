@@ -27,10 +27,13 @@ export interface SmallJob {
     prompt: string;
     signal?: AbortSignal;
     system: string;
+    timeoutMs?: number;
 }
 
 /** A small model that thinks first may take a while; one that is still loading, longer. */
 export const SMALL_JOB_TIMEOUT_MS = 90_000;
+/** On a server on the network the job waits for the chats first, for as long as the app lets a request wait. */
+export const QUEUED_JOB_TIMEOUT_MS = 10 * 60_000 + SMALL_JOB_TIMEOUT_MS;
 
 const THINKING = /<think>[\s\S]*?(?:<\/think>|$)/giu;
 
@@ -64,10 +67,19 @@ const refusedField = (error: unknown, sent: ReadonlySet<OptionalField>): Optiona
 };
 
 /** The model's text, or `undefined` when it gave none twice. Rejects as `streamLocalChat` does. */
-export const askSmallJob = async ({ baseUrl, fetchImpl = fetch, maxTokens, model, prompt, signal, system }: SmallJob): Promise<string | undefined> => {
+export const askSmallJob = async ({
+    baseUrl,
+    fetchImpl = fetch,
+    maxTokens,
+    model,
+    prompt,
+    signal,
+    system,
+    timeoutMs = SMALL_JOB_TIMEOUT_MS,
+}: SmallJob): Promise<string | undefined> => {
     const fields = new Set<OptionalField>(OPTIONAL_FIELDS);
     const values = { max_tokens: maxTokens, reasoning_effort: "low", temperature: 0.2 };
-    const deadline = AbortSignal.timeout(SMALL_JOB_TIMEOUT_MS);
+    const deadline = AbortSignal.timeout(timeoutMs);
 
     const ask = async (): Promise<string> => {
         const optional = Object.fromEntries([...fields].map((field) => [field, values[field]]));

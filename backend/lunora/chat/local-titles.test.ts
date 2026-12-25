@@ -146,7 +146,7 @@ describe("saveLocalTitle", () => {
         expect(await titleOf(named)).toBe("Mine");
     });
 
-    it("does not keep a shared chat's title that spells a term its owner masks", async () => {
+    it("does not keep a title that spells a term its owner masks", async () => {
         await run(
             async (ctx) =>
                 await ctx.db.insert("aiUserPreferences", {
@@ -155,7 +155,7 @@ describe("saveLocalTitle", () => {
                 }),
         );
 
-        const threadId = await seedChat({ isPublic: true });
+        const threadId = await seedChat();
         const expectedTitleDigest = await sha256Hex("New Chat");
 
         await expect(save(threadId, { expectedTitleDigest, title: "Falcon plans" })).resolves.toStrictEqual({ saved: false });
@@ -178,6 +178,11 @@ describe("titleFromPrompt", () => {
         await stand(threadId);
         expect(await titleOf(threadId)).toBe("Explain the difference between a sourdough starter and comm…");
         await expect(need(threadId)).resolves.toMatchObject({ model: MODEL });
+
+        const hidden = await seedChat({}, "Bake\u{200B} bread\u{E0069}");
+
+        await stand(hidden);
+        await expect(need(hidden)).resolves.toMatchObject({ model: MODEL });
 
         const named = await seedChat({ title: "Mine" });
         const locked = await seedChat({ lockedAt: 1 });

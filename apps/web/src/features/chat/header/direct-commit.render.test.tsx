@@ -277,6 +277,31 @@ describe("the direct commit dialog", () => {
             expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
         });
 
+        it("keeps what the person typed while the model wrote, and stops the model when the dialog is closed", async () => {
+            let answer = (_text: string): void => undefined;
+
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- as below
+            const written = new Promise<string>((resolve) => {
+                answer = resolve;
+            });
+
+            small.ask.mockReturnValue(written);
+            openDialog();
+            fireEvent.click(screen.getByRole("button", WRITE));
+            await waitFor(() => expect(small.ask).toHaveBeenCalledTimes(1));
+            fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "mine" } });
+            answer(DRAFT);
+
+            await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Pull request title").value).toBe("Fix a thing"));
+            expect(screen.getByLabelText<HTMLTextAreaElement>("Commit message").value).toBe("mine");
+
+            const { signal } = small.ask.mock.calls[0]?.[1] as { signal: AbortSignal };
+
+            expect(signal.aborted).toBe(false);
+            fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+            await waitFor(() => expect(signal.aborted).toBe(true));
+        });
+
         it("does not change the message of a commit that was started while the model wrote", async () => {
             let answer = (_text: string): void => undefined;
 
