@@ -24,6 +24,7 @@ import { revokeThreadGrants } from "./sharing";
 import { deleteThreadSecrets } from "../chat/lib/secret-requests";
 import { deleteToolApprovalRunsForThread } from "../chat/lib/tool-approval-cleanup";
 import { deleteGoalsForThread, endActiveGoals, hasLiveStream } from "../chat/goals/rows";
+import { deleteRetentionRow } from "../chat/lib/archive-retention-store";
 
 /**
  * Thread operations.
@@ -706,6 +707,7 @@ export const deleteAllForThreadIdAsync = internalMutation
             }
 
             await deleteThreadSummaries(ctx, args.threadId);
+            await deleteRetentionRow(ctx, args.threadId);
 
             // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
             if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
@@ -890,6 +892,17 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         isDone: messages.isDone,
     };
 }
+
+/**
+ * Starts the delete of a chat inside the caller's own transaction, so what the caller read to decide on it still holds when the chat is
+ * marked as going. The first page runs here with a single message, as the caller has spent `.global()` statements of its own;
+ * `deleteAllForThreadIdAsync` goes on from it in the scheduled chain every other delete uses.
+ */
+export const beginThreadDelete = async (ctx: MutationContext, threadId: Id<"threads">): Promise<void> => {
+    const { cursor, isDone } = await deletePageForThreadIdHandler(ctx, { limit: 1, threadId });
+
+    await runAfterWithRetry(ctx.scheduler, 0, internal.agent.threads.deleteAllForThreadIdAsync, { cursor, messagesDone: isDone, threadId }, CLEANUP_RETRY);
+};
 
 // Thread pinning functions
 export const pinThread = internalMutation
@@ -1369,18 +1382,23 @@ export const getChildThreads = query
         return relationships;
     });
 
+/** Removes the link of a branch, side chat or sub-agent chat to the chat it came from. */
+export const removeThreadRelationship = async (ctx: Pick<MutationContext, "db">, threadId: Id<"threads">): Promise<void> => {
+    const relationship = await ctx.db
+        .query("threadRelationships")
+        .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+        .unique();
+
+    if (relationship) {
+        await ctx.db.delete("threadRelationships", relationship._id);
+    }
+};
+
 export const deleteThreadRelationship = internalMutation
     .input({ threadId: v.id("threads") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const relationship = await ctx.db
-            .query("threadRelationships")
-            .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
-            .unique();
-
-        if (relationship) {
-            await ctx.db.delete("threadRelationships", relationship._id);
-        }
+        await removeThreadRelationship(ctx, args.threadId);
 
         return null;
     });

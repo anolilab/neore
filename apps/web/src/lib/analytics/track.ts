@@ -8,6 +8,7 @@ import { useCallback } from "react";
 
 import type { AnalyticsEvent, AnalyticsEventMap } from "./events";
 import { captureException, forgetPostHogIdentity, getPostHog, getStartedPostHog, queueEvent, resetKeepingConsent, resetStartedPostHog } from "./posthog-client";
+import { isTelemetryBlocked } from "./telemetry-policy";
 
 /**
  * Forget the identified user before a sign-out reload, so later events from this
@@ -42,13 +43,13 @@ export const resetAnalyticsIdentity = (): void => {
  *
  * Returns `true` when the event went to PostHog now, `false` when it did not: either it is queued until PostHog
  * has started (`startPostHog`; its chunk loads after mount; `queueEvent` keeps it across a page load in this tab, and it is sent then
- * unless consent was refused meanwhile), or it is dropped (opted out, measurement refused, or analytics off in this
- * session). A caller that records "sent" (`reportFirstNativeLaunch`) acts only on `true`.
+ * unless consent was refused meanwhile, or the organization turned telemetry off), or it is dropped (opted out, measurement refused, or
+ * analytics off in this session). A caller that records "sent" (`reportFirstNativeLaunch`) acts only on `true`.
  */
 export const trackEvent = <E extends AnalyticsEvent>(event: E, properties: AnalyticsEventMap[E]): boolean => {
     const posthog = getStartedPostHog();
 
-    if (!posthog) {
+    if (!posthog || isTelemetryBlocked()) {
         queueEvent(event, properties);
 
         return false;
@@ -72,7 +73,7 @@ export const trackEvent = <E extends AnalyticsEvent>(event: E, properties: Analy
 export const reportCaughtError = (error: unknown, properties: Record<string, string>): boolean => {
     const posthog = getStartedPostHog();
 
-    if (!posthog) {
+    if (!posthog || isTelemetryBlocked()) {
         // Queued with the boundaries' reports until PostHog has started, under the same consent rules.
         captureException(error, properties);
 

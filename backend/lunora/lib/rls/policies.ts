@@ -172,6 +172,7 @@ const OWNER_TABLES = [
     "acpSessions",
     "agentSignIns",
     "aiUserPreferences",
+    "archivedChatRetention",
     "bots",
     "browserExtensions",
     "browserHumanChecks",

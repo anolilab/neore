@@ -1076,6 +1076,10 @@ msgstr "{characterCount, plural, one {# znak} few {# znaki} many {# znaków} oth
 msgid "{characterCount}/{maxLength} characters"
 msgstr "{characterCount}/{maxLength} znaków"
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "{chats, plural, one {# chat. Open to see it or keep it.} other {# chats. Open to see them or keep one.}}"
+msgstr "{chats, plural, one {# czat. Otwórz, aby go zobaczyć lub zachować.} few {# czaty. Otwórz, aby je zobaczyć lub zachować wybrany.} many {# czatów. Otwórz, aby je zobaczyć lub zachować wybrany.} other {# czatu. Otwórz, aby je zobaczyć lub zachować wybrany.}}"
+
 #: src/features/workflow/components/nodes/group-node.tsx
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, one {# węzeł} few {# węzły} many {# węzłów} other {# węzła}}"
@@ -1095,6 +1099,10 @@ msgstr "{comparisonCount, plural, one {# model} few {# modele} many {# modeli} o
 #: src/features/settings/connectors/connectors-page.tsx
 msgid "{connectedCount} connected"
 msgstr "Połączone: {connectedCount}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {# archived chat would be deleted.} other {# archived chats would be deleted.}}"
+msgstr "{count, plural, one {# zarchiwizowany czat zostałby usunięty.} few {# zarchiwizowane czaty zostałyby usunięte.} many {# zarchiwizowanych czatów zostałoby usuniętych.} other {# zarchiwizowanego czatu zostałoby usunięte.}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# archived chat} other {# archived chats}}"
@@ -1163,6 +1171,10 @@ msgstr "{count, plural, one {Usunięto # wątek.} few {Usunięto # wątki.} many
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {and # more} other {and # more}}"
 msgstr "{count, plural, one {i # więcej} few {i # więcej} many {i # więcej} other {i # więcej}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{count, plural, one {At least # archived chat would be deleted.} other {At least # archived chats would be deleted.}}"
+msgstr "{count, plural, one {Co najmniej # zarchiwizowany czat zostałby usunięty.} few {Co najmniej # zarchiwizowane czaty zostałyby usunięte.} many {Co najmniej # zarchiwizowanych czatów zostałoby usuniętych.} other {Co najmniej # zarchiwizowanego czatu zostałoby usunięte.}}"
 
 #: src/features/chat/move/move-copy.ts
 msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
@@ -1604,7 +1616,14 @@ msgstr "jeszcze {left}"
 msgid "{local} your time today"
 msgstr "Dziś {local} twojego czasu"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{locked, plural, one {# of them is locked and not named here.} other {# of them are locked and not named here.}}"
+msgstr "{locked, plural, one {# z nich jest zablokowany i nie jest tu wymieniony.} few {# z nich są zablokowane i nie są tu wymienione.} many {# z nich jest zablokowanych i nie jest tu wymienionych.} other {# z nich jest zablokowane i nie jest tu wymienione.}}"
+
+#: src/features/develop/components/pull-request-reviewers-action.tsx
+
 #: src/features/develop/components/pull-request-labels-action.tsx
+
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Proś o co najwyżej # recenzenta naraz.} few {Proś o co najwyżej # recenzentów naraz.} many {Proś o co najwyżej # recenzentów naraz.} other {Proś o co najwyżej # recenzenta naraz.}}"
 
@@ -1688,6 +1707,10 @@ msgstr "{more, plural, one {Nie pokazano jeszcze # narzędzia.} few {Nie pokazan
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# inny} few {# inne} many {# innych} other {# innego}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{more, plural, one {And # more.} other {And # more.}}"
+msgstr "{more, plural, one {I jeszcze #.} few {I jeszcze #.} many {I jeszcze #.} other {I jeszcze #.}}"
 
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
@@ -2183,6 +2206,10 @@ msgstr "{userName} edytuje"
 #: src/features/settings/components/account/teammate-steer-window-row.tsx
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, one {Po # sekundzie} few {Po # sekundach} many {Po # sekundach} other {Po # sekundy}}"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "{value} days"
+msgstr "{value} dni"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
@@ -3135,6 +3162,10 @@ msgstr "Zespół programistów"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "A stored setting could not be read, so nothing is deleted. Choose again to replace it."
+msgstr "Nie udało się odczytać zapisanego ustawienia, więc nic nie jest usuwane. Wybierz ponownie, aby je zastąpić."
 
 #: src/features/settings/components/chat/ask-before-other-model-setting.tsx
 msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
@@ -4746,6 +4777,14 @@ msgstr "Zezwolić na „{tool}”?"
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "Zezwolić na „delete_files” z serwera szkiców?"
 
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion"
+msgstr "Zezwól na usunięcie"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Allow deletion of {title}"
+msgstr "Zezwól na usunięcie: {title}"
+
 #: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for 1 hour"
 msgstr "Zezwól na 1 godzinę"
@@ -5380,6 +5419,10 @@ msgstr "Obowiązuje"
 msgid "Applies to"
 msgstr "Dotyczy"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "Applies to chats that belong to this organization, never to a member's personal chats. A member who chose a shorter time keeps it. Each member gets a notice a week before a chat is deleted."
+msgstr "Dotyczy czatów należących do tej organizacji, nigdy osobistych czatów członka. Jeśli członek wybrał krótszy czas, pozostaje on w mocy. Każdy członek otrzymuje powiadomienie tydzień przed usunięciem czatu."
+
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
 msgstr "Dotyczy powiadomień push, na telefonie i na pulpicie na każdym urządzeniu tego konta. Dzwonek nadal wyświetla wszystko."
@@ -5665,10 +5708,24 @@ msgstr "Zarchiwizowano {archivedOn}"
 msgid "Archived chats"
 msgstr "Zarchiwizowane czaty"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats are kept"
+msgstr "Zarchiwizowane czaty są zachowywane"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Archived chats stay searchable, and you can restore them from the archive."
 msgstr "Zarchiwizowane czaty nadal można wyszukiwać, a przywrócisz je z archiwum."
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Archived chats will be deleted after {days} days"
+msgstr "Zarchiwizowane czaty zostaną usunięte po {days} dniach"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Archived chats will be deleted in a week"
+msgstr "Zarchiwizowane czaty zostaną usunięte za tydzień"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Archived for at least"
@@ -6197,6 +6254,10 @@ msgstr "Automatyczna archiwizacja pomija czat, dopóki jest połączony z {reque
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Auto-archive turned off"
 msgstr "Automatyczne archiwizowanie wyłączone"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "auto-delete"
+msgstr "automatyczne usuwanie"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Auto-Delete Active"
@@ -7488,6 +7549,7 @@ msgstr "Kanada"
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/delete-organization-dialog.tsx
 #: src/features/auth/components/organization/leave-organization-dialog.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
 #: src/features/auth/components/organization/remove-member-dialog.tsx
 #: src/features/auth/components/organization/update-member-role-dialog.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -7555,6 +7617,7 @@ msgstr "Kanada"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/prompts/components/variable-fill-dialog.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -8133,6 +8196,14 @@ msgstr "Czaty widzą nazwę i ten wiersz, a plik czytają, gdy ma zastosowanie."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "Czaty korzystające z jego modeli przestaną działać, dopóki nie wybierzesz innego modelu."
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Chats that would be deleted"
+msgstr "Czaty, które zostałyby usunięte"
+
+#: src/features/chat/shared/shared-view-switch.tsx
+msgid "Chats to show"
+msgstr "Czaty do wyświetlenia"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx
@@ -11208,6 +11279,10 @@ msgstr "Nie udało się wczytać statystyk tego wątku."
 msgid "Could not load the agent's questions."
 msgstr "Nie udało się wczytać pytań agenta."
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Could not load the chats that will be deleted."
+msgstr "Nie udało się wczytać czatów, które zostaną usunięte."
+
 #: src/features/develop/components/work-on-issue.tsx
 msgid "Could not load the chats for this issue."
 msgstr "Nie udało się wczytać czatów dla tego zgłoszenia."
@@ -11737,9 +11812,17 @@ msgstr "Nie udało się wczytać modeli, które możesz dodać."
 msgid "Counted in whole weeks (Monday to Sunday, UTC) once each week has ended, so this week's usage shows next week."
 msgstr "Liczone w pełnych tygodniach (od poniedziałku do niedzieli, UTC) po zakończeniu każdego tygodnia, więc użycie z tego tygodnia pojawi się w przyszłym tygodniu."
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Counting the chats that would be deleted…"
+msgstr "Liczenie czatów, które zostałyby usunięte…"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "country"
 msgstr "kraj"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Counts from the day a chat was archived, or from its last activity after that."
+msgstr "Liczy się od dnia zarchiwizowania czatu lub od jego ostatniej późniejszej aktywności."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Covers only tools from MCP servers and connectors you trust for auto-approval (a switch on each server in your MCP settings and on each connector), left at their default Ask, in chats only you can write to. A trusted server's tool descriptions reach the model and can influence what is approved, so trust only servers you would let act for you. Changing a server's address ends its trust."
@@ -12900,6 +12983,16 @@ msgstr "Usuń wszystko"
 msgid "Delete API Key"
 msgstr "Usuń klucz API"
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Delete archived chats after"
+msgstr "Usuwaj zarchiwizowane czaty po"
+
+#. placeholder {0}: picked ?? 0
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Delete archived chats after {0} days?"
+msgstr "Usuwać zarchiwizowane czaty po {0} dniach?"
+
 #: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/auth/components/settings/account/update-avatar-card.tsx
 msgid "Delete Avatar"
@@ -12974,6 +13067,12 @@ msgstr "Usunąć model?"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Delete node"
 msgstr "Usuń węzeł"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Delete old archived chats"
+msgstr "Usuwanie starych zarchiwizowanych czatów"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Delete open thread"
@@ -13149,6 +13248,10 @@ msgstr "{0, plural, one {Usunięto # prompt} few {Usunięto # prompty} many {Usu
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Deleted chat"
 msgstr "Usunięty czat"
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Deleted chats cannot be recovered. A notice comes first, and nothing is deleted until a week after it. Pinned chats, chats you keep and chats still in use are never deleted."
+msgstr "Usuniętych czatów nie można odzyskać. Najpierw przychodzi powiadomienie, a przez tydzień po nim nic nie jest usuwane. Czaty przypięte, zachowane przez Ciebie i nadal używane nigdy nie są usuwane."
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
@@ -14512,6 +14615,10 @@ msgstr "Edytuj {title}"
 msgid "Edit and run"
 msgstr "Edytuj i uruchom"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Edit as JSON"
+msgstr "Edytuj jako JSON"
+
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
 msgstr "Edytuj przypadek"
@@ -14667,6 +14774,10 @@ msgstr "Edytuj zadanie"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Edit the OAuth client of {0}"
 msgstr "Edytuj klienta OAuth serwera {0}"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Edit the policy as JSON"
+msgstr "Edytuj zasady jako JSON"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -21871,6 +21982,18 @@ msgstr "Kazachski (Kazachstan)"
 msgid "Kazakhstan"
 msgstr "Kazachstan"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "keep"
+msgstr "zachowaj"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep"
+msgstr "Zachowaj"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Keep {title}"
+msgstr "Zachowaj: {title}"
+
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "Akceptuj stary sekret jeszcze przez 24 godziny"
@@ -21955,6 +22078,10 @@ msgstr "Kenia"
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Kept as yours"
 msgstr "Zachowano jako twoje"
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "Kept from deletion"
+msgstr "Chroniony przed usunięciem"
 
 #: src/features/chat/files/files-tree.tsx
 msgid "Kept private, not opened"
@@ -23054,6 +23181,10 @@ msgstr "Załaduj model, a następnie użyj tego bazowego URL:"
 msgid "Load earlier messages"
 msgstr "Wczytaj wcześniejsze wiadomości"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Load from a file"
+msgstr "Wczytaj z pliku"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
@@ -23100,6 +23231,10 @@ msgstr "Wczytaj aktualne zasady"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "Wczytaj wcześniejsze wiadomości i spróbuj ponownie: prompt tej odpowiedzi nie jest wczytany."
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Load the policy from a file, or copy it as text."
+msgstr "Wczytaj zasady z pliku albo skopiuj je jako tekst."
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -23563,6 +23698,7 @@ msgstr "Zablokowana"
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 msgid "Locked chat"
 msgstr "Zablokowany czat"
 
@@ -26174,6 +26310,7 @@ msgid "never"
 msgstr "nigdy"
 
 #: src/features/code/components/host-details.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Never"
 msgstr "Nigdy"
 
@@ -26628,6 +26765,10 @@ msgstr "Nie znaleziono kluczy API. Utwórz pierwszy, aby zacząć."
 msgid "No API permissions"
 msgstr "Brak uprawnień API"
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "No archived chat is that old yet. Nothing would be deleted now."
+msgstr "Żaden zarchiwizowany czat nie jest jeszcze tak stary. Teraz nic nie zostałoby usunięte."
+
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "No archived chats match “{query}”."
 msgstr "Żaden zarchiwizowany czat nie pasuje do „{query}”."
@@ -26987,6 +27128,10 @@ msgstr "Nie jest już udostępniane organizacji"
 #: src/features/chat/sharing/organization-share.tsx
 msgid "No longer shared with your organization"
 msgstr "Już nie udostępniony Twojej organizacji"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "No longer used, and left out of the policy: {ignored}."
+msgstr "Już nieużywane i pominięte w zasadach: {ignored}."
 
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
@@ -27662,6 +27807,10 @@ msgstr "Niedostępne w tym czacie."
 msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 msgstr "Niedostępne w tym uruchomieniu: {list}. Te narzędzia mogą wysyłać lub płacić, więc wymagają Twojej zgody, a nie było nikogo, kto mógłby ją dać."
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Not before {when}"
+msgstr "Nie wcześniej niż {when}"
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-labels-action.tsx
@@ -28089,6 +28238,10 @@ msgstr "Domyślnie wyłączone. Gdy kontekst czatu zapełni tyle okna modelu, st
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Domyślnie wyłączone. Gdy długi czat jest bezczynny, starsze wiadomości są streszczane w notatki, aby asystent o nich pamiętał. Zużywa niewielką ilość kredytów. Wyłączenie usuwa już utworzone podsumowania."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Off unless you turn it on. You get a notice a week before any chat is deleted, and can keep each one."
+msgstr "Wyłączone, dopóki tego nie włączysz. Tydzień przed usunięciem czatu dostajesz powiadomienie i możesz zachować każdy z nich."
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Off until you pick a model."
@@ -30781,6 +30934,11 @@ msgstr "Poimandres (domyślny)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "Polska"
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Policy document"
+msgstr "Dokument zasad"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -33969,6 +34127,10 @@ msgstr "Wznowił własną sesję"
 msgid "Resuming your latest chat"
 msgstr "Wznawianie ostatniego czatu"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "retention"
+msgstr "przechowywanie"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Retention period updated to {hours} hours"
 msgstr "Zmieniono okres przechowywania na {hours} godz."
@@ -36699,6 +36861,7 @@ msgstr "Pokaż mniej instrukcji zadania „{title}”"
 #: src/features/chat/files/files-tree.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 msgid "Show more"
 msgstr "Pokaż więcej"
@@ -39897,6 +40060,10 @@ msgstr "Telegram, WhatsApp, Slack i Discord — pisz do agenta"
 msgid "Telegram, WhatsApp, Slack or Discord"
 msgstr "Telegram, WhatsApp, Slack lub Discord"
 
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Telemetry is off for every member until then."
+msgstr "Do tego czasu telemetria jest wyłączona dla wszystkich członków."
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "Teleobiektyw"
@@ -40877,6 +41044,10 @@ msgstr "Nie znaleziono czatu."
 msgid "The chat is archived."
 msgstr "Czat jest zarchiwizowany."
 
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "The chat is kept"
+msgstr "Czat zostaje zachowany"
+
 #: src/features/chat/move/move-copy.ts
 msgid "The chat is locked."
 msgstr "Czat jest zablokowany."
@@ -40912,6 +41083,10 @@ msgstr "Właściciel czatu wstrzymał tego bota. Możesz wysłać ponownie po je
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Nie udało się odczytać stanu czatu, więc wiadomości w kolejce czekają."
+
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "The chats could not be counted, so this cannot be turned on now. Try again."
+msgstr "Nie udało się policzyć czatów, więc nie można tego teraz włączyć. Spróbuj ponownie."
 
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
@@ -41145,6 +41320,10 @@ msgstr "Diff w stanie z chwili zakończenia tury. Późniejsze zmiany tych plik�
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Diff jest zbyt duży, aby go zachować. Pokazano pliki i liczby ich wierszy."
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The document is valid."
+msgstr "Dokument jest poprawny."
+
 #: src/features/chat/thread/attachment-extraction-notice.tsx
 msgid "The document reader is not available right now."
 msgstr "Czytnik dokumentów jest teraz niedostępny."
@@ -41211,6 +41390,10 @@ msgstr "Plik zmienił się od czasu tej propozycji, więc nie można jej już za
 msgid "The file changed since this was suggested. Ask for a new suggestion."
 msgstr "Plik zmienił się od czasu tej propozycji. Poproś o nową."
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file could not be read."
+msgstr "Nie udało się odczytać pliku."
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -41231,6 +41414,10 @@ msgstr "Plik jest większy niż 512 KB."
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "The file is still attached and will be sent with your message."
 msgstr "Plik jest nadal dołączony i zostanie wysłany z twoją wiadomością."
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The file is too large for a policy."
+msgstr "Plik jest za duży jak na zasady."
 
 #: src/features/evals/components/import-cases-dialog.tsx
 msgid "The file was not imported:"
@@ -41756,6 +41943,10 @@ msgstr "Pisana notatka nie jest zapisana. Zamknięcie ją usunie."
 #: src/features/auth/components/device-code-parts.tsx
 msgid "The operating system keychain"
 msgstr "Pęk kluczy systemu operacyjnego"
+
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "The organization's stored policy cannot be read, so no chat is deleted. Replace it on the Organization policy card first."
+msgstr "Nie można odczytać zapisanych zasad organizacji, więc żaden czat nie jest usuwany. Najpierw zastąp je na karcie „Zasady organizacji”."
 
 #: src/features/chat/core/context/chat-context.tsx
 #: src/features/chat/core/hooks/use-comparison-refusal-message.ts
@@ -42330,6 +42521,10 @@ msgstr "Notatka głosowa została odrzucona, ponieważ czat został opuszczony."
 msgid "The whole answer, exactly"
 msgstr "Cała odpowiedź, dokładnie"
 
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "The whole policy as one document, to keep in a file or copy to another organization. Nothing changes until you save the policy."
+msgstr "Całe zasady jako jeden dokument, do przechowania w pliku lub skopiowania do innej organizacji. Nic się nie zmieni, dopóki nie zapiszesz zasad."
+
 #: src/features/sub-agents/components/worker-composer.tsx
 msgid "The worker is busy. Your message runs after the earlier ones."
 msgstr "Worker jest zajęty. Twoja wiadomość zostanie wykonana po wcześniejszych."
@@ -42716,6 +42911,10 @@ msgstr "Ten czat już pracuje we własnym worktree."
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "Ten czat należy do workera. Wysyłaj do niego wiadomości z jego własnego pola wiadomości."
+
+#: src/features/settings/components/chat/kept-chat-mark.tsx
+msgid "This chat can be deleted again. You get a notice first."
+msgstr "Ten czat może znów zostać usunięty. Najpierw dostaniesz powiadomienie."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
@@ -44908,6 +45107,7 @@ msgstr "Spróbuj ponownie"
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Try Again"
 msgstr "Spróbuj ponownie"
@@ -45018,6 +45218,10 @@ msgstr "Wyłącz dla tego czatu"
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
 msgstr ""
 
+#: src/features/settings/components/chat/archived-retention-control.tsx
+msgid "Turn on"
+msgstr "Włącz"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Turn on memory"
 msgstr "Włącz pamięć"
@@ -45033,6 +45237,10 @@ msgstr "Włącz widok plików dla tego folderu w oknie komputera aplikacji Neore
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "Włącz worktree dla tego folderu w „Funkcjach folderu” w aplikacji Neore na komputer na tamtym komputerze. Do tego czasu nowe wątki w projekcie, który wymaga worktree, nie mogą się tam uruchomić."
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "Turn telemetry off for members"
+msgstr "Wyłącz telemetrię dla członków"
 
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "Turned off for this chat"
@@ -45574,6 +45782,8 @@ msgstr "Bez tytułu"
 #: src/features/develop/components/work-on-issue.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
+#: src/features/settings/components/chat/archived-retention-card.tsx
+#: src/features/settings/components/chat/archived-retention-control.tsx
 msgid "Untitled chat"
 msgstr "Czat bez tytułu"
 
@@ -46114,6 +46324,10 @@ msgstr "Używaj tych skrótów klawiszowych, aby sprawniej poruszać się po sia
 #: src/features/devices/components/devices-settings.tsx
 msgid "Use this computer for agent tools"
 msgstr "Używaj tego komputera do narzędzi agenta"
+
+#: src/features/auth/components/organization/organization-policy-document-dialog.tsx
+msgid "Use this document"
+msgstr "Użyj tego dokumentu"
 
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Use this instead"
@@ -47645,6 +47859,10 @@ msgid "When needed"
 msgstr "W razie potrzeby"
 
 #: src/features/auth/components/organization/organization-policy-card.tsx
+msgid "When on, no usage analytics, recordings or crash reports about what members do here are sent, whatever they chose themselves. Off: each member's own choice decides."
+msgstr "Gdy włączone, nie są wysyłane analizy użycia, nagrania ani raporty o awariach dotyczące tego, co członkowie tu robią, niezależnie od ich własnego wyboru. Wyłączone: decyduje wybór każdego członka."
+
+#: src/features/auth/components/organization/organization-policy-card.tsx
 msgid "When on, only models from these providers run. Off: every provider is allowed."
 msgstr "Po włączeniu działają tylko modele tych dostawców. Wyłączone: dozwolony jest każdy dostawca."
 
@@ -47886,6 +48104,10 @@ msgstr "Zostanie dodana w następnym kroku odpowiedzi."
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Will be added switched off"
 msgstr "Zostanie dodany jako wyłączony"
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Will be deleted"
+msgstr "Zostaną usunięte"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Will be saved as your {provider} API key"
@@ -48637,6 +48859,10 @@ msgstr "Płacisz za plan Team tych organizacji. Usunięcie konta natychmiast go 
 msgid "You said no when Neore asked. Restart the Neore app to be asked again."
 msgstr "Odmówiono, gdy Neore o to zapytał. Uruchom aplikację Neore ponownie, aby znów zostać zapytanym."
 
+#: src/features/auth/components/organization/organization-retention-card.tsx
+msgid "You see how many chats would be deleted, never whose they are or what they are called."
+msgstr "Widzisz, ile czatów zostałoby usuniętych, nigdy czyje są ani jak się nazywają."
+
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "You see how many chats were found, and the first ten. You can close the window while the import runs."
 msgstr "Widzisz, ile czatów znaleziono, i dziesięć pierwszych. Podczas importu możesz zamknąć okno."
@@ -49108,6 +49334,10 @@ msgstr "Twoja następna wiadomość rozpocznie samousuwający się czat."
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your notes could not be loaded. They are still there; try again in a moment."
 msgstr "Nie udało się wczytać Twoich wiadomości. Nadal tam są; spróbuj ponownie za chwilę."
+
+#: src/features/settings/components/chat/archived-retention-card.tsx
+msgid "Your organization deletes archived chats that belong to it after {organizationDays} days. For those chats the shorter time counts. Your personal chats are not affected."
+msgstr "Twoja organizacja usuwa należące do niej zarchiwizowane czaty po {organizationDays} dniach. Dla tych czatów liczy się krótszy czas. Twoje osobiste czaty nie są objęte."
 
 #: src/features/marketing/search-pages/switch-page.tsx
 msgid "Your old conversations open in Neore, and you go on with any model, not one maker’s."
