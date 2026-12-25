@@ -1,5 +1,5 @@
 /**
- * Every table of `schema.ts` is erased with the account, erased with its chat, or on record as kept, and says where.
+ * Every table of `schema.ts` is erased with the account, erased with its chat and exported, or on record as kept or missing, with the reason.
  *
  * A feature that adds a table writes its rows and rarely touches the deletion code, so a deleted account or chat leaves the new rows
  * behind: goals, ciphertext, routes to a device that is gone. The table list comes from the schema and the covered side from the source
@@ -28,6 +28,8 @@ import schema from "../schema";
  * counts as a call. Calls are matched by the callee's last name, so the call graph is over-approximate: two functions of one name are
  * one node. That can hide a gap, never invent one.
  */
+const DB_RECEIVER = /(?:^|\.)db$/u;
+const ERASURE_NAME = /erase|delete|remove|purge|drain|sweep|wipe|clear/iu;
 const TEST_OR_DECLARATION = /\.(?:test|d)\.ts$/u;
 const INTERNAL_REFERENCE = /^internal\./u;
 const SHARD_ROUTE_KIND = /export type ShardRouteKind =([^;]+);/u;
@@ -38,6 +40,8 @@ interface FunctionInfo {
     calls: ReadonlySet<string>;
     deletes: ReadonlySet<string>;
     file: string;
+    /** Every table the function names: `"<table>"`, or `<table>` after `db.`. A read, a write or a delete. */
+    mentions: ReadonlySet<string>;
     name: string;
 }
 
@@ -111,13 +115,25 @@ const functionsOf = (file: string): FunctionInfo[] => {
     const describeFunction = (name: string, body: ts.Node): void => {
         const calls = new Set<string>();
         const deletes = new Set<string>();
+        const mentions = new Set<string>();
 
         const walk = (node: ts.Node): void => {
+            if (ts.isStringLiteralLike(node) && tables.has(node.text)) {
+                mentions.add(node.text);
+            }
+
+            if (ts.isPropertyAccessExpression(node) && tables.has(node.name.text) && DB_RECEIVER.test(node.expression.getText())) {
+                mentions.add(node.name.text);
+            }
+
             if (ts.isCallExpression(node)) {
                 const callee = calleeName(node);
 
                 if (callee !== undefined) {
-                    calls.add(callee);
+                    // Only a plain call is an edge: a method of that name (`x.id()`) is some other function.
+                    if (ts.isIdentifier(node.expression)) {
+                        calls.add(callee);
+                    }
 
                     if (DELETING.test(callee) || callee.startsWith("delete")) {
                         const table = tableOfWrite(node, tables);
@@ -138,7 +154,7 @@ const functionsOf = (file: string): FunctionInfo[] => {
         };
 
         walk(body);
-        found.push({ calls, deletes, file, name });
+        found.push({ calls, deletes, file, mentions, name });
     };
 
     const visit = (node: ts.Node): void => {
@@ -171,7 +187,12 @@ const functionIndex = (files: ReadonlyArray<string>): Map<string, FunctionInfo[]
 };
 
 /** The tables deleted by `roots` and everything they call, by function name: table → the function that deletes it. */
-const tablesDeletedFrom = (index: ReadonlyMap<string, FunctionInfo[]>, roots: ReadonlyArray<string>): Map<string, string> => {
+const tablesReachedFrom = (
+    index: ReadonlyMap<string, FunctionInfo[]>,
+    roots: ReadonlyArray<string>,
+    kind: "deletes" | "mentions" = "deletes",
+    skip: RegExp | undefined = undefined,
+): Map<string, string> => {
     const seen = new Set<string>();
     const queue = [...roots];
     const deleted = new Map<string, string>();
@@ -188,13 +209,13 @@ const tablesDeletedFrom = (index: ReadonlyMap<string, FunctionInfo[]>, roots: Re
         const functions = index.get(name) ?? [];
 
         for (const info of functions) {
-            const tables = [...info.deletes];
+            const tables = [...info[kind]];
 
             for (const table of tables) {
                 deleted.set(table, deleted.get(table) ?? `${info.file}#${info.name}`);
             }
 
-            queue.push(...[...info.calls].filter((call) => index.has(call) && !seen.has(call)));
+            queue.push(...[...info.calls].filter((call) => index.has(call) && !seen.has(call) && !skip?.test(call)));
         }
     }
 
@@ -259,7 +280,7 @@ const ACCOUNT_PENDING: Record<string, string> = {
 const deletedByAccountErasure = (): Set<string> => {
     const roots = ERASURE_FILES.flatMap((file) => functionsOf(file).map((info) => info.name));
 
-    return new Set(tablesDeletedFrom(functionIndex(files), roots).keys());
+    return new Set(tablesReachedFrom(functionIndex(files), roots).keys());
 };
 
 describe("account erasure covers every table", { timeout: SCAN_TIMEOUT_MS }, () => {
@@ -331,11 +352,11 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
     const known = { ...THREAD_KEPT, ...THREAD_PENDING };
 
     it("reads a call graph worth checking", () => {
-        expect(tablesDeletedFrom(index, THREAD_DELETE_ROOTS).size).toBeGreaterThan(20);
+        expect(tablesReachedFrom(index, THREAD_DELETE_ROOTS).size).toBeGreaterThan(20);
     });
 
     it("deletes, or records why not, each table with a threadId column", () => {
-        const deleted = tablesDeletedFrom(index, THREAD_DELETE_ROOTS);
+        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS);
         const keyed = Object.keys(columns).filter((table) => columns[table]?.includes("threadId"));
 
         expect(keyed.length).toBeGreaterThan(40);
@@ -346,7 +367,7 @@ describe("a deleted chat leaves no row of a table keyed by it", { timeout: SCAN_
     });
 
     it("lists no table that the cascade now deletes, or the schema no longer has", () => {
-        const deleted = tablesDeletedFrom(index, THREAD_DELETE_ROOTS);
+        const deleted = tablesReachedFrom(index, THREAD_DELETE_ROOTS);
 
         expect(
             Object.keys(known).filter((table) => deleted.has(table) || !columns[table]?.includes("threadId")),
@@ -387,5 +408,101 @@ describe("a route to an account's shard goes with the account", () => {
         } finally {
             harness.close();
         }
+    });
+});
+
+/** Not in the data export on purpose: no person's data, a credential or secret, or live state that expires in minutes. */
+const NOT_EXPORTED: Record<string, string> = {
+    billingErasures: "the marker that a billing reference was erased",
+    changelogCache: "a cache of the public changelog",
+    cleanupConfigs: "admin settings",
+    cleanupLogs: "admin run counts",
+    cronRuns: "the cron's own slot record",
+    deviceCode: "a one-time sign-in code, a credential",
+    devicePairingRevocations: "a record that a pairing was revoked; the paired devices themselves are exported",
+    embeddings_128: "vectors derived from text that is exported itself",
+    embeddings_256: "vectors derived from text that is exported itself",
+    embeddings_512: "vectors derived from text that is exported itself",
+    embeddings_768: "vectors derived from text that is exported itself",
+    embeddings_1408: "vectors derived from text that is exported itself",
+    embeddings_1536: "vectors derived from text that is exported itself",
+    jwks: "the server's signing keys",
+    pagePresence: "who has a page open right now; expires in minutes",
+    passkey: "a credential",
+    payment_customers: "kept by the payment provider's module, not a table of this app's own user data",
+    payment_events: "the payment provider's event ids, kept to refuse a replay",
+    payment_referenceRevisions: "kept by the payment provider's module, not a table of this app's own user data",
+    payment_sessions: "kept by the payment provider's module, not a table of this app's own user data",
+    payment_subscriptions: "kept by the payment provider's module, not a table of this app's own user data",
+    payment_usageEvents: "kept by the payment provider's module, not a table of this app's own user data",
+    pinWriteLeases: "a lease that lives only while a pin write or move runs",
+    playgroundApiKeys: "a name list of the shared playground's keys",
+    rateLimit: "the auth rate limiter's counters",
+    sentSecrets: "ciphertext of values the person sent into a chat; a secret is never put in a file",
+    shardPinFences: "a fence that lives only while a pin move runs",
+    twoFactor: "a credential",
+    verification: "better-auth's one-time tokens, a credential",
+    workflowPresence: "who has a workflow open right now; expires in minutes",
+};
+
+/** Holds a person's data, and the export does not carry it. Known gaps: remove the entry when the export covers the table. */
+const EXPORT_PENDING: Record<string, string> = {
+    apikey: "the person's API keys (name, prefix, dates, never the key)",
+    auditLog: "the admin audit log lines that name the person as the target",
+    chatImportJobs: "the person's chat-import runs",
+    invitation: "organization invitations sent to the person's address",
+    memoryCleanups: "the person's memory clean-up runs",
+    messengerClearings: "the person's cleared messenger conversations",
+    pageInvites: "invitations to pages, sent to or by the person",
+    projectNoteGrants: "what the person lets each member do with a project's team notes",
+    signUpInvitation: "sign-up invitations sent to the person's address",
+    skillInvocations: "the log of skills run in the person's chats",
+    systemPromptPresets: "the person's saved system prompts (name and text): the person wrote them",
+    teamMember: "the person's team memberships",
+    threadVariables: "the variable values the person typed into a chat's prompts",
+    userVariableDefaults: "the person's default variable values",
+};
+
+describe("the data export covers every table", () => {
+    const columns = schemaColumns();
+    let cached: Set<string> | undefined;
+    const exported = (): Set<string> => {
+        if (cached) {
+            return cached;
+        }
+
+        const roots = [
+            ...functionsOf("gdpr/workflows/export-workflow.ts"),
+            ...functionsOf("gdpr/steps.ts").filter((info) => info.name === "generateExportFile"),
+        ].map((info) => info.name);
+
+        // Erasure functions are left out: they name the same tables, and an export never reaches them.
+        cached = new Set(tablesReachedFrom(functionIndex(files), roots, "mentions", ERASURE_NAME).keys());
+
+        return cached;
+    };
+
+    it("reads an export worth checking", () => {
+        expect(exported().size).toBeGreaterThan(120);
+    });
+
+    it("exports, or records why not, each table", () => {
+        const known = new Set([...Object.keys(NOT_EXPORTED), ...Object.keys(EXPORT_PENDING)]);
+
+        expect(
+            Object.keys(columns)
+                .filter((table) => !exported().has(table) && !known.has(table))
+                .toSorted(byName),
+            "table(s) that no export step reads: collect them in the module's gdpr.ts and add the step to the export workflow, or list them in NOT_EXPORTED with the reason",
+        ).toStrictEqual([]);
+    });
+
+    it("lists no table that the export now reads, or the schema no longer has", () => {
+        const reached = exported();
+
+        expect(
+            [...Object.keys(NOT_EXPORTED), ...Object.keys(EXPORT_PENDING)].filter((table) => reached.has(table) || !(table in columns)),
+            "remove the entry: the export now reads the table, or the schema no longer has it",
+        ).toStrictEqual([]);
     });
 });
