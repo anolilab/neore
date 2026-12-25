@@ -1043,6 +1043,10 @@ msgstr "{characterCount}/{maxLength} 文字"
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 個のノード}}"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
+msgid "{chosenName}, {position} of {total}"
+msgstr "{chosenName}、{total} 件中 {position} 件目"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, other {# 件のコメントが送信待ちです}}"
@@ -7507,6 +7511,7 @@ msgstr "チャット"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/chat/collections/use-collection-actions.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/chat-split-view.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/split/split-layout-store.ts
@@ -22491,6 +22496,7 @@ msgid "Locked"
 msgstr "ロック済み"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -31147,6 +31153,7 @@ msgstr "リベースしてマージ"
 msgid "Recent"
 msgstr "最近"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
 msgstr "最近のチャット"
@@ -37774,6 +37781,10 @@ msgstr "{label} に切り替え"
 msgid "Switch to {name}?"
 msgstr "{name} に切り替えますか？"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Switch to a recent chat (hold Ctrl, press again for the next)"
+msgstr "最近のチャットに切り替え（Ctrl を押したまま、もう一度押すと次へ）"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Switch to a text model to send this message."
 msgstr "このメッセージを送信するには、テキストモデルに切り替えてください。"
@@ -43582,6 +43593,7 @@ msgstr "無題のチャット"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/recent/recent-chat-switcher.tsx
 msgid "Untitled Thread"
 msgstr "無題のスレッド"
 

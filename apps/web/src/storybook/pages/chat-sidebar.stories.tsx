@@ -241,6 +241,20 @@ export const RowActions: Story = {
     },
 };
 
+/** Control held after the key left of 1: the recent chats, the one a release would open marked. */
+export const RecentChatSwitcher: Story = {
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+        const user = userEvent.setup();
+
+        await user.keyboard("{Control>}[Backquote][Backquote]");
+        const list = await root.findByTestId("recent-chat-switcher", undefined, PAGE_WAIT);
+
+        await expect(within(list).getByText("Plan the Q1 product launch")).toBeInTheDocument();
+        await expect(list.querySelectorAll("[data-chosen]")).toHaveLength(1);
+    },
+};
+
 const TAGS = [
     { _id: "tag_team", color: "blue", name: "team", order: 0 },
     { _id: "tag_marketing", color: "green", name: "marketing", order: 1 },
