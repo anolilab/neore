@@ -14,7 +14,12 @@ import type { Doc } from "../_generated/dataModel";
 import { type ActionCtx, internalAction } from "../_generated/server";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { fetchWithTimeout, isSafeUrl } from "../chat/tools/utilities";
-import { MARKDOWN_EXTRACTION_MAX_BYTES, MAX_EXTRACTION_DOCUMENT_BYTES, MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "../lib/document-limits";
+import {
+    MARKDOWN_EXTRACTION_MAX_BYTES,
+    MAX_EXTRACTION_DOCUMENT_BYTES,
+    MAX_EXTRACTION_DOCUMENT_MEGABYTES,
+    MAX_EXTRACTION_DOCUMENT_PAGES,
+} from "../lib/document-limits";
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
@@ -117,6 +122,16 @@ export const documentParser = (ctx: ServicesContext): ParseDocument | undefined 
                 "PAYLOAD_TOO_LARGE",
                 `Documents can be at most ${String(MAX_EXTRACTION_DOCUMENT_MEGABYTES)} MB to have their text extracted.`,
             );
+        }
+
+        // Refused before parsing, and the same on a plain retry: say why instead of a parser status.
+        if (response?.status === 422 && error?.reason === "too_many_pages") {
+            throw new LunoraError("UNPROCESSABLE", `This document has more than ${String(MAX_EXTRACTION_DOCUMENT_PAGES)} pages. Split it into smaller files.`);
+        }
+
+        // A document that reads but holds no text: the same verdict as an empty extraction below.
+        if (response?.status === 422 && error?.reason === "no_text") {
+            throw new LunoraError("UNPROCESSABLE", "No text content could be extracted from the file");
         }
 
         if (error || !response?.ok || !data) {

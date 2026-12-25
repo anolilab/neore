@@ -64,18 +64,12 @@ export const paginate = internalQuery
 
 export const deleteBatchForThread = internalMutation
     .input({
-        cursor: v.optional(v.string()),
         limit: v.number(),
         model: v.string(),
         threadId: v.string(),
         vectorDimension: vVectorDimension,
     })
-    .output(
-        v.object({
-            continueCursor: v.union(v.string(), v.null()),
-            isDone: v.boolean(),
-        }),
-    )
+    .output(v.object({ isDone: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const tableName = getVectorTableName(args.vectorDimension);
         const vectors = await mergedStream<{ _id: Id<VectorTableName> }>(
@@ -85,17 +79,12 @@ export const deleteBatchForThread = internalMutation
                     .withIndex("model_table_threadId", (q: any) => q.eq("model", args.model).eq("table", table).eq("threadId", args.threadId)),
             ),
             ["threadId"],
-        ).paginate({
-            cursor: args.cursor ?? null,
-            numItems: args.limit,
-        });
+        ).take(args.limit);
 
-        await Promise.all(vectors.page.map((vector) => ctx.db.delete(tableName, vector._id)));
+        await Promise.all(vectors.map((vector) => ctx.db.delete(tableName, vector._id)));
 
-        return {
-            continueCursor: vectors.continueCursor,
-            isDone: vectors.isDone,
-        };
+        // No cursor: the rows of this batch are gone, so the next call starts at the first one left.
+        return { isDone: vectors.length < args.limit };
     });
 
 export const insertBatch = internalMutation

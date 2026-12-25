@@ -11,11 +11,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useOptimisticActions, useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
+import { loadThreadExport } from "@/features/chat/core/utils/thread-export";
 import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
 import { focusThreadListEntry } from "@/features/keyboard/lib/thread-search-target";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
-import { ValidationError } from "@/lib/errors";
 import { useCRPC, useLunora, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
@@ -127,28 +127,13 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
     const handleDownloadThread = useCallback(
         async (node: BranchNode, format: DownloadFormat) => {
-            if (!node.model) {
-                throw new ValidationError("Cannot download thread: Model information is missing", "model", ["required"], {
-                    context: {
-                        threadId: node.threadId,
-                        threadTitle: node.title,
-                    },
-                });
-            }
-
             setLoadingStates((previous) => updateLoadingState(previous, "downloading", node.threadId, true));
 
             const downloadData = async () => {
-                const data = await lunora.query(api.chat.functions.getFullThreadForExport, {
-                    model: node.model!,
-                    threadId: node.threadId as Id<"threads">,
-                });
+                const data = await loadThreadExport(lunora, node.threadId);
 
-                if (data?.thread && data.messages) {
-                    // `getFullThreadForExport` returns the public thread projection (same
-                    // fields, unbranded ids); the exporter only reads `title`.
-                    await handleDownload(data.thread as unknown as Doc<"threads">, data.messages as unknown as Doc<"messages">[], format);
-                }
+                // The export returns the public thread projection (same fields, unbranded ids); the exporter only reads `title`.
+                await handleDownload(data.thread as unknown as Doc<"threads">, data.messages as unknown as Doc<"messages">[], format);
             };
 
             const cleanup = () => {

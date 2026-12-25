@@ -118,12 +118,14 @@ export const fetchRecentAndSearchMessages = async (
     const { targetMessageId } = args;
     // A branched thread holds sibling replies and edited prompts; only the
     // prompt's own path is history. `null` = unbranched, every row counts.
-    // The path only filters the recent page, so both reads are issued together.
+    // The path only filters the recent page, so both reads are issued together, and it is read as far back as that page can
+    // reach. A search hit further up is dropped with it: whether it is on this path is not known.
     const readPathIds =
         args.threadId && targetMessageId
             ? context.runQuery(internal.agent.branches.getContextPathIds, {
                   promptMessageId: targetMessageId as Id<"messages">,
                   threadId: args.threadId as Id<"threads">,
+                  window: { excludeToolMessages: options.excludeToolMessages, rows: options.recentMessages ?? DEFAULT_RECENT_MESSAGES },
               })
             : null;
     const readRecent = async () => {
