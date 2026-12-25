@@ -86,6 +86,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "reapStalledGoals", ref: internal.chat.goals.internal.reapStalledGoals },
     // A sub-agent waiting on an approval whose own reaper was lost (`sub-agents/functions.ts`).
     { name: "reapOverdueSubAgentWaits", ref: internal.sub_agents.functions.reapOverdueWaits },
+    // Same backstop for workflow runs: a lost step's job is sent again, a dead step and an overdue run are failed (`workflow/engine.ts`).
+    { name: "sweepWorkflowRuns", ref: internal.workflow.engine.sweepRuns },
     { name: "cleanupStaleWorkflowPresence", ref: internal.workflow.presence.cleanupStalePresence },
     { name: "reapLapsedClaims", ref: internal.lib.claim_once.reapLapsedClaims },
     { name: "purgeIdempotencyClaims", ref: internal.lib.claim_once.purgeExpiredClaims },
@@ -705,6 +707,12 @@ export const runShardTick = internalMutation
             memoryCleanupAt = nextDueAt ?? undefined;
         });
 
+        // Workflow steps whose job or worker was lost, and runs past their lifetime (`workflow/engine.ts`).
+        let workflowStepAt: number | undefined;
+        const workflowsSwept = await bestEffort("sweepWorkflowRunsOnTick", async () => {
+            ({ nextDueAt: workflowStepAt } = await ctx.runMutation(internal.workflow.engine.sweepRuns, {}));
+        });
+
         // Expired Events webhook subscriptions (`public-api/event-webhooks.ts`): housekeeping no longer visits a dormant shard, so the
         // tick reaps them here. A page that did not finish, or a failed reap, is armed for now.
         let subscriptionsMore = false;
@@ -799,6 +807,7 @@ export const runShardTick = internalMutation
             exportRunRead?.deleteAt,
             mergeCheckAt,
             memoryCleanupAt,
+            workflowStepAt,
             subscriptionsNextWakeAt,
             checkpointsNextWakeAt,
             retentionLater,
@@ -812,6 +821,7 @@ export const runShardTick = internalMutation
             !reaped ||
             !mergesChecked ||
             !cleanupsChecked ||
+            !workflowsSwept ||
             !subscriptionsChecked ||
             subscriptionsMore ||
             !checkpointsSwept ||

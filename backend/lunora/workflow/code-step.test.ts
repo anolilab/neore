@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SandboxProvider } from "../coding-agents/runner";
-import { CODE_STEP_MESSAGES, type CodeStepInput, runInSandbox } from "./code-step";
+import { CODE_STEP_MESSAGES, type CodeStepInput, executeCodeNode, runInSandbox } from "./code-step";
 
 const EVALUATES_TEXT = /\bnew\s+(?:Async)?Function\b|\beval\s*\(/;
 
@@ -63,6 +63,27 @@ describe(runInSandbox, () => {
 
         await expect(runInSandbox(sandbox.provider, step)).resolves.toStrictEqual({ error });
         expect(sandbox.kill).toHaveBeenCalledOnce();
+    });
+});
+
+describe(executeCodeNode, () => {
+    const schema = { properties: { total: { type: "number" } }, required: ["total"], type: "object" };
+    const run = async (output: unknown, outputSchema?: unknown) =>
+        await executeCodeNode(
+            { data: { code: "return 1", label: "Sum", outputSchema }, id: "sum", position: { x: 0, y: 0 }, type: "code" },
+            { data: {}, nodeOutputs: {}, runId: "run-1", variables: {} } as never,
+            {
+                runAction: async () => {
+                    return { output };
+                },
+            } as never,
+            "user-a",
+        );
+
+    it("hands on the result as its declared type, and fails one that does not fit it", async () => {
+        await expect(run({ extra: 1, total: 3 })).resolves.toStrictEqual({ output: { extra: 1, total: 3 }, success: true });
+        await expect(run({ extra: 1, total: 3 }, schema)).resolves.toStrictEqual({ output: { total: 3 }, success: true });
+        await expect(run({ total: "3" }, schema)).resolves.toMatchObject({ error: expect.stringContaining("total: must be a number"), success: false });
     });
 });
 
