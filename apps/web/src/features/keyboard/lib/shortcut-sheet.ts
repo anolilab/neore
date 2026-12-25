@@ -42,6 +42,7 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "askAside", group: "chat", id: "askAside" },
     { action: "openModelPicker", group: "chat", id: "openModelPicker" },
     { action: "copyLastCodeBlock", group: "chat", id: "copyLastCodeBlock" },
+    { action: "readAloud", group: "chat", id: "readAloud" },
     { action: "toggleThreadRead", group: "chat", id: "toggleThreadRead" },
     { action: "archiveThread", group: "chat", id: "archiveThread" },
     { action: "deleteThread", group: "chat", id: "deleteThread" },

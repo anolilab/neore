@@ -33602,6 +33602,10 @@ msgstr "アシスタントの返信が完了するたびに、ブラウザーの
 msgid "Read how the import works"
 msgstr "取り込みの仕組みを読む"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read Latest Reply Aloud"
+msgstr "最新の返信を読み上げる"
+
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 msgid "Read only"
 msgstr "読み取り専用"
@@ -33626,6 +33630,14 @@ msgstr "ドキュメントを読む"
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Read the guide"
 msgstr "ガイドを読む"
+
+#: src/features/keyboard/hooks/use-shortcut-labels.ts
+msgid "Read the latest reply aloud, or stop reading"
+msgstr "最新の返信を読み上げる、または読み上げを停止する"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Read the latest reply of the open chat aloud, or stop reading. The message box keeps the focus. Not bound by default."
+msgstr "開いているチャットの最新の返信を読み上げるか、読み上げを停止します。フォーカスはメッセージ入力欄に残ります。既定では割り当てられていません。"
 
 #: src/features/chat/handoff/handoff-dialog.tsx
 #: src/features/chat/move/move-dialog.tsx
@@ -43251,6 +43263,10 @@ msgstr "でサインインしました"
 msgid "The last turn stopped before it finished."
 msgstr "前回のターンは完了する前に停止しました。"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The latest reply has no text to read aloud"
+msgstr "最新の返信には読み上げるテキストがありません"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "The limit has reset"
 msgstr "上限がリセットされました"
@@ -43747,6 +43763,10 @@ msgstr "返信はエラーで終了しました。"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "返信は同じチャットに戻されます。ファイルは返信の作成時に取得され、上限は 20 MB で、許可された種類の一覧があります。"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "The reply is still being written"
+msgstr "返信はまだ作成中です"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "The reply is still running. Add it when the reply finishes."
@@ -44258,6 +44278,10 @@ msgstr "フォーク元になる完了した返信がまだありません。"
 msgid "There is no page here"
 msgstr "ここにページはありません"
 
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "There is no reply to read yet"
+msgstr "読み上げる返信はまだありません"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "このターンには保存された状態がありません。"
@@ -44535,6 +44559,10 @@ msgstr "このブランチはその間に変更されました。確認してか
 #: src/features/workflow/utils/validate-workflow.ts
 msgid "This branch's condition is written as code, which no longer runs. Choose a rule instead."
 msgstr "この分岐の条件はコードで書かれており、もう実行されません。代わりにルールを選択してください。"
+
+#: src/features/chat/thread/read-aloud-shortcut.tsx
+msgid "This browser cannot read text aloud"
+msgstr "このブラウザーはテキストを読み上げられません"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "This browser cannot receive push notifications here."

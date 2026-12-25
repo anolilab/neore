@@ -63,6 +63,7 @@ import MediaGalleryView from "./media-gallery-view";
 import MessageList, { scrollToMessage } from "./message-list";
 import ParentChatBreadcrumb from "./parent-chat-breadcrumb";
 import { PausedBanner } from "./paused-banner";
+import ReadAloudShortcutListener from "./read-aloud-shortcut";
 import TextSelectionMenu from "./text-selection-menu";
 import ThreadMinimap from "./thread-minimap";
 import ThreadShortcutsListener from "./thread-shortcuts-listener";
@@ -371,6 +372,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     <AskAsideShortcutListener />
                 </>
             )}
+            {/* Mounted in an unfocused pane too, so a reading goes on when another pane takes the composer. */}
+            <ReadAloudShortcutListener active={composerActive} />
             <div
                 className={cn("relative h-[calc(100%-40px)]", className)}
                 // Only the focused pane hosts find: the find lookup takes the first host in the page, and the find bar is in this pane too.
