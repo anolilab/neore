@@ -4,6 +4,7 @@ import type { FC } from "react";
 import grain from "../assets/grain.png?url";
 import type { Slat } from "./beam-geometry";
 import { branchPath, fallPath, leavePath, railPath, SLATS, turnPath } from "./beam-geometry";
+import { HORIZON } from "./sunrise";
 
 /** Speckled like print. A still mask, so scrolling never repaints it. */
 const PRINTED = { maskImage: `url(${grain})`, maskSize: "96px" } as const;
@@ -14,12 +15,16 @@ const DRAWING = "pointer-events-none absolute rtl:-scale-x-100";
 /** From the page's left margin to the right edge of the window. */
 const FROM_MARGIN = "inset-y-0 end-0 start-(--page-margin) hidden md:block";
 
-/** The whole beam comes in above the headline and turns down beside the page. */
-export const BeamStart: FC = () => (
-    <div aria-hidden="true" className={cn(DRAWING, FROM_MARGIN)} style={PRINTED}>
+/** The whole beam leaves the composer's side, right under the horizon, and turns down beside the page. It is as wide as the room between the page's margin and the composer. */
+export const BeamFromComposer: FC = () => (
+    <div
+        aria-hidden="true"
+        className={cn(DRAWING, "start-(--page-margin) bottom-0 hidden w-[9.5rem] md:block lg:w-[max(9.5rem,calc(50%-var(--page-margin)-23rem))]")}
+        style={{ ...PRINTED, top: HORIZON }}
+    >
         <svg className="size-full" fill="none">
             {SLATS.map((slat) => (
-                <Line key={slat.name} path={turnPath(slat.d, { level: 40 + slat.d, turn: 230 })} slat={slat} />
+                <Line key={slat.name} path={turnPath(slat.d, { level: 2 + slat.d, turn: 157 })} slat={slat} />
             ))}
         </svg>
     </div>
