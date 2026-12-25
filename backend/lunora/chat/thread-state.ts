@@ -14,9 +14,9 @@ import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refu
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest } from "../lib/error-helpers";
 import { snoozeUntilPullRequestChange } from "../source-control/pr-snooze";
-import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
+import { COMPARISON_COLUMN_MODE_CODE, SUPERVISED_BY_LEAD_CODE } from "./lib/thread-permission-mode";
 import { isSnoozeInRange, snoozeChoiceStamp, snoozeLengthLog, UNTIL_PULL_REQUEST_CHANGE } from "./lib/thread-state-logic";
-import { effectiveModeOfThread, isComparisonColumn } from "./tool-permissions";
+import { effectiveModeOfThread, isComparisonColumn, isHeldByLead } from "./tool-permissions";
 
 /** Marks the thread's latest reply as seen. A no-op unless a reply is newer than the last view. */
 export const markThreadViewed = authMutation
@@ -112,10 +112,12 @@ export const unsnoozeThread = authMutation
 /**
  * Carries a mode onto a thread the owner just made from one of their own (a branch), or from their bot (`bots.permissionMode`).
  * Internal: the caller has checked the owner of the source thread or bot, so this writes without a second check. A thread made from a host thread has no mode and is not sent here.
+ * `sourceThreadId`: a copy of a sub-agent's chat that its lead holds at `supervised` starts supervised, whatever the chat stores.
  */
 export const copyThreadPermissionMode = internalMutation
     .input({
-        mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full")),
+        mode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        sourceThreadId: v.optional(v.id("threads")),
         threadId: v.string(),
     })
     .output(v.null())
@@ -123,8 +125,11 @@ export const copyThreadPermissionMode = internalMutation
         const threadId = ctx.db.normalizeId("threads", args.threadId);
         const thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
 
-        if (thread && thread.permissionMode !== args.mode) {
-            await patchThread(ctx.db, thread._id, { permissionMode: args.mode });
+        const held = args.sourceThreadId !== undefined && thread?.userId !== undefined && (await isHeldByLead(ctx, args.sourceThreadId, thread.userId));
+        const mode = held ? ("supervised" as const) : args.mode;
+
+        if (thread && mode !== undefined && thread.permissionMode !== mode) {
+            await patchThread(ctx.db, thread._id, { permissionMode: mode });
         }
 
         return null;
@@ -158,6 +163,13 @@ export const setThreadPermissionMode = authMutation
             // Typed, so the client tells this refusal (nothing changed) from a save that failed.
             throw new LunoraError("BAD_REQUEST", "A comparison column takes its comparison's mode: change the mode on the comparison", {
                 data: { code: COMPARISON_COLUMN_MODE_CODE },
+            });
+        }
+
+        // Before the check for a repeat: a wider mode stored earlier does not apply either, and the person is told. Lowering it goes through.
+        if (mode !== "supervised" && !(thread.permissionMode === "full" && mode === "auto") && (await isHeldByLead(context, thread._id, context.user.userId))) {
+            throw new LunoraError("BAD_REQUEST", "The chat that started this one is supervised, so this one is too: change the mode there", {
+                data: { code: SUPERVISED_BY_LEAD_CODE },
             });
         }
 
