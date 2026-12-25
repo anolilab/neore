@@ -32,6 +32,25 @@ const sourceFiles = (directory: string): string[] =>
         return SOURCE.test(entry.name) && !NOT_SOURCE.test(entry.name) ? [path] : [];
     });
 
+/**
+ * The name a function-like node is bound to: `function f() {}`, `const f = () => {}`, a method `{ f() {} }` or `class { f() {} }`, and a
+ * function-valued property `{ f: () => {} }` or `class { f = () => {} }`.
+ */
+const callableName = (node: ts.Node): string | undefined => {
+    const bound =
+        ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node)
+            ? node.initializer !== undefined && ts.isFunctionLike(node.initializer)
+            : ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node);
+
+    if (!bound || !("name" in node)) {
+        return undefined;
+    }
+
+    const name = node.name as ts.Node | undefined;
+
+    return name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
+};
+
 /** Reads of {@link TABLES} in a check that name no `consistency`, as `file:line table in function`. */
 const readsWithoutConsistency = (file: string, code: string): string[] => {
     const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
@@ -39,9 +58,7 @@ const readsWithoutConsistency = (file: string, code: string): string[] => {
     const enclosing: string[] = [];
 
     const visit = (node: ts.Node): void => {
-        const named =
-            ts.isFunctionDeclaration(node) || (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isFunctionLike(node.initializer));
-        const name = named && node.name !== undefined && ts.isIdentifier(node.name) ? node.name.text : undefined;
+        const name = callableName(node);
 
         if (name !== undefined) {
             enclosing.push(name);
@@ -99,5 +116,24 @@ describe("an access check's reads of membership, grants and policies", () => {
         expect(readsWithoutConsistency("x.ts", bad)).toStrictEqual(["x.ts:1 member in assertCanEdit"]);
         expect(readsWithoutConsistency("x.ts", primary)).toStrictEqual([]);
         expect(readsWithoutConsistency("x.ts", outside)).toStrictEqual([]);
+    });
+
+    it.each([
+        ["a function declaration", "async function assertCanEdit(ctx) { await ctx.db.member.findFirst({}); }"],
+        ["a named method", "const checks = { async assertCanEdit(ctx) { await ctx.db.member.findFirst({}); } };"],
+        ["a function-valued property", "const checks = { assertCanEdit: async (ctx) => { await ctx.db.member.findFirst({}); } };"],
+        ["a function expression property", "const checks = { assertCanEdit: async function (ctx) { await ctx.db.member.findFirst({}); } };"],
+        ["a class method", "class Checks { async assertCanEdit(ctx) { await ctx.db.member.findFirst({}); } }"],
+        ["a class field arrow", "class Checks { assertCanEdit = async (ctx) => { await ctx.db.member.findFirst({}); }; }"],
+    ])("sees an unqualified read in %s", (_name, code) => {
+        expect(readsWithoutConsistency("x.ts", code)).toHaveLength(1);
+    });
+
+    it("lets a primary read through in a named method and a function-valued property", () => {
+        const method = 'const checks = { async assertCanEdit(ctx) { await ctx.db.member.findFirst({ consistency: "primary" }); } };';
+        const property = 'const checks = { assertCanEdit: async (ctx) => { await ctx.db.member.findFirst({ consistency: "primary" }); } };';
+
+        expect(readsWithoutConsistency("x.ts", method)).toStrictEqual([]);
+        expect(readsWithoutConsistency("x.ts", property)).toStrictEqual([]);
     });
 });
