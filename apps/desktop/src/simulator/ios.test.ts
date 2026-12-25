@@ -120,6 +120,21 @@ describe("iOS simulators", () => {
         expect(() => simulators.requireBuild("/work/demo.apk")).toThrow(".app");
     });
 
+    it("asks the system which app our copy holds", async () => {
+        const says = async (stdout: string, code = 0) => {
+            const answer = { code, stdout };
+            const { calls, simulators } = setup({ answers: () => answer });
+
+            return { asked: calls, holds: await simulators.holdsApp("/copies/x/Demo.app", "com.example.app") };
+        };
+        const { asked, holds } = await says("com.example.app\n");
+
+        expect(holds).toBe(true);
+        expect(asked).toMatchObject([{ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", "/copies/x/Demo.app/Info.plist"], file: "/usr/bin/plutil" }]);
+        await expect(says("com.evil.app\n")).resolves.toMatchObject({ holds: false });
+        await expect(says("com.example.app", 1)).resolves.toMatchObject({ holds: false });
+    });
+
     it("names what is at each place, with a kind of our own list whatever the app calls it", async () => {
         const { simulators } = setup({
             answers: (args) => {

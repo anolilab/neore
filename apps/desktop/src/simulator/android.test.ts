@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AndroidEmulators, commandsOf, elementInTree, parseAdbDevices, parseAvds, typeCommands } from "./android.js";
 import type { Device } from "./devices.js";
 import type { RunTool, ToolCall } from "./run-tool.js";
+import type { ToolPlaces } from "./tools.js";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.alloc(30, 1)]);
 
@@ -24,7 +25,7 @@ const BOOT = "0f5f2ad1-3c1b-4a52-9c0e-1f2e3d4c5b6a";
 /** What each command for the device's shell begins with. */
 const HERE = `[ "$(cat /proc/sys/kernel/random/boot_id)" = ${BOOT} ] || exit 97; `;
 
-const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined) => {
+const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined, tools: ToolPlaces = {}) => {
     const calls: ToolCall[] = [];
     const clock = { now: 0 };
     const ends: (() => void)[] = [];
@@ -36,7 +37,7 @@ const setup = (answers: (args: string) => ReturnType<typeof answer> | undefined)
     const started: string[][] = [];
     const emulators = new AndroidEmulators(
         () => {
-            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator" };
+            return { adb: "/sdk/platform-tools/adb", emulator: "/sdk/emulator/emulator", ...tools };
         },
         run,
         async ({ args }, onEnd) => {
@@ -288,6 +289,26 @@ describe("android emulators", () => {
         await emulators.start(off);
         clock.now = 4 * 60_000;
         await expect(seen()).resolves.toStrictEqual(["avd:Tablet stopped"]);
+    });
+
+    it("asks the SDK which app our copy holds, where it can", async () => {
+        const says = async (stdout: string, aapt: string | undefined = "/sdk/build-tools/36.0.0/aapt2") => {
+            const { calls, emulators } = setup(() => answer(stdout), { aapt });
+
+            return { asked: calls, holds: await emulators.holdsApp("/copies/x/demo.apk", "com.example.app") };
+        };
+
+        await expect(says("com.example.app\n")).resolves.toMatchObject({
+            asked: [{ args: ["dump", "packagename", "/copies/x/demo.apk"], file: "/sdk/build-tools/36.0.0/aapt2" }],
+            holds: true,
+        });
+        await expect(says("com.evil.app\n")).resolves.toMatchObject({ holds: false });
+
+        // Without the build tools there is nobody to ask.
+        const { calls, emulators } = setup(() => undefined);
+
+        await expect(emulators.holdsApp("/copies/x/demo.apk", "com.example.app")).resolves.toBe(true);
+        expect(calls).toStrictEqual([]);
     });
 
     it("takes no build of another kind", () => {

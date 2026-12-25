@@ -17,6 +17,9 @@ const UDID = /^[\dA-F]{8}(?:-[\dA-F]{4}){3}-[\dA-F]{12}$/u;
 const BOOTED_AT = /^[\d:.TZ+-]{10,40}$/u;
 const RUNTIME = /SimRuntime\.iOS-(\d{1,3})-(\d{1,3})/u;
 
+/** Part of macOS. */
+const PLUTIL = "/usr/bin/plutil";
+
 const START_MS = 120_000;
 const INSTALL_MS = 140_000;
 /** How long Xcode's word that it is ready is taken. */
@@ -205,6 +208,12 @@ export class IosSimulators implements DeviceDriver {
         if (!build.endsWith(".app")) {
             throw new SimulatorError("An iOS simulator takes an .app folder built for the simulator.");
         }
+    }
+
+    public async holdsApp(build: string, app: string, signal?: AbortSignal): Promise<boolean> {
+        const { code, stdout } = await this.run({ args: ["-extract", "CFBundleIdentifier", "raw", "-o", "-", `${build}/Info.plist`], file: PLUTIL, signal });
+
+        return code === 0 && stdout.toString("utf8").trimEnd() === app;
     }
 
     public async install({ id }: Device, build: string, signal?: AbortSignal): Promise<void> {

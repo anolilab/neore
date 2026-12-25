@@ -327,6 +327,18 @@ export class AndroidEmulators implements DeviceDriver {
         }
     }
 
+    public async holdsApp(build: string, app: string, signal?: AbortSignal): Promise<boolean> {
+        const { aapt } = this.tools();
+
+        if (aapt === undefined) {
+            return true;
+        }
+
+        const { code, stdout } = await this.run({ args: ["dump", "packagename", build], file: aapt, signal });
+
+        return code === 0 && stdout.toString("utf8").trimEnd() === app;
+    }
+
     public async install(device: Device, build: string, signal?: AbortSignal): Promise<void> {
         this.requireBuild(build);
         // `install` is none of the device's shell: the number of the connection holds it, and an `adb` too old for one is asked right before.

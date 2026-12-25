@@ -26,7 +26,8 @@ calls with which an agent does the same after a question. Reasoning, and what wa
 - **An emulator that was started here is `changing`** until it says its name (`AndroidEmulators.starting`), or the person starts it twice. It has
   another id once it runs, so the window follows what was chosen by its name.
 - **The `adb` server** is reachable by every program on this computer, phones on a cable with it. Neore starts it as a child of its
-  own and ends that child alone, never `kill-server`, which reaches whoever's is there (`adb-server.ts`). The switch says that it runs.
+  own, waits until it answers (or says that it does not: `adb` alone would leave one behind), and ends that child alone, never `kill-server`, which reaches
+  whoever's is there (`adb-server.ts`). The switch says that it runs.
 - **The site has no channel here.** Only the window's page (own preload, own in-memory session that loads its own files alone) reaches
   `SIMULATOR_CHANNEL`; every handler checks `isOwnFrame`, and `window-input.ts` reads what it sends field by field.
 - **Pictures are pulled**: the page asks for the next when the last is drawn, and main gives none while the window is hidden. They are decoded in
@@ -41,7 +42,8 @@ calls with which an agent does the same after a question. Reasoning, and what wa
     - `guard` runs before every step: the person took the device, or the call was cancelled. An agent never starts or stops a device.
     - A build comes from a copy of our own (`build-copy.ts`), made from open handles that are the files the person was asked about (`readListed`: any
       reader of a build goes through it, never through the path). The id in the question is read again from the copy, and another one is refused.
-    - No tool parses a build before the person agreed: `app-id.ts` reads the id, strictly. What two readers could take differently is "cannot tell".
+    - No tool parses a build before the person agreed: `app-id.ts` reads the id, strictly: only the form the build tools write, anything else is "cannot
+      tell" (never pass over what looks odd, the system may read it). After that the system's own reader gets our copy (`holdsApp`), and another id is refused.
     - **An app in an iOS simulator is a program on the Mac, outside every sandbox.** Installing and starting one says so; keep that.
 - The picture goes to the chat as the browser tool's does (`backend/lunora/devices/AGENTS.md`), at most 58,000 characters: an answer is cut at
   64 KiB, and a picture cut short is none.

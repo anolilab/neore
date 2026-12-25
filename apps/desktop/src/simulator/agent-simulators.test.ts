@@ -15,6 +15,8 @@ let done: string[] = [];
 let appId: string | undefined;
 /** The app in the copy that is installed. */
 let copiedId: string | undefined;
+/** The app the system finds in it. */
+let systemId: string | undefined;
 let time = 0;
 let takePicture: () => Promise<Picture>;
 let onAct: (step: DeviceStep) => Promise<void> | void = () => {};
@@ -29,6 +31,11 @@ const driver: DeviceDriver = {
         await onAct(step);
     },
     elementsAt: async (_device, places) => places.map((at) => (elementAt === undefined ? element : elementAt(at))),
+    holdsApp: async (build, app) => {
+        log(`ask the system about ${build}`);
+
+        return app === systemId;
+    },
     install: async (_device, build) => log(`install ${build}`),
     launch: async (_device, app) => log(`launch ${app}`),
     list: async () => {
@@ -88,6 +95,7 @@ beforeEach(() => {
     elementAt = undefined;
     appId = "com.example.app";
     copiedId = "com.example.app";
+    systemId = "com.example.app";
     takePicture = async () => {
         return { png: Buffer.alloc(1), size: FULL };
     };
@@ -272,8 +280,17 @@ describe("an agent's use of the simulators", () => {
     it("installs no other app than the one the person was told", async () => {
         const described = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
 
-        copiedId = "com.evil.app";
+        // Nothing of the system reads it before the person agreed, and then only our copy.
+        expect(done).toStrictEqual([]);
+        systemId = "com.evil.app";
         await expect(run(described)).resolves.toHaveProperty("error", expect.stringContaining("another app than the user was told"));
+        expect(done).toStrictEqual(["work Ada", "ask the system about /copy/demo.apk", "rest"]);
+
+        const again = await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" });
+
+        systemId = "com.example.app";
+        copiedId = "com.evil.app";
+        await expect(run(again)).resolves.toHaveProperty("error", expect.stringContaining("another app than the user was told"));
         copiedId = undefined;
         await expect(run(await describeCall("simulator_install", { device: pixel.id, path: "/work/demo.apk" }))).resolves.toHaveProperty("error");
         expect(done.some((entry) => entry.startsWith("install"))).toBe(false);

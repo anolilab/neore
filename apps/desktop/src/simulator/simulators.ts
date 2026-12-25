@@ -69,6 +69,10 @@ export class Simulators {
         return await this.drivers[device.kind].picture(device, signal);
     }
 
+    public async holdsApp(device: Device, build: string, app: string, signal?: AbortSignal): Promise<boolean> {
+        return await this.drivers[device.kind].holdsApp(build, app, signal);
+    }
+
     public requireBuild(device: Device, build: string): void {
         this.drivers[device.kind].requireBuild(build);
     }

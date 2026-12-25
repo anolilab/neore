@@ -71,6 +71,12 @@ export interface DeviceDriver {
     act: (device: Device, step: DeviceStep, signal?: AbortSignal) => Promise<void>;
     /** What is at each place on the screen as it is now, in one look. */
     elementsAt: (device: Device, places: Place[], screen: ScreenSize, signal?: AbortSignal) => Promise<(ScreenElement | undefined)[]>;
+
+    /**
+     * Whether the system's own reader finds this app in a build; `true` where there is none to ask. It is a parser of the system, so it gets our copy
+     * alone, and only once the person agreed.
+     */
+    holdsApp: (build: string, app: string, signal?: AbortSignal) => Promise<boolean>;
     install: (device: Device, build: string, signal?: AbortSignal) => Promise<void>;
     launch: (device: Device, app: string, signal?: AbortSignal) => Promise<void>;
     list: () => Promise<DeviceList>;
