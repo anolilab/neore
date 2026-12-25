@@ -90,7 +90,8 @@ export type HomeOverview = Infer<typeof vHomeOverview>;
  * their settings (on OR off) and no "Not now". The brief is a personal choice:
  * an organization's policy does not touch it. Never a guest: an anonymous
  * account gets no brief, has no settings switch for it, and its answer would
- * not survive sign-up. The user is read only when everything else says yes. `scannedLive` counts the live chats in the
+ * not survive sign-up. The user is read only when everything else says yes.
+ * `scannedLive` counts the live chats in the
  * recent-thread scan; when temporary chats fill that scan, the user's live
  * chats are counted on their own.
  */
