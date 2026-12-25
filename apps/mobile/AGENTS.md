@@ -2,46 +2,14 @@
 
 ## INVARIANTS
 
-- **Mobile offline cache** (`apps/mobile/src/offline/`, mobile-acp-and-remote-control.md §3.5) — read-only
-  `expo-sqlite` copy of the thread list, the last 50 messages of the 20 newest threads, and host/worker status. Every
-  row has `syncedAt`; every upsert is guarded in SQL (`updated_at`, then `synced_at`) and `mergeRows` keeps the newer
-  copy and drops nothing, because a row absent from either side proves no deletion (eviction by the caps is not a
-  delete either). There is deliberately no outbox table: offline, `write-gate.ts` disables the composer, send,
-  approve, cancel and start controls, and `reconnect.ts` only re-runs reads. Any Lunora `.mutation(` call in the app
-  must pass `onlineOnly: true` (actions are never queued and take no such option), or the client queues it and replays it on reconnect (`reconnect.test.ts`
-  scans for it). The cache is bound to one account (`bindOwner`; a different id empties it) and `clear()` runs on
-  sign-out; a save from a screen of a signed-out account is refused. Sign-out empties the cache BEFORE it asks the
-  server (`auth/sign-out.ts`), so a failing or hanging request leaves nothing behind. Locked threads are never cached,
-  and a chat the server refuses (`FORBIDDEN`/`NOT_FOUND`/`THREAD_LOCKED`, not a lapsed sign-in) is forgotten with its
-  statuses and cleared from the screen (`message-read.ts`). Every start signs the stored user in before the first
-  token mint answers (`session-state.ts`, `isConfirming`: not offline yet, but every write control waits for the token like a
-  connection being checked; the splash holds until the chat list has read its saved rows, at most 2 s,
-  `splash-gate.ts`). A mint still out when a sign-in or sign-out starts applies nothing (`createAuthEpoch`); a sign-out closes the epoch until the next sign-in, so a mint begun during its teardown applies nothing either. A mint with no answer keeps them signed in without a JWT, which counts as offline; an answered "no session"
-  signs out and empties the cache. Live queries wait for a JWT. A 401/403 mint clears the stored
-  grant only while it still holds the grant that mint sent (a new sign-in's grant survives an old mint's refusal); every
-  grant read, write and clear goes through one queue (`serializeGrantStore`), so that check-and-clear is atomic.
-  **Stamps and races:** a read stamps its rows with the moment it STARTED (`syncedAt`), and only the newest read of a
-  screen may paint or save (`createMessageReadGate`), because messages carry no server version. A thread missing from
-  a COMPLETE first-page list read is pruned (`pruneThreads`, rows synced by a later read stay); a partial page never
-  prunes. **Writes:** `canWrite` stays false after the network reports back until a request has answered, so the
-  controls are off during the transition. Reachability is `isConnected` only (Android's `isInternetReachable` reads
-  false until its probe ends) and a successful request overrides a no-network hint. Only fetch's own errors and the
-  client's transport errors/timeouts are network failures (`isNetworkFailure`); other `TypeError`s are bugs. **The file
-  lives in the cache directory** (`database-path.ts`), not expo-sqlite's default folder, which iOS backs up to iCloud;
-  Android Auto Backup never copies the cache directory, so no backup rule is needed (the secure-store plugin owns the
-  app's backup rules). `PRAGMA user_version` (`SCHEMA_VERSION` in `cache.ts`) drops and recreates the tables on a
-  mismatch: bump it with any `SCHEMA` change. The screens are keyed by the signed-in account.
-- **Collections** (`src/chat/collections/`) — a person's own chats filed under a name, from `getThreadListData`'s `threadCollections`
-  and `collectedThreads` (a member can sit past the page). The saved copy holds each chat's `collectionId`, `awaitingInput`,
-  `lastReplyAt`, `lastViewedAt`, `snoozedUntil` and the collection list (`cached_collections`, replaced whole by each live answer,
-  an older read refused by its stamp); schema 3 adds the columns to a saved file and keeps its chats. A chat renders once, inside
-  its section; one whose collection is unknown renders plain. The header's state (`collectionStatusOf` from client-runtime over
-  `memberStateOf`) is shown only after a live read, never from the saved copy, and reads each root alone (no descendants are
-  loaded). Every collection write is one `onlineOnly: true` call (charged once), offered only while `canWrite`; "Archive all"
-  always asks first and changes nothing before the answer, "Restore all" is offered for 10 s and only when it archived a chat.
-  The collection's members ride the FIRST read of the list only (a later page that carried them would end the read-through of
-  archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
-  out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
+- **Mobile offline cache** (`src/offline/`; read [the reference](../../docs/agents/mobile.md#offline-cache) before a change) — a read-only copy, bound to one
+  account and emptied at sign-out BEFORE the server is asked. No outbox: offline, `write-gate.ts` disables every write control. Any Lunora `.mutation(` call
+  must pass `onlineOnly: true` (`reconnect.test.ts` scans for it). Locked chats are never cached, and a chat the server refuses is forgotten. A row absent
+  from a read proves no deletion, except in a COMPLETE first-page list read. A read stamps its rows with the moment it STARTED. `canWrite` stays false after
+  a reconnect until a request has answered. The file lives in the cache directory, which no backup copies. Bump `SCHEMA_VERSION` with any `SCHEMA` change.
+- **Collections** (`src/chat/collections/`, [reference](../../docs/agents/mobile.md#collections)) — a person's own chats filed under a name. A chat renders
+  once, inside its section. The header's state shows only after a live read, never from the saved copy. Every collection write is one `onlineOnly: true` call;
+  "Archive all" asks first. The members ride the FIRST read of the list only, and that read clears `collection_id` of every saved chat it does not list.
   The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
 - **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
   `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
@@ -88,7 +56,9 @@
   uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
   ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
 - **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
-- **A coding agent's form questions** (`src/chat/host-questions/`) — while the chat's reply is a computer's turn (`useStopReply().isHost`), `getHostQuestions` is followed and each waiting question is a card above the message box. Drafts, errors and send marks live in `useHostQuestions` at the screen, keyed by request id (never in a card), so they outlive the live query and the app going to the background; a card's state goes when its question leaves the list. The rules are the backend's (`@neore/backend/acp/question-draft` over `question-answers`, shared with the web card). The one call is `answerHostQuestion` with `onlineOnly: true`, behind the `approve` write control; a refusal (`secret`, `too_long`, `not_waiting`, `offline`, `outdated`, `busy`) or a thrown error is words under the form and keeps what was typed; a taken answer whose question still waits after 75 s opens again. The phone passes no unlock proof (it has no unlock flow), so a locked chat shows none, and a refusal of the chat clears the cards. The alert for a question is an `ask_user` push: it opens the chat and has no Approve or Deny (it carries no approval or host request id). The saved reply's `hostQuestions` ride on the screen's rows (`toRow`) and are shown read-only; the offline copy does not hold them. No date picker is installed, so a date or date and time is a typed field that says its form (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`). Words: `host-questions/text.ts`.
+- **A coding agent's form questions** (`src/chat/host-questions/`, [reference](../../docs/agents/mobile.md#form-questions)) — followed only while the reply is a
+  computer's turn. Drafts live in `useHostQuestions` at the screen, never in a card. The rules are the backend's (`@neore/backend/acp/question-draft`), shared
+  with the web. A refused or failed answer keeps what was typed. A locked chat shows none (the phone has no unlock flow).
 - **The suggested next prompt** (`src/chat/suggested-prompt/`) — the first of the suggestions the server wrote for the newest reply
   (`getCachedFollowupSuggestions`; nothing here calls a model), above the box while it has been empty since the suggestion came. A tap, or a space alone in the
   empty box, puts it in the draft with `draftFrom: "suggestion"` (`DraftStore.fill`), never sends it. Cloud chats only.
@@ -102,6 +72,10 @@
   `clientMessageId` as request id, in the same send path as a cloud start (retries, returned prompts, sign-out). No relay is followed: `HostTurnView` reads
   `getStreamBody` once a second while the turn is live, the same for a turn sent elsewhere or before the app was closed, and says "Working" only from
   `hostState: running`. The turn's end (`lastEndStreamId`) reads the saved reply. One message at a time; an ended session takes none unless `canReopen`, and one that moves (`move`) waits.
+- **Starting an agent on a computer** (`src/computers/`) — only a pair of agent and folder approved on that computer (`acpOffers`), on an online one, and only in
+  a project it is limited to (`startTargets` in client-runtime, shared with the web). The list is read every 15 s, since "online" is the age of a heartbeat.
+  One start at a time, kept outside the screen (`agent-starts.ts`); one whose answer was lost is asked for again under the same `clientId`, which finds the
+  first agent's chat, and keeps that id through a refusal of a later try.
 - **A coding agent's permission requests** (`src/chat/host-permissions/`) — followed (`getHostPendingPermissions`) only while the chat's live reply is a
   computer's turn (`useStopReply().isHost`, which the server never reports for a locked chat). The card shows the request whole and offers Allow once
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no
