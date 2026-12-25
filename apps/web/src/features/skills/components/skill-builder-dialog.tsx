@@ -12,6 +12,7 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { Loader2, Sparkles, Wand2 } from "lucide-react";
 import { useId, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
 import { useAction, useCRPCClient } from "@/lib/lunora/crpc";
 
 import type { BuilderAcceptance, BuilderDraft, BuilderQuestion, BuilderRecommendations, FieldDiff } from "../lib/skill-builder";
@@ -290,7 +291,7 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
                                         maxLength={MAX_REFINE_LENGTH}
                                         onChange={(event) => setRefineText(event.target.value)}
                                         onKeyDown={(event) => {
-                                            if (event.key !== "Enter") {
+                                            if (event.key !== "Enter" || isImeKey(event.nativeEvent)) {
                                                 return;
                                             }
 

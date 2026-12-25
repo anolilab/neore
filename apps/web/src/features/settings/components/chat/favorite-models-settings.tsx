@@ -16,6 +16,7 @@ import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import useModelNicknames from "@/features/chat/core/hooks/use-model-nicknames";
 import useCustomModels from "@/features/settings/hooks/use-custom-models";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
+import isImeKey from "@/lib/is-ime-key";
 
 // Matches `MAX_MODEL_NICKNAME_LENGTH` in `backend/lunora/auth/lib/model-nicknames.ts`.
 const NICKNAME_MAX_LENGTH = 60;
@@ -49,7 +50,7 @@ const NicknameField: FC<NicknameFieldProps> = ({ model, nickname, onCommit }) =>
             }}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                if (event.key === "Enter" && !isImeKey(event.nativeEvent)) {
                     event.currentTarget.blur();
                 }
             }}

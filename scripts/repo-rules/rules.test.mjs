@@ -65,6 +65,20 @@ const cases = {
         ],
         path: "backend/lunora/a/b.ts",
     },
+    "enter-without-composition-check": {
+        bad: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter") { save(); } }} />;`,
+            `const onEnter = (e) => { if (e.key !== "Enter") { return; } add(); }; const a = <input onKeyDown={onEnter} />;`,
+            `const a = <Textarea onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()} />;`,
+        ],
+        good: [
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !isImeKey(e.nativeEvent)) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { save(); } }} />;`,
+            `const a = <Input onKeyDown={(e) => { if (e.key === "ArrowDown") { next(); } }} />;`,
+            `const a = <button onKeyDown={(e) => { if (e.key === "Enter") { open(); } }} />;`,
+        ],
+        path: "apps/web/src/a.tsx",
+    },
     "error-without-status": {
         bad: [`throw new LunoraError("INVALID_ARGUMENT", "Unknown tool");`],
         good: [

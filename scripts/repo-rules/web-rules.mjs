@@ -81,3 +81,43 @@ export const numberShownWithToFixed = {
         "toFixed writes a decimal point whatever the reader's language is (1.5, never 1,5). Use `formatFixed(value, i18n.locale, digits)` or `formatNumber` from `@neore/ui/utils/locale-format`.",
     needs: "toFixed",
 };
+
+const COMPOSING = /isComposing|isImeKey|\b229\b/u;
+
+/** A key handler on a text field that acts on Enter commits half-typed Japanese or Chinese text. */
+export const enterWithoutCompositionCheck = {
+    check: (file) => {
+        const handlers = new Map();
+
+        walk(file.program, (node) => {
+            if (node.type === "VariableDeclarator" && node.id.type === "Identifier") {
+                const init = unwrap(node.init);
+                const handler = isFunction(init) ? init : isCall(init) && isFunction(init.arguments[0]) ? init.arguments[0] : undefined;
+
+                if (handler) {
+                    handlers.set(node.id.name, handler);
+                }
+            } else if (node.type === "FunctionDeclaration" && node.id) {
+                handlers.set(node.id.name, node);
+            }
+        });
+
+        walk(file.program, (node) => {
+            if (node.type !== "JSXOpeningElement" || !/^(?:input|textarea|Input|Textarea|\w*(?:Input|Textarea))$/u.test(node.name.name ?? "")) {
+                return;
+            }
+
+            const entry = node.attributes.find((attribute) => attribute.type === "JSXAttribute" && attribute.name.name === "onKeyDown");
+            const expression = entry?.value?.type === "JSXExpressionContainer" ? unwrap(entry.value.expression) : undefined;
+            const handler = isFunction(expression) ? expression : handlers.get(expression?.name);
+
+            if (handler && /["']Enter["']/u.test(file.textOf(handler)) && !COMPOSING.test(file.textOf(handler))) {
+                file.report(entry);
+            }
+        });
+    },
+    files: inWeb(WEB_COMPONENT),
+    id: "enter-without-composition-check",
+    message:
+        "While a person types Japanese or Chinese, Enter confirms the candidate and must not also submit. Return first when `event.nativeEvent.isComposing` is true.",
+};
