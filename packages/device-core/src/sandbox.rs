@@ -392,6 +392,7 @@ pub fn seatbelt_profile(policy: &Policy) -> (String, Vec<(String, String)>) {
         profile.push_str(
             "(deny job-creation)\n(deny mach-bootstrap)\n(deny mach-register)\n(deny lsopen)\n\
              (deny user-preference-write)\n(deny distributed-notification-post)\n\
+             (deny file-mount file-mount-update file-unmount)\n\
              (deny mach-priv-task-port)\n(allow mach-priv-task-port (target same-sandbox))\n\
              (deny signal)\n(allow signal (target same-sandbox))\n(deny mach-lookup)\n",
         );
@@ -1961,6 +1962,7 @@ mod tests {
             "(deny job-creation)",
             "(deny mach-bootstrap)",
             "(deny lsopen)",
+            "(deny file-mount file-mount-update file-unmount)",
             "(deny mach-lookup)\n(allow mach-lookup ",
             "(deny signal)",
         ] {
@@ -2085,6 +2087,12 @@ mod tests {
                 "jobs {}",
                 word(unsafe { sandbox_check(libc::getpid(), c"job-creation".as_ptr(), 0) } == 0)
             );
+            // A mount would outlive the command, for the whole machine.
+            // SAFETY: a question about this process, with a valid name.
+            println!(
+                "mounts {}",
+                word(unsafe { sandbox_check(libc::getpid(), c"file-mount".as_ptr(), 0) } == 0)
+            );
         }
     }
 
@@ -2195,6 +2203,7 @@ mod tests {
                     "apps closed",
                     "keychain closed",
                     "jobs closed",
+                    "mounts closed",
                 ] {
                     assert!(reached.iter().any(|line| line == expected), "{reached:?}");
                 }

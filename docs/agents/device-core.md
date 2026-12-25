@@ -978,7 +978,7 @@ them outside the sandbox (`systemd-run --user`, Docker, `launchctl submit`).
   `socketpair` stays for the connected kinds, which programs use to talk to their children; a datagram end is refused because
   it can be sent to another address. A process of another architecture (32-bit, x32) is ended, and `io_uring` is refused, since each makes
   sockets by another number. A processor without a filter runs no command.
-- *macOS:* the profile denies making launchd jobs, talking to launchd, opening through LaunchServices, every Mach service but a short list
+- *macOS:* the profile denies making launchd jobs, talking to launchd, mounting (a mount would stay after the command), opening through LaunchServices, every Mach service but a short list
   (`MACH_SERVICES`), Unix sockets but the name resolver's, and signals to or control of outside processes. The denied program names are not
   enough, because a copy of `launchctl` has another name. CI asks the real launchd (`NEORE_TEST_REAL_LAUNCHD`).
 - *What stays:* with `--network`, a service on this machine's own TCP ports is reachable like any other host's.
