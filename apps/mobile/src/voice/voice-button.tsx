@@ -7,7 +7,7 @@ import { COLORS } from "../lib/colors";
 import { settleQuietly } from "../offline/quietly";
 import { clockOf } from "./clock";
 import type { Dictation } from "./use-dictation";
-import type { VoicePhase, VoiceProgress } from "./voice-input";
+import type { VoiceProgress } from "./voice-input";
 import type { VoiceText } from "./voice-text";
 import { voiceText } from "./voice-text";
 
@@ -51,7 +51,7 @@ const LAST_SECONDS = 10;
 /** How often the time on screen is read. */
 const TICK_MS = 500;
 
-/** The time of a running recording. A part of its own, so a tick re-renders neither the composer nor its box; it also keeps the screen on, whose lock would end the recording. */
+/** The time of a running recording. A part of its own, so a tick re-renders neither the composer nor its box; it also keeps the screen on, so what was said so far stays in view. */
 const Clock = ({ onEnding, progress, text }: { onEnding: () => void; progress: () => VoiceProgress; text: VoiceText }) => {
     useKeepAwake("neore-voice-input");
 
@@ -94,9 +94,14 @@ const BarButton = ({ isMain = false, label, onPress }: { isMain?: boolean; label
     </Pressable>
 );
 
-const statusOf = (phase: VoicePhase, isHandsFree: boolean, text: VoiceText): string | undefined => {
+const statusOf = ({ isHandsFree, phase, willGoOnAway }: Pick<Dictation, "willGoOnAway" | "isHandsFree" | "phase">, text: VoiceText): string | undefined => {
+    if (phase === "recording" && isHandsFree) {
+        // Only then: a finger on the button cannot leave the app.
+        return `${text.recording} ${willGoOnAway ? text.goesOn : text.endsAway}`;
+    }
+
     if (phase === "recording") {
-        return isHandsFree ? text.recording : text.recordingHeld;
+        return text.recordingHeld;
     }
 
     return phase === "transcribing" ? text.transcribing : undefined;
@@ -107,10 +112,10 @@ const statusOf = (phase: VoicePhase, isHandsFree: boolean, text: VoiceText): str
  * with it; or voice input's failure. On iOS each change is announced, since VoiceOver reads neither the live region nor a new
  * alert; Android's TalkBack reads the live region.
  */
-export const VoiceBar = ({ voice }: { voice: Pick<Dictation, "discard" | "error" | "finish" | "isHandsFree" | "phase" | "progress" | "retry"> }) => {
+export const VoiceBar = ({ voice }: { voice: Pick<Dictation, "discard" | "error" | "finish" | "willGoOnAway" | "isHandsFree" | "phase" | "progress" | "retry"> }) => {
     const text = voiceText();
     const { error, isHandsFree, phase } = voice;
-    const status = statusOf(phase, isHandsFree, text);
+    const status = statusOf(voice, text);
     const spoken = error ?? status;
 
     useEffect(() => {

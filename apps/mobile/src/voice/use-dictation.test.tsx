@@ -11,7 +11,9 @@ const phone = vi.hoisted(() => {
     return {
         /** Whether a press is refused, as without a microphone. */
         isRefused: false,
-        lock: { status: "open" },
+        lock: { status: "open" } as { setting?: { delay: number; isOn: boolean }; status: string },
+        /** Moves the app to another state, as the phone does. */
+        moveTo: (_state: string) => {},
         /** The recognizer's phase, as its session reports it. */
         report: (_phase: VoicePhase) => {},
         voicePlayer: { allow: vi.fn<(dictation: symbol) => void>(), silence: vi.fn<(dictation: symbol) => Promise<void>>(async () => {}) },
@@ -29,7 +31,21 @@ vi.mock(import("expo-speech-recognition"), () => {
 });
 
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node
-vi.mock(import("react-native"), () => ({ Platform: { OS: "ios" } } as never));
+vi.mock(import("react-native"), () => {
+    const AppState = {
+        addEventListener: (_event: string, onChange: () => void) => {
+            phone.moveTo = (state) => {
+                AppState.currentState = state;
+                onChange();
+            };
+
+            return { remove: () => {} };
+        },
+        currentState: "active",
+    };
+
+    return { AppState, Platform: { OS: "ios" } } as never;
+});
 
 // eslint-disable-next-line no-restricted-syntax -- the phone's secure store is a native module
 vi.mock(import("./dictation-setting"), () => ({ readOnDeviceDictation: async () => true } as never));
@@ -150,5 +166,35 @@ describe(useDictation, () => {
         await act(async () => mounted.root?.render(<Box />));
 
         expect(mounted.voice?.phase).toBe("transcribing");
+    });
+
+    it("ends the phone's own recognizer as the app is left, and keeps what was said", async () => {
+        await act(async () => mounted.voice?.start());
+
+        expect(mounted.voice?.willGoOnAway).toBe(false);
+
+        await act(async () => phone.moveTo("inactive"));
+
+        expect(mounted.voice?.phase).toBe("recording");
+
+        await act(async () => phone.moveTo("background"));
+
+        expect(mounted.voice?.phase).toBe("transcribing");
+
+        await act(async () => phone.moveTo("active"));
+    });
+
+    it("says that a cloud recording goes on without the app, unless the lock ends it", async () => {
+        expect(mounted.voice?.willGoOnAway).toBe(true);
+
+        phone.lock = { setting: { delay: 5, isOn: true }, status: "open" };
+        await act(async () => mounted.root?.render(<Box />));
+
+        expect(mounted.voice?.willGoOnAway).toBe(true);
+
+        phone.lock = { setting: { delay: 0, isOn: true }, status: "open" };
+        await act(async () => mounted.root?.render(<Box />));
+
+        expect(mounted.voice?.willGoOnAway).toBe(false);
     });
 });
