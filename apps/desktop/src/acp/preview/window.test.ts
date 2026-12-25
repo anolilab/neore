@@ -3,6 +3,7 @@ import type { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PREVIEW_REASON } from "./controller";
+import type { PreviewWindowOptions } from "./window";
 import { openPreviewWindow, previewTitle } from "./window";
 
 interface FakeContents extends EventEmitter {
@@ -25,6 +26,7 @@ interface FakeSession extends EventEmitter {
     permissionCheck?: () => boolean;
     permissionRequest?: (contents: unknown, permission: string, callback: (granted: boolean) => void) => void;
     requestFilter?: (details: { resourceType?: string; url: string }, callback: (response: { cancel: boolean }) => void) => void;
+    requestHeaders?: (details: { requestHeaders: Record<string, string> }, callback: (response: { requestHeaders: Record<string, string> }) => void) => void;
 }
 
 const fake = vi.hoisted(() => {
@@ -100,6 +102,9 @@ vi.mock("electron", async () => {
                 onBeforeRequest(filter: FakeSession["requestFilter"]) {
                     ses.requestFilter = filter;
                 },
+                onBeforeSendHeaders(handler: FakeSession["requestHeaders"]) {
+                    ses.requestHeaders = handler;
+                },
             },
         }) as unknown as FakeSession;
 
@@ -113,8 +118,8 @@ vi.mock("electron", async () => {
 
 const TARGET = { address: "127.0.0.1", host: "127.0.0.1:5173", ok: true as const, origin: "http://127.0.0.1:5173", port: 5173, url: "http://127.0.0.1:5173/" };
 
-const open = () => {
-    const handle = openPreviewWindow(TARGET);
+const open = (options?: PreviewWindowOptions) => {
+    const handle = openPreviewWindow(TARGET, options);
     const win = fake.windows.at(-1) as FakeWindow;
     const ses = fake.sessions.get(win.options.webPreferences.partition as string) as FakeSession;
 
@@ -198,6 +203,20 @@ describe("the preview window", () => {
         // A page that sets `document.title = "Shared: x"` raises this event; it is cancelled, and the title is never set.
         expect(prevented(win.webContents, "page-title-updated", {}, "Shared: x")).toBe(true);
         expect(win.setTitle).not.toHaveBeenCalled();
+    });
+
+    it("puts a word into what a page from another computer asks for, and shows how it is reached", () => {
+        const { handle, ses, win } = open({ header: { name: "x-word", value: "secret" }, title: "Port 5173 on your other computer" });
+        const answered = vi.fn();
+
+        expect(win.options.title).toBe("Port 5173 on your other computer");
+        // Whatever the page itself writes there is replaced.
+        ses.requestHeaders?.({ requestHeaders: { accept: "*/*", "x-word": "guess" } }, answered);
+        expect(answered).toHaveBeenCalledWith({ requestHeaders: { accept: "*/*", "x-word": "secret" } });
+        handle.setTitle("elsewhere");
+        expect(win.setTitle).toHaveBeenLastCalledWith("elsewhere");
+        // A server of this computer needs none.
+        expect(open().ses.requestHeaders).toBeUndefined();
     });
 
     it("does not let the page's unload guard keep the window, or the app, from closing", () => {

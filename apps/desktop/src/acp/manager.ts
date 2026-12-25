@@ -36,6 +36,7 @@ import { PortsService } from "./ports/ports";
 import { readPortListeners, realPortsSystem } from "./ports/system";
 import type { PortRow, PreviewOutcome, PreviewRequest, PreviewWindowHandle } from "./preview/controller";
 import { PREVIEW_REASON, PreviewController } from "./preview/controller";
+import { listenDirect } from "./preview/direct/listener";
 import type { OpenablePreview } from "./preview/eligibility";
 import { probeHttp } from "./preview/probe";
 import type { ShareDependencies, ShareOutcome } from "./preview/share";
@@ -243,7 +244,7 @@ export interface ManagerOptions {
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
     /** What sharing an open preview with the person's other devices needs. Absent in a build without a relay: nothing is offered then. */
-    previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "post">;
+    previewShare?: Pick<ShareDependencies, "confirm" | "connect" | "domain" | "isDirectOn" | "post">;
     /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
     questions?: QuestionGate;
     /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
@@ -376,6 +377,7 @@ export class AcpManager {
                 ? undefined
                 : new ShareController({
                     ...options.previewShare,
+                    listen: (direct) => listenDirect({ ...direct, log: (message) => options.log?.(message) }),
                     log: (message) => options.log?.(message),
                     now: Date.now,
                     onChange: () => this.changed(),
@@ -1098,6 +1100,11 @@ export class AcpManager {
             },
             () => this.previews.current(sessionId)?.handle === open.handle,
         );
+    }
+
+    /** The person switched direct connections between their computers on or off. */
+    public directPreviewsChanged(): void {
+        this.shares?.directChanged();
     }
 
     public unsharePreview(sessionId: string): void {

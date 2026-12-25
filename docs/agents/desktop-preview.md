@@ -10,7 +10,7 @@ shows the same server on the person's other devices (`services/preview-relay`, `
   (`acp/ports/`): macOS and Linux, a local agent (a server's agent has no `agentPid`), nothing outside the agent's tree.
 - No page, backend call, ACP command or site channel can open one. The IPC argument is `{ sessionId, pid, startedAt, name, port }`
   and the handler never takes a URL (`device/validate.ts#readPreviewRequest`).
-- Neore opens no listener and sends nothing to the backend. The window connects out to loopback.
+- Until it is shared, Neore opens no listener and sends nothing to the backend. The window connects out to loopback.
 
 ## Checks, in order, before the window opens
 
@@ -153,6 +153,37 @@ A card above the composer of the chat (`apps/web/src/features/chat/host/host-pre
   the entry sets `strict-origin` first: the origin, never a path.
 - **Inside the desktop app** the frame's first answer is a redirect, which the shell would send to the system browser: `trust.ts#isPreviewFrame` keeps one on
   the preview domain in its frame. A build that knows of it says so (`preview-frames`), and the card offers no frame in one that does not.
+
+## Straight to the other computer
+
+```text
+window on computer B ──▶ door on 127.0.0.1 ──┬── TCP, encrypted ──▶ computer A, on its LAN, Tailscale or NetBird address ──▶ 127.0.0.1:<port>
+                                              └── https ──▶ the relay ──▶ computer A
+```
+
+In the desktop app the card also offers a window. It goes straight to the computer that shares where the two reach each other, and through the relay otherwise.
+Code: `apps/desktop/src/acp/preview/direct/`.
+
+- **Only between two desktop apps.** A browser page cannot do it: an `https` page may not talk to a plain address of the network, and a certificate for one
+  does not exist. A browser and a phone use the relay.
+- **Not instead of the relay**: sharing still needs the preview domain, the backend's yes and its beats. A share without a relay would be a second feature
+  with a second set of rules.
+- **How they find each other.** The sharing computer says where it listens with its beats (`places`), and the backend tells it to the owner's app together with
+  the key. Tailscale and NetBird need nothing special: both give a computer an address of `100.64.0.0/10`, and a private IPv6 one.
+- **Why our own handshake code.** The app has no library for Noise, and TLS with a shared key is not offered by the TLS library Electron is built with. The pattern is
+  a published one, checked against a published test vector (`noise.test.ts`), with the primitives of the runtime. It gives each connection fresh keys, so
+  a key that leaks later opens no recorded connection.
+- **The relay first, then all places at once, 1.5 seconds, the first one wins.** The ticket is what shows that there is a share at all, so without the relay's yes
+  nothing on the network is touched, and a computer without internet access opens no window. A failure takes the whole 1.5 seconds: the site names the places, and in a review a
+  page of it could tell an open port from a closed one by the time. A broken direct connection sends the next request through the
+  relay and is tried again every 30 seconds. While something waits for an answer, a silence of 4 seconds is asked about, and after 4 more the relay takes over. A WebSocket does not move: it closes and the page's own code connects again, as after any lost connection.
+- **The page's address stays** (`http://127.0.0.1:<port of the door>`) when the way changes, so its storage and logins do. The door rewrites `Origin`, `Referer`
+  and `Location` to what the page would have had at the relay, so the server behind it sees no difference.
+- **The relay is told every minute that somebody looks** (`/__neore/here`), or it would end a share nobody uses there.
+- **What the network sees**: an open port on the sharing computer, encrypted bytes, their size and timing. The first message shows neither the share's name nor the person.
+- **What a compromised site can still do**: name a computer of its own on the same network, with a key of its own, for a share that exists. The window then says
+  "directly from your computer" about a page of the site's. The page is shown as every stranger's page is, and only a proof from the backend could tell.
+- macOS asks once whether the app may reach the local network. A "no" means the relay is used.
 
 To check: `https://aaaaaaaaaaaaaaaaaaaaaaaaaa.<domain>/` answers 401 and `https://www.<domain>/` 404, both with the relay's own page.
 

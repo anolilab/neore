@@ -24,6 +24,7 @@ const WITH_SPY = `
 export { default, RelayControl } from "./index";
 import { PreviewShare as Share } from "./index";
 export class PreviewShare extends Share {
+    async lastLook() { return this.lastSeen; }
     async sleepUntilIdle() { this.lastSeen = 0; await this.alarm(); }
     async storedKeys() { return [...(await this.ctx.storage.list()).keys()]; }
 }`;
@@ -182,7 +183,7 @@ export class TestRelay {
     }
 
     /** The share's object, by the doors of `WITH_SPY`. */
-    public async object(share: string): Promise<{ sleepUntilIdle: () => Promise<void>; storedKeys: () => Promise<string[]> }> {
+    public async object(share: string): Promise<{ lastLook: () => Promise<number>; sleepUntilIdle: () => Promise<void>; storedKeys: () => Promise<string[]> }> {
         const shares = await this.runtime.getDurableObjectNamespace("PREVIEW_SHARE", "relay");
 
         return shares.get(shares.idFromName(share)) as unknown as Awaited<ReturnType<TestRelay["object"]>>;

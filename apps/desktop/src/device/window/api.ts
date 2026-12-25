@@ -192,6 +192,9 @@ export interface DeviceWindowApi extends InferenceWindowApi {
     /** The computers on the person's Tailscale and NetBird networks, asked of the clients installed here. */
     overlayPeers: () => Promise<OverlayResult>;
     pickFolder: () => Promise<string | null>;
+    /** Whether the person's computers connect directly for a shared preview; `null` in a build that cannot share one. */
+    previewDirectGet: () => Promise<boolean | null>;
+    previewDirectSet: (isOn: boolean) => Promise<void>;
     promptAnswer: (id: number, answer: "always" | "deny" | "once") => Promise<void>;
     promptCurrent: () => Promise<Prompt | null>;
     /** The text typed for a passphrase or `sudo` prompt, and whether the chat may use a `sudo` password again. */
