@@ -141,3 +141,41 @@ describe(createDraftSecrets, () => {
         expect(held.read(later)).toMatchObject({ secrets: [] });
     });
 });
+
+describe("forStorage", () => {
+    it("never holds a secret's value: a typed one, and one sent as typed by choice, become tokens", () => {
+        const { held, idIn, paste } = setup();
+        const typed = `Use ${KEY} please`;
+        const stored = held.forStorage(typed);
+
+        expect(stored).toMatch(TOKEN);
+        expect(stored).not.toContain(KEY);
+        // Storing holds nothing in memory: the draft stays as typed until Send.
+        expect(held.read(typed)).toStrictEqual({ missing: [], secrets: [] });
+
+        const draft = paste(typed);
+        const asTyped = held.settle(draft, idIn(draft), "typed");
+
+        expect(asTyped).toBe(typed);
+        expect(held.forStorage(asTyped)).not.toContain(KEY);
+    });
+
+    it("keeps the token of a held secret, whose value is gone after a restart: Send reads it as missing", () => {
+        const { held, idIn, paste } = setup();
+        const draft = paste(`Use ${KEY} please`);
+        const stored = held.forStorage(draft) ?? "";
+
+        expect(stored).toBe(draft);
+
+        const { held: restarted } = setup();
+
+        expect(restarted.read(stored)).toStrictEqual({ missing: [idIn(stored)], secrets: [] });
+    });
+
+    it("leaves ordinary words alone, and a text too long to be read is not written", () => {
+        const { held } = setup();
+
+        expect(held.forStorage("Please fix the failing build")).toBe("Please fix the failing build");
+        expect(held.forStorage("a".repeat(1_000_001))).toBeUndefined();
+    });
+});
