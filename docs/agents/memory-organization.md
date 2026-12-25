@@ -50,8 +50,12 @@ every chat, an organization's included. The rules live in `backend/lunora/memory
   filed in no organization is then unplaced (`jobPolicySpace`): nothing is learned, and `remember` answers `unavailable` without
   taking the prompt's claim. `/chat/start` refuses a sign-in it cannot place, and a grant sign-in is placed as personal there (as
   for models), so no chat run sets the mark today; every caller that does carry it is held to it.
-- The memory block's 60 s retrieval cache is keyed on the organization the person still belongs to (`getMemoryOrganization`),
-  never on the run's own space: a removed member is not served what the cache holds from when they belonged.
+- The memory block's 60 s retrieval cache (`retrieveMemories` in `chat/lib/agent-run.ts`) is read and filled by a run in an
+  organization only once the person is confirmed a member now (`getMemoryOrganization`, failing closed): a removed member, or
+  one whose membership read failed, is answered by the search itself and never from what an entry holds from when they
+  belonged. The search is always given the run's own organization, whatever that check said: its gate judges that space's
+  policy (an organization that lists no embedding model reads by keyword) and the membership itself, so a failed read cannot
+  make it believe the run is personal and open embeddings the policy forbids.
 
 ## The settings list, export and erasure
 

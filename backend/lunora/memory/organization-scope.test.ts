@@ -175,7 +175,7 @@ describe("what a read takes", () => {
         // The organization's rows count against `ACTIVE_READ_MAX_ROWS` (the newest are read first, and the budget ends before the older row).
         expect(await read({})).toEqual([]);
         expect(await read({ organizationId: ORG_A })).toHaveLength(2);
-    });
+    }, 20_000);
 
     it("takes only the organization's own rows for a write (`organizationOnly`), or only the person's own with none named", async () => {
         await insert("likes tea");

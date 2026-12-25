@@ -3014,7 +3014,7 @@ export const getMemoryRetrievalGate = internalQuery
 /**
  * The organization whose memories `userId` may use or file new ones under: `organizationId` while they are a member of it, else
  * `null` (a person who left, a deleted organization, a read that failed). The membership check of every memory writer and of the
- * retrieval cache's key (`memoryOrganizationOf`).
+ * retrieval cache's use (`memoryOrganizationOf`): only a confirmed member reads or fills it.
  */
 export const getMemoryOrganization = internalQuery
     .input({ organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
