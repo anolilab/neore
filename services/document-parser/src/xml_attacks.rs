@@ -477,8 +477,8 @@ fn html_math_with_a_wide_element_wherever_it_hides() {
         ),
         // The regex xberg finds math with matches `<math-x` (`\b` before `-`), and
         // roxmltree is handed `<math-x ...>...</math>`. Hidden in a comment so that the
-        // HTML parser does not also read the element: it takes 1.2 s for any custom
-        // element of 65,000 attributes, which this patch does not bound.
+        // HTML parser does not also read the element (see
+        // `html_custom_elements_with_a_wide_start_tag`).
         (
             "html math-x ... math",
             page(&format!(
@@ -519,9 +519,7 @@ fn jats_and_docbook_formulas_below_the_attribute_budget() {
         .into_bytes()
     };
 
-    // Below the attribute budget. xberg copies a formula's start tag with a
-    // quadratic scan of its own (`formula_xml.rs` `write_start_tag`), before roxmltree
-    // sees it, so a formula element of 65,000 attributes is not bounded here (4 s).
+    // Below the attribute budget: read as before.
     let (outcome, elapsed) = run("application/x-jats+xml", jats(&attributes(NORMAL)));
     eprintln!("{:<34} {elapsed:>10.2?}  {outcome:?}", "jats formula");
     assert!(elapsed < LIMIT, "{elapsed:?}");
@@ -551,6 +549,230 @@ fn jats_and_docbook_formulas_below_the_attribute_budget() {
         "jats formula namespaces"
     );
     assert!(elapsed < LIMIT, "{elapsed:?}");
+}
+
+const JATS_MIME: &str = "application/x-jats+xml";
+const DOCBOOK_MIME: &str = "application/docbook+xml";
+
+fn jats(inner: &str) -> Vec<u8> {
+    format!(
+        r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula><mml:math{inner}><mml:mi>x</mml:mi></mml:math></disp-formula></body></article>"#
+    )
+    .into_bytes()
+}
+
+fn docbook(inner: &str) -> Vec<u8> {
+    format!(
+        r#"<?xml version="1.0"?><article xmlns="http://docbook.org/ns/docbook" xmlns:mml="{MATHML}" version="5.0"><para>Intro text</para><equation><mml:math{inner}><mml:mi>x</mml:mi></mml:math></equation></article>"#
+    )
+    .into_bytes()
+}
+
+/// xberg copies a formula's start tag with a scan per attribute (`formula_xml.rs`
+/// `write_start_tag`), before roxmltree sees it. The patched quick-xml ends the tag's attributes
+/// at 4,096 and `extract_document` refuses the document.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn jats_and_docbook_formulas_with_a_wide_start_tag() {
+    assert_refused(
+        "jats formula 65k attributes",
+        JATS_MIME,
+        jats(&attributes(WIDE)),
+        jats(""),
+    );
+    assert_refused(
+        "docbook formula 65k attributes",
+        DOCBOOK_MIME,
+        docbook(&attributes(WIDE)),
+        docbook(""),
+    );
+    // Hidden as far as the formula is concerned: the first 4,096 would be a different tag.
+    assert_refused(
+        "jats formula 4097 attributes",
+        JATS_MIME,
+        jats(&attributes(4_097)),
+        jats(""),
+    );
+    // Exactly at the cap is still read, in full.
+    let (outcome, _) = run(JATS_MIME, jats(&attributes(4_096)));
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text") && text.contains('x')),
+        "{outcome:?}"
+    );
+}
+
+/// Each tag is under the per-tag cap, but together they cost as much as one wide tag times their
+/// number: 700 of 4,096 attributes fit in 25 MB and took 13 s before the per-request pool.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn many_formulas_each_under_the_per_tag_cap() {
+    let formulas = |count: usize, width: usize| {
+        let wide = attributes(width);
+        let body: String = (0..count)
+            .map(|_| format!("<mml:math{wide}><mml:mi>x</mml:mi></mml:math>"))
+            .collect();
+
+        format!(
+            r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula>{body}</disp-formula></body></article>"#
+        )
+        .into_bytes()
+    };
+
+    assert_refused(
+        "jats 700 formulas of 4,096 attrs",
+        JATS_MIME,
+        formulas(700, 4_096),
+        jats(""),
+    );
+    assert_refused(
+        "jats 60 formulas of 4,096 attrs",
+        JATS_MIME,
+        formulas(60, 4_096),
+        jats(""),
+    );
+
+    // Controls: many ordinary formulas, and a few wide ones under the pool, are read in full.
+    let (outcome, elapsed) = run(JATS_MIME, formulas(2_000, 40));
+    eprintln!("{:<34} {elapsed:>10.2?}", "jats 2000 formulas of 40 attrs");
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.matches('x').count() >= 2_000),
+        "read fewer than the 2,000 formulas"
+    );
+    let (outcome, elapsed) = run(JATS_MIME, formulas(5, 4_000));
+    eprintln!("{:<34} {elapsed:>10.2?}", "jats 5 formulas of 4,000 attrs");
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.matches('x').count() >= 5),
+        "{outcome:?}"
+    );
+}
+
+/// Behaviour change, pinned: a slide with a 5,000-attribute shape no longer costs only itself.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn a_deck_with_one_wide_slide_is_refused_as_a_whole() {
+    let slide_text = |text: &str, extra: &str| {
+        format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"{extra}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
+        )
+    };
+    let build = |second: String| {
+        test_fixtures::deck(&[1, 2], &[slide_text("Good slide", ""), second], &[])
+            .finish()
+            .unwrap()
+            .into_inner()
+    };
+
+    let (ordinary, _) = run(PPTX, build(slide_text("Second slide", "")));
+    assert!(
+        matches!(&ordinary, Outcome::Read(t) if t.contains("Good slide") && t.contains("Second slide")),
+        "{ordinary:?}"
+    );
+    let (wide, elapsed) = run(PPTX, build(slide_text("Second slide", &attributes(5_000))));
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+    assert!(matches!(wide, Outcome::Refused), "{wide:?}");
+}
+
+/// Ordinary wide-row XML, one attribute per column: xberg's generic XML reader loops over each
+/// tag's attributes twice, and it must still read as on main (it was once refused).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn wide_row_xml_reads_as_before() {
+    for (columns, rows) in [(200usize, 200usize), (300, 100), (300, 1_000), (600, 100)] {
+        let row = format!("<row{}/>", {
+            (0..columns)
+                .map(|i| format!(r#" c{i}="{i}""#))
+                .collect::<String>()
+        });
+        let body = format!(
+            r#"<?xml version="1.0"?><table><title>Wide rows</title>{}</table>"#,
+            row.repeat(rows)
+        );
+        let size = body.len();
+        let (outcome, elapsed) = run("application/xml", body.into_bytes());
+
+        eprintln!(
+            "xml {columns} cols x {rows} rows ({} KB) {elapsed:>10.2?}",
+            size / 1000
+        );
+        assert!(elapsed < LIMIT, "{columns}x{rows}: {elapsed:?}");
+        assert!(
+            matches!(&outcome, Outcome::Read(text) if text.contains("Wide rows")),
+            "{columns}x{rows}: {outcome:?}"
+        );
+    }
+}
+
+/// Tags just under the uncharged allowance cost the most without drawing on the pool.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn many_formulas_at_the_uncharged_allowance_are_bounded() {
+    let width = attributes(512);
+    let body: String = (0..5_000)
+        .map(|_| format!("<mml:math{width}><mml:mi>x</mml:mi></mml:math>"))
+        .collect();
+    let doc = format!(
+        r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula>{body}</disp-formula></body></article>"#
+    )
+    .into_bytes();
+    let (outcome, elapsed) = run(JATS_MIME, doc);
+
+    eprintln!(
+        "jats 5000 formulas of 512 attrs    {elapsed:>10.2?}  (read: {})",
+        matches!(outcome, Outcome::Read(_))
+    );
+    assert!(elapsed < LIMIT, "{elapsed:?}");
+}
+
+/// A refused request leaves nothing behind: the next one on the thread reads.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn a_refusal_for_a_wide_tag_does_not_carry_over_to_the_next_request() {
+    let (refused, _) = run(JATS_MIME, jats(&attributes(WIDE)));
+    assert!(matches!(refused, Outcome::Refused), "{refused:?}");
+
+    let (outcome, _) = run(JATS_MIME, jats(""));
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text")),
+        "{outcome:?}"
+    );
+    let (outcome, _) = run(DOCBOOK_MIME, docbook(&attributes(10)));
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text")),
+        "{outcome:?}"
+    );
+}
+
+/// html5ever (which html-to-markdown re-parses an HTML page with when it has a custom element)
+/// checked each attribute of a tag against all earlier ones. The patched copy uses a set past 16
+/// attributes, and the page reads exactly as it does without them.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "timings need --release")]
+fn html_custom_elements_with_a_wide_start_tag() {
+    let custom = |attributes: &str| page(&format!("<foo-x{attributes}>Custom text</foo-x>"));
+    let plain = custom("");
+
+    // 200,000 attributes, 1.9 MB: 13 s with the unpatched html5ever (1.1 s at 65,000, which the
+    // wall guard would let pass).
+    let outcome = assert_bounded(
+        "html custom element 200k attributes",
+        "text/html",
+        custom(&attributes(200_000)),
+        plain.clone(),
+    );
+    assert!(
+        matches!(&outcome, Outcome::Read(text) if text.contains("Intro text") && text.contains("Custom text")),
+        "{outcome:?}"
+    );
+
+    // Controls: a few attributes, some repeated, are as before.
+    let (read, _) = run("text/html", custom(r#" a="1" b="2" a="3""#));
+    let (expected, _) = run("text/html", plain);
+    assert!(
+        matches!((&read, &expected), (Outcome::Read(got), Outcome::Read(want)) if got == want && got.contains("Custom text")),
+        "{read:?} {expected:?}"
+    );
 }
 
 fn epub(container: &str, package: &str, chapter: &str) -> Vec<u8> {
@@ -735,14 +957,14 @@ fn powerpoint_parts_with_a_wide_element() {
     let wide = attributes(WIDE);
     let ordinary = build("", &[]);
 
-    // A slide that cannot be read is dropped, and the deck reads as empty.
+    // A shape of more than 4,096 attributes loses them in the patched quick-xml that the slide
+    // reader uses, and the deck is refused (before that cap it was dropped, and read as empty).
+    // The same for a deck of one good slide and one such slide: it used to read the good slide,
+    // and is now refused as a whole (`a_deck_with_one_wide_slide_is_refused_as_a_whole`).
     let (outcome, elapsed) = run(PPTX, build(&wide, &[]));
     eprintln!("{:<34} {elapsed:>10.2?}  {outcome:?}", "pptx slide");
     assert!(elapsed < LIMIT, "{elapsed:?}");
-    assert!(
-        matches!(&outcome, Outcome::Read(t) if t.is_empty()),
-        "{outcome:?}"
-    );
+    assert!(matches!(&outcome, Outcome::Refused), "{outcome:?}");
 
     for (name, part, root) in [
         (
@@ -859,24 +1081,68 @@ fn timing_table() {
     );
 }
 
-/// Not bounded by the patched parser (see the README): the cost is outside roxmltree. Run with
-/// `cargo test --release unbounded_costs -- --ignored --nocapture`.
+/// The costs that went through quick-xml and html5ever before they were patched: prints the
+/// timings of the table in the PR. Run with
+/// `cargo test --profile attack-test unbounded_costs -- --ignored --nocapture`.
 #[test]
-#[ignore = "prints timings of costs outside roxmltree; run by hand"]
+#[ignore = "prints timings of the quick-xml and html5ever paths; run by hand"]
 fn unbounded_costs() {
-    let jats = |inner: &str| {
-        format!(
-            r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula><mml:math{inner}><mml:mi>x</mml:mi></mml:math></disp-formula></body></article>"#
-        )
-        .into_bytes()
-    };
-
-    for count in [20_000, 65_000] {
-        let (_, elapsed) = run("application/x-jats+xml", jats(&attributes(count)));
-        println!("| JATS formula, {count} attributes | {elapsed:.2?} |");
+    for count in [20_000, 65_000, 130_000, 260_000] {
+        let (outcome, elapsed) = run(JATS_MIME, jats(&attributes(count)));
+        println!("| JATS formula, {count} attributes | {elapsed:.2?} | {outcome:?} |");
+        let (outcome, elapsed) = run(DOCBOOK_MIME, docbook(&attributes(count)));
+        println!("| DocBook formula, {count} attributes | {elapsed:.2?} | {outcome:?} |");
         let body = page(&format!("<foo-x{}>x</foo-x>", attributes(count)));
-        let (_, elapsed) = run("text/html", body);
-        println!("| HTML custom element, {count} attributes | {elapsed:.2?} |");
+        let (outcome, elapsed) = run("text/html", body);
+        println!("| HTML custom element, {count} attributes | {elapsed:.2?} | {outcome:?} |");
+    }
+}
+
+/// EndNote XML and PubMed XML go through biblib, which reads quick-xml 0.41 (not patched): by hand.
+#[test]
+#[ignore = "times the citation readers on a wide tag; run by hand"]
+fn citation_readers_with_a_wide_tag() {
+    let wide = attributes(WIDE);
+    let endnote = format!(
+        r#"<?xml version="1.0"?><xml><records><record{wide}><titles><title>T</title></titles></record></records></xml>"#
+    );
+    let pubmed = format!(
+        r#"<?xml version="1.0"?><PubmedArticleSet><PubmedArticle{wide}><MedlineCitation><Article><ArticleTitle>T</ArticleTitle></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>"#
+    );
+
+    for (name, mime, body) in [
+        ("EndNote XML", "application/x-endnote+xml", endnote),
+        ("PubMed XML", "application/x-pubmed+xml", pubmed),
+    ] {
+        let (outcome, elapsed) = run(mime, body.into_bytes());
+        println!("| {name}, {WIDE} attributes | {elapsed:.2?} | {outcome:?} |");
+    }
+}
+
+/// Many formulas, each under the per-tag cap: by hand.
+#[test]
+#[ignore = "measures many wide formula tags; run by hand"]
+fn many_wide_tags() {
+    for tags in [10usize, 50, 200, 700] {
+        let wide = attributes(4_096);
+        let body: String = (0..tags)
+            .map(|_| format!("<mml:math{wide}><mml:mi>x</mml:mi></mml:math>"))
+            .collect();
+        let doc = format!(
+            r#"<?xml version="1.0"?><article xmlns:mml="{MATHML}"><body><p>Intro text</p><disp-formula>{body}</disp-formula></body></article>"#
+        )
+        .into_bytes();
+        let size = doc.len();
+        let (outcome, elapsed) = run(JATS_MIME, doc);
+        let outcome = match outcome {
+            Outcome::Refused => "refused".to_owned(),
+            Outcome::Read(text) => format!("read {} chars", text.len()),
+        };
+
+        println!(
+            "| JATS, {tags} formula tags of 4,096 attributes, {} KB | {elapsed:.2?} | {outcome} |",
+            size / 1000
+        );
     }
 }
 
