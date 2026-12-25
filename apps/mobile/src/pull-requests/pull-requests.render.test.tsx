@@ -12,16 +12,19 @@ import type { AuthValue } from "@/auth/auth-state";
 import { AuthContext } from "@/auth/auth-state";
 import { drainMicrotasks } from "@/lib/drain-microtasks";
 import { OfflineContext } from "@/offline/offline-context";
+import { CONFIRM_AFTER_MS } from "@/pull-requests/merge-rules";
 
 import PullRequestScreen from "../../app/pull-requests/[...address]";
 import PullRequestsScreen from "../../app/pull-requests/index";
 
-type Answer = () => Promise<unknown>;
+type Answer = (args: unknown) => Promise<unknown>;
 
 const harness = vi.hoisted(() => {
     return {
         /** What each action of the backend answers, by its name; the test sets the ones it needs. */
         answers: {} as Record<string, Answer>,
+        /** The arguments of every merge that was asked for. */
+        merges: [] as unknown[],
         reportRead: (_outcome: string) => {},
     };
 });
@@ -44,11 +47,11 @@ vi.mock(import("expo-router"), () => ({
 // eslint-disable-next-line no-restricted-syntax -- `getClient` reads the app's config and builds the real client, which a test must not
 vi.mock(import("@/lib/lunora"), () => {
     const client = {
-        action: async (reference: { __lunoraRef: string }) => {
+        action: async (reference: { __lunoraRef: string }, args: unknown) => {
             // eslint-disable-next-line no-underscore-dangle -- the client's own name for a procedure
             const answer = harness.answers[reference.__lunoraRef.split(":", 2)[1] ?? ""];
 
-            return answer === undefined ? await new Promise(() => {}) : await answer();
+            return answer === undefined ? await new Promise(() => {}) : await answer(args);
         },
     };
 
@@ -102,6 +105,8 @@ const summary = (number: number) => {
     return { authorLogin: "ada", commentCount: 0, createdAt: 0, draft: false, labels: [], number, repository: "octo/hello", title: `Change ${number}`, updatedAt: 0, url: "" };
 };
 
+const mergeStatus = { autoMergeAllowed: false, autoMergeEnabled: false, methods: ["squash"], stack: null, state: "clean", status: "ok" };
+
 const checks = { checks: [], rollup: { complete: true, failing: 0, optionalFailing: 0, pending: 0, state: "none", waiting: [] }, status: "ok", total: 0 };
 
 describe("the pull request screens", () => {
@@ -109,7 +114,8 @@ describe("the pull request screens", () => {
     let root: Root;
 
     beforeEach(() => {
-        harness.answers = { getPullRequestChecks: async () => checks };
+        harness.answers = { getMergeStatus: async () => mergeStatus, getPullRequestChecks: async () => checks };
+        harness.merges = [];
         container = document.createElement("div");
         root = createRoot(container);
         // React reads this to know the test drives updates through `act`.
@@ -257,5 +263,127 @@ describe("the pull request screens", () => {
 
         expect(container.textContent).toContain("Change 3");
         expect(container.textContent).not.toContain("Change 2");
+    });
+
+    describe("merging", () => {
+        const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+
+        /** Opens a pull request that may be merged; the merge answers with `answer`. */
+        const open = async (answer: Answer) => {
+            harness.answers["getDevelopHost"] = async () => {
+                const groups = { merge: { now: { degradation: "none", supported: true } } };
+
+                return { connected: true, host: { capabilities: { groups, reportedAt: 0, version: 1 }, label: "Host" } };
+            };
+            harness.answers["getPullRequest"] = async () => pull("Add the thing");
+            harness.answers["mergePullRequest"] = async (args) => {
+                harness.merges.push(args);
+
+                return await answer(args);
+            };
+            await show(PullRequestScreen);
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        /** The time a person takes to read the confirmation. */
+        const readConfirmation = async () => {
+            await settle(() => vi.advanceTimersByTime(CONFIRM_AFTER_MS));
+        };
+
+        it("takes no press on a confirmation that has just opened, so a double tap does not merge", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            await press("Merge…");
+            await settle(() => vi.advanceTimersByTime(CONFIRM_AFTER_MS - 1));
+            await press("Merge now");
+
+            expect(harness.merges).toHaveLength(0);
+        });
+
+        it("says the host's abilities could not be read, instead of only leaving the merge out", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            harness.answers["getDevelopHost"] = async () => {
+                throw new TransportError("no envelope");
+            };
+            await show(PullRequestScreen, "u2");
+            harness.answers["getPullRequest"] = async () => pull("Add the thing", "u2");
+            await press("Refresh");
+
+            expect(control("Merge…")).toBeUndefined();
+            expect(container.textContent).toContain("controls such as merging are missing here");
+        });
+
+        it("merges only after a second press that was shown the title and the branch, once, at the comparison on screen", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            await press("Merge…");
+
+            const dialog = container.querySelector('[role="dialog"]');
+
+            expect(dialog?.textContent).toContain("Add the thing");
+            expect(dialog?.textContent).toContain("Target branch: main");
+            expect(harness.merges).toHaveLength(0);
+
+            await readConfirmation();
+
+            const confirm = control("Merge now");
+
+            await settle(() => {
+                confirm?.click();
+                confirm?.click();
+            });
+
+            expect(harness.merges).toStrictEqual([
+                { expected: { baseBranch: "main", baseSha: "b1", headSha: "h1" }, headSha: "h1", method: "squash", number: 7, repository: "octo/hello" },
+            ]);
+            expect(container.textContent).toContain("Merged on Host.");
+            expect(control("Merge…")).toBeUndefined();
+        });
+
+        it("closes a confirmation when a newer read replaces what it was opened over", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            await press("Merge…");
+            await show(PullRequestScreen, "u1", 1);
+
+            expect(container.querySelector('[role="dialog"]')).toBeNull();
+            expect(harness.merges).toHaveLength(0);
+        });
+
+        it("does not offer the merge while a required check fails, and says so", async () => {
+            harness.answers["getPullRequestChecks"] = async () => {
+                return { ...checks, rollup: { ...checks.rollup, failing: 1, state: "failing" } };
+            };
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+
+            expect(control("Merge…")?.disabled).toBe(true);
+            expect(container.textContent).toContain("A required check is failing");
+        });
+
+        it("says to look on the host when no answer came, and does not ask again by itself", async () => {
+            await open(async () => {
+                throw new TransportError("no envelope");
+            });
+            await press("Merge…");
+            await readConfirmation();
+            await press("Merge now");
+
+            expect(container.textContent).toContain("Look on Host before you try again");
+            expect(harness.merges).toHaveLength(1);
+        });
     });
 });

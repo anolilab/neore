@@ -10,6 +10,7 @@ import { pickByLocale } from "@/notifications/approval-category";
 import type { HostFailure } from "./ask-host";
 
 const en = {
+    abilitiesUnread: "What your account can do on {host} could not be read, so controls such as merging are missing here. Refresh to try again.",
     ageAt: "Checked {when}",
     ageMinutes: "Checked {count} min ago",
     ageNow: "Checked just now",
@@ -74,6 +75,7 @@ const en = {
 export type PullRequestText = typeof en;
 
 const de: PullRequestText = {
+    abilitiesUnread: "Was dein Konto auf {host} darf, konnte nicht gelesen werden. Deshalb fehlen hier Funktionen wie das Mergen. Aktualisiere, um es noch einmal zu versuchen.",
     ageAt: "Geprüft: {when}",
     ageMinutes: "Vor {count} Min. geprüft",
     ageNow: "Gerade eben geprüft",
@@ -129,6 +131,7 @@ const de: PullRequestText = {
 };
 
 const es: PullRequestText = {
+    abilitiesUnread: "No se pudo leer qué puede hacer tu cuenta en {host}, así que aquí faltan opciones como fusionar. Actualiza para volver a intentarlo.",
     ageAt: "Comprobado: {when}",
     ageMinutes: "Comprobado hace {count} min",
     ageNow: "Comprobado ahora mismo",
@@ -184,6 +187,7 @@ const es: PullRequestText = {
 };
 
 const fr: PullRequestText = {
+    abilitiesUnread: "Les actions possibles sur {host} n’ont pas pu être lues : des commandes comme la fusion manquent ici. Actualisez pour réessayer.",
     ageAt: "Vérifié : {when}",
     ageMinutes: "Vérifié il y a {count} min",
     ageNow: "Vérifié à l’instant",
@@ -239,6 +243,7 @@ const fr: PullRequestText = {
 };
 
 const it: PullRequestText = {
+    abilitiesUnread: "Non è stato possibile leggere che cosa puoi fare su {host}, quindi qui mancano comandi come il merge. Aggiorna per riprovare.",
     ageAt: "Controllato: {when}",
     ageMinutes: "Controllato {count} min fa",
     ageNow: "Controllato proprio ora",
@@ -294,6 +299,7 @@ const it: PullRequestText = {
 };
 
 const ja: PullRequestText = {
+    abilitiesUnread: "{host} でできる操作を読み込めなかったため、マージなどの操作がここに表示されていません。更新してもう一度お試しください。",
     ageAt: "確認日時: {when}",
     ageMinutes: "{count} 分前に確認",
     ageNow: "たった今確認",
@@ -349,6 +355,7 @@ const ja: PullRequestText = {
 };
 
 const pl: PullRequestText = {
+    abilitiesUnread: "Nie udało się odczytać, co można zrobić w {host}, dlatego brakuje tu opcji takich jak scalanie. Odśwież, aby spróbować ponownie.",
     ageAt: "Sprawdzono: {when}",
     ageMinutes: "Sprawdzono {count} min temu",
     ageNow: "Sprawdzono przed chwilą",
@@ -404,6 +411,7 @@ const pl: PullRequestText = {
 };
 
 const pt: PullRequestText = {
+    abilitiesUnread: "Não foi possível ler o que pode fazer em {host}, por isso faltam aqui controlos como a fusão. Atualize para tentar novamente.",
     ageAt: "Verificado: {when}",
     ageMinutes: "Verificado há {count} min",
     ageNow: "Verificado agora mesmo",
@@ -459,6 +467,7 @@ const pt: PullRequestText = {
 };
 
 const zh: PullRequestText = {
+    abilitiesUnread: "未能读取你在 {host} 上可执行的操作，因此此处缺少合并等功能。请刷新后重试。",
     ageAt: "检查时间：{when}",
     ageMinutes: "{count} 分钟前检查",
     ageNow: "刚刚检查",

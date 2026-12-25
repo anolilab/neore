@@ -45,7 +45,7 @@ const Checks = ({ checks, host }: { checks: PullRequestSnapshot["checks"]; host:
 };
 
 /** What the pull request is and where it stands. Everything the host wrote is shown as plain text. */
-export const Overview = ({ header, host, snapshot }: { header: ReactNode; host: string; snapshot: PullRequestSnapshot }) => {
+export const Overview = ({ children, header, host, snapshot }: { children?: ReactNode; header: ReactNode; host: string; snapshot: PullRequestSnapshot }) => {
     const text = pullRequestText();
     const { checks, info } = snapshot;
     const url = httpsUrl(info.url);
@@ -67,6 +67,7 @@ export const Overview = ({ header, host, snapshot }: { header: ReactNode; host: 
                             <Text>{fill(text.openOnHost, { host })}</Text>
                         </Pressable>
                     )}
+                {children}
                 <Text accessibilityRole="header" style={HEADING}>
                     {text.checks}
                 </Text>
