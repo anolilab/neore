@@ -988,6 +988,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} は {computerName} でサインイン済みです。次のメッセージで起動します。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} は {computerName} でサインアウトしています。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} は {computerName} でサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。"
 

@@ -988,6 +988,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} em {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} já está conectado em {computerName}. A sua próxima mensagem o inicia."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} está desconectado em {computerName}."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} está desconectado em {computerName}. Abre o Neore nesse computador e inicia sessão em Dispositivos."
 
