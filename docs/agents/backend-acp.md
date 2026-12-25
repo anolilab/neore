@@ -76,6 +76,15 @@ What lets a ticket be signed is `devices.filesFolders`, the ids the computer's s
 - **Reply**: `buildHostReply` keeps the turn's questions at `providerMetadata.neore.hostQuestions` (`lib/question-record.ts`: the message, the outcome, the answers as the ask-user card's `{ question, selected, note }` plus `value` for a yes or no or a number, which the client words; the fields are left out; at most 20 questions and 60,000 characters, the answers of a question left out first, then the newest questions). The stream row keeps the `seq` of the chunk that asked and ended each (`hostQuestionSlots`), so the turn's end reads them by index and the reply's text cap never costs an outcome. One the computer never closed reads `unrecorded` ("No answer recorded"): it may have taken an answer that did not reach us before a Stop or a timeout. A turn that only asked is saved too. `agent/ui-messages.ts` exposes it as `hostQuestions`, and `withoutHostChanges` strips it from the parts. A host thread cannot be shared, exported as a share or read by an organization, so no public reader carries it; the GDPR export carries the events as any other.
 - **Limits** (`lib/question-limits.ts`): the core holds the same numbers (`acp_question.rs`). Every cap counts UTF-16 units (`.length`); only an agent's own `minLength` and `maxLength` count code points. The answer formats (email, uri, date, date-time) are written as the core's rules, row for row, in `lib/question-answers.test.ts`.
 
+## Ending the agent of a deleted chat
+
+(`acp/lib/session-over.ts`, `apps/desktop/src/acp/ingest.ts#checkSessions`.)
+
+- **Why a question.** An idle session posts nothing, so nothing told its computer that the chat was deleted: the agent ran on and held one of the computer's eight places. The computer asks once a minute for each idle session bound to a chat (`{ check: true, events: [] }`, a turn-less ingest post, answered `{ ended }`), and before it refuses a start for want of a place. A command would lapse while the computer sleeps. Servers over SSH ask through their own poster.
+- **What is over.** A chat in the trash for `DELETED_AGENT_GRACE_MS` (an Undo finds the agent as it was), one deleted for good (its session row goes too, so the delete leaves a `host-session-gone` claim), and a session that ended while its chat lives on (another computer took it over). A session never known here is refused, never "over". Only a 200 with `ended: true` ends an agent, and never one with a turn running or a typed prompt on its way (`AcpManager.closeIdle`).
+- **Restore.** A chat whose agent was told to end is marked `acpSessions.agentStoppedAt`; restored, its session stays `ended` instead of coming back `offline` with nobody to answer.
+- **Versions.** An older backend refuses the question (403) and an older desktop never asks: both keep the old behaviour.
+
 ## Reopening a session that never opened
 
 (`acp/lib/session-reopen.ts`, `acp/lib/sessions.ts#canReopenSession`, `acp/send.ts`, `acp/functions.ts#getHostSession`.)

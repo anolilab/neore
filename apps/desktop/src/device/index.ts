@@ -450,6 +450,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 },
                 sign: (payload) => core.signUpload(payload),
             },
+            sessionOver: async (sessionId) => await state.acp?.closeIdle(sessionId),
             sign: (payload) => core.signTurn(payload),
             stateFile: path.join(app.getPath("userData"), "acp-host-turns.json"),
         });
@@ -592,6 +593,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
+            freePlaces: async () => await host.checkSessions(),
             gate: coreGate(core),
             ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: requireHookApprovals() },

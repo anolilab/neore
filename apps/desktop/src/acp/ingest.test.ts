@@ -15,6 +15,7 @@ import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERV
 
 interface Post {
     carriesHandoff?: boolean;
+    check?: boolean;
     close?: boolean;
     deviceId: string;
     events: HostEvent[];
@@ -114,6 +115,9 @@ const hosts: HostPoster[] = [];
 
 const cancelled: string[][] = [];
 
+/** The sessions the poster ended because the backend said their chat is gone. */
+const over: string[] = [];
+
 const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.fetch as typeof fetch) => {
     const host = new HostPoster({
         cancelTurn: (sessionId, turnId) => {
@@ -128,6 +132,9 @@ const poster = (media?: PosterOptions["media"], fetcher: typeof fetch = backend.
         ...media && { media },
         now: () => clock,
         random: () => 0.5,
+        sessionOver: async (sessionId) => {
+            over.push(sessionId);
+        },
         sign: (payload) => `sig:${String(payload.length)}`,
         stateFile: path.join(scratch, "acp-host-turns.json"),
     });
@@ -169,6 +176,7 @@ beforeEach(async () => {
     scratch = await mkdtemp(path.join(tmpdir(), "neore-acp-ingest-"));
     backend = new FakeBackend();
     cancelled.length = 0;
+    over.length = 0;
     paired = "dev1";
     clock = 1_000_000;
     logs = [];
@@ -2475,5 +2483,51 @@ describe("telling the backend the agent is signed out", () => {
         await poster().agentSignedOut("s1");
 
         expect(backend.posts).toEqual([]);
+    });
+});
+
+describe("an idle session whose chat is gone", () => {
+    const checks = () => backend.posts.filter(({ post }) => post.check === true).map(({ post }) => post.sessionId);
+
+    it("is asked about while it is idle, and ended only on a clear yes", async () => {
+        const host = poster();
+        const answers: (Response | undefined)[] = [
+            Response.json({ ended: false, next: 0 }),
+            // A backend that does not know the question refuses it; that and an unreachable one say nothing about the chat.
+            Response.json({ error: "refused" }, { status: 403 }),
+            Response.json({ error: "x" }, { status: 502 }),
+            Response.json({ ended: true, next: 0 }),
+        ];
+
+        await open(host);
+        backend.respond = (post) => (post.check === true ? answers.shift() : undefined);
+
+        for (let asked = 1; asked <= 4; asked += 1) {
+            expect(over).toEqual([]);
+            // eslint-disable-next-line no-await-in-loop -- each question must be answered before the next
+            await host.checkSessions();
+            expect(checks()).toHaveLength(asked);
+        }
+
+        expect(over).toEqual(["s1"]);
+    });
+
+    it("is not asked about while a turn runs, while unpaired, or once it ended", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "go");
+        await settle();
+        await host.checkSessions();
+        paired = undefined;
+        host.turnEnded("s1", "t1", "end_turn");
+        await host.checkSessions();
+        paired = "dev1";
+        await settleInSteps(2000, 500);
+        host.sessionEnded("s1");
+        await settle();
+        await host.checkSessions();
+
+        expect(checks()).toEqual([]);
     });
 });
