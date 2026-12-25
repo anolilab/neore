@@ -55,8 +55,10 @@ export const settled = (
     }
 
     const left = chats.toSpliced(at, 1);
+    const chosen = at < index ? index - 1 : index;
 
-    return { chats: left, index: left.length === 0 ? 0 : (at < index ? index - 1 : index) % left.length };
+    // The last in line has nobody after it: the choice goes round to the first.
+    return { chats: left, index: chosen < left.length ? chosen : 0 };
 };
 
 /**

@@ -75,6 +75,11 @@ const RecentChatSwitcher: FC = () => {
         setSwitcher(next);
     };
 
+    const close = (): void => {
+        clearTimeout(showTimer.current);
+        update(undefined);
+    };
+
     /** What a chat outside the sidebar's list is now: `null` when it is gone, `undefined` when it could not be read. */
     const read = async (threadId: string): Promise<ListedChat | null | undefined> => {
         const options = crpc.chat.functions.getThread.queryOptions({ threadId: threadId as Id<"threads"> }, { live: false });
@@ -128,11 +133,6 @@ const RecentChatSwitcher: FC = () => {
 
             line = next;
         }
-    };
-
-    const close = (): void => {
-        clearTimeout(showTimer.current);
-        update(undefined);
     };
 
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
