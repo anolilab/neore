@@ -92,9 +92,9 @@
   the thread's state: search asks the thread. The export stores the links as one object. An agent links through `linkIssue` (`issue-agent.ts`): the
   pull request tools' thread rule, asked again in the write, minus temporary and sub-agent chats; hosted trackers only (`readAgentIssueLink`), since it
   reads strangers' text and a link is clicked; never in a run nobody is at (`BUILTIN_TOOLS_NOT_HEADLESS`), nor for an admin acting as the owner.
-
 - **Issues** (`issue-functions.ts`, `issue-reader.ts`, `drivers/github-issues.ts`) — reads only, stored nowhere. A driver offers them whole or not at all
   (`HostDriver.issues`, capability `issues.read`). The filters become the host's search text, so nothing a person or an address can set enters it raw:
   people must pass `isIssuePerson`, labels and any word that is not plain are quoted (`issueSearch`), and the host's own syntax (`is:pr`, `OR`) is a word
   to look for. A search over a repository the account cannot see answers "no matches": the repository is read in the same request, and that field says
   not found. `rate_limited` carries `retryAt` when the host named it, and the web client sends nothing for that account until then (`use-issues.ts`).
+- **Work on an issue** (`issue-work.ts`, `issue-prompt.ts`, `develop-chat.ts`) — the issue is read from the host when the chat is made, and its text goes into the first turn as an attached page (`formatPageContextPart`), never as plain or app-written text: that part is quoted, shown as a chip, and counted by every check for text strangers wrote (`computeTaint` included; when that learns a source, raise `TAINT_VERSION`, since stored taints cannot name it). The chat never starts in `full`. Nothing runs until the person sends the request the page puts into the message box.

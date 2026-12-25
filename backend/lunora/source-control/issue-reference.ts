@@ -4,7 +4,7 @@
  * nowhere else. Every pattern is linear. Pure, so the shapes are tested directly (`issue-reference.test.ts`).
  */
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github-repo";
-import { serverHostOf } from "./repo-address";
+import { pathOnServer, serverHostOf } from "./repo-address";
 
 export type IssueTracker = "azure" | "github" | "gitlab" | "jira" | "linear";
 
@@ -126,6 +126,15 @@ export const parseIssueLink = (link: string): IssueLink | null => {
     const issue = fromUrl(url);
 
     return issue && issue.url.length <= MAX_URL_LENGTH ? issue : null;
+};
+
+/** Whether `issue` is the issue `number` of `repository`, as Develop addresses one. Azure DevOps numbers the issues of a project, not of a repository. */
+export const isIssueOf = (issue: IssueLink, { number, repository }: { number: number; repository: string }): boolean => {
+    const host = serverHostOf(repository);
+    const path = host === null ? repository : pathOnServer(repository, host);
+    const project = issue.tracker === "azure" ? path?.split("/").slice(0, 2).join("/") : path;
+
+    return issue.hostOrigin === (host === null ? GITHUB_WEB_ORIGIN : `https://${host}`) && issue.key === `${project?.toLowerCase() ?? ""}#${String(number)}`;
 };
 
 /** Cheap test ahead of the parse: every address `parseIssueLink` accepts holds one of these. */

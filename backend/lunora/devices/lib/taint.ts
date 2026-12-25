@@ -140,14 +140,20 @@ const messageStandInTaint = (message: MessageLike): DeviceTaintSource[] => {
 export const standInTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] =>
     mergeTaint(...(messages ?? []).map((message) => messageStandInTaint(message)));
 
-/** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`); the mark rides as metadata or, once mapped, as options. */
-const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
-    [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { runner?: unknown } } | undefined)?.neore?.runner === "host");
+/** The marks the server put on a part: they ride as metadata or, once mapped, as options. */
+const marksOf = (part: { providerMetadata?: unknown; providerOptions?: unknown }): { pageContext?: unknown; runner?: unknown }[] =>
+    [part.providerMetadata, part.providerOptions].flatMap((meta) => (meta as { neore?: { pageContext?: unknown; runner?: unknown } } | undefined)?.neore ?? []);
+
+/** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`). */
+const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.runner === "host");
+
+/** A text part that quotes a web page (`chat/lib/page-context.ts`). */
+const isPagePart = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean => marksOf(part).some((marks) => marks.pageContext !== undefined);
 
 /**
  * The sorted, de-duplicated taint of a message list. Reads only `role`,
  * `content[].type`, `content[].toolName`, the own-text mark of a `findTools` result, a host-text mark on an assistant text part,
- * a goal's review note in a user message and the summary row of compressed history, so it takes any model-message shape.
+ * a goal's review note or a quoted page in a user message and the summary row of compressed history, so it takes any model-message shape.
  */
 export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] => {
     const found = new Set<DeviceTaintSource>();
@@ -176,6 +182,11 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
             // prompted by a voice note, whose recording may have been left out of this list.
             if (message.role === "user" && (isGuestTextPart(part) || isVoiceTranscriptPart(part))) {
                 found.add("files");
+            }
+
+            // A page the browser extension attached, or an issue a chat was started on: text strangers wrote, quoted in the owner's message.
+            if (message.role === "user" && isPagePart(part)) {
+                found.add("web");
             }
 
             if (message.role === "assistant" && part.type === "text" && isHostText(part)) {
