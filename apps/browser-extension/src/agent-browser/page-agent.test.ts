@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-globals -- the page's own history is what a page changes */
 /** The script an agent's call runs in a page, on a jsdom document: what it offers, what it never tells, and what it does. jsdom lays nothing out, so where an element is stands in. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,23 @@ const element = (fields: Partial<PageElement>): PageElement => {
     return { detail: "", filled: false, name: "", near: "", role: "button", sendsTo: "", submits: false, ...fields };
 };
 
+const click = (ref: number): PageStep => {
+    return { do: "click", ref };
+};
+
+const type =
+    (text: string, submit = false) =>
+    (ref: number): PageStep => {
+        return { do: "type", ref, submit, text };
+    };
+
+const choose =
+    (option: string) =>
+    (ref: number): PageStep => {
+        return { do: "select", option, ref };
+    };
+
+/** What lies over the element the step scrolled to; undefined for nothing but itself. */
 let onTop: Element | null | undefined;
 
 const read = (maxChars = 10_000) => {
@@ -32,20 +50,21 @@ const look = (document_: string, ref: number): PageElement | null => {
 const doTo = (name: string, step: (ref: number) => PageStep, before: () => void = () => {}) => {
     const { document: id, text } = read();
     const ref = refOf(text, name);
-    const expect_ = look(id, ref) ?? undefined;
+    const expected = look(id, ref);
 
     before();
 
-    return pageAgent({ do: "step", document: id, step: step(ref), ...(expect_ && { expect: expect_ }) });
+    return pageAgent({ do: "step", document: id, step: step(ref), ...(expected !== null && { expect: expected }) });
 };
 
 beforeEach(() => {
     onTop = undefined;
-    document.body.innerHTML = "";
-    document.elementFromPoint = () => (onTop === undefined ? document.activeElement : onTop);
-    Element.prototype.scrollIntoView = vi.fn(function scrolled(this: Element) {
-        onTop ??= this;
-    });
+    document.body.replaceChildren();
+
+    const scrolled = vi.fn();
+
+    Element.prototype.scrollIntoView = scrolled;
+    document.elementFromPoint = () => (onTop === undefined ? (scrolled.mock.contexts.at(-1) as Element) : onTop);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 10, 10));
 });
 
@@ -107,7 +126,7 @@ describe("a step", () => {
         document.body.innerHTML = "<button>Send</button>";
         document.querySelector("button")?.addEventListener("click", clicked);
 
-        expect(doTo("Send", (ref) => ({ do: "click", ref }))).toEqual({ ok: true });
+        expect(doTo("Send", click)).toEqual({ ok: true });
         expect(clicked).toHaveBeenCalledOnce();
     });
 
@@ -118,9 +137,12 @@ describe("a step", () => {
         document.body.innerHTML = "<button>Cancel</button><div id='cover'></div>";
 
         const button = document.querySelector("button")!;
-        const click = (ref: number): PageStep => ({ do: "click", ref });
 
-        expect(doTo("Cancel", click, () => (button.textContent = "Delete all"))).toEqual({ ok: false, reason: "changed" });
+        expect(
+            doTo("Cancel", click, () => {
+                button.textContent = "Delete all";
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
 
         button.textContent = "Cancel";
         onTop = document.querySelector("#cover");
@@ -149,12 +171,14 @@ describe("a step", () => {
 
         const field = document.querySelector("input")!;
 
-        field.addEventListener("input", () => seen.push(field.value));
+        field.addEventListener("input", () => {
+            seen.push(field.value);
+        });
         vi.spyOn(HTMLFormElement.prototype, "requestSubmit").mockImplementation(() => {
             seen.push("sent");
         });
 
-        expect(doTo("Search", (ref) => ({ do: "type", ref, submit: true, text: "new" }))).toEqual({ ok: true });
+        expect(doTo("Search", type("new", true))).toEqual({ ok: true });
         expect(seen).toEqual(["new", "sent"]);
     });
 
@@ -183,11 +207,9 @@ describe("a step", () => {
         const field = document.querySelector("input")!;
 
         expect(
-            doTo(
-                "Note",
-                (ref) => ({ do: "type", ref, submit: false, text: "x" }),
-                () => (field.type = "password"),
-            ),
+            doTo("Note", type("x"), () => {
+                field.type = "password";
+            }),
         ).toEqual({ ok: false, reason: "changed" });
         expect(field.value).toBe("");
     });
@@ -196,11 +218,11 @@ describe("a step", () => {
         document.body.innerHTML =
             '<a href="https://mail.example/x.pdf" download>Save</a><select aria-label="Folder"><option value="w">Work</option><option value="h">Home</option></select>';
 
-        expect(doTo("Save", (ref) => ({ do: "click", ref }))).toEqual({ ok: false, reason: "download" });
+        expect(doTo("Save", click)).toEqual({ ok: false, reason: "download" });
         onTop = undefined;
-        expect(doTo("Folder", (ref) => ({ do: "select", option: "Home", ref }))).toEqual({ ok: true });
+        expect(doTo("Folder", choose("Home"))).toEqual({ ok: true });
         expect(document.querySelector("select")?.value).toBe("h");
-        expect(doTo("Folder", (ref) => ({ do: "select", option: "Trash", ref }))).toEqual({ ok: false, reason: "no-option" });
+        expect(doTo("Folder", choose("Trash"))).toEqual({ ok: false, reason: "no-option" });
     });
 });
 
@@ -221,13 +243,20 @@ describe("what a question can be worded with", () => {
 
     it("does nothing once the row, the sum or the address is another", () => {
         const clicked = vi.fn();
-        const click = (ref: number): PageStep => ({ do: "click", ref });
 
         document.body.innerHTML = "<div><p>Send 10 to Ada</p><button>Confirm</button></div>";
         document.querySelector("button")?.addEventListener("click", clicked);
 
-        expect(doTo("Confirm", click, () => (document.querySelector("p")!.textContent = "Send 10000 to Mallory"))).toEqual({ ok: false, reason: "changed" });
-        expect(doTo("Confirm", click, () => history.pushState(null, "", "/other"))).toEqual({ ok: false, reason: "changed" });
+        expect(
+            doTo("Confirm", click, () => {
+                document.querySelector("p")!.textContent = "Send 10000 to Mallory";
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
+        expect(
+            doTo("Confirm", click, () => {
+                history.pushState(null, "", "/other");
+            }),
+        ).toEqual({ ok: false, reason: "changed" });
 
         const { document: id } = read();
 
@@ -255,11 +284,11 @@ describe("what a question can be worded with", () => {
         document.addEventListener("submit", sent);
         document.body.innerHTML = '<form target="_blank"><input aria-label="Note"><button>Send</button><button formtarget="_self">Here</button></form>';
 
-        expect(doTo("Send", (ref) => ({ do: "click", ref }))).toEqual({ ok: false, reason: "new-tab" });
+        expect(doTo("Send", click)).toEqual({ ok: false, reason: "new-tab" });
         onTop = undefined;
-        expect(doTo("Note", (ref) => ({ do: "type", ref, submit: true, text: "x" }))).toEqual({ ok: false, reason: "new-tab" });
+        expect(doTo("Note", type("x", true))).toEqual({ ok: false, reason: "new-tab" });
         onTop = undefined;
-        expect(doTo("Here", (ref) => ({ do: "click", ref }))).toEqual({ ok: true });
+        expect(doTo("Here", click)).toEqual({ ok: true });
         expect(sent).toHaveBeenCalledOnce();
         document.removeEventListener("submit", sent);
     });
@@ -324,9 +353,9 @@ describe("what a question can be worded with", () => {
 
         document.body.innerHTML = `<select aria-label="Plan"><option value="delete">${long}delete it</option><option value="keep">${long}keep it</option><option>Same</option><option>Same</option></select>`;
 
-        expect(doTo("Plan", (ref) => ({ do: "select", option: `${long}keep it`, ref }))).toEqual({ ok: true });
+        expect(doTo("Plan", choose(`${long}keep it`))).toEqual({ ok: true });
         expect(document.querySelector("select")?.value).toBe("keep");
-        expect(doTo("Plan", (ref) => ({ do: "select", option: "Same", ref }))).toEqual({ ok: false, reason: "ambiguous" });
+        expect(doTo("Plan", choose("Same"))).toEqual({ ok: false, reason: "ambiguous" });
     });
 });
 
@@ -334,7 +363,7 @@ describe("the script", () => {
     it("needs nothing from outside itself, since only its source reaches the page", () => {
         document.body.innerHTML = "<button>Send</button>";
 
-        // eslint-disable-next-line no-new-func, sonarjs/code-eval -- what `chrome.scripting.executeScript` does with it
+        // eslint-disable-next-line sonarjs/code-eval -- what `chrome.scripting.executeScript` does with it
         const alone = new Function(`return (${pageAgent.toString()})`)() as typeof pageAgent;
 
         expect(alone({ do: "read", maxChars: 100 })).toMatchObject({ ok: true, text: '[1] button "Send"' });

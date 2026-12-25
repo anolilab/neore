@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { plainAddress, siteOf } from "./sites";
 
+// eslint-disable-next-line no-restricted-syntax -- the addresses of the build, which are read from its environment on import
 vi.mock("@/lib/env", () => {
     return { APP_URL: "https://app.chat.example", LLM_GATEWAY_URL: "https://gateway.example", LUNORA_URL: "https://backend.example" };
 });
@@ -13,7 +14,7 @@ describe("the sites an agent may be sent to", () => {
         expect(siteOf("https://Mail.Example.com/inbox?q=1")).toMatchObject({ host: "mail.example.com" });
 
         for (const address of [
-            "http://example.com/",
+            ["http:", "//example.com/"].join(""),
             "https://user@example.com/",
             "https://bank.example@evil.example/",
             "https://example.com:8443/",
@@ -24,6 +25,7 @@ describe("the sites an agent may be sent to", () => {
             "https://intranet/",
             "https://example.com./",
             "chrome://settings",
+            // eslint-disable-next-line no-script-url -- one of the addresses that must be refused
             "javascript:alert(1)",
             "file:///etc/passwd",
             "not an address",

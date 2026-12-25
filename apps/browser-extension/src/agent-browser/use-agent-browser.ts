@@ -210,7 +210,6 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
             });
         };
 
-        // eslint-disable-next-line unicorn/prefer-await -- it ends with the effect, which is no failure
         navigator.locks.request(PANEL_LOCK, { signal: left.signal }, hold).catch(() => {});
 
         return () => {
@@ -256,7 +255,7 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
             pageOf,
             prompting: (callId) => {
                 // Shown in the chat only: a lost one changes nothing.
-                // eslint-disable-next-line unicorn/prefer-await -- nothing waits for it
+
                 report(callId, "prompting").catch(() => {});
             },
             saveSite,
@@ -264,8 +263,11 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
 
         agent.current = browser;
         relay.current = createDeviceRelay({
-            claim: async ({ callId }) =>
-                (await lunora.mutation(api.devices.functions.claimDeviceCall, { callId: callId as CallId, claimId, deviceId: id })).claimed,
+            claim: async ({ callId }) => {
+                const { claimed } = await lunora.mutation(api.devices.functions.claimDeviceCall, { callId: callId as CallId, claimId, deviceId: id });
+
+                return claimed;
+            },
             complete: async ({ callId }, signed) => {
                 await lunora.mutation(api.devices.functions.completeDeviceCall, { ...signed, callId: callId as CallId, claimId, deviceId: id });
             },
@@ -305,7 +307,9 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
                 }
 
                 if (!hasListed) {
-                    await lunora.mutation(api.devices.functions.updateDeviceManifest, { ...(await signedManifest(own, TOOLS, Date.now())), deviceId: id });
+                    const signed = await signedManifest(own, TOOLS, Date.now());
+
+                    await lunora.mutation(api.devices.functions.updateDeviceManifest, { ...signed, deviceId: id });
                     hasListed = true;
                 }
 
@@ -317,7 +321,9 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
 
         void beat();
 
-        const timer = setInterval(() => void beat(), DEVICE_HEARTBEAT_MS);
+        const timer = setInterval(() => {
+            void beat();
+        }, DEVICE_HEARTBEAT_MS);
 
         return () => {
             isCurrent = false;
@@ -346,9 +352,10 @@ export const useAgentBrowser = (session: { isPending: boolean; userId: string | 
     );
 
     useEffect(() => {
-        for (const call of watched ?? []) {
+        const calls = watched ?? [];
+
+        for (const call of calls) {
             if (call.status !== "claimed" && call.status !== "pending") {
-                // eslint-disable-next-line no-underscore-dangle -- the document's id
                 agent.current?.end(call._id);
             }
         }

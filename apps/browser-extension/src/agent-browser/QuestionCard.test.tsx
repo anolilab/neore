@@ -4,16 +4,16 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Question } from "./agent";
+import type { Answer, Question } from "./agent";
 import { QuestionCard } from "./QuestionCard";
 import { SETTLE_MS } from "./questions";
 
 let root: Root;
 let place: HTMLElement;
 let grants: boolean;
-const request = vi.fn(async (_wanted: object) => grants);
-const remove = vi.fn(async (_wanted: object) => true);
-const onAnswer = vi.fn((_id: string, _answer: object) => true);
+const request = vi.fn(async (_wanted: { origins: string[] }) => grants);
+const remove = vi.fn(async (_wanted: { origins: string[] }) => true);
+const onAnswer = vi.fn((_id: string, _answer: Answer) => true);
 const onStop = vi.fn();
 /** How much of the list is below what the box shows. */
 let below: number;
@@ -48,35 +48,47 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("chrome", {
-        permissions: { getAll: async () => ({ origins: ["https://mail.example/*", "https://backend.example/*", "https://*/*"] }), remove, request },
-        runtime: { getManifest: () => ({ host_permissions: ["https://backend.example/*"] }) },
-        storage: { local: { get: async () => ({}) } },
+        permissions: {
+            getAll: async () => {
+                return { origins: ["https://mail.example/*", "https://backend.example/*", "https://*/*"] };
+            },
+            remove,
+            request,
+        },
+        runtime: {
+            getManifest: () => {
+                return { host_permissions: ["https://backend.example/*"] };
+            },
+        },
+        storage: {
+            local: {
+                get: async () => {
+                    return {};
+                },
+            },
+        },
     });
     // jsdom lays nothing out.
     below = 0;
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => below);
     vi.stubGlobal(
         "ResizeObserver",
-        class {
-            public constructor(private readonly changed: () => void) {}
-
-            public disconnect(): void {}
-
-            public observe(): void {
-                this.changed();
-            }
+        // eslint-disable-next-line prefer-arrow-callback -- a stand-in that is made with `new`
+        function ResizeObserverStandIn(changed: () => void) {
+            return { disconnect: () => {}, observe: changed };
         },
     );
     // jsdom has the element and not its methods.
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-        this.open = true;
+    HTMLDialogElement.prototype.showModal = () => {
+        place.querySelector("dialog")?.setAttribute("open", "");
     };
     grants = true;
     request.mockClear();
     remove.mockClear();
     onAnswer.mockReset().mockReturnValue(true);
     onStop.mockClear();
-    place = document.body.appendChild(document.createElement("div"));
+    place = document.createElement("div");
+    document.body.append(place);
     root = createRoot(place);
 });
 

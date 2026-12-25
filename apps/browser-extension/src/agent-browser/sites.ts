@@ -71,10 +71,11 @@ const NEVER = [
     "addons.opera.com",
 ];
 
+const PUBLIC_NAME = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z][a-z\d-]*[a-z\d]$/u;
+const LOCAL_ENDING = /\.(?:home|internal|intranet|lan|local|localdomain|localhost|test)$/u;
+
 /** A name of the internet: at least one dot, no address of a machine, nothing of this computer or its network. */
-const isPublicName = (host: string): boolean =>
-    /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z][a-z\d-]*[a-z\d]$/u.test(host) &&
-    !/\.(?:home|internal|intranet|lan|local|localdomain|localhost|test)$/u.test(host);
+const isPublicName = (host: string): boolean => PUBLIC_NAME.test(host) && !LOCAL_ENDING.test(host);
 
 /**
  * The host an agent may be sent to, or the reason it may not. `https` only, on its own port, with no name or password in the address: `https://bank@evil.example`

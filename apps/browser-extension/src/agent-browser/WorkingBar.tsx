@@ -20,7 +20,13 @@ export function WorkingBar({ onStop, thread }: WorkingBarProps) {
         >
             <MonitorDotIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1">An agent is using a tab in this browser</span>
-            <button className={button} onClick={() => void showTab(thread)} type="button">
+            <button
+                className={button}
+                onClick={() => {
+                    void showTab(thread);
+                }}
+                type="button"
+            >
                 Show tab
             </button>
             <button className={button} onClick={onStop} type="button">

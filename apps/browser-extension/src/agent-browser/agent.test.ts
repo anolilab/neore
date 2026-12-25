@@ -10,13 +10,17 @@ import { createAgentBrowser } from "./agent";
 import type { PageAnswer, PageCommand, PageElement } from "./page-agent";
 import type { SiteMode } from "./store";
 import type { AgentPage } from "./tab";
+import type { Step } from "./tools";
 
+// eslint-disable-next-line no-restricted-syntax -- the addresses of the build, which are read from its environment on import
 vi.mock("@/lib/env", () => {
     return { APP_URL: "https://app.chat.example", LLM_GATEWAY_URL: "", LUNORA_URL: "" };
 });
 
 const PAIRING = { deviceId: "d1", secret: "ab".repeat(32) };
 const MAIL = "mail.example";
+
+type Fields = Record<string, boolean | number | Partial<Step>[] | string | string[] | undefined>;
 
 let sites: Map<string, SiteMode>;
 /** The hosts the browser itself lets the extension into. */
@@ -87,7 +91,7 @@ const ports: AgentPorts = {
 
 let browser: ReturnType<typeof createAgentBrowser>;
 
-const envelopeOf = (tool: string, input: object, fields: object = {}): string => {
+const envelopeOf = (tool: string, input: Fields, fields: Fields = {}): string => {
     calls += 1;
 
     return JSON.stringify({
@@ -105,7 +109,7 @@ const envelopeOf = (tool: string, input: object, fields: object = {}): string =>
     });
 };
 
-const send = async (tool: string, input: object, fields: object = {}) => {
+const send = async (tool: string, input: Fields, fields: Fields = {}) => {
     const envelope = envelopeOf(tool, input, fields);
     const signed = await browser.execute({ envelope, signature: await signDevicePayload(PAIRING.secret, "call", envelope) });
 
@@ -120,7 +124,7 @@ const yes = (): Answer => {
 
 beforeEach(() => {
     sites = new Map();
-    permitted = new Set([MAIL, "app.chat.example"]);
+    permitted = new Set(["app.chat.example", MAIL]);
     address = undefined;
     elements = { 1: element({ name: "Send" }) };
     isAwaited = true;
@@ -394,7 +398,7 @@ describe("a call that is over", () => {
             return { ok: true };
         };
 
-        const clicks = {
+        const clicks: Fields = {
             steps: [
                 { do: "click", ref: 1 },
                 { do: "click", ref: 1 },

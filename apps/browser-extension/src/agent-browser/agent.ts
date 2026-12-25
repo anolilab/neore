@@ -4,20 +4,22 @@
  */
 import { signDevicePayload, verifyDevicePayload } from "@neore/backend/devices/signing";
 
+import { isRecord } from "./is-record";
 import type { PageAnswer, PageElement } from "./page-agent";
+import { Denial, Refusal } from "./refusal";
 import { originPattern, parseAddress, plainAddress, siteOf } from "./sites";
 import type { SiteMode } from "./store";
 import type { AgentPage } from "./tab";
-import type { Request, Step } from "./tools";
+import type { Request, Step, TOOLS } from "./tools";
 import { ACT, OPEN, READ, requestOf } from "./tools";
 import { shown } from "./words";
 
 /** A question for the person. */
 export interface Question {
-    /** Who asks: the chat's agent, or the plain assistant. */
-    agent: string;
     /** The page it is about. Empty for one that is still to be opened, which `lines` names. */
     address: string;
+    /** Who asks: the chat's agent, or the plain assistant. */
+    agent: string;
     /** The site is not allowed yet: a yes has to come with the browser's permission for it. */
     allowSite?: { origin: string };
     chat: string;
@@ -66,18 +68,6 @@ interface Call {
     thread: string;
 }
 
-/** Why a call is not done, in our own words: the agent reads them. */
-class Refusal extends Error {}
-
-/** The person said no, or nothing. */
-class Denial extends Error {
-    public constructor(public readonly reason: "denied" | "stopped" | "timeout") {
-        super(reason);
-    }
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
 const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
 
 const readCall = (envelope: string, deviceId: string, now: number): Call => {
@@ -88,7 +78,6 @@ const readCall = (envelope: string, deviceId: string, now: number): Call => {
     }
 
     const { callId, expiresAt, taintedBy, threadId } = parsed;
-    const request = requestOf(parsed.tool, parsed.input);
 
     if (typeof callId !== "string" || callId.length > MAX_ID || typeof threadId !== "string" || threadId.length > MAX_ID || typeof expiresAt !== "number") {
         throw new Refusal("the call is not whole");
@@ -97,6 +86,8 @@ const readCall = (envelope: string, deviceId: string, now: number): Call => {
     if (now >= expiresAt - ANSWER_MARGIN_MS) {
         throw new Refusal("the call came too late");
     }
+
+    const request = requestOf(parsed.tool, parsed.input);
 
     if (request === undefined) {
         throw new Refusal("the input is not complete");
@@ -122,9 +113,9 @@ const KINDS: Readonly<Record<string, string>> = { listbox: "the list", textbox: 
 const nameOf = ({ name, role }: PageElement): string => `${KINDS[role] ?? `the ${role}`} “${name === "" ? "(no name)" : shown(name)}”`;
 
 const shownAddress = (address: string): string => {
-    const text = shown(address);
+    const whole = shown(address);
 
-    return text.length > MAX_SHOWN_ADDRESS ? `${text.slice(0, MAX_SHOWN_ADDRESS)}…` : text;
+    return whole.length > MAX_SHOWN_ADDRESS ? `${whole.slice(0, MAX_SHOWN_ADDRESS)}…` : whole;
 };
 
 const linkOf = (address: string): string => {
@@ -140,7 +131,8 @@ const typeLineOf = (step: Step & { do: "type" }, element: PageElement, beside: s
     }
 
     const field = `${nameOf(element)}${beside}`;
-    const send = step.submit ? `, then send the form${element.sendsTo === "" ? "" : ` to ${shown(element.sendsTo)}`}` : "";
+    const place = element.sendsTo === "" ? "" : ` to ${shown(element.sendsTo)}`;
+    const send = step.submit ? `, then send the form${place}` : "";
 
     if (!element.filled) {
         return `Type “${shown(step.text)}” into ${field}${send}`;
@@ -226,8 +218,16 @@ const reading = async (call: Call, host: string, ports: AgentPorts, aborted: Abo
     return { document: answer.document, output: `Page: ${answer.title}\nAddress: ${plainAddress(after.url)}\n\n${answer.text}` };
 };
 
+/** What a signed answer says beside its ids. */
+interface CallResult {
+    decision?: string;
+    error?: string;
+    output?: string;
+    status: "completed" | "denied" | "failed";
+}
+
 /** Two addresses of one page: what follows `#` is a place in it. */
-const isSamePage = (left: URL, right: URL): boolean => left.href.split("#")[0] === right.href.split("#")[0];
+const isSamePage = (left: URL, right: URL): boolean => left.href.split("#", 1)[0] === right.href.split("#", 1)[0];
 
 export interface AgentBrowser {
     /** Ends one call, which is over in the chat: its question goes, and no step of it is done any more. */
@@ -375,7 +375,9 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         await begin(call);
 
         // A yes is for the page on the card, and it can have gone on by itself while the card was open.
-        if (decision === "once" && !isSamePage((await currentPage(call)).url, page.url)) {
+        const now = await currentPage(call);
+
+        if (decision === "once" && !isSamePage(now.url, page.url)) {
             throw new Refusal("The page moved on while the user was asked, so it was not read. Read it again.");
         }
 
@@ -394,14 +396,14 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             throw new Refusal("Read the page first.");
         }
 
-        const refs = [...new Set(steps.flatMap((step) => ("ref" in step ? [step.ref] : [])))];
-        const looked = await ports.inPage(page, { do: "look", document, refs }, call.over);
+        const references = [...new Set(steps.flatMap((step) => ("ref" in step ? [step.ref] : [])))];
+        const looked = await ports.inPage(page, { do: "look", document, refs: references }, call.over);
 
         if (!looked.ok || !("elements" in looked)) {
             throw new Refusal(REASONS.stale ?? "");
         }
 
-        const elements = new Map(refs.map((ref, index) => [ref, looked.elements[index] ?? undefined]));
+        const elements = new Map(references.map((ref, index) => [ref, looked.elements[index] ?? undefined]));
         const lines = steps.map((step) => lineOf(step, "ref" in step ? elements.get(step.ref) : undefined));
         const decision = await decide(call, { ...page, address: page.url.href }, [...lines, "Read the page afterwards"], true);
 
@@ -418,7 +420,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             }
 
             // Judged again before every step: the step before may have led to another site.
-            // eslint-disable-next-line no-await-in-loop -- one step after the other
+
             const now = await ports.pageOf(call.thread);
 
             if ("refused" in now || now.host !== page.host) {
@@ -427,11 +429,10 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
             }
 
             if (step.do === "back") {
-                // eslint-disable-next-line no-await-in-loop -- as above
                 await ports.goBack(now, call.over);
             } else {
                 const expect = "ref" in step ? elements.get(step.ref) : undefined;
-                // eslint-disable-next-line no-await-in-loop -- as above
+
                 const answer = await ports.inPage(now, { do: "step", document, step, ...(expect !== undefined && { expect }) }, call.over);
 
                 if (!answer.ok) {
@@ -469,7 +470,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
         }
     };
 
-    const perform = async (call: Running): Promise<Record<string, unknown>> => {
+    const perform = async (call: Running): Promise<CallResult> => {
         try {
             // It may have waited behind another call's question.
             assertGoing(call);
@@ -542,7 +543,7 @@ export const createAgentBrowser = (pairing: { deviceId: string; secret: string }
 /** The signed list of what this browser offers; empty while it is switched off. */
 export const signedManifest = async (
     pairing: { deviceId: string; secret: string },
-    tools: ReadonlyArray<object>,
+    tools: typeof TOOLS | readonly [],
     now: number,
 ): Promise<{ payload: string; signature: string }> => {
     const payload = JSON.stringify({ deviceId: pairing.deviceId, issuedAt: now, kind: "manifest", tools, v: 1 });

@@ -1,6 +1,5 @@
 import { GlobeIcon, TriangleAlertIcon } from "lucide-react";
-import type { RefObject } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { Answer } from "./agent";
 import type { OpenQuestion } from "./questions";
@@ -39,30 +38,7 @@ function Line({ text }: { text: string }) {
     );
 }
 
-/** Whether the end of a box was on screen at least once, so that nothing in it went unseen. */
-const useSeenToEnd = (box: RefObject<HTMLElement | null>): { hasSeenEnd: boolean; look: () => void } => {
-    const [hasSeenEnd, setHasSeenEnd] = useState(false);
-    const look = useCallback(() => {
-        const element = box.current;
-
-        if (element !== null && element.scrollHeight - element.scrollTop - element.clientHeight <= 4) {
-            setHasSeenEnd(true);
-        }
-    }, [box]);
-
-    // After every layout: the panel can be made wider while the card is open.
-    useEffect(() => {
-        const observer = new ResizeObserver(look);
-
-        if (box.current !== null) {
-            observer.observe(box.current);
-        }
-
-        return () => observer.disconnect();
-    }, [box, look]);
-
-    return { hasSeenEnd, look };
-};
+const isAtEnd = (box: HTMLElement): boolean => box.scrollHeight - box.scrollTop - box.clientHeight <= 4;
 
 /**
  * What an agent wants to do in the person's browser, in words made here from the page (`agent.ts`). Over everything else in the panel until it is answered,
@@ -77,22 +53,43 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
     const endId = useId();
     const dialog = useRef<HTMLDialogElement>(null);
     const list = useRef<HTMLOListElement>(null);
-    const { hasSeenEnd, look } = useSeenToEnd(list);
+    const deny = useRef<HTMLButtonElement>(null);
+    /** The end of the steps was on screen once, so nothing in them went unseen. */
+    const [hasSeenEnd, setHasSeenEnd] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [mayRead, setMayRead] = useState(false);
     const [isRefused, setIsRefused] = useState(false);
 
     useEffect(() => {
         dialog.current?.showModal();
+        // A key pressed by accident says no.
+        deny.current?.focus();
 
-        const timer = setTimeout(() => setIsReady(true), SETTLE_MS);
+        const timer = setTimeout(setIsReady, SETTLE_MS, true);
 
         return () => clearTimeout(timer);
     }, []);
 
-    const allow = () => {
-        const mode = mayRead ? ("read" as const) : ("ask" as const);
+    // At the start and after every change of layout: the panel can be made wider while the card is open.
+    useEffect(() => {
+        const box = list.current;
 
+        if (box === null) {
+            return undefined;
+        }
+
+        const observer = new ResizeObserver(() => {
+            if (isAtEnd(box)) {
+                setHasSeenEnd(true);
+            }
+        });
+
+        observer.observe(box);
+
+        return () => observer.disconnect();
+    }, []);
+
+    const allow = () => {
         if (allowSite === undefined) {
             onAnswer(id, { allowed: true });
 
@@ -105,7 +102,7 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
         void (async () => {
             if (!(await answered)) {
                 setIsRefused(true);
-            } else if (!onAnswer(id, { allowed: true, mode })) {
+            } else if (!onAnswer(id, { allowed: true, mode: mayRead ? "read" : "ask" })) {
                 // The question was over before the browser's own was: what it granted is not kept.
                 await releaseUnused();
             }
@@ -137,14 +134,18 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
             <ol
                 className="mt-2 max-h-[40vh] list-decimal space-y-1 overflow-y-auto rounded-lg bg-gray-100 py-2 pr-3 pl-7 text-sm dark:bg-gray-900"
                 id={linesId}
-                onScroll={look}
+                onScroll={(event) => {
+                    if (isAtEnd(event.currentTarget)) {
+                        setHasSeenEnd(true);
+                    }
+                }}
                 ref={list}
                 // Reachable by keyboard: the answer waits for its end.
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- as above
                 tabIndex={0}
             >
                 {lines.map((line, index) => (
-                    // eslint-disable-next-line react/no-array-index-key -- the lines of one question never change, and two can be alike
+                    // eslint-disable-next-line react-x/no-array-index-key -- the lines of one question never change, and two can be alike
                     <Line key={index} text={line} />
                 ))}
             </ol>
@@ -180,22 +181,28 @@ export function QuestionCard({ onAnswer, onStop, open }: QuestionCardProps) {
                         Stop agents
                     </button>
                     {address !== "" && (
-                        <button className={quietButton} onClick={() => void showTab(thread)} type="button">
+                        <button
+                            className={quietButton}
+                            onClick={() => {
+                                void showTab(thread);
+                            }}
+                            type="button"
+                        >
                             Show tab
                         </button>
                     )}
                 </div>
                 <button
-                    autoFocus
                     className={`${button} border border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800`}
                     onClick={() => onAnswer(id, { allowed: false, reason: "denied" })}
+                    ref={deny}
                     type="button"
                 >
                     Don’t allow
                 </button>
                 <button
-                    className={`${button} bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300`}
                     aria-describedby={hasSeenEnd ? undefined : endId}
+                    className={`${button} bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300`}
                     disabled={!isReady || !hasSeenEnd}
                     onClick={allow}
                     type="button"

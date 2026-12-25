@@ -1,4 +1,5 @@
 /** The tools this browser offers, as its signed list names them (`backend/lunora/devices/lib/extension.ts` takes no others), and what a call may ask. */
+import { isRecord } from "./is-record";
 import type { PageStep } from "./page-agent";
 
 export const OPEN = "browser_open";
@@ -68,8 +69,6 @@ export const TOOLS = [
         readOnly: false,
     },
 ] as const;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const stepOf = (value: unknown): Step | undefined => {
     if (!isRecord(value)) {

@@ -28,8 +28,8 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
 
         try {
             await work();
-        } catch (problem) {
-            setError(problem instanceof Error && problem.message !== "" ? problem.message : "That did not work. Try again.");
+        } catch (error_) {
+            setError(error_ instanceof Error && error_.message !== "" ? error_.message : "That did not work. Try again.");
         } finally {
             setIsBusy(false);
         }
@@ -48,11 +48,25 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
             {isElsewhere && <p className="text-xs font-medium">The Neore panel of another window works for agents and asks you there.</p>}
             <div className="flex flex-wrap gap-2">
                 {isOn && state.paused === true && (
-                    <button className={button} disabled={isBusy} onClick={() => void run(async () => await setPaused(false))} type="button">
+                    <button
+                        className={button}
+                        disabled={isBusy}
+                        onClick={() => {
+                            void run(async () => await setPaused(false));
+                        }}
+                        type="button"
+                    >
                         Resume
                     </button>
                 )}
-                <button className={button} disabled={isBusy} onClick={() => void run(async () => await (isOn ? switchOff() : switchOn(userId)))} type="button">
+                <button
+                    className={button}
+                    disabled={isBusy}
+                    onClick={() => {
+                        void run(async () => await (isOn ? switchOff() : switchOn(userId)));
+                    }}
+                    type="button"
+                >
                     {isOn ? "Switch off and forget all sites" : "Switch on"}
                 </button>
             </div>
@@ -67,7 +81,9 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
                             <select
                                 aria-label={`Opening and reading ${host}`}
                                 className="h-7 rounded-md border border-gray-200 bg-white px-1 text-xs focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:border-gray-700 dark:bg-gray-900"
-                                onChange={(event) => void run(async () => await saveSite(host, event.target.value as SiteMode))}
+                                onChange={(event) => {
+                                    void run(async () => await saveSite(host, event.target.value as SiteMode));
+                                }}
                                 value={mode}
                             >
                                 <option value="ask">Ask to read</option>
@@ -76,7 +92,9 @@ export function AgentBrowserSection({ isElsewhere, state, titleClass, userId }: 
                             <button
                                 aria-label={`Remove ${host}`}
                                 className="rounded px-2 py-1 text-xs hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:outline-none dark:hover:bg-gray-800"
-                                onClick={() => void run(async () => await removeSite(host))}
+                                onClick={() => {
+                                    void run(async () => await removeSite(host));
+                                }}
                                 type="button"
                             >
                                 Remove

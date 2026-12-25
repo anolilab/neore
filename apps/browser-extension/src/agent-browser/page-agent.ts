@@ -1,4 +1,5 @@
-/* eslint-disable e18e/prefer-static-regex -- `pageAgent` is serialised into the page (see below): a module-scope regex would be undefined there */
+/* eslint-disable e18e/prefer-static-regex, no-restricted-globals, unicorn/no-unnecessary-global-this -- `pageAgent` is serialised into the page (see below): a module-scope regex would be undefined there, and the page's own globals are what it is about */
+
 /**
  * The one script an agent's call runs in a page (`docs/agents/extension-agent-browser.md`, rules 5 to 8). `chrome.scripting.executeScript({ func })`
  * serialises it, so it is self-contained: no import, no helper outside, no closure. It runs in the extension's isolated world of the main frame, where the
@@ -164,9 +165,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return (
             box.width > 0 &&
             box.height > 0 &&
-            (box.right + globalThis.scrollX <= 0 ||
-                box.bottom + globalThis.scrollY <= 0 ||
-                box.left + globalThis.scrollX >= Math.max(document.documentElement.scrollWidth, globalThis.innerWidth))
+            (box.right + scrollX <= 0 || box.bottom + scrollY <= 0 || box.left + scrollX >= Math.max(document.documentElement.scrollWidth, innerWidth))
         );
     };
 
@@ -175,7 +174,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         const style = getComputedStyle(element);
         const isClear = style.color === "transparent" || /^rgba\(.*,\s*0\)$|\/\s*0\)$/.test(style.color);
 
-        return Number.parseFloat(style.fontSize) === 0 || (isClear && !style.getPropertyValue("-webkit-background-clip").includes("text"));
+        return ["0", "0px"].includes(style.fontSize) || (isClear && !style.getPropertyValue("-webkit-background-clip").includes("text"));
     };
 
     /** What is drawn inside a node: its shadow tree, and in it the page's own nodes where a slot shows them. */
@@ -243,6 +242,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
     };
 
     const labelledBy = (element: Element, attribute: string): Element[] =>
+        // eslint-disable-next-line unicorn/prefer-query-selector -- an id of the page can hold any character
         (element.getAttribute(attribute) ?? "").split(/\s+/).flatMap((id) => (id === "" ? [] : (element.ownerDocument.getElementById(id) ?? [])));
 
     /** The words that name a field. */
@@ -274,7 +274,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
      * end of what stands before it, and the start of what stands after.
      */
     const nearOf = (element: Element, name: string): string => {
-        const place = "\u0000";
+        const place = "\u{0}";
 
         for (let around = parentOf(element); around !== null && around !== document.documentElement; around = parentOf(around)) {
             const [before = "", after = ""] = wordsOf(around, (node) => {
@@ -338,7 +338,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
             field?.getAttribute("autocomplete"),
             element.getAttribute("name"),
             element.id,
-            element.getAttribute("data-testid"),
+            (element as HTMLElement).dataset.testid,
             ...labels,
             // A field nobody labelled is what the words beside it say.
             hasLabel ? "" : nearOf(element, ""),
@@ -351,32 +351,143 @@ export function pageAgent(command: PageCommand): PageAnswer {
             )
             .join(" | ");
 
-        const secrets = [
+        const words = [
             // Passwords
-            /passw|passcode|passphrase|passe?\b|\bpwd\b|\bpsw\b|kennwort|contrase|(?<!palabra )\bclave\b|senha|has[lł]o|parola d.ordine|パスワード|暗証|密码|密碼|口令/,
-            // One-time codes, by name, by count and by what they are for
-            /\botp\b|one ?time|\b2fa\b|\bmfa\b|\btotp\b|einmal|usage unique|uso [uú]nico|monouso|jednorazow|ワンタイム|認証|確認コード|验证码|驗證碼|校验码|动态码|一次性/,
-            /\d ?(?:digit|stellig|chiffres|d[ií]gitos|cifre|cyfr|桁|位)/,
-            /(?:verif\w*|security|auth\w*|login|sms|access|recovery|backup|sicherheits|best[aä]tigungs|pr[uü]f) ?(?:code|key|number|zahl|ziffer)/,
-            /recovery|wiederherstell|r[eé]cup[eé]ration|recuperaci|recupera[cç]|recupero|odzyskiw|回復|リカバリ|恢复/,
+            "passw",
+            "passcode",
+            "passphrase",
+            "kennwort",
+            "contrase",
+            "senha",
+            "hasło",
+            "haslo",
+            "parola d'ordine",
+            "パスワード",
+            "暗証",
+            "密码",
+            "密碼",
+            "口令",
+            // One-time codes
+            "one time",
+            "onetime",
+            "einmal",
+            "usage unique",
+            "uso único",
+            "uso unico",
+            "monouso",
+            "jednorazow",
+            "ワンタイム",
+            "認証",
+            "確認コード",
+            "验证码",
+            "驗證碼",
+            "校验码",
+            "动态码",
+            "一次性",
+            // What gives an account back
+            "recovery",
+            "backup key",
+            "wiederherstell",
+            "récupération",
+            "recuperation",
+            "recuperaci",
+            "recuperaç",
+            "recuperac",
+            "recupero",
+            "odzyskiw",
+            "回復",
+            "リカバリ",
+            "恢复",
             // Keys
-            /seed ?phrase|mnemonic|secret|geheim|segreto|secreto|segredo|tajn|\btoken\b|(?:api|private|access|ssh|license) ?key|cl[eé] (?:secr|priv|api)|秘密|シークレット|密钥|\bpin\b|\btan\b/,
+            "seed phrase",
+            "mnemonic",
+            "secret",
+            "geheim",
+            "segreto",
+            "segredo",
+            "tajn",
+            "api key",
+            "apikey",
+            "private key",
+            "access key",
+            "ssh key",
+            "license key",
+            "security key",
+            "clé api",
+            "clé priv",
+            "秘密",
+            "シークレット",
+            "密钥",
             // Cards and accounts
-            /\bcc (?:number|csc|exp|name|type)|card ?(?:num|no\b|holder)|\bcv[cv]2?\b|\bcsc\b|kartennummer|kreditkart|carte bancaire|num[eé]ro de (?:la )?carte|tarjeta|cart[aã]o|carta di|numero (?:di |della )?carta|numer karty|カード番号|卡号|銀行卡|银行卡|\biban\b|\bssn\b|social security/,
+            "card num",
+            "cardnum",
+            "card no",
+            "card holder",
+            "cardholder",
+            "kartennummer",
+            "kreditkart",
+            "carte bancaire",
+            "numéro de carte",
+            "numero de carte",
+            "numéro de la carte",
+            "tarjeta",
+            "cartão",
+            "cartao",
+            "carta di",
+            "numero carta",
+            "numero della carta",
+            "numer karty",
+            "social security",
+            "カード番号",
+            "卡号",
+            "銀行卡",
+            "银行卡",
+            "security number",
+            "prüfziffer",
+            "prüfnummer",
+        ];
+        const wholeWords = [
+            /\b(?:pass|passe|pwd|psw|otp|2fa|mfa|totp|token|pin|tan|cvc|cvv|cv2|csc|iban|ssn)\b/,
+            /(?<!palabra )\bclave\b/,
+            /\bcc (?:number|csc|exp|name|type)\b/,
+            /\d ?(?:digit|stellig|chiffres|dígitos|cifre|cyfr|桁|位)/,
         ];
 
         // “Code” alone is a one-time code; “postal code” is not.
-        const isCode =
-            /code|\bkod(?:u|em)?\b|c[oó]digo|codice|コード|代码/.test(hints) &&
-            !/post|\bzip|\bplz\b|\bcap\b|country|l[aä]nder|pa[ií]s|\bpays\b|paese|kraj|郵便|邮政|国家|promo|coupon|discount|rabat|gutschein|voucher|source|quell|qr ?code|bar ?code/.test(
-                hints,
-            );
+        const codes = ["code", "código", "codigo", "codice", "コード", "代码"];
+        const otherCodes = [
+            "post",
+            "zip",
+            "country",
+            "länder",
+            "laender",
+            "país",
+            "pais",
+            "paese",
+            "kraj",
+            "郵便",
+            "邮政",
+            "国家",
+            "source",
+            "quell",
+            "qr code",
+            "bar code",
+            "barcode",
+            "promo",
+            "coupon",
+            "discount",
+            "rabat",
+            "gutschein",
+            "voucher",
+        ];
+        const has = (list: string[]) => list.some((word) => hints.includes(word));
+        const isCode = (has(codes) || /\bkod(?:u|em)?\b/.test(hints)) && !has(otherCodes) && !/\b(?:cap|pays|plz)\b/.test(hints);
 
-        return isCode || secrets.some((secret) => secret.test(hints));
+        return isCode || has(words) || wholeWords.some((word) => word.test(hints));
     };
 
     const roleOf = (element: Element): string | undefined => {
-        const role = (element.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+        const role = (element.getAttribute("role") ?? "").trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
 
         if (element instanceof HTMLAnchorElement && element.hasAttribute("href")) {
             return "link";
@@ -455,19 +566,18 @@ export function pageAgent(command: PageCommand): PageAnswer {
         }
 
         const isButtonInput = element instanceof HTMLInputElement && role === "button";
-        const isText = role === "textbox" || role === "searchbox" || role === "listbox" || role === "combobox";
+        const isText = ["combobox", "listbox", "searchbox", "textbox"].includes(role);
         // What a field holds is the person's: only its label names it. A button's value is its caption.
-        const own = isButtonInput
-            ? element.value || element.alt
-            : isText
-              ? ""
-              : childrenOf(element)
-                    .map((child) => wordsOf(child))
-                    .join("");
-        const image = element.querySelector("img[alt], svg title");
+        const spoken = isText
+            ? ""
+            : childrenOf(element)
+                  .map((child) => wordsOf(child))
+                  .join("");
+        const own = isButtonInput ? element.value || element.alt : spoken;
+        const image = element.querySelector(":scope img[alt], :scope svg title");
         const name = clean(labelOf(element), 200) || clean(own, 200) || clean(image instanceof HTMLImageElement ? image.alt : image?.textContent, 200);
         const isLink = element instanceof HTMLAnchorElement;
-        const leadsAway = isLink && /^https?:$/.test(element.protocol) && element.href.split("#")[0] !== location.href.split("#")[0];
+        const leadsAway = isLink && /^https?:$/.test(element.protocol) && element.href.split("#", 1)[0] !== location.href.split("#", 1)[0];
         let detail = "";
 
         if (isLink) {
@@ -640,7 +750,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
     const { expect, step } = command;
 
     if (step.do === "scroll") {
-        globalThis.scrollBy({ behavior: "instant", top: (step.direction === "down" ? 1 : -1) * globalThis.innerHeight * 0.8 });
+        globalThis.scrollBy({ behavior: "instant", top: (step.direction === "down" ? 1 : -1) * innerHeight * 0.8 });
 
         return { ok: true };
     }
@@ -674,11 +784,6 @@ export function pageAgent(command: PageCommand): PageAnswer {
         return { ok: false, reason: "covered" };
     }
 
-    const changed = () => {
-        element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-        element.dispatchEvent(new Event("change", { bubbles: true }));
-    };
-
     if (step.do === "click") {
         if (element instanceof HTMLAnchorElement) {
             if (element.hasAttribute("download")) {
@@ -687,7 +792,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
             // It would open a tab that is not the agent's: the same address, here.
             if (isElsewhere(element, false) && /^https?:$/.test(element.protocol)) {
-                globalThis.location.assign(element.href);
+                location.assign(element.href);
 
                 return { ok: true };
             }
@@ -702,6 +807,11 @@ export function pageAgent(command: PageCommand): PageAnswer {
 
         return { ok: true };
     }
+
+    const changed = () => {
+        element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        element.dispatchEvent(new Event("change", { bubbles: true }));
+    };
 
     if (step.do === "select") {
         const plain = (label: string) => label.replaceAll(/\s+/g, " ").trim();
@@ -755,7 +865,7 @@ export function pageAgent(command: PageCommand): PageAnswer {
         element.focus({ preventScroll: true });
         globalThis.getSelection()?.selectAllChildren(element);
         // The one way to type into an editor that tells the editor of it.
-        // eslint-disable-next-line @typescript-eslint/no-deprecated, sonarjs/deprecation -- nothing replaces it
+
         document.execCommand("insertText", false, step.text);
 
         return { ok: true };

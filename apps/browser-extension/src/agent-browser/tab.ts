@@ -18,18 +18,24 @@ const wait = async (ms: number): Promise<void> => {
 };
 
 /** The tabs by chat, in `storage.session`: a panel that is opened again finds them, and they are forgotten with the browser. */
-const readTabs = async (): Promise<Record<string, number>> => ((await chrome.storage.session.get(KEY))[KEY] as Record<string, number> | undefined) ?? {};
+const readTabs = async (): Promise<Record<string, number>> => {
+    const stored = await chrome.storage.session.get(KEY);
+
+    return (stored[KEY] as Record<string, number> | undefined) ?? {};
+};
 
 const saveTab = async (thread: string, tab: number | undefined): Promise<void> => {
     await navigator.locks.request(KEY, async () => {
-        const { [thread]: _before, ...tabs } = await readTabs();
+        const tabs = await readTabs();
+        const others = Object.fromEntries(Object.entries(tabs).filter(([known]) => known !== thread));
 
-        await chrome.storage.session.set({ [KEY]: tab === undefined ? tabs : { ...tabs, [thread]: tab } });
+        await chrome.storage.session.set({ [KEY]: tab === undefined ? others : { ...others, [thread]: tab } });
     });
 };
 
 const findTab = async (thread: string): Promise<chrome.tabs.Tab | undefined> => {
-    const id = (await readTabs())[thread];
+    const tabs = await readTabs();
+    const id = tabs[thread];
 
     if (id === undefined) {
         return undefined;
@@ -50,7 +56,6 @@ const settle = async (id: number, aborted: AbortSignal): Promise<void> => {
     let quietSince = Date.now();
 
     while (Date.now() < until && !aborted.aborted) {
-        // eslint-disable-next-line no-await-in-loop -- looks again until it stands still
         const { status } = await chrome.tabs.get(id);
 
         if (status !== "complete") {
@@ -59,7 +64,6 @@ const settle = async (id: number, aborted: AbortSignal): Promise<void> => {
             return;
         }
 
-        // eslint-disable-next-line no-await-in-loop -- as above
         await wait(POLL_MS);
     }
 };
@@ -115,7 +119,6 @@ export const goBack = async (page: AgentPage, aborted: AbortSignal): Promise<voi
  */
 const outlastClick = async (aborted: AbortSignal): Promise<void> => {
     while (navigator.userActivation?.isActive && !aborted.aborted) {
-        // eslint-disable-next-line no-await-in-loop -- looks again until it is over
         await wait(POLL_MS);
     }
 };

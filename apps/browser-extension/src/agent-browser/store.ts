@@ -2,6 +2,7 @@
  * What this browser keeps of itself as an agent's browser: its pairing, whether it is on, and the sites the person allowed. In `storage.local`, so it never
  * leaves this browser profile. The browser's own host permission is the last word on a site: one taken away there is not allowed, whatever is kept here.
  */
+import { isRecord } from "./is-record";
 import { originPattern, siteOf } from "./sites";
 
 const KEY = "neore.agentBrowser";
@@ -22,18 +23,18 @@ const ONE_SITE = /^https:\/\/[^*/]+\/\*$/u;
 
 const EMPTY: AgentBrowserState = { sites: {} };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** Read strictly: anything of another shape is no pairing and no site, never one. */
 const parse = (stored: unknown): AgentBrowserState => {
     if (!isRecord(stored)) {
         return EMPTY;
     }
 
-    const { paused, pairing, sites } = stored;
+    const { pairing, paused, sites } = stored;
     const kept: AgentBrowserState["sites"] = {};
 
-    for (const [host, mode] of Object.entries(isRecord(sites) ? sites : {})) {
+    const entries = isRecord(sites) ? Object.entries(sites) : [];
+
+    for (const [host, mode] of entries) {
         if ((mode === "ask" || mode === "read") && "host" in siteOf(`https://${host}/`)) {
             kept[host] = mode;
         }
@@ -49,7 +50,14 @@ const parse = (stored: unknown): AgentBrowserState => {
     };
 };
 
-export const readState = async (): Promise<AgentBrowserState> => parse((await chrome.storage.local.get(KEY))[KEY]);
+/** One value of the storage. */
+const read = async (key: string): Promise<unknown> => {
+    const stored = await chrome.storage.local.get(key);
+
+    return stored[key];
+};
+
+export const readState = async (): Promise<AgentBrowserState> => parse(await read(KEY));
 
 /** Two panels can be open: a change reads what the other wrote. */
 const change = async (update: (state: AgentBrowserState) => AgentBrowserState): Promise<void> => {
@@ -65,9 +73,7 @@ export const savePairing = async (pairing: NonNullable<AgentBrowserState["pairin
 };
 
 export const setPaused = async (paused: boolean): Promise<void> => {
-    await change(({ paused: _before, ...state }) => {
-        return paused ? { ...state, paused } : state;
-    });
+    await change(({ paused: _before, ...state }) => (paused ? { ...state, paused } : state));
 };
 
 export const saveSite = async (host: string, mode: SiteMode): Promise<void> => {
@@ -79,9 +85,7 @@ export const saveSite = async (host: string, mode: SiteMode): Promise<void> => {
 /** Takes a site back, with the browser's permission for it. */
 export const removeSite = async (host: string): Promise<void> => {
     await change((state) => {
-        const { [host]: _removed, ...sites } = state.sites;
-
-        return { ...state, sites };
+        return { ...state, sites: Object.fromEntries(Object.entries(state.sites).filter(([kept]) => kept !== host)) };
     });
     await chrome.permissions.remove({ origins: [originPattern(host)] });
 };
@@ -90,14 +94,17 @@ export const removeSite = async (host: string): Promise<void> => {
 const grantedSites = async (): Promise<string[]> => {
     const own = new Set<string>(chrome.runtime.getManifest().host_permissions);
 
-    return ((await chrome.permissions.getAll()).origins ?? []).filter((origin) => ONE_SITE.test(origin) && !own.has(origin));
+    const { origins = [] } = await chrome.permissions.getAll();
+
+    return origins.filter((origin) => ONE_SITE.test(origin) && !own.has(origin));
 };
 
 /** Gives back what the browser granted for a site that is not kept here: its question was over before the browser's own was answered. */
 export const releaseUnused = async (): Promise<void> => {
     const { sites } = await readState();
     const kept = new Set(Object.keys(sites).map((host) => originPattern(host)));
-    const origins = (await grantedSites()).filter((origin) => !kept.has(origin));
+    const granted = await grantedSites();
+    const origins = granted.filter((origin) => !kept.has(origin));
 
     if (origins.length > 0) {
         await chrome.permissions.remove({ origins });
@@ -125,7 +132,7 @@ export const saveLeft = async (left: { deviceId: string; userId: string } | unde
 };
 
 export const readLeft = async (): Promise<{ deviceId: string; userId: string } | undefined> => {
-    const left: unknown = (await chrome.storage.local.get(LEFT_KEY))[LEFT_KEY];
+    const left = await read(LEFT_KEY);
 
     return isRecord(left) && typeof left.deviceId === "string" && typeof left.userId === "string"
         ? { deviceId: left.deviceId, userId: left.userId }
@@ -134,7 +141,8 @@ export const readLeft = async (): Promise<{ deviceId: string; userId: string } |
 
 /** How the site is allowed now, or `undefined`. */
 export const modeOf = async (host: string): Promise<SiteMode | undefined> => {
-    const mode = (await readState()).sites[host];
+    const { sites } = await readState();
+    const mode = sites[host];
 
     return mode !== undefined && (await chrome.permissions.contains({ origins: [originPattern(host)] })) ? mode : undefined;
 };

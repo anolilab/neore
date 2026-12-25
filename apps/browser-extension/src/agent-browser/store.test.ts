@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetAll, modeOf, readState, releaseUnused, removeSite, savePairing, saveSite, setPaused } from "./store";
 
+// eslint-disable-next-line no-restricted-syntax -- the addresses of the build, which are read from its environment on import
 vi.mock("@/lib/env", () => {
     return { APP_URL: "https://app.chat.example", LLM_GATEWAY_URL: "", LUNORA_URL: "" };
 });
@@ -10,7 +11,10 @@ vi.mock("@/lib/env", () => {
 const KEY = "neore.agentBrowser";
 const PAIRING = { deviceId: "d1", secret: "s", userId: "u1" };
 
-let stored: Record<string, unknown>;
+/** What the storage holds is anything until it was read. */
+type Stored = Partial<Record<string, string | { pairing?: { deviceId?: string }; paused?: boolean | string; sites?: Partial<Record<string, string>> }>>;
+
+let stored: Stored;
 let granted: Set<string>;
 
 beforeEach(() => {
@@ -19,7 +23,9 @@ beforeEach(() => {
     vi.stubGlobal("chrome", {
         permissions: {
             contains: async ({ origins }: { origins: string[] }) => origins.every((origin) => granted.has(origin)),
-            getAll: async () => ({ origins: ["https://*/*", "https://backend.example/*", ...granted] }),
+            getAll: async () => {
+                return { origins: ["https://*/*", "https://backend.example/*", ...granted] };
+            },
             remove: async ({ origins }: { origins: string[] }) => {
                 for (const origin of origins) {
                     granted.delete(origin);
@@ -28,15 +34,21 @@ beforeEach(() => {
                 return true;
             },
         },
-        runtime: { getManifest: () => ({ host_permissions: ["https://backend.example/*"] }) },
+        runtime: {
+            getManifest: () => {
+                return { host_permissions: ["https://backend.example/*"] };
+            },
+        },
         storage: {
             local: {
-                get: async (key: string) => ({ [key]: stored[key] }),
+                get: async (key: string) => {
+                    return { [key]: stored[key] };
+                },
                 remove: async (key: string) => {
                     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the storage's own removal
                     delete stored[key];
                 },
-                set: async (values: Record<string, unknown>) => {
+                set: async (values: Stored) => {
                     Object.assign(stored, values);
                 },
             },
@@ -85,7 +97,7 @@ describe("the sites agents may use", () => {
         expect([...granted]).toEqual(["https://b.example/*"]);
 
         await setPaused(true);
-        await expect(readState()).resolves.toEqual({ paused: true, pairing: PAIRING, sites: { "b.example": "ask" } });
+        await expect(readState()).resolves.toEqual({ pairing: PAIRING, paused: true, sites: { "b.example": "ask" } });
         await setPaused(false);
         await expect(readState()).resolves.toEqual({ pairing: PAIRING, sites: { "b.example": "ask" } });
 
