@@ -3011,6 +3011,16 @@ export const getMemoryRetrievalGate = internalQuery
         };
     });
 
+/**
+ * The organization whose memories `userId` may use or file new ones under: `organizationId` while they are a member of it, else
+ * `null` (a person who left, a deleted organization, a read that failed). The membership check of every memory writer and of the
+ * retrieval cache's key (`memoryOrganizationOf`).
+ */
+export const getMemoryOrganization = internalQuery
+    .input({ organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args, ctx }) => await memoryOrganizationOf(ctx, args.userId, args.organizationId));
+
 /** A retrieval merges at most a bot's window and the user-wide one. */
 const MAX_WINDOW_VECTORS = CANDIDATE_WINDOW_SIZE * 2;
 

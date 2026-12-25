@@ -416,6 +416,9 @@ export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean |
     (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown = unknown === true;
 };
 
+/** Whether the run's session organization could not be confirmed (`setRunSessionOrganizationUnknown`): what a fact it learns must not be filed under. */
+export const runSessionOrganizationUnknown = (ctx: object): boolean => (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown === true;
+
 /**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best
  * effort: it must never fail or delay the end of a run, and what it misses waits for the housekeeping sweep.
@@ -528,6 +531,13 @@ const retrieveMemories = async (
     }
 
     try {
+        // The organization whose memories this run may read: the run's, while the person belongs to it NOW (`getMemoryOrganization`,
+        // failing closed). The cache below is keyed on this checked answer, not on the run's space, so a member who was removed is
+        // never served what the cache holds from when they belonged.
+        const memoryOrganization = organizationId
+            ? await ctx.runQuery(internal.memory.functions.getMemoryOrganization, { organizationId, userId }).catch(() => null)
+            : null;
+
         // Only the caller's own memories, read on their own shard (`servesUser`). A
         // collaborator's turn on the owner's shard never gets here: memory is read
         // only in a chat that is the caller's alone (`memoryAllowedInChat`).
@@ -547,7 +557,7 @@ const retrieveMemories = async (
                   botId,
                   localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
                   // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
-                  ...(organizationId && { organizationId }),
+                  ...(memoryOrganization && { organizationId: memoryOrganization }),
                   searchText: searchText.trim().toLowerCase(),
                   // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
                   timeZone: timeZone ?? null,
@@ -555,7 +565,7 @@ const retrieveMemories = async (
               })
             : await callOnShard(
                   internal.memory.retrieve.retrieveRelevantMemories,
-                  { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
+                  { botId, ...(memoryOrganization && { organizationId: memoryOrganization }), searchText, timeZone: timeZone ?? null, userId },
                   { shardKey: userId },
               );
 
@@ -1428,6 +1438,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
             ...(args.organizationId && { organizationId: args.organizationId }),
             ...(args.policyUserId && { policyUserId: args.policyUserId }),
+            ...(runSessionOrganizationUnknown(ctx) && { sessionOrganizationUnknown: true }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.
