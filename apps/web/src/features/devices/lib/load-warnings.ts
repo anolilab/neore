@@ -2,9 +2,8 @@
  * Which of a computer's load warnings (low memory, low disk, busy processor) are shown, and which the person has hidden.
  * The hidden ones are this viewer's choice in this browser, per computer and per warning.
  */
+import { isDeviceOnline } from "@neore/client-runtime";
 import { useSyncExternalStore } from "react";
-
-import { isDeviceOnline } from "./device-relay";
 
 export type LoadWarning = "highCpu" | "lowDisk" | "lowMemory";
 

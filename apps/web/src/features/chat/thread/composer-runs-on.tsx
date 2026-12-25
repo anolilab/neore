@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { isDeviceOnline, startTargets } from "@neore/client-runtime";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -23,7 +24,6 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { startRefusalText } from "@/features/chat/host/start-refusal";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
-import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { AccountIdentity } from "./account-identity";
@@ -237,16 +237,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                     {computers.map((device) => {
                         // A computer limited to some projects starts agents only in one of them: with the chosen project among them it
                         // starts there, otherwise each of its projects is offered, and the pick files the chat in it. The server checks again.
-                        const scoped = device.projectIds !== undefined;
-                        const projects = scoped ? (device.scopeProjects ?? []) : [];
-                        const chosenAllowed = projectId !== undefined && projects.some((project) => project._id === projectId);
-                        const targets: { id: string | undefined; title: string | undefined }[] = scoped
-                            ? projects
-                                  .filter((project) => !chosenAllowed || project._id === projectId)
-                                  .map((project) => {
-                                      return { id: project._id, title: chosenAllowed ? undefined : project.title };
-                                  })
-                            : [{ id: projectId, title: undefined }];
+                        const targets = startTargets(device, projectId);
 
                         return (
                             <DropdownMenuGroup key={device._id}>
@@ -304,7 +295,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                     )),
                                 )}
                                 {/* A computer with nothing to start: the reason is an inert, aria-disabled item (the menu item has no focusable-when-disabled mode), so arrow keys reach it and it is read out. */}
-                                {scoped && projects.length === 0 && (
+                                {targets.length === 0 && (
                                     <DropdownMenuItem aria-disabled="true" className="opacity-50" closeOnClick={false}>
                                         <span className="text-muted-foreground whitespace-normal">{t`This computer is limited to projects that are not available to you.`}</span>
                                     </DropdownMenuItem>

@@ -7,11 +7,12 @@
 //! the window denies everything waiting.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -88,6 +89,20 @@ pub enum PromptBody {
     },
     /// ssh asks for a key passphrase. Answered with [`Prompts::answer_secret`], never with a plain answer.
     Passphrase { host: String, prompt: String },
+    /// `sudo` in a command of a coding agent on this computer asks for the person's password. Answered with
+    /// [`Prompts::answer_secret`], which also says whether the chat may keep it.
+    Sudo {
+        agent: String,
+        /// The whole command line that will run.
+        command: String,
+        /// It writes files with what an editor of the agent's choice makes of them (`sudo -e`).
+        edits: bool,
+        folder: String,
+        /// The file the program is, when the line names it without a folder.
+        program: Option<String>,
+        /// `sudo` did not take the last password.
+        refused: bool,
+    },
     /// Run one tool call.
     Call {
         /// "Always allow" is offered: the tool may be always-allowed and the call is untainted.
@@ -125,12 +140,16 @@ impl Prompt {
     }
 }
 
+/// How often a prompt that can lose its reason is checked for that.
+const WAITING_CHECK: Duration = Duration::from_millis(250);
+
 #[derive(Default)]
 pub struct Prompts {
     next_id: Mutex<u64>,
     queue: Mutex<VecDeque<(Prompt, Sender<Answer>)>>,
-    /// Secrets typed into a [`PromptBody::Passphrase`] prompt, by prompt id, until its asker takes them. Memory only.
-    secrets: Mutex<HashMap<u64, String>>,
+    /// Secrets typed into a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt, by prompt id, until its asker takes
+    /// them, each with whether it may be used again. Memory only, and wiped when dropped.
+    secrets: Mutex<HashMap<u64, (Zeroizing<String>, bool)>>,
 }
 
 impl Prompts {
@@ -141,6 +160,17 @@ impl Prompts {
         body: PromptBody,
         expires_at: u64,
         wait: Duration,
+        on_queued: impl FnOnce(&Prompt),
+    ) -> Answer {
+        self.ask_while(body, expires_at, wait, &|| true, on_queued)
+    }
+
+    fn ask_while(
+        &self,
+        body: PromptBody,
+        expires_at: u64,
+        wait: Duration,
+        waiting: &dyn Fn() -> bool,
         on_queued: impl FnOnce(&Prompt),
     ) -> Answer {
         let id = {
@@ -161,7 +191,16 @@ impl Prompts {
             .push_back((prompt.clone(), sender));
         on_queued(&prompt);
 
-        let answer = receiver.recv_timeout(wait).unwrap_or(Answer::Timeout);
+        let deadline = Instant::now() + wait;
+        let answer = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+
+            match receiver.recv_timeout(left.min(WAITING_CHECK)) {
+                Ok(answer) => break answer,
+                Err(RecvTimeoutError::Timeout) if left > WAITING_CHECK && waiting() => {}
+                Err(_) => break Answer::Timeout,
+            }
+        };
 
         self.queue
             .lock()
@@ -180,8 +219,22 @@ impl Prompts {
         wait: Duration,
         on_queued: impl FnOnce(&Prompt),
     ) -> Option<String> {
+        self.ask_kept_secret(body, expires_at, wait, &|| true, on_queued)
+            .map(|(secret, _)| secret.to_string())
+    }
+
+    /// [`Self::ask_secret`], with whether the person lets it be used again. The prompt goes as soon as nothing is `waiting`
+    /// for its answer.
+    pub fn ask_kept_secret(
+        &self,
+        body: PromptBody,
+        expires_at: u64,
+        wait: Duration,
+        waiting: &dyn Fn() -> bool,
+        on_queued: impl FnOnce(&Prompt),
+    ) -> Option<(Zeroizing<String>, bool)> {
         let queued = Mutex::new(0);
-        let answer = self.ask(body, expires_at, wait, |prompt| {
+        let answer = self.ask_while(body, expires_at, wait, waiting, |prompt| {
             *queued.lock().unwrap() = prompt.id;
             on_queued(prompt);
         });
@@ -197,17 +250,23 @@ impl Prompts {
         }
     }
 
-    /// Answers a [`PromptBody::Passphrase`] prompt with what the user typed.
-    pub fn answer_secret(&self, id: u64, secret: String) -> Result<(), String> {
+    /// Answers a [`PromptBody::Passphrase`] or [`PromptBody::Sudo`] prompt with what the user typed. `keep` counts for a
+    /// `sudo` password only: a passphrase is never kept.
+    pub fn answer_secret(&self, id: u64, secret: String, keep: bool) -> Result<(), String> {
+        let secret = Zeroizing::new(secret);
         let asking = self.queue.lock().unwrap().iter().any(|(prompt, _)| {
-            prompt.id == id && matches!(prompt.body, PromptBody::Passphrase { .. })
+            prompt.id == id
+                && matches!(
+                    prompt.body,
+                    PromptBody::Passphrase { .. } | PromptBody::Sudo { .. }
+                )
         });
 
         if !asking {
             return Err("that request is no longer waiting".into());
         }
 
-        self.secrets.lock().unwrap().insert(id, secret);
+        self.secrets.lock().unwrap().insert(id, (secret, keep));
 
         self.answer(id, Answer::Once).inspect_err(|_| {
             self.secrets.lock().unwrap().remove(&id);
@@ -357,11 +416,15 @@ mod tests {
 
         // A plain answer is not a passphrase: it is a denial of the question.
         assert!(!serde_json::to_string(&prompt).unwrap().contains("hunter2"));
-        prompts.answer_secret(prompt.id, "hunter2".into()).unwrap();
+        prompts
+            .answer_secret(prompt.id, "hunter2".into(), true)
+            .unwrap();
 
         assert_eq!(asking.join().unwrap().as_deref(), Some("hunter2"));
         assert!(prompts.secrets.lock().unwrap().is_empty());
-        assert!(prompts.answer_secret(prompt.id, "late".into()).is_err());
+        assert!(prompts
+            .answer_secret(prompt.id, "late".into(), false)
+            .is_err());
         assert!(prompts.secrets.lock().unwrap().is_empty());
     }
 
@@ -382,7 +445,7 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         };
 
-        assert!(prompts.answer_secret(id, "x".into()).is_err());
+        assert!(prompts.answer_secret(id, "x".into(), true).is_err());
         prompts.deny_all();
         assert_eq!(waiting.join().unwrap(), Answer::Deny);
     }

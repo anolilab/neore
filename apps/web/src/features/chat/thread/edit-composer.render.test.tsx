@@ -65,7 +65,7 @@ vi.mock("@/lib/toast", () => {
 });
 
 const long = "x".repeat(MAX_PROMPT_CHARS + 1);
-const messageOf = (role: "assistant" | "user") => ({ id: "m1", role, text: long }) as never;
+const messageOf = (role: "assistant" | "user") => ({ id: "m1", parts: [{ text: long, type: "text" }], role, text: long }) as never;
 
 describe("EditComposer length cap", () => {
     it("blocks saving a user message over the cap and links the notice to the field", () => {
@@ -183,5 +183,25 @@ describe("EditComposer submit", () => {
         await settle(true);
 
         expect(calls.stopEditing).not.toHaveBeenCalled();
+    });
+});
+
+describe("EditComposer with a voice note", () => {
+    it("opens with what was typed, not what was said, and says the note stays", () => {
+        const message = {
+            id: "m2",
+            parts: [
+                { text: "about the launch", type: "text" },
+                { providerMetadata: { neore: { voiceTranscript: true } }, text: "Move the review", type: "text" },
+                { mediaType: "audio/wav", type: "file", url: "https://files.test/n" },
+            ],
+            role: "user",
+            text: "about the launch Move the review",
+        } as never;
+
+        render(<EditComposer message={message} />);
+
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("about the launch");
+        expect(screen.getByText("The voice note stays with this message.")).toBeTruthy();
     });
 });

@@ -1,6 +1,7 @@
 import type { RecentSearch } from "@neore/client-runtime";
 import { parseRecentSearches } from "@neore/client-runtime";
 
+import { ATTACHMENT_LABEL } from "../chat/message-parts";
 import type { SqlDatabase, SqlParameter as SqlParametereter } from "./sql";
 import type { CachedCollection, CachedMessage, CachedStatus, CachedThread, CollectionRow, MessageRow, StatusRow, ThreadRow } from "./types";
 
@@ -103,12 +104,15 @@ const messageRowValues = (count: number): string => MESSAGE_ROW_VALUES + `, ${ME
 /** A message as a save takes it: with the start time of the read it came from, when it is not the save's own. */
 type SavedMessage = CachedMessage & { syncedAt?: number };
 
+/** The text with a label for each file, which a saved copy cannot show: the addresses end within a day, and none may lie on the phone. */
+const savedTextOf = ({ files = [], text }: SavedMessage): string => [text, ...files.map(() => ATTACHMENT_LABEL)].filter(Boolean).join("\n");
+
 /** One message row's values, in the column order of the upsert. The message's own read time wins over the save's. */
 const messageRowParams = (message: SavedMessage, threadId: string, syncedAt: number): SqlParametereter[] => [
     message.id,
     threadId,
     message.role,
-    message.text,
+    savedTextOf(message),
     message.shareText,
     message.status,
     message.createdAt,

@@ -45,6 +45,7 @@ import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
 import { draftKeyOf, keepRecoveredPicks, recoveredPicksGeneration, takeRecoveredPicks } from "../utils/recovered-queue-picks";
 import { clearSendStarting, markSendStarting } from "../utils/send-in-flight";
+import { voiceTranscriptOf } from "../utils/voice-note";
 import type { ChangedSettings, ChatActionBase } from "./chat-action-shared";
 import { afterLastContextReset, localModelError, toAppError, withoutMessage } from "./chat-action-shared";
 import type { ThreadData, ThreadRow } from "./chat-context-types";
@@ -588,6 +589,7 @@ const runSendMessageBody = async (
             model,
             prompt: text,
             ...draftFromField(draftFrom),
+            ...(composerSend && { voiceTranscript: voiceTranscriptOf(attachments) }),
             researchDepth: searchMode === "chat" ? undefined : researchDepth,
             searchMode,
             threadId: threadId || undefined, // undefined triggers thread creation
