@@ -22,12 +22,15 @@
  */
 import { v } from "lunorash/server";
 
+import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/internal";
-import { internalAction, internalMutation } from "./_generated/server";
+import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { fileGatedByLockedChat } from "./agent/files";
 import { finalizeStagedUpload, purgeStagedUploads } from "./lib/chat-upload";
 import { finalizeStagedReferenceMedia } from "./lib/reference-media-upload";
-import { authAction, authQuery, rateLimit } from "./lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit } from "./lib/crpc";
+import { RETRYABLE_EXTRACTION_REASONS, extractionReasonOf, isStalePending } from "./lib/extraction-reason";
+import { vExtractionReason } from "./lib/extraction-reason-validator";
 import { displayUrlExpiresInSeconds } from "./lib/storage-ref";
 import { currentUserShard } from "./lib/shard-context";
 import { MAX_LENGTH } from "./lib/validators";
@@ -93,6 +96,8 @@ export const getChatFileExtraction = authQuery
         v.union(
             v.null(),
             v.object({
+                /** Why a `failed` extraction failed (a row from before reasons existed reads `failed`). */
+                reason: v.optional(vExtractionReason),
                 status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("unsupported")),
             }),
         ),
@@ -106,7 +111,94 @@ export const getChatFileExtraction = authQuery
 
         const file = await ctx.db.chatFiles.findFirst({ where: { _id: args.fileId } });
 
-        return file ? { status: file.extractionStatus ?? "pending" } : null;
+        if (!file) {
+            return null;
+        }
+
+        // A run that was never scheduled (a commit failed after the global write) leaves `pending` for good: past five minutes it reads as an
+        // unavailable reader, so the chip offers "Try again".
+        if (isStalePending(file, Date.now())) {
+            return { reason: "unavailable" as const, status: "failed" as const };
+        }
+
+        return file.extractionStatus === "failed"
+            ? { reason: extractionReasonOf(file.extractionReason), status: "failed" as const }
+            : { status: file.extractionStatus ?? ("pending" as const) };
+    });
+
+/**
+ * Take a failed file back to `pending` in one conditional write (a double click gets `false`) and schedule its extraction. `chatFiles` is
+ * `.global()`, so the write is not undone with the mutation: when the scheduler refuses, the failure is put back, so the chip is not
+ * left reading a run that was never scheduled, and the error goes on to the caller.
+ */
+export const startReadingAgain = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    file: { _id: string; extractionPendingAt?: number; extractionStatus?: string; mediaType: string; storageId: string },
+    now: number,
+): Promise<boolean> => {
+    // From `failed`, or from a `pending` that has gone stale (it is shown as failed): the write names the state it read.
+    const patch = { extractionPendingAt: now, extractionStatus: "pending" as const };
+    const { applied } =
+        file.extractionStatus === "pending" && file.extractionPendingAt !== undefined
+            ? await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, {
+                  patch,
+                  where: { discardingAt: null, extractionPendingAt: file.extractionPendingAt, extractionStatus: "pending" },
+              })
+            : await ctx.db.patchIf("chatFiles", file._id as Id<"chatFiles">, { patch, where: { discardingAt: null, extractionStatus: "failed" } });
+
+    if (!applied) {
+        return false;
+    }
+
+    try {
+        await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
+            fileId: file._id as Id<"chatFiles">,
+            mediaType: file.mediaType,
+            storageId: file.storageId,
+        });
+    } catch (error) {
+        await ctx.db.patch("chatFiles", file._id as Id<"chatFiles">, { extractionReason: "unavailable", extractionStatus: "failed" });
+
+        throw error;
+    }
+
+    return true;
+};
+
+/**
+ * Read a chat attachment again after a failure that was the reader's, not the file's (`timeout`, `unavailable`). Only the holder of
+ * a `chatFileAccess` grant may ask, and only for a file whose last try failed for such a reason: the row goes back to `pending` in one
+ * conditional write, so a double click schedules one run. Answers whether a run was scheduled.
+ */
+export const retryChatFileExtraction = authMutation
+    .use(rateLimit("chat/attachmentUpload"))
+    .input({
+        fileId: v.id("chatFiles"),
+        threadId: v.optional(v.id("threads")),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const grant = await ctx.db.chatFileAccess.findFirst({ where: { fileId: args.fileId, userId: ctx.user.userId } });
+
+        if (!grant || (await fileGatedByLockedChat(ctx, { ...args, userId: ctx.user.userId }))) {
+            return false;
+        }
+
+        const file = await ctx.db.chatFiles.findFirst({ consistency: "primary", where: { _id: args.fileId } });
+
+        if (
+            !file ||
+            file.discardingAt !== undefined ||
+            !(
+                isStalePending(file, ctx.now) ||
+                (file.extractionStatus === "failed" && RETRYABLE_EXTRACTION_REASONS.has(extractionReasonOf(file.extractionReason)))
+            )
+        ) {
+            return false;
+        }
+
+        return await startReadingAgain(ctx, file, ctx.now);
     });
 
 /**

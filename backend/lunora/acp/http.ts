@@ -205,6 +205,8 @@ const withoutStorage = ({ contentType, kind, name, reference, size, uploadId }: 
 interface Post {
     /** The turn's first prompt was typed on the computer and had the chat's pending handoff in front of it (`pendingHandoff` of the fork-hold answer). */
     carriesHandoff: boolean;
+    /** Asks whether the session's agent has anything left to run for, instead of reporting anything. */
+    check: boolean;
     close: boolean;
     events: Infer<typeof vHostEvent>[];
     firstSeq: number | undefined;
@@ -228,6 +230,7 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         (turnId?.length ?? 0) > MAX_LENGTH.id ||
         (firstSeq !== undefined && typeof firstSeq !== "number") ||
         (payload.close !== undefined && typeof payload.close !== "boolean") ||
+        (payload.check !== undefined && typeof payload.check !== "boolean") ||
         (payload.carriesHandoff !== undefined && typeof payload.carriesHandoff !== "boolean") ||
         !Array.isArray(payload.events) ||
         payload.events.length > MAX_EVENTS_PER_POST
@@ -260,7 +263,16 @@ const readPost = (payload: Record<string, unknown>, deviceId: string): Post | nu
         return null;
     }
 
-    return { carriesHandoff: payload.carriesHandoff === true, close: payload.close === true, events, firstSeq, sessionId: payload.sessionId, threadId, turnId };
+    return {
+        carriesHandoff: payload.carriesHandoff === true,
+        check: payload.check === true,
+        close: payload.close === true,
+        events,
+        firstSeq,
+        sessionId: payload.sessionId,
+        threadId,
+        turnId,
+    };
 };
 
 /**
@@ -346,6 +358,7 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
         deviceId,
         events: await resolveMedia(context, ownerId, post),
         sessionId: post.sessionId,
+        ...(post.check && { check: true }),
         ...(post.close && { close: true }),
         ...(post.firstSeq !== undefined && { firstSeq: post.firstSeq }),
         ...(post.threadId !== undefined && { threadId: post.threadId }),

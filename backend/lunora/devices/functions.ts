@@ -14,6 +14,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
+import { deleteSignInsOfDevice } from "./lib/auth-end";
 import { onAcpCallEnded, recordRemovedDeviceOptions, REFUSAL_PREFIX } from "../acp/lib/calls";
 import { clearPlansOfDevice } from "../acp/lib/checkpoint-rows";
 import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
@@ -60,6 +61,7 @@ import {
     claimWindowMs,
     expireOpenCalls,
     inputWithoutContext,
+    isAcpAuthTool,
     isAcpTool,
     isCheckpointCapable,
     isMoveCapable,
@@ -344,6 +346,8 @@ export const revokeDevice = authMutation
             }
 
             await expireOpenCalls(ctx, revoked._id, "The device was removed");
+            // A sign-in waiting on this computer has no link or words left once it is gone.
+            await deleteSignInsOfDevice(ctx, revoked._id);
             // A dry run's list of paths that nobody read yet is not an open call, so it is cleared here, not left to the ten-minute job.
             await clearPlansOfDevice(ctx, revoked._id);
             await endHostSessionsOfDevice(ctx, revoked._id, ctx.now);
@@ -454,6 +458,9 @@ const parseProtocol = (value: unknown): number | undefined => {
 /** The computer's switch for sharing guidance with its agents: a non-boolean (or an absent key) is dropped, never read as on. */
 const parseAcpContext = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
 
+/** The computer's switch for sign-ins from other devices (`acpSignIn`): a non-boolean (or an absent key) is dropped, never read as on. */
+const parseAcpSignIn = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
+
 /**
  * Stores the device's tool list. The manifest is SIGNED by the device's Rust
  * core, must be fresh and newer than the stored one (no rollback to an older
@@ -509,6 +516,7 @@ export const updateDeviceManifest = authMutation
         // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
         const protocol = parseProtocol(manifest.protocol);
         const contextPush = parseAcpContext(manifest.acpContext);
+        const remoteSignIn = parseAcpSignIn(manifest.acpSignIn);
         const filesFolders = parseFilesFolders(manifest.filesFolders);
         // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
         const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
@@ -517,6 +525,8 @@ export const updateDeviceManifest = authMutation
         // The app version is left out of the patch when none was reported, so the stored one stays.
         await patchRow(ctx.db, "devices", device, {
             acpOffers: offers,
+            // `undefined` clears it, as for the guidance switch: a manifest that stops reporting it is not still "on".
+            acpRemoteSignIn: remoteSignIn,
             // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
             contextPush,
             // `undefined` clears it, as for the protocol: a build that stops reporting the folders has none on.
@@ -974,6 +984,8 @@ export const completeDeviceCall = authMutation
         let status = result.status as "completed" | "denied" | "failed";
         const isRestore = call.toolName === "acp_restore";
         const isMove = call.toolName === "acp_move";
+        // A sign-in call's answer may hold the link a person opens: it is read once by `onAcpCallEnded` and never kept as the call's output.
+        const isAuth = isAcpAuthTool(call.toolName);
         // A restore's reason is kept as one of the fixed phrases, never as the computer worded it: the call is listed and exported, and free text there could
         // name a path. The audit list and the export show it as it is stored.
         // A move's reason is kept as a closed code too (the audit list and the export show it as stored): the computer's word, mapped to the reason list.
@@ -1010,7 +1022,7 @@ export const completeDeviceCall = authMutation
         await ctx.db.patch("deviceCalls", call._id, {
             completedAt: now,
             status,
-            ...(!isRestore && !isMove && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
+            ...(!isRestore && !isMove && !isAuth && output && { output: output.text, truncated: output.truncated || result.truncated === true }),
             ...(keptRestoreOutput !== undefined && { output: keptRestoreOutput }),
             ...(keptMoveOutput !== undefined && { output: keptMoveOutput }),
             ...(error !== undefined && { error }),
@@ -1022,7 +1034,7 @@ export const completeDeviceCall = authMutation
         await onAcpCallEnded(
             ctx,
             call,
-            { status, ...(error !== undefined && { error }), ...((isRestore || isMove) && output && { output: output.text }) },
+            { status, ...(error !== undefined && { error }), ...((isRestore || isMove || isAuth) && output && { output: output.text }) },
             now,
         );
 

@@ -55,6 +55,7 @@ import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { settleFailedMove } from "./lib/move-end";
+import { isSessionOver } from "./lib/session-over";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
@@ -780,6 +781,8 @@ export const applyHostEvents = internalMutation
         // The post starts a turn whose prompt, typed on the computer, had the chat's pending handoff in front of it (`fork-hold.ts`). A post-level field,
         // not one of the event: the event is stored on the chunk, and its shape is a column's.
         carriesHandoff: v.optional(v.boolean()),
+        // A session-level question with no events: whether the session's agent has anything left to run for (`lib/session-over.ts`).
+        check: v.optional(v.boolean()),
         // A session-level post with no events: the desktop's session ended.
         close: v.optional(v.boolean()),
         deviceId: v.string().max(MAX_LENGTH.id),
@@ -812,6 +815,12 @@ export const applyHostEvents = internalMutation
 
         if (args.close === true) {
             return args.threadId === undefined && args.events.length === 0 ? await closeSession(ctx, device, args.sessionId, now) : REFUSED;
+        }
+
+        if (args.check === true) {
+            const over = args.threadId === undefined && args.events.length === 0 ? await isSessionOver(ctx, device, args.sessionId, now) : undefined;
+
+            return over === undefined ? REFUSED : { ended: over, next: 0, outcome: "applied" as const };
         }
 
         // A state report is one event, posted turn-less on its own. Anywhere else (in a turn, an import, or beside a session

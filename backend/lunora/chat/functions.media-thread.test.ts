@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 
 import schema from "../schema";
-import { createThread, getFullThreadForExport, getThreadMessages, updateThread } from "./functions";
+import { createThread, getThreadExportPage, getThreadMessages, updateThread } from "./functions";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 
@@ -131,7 +131,7 @@ describe.each(MODELS)("a chat on %s model", (_kind, model) => {
     it("is exported", async () => {
         const threadId = await insertThread(model);
 
-        await expect(as().query(getFullThreadForExport as never, { model, threadId } as never)).resolves.toBeDefined();
+        await expect(as().query(getThreadExportPage as never, { threadId } as never)).resolves.toBeDefined();
     });
 
     it("is created", async () => {

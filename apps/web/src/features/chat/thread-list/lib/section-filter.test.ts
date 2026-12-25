@@ -12,18 +12,21 @@ const group = (groupType: GroupType, threads: BranchNode[], isCollapsed = false)
 };
 
 const needsYou = group("needsYou", [node("n1")]);
+const toReview = group("toReview", [node("r1")]);
 const working = group("working", [node("w1"), node("w2")]);
 const pinned = group("pinned", [node("p1")]);
 const today = group("today", [node("t1"), node("t2"), node("t3")]);
 const snoozed = group("snoozed", [node("s1")]);
 const archived = group("archived", [node("a1", [node("a1-child")]), node("a2")], true);
-const groups = [needsYou, working, pinned, today, snoozed, archived];
+const groups = [needsYou, toReview, working, pinned, today, snoozed, archived];
 
 describe("sanitizeSectionFilter", () => {
     it("keeps known keys in bar order and falls back to Active for anything else", () => {
         expect(sanitizeSectionFilter(["archived", "needsYou", "bogus"])).toEqual(["needsYou", "archived"]);
         expect(sanitizeSectionFilter([])).toEqual(["active"]);
         expect(sanitizeSectionFilter(["bogus"])).toEqual(["active"]);
+        // A choice saved while the bar still offered Working: running chats are part of Active.
+        expect(sanitizeSectionFilter(["working"])).toEqual(["active"]);
         expect(sanitizeSectionFilter("archived")).toEqual(["active"]);
         expect(sanitizeSectionFilter(undefined)).toEqual(["active"]);
     });
@@ -31,7 +34,7 @@ describe("sanitizeSectionFilter", () => {
 
 describe("nextSectionFilter", () => {
     it("shows only the clicked section on a plain click", () => {
-        expect(nextSectionFilter(["active", "working"], "archived", false)).toEqual(["archived"]);
+        expect(nextSectionFilter(["active", "snoozed"], "archived", false)).toEqual(["archived"]);
     });
 
     it("adds and removes a section on a shift-click, in bar order", () => {
@@ -40,13 +43,13 @@ describe("nextSectionFilter", () => {
     });
 
     it("never leaves the filter empty", () => {
-        expect(nextSectionFilter(["working"], "working", true)).toEqual(["working"]);
+        expect(nextSectionFilter(["snoozed"], "snoozed", true)).toEqual(["snoozed"]);
     });
 });
 
 describe("countSections", () => {
-    it("counts threads per section, with Needs you inside Active and everything else that is not derived", () => {
-        expect(countSections(groups)).toEqual({ active: 1 + 1 + 3, archived: 2, needsYou: 1, snoozed: 1, working: 2 });
+    it("counts threads per section, with Needs you, To review and Working inside Active", () => {
+        expect(countSections(groups)).toEqual({ active: 1 + 1 + 2 + 1 + 3, archived: 2, needsYou: 1, snoozed: 1 });
     });
 });
 
@@ -61,15 +64,15 @@ describe("ancestorsOf", () => {
 });
 
 describe("filterGroupsBySection", () => {
-    it("shows Active as everything but Working, Snoozed and Archived, Needs you included", () => {
-        expect(filterGroupsBySection(groups, ["active"], undefined)).toEqual([needsYou, pinned, today]);
+    it("shows Active as everything but Snoozed and Archived, with what waits, what is unread and what is running", () => {
+        expect(filterGroupsBySection(groups, ["active"], undefined)).toEqual([needsYou, toReview, working, pinned, today]);
     });
 
     it("passes unchanged groups through as the same objects", () => {
         const [first, second] = filterGroupsBySection(groups, ["active"], undefined);
 
         expect(first).toBe(needsYou);
-        expect(second).toBe(pinned);
+        expect(second).toBe(toReview);
     });
 
     it("shows one derived section alone, collapsed or not as its own chevron left it", () => {
@@ -79,16 +82,16 @@ describe("filterGroupsBySection", () => {
     });
 
     it("shows several sections at once", () => {
-        expect(filterGroupsBySection(groups, ["working", "snoozed"], undefined)).toEqual([working, snoozed]);
+        expect(filterGroupsBySection(groups, ["needsYou", "snoozed"], undefined)).toEqual([needsYou, snoozed]);
     });
 
     it("names the collapsed groups a pick newly shows, every one of them, and none it already showed", () => {
         const collapsedSnoozed = group("snoozed", [node("s1")], true);
         const all = [working, collapsedSnoozed, archived, today];
 
-        expect(groupsToOpenOnPick(all, ["active"], ["working", "snoozed", "archived"])).toEqual([collapsedSnoozed, archived]);
-        expect(groupsToOpenOnPick(all, ["archived"], ["snoozed", "archived"])).toEqual([collapsedSnoozed]);
-        expect(groupsToOpenOnPick(all, ["archived"], ["archived"])).toEqual([]);
+        expect(groupsToOpenOnPick(all, ["snoozed", "archived"])).toEqual([collapsedSnoozed, archived]);
+        expect(groupsToOpenOnPick(all, ["snoozed"])).toEqual([collapsedSnoozed]);
+        expect(groupsToOpenOnPick(all, [])).toEqual([]);
     });
 
     it("leaves a collapsed date group under Active as the person left it", () => {
@@ -104,10 +107,16 @@ describe("filterGroupsBySection", () => {
         expect(kept?.isCollapsed).toBe(false);
         expect(kept?.keepsOpenThread).toBe(true);
         expect(kept?.threads.map((thread) => thread.threadId)).toEqual(["a1"]);
-        expect(shown.map((candidate) => candidate.groupType)).toEqual(["needsYou", "pinned", "today", "archived"]);
+        expect(shown.map((candidate) => candidate.groupType)).toEqual(["needsYou", "toReview", "working", "pinned", "today", "archived"]);
     });
 
     it("hides a hidden group the open thread is not in", () => {
-        expect(filterGroupsBySection(groups, ["active"], "t1").map((candidate) => candidate.groupType)).toEqual(["needsYou", "pinned", "today"]);
+        expect(filterGroupsBySection(groups, ["active"], "t1").map((candidate) => candidate.groupType)).toEqual([
+            "needsYou",
+            "toReview",
+            "working",
+            "pinned",
+            "today",
+        ]);
     });
 });

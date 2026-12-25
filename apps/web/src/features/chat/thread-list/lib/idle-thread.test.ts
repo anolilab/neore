@@ -35,7 +35,7 @@ describe("isIdleThread", () => {
         const thread = finished({ awaitingInput: "approval" });
 
         expect(isIdleThread(thread, NOW)).toBe(false);
-        expect(partitionDerivedSections([thread], NOW).needsYou.map((item) => item.threadId)).toEqual(["t"]);
+        expect(partitionDerivedSections([thread], NOW, { since: 0 }).needsYou.map((item) => item.threadId)).toEqual(["t"]);
     });
 
     it("does not mark a thread waiting for a question or a secret card", () => {

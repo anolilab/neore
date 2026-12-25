@@ -16,6 +16,7 @@ import type { FC, MouseEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { matchesWithinWords } from "@/components/command-palette-scope";
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { recordCurrentSearch } from "@/features/chat/thread-list/lib/recent-searches";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
@@ -252,10 +253,9 @@ const SharedThreadList: FC = () => {
     const handleFocused = useCallback(() => setFocusThreadId(null), []);
 
     // The dock's search, applied here: it narrows the shared rows by title (or the fallback title) and owner, not the Mine list.
-    const wanted = searchQuery.trim().toLocaleLowerCase();
     const allRows = rows ?? [];
     const visibleRows =
-        wanted === "" ? allRows : allRows.filter((row) => `${row.title || t`Shared chat`}\n${row.owner.name}`.toLocaleLowerCase().includes(wanted));
+        searchQuery.trim() === "" ? allRows : allRows.filter((row) => matchesWithinWords(`${row.title || t`Shared chat`}\n${row.owner.name}`, searchQuery));
 
     if (seenContext !== contextKey) {
         setSeenContext(contextKey);

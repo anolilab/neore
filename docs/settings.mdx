@@ -151,7 +151,9 @@ Restrict which models and providers may be used. Reached at
 ### Usage
 
 Token usage and cost reporting. Reached at `/dashboard/settings/chat/usage` —
-this page is not yet linked from the settings sidebar.
+this page is not yet linked from the settings sidebar. The same figures, and
+what is left of today's limits, are in the terminal with
+[`neore usage`](/docs/api#the-neore-cli).
 
 **Features:**
 - Token usage and cost breakdown per model for a selected period
@@ -197,7 +199,7 @@ See [Messenger Integration](/docs/messenger).
 - Settle idle chats (off, or after 3, 7, 14 or 30 days of no activity)
 - Auto-archive inactive chats (off, or after 30, 90, 180 or 365 days of no activity)
 
-**Settle:** a finished chat that nothing will continue moves to a collapsed Settled group at the end of the chat list, on the web, in the desktop app and on the phone. A new message, a run, a request that waits for you, or an event on a linked pull request brings it back. Pinned and snoozed chats, chats in a collection, and chats a schedule writes to never settle. Settling archives and deletes nothing.
+**Settle:** a finished chat that nothing will continue moves to a collapsed Settled group at the end of the chat list, on the web, in the desktop app and on the phone. A new message, a run, a request that waits for you, or an event on a linked pull request brings it back. Pinned and snoozed chats, chats in a collection, and chats a schedule writes to never settle. On the web and in the desktop app, a chat with an unread reply from the last week stays under To review until you open it. Settling archives and deletes nothing.
 
 **Auto-archive:** pinned chats, chats in a pinned project, chats with a reply still being generated and temporary chats are never archived. Archived chats stay searchable.
 
