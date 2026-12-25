@@ -77,7 +77,7 @@
                         }
                     },
                     "413": {
-                        "description": "Payload too large (max 25 MB), by Content-Length or by the streamed byte count",
+                        "description": "Payload too large: over 25 MB, by Content-Length or by the streamed byte count, or a text file over 32 MB once decoded to UTF-8",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -277,7 +277,7 @@
                     },
                     "reason": {
                         "type": "string",
-                        "description": "A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422"
+                        "description": "A snake_case code to branch on, e.g. `no_text` or `too_many_pages` on a 422, `text_too_large` on a 413"
                     },
                     "maxPages": {
                         "type": "number",
