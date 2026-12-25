@@ -1,6 +1,5 @@
 {
     "mustContain": ["The Arrival", "lit the lamp.", "The Storm", "reached the lower windows."],
     "mustNotContain": [],
-    "minSimilarity": 0.99,
     "tables": 0
 }

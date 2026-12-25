@@ -1,18 +1,19 @@
 //! The accuracy gate: `extract_document` over every file of `test/corpus/`, compared with what
-//! the file is expected to give. It fails when the text drops below the expected similarity, when
-//! a phrase that must be there is missing (or one that must not be is present), or when the page
-//! or table count moves. See README.md, "Accuracy corpus".
+//! the file is expected to give. It fails when the text is not exactly the recorded text (after
+//! whitespace is normalised), when a phrase that must be there is missing (or one that must not
+//! be is present), or when the page or table count moves. xberg is pinned, so an exact match is the
+//! right bar: a looser one lets "follows a fixed" turn into "follows no fixed". See README.md, "Accuracy corpus".
 //!
 //! Each case `<name>.<ext>` has `<name>.expected.json` (what a person decided) and
-//! `<name>.expected.md` (what the parser gave when that was last reviewed). To re-record the
-//! second after a deliberate change, run `UPDATE_CORPUS=1 cargo test accuracy`, then review the
+//! `<name>.expected.md` and `<name>.expected.txt` (what the parser gave, Markdown and plain, when
+//! that was last reviewed). To re-record the last two after a deliberate change, run `UPDATE_CORPUS=1 cargo test accuracy`, then review the
 //! diff before committing it.
 
 use std::{fmt::Write as _, fs, path::PathBuf};
 
 use serde::Deserialize;
 
-use crate::{
+use super::{
     ContentFormat, ExtractFailure, ExtractResponse, extract_document,
     shape::{DOCX, PPTX},
     test_fixtures::block_on,
@@ -32,6 +33,7 @@ const CASES: &[(&str, &str)] = &[
     ("pptx-notes.pptx", PPTX),
     ("csv-utf8.csv", "text/csv"),
     ("csv-cp1252-german.csv", "text/csv"),
+    ("csv-cp1252-short.csv", "text/csv"),
     ("csv-utf16.csv", "text/csv"),
     ("csv-shift-jis.csv", "text/csv"),
     ("epub-two-chapters.epub", "application/epub+zip"),
@@ -45,7 +47,6 @@ struct Expectation {
     must_contain: Vec<String>,
     #[serde(default)]
     must_not_contain: Vec<String>,
-    min_similarity: f64,
     /// The number of pages the Markdown response lists.
     pages: Option<usize>,
     tables: Option<usize>,
@@ -53,9 +54,37 @@ struct Expectation {
     failure: Option<String>,
     /// With `failure: "no_text"`: whether the refusal says the PDF is a scan.
     scanned: Option<bool>,
+    /// What is wrong in today's output, on purpose recorded as it is. See `KnownDefect`.
+    #[serde(default)]
+    known_defects: Vec<KnownDefect>,
     /// Why the expectation is what it is; read by people, not by the test.
     #[allow(dead_code)]
     note: Option<String>,
+}
+
+/// A defect of today's output that the expected files record as it is. The test asserts it is still
+/// there, so the day it is fixed the run fails and says so: move it to `mustNotContain` or
+/// `mustContain` (or fix the count), and re-record. Exactly one of `present`, `absent`, `tables`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KnownDefect {
+    /// Text that should not be in the output and still is.
+    present: Option<String>,
+    /// Text that should be in the output and is not.
+    absent: Option<String>,
+    /// The table count today, which is wrong.
+    tables: Option<usize>,
+    /// The plan or PR that fixes it.
+    #[allow(dead_code)]
+    fixed_by: String,
+    /// `markdown` or `plain`; both when absent.
+    format: Option<String>,
+}
+
+impl KnownDefect {
+    fn applies(&self, format: &str) -> bool {
+        self.format.as_deref().is_none_or(|own| own == format)
+    }
 }
 
 fn corpus(name: &str) -> PathBuf {
@@ -96,16 +125,8 @@ fn failure_reason(failure: &ExtractFailure) -> (String, bool) {
     )
 }
 
-/// Whitespace runs become one space, so a re-wrapped line is not a regression.
-fn normalise(text: &str) -> Vec<char> {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .collect()
-}
-
-/// `1 - distance / longer length`, by the Levenshtein distance over characters: 1.0 is identical.
+/// `1 - distance / longer length`, by the Levenshtein distance over characters. Printed for
+/// information: the gate is the exact match.
 fn similarity(a: &[char], b: &[char]) -> f64 {
     let longest = a.len().max(b.len());
 
@@ -138,10 +159,35 @@ struct Row {
     problems: Vec<String>,
 }
 
+/// Whitespace runs become one space, so a re-wrapped line is not a regression.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Where two texts first differ, with a little of each side.
+fn first_difference(got: &str, expected: &str) -> String {
+    let at = got
+        .chars()
+        .zip(expected.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let around = |text: &str| {
+        text.chars()
+            .skip(at.saturating_sub(20))
+            .take(60)
+            .collect::<String>()
+    };
+
+    format!(
+        "at character {at}: got {:?}, expected {:?}",
+        around(got),
+        around(expected)
+    )
+}
+
 fn check(file: &'static str, mime: &str, update: bool) -> Row {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let expectation_path = corpus(&format!("{stem}.expected.json"));
-    let expected_path = corpus(&format!("{stem}.expected.md"));
     let expectation: Expectation = serde_json::from_str(
         &fs::read_to_string(&expectation_path)
             .unwrap_or_else(|error| panic!("{}: {error}", expectation_path.display())),
@@ -199,39 +245,91 @@ fn check(file: &'static str, mime: &str, update: bool) -> Row {
         }
     };
 
-    let got = text_of(&markdown);
-
-    // Markdown carries the structure (headings, tables, footnotes), and plain text re-wraps and has
-    // no markers. So a phrase is looked for with its whitespace normalised, a needle with Markdown
-    // syntax in it only in the Markdown run, and `mustNotContain` only there too (plain text keeps
-    // a running header that Markdown drops).
-    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let (markdown_text, plain_text) = (flat(&got), flat(&text_of(&plain)));
-
-    for needle in &expectation.must_contain {
-        let needle_flat = flat(needle);
-        let syntax = needle.starts_with(['#', '|', '[', '<']);
-
-        if !markdown_text.contains(&needle_flat) {
-            row.problems.push(format!("markdown: missing {needle:?}"));
-        }
-
-        if !syntax && !plain_text.contains(&needle_flat) {
-            row.problems.push(format!("plain: missing {needle:?}"));
-        }
-    }
-
-    for needle in &expectation.must_not_contain {
-        if markdown_text.contains(&flat(needle)) {
-            row.problems.push(format!("markdown: contains {needle:?}"));
-        }
-    }
-
     row.pages = markdown
         .pages
         .as_ref()
         .map_or("-".to_owned(), |p| p.len().to_string());
     row.tables = markdown.tables.len().to_string();
+
+    // Plain text re-wraps and has no markers, so a phrase is looked for with its whitespace
+    // normalised, and a needle with Markdown syntax in it only in the Markdown run.
+    let outputs = [
+        ("markdown", "md", text_of(&markdown)),
+        ("plain", "txt", text_of(&plain)),
+    ];
+
+    for (format, extension, text) in &outputs {
+        let text_flat = flat(text);
+
+        for needle in &expectation.must_contain {
+            let syntax = needle.starts_with(['#', '|', '[', '<']);
+
+            if (*format == "markdown" || !syntax) && !text_flat.contains(&flat(needle)) {
+                row.problems.push(format!("{format}: missing {needle:?}"));
+            }
+        }
+
+        for needle in &expectation.must_not_contain {
+            let known = expectation.known_defects.iter().any(|defect| {
+                defect.applies(format)
+                    && defect
+                        .present
+                        .as_ref()
+                        .is_some_and(|present| present.contains(needle.as_str()))
+            });
+
+            if !known && text_flat.contains(&flat(needle)) {
+                row.problems.push(format!("{format}: contains {needle:?}"));
+            }
+        }
+
+        for defect in expectation
+            .known_defects
+            .iter()
+            .filter(|defect| defect.applies(format))
+        {
+            let (gone, what) = match (&defect.present, &defect.absent) {
+                (Some(present), _) => (!text_flat.contains(&flat(present)), present),
+                (_, Some(absent)) => (text_flat.contains(&flat(absent)), absent),
+                _ => continue,
+            };
+
+            if gone {
+                row.problems.push(format!(
+                    "{format}: known defect fixed ({what:?}): move it to mustNotContain or mustContain and re-record"
+                ));
+            }
+        }
+
+        let expected_path = corpus(&format!("{stem}.expected.{extension}"));
+
+        if update {
+            fs::write(&expected_path, text).unwrap();
+
+            continue;
+        }
+
+        let expected = fs::read_to_string(&expected_path).unwrap_or_else(|error| {
+            panic!(
+                "{}: {error}; record it with UPDATE_CORPUS=1 cargo test accuracy",
+                expected_path.display()
+            )
+        });
+
+        if *format == "markdown" {
+            row.similarity = similarity(
+                &text_flat.chars().collect::<Vec<_>>(),
+                &flat(&expected).chars().collect::<Vec<_>>(),
+            );
+        }
+
+        if text_flat != flat(&expected) {
+            row.problems.push(format!(
+                "{format}: output differs from {stem}.expected.{extension}, {}",
+                first_difference(&text_flat, &flat(&expected))
+            ));
+        }
+    }
 
     if let Some(pages) = expectation.pages
         && markdown.pages.as_ref().map(Vec::len) != Some(pages)
@@ -247,26 +345,15 @@ fn check(file: &'static str, mime: &str, update: bool) -> Row {
             .push(format!("tables {}, expected {tables}", row.tables));
     }
 
-    if update {
-        fs::write(&expected_path, &got).unwrap();
-
-        return row;
-    }
-
-    let expected = fs::read_to_string(&expected_path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {error}; record it with UPDATE_CORPUS=1 cargo test accuracy",
-            expected_path.display()
-        )
-    });
-
-    row.similarity = similarity(&normalise(&got), &normalise(&expected));
-
-    if row.similarity < expectation.min_similarity {
-        row.problems.push(format!(
-            "similarity {:.4} is below {}",
-            row.similarity, expectation.min_similarity
-        ));
+    for defect in &expectation.known_defects {
+        if let Some(tables) = defect.tables
+            && markdown.tables.len() != tables
+        {
+            row.problems.push(format!(
+                "known defect fixed (tables {} instead of {tables}): set `tables` and re-record",
+                row.tables
+            ));
+        }
     }
 
     row

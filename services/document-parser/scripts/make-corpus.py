@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Regenerates the accuracy corpus in `test/corpus/` (inputs only).
 
-    python3 scripts/make-corpus.py
+    python3 scripts/make-corpus.py [output directory]
 
 Standard library only. Every byte is derived from the text below: nothing private and
-nothing downloaded is committed. The output is deterministic (fixed zip timestamps, no
-compression randomness), so a re-run leaves `git status` clean.
+nothing downloaded is committed. The output is deterministic (fixed zip timestamps, nothing
+compressed, so no zlib build can change a byte), so a re-run leaves `git status` clean.
 
 The expected outputs (`*.expected.md`) are NOT written here: they are what the parser
 produces, recorded by `UPDATE_CORPUS=1 cargo test accuracy` and reviewed by a person.
 """
 
+import sys
 import zipfile
-import zlib
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "test" / "corpus"
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "test" / "corpus"
 STAMP = (2026, 1, 1, 0, 0, 0)
 
 
@@ -27,10 +27,10 @@ def write(name, data):
 
 def package(name, parts):
     path = OUT / name
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
         for part, content in parts:
             info = zipfile.ZipInfo(part, STAMP)
-            info.compress_type = zipfile.ZIP_STORED if part == "mimetype" else zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             z.writestr(info, content)
 
 
@@ -65,12 +65,12 @@ def pdf(pages):
                 f"/Resources << /XObject << /Im0 {image_id} 0 R >> >> >>"
             )
             objects.append(("stream", "", body))
-            data = zlib.compress(raster, 9)
+            data = raster
             objects.append(
                 (
                     "stream",
                     f"/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray "
-                    "/BitsPerComponent 1 /Filter /FlateDecode",
+                    "/BitsPerComponent 1",
                     data,
                 )
             )
@@ -446,6 +446,8 @@ def csvs():
         ("Jäger", "München", "Gemütliche Gaststätte", "17"),
     ]
     german = "Name;Stadt;Beschreibung;Preis\n" + "".join(";".join(r) + "\n" for r in rows)
+    # Three lines: too little text for the charset guess, so main misreads it (a known defect).
+    write("csv-cp1252-short.csv", "Name;Stadt\nMüller;Köln\nBöhm;Düsseldorf\n".encode("cp1252"))
     write("csv-utf8.csv", "name,city,amount\nZoë,Reykjavík,12\nNaïve Café,København,7\n")
     write("csv-cp1252-german.csv", german.encode("cp1252"))
     write("csv-utf16.csv", b"\xff\xfe" + "name,city,amount\nZoë,Reykjavík,12\nNaïve Café,København,7\n".encode("utf-16-le"))

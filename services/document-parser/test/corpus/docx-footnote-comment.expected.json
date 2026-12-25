@@ -1,7 +1,22 @@
 {
     "mustContain": ["# Field Report", "## Observations", "Counted from the east bank in April.", "Check the nest count with the warden."],
     "mustNotContain": [],
-    "minSimilarity": 0.99,
     "tables": 0,
-    "note": "KNOWN GAP: the hidden run (SECRET-HIDDEN-RUN) is in today's output. Expected once fixed: add it to mustNotContain and re-record. Comments come as [^cmtN] notes today; #1717 will move them under `Comments:`, re-record then."
+    "note": "The hidden run and the comments-as-notes are today's output, recorded as it is; each flips the run when fixed.",
+    "knownDefects": [
+        {
+            "present": "SECRET-HIDDEN-RUN",
+            "fixedBy": "plan 042 (hidden text)"
+        },
+        {
+            "present": "[^cmt0]",
+            "format": "markdown",
+            "fixedBy": "#1717"
+        },
+        {
+            "present": "[cmt:0]",
+            "format": "plain",
+            "fixedBy": "#1717"
+        }
+    ]
 }

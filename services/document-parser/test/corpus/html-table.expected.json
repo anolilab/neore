@@ -1,6 +1,5 @@
 {
     "mustContain": ["Fleet overview", "Aurora", "Borealis", "| Vessel"],
     "mustNotContain": ["hiddenScript"],
-    "minSimilarity": 0.99,
     "tables": 1
 }

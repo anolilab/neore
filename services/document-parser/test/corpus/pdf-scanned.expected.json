@@ -1,7 +1,6 @@
 {
     "mustContain": [],
     "mustNotContain": [],
-    "minSimilarity": 0.99,
     "failure": "no_text",
     "scanned": true,
     "note": "Image-only page: no_text with scanned on the Worker build (no OCR)."

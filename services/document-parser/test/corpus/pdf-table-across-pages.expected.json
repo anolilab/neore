@@ -1,8 +1,13 @@
 {
     "mustContain": ["Widget A", "Widget H", "Widget I", "Widget P"],
     "mustNotContain": [],
-    "minSimilarity": 0.99,
     "pages": 2,
-    "tables": 2,
-    "note": "xberg gives one table per page. When the two are joined (plan 042 upstream item), tables becomes 1: re-record."
+    "note": "xberg gives one table per page; a joined table makes it 1.",
+    "knownDefects": [
+        {
+            "tables": 2,
+            "format": "markdown",
+            "fixedBy": "plan 042 (join tables across pages, upstream)"
+        }
+    ]
 }

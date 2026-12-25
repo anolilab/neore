@@ -1,6 +1,5 @@
 {
     "mustContain": ["Zoë", "Reykjavík", "København"],
     "mustNotContain": ["�"],
-    "minSimilarity": 0.99,
     "tables": 1
 }
