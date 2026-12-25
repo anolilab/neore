@@ -61,8 +61,9 @@ const revoke = async (deviceId: string): Promise<void> => {
 
 /** Pairs this browser with the account that is signed in here. */
 export const switchOn = async (userId: string): Promise<void> => {
-    const platform = await platformOf();
+    // First of all: switching off from here on ends this try.
     const attempt = await beginPairing();
+    const platform = await platformOf();
     const paired = await lunora.action(api.devices.own_browser.pairOwnBrowser, {
         name: `${IS_FIREFOX ? "Firefox" : "Chrome"} on ${NAMES[platform]}`,
         platform,
