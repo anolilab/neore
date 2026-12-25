@@ -13,6 +13,7 @@ export const TERMINAL_CHANNEL = {
     paste: "neore:terminal:paste",
     programCopy: "neore:terminal:program-copy",
     resize: "neore:terminal:resize",
+    screenReader: "neore:terminal:screen-reader",
     start: "neore:terminal:start",
 } as const;
 
@@ -20,4 +21,5 @@ export const TERMINAL_CHANNEL = {
 export const TERMINAL_EVENT = {
     data: "neore:terminal:data",
     exit: "neore:terminal:exit",
+    screenReader: "neore:terminal:screen-reader-changed",
 } as const;

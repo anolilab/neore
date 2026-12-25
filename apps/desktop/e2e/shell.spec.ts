@@ -625,6 +625,10 @@ test.describe("the local terminal", () => {
 
             await expect(terminal.locator(".xterm-rows")).toContainText(`${marker.slice(0, 7)}42${marker.slice(7)}`, { timeout: SHELL_TIMEOUT });
 
+            // A screen reader starting while the window is open: the rows become readable text, the output so far included.
+            await app.evaluate(({ app: electronApp }) => electronApp.setAccessibilitySupportEnabled(true));
+            await expect(terminal.locator(".xterm-accessibility-tree")).toContainText(`${marker.slice(0, 7)}42${marker.slice(7)}`);
+
             // The page itself cannot reach a server either: its session cancels everything but its own files.
             const reachedSite = await terminal.evaluate(async (url) => {
                 try {
