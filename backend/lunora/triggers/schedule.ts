@@ -12,6 +12,8 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./cron";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
+import { withoutUndefined } from "../lib/patch";
+import { zoneAfterSlot } from "../lib/schedule-zone";
 
 /** What a routine shows for a slot a pause skipped; the next run that happens clears it. */
 const PAUSED_SKIP_REASON = "Skipped: paused";
@@ -70,11 +72,14 @@ export const checkDueTriggers = internalMutation
                 continue;
             }
 
+            const advanced = step.nextTime === undefined ? undefined : await zoneAfterSlot(ctx, trigger, step.nextTime, now);
+            const advance = advanced && withoutUndefined({ nextTriggerAt: advanced.next, timezone: advanced.timezone });
+
             // A slot that falls in a pause is skipped, never run later.
             if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined) {
                 await ctx.db.patch("triggers", triggerId, {
                     lastError: PAUSED_SKIP_REASON,
-                    ...(step.nextTime !== undefined && { nextTriggerAt: step.nextTime }),
+                    ...advance,
                     updatedAt: now,
                 });
 
@@ -96,11 +101,8 @@ export const checkDueTriggers = internalMutation
             }
 
             // Compute next trigger time
-            if (step.nextTime !== undefined) {
-                await ctx.db.patch("triggers", triggerId, {
-                    nextTriggerAt: step.nextTime,
-                    updatedAt: now,
-                });
+            if (advance) {
+                await ctx.db.patch("triggers", triggerId, { ...advance, updatedAt: now });
             }
         }
 
@@ -123,5 +125,6 @@ export {
     isHourlyOrSlowerCronExpression,
     isValidCronExpression,
     MIN_RECURRENCE_INTERVAL_MS,
+    movePendingSlot,
     nextRecurrenceAt,
 } from "./cron";

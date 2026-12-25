@@ -46,6 +46,23 @@ export const vVerdict = v.object({
 export const vTaskSkipReason = v.union(v.literal("still_running"), v.literal("awaiting_review"), v.literal("blocked"), v.literal("paused"));
 
 /**
+ * What a task's runs are limited to (`tasks/scope.ts`). Each list only narrows; absent, it limits nothing, and empty, it leaves nothing.
+ * `tools`: selectors as a bot's tool list has them (`bots/tool-selectors.ts`). `files`: knowledge files and collections, and the project's
+ * rule files. `skillIds`: the skills a sub-agent of the task may run as; the task's own skill is `skillId`.
+ */
+export const vTaskScope = v.object({
+    files: v.optional(
+        v.object({
+            collectionIds: v.array(v.id("knowledgeCollections")),
+            fileIds: v.array(v.id("knowledgeFiles")),
+            ruleFileIds: v.array(v.string()),
+        }),
+    ),
+    skillIds: v.optional(v.array(v.id("skills"))),
+    tools: v.optional(v.array(v.string())),
+});
+
+/**
  * Where a recurring task's run goes: a new thread each run (the default, also
  * when unset), appended to the last run's thread, or into that thread after a
  * divider with no earlier turns sent to the model (`tasks/AGENTS.md`).

@@ -8,7 +8,11 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { type ReplySkill, repliesByOrder, replyUsageArgs, type SavedRowLike } from "../../usage/activity-logic";
+import { reportRunEnd } from "../../usage/run-analytics";
+import { countsOfRows, type RunEnding } from "../../usage/run-analytics-logic";
 import { scheduleReplyUsage } from "../../usage/schedule";
+import { chatFeatureOf } from "./measured-run";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 
 type Scheduler = Parameters<typeof scheduleReplyUsage>[0];
 
@@ -25,9 +29,9 @@ export const scheduleRepliesUsage = (
 /**
  * Record the reply a paused run saved before its pause, for a pause that will never resume (a stop, a superseded run, the
  * expiry sweep). The rows are the reply's (`pausedRun`); the run that would have ended it records them itself, so a caller
- * clears `pausedRun` after this and records at most once.
+ * clears `pausedRun` after this and records at most once. `outcome`: how the run ended, for product analytics.
  */
-export const recordPausedRunUsage = async (ctx: MutationCtx, stream: Doc<"persistentStreams">): Promise<void> => {
+export const recordPausedRunUsage = async (ctx: MutationCtx, stream: Doc<"persistentStreams">, outcome: RunEnding): Promise<void> => {
     const paused = stream.pausedRun;
 
     if (!paused) {
@@ -48,10 +52,29 @@ export const recordPausedRunUsage = async (ctx: MutationCtx, stream: Doc<"persis
         };
     });
 
+    // A run whose worker died left no pause: its arguments are on the stream (`streaming/persistent/interrupted.ts`).
+    const run = stream.pause?.run ?? stream.runArgs;
+    const userId = run?.userId ?? stream.userId;
+
     scheduleRepliesUsage(ctx.scheduler as never, rows, {
         at: ctx.now,
-        userId: stream.pause?.run.userId ?? stream.userId,
+        userId,
         ...(paused.skill && { skill: paused.skill }),
         ...(paused.timeZone && { timeZone: paused.timeZone }),
     });
+
+    const thread = run === undefined ? null : await ctx.db.get("threads", stream.threadId as Id<"threads">);
+
+    if (run && thread) {
+        const { model, reasoningEffort } = run.streamingConfig;
+
+        reportRunEnd(ctx.scheduler as never, userId, {
+            ...countsOfRows(rows),
+            feature: chatFeatureOf(run.origin),
+            model,
+            organizationId: policyOrganizationOf(thread, run.organizationId),
+            outcome,
+            ...(reasoningEffort !== undefined && { effort: reasoningEffort }),
+        });
+    }
 };

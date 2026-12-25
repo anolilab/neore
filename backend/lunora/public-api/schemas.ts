@@ -49,8 +49,13 @@ export const zOrganizationPolicySchema = z.object({
     models: zAllowListSchema.optional(),
     permissionCap: z.enum(["off", "ask", "auto"]).optional(),
     providers: zAllowListSchema.optional(),
+    retention: z
+        .object({ archivedDays: z.union([z.literal(30), z.literal(90), z.literal(365)]) })
+        .optional()
+        .meta({ description: "Members' archived chats of the organization are deleted after this many days. Absent: never." }),
     schemaVersion: z.literal(1),
     settings: z.record(z.string(), z.object({ locked: z.boolean(), value: z.boolean() })).optional(),
+    telemetry: z.enum(["off", "on"]).optional(),
 });
 
 export const zOrganizationPolicyEntrySchema = z.object({
@@ -100,6 +105,32 @@ export const zSkillSchema = z.object({
     slug: z.string(),
 });
 
+const zTimeZoneModeSchema = z.enum(["fixed", "follow"]);
+
+const zTaskScopeSchema = z
+    .object({
+        files: z
+            .object({
+                collectionIds: z.array(z.string()).max(100).default([]),
+                fileIds: z.array(z.string()).max(100).default([]),
+                ruleFileIds: z.array(z.string()).max(100).default([]).meta({ description: "Ids of the task's project's rule files." }),
+            })
+            .optional()
+            .meta({
+                description:
+                    "The knowledge files and collections, and the project's rule files, its runs may read. The project's team notes are left out. A collection someone else shares is searched only while the task's project has it attached.",
+            }),
+        skillIds: z.array(z.string()).max(100).optional().meta({ description: "The skills a sub-agent of the task may run as." }),
+        tools: z.array(z.string()).max(100).optional().meta({
+            description:
+                "Built-in tools by name, a connected app's as `connector=<slug>:<tool>` or `connector=<slug>:*`, an MCP server's as `mcp=<encoded url>:<tool>`. `instruction_read` reads the project rule files a run only lists.",
+        }),
+    })
+    .meta({
+        description:
+            "Limits on what the task's runs may use. Each list only narrows what a run would get; absent, it limits nothing, and empty, it leaves nothing. Refused for a task a coding agent works.",
+    });
+
 export const zTaskSchema = z.object({
     attemptCount: z.number(),
     createdAt: z.number(),
@@ -113,9 +144,12 @@ export const zTaskSchema = z.object({
     model: z.string().nullable(),
     nextRunAt: z.number().nullable(),
     resultSummary: z.string().nullable(),
+    scope: zTaskScopeSchema.nullable(),
     skillId: z.string().nullable(),
     status: z.string(),
     successCriteria: z.string().nullable(),
+    timezone: z.string().nullable().meta({ description: "The IANA zone the cron is read in; `null` is UTC." }),
+    timezoneMode: zTimeZoneModeSchema.nullable().meta({ description: "`follow` when the zone is the user's own and moves with it; `null` is `fixed`." }),
     title: z.string(),
     updatedAt: z.number(),
 });
@@ -190,6 +224,7 @@ export const zTriggerSchema = z.object({
     quietWhenEmpty: z.boolean(),
     systemPrompt: z.string().nullable(),
     timezone: z.string().nullable(),
+    timezoneMode: zTimeZoneModeSchema.nullable(),
     triggerCount: z.number(),
     type: z.string().meta({ description: "schedule | webhook | event. Create and update here handle schedule and webhook triggers." }),
     updatedAt: z.number(),
@@ -293,15 +328,25 @@ export const zStreamRequestSchema = z.object({
     streamToken: z.string().min(1).max(1000),
 });
 
+const zTimeZoneFields = {
+    timezone: z.string().max(200).optional().meta({ description: "The IANA zone the cron is read in, such as `Europe/Berlin`. Defaults to UTC." }),
+    timezoneMode: zTimeZoneModeSchema.optional().meta({
+        description:
+            "`follow` reads the cron in the user's own time zone (Settings, Account) and moves the schedule when that zone changes; send no `timezone` with it.",
+    }),
+};
+
 export const zTaskCreateRequestSchema = z.object({
-    cronExpression: z.string().max(200).optional().meta({ description: "Five-field cron expression for a recurring task." }),
+    cronExpression: z.string().max(200).optional().meta({ description: "Five-field cron expression for a recurring task, read in `timezone`." }),
     dependsOn: z.array(zIdSchema).max(50).optional(),
     goalId: zIdSchema.optional(),
     instructions: z.string().min(1).max(20_000),
     maxRepairRounds: z.int().min(0).max(10).optional(),
     model: z.string().max(200).optional(),
+    scope: zTaskScopeSchema.optional(),
     skillId: zIdSchema.optional(),
     successCriteria: z.string().max(5000).optional(),
+    ...zTimeZoneFields,
     title: z.string().min(1).max(200),
 });
 
@@ -310,7 +355,11 @@ const zTriggerFields = {
         .boolean()
         .optional()
         .meta({ description: "Scheduled triggers with a bot only: lets the bot use its computer. Takes effect once the trigger is enabled in the app." }),
-    cronExpression: z.string().max(200).optional().meta({ description: "Five-field cron expression (UTC) that runs at most hourly. Required for a schedule." }),
+    cronExpression: z
+        .string()
+        .max(200)
+        .optional()
+        .meta({ description: "Five-field cron expression, read in `timezone`, that runs at most hourly. Required for a schedule." }),
     filters: z
         .array(zTriggerFilterRequestSchema)
         .max(10)
@@ -322,7 +371,7 @@ const zTriggerFields = {
     }),
     quietWhenEmpty: z.boolean().optional().meta({ description: "Scheduled triggers with a bot only: skip a run that has nothing to report." }),
     systemPrompt: z.string().max(100_000).optional(),
-    timezone: z.string().max(200).optional(),
+    ...zTimeZoneFields,
 };
 
 const zWebhookPresetSchema = z.discriminatedUnion("provider", [
@@ -368,6 +417,52 @@ export const zSearchQuerySchema = z.object({
 
 export const zMemorySearchQuerySchema = zSearchQuerySchema.extend({
     limit: z.string().optional().meta({ description: "Most memories to return, 1-10 (default 10)." }),
+});
+
+export const zUsageQuerySchema = z.object({
+    by: z
+        .enum(["model", "project", "skill"])
+        .optional()
+        .meta({ description: "Also break the period down by model, project or skill. `model` covers at most 90 days." }),
+    days: z.string().optional().meta({ description: "Length of the period in days, 1-365, today included. Default 30." }),
+});
+
+const zUsageTotals = {
+    costMicrodollars: z.number().meta({ description: "Cost in millionths of a US dollar." }),
+    replies: z.number(),
+    tokens: z.number(),
+};
+
+const zUsageBreakdownCounts = {
+    costMicrodollars: zUsageTotals.costMicrodollars,
+    replies: z.number().optional(),
+    requests: z.number().optional(),
+    tokens: z.number(),
+};
+
+export const zUsageSchema = z.object({
+    breakdown: z
+        .object({
+            by: z.enum(["model", "project", "skill"]),
+            items: z.array(z.object({ ...zUsageBreakdownCounts, id: z.string().nullable(), name: z.string().nullable() })).meta({
+                description:
+                    "Costliest first. By model, an item has `requests` instead of `replies`: every model call the gateway served in the last `days` times 24 hours, titles and tool steps included, so it does not add up to `total`. An item with no `id` is what no project or skill accounts for, or the projects past the 100 costliest. A project the account can no longer open has no `name`.",
+            }),
+            truncated: z.boolean().meta({ description: "The period held more rows than one read takes: the oldest days are left out." }),
+        })
+        .nullable(),
+    days: z.array(z.object({ ...zUsageTotals, date: z.string() })).meta({ description: "Days with at least one reply, oldest first." }),
+    from: z.string(),
+    limits: z
+        .array(z.object({ kind: z.enum(["messages", "images", "videos", "audio"]), limit: z.number(), remaining: z.number(), resetsAt: z.number().nullable() }))
+        .nullable()
+        .meta({
+            description:
+                "What is left of today's limits, as a message sent with an API key is charged: by the account's own plan. The app charges a chat in a paid organization to that organization's higher limits, which are not listed. `resetsAt` is null for a limit not touched yet. `null` for an account with no daily limits.",
+        }),
+    to: z.string().meta({ description: "Today in the account's own time zone (its setting), which decides the day a reply counts on." }),
+    total: z.object(zUsageTotals),
+    trackingSince: z.string().nullable().meta({ description: "The first day usage was recorded for the account." }),
 });
 
 export const zMeSchema = z.object({

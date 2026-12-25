@@ -9,7 +9,7 @@
 import { stripHiddenText } from "@neore/ai/utils";
 
 import { containsSecret } from "../../lib/secret-redaction";
-import { agentScheduleProblem, TASK_INSTRUCTIONS_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
+import { agentScheduleProblem, agentZoneProblem, TASK_INSTRUCTIONS_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
 import { FOLLOW_UP_MAX_AHEAD_MS, FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "./follow-up-time";
 
 export const SCHEDULE_FOLLOW_UP_TOOL_NAME = "scheduleFollowUp";
@@ -20,10 +20,12 @@ export const MAX_AGENT_AUTOMATIONS = 10;
 type FollowUpKind = "reminder" | "task";
 
 export interface FollowUpInput {
-    /** Recurring task: a 5-field cron in UTC. */
+    /** Recurring task: a 5-field cron, read in `timezone`. */
     cron?: string;
     instructions: string;
     kind: FollowUpKind;
+    /** Recurring task: the IANA zone `cron` is meant in. */
+    timezone?: string;
     title: string;
     /** Reminder: an ISO 8601 instant with an explicit offset (`2026-12-11T09:00:00+01:00`) or `Z`. */
     when?: string;
@@ -65,6 +67,7 @@ export const followUpProblem = (input: FollowUpInput, now: number): string | und
     }
 
     if (input.kind === "reminder") {
+        // A `timezone` beside it is let be and not stored: the offset already says which instant is meant.
         if (input.cron !== undefined || input.when === undefined) {
             return "A reminder takes `when` (an ISO 8601 time with its offset) and no `cron`";
         }
@@ -83,13 +86,19 @@ export const followUpProblem = (input: FollowUpInput, now: number): string | und
     }
 
     if (input.when !== undefined || input.cron === undefined) {
-        return "A recurring task takes `cron` (five fields, in UTC) and no `when`";
+        return "A recurring task takes `cron` (five fields) with its `timezone`, and no `when`";
+    }
+
+    const zoneProblem = agentZoneProblem(input.timezone);
+
+    if (zoneProblem !== undefined) {
+        return zoneProblem;
     }
 
     const cron = input.cron.trim();
 
     // Stored as given: the card shows the schedule as the call named it, so one that trimming would change is refused.
-    return cron === input.cron ? agentScheduleProblem(cron, now) : "The schedule must not start or end with whitespace";
+    return cron === input.cron ? agentScheduleProblem(cron, now, input.timezone) : "The schedule must not start or end with whitespace";
 };
 
 export { parseFollowUpInstant } from "./follow-up-time";

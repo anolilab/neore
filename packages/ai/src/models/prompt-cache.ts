@@ -32,3 +32,12 @@ export const estimateTokensFromCharacters = (characters: number): number => char
  * add is not included: this is the floor the cost notice states.
  */
 export const estimateInputCostMicrodollars = (tokens: number, inputPerMillionUsd: number): number => tokens * inputPerMillionUsd;
+
+/**
+ * Whether the gateway keeps a whole request cached for `model`, so the same request sent again with one message more reads
+ * all of it back at the cache price. Only its OpenRouter route marks the end of the conversation, and only Anthropic's models read
+ * the mark (`services/llm-gateway/src/providers/adapters/prompt-cache.ts`). Other providers may reuse a prefix on their own, but
+ * promise neither that they do nor what of it they keep.
+ */
+export const cachesWholeRequest = (model: { id: string; provider: string }): boolean =>
+    (model.provider === "openrouter" || model.provider === "internal-openrouter") && model.id.startsWith("anthropic/");

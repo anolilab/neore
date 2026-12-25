@@ -32,7 +32,7 @@ vi.mock("../chat/lib/headless-run", () => {
                 await (options.onThread as (id: string) => Promise<void>)(threadId);
             }
 
-            return { text: "The weekly report.", threadId };
+            return { ...(options.keepLastRequest === true && { lastRequest: { messageId: "m1", request: {} } }), text: "The weekly report.", threadId };
         },
     };
 });
@@ -66,6 +66,24 @@ vi.mock("ai", async (importOriginal) => {
         ...(await importOriginal<typeof import("ai")>()),
         generateText: async () => {
             return { text: '{"pass": true, "reasons": ["ok"], "repairInstructions": ""}' };
+        },
+    };
+});
+
+const teamNotes = vi.hoisted(() =>
+    vi.fn(async (): Promise<{ block?: string; count: number }> => {
+        return { count: 0 };
+    }),
+);
+
+vi.mock("../project-notes/load", () => {
+    return { loadTeamNotes: teamNotes, NO_TEAM_NOTES: { count: 0 } };
+});
+
+vi.mock("./warm-compaction", () => {
+    return {
+        compactWhileWarm: async (_ctx: unknown, args: Record<string, unknown>) => {
+            state.mutations.push({ args, name: "compactWhileWarm" });
         },
     };
 });
@@ -129,6 +147,7 @@ beforeEach(() => {
     state.runs = [];
     state.threadProblem = null;
     state.runProject = null;
+    teamNotes.mockResolvedValue({ count: 0 });
 });
 
 describe("runTaskRound destination", () => {
@@ -142,6 +161,22 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]!.freshContext).toBeUndefined();
         expect(names()).not.toContain("appendContextReset");
         expect(state.mutations.find((mutation) => mutation.name === "completeRound")?.args).toMatchObject({ threadId: "thread-run-1" });
+    });
+
+    it("offers a continued thread for compaction once its round is complete, and no other thread", async () => {
+        state.claim = claimWith({ continueThreadId: "thread-run-1" });
+        await runRound();
+
+        expect(names().slice(-2)).toStrictEqual(["completeRound", "compactWhileWarm"]);
+        expect(state.mutations.at(-1)?.args).toMatchObject({ lastRequest: { messageId: "m1" }, runId: "run-2", threadId: "thread-run-1", userId: "owner" });
+
+        state.mutations = [];
+        state.claim = claimWith({ continueThreadId: "thread-run-1", freshContext: true });
+        await runRound();
+        state.claim = claimWith({});
+        await runRound();
+
+        expect(names()).not.toContain("compactWhileWarm");
     });
 
     it("writes a divider and sends no earlier turns when the task keeps one thread with a fresh context", async () => {
@@ -228,6 +263,21 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]).toMatchObject({ projectInstructions: { instructions, projectId: "project-a" } });
     });
 
+    it("gives the run the project's team notes, and none when the task is limited to files", async () => {
+        state.claim = claimWith({ projectId: "project-a" });
+        state.runProject = { projectId: "project-a" };
+        teamNotes.mockResolvedValue({ block: "TEAM NOTES", count: 1 });
+        await runRound();
+        expect(state.runs[0]).toMatchObject({ system: "TEAM NOTES" });
+
+        state.runs = [];
+        teamNotes.mockClear();
+        state.runProject = { projectId: "project-a", withoutTeamNotes: true };
+        await runRound();
+        expect(state.runs[0]!.system).toBeUndefined();
+        expect(teamNotes).not.toHaveBeenCalled();
+    });
+
     it("files nothing and gives no instructions when the owner lost the project since the claim", async () => {
         state.claim = claimWith({ projectId: "project-a" });
 
@@ -250,7 +300,7 @@ describe("runTaskRound destination", () => {
 
         await runRound();
 
-        expect(state.runs[0]).toMatchObject({ chainSource: "task:task-1" });
+        expect(state.runs[0]).toMatchObject({ chainSource: "task:task-1", chainTaskRunId: "run-2" });
     });
 
     it("notes on the round's run which tools it went without", async () => {

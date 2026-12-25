@@ -11,11 +11,15 @@ export const OPTIONS = {
     all: { type: "boolean" },
     "api-key": { type: "string" },
     "api-url": { type: "string" },
+    by: { type: "string" },
+    collections: { type: "string" },
     criteria: { type: "string" },
     cron: { type: "string" },
     cursor: { type: "string" },
+    days: { type: "string" },
     device: { type: "boolean" },
     effort: { type: "string" },
+    files: { type: "string" },
     fresh: { type: "boolean" },
     help: { short: "h", type: "boolean" },
     input: { short: "i", type: "string" },
@@ -27,9 +31,13 @@ export const OPTIONS = {
     "no-stream": { type: "boolean" },
     org: { type: "string" },
     reasoning: { type: "boolean" },
+    "rule-files": { type: "string" },
     skill: { type: "string" },
+    skills: { type: "string" },
     thread: { short: "t", type: "string" },
+    timezone: { type: "string" },
     title: { type: "string" },
+    tools: { type: "string" },
     type: { type: "string" },
     version: { short: "v", type: "boolean" },
     wait: { type: "boolean" },
@@ -50,7 +58,7 @@ export const GROUPS = {
     threads: ["ls", "show", "rm"],
 } as const;
 
-export const SINGLE_COMMANDS = ["login", "logout", "chat", "code", "models", "doctor", "help", "whoami"] as const;
+export const SINGLE_COMMANDS = ["login", "logout", "chat", "code", "models", "doctor", "help", "usage", "whoami"] as const;
 
 export type CommandName = `${keyof typeof GROUPS} ${string}` | (typeof SINGLE_COMMANDS)[number];
 
@@ -105,6 +113,62 @@ const refuseOrgElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--timezone` is the zone of a schedule, so it means nothing without `--cron`. Dropping it would create a task the person thinks has one. */
+const refuseLoneTimezone = ({ command, flags }: ParsedCommand): void => {
+    if (flags.timezone === undefined || flags.help) {
+        return;
+    }
+
+    if (command !== "tasks create") {
+        throw new UsageError(`\`${command}\` has no --timezone. It is for \`tasks create\`.`);
+    }
+
+    if (flags.cron === undefined || flags.timezone.trim() === "") {
+        throw new UsageError("--timezone takes a zone such as Europe/Berlin, or `follow`, and needs --cron.");
+    }
+};
+
+/** The limits of a new task. Any other command would drop them, and the person would think a run is held to them. */
+const SCOPE_FLAGS = ["collections", "files", "rule-files", "skills", "tools"] as const;
+
+const refuseScopeElsewhere = ({ command, flags }: ParsedCommand): void => {
+    const used = SCOPE_FLAGS.find((name) => flags[name] !== undefined);
+
+    if (command !== "tasks create" && used && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --${used}. It is for \`tasks create\`.`);
+    }
+};
+
+const listFlag = (value: string): string[] =>
+    value
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+
+/**
+ * `--tools`, `--files`, `--collections`, `--rule-files` and `--skills` as the limits of a task; `undefined` without any. An empty list ("")
+ * allows none. The three file flags are one limit, so naming one leaves out what the others do not name.
+ */
+export const scopeFlags = (
+    flags: Flags,
+): { files?: { collectionIds: string[]; fileIds: string[]; ruleFileIds: string[] }; skillIds?: string[]; tools?: string[] } | undefined => {
+    if (SCOPE_FLAGS.every((name) => flags[name] === undefined)) {
+        return undefined;
+    }
+
+    return {
+        ...((flags.files !== undefined || flags.collections !== undefined || flags["rule-files"] !== undefined) && {
+            files: {
+                collectionIds: listFlag(flags.collections ?? ""),
+                fileIds: listFlag(flags.files ?? ""),
+                ruleFileIds: listFlag(flags["rule-files"] ?? ""),
+            },
+        }),
+        ...(flags.skills !== undefined && { skillIds: listFlag(flags.skills) }),
+        ...(flags.tools !== undefined && { tools: listFlag(flags.tools) }),
+    };
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
@@ -113,6 +177,8 @@ export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
     refuseFreshElsewhere(parsed);
+    refuseLoneTimezone(parsed);
+    refuseScopeElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];
@@ -202,6 +268,37 @@ export const effortFlag = (flags: Flags): number | undefined => {
     }
 
     return value;
+};
+
+/** `--days` as a number in 1..365. */
+export const daysFlag = (flags: Flags): number | undefined => {
+    if (flags.days === undefined) {
+        return undefined;
+    }
+
+    const value = Number(flags.days);
+
+    if (!Number.isSafeInteger(value) || value < 1 || value > 365) {
+        throw new UsageError("--days must be an integer between 1 and 365.");
+    }
+
+    return value;
+};
+
+const USAGE_GROUPINGS = ["day", "model", "project", "skill"] as const;
+
+export const groupingFlag = (flags: Flags): (typeof USAGE_GROUPINGS)[number] | undefined => {
+    if (flags.by === undefined) {
+        return undefined;
+    }
+
+    const grouping = USAGE_GROUPINGS.find((candidate) => candidate === flags.by);
+
+    if (!grouping) {
+        throw new UsageError(`--by must be one of ${USAGE_GROUPINGS.join(", ")}.`);
+    }
+
+    return grouping;
 };
 
 export const requireArgument = (args: ReadonlyArray<string>, name: string): string => {

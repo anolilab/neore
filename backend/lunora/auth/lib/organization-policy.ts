@@ -11,7 +11,15 @@ import type { ManagedSettingKey, OrganizationPolicy, PermissionCap } from "@neor
 
 import { compareStrings } from "../../lib/collections";
 
-export type { ManagedSettingKey, MaxThreadMode, OrganizationPolicy, PermissionCap, PolicyParseResult, SettingPolicy } from "@neore/ai/organization-policy";
+export type {
+    ArchivedRetentionDays,
+    ManagedSettingKey,
+    MaxThreadMode,
+    OrganizationPolicy,
+    PermissionCap,
+    PolicyParseResult,
+    SettingPolicy,
+} from "@neore/ai/organization-policy";
 export {
     isManagedSetting,
     MANAGED_SETTINGS,

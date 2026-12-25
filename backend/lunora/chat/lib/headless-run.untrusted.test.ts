@@ -91,6 +91,7 @@ const fakeCtx = () =>
 describe("a headless run of a plugin trigger", () => {
     it("builds its tools without declaring the context trusted", async () => {
         await runHeadlessAgent(fakeCtx(), {
+            feature: "task",
             memory: false,
             model: "test-model",
             organizationId: null,
