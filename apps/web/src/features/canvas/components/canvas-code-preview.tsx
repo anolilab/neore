@@ -16,7 +16,7 @@ import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { showInfo } from "@/lib/toast";
 
-import { createFloodGate, createRenderGate } from "../lib/preview-flood";
+import { createFloodGate, createReloadGate } from "../lib/preview-flood";
 import {
     acceptPreviewReply,
     createReplyGate,
@@ -287,7 +287,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             }
 
             if (isPreviewShellReadyMessage(event.data)) {
-                const mayRender = rendersRef.current.get(sourceKey) ?? createRenderGate();
+                const mayRender = rendersRef.current.get(sourceKey) ?? createReloadGate();
 
                 rendersRef.current.set(sourceKey, mayRender);
 

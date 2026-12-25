@@ -12,7 +12,7 @@ const RENDERS_PER_WINDOW = 5;
 const RENDER_WINDOW_MS = 10_000;
 
 /** Whether a frame may have its document again at `now`: a page can restart itself for as long as it is open, but not without a pause. */
-export const createRenderGate = () => {
+export const createReloadGate = () => {
     let asked: number[] = [];
 
     return (now: number): boolean => {
