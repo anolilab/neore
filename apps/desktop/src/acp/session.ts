@@ -39,7 +39,7 @@ import type { Handshake } from "./protocol";
 import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
 import type { QuestionGate } from "./question";
 import { mapForm } from "./question";
-import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
+import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, REQUEST_CANCELLED, RpcError } from "./rpc-error";
 import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
@@ -411,6 +411,9 @@ export class AgentSession {
 
     /** The turns whose `before` state was recorded and posted: only these get an `after` (`recordAfter`). */
     private readonly checkpointed = new WeakSet<Turn>();
+
+    /** The turn that hit the usage limit, while the commands it left are ended: still the current one, but it may start nothing more. */
+    private closing: Turn | undefined;
 
     /** The turn whose folder is being recorded: the agent has not been given its prompt, so a Stop has nothing to cancel in the agent yet. */
     private unsent: Turn | undefined;
@@ -1407,7 +1410,10 @@ export class AgentSession {
             this.cancelTimer = undefined;
         }
 
-        // As a Stop does: a command the turn started must not run on behind a turn that is over.
+        // As a Stop does: a command the turn started must not run on behind a turn that is over, nor one start while the killed ones report.
+        this.closing = turn;
+        this.options.gate.cancelSession(this.id);
+        this.options.questions?.cancelSession(this.id);
         this.terminals?.killTurn(turn.id);
         await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
         turn.reachLimit(limit.resetAt);
@@ -1417,6 +1423,11 @@ export class AgentSession {
         this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
 
         return true;
+    }
+
+    /** Whether `turn` no longer runs, so an answer that arrives for it authorizes nothing. */
+    private isOver(turn: Turn): boolean {
+        return this.current !== turn || this.cancelRequested || this.closing === turn || this.status !== "busy";
     }
 
     /** Whether this session's turns are recorded: it has a recorder, the backend hears about it, and its folder is on this computer. */
@@ -2227,7 +2238,7 @@ export class AgentSession {
 
     private async onRequest(method: string, params: unknown, agentRequestId: number | string): Promise<unknown> {
         if (method === METHOD.createElicitation) {
-            return await this.onElicitation(params, agentRequestId);
+            return await this.untilWithdrawn(agentRequestId, async (withdrawn) => await this.onElicitation(params, { agentRequestId, withdrawn }));
         }
 
         if (method.startsWith("terminal/") && this.terminals !== undefined) {
@@ -2254,6 +2265,11 @@ export class AgentSession {
 
     /** Does the work of one of the agent's requests, with a signal that says the agent withdrew it meanwhile. */
     private async untilWithdrawn<Result>(agentRequestId: number | string, work: (withdrawn: AbortSignal) => Promise<Result>): Promise<Result> {
+        // Two open requests with one id could not be told apart when one is withdrawn.
+        if (this.openRequests.has(agentRequestId)) {
+            throw new RpcError(INVALID_PARAMS, "a request with this id is already open");
+        }
+
         const controller = new AbortController();
 
         this.openRequests.set(agentRequestId, controller);
@@ -2272,7 +2288,7 @@ export class AgentSession {
      * `decline`. A refused form is told to the backend (`question_refused`) and never shown. It does not wait for, or hold up, anything else:
      * permission requests and the agent's other traffic go on beside it.
      */
-    private async onElicitation(params: unknown, agentRequestId: number | string): Promise<CreateElicitationResponse> {
+    private async onElicitation(params: unknown, asked: AgentRequest): Promise<CreateElicitationResponse> {
         if (!isRecord(params) || (params.sessionId !== undefined && params.sessionId !== this.agentSessionId)) {
             throw new RpcError(INVALID_PARAMS, "invalid question");
         }
@@ -2320,7 +2336,7 @@ export class AgentSession {
             this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { ...end, kind: "question_resolved", requestId }));
         };
 
-        this.pendingQuestions.set(requestId, { agentRequestId, turn });
+        this.pendingQuestions.set(requestId, { agentRequestId: asked.agentRequestId, turn });
         this.observe((observer) => observer.questionRequested?.(this.id, turn.id, event));
 
         const outcome = await gate.ask({
@@ -2336,8 +2352,8 @@ export class AgentSession {
             return { action: "cancel" };
         }
 
-        // A Stop or a new turn while it waited: the agent is told cancelled and the backend hears how it ended.
-        if (this.current !== turn || this.cancelRequested || this.status !== "busy") {
+        // A Stop, a new turn or the agent's withdrawal while it waited: the agent is told cancelled and the backend hears how it ended.
+        if (this.isOver(turn) || asked.withdrawn.aborted) {
             tellEnd({ outcome: "cancelled" });
 
             return { action: "cancel" };
@@ -2425,7 +2441,7 @@ export class AgentSession {
         }
 
         // An answer can cross the turn's end, or the agent's withdrawal, on its way here: it authorizes nothing then.
-        if (this.current !== turn || this.cancelRequested || this.status !== "busy" || asked.withdrawn.aborted) {
+        if (this.isOver(turn) || asked.withdrawn.aborted) {
             // The host still hears how the request ended.
             this.observe((observer) => observer.permissionResolved(this.id, turn.id, requestId, "cancelled"));
 
@@ -2512,6 +2528,10 @@ export class AgentSession {
         };
         const outcome = await this.decide(request, asked, true);
 
+        if (asked.withdrawn.aborted) {
+            throw new RpcError(REQUEST_CANCELLED, "the request was withdrawn");
+        }
+
         if (outcome.outcome !== "selected" || outcome.optionId !== "allow") {
             throw new RpcError(INVALID_PARAMS, "the command was not allowed");
         }
@@ -2531,14 +2551,24 @@ export class AgentSession {
 
             // The asking turn was cancelled while the command was starting, and `killTurn` ran before it existed: it ends here.
             // Once the turn has ended, a queued turn is current, and a reset `cancelRequested` no longer says anything about it.
-            if (this.current !== requester || this.cancelRequested || asked.withdrawn.aborted) {
+            if (asked.withdrawn.aborted) {
                 terminals.release(terminalId);
 
-                throw new Error(asked.withdrawn.aborted ? "the request was withdrawn" : "the turn ended before the command started");
+                throw new RpcError(REQUEST_CANCELLED, "the request was withdrawn");
+            }
+
+            if (this.current !== requester || this.cancelRequested || this.closing === requester) {
+                terminals.release(terminalId);
+
+                throw new Error("the turn ended before the command started");
             }
 
             return terminalId;
         } catch (error) {
+            if (error instanceof RpcError) {
+                throw error;
+            }
+
             // The core's refusal names no value the agent did not send; it is still masked like the rest.
             throw new RpcError(INTERNAL_ERROR, this.options.process.scrub(error instanceof Error ? error.message : "the terminal could not start"));
         }

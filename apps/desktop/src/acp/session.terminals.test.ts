@@ -359,7 +359,7 @@ describe("a session's terminals", () => {
         await expect.poll(() => waiting.size).toBe(2);
         agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
 
-        expect(await answerTo(agent, 5)).toMatchObject({ error: {} });
+        expect(await answerTo(agent, 5)).toMatchObject({ error: { code: -32_800 } });
         // Only the one it named.
         expect(waiting.size).toBe(1);
         expect(resolved).toEqual(["cancelled"]);
@@ -405,8 +405,37 @@ describe("a session's terminals", () => {
         agent.say({ method: "$/cancel_request", params: { requestId: 5 } });
         startedWith(41);
 
-        expect(await answerTo(agent, 5)).toMatchObject({ error: { message: "the request was withdrawn" } });
+        expect(await answerTo(agent, 5)).toMatchObject({ error: { code: -32_800 } });
         expect(host.kill).toHaveBeenCalledWith(41);
+    });
+
+    it("start nothing more once the turn hit the usage limit, while the running ones are being ended", async () => {
+        const { finish, host } = fakeHost();
+        let startedWith: (id: number) => void = () => {};
+        const { agent, session } = await open({ gate: allow([]), host });
+        const prompt = await busy(agent, session);
+
+        create(agent, 5);
+        await answerTo(agent, 5);
+        host.start.mockImplementation(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+                await new Promise((resolve) => {
+                    startedWith = resolve;
+                }),
+        );
+        create(agent, 6);
+        await expect.poll(() => host.start.mock.calls.length).toBe(2);
+
+        // The first command was killed and has not reported its end yet, so the turn is still the current one.
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: prompt.id });
+        await expect.poll(() => host.kill.mock.calls.length).toBe(1);
+        startedWith(42);
+
+        expect(await answerTo(agent, 6)).toMatchObject({ error: { message: "the turn ended before the command started" } });
+        expect(host.kill).toHaveBeenCalledWith(42);
+        finish({ exitCode: null, signal: "SIGKILL" });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
     });
 
     it("are killed when the turn is cancelled and released when the session ends", async () => {
