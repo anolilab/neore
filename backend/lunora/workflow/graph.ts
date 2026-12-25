@@ -15,6 +15,7 @@ import {
 } from "./core";
 import { executeTextNode } from "./mention-targets";
 import { type Checked, checkValue, jsonInAnswer, type ObjectSchema, parseObjectSchema, parseValueSchema } from "./value-schema";
+import { waitSetupProblem } from "./wait-shape";
 
 export type RunGraph = Pick<WorkflowContent, "edges" | "nodes">;
 
@@ -38,6 +39,16 @@ export const inputSchemaOf = (graph: RunGraph): Checked<ObjectSchema> | undefine
 
     return node && parseObjectSchema(node.data.schema ?? { properties: {}, type: "object" });
 };
+
+/** The steps that wait for a person or a time (`wait-shape.ts`): the run holds no worker meanwhile. */
+export const WAITING_TYPES: ReadonlySet<string> = new Set(["ask", "wait"]);
+
+const waitErrors = (graph: RunGraph): string[] =>
+    graph.nodes.flatMap((node) => {
+        const problem = WAITING_TYPES.has(node.type) ? waitSetupProblem(node.type, node.data) : undefined;
+
+        return problem === undefined ? [] : [`"${String(node.data.label ?? node.id)}" cannot run: ${problem}`];
+    });
 
 /** Where a step declares its result's type. An agent step's is checked with its other settings (`agent-step.ts`). */
 const RESULT_TYPE_FIELDS: Readonly<Record<string, string>> = { code: "outputSchema", output: "schema" };
@@ -80,7 +91,7 @@ export const graphErrors = (graph: RunGraph, knownTypes: ReadonlySet<string>): s
     }
 
     return getExecutionOrder(graph.nodes, graph.edges).length === graph.nodes.length
-        ? typeErrors(graph)
+        ? [...typeErrors(graph), ...waitErrors(graph)]
         : ["The workflow has a loop, so it could never finish"];
 };
 
@@ -104,6 +115,15 @@ export const ancestorsOf = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>):
 
     return ancestors;
 };
+
+/** The steps a run started again from `nodeId` does anew: that step and everything after it. */
+export const stepsFrom = (nodeId: string, edges: ReadonlyArray<WorkflowEdge>): Set<string> =>
+    ancestorsOf(
+        nodeId,
+        edges.map((edge) => {
+            return { ...edge, source: edge.target, target: edge.source };
+        }),
+    ).add(nodeId);
 
 /** What a finished step left for the ones after it. */
 export interface StepState {
@@ -224,21 +244,28 @@ export const runInlineNode = (node: WorkflowNode, context: ExecutionContext, inp
     }
 };
 
-/** The run's result: each output step's value under its label, as a template variable is named; under its id when two share one. */
-export const resultOf = (graph: RunGraph, states: ReadonlyMap<string, StepState>): Record<string, unknown> => {
-    const result = new Map<string, unknown>();
+/** What each output step's value is called: its label, as a template variable is named; its id when two share one or it has none. */
+export const resultNamesOf = (graph: RunGraph): { name: string; node: WorkflowNode }[] => {
+    const taken = new Set<string>();
 
-    for (const node of graph.nodes) {
-        const state = states.get(node.id);
+    return graph.nodes
+        .filter((node) => node.type === "output")
+        .map((node) => {
+            const label = typeof node.data.label === "string" ? node.data.label.trim().toLowerCase().replaceAll(/\s+/g, "_") : "";
+            const name = label === "" || taken.has(label) ? node.id : label;
 
-        if (node.type !== "output" || state?.status !== "completed") {
-            continue;
-        }
+            taken.add(name);
 
-        const label = typeof node.data.label === "string" ? node.data.label.trim().toLowerCase().replaceAll(/\s+/g, "_") : "";
-
-        result.set(label === "" || result.has(label) ? node.id : label, state.output ?? null);
-    }
-
-    return Object.fromEntries(result);
+            return { name, node };
+        });
 };
+
+/** The run's result: the value of every output step the run reached, by name. */
+export const resultOf = (graph: RunGraph, states: ReadonlyMap<string, StepState>): Record<string, unknown> =>
+    Object.fromEntries(
+        resultNamesOf(graph).flatMap(({ name, node }) => {
+            const state = states.get(node.id);
+
+            return state?.status === "completed" ? [[name, state.output ?? null]] : [];
+        }),
+    );

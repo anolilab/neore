@@ -16,7 +16,7 @@ import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { defaultModelUnderRules } from "../lib/utility-model";
 import { type ExecutionContext, extractUrl, getLastOutput, getLastOutputAsString, type NodeExecutionResult, type WorkflowNode } from "./core";
-import { INLINE_TYPES } from "./graph";
+import { INLINE_TYPES, WAITING_TYPES } from "./graph";
 import { executeCodeNode } from "./code-step";
 import { imageRequestArgs, runVideoNode, systemPromptFor, type VideoRunContext } from "./media-args";
 import { imageCountOf, type MediaCharge, withMediaCharge } from "./media-billing";
@@ -996,7 +996,16 @@ const MEDIA_EXECUTORS: Record<
 };
 
 /** Every step type a run knows: the ones a worker runs here, and the ones that run in the transaction that reaches them (`graph.ts`). */
-export const STEP_TYPES: ReadonlySet<string> = new Set([...INLINE_TYPES, ...Object.keys(MEDIA_EXECUTORS), "agent", "ai", "code", "image-to-video", "video"]);
+export const STEP_TYPES: ReadonlySet<string> = new Set([
+    ...INLINE_TYPES,
+    ...WAITING_TYPES,
+    ...Object.keys(MEDIA_EXECUTORS),
+    "agent",
+    "ai",
+    "code",
+    "image-to-video",
+    "video",
+]);
 
 /** Runs one claimed step. A failure is an answer, not an exception, except where a paid call's own code throws. */
 export const runNode = async (actionContext: ActionContext, node: WorkflowNode, context: ExecutionContext, userId: string): Promise<NodeExecutionResult> => {

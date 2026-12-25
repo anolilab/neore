@@ -16324,6 +16324,12 @@
           "unique": false,
           "ref": "workflowExecutions"
         },
+        "held": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "input": {
           "kind": "any",
           "nullable": false,
@@ -16348,11 +16354,49 @@
           "optional": true,
           "unique": false
         },
+        "pool": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "prompt": {
           "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "question": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "allowText": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "choices": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "text": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "startedAt": {
           "kind": "number",
@@ -40092,6 +40136,13 @@
           "optional": false,
           "unique": false,
           "ref": "triggers"
+        },
+        "workflowExecutionId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "workflowExecutions"
         }
       },
       "indexes": {
@@ -41031,6 +41082,39 @@
               "literal": "\"timestamped\""
             }
           ]
+        },
+        "workflow": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "inputs": {
+              "kind": "record",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "key": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              }
+            },
+            "projectId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "projects"
+            }
+          }
         }
       },
       "indexes": {
@@ -43932,6 +44016,27 @@
           "unique": false,
           "ref": "projects"
         },
+        "repeatOf": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "executionId": {
+              "kind": "id",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "ref": "workflowExecutions"
+            },
+            "nodeId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "result": {
           "kind": "any",
           "nullable": false,
@@ -44020,6 +44125,19 @@
             }
           }
         },
+        "triggerId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "triggers"
+        },
+        "untrustedInputs": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -44081,6 +44199,48 @@
         "by_user": {
           "fields": [
             "userId"
+          ],
+          "unique": false
+        },
+        "by_user_and_status": {
+          "fields": [
+            "userId",
+            "status"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "workflowPools": {
+      "commitOrdered": false,
+      "fields": {
+        "limit": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "name": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_user_and_name": {
+          "fields": [
+            "userId",
+            "name"
           ],
           "unique": false
         }

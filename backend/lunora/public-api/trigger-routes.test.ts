@@ -67,6 +67,13 @@ const call = (scopes: ApiScopes, row: Record<string, unknown> = stored) => {
             case "triggers_functions:getTriggers": {
                 return [row];
             }
+            case "workflow_functions:listStartableWorkflows": {
+                return {
+                    continueCursor: "next",
+                    isDone: false,
+                    workflows: [{ description: null, id: "wf1", results: [{ name: "out" }], title: "Digest", updatedAt: 1 }],
+                };
+            }
             default: {
                 return null;
             }
@@ -152,6 +159,39 @@ describe("trigger routes", () => {
         expect(response.status).toBe(201);
         expect(await bodyOf(response)).toEqual({ id: "trg2", webhookSecret: "s3cret" });
         expect(calls.some((entry) => entry.name === "triggers_functions:createTrigger")).toBe(true);
+    });
+
+    it("names a workflow only for a key that may start one", async () => {
+        const target = { workflow: { inputs: { topic: "tides" }, workflowId: "wf1" } };
+        const create = json("POST", { model: "m", name: "Hook", type: "webhook", ...target });
+        const refused = call({ triggers: ["write"], workflows: ["read"] });
+        const responses = [await refused.request("/triggers", create), await refused.request("/triggers/trg1", json("PATCH", target))];
+
+        expect(responses.map((response) => response.status)).toEqual([403, 403]);
+        expect(refused.calls.some((entry) => entry.name.startsWith("triggers_functions:"))).toBe(false);
+
+        const { calls, request } = call({ triggers: ["write"], workflows: ["write"] });
+
+        const created = await request("/triggers", create);
+
+        expect(created.status).toBe(201);
+        expect(calls.find((entry) => entry.name === "triggers_functions:createTrigger")?.args).toMatchObject({
+            workflow: { inputs: { topic: "tides" }, projectId: "wf1" },
+        });
+    });
+
+    it("pages the workflows with the procedure's own cursor", async () => {
+        const { calls, request } = call({ workflows: ["read"] });
+        const { data, nextCursor } = (await bodyOf(await request("/workflows?limit=1"))) as { data: unknown[]; nextCursor: string };
+
+        expect(data).toEqual([{ description: null, id: "wf1", inputs: null, results: [{ name: "out", schema: null }], title: "Digest", updatedAt: 1 }]);
+
+        await request(`/workflows?limit=1&cursor=${nextCursor}`);
+
+        expect(calls.filter((entry) => entry.name.startsWith("workflow_")).map((entry) => entry.args)).toEqual([
+            { cursor: null, limit: 1 },
+            { cursor: "next", limit: 1 },
+        ]);
     });
 
     it("refuses an Idempotency-Key on create, so the secret is never stored for replay", async () => {

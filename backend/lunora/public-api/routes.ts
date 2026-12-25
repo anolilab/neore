@@ -58,9 +58,13 @@ import {
     zTriggerUpdateRequestSchema,
     zUsageQuerySchema,
     zUsageSchema,
+    zWorkflowRunDetailSchema,
+    zWorkflowRunRequestSchema,
+    zWorkflowRunSchema,
+    zWorkflowSchema,
 } from "./schemas";
 import type { ApiAction, ApiResource } from "./scopes";
-import { scopesToStrings } from "./scopes";
+import { hasScope, scopesToStrings } from "./scopes";
 import type { CollectedStream, StreamSource } from "./stream";
 import { collectStream, INTERRUPTED, pollStream, toNdjsonStream } from "./stream";
 import { shardContext } from "../lib/http-shard";
@@ -525,6 +529,7 @@ interface StoredTrigger {
     type: string;
     updatedAt: number;
     webhookSignatureScheme: string | null;
+    workflow: { inputs?: Record<string, string>; projectId: string } | null;
 }
 
 const findOwnTrigger = async (ctx: HttpActionCtx, triggerId: string) => {
@@ -583,6 +588,61 @@ const toPublicTrigger = (trigger: StoredTrigger) => {
         type: trigger.type,
         updatedAt: trigger.updatedAt,
         webhookSignatureScheme: trigger.webhookSignatureScheme,
+        workflow: trigger.workflow && { inputs: trigger.workflow.inputs ?? {}, workflowId: trigger.workflow.projectId },
+    };
+};
+
+/** The API's `workflow` under the names the procedures take. */
+const withWorkflowTarget = <T extends { workflow?: { inputs?: Record<string, string>; workflowId: string } | null }>(request: T) => {
+    const { workflow, ...rest } = request;
+
+    return { ...rest, ...(workflow && { workflow: { inputs: workflow.inputs, projectId: workflow.workflowId as Id<"projects"> } }) };
+};
+
+const listOwnWorkflows = async (ctx: HttpActionCtx, args: { cursor?: string | null; limit?: number; projectId?: Id<"projects"> }) => {
+    const { continueCursor, isDone, workflows } = await ctx.runQuery(api.workflow.functions.listStartableWorkflows, args);
+
+    return {
+        data: workflows.map(({ id, inputs, results, ...workflow }) => {
+            return {
+                ...workflow,
+                id: id as string,
+                inputs: (inputs as Record<string, unknown> | undefined) ?? null,
+                results: results.map(({ name, schema }) => {
+                    return { name, schema: (schema as Record<string, unknown> | undefined) ?? null };
+                }),
+            };
+        }),
+        nextCursor: encodeNativeCursor(continueCursor, isDone),
+    };
+};
+
+/** What a trigger starts is started for good: naming a workflow takes the scope that starts one. */
+const assertMayStartWorkflow = ({ identity }: Pick<RouteInput, "identity">, request: { workflow?: object | null }): void => {
+    if (request.workflow && !hasScope(identity.apiKeyScopes, "workflows", "write")) {
+        throw new PublicApiError("insufficient_scope", "This API key lacks the required scope: workflows:write.", { required: ["workflows:write"] });
+    }
+};
+
+interface StoredWorkflowRun {
+    _id: string;
+    completedAt?: number;
+    error?: string;
+    origin?: string;
+    projectId: string;
+    startedAt?: number;
+    status: string;
+}
+
+const toPublicWorkflowRun = (run: StoredWorkflowRun) => {
+    return {
+        completedAt: run.completedAt ?? null,
+        error: run.error ?? null,
+        id: run._id,
+        origin: run.origin ?? null,
+        startedAt: run.startedAt ?? null,
+        status: run.status,
+        workflowId: run.projectId,
     };
 };
 
@@ -1326,14 +1386,16 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         body: zTriggerCreateRequestSchema,
         description:
             "Creates the trigger disabled; enable it in the app. A webhook trigger answers with its `webhookSecret`, shown once and never again. For that reason a webhook create does not accept an `Idempotency-Key`; a schedule create does.",
-        handler: async ({ body, ctx }) => {
+        handler: async ({ body, ctx, identity }) => {
             const request = body as z.infer<typeof zTriggerCreateRequestSchema>;
+
+            assertMayStartWorkflow({ identity }, request);
 
             if (request.type === "webhook" && request.cronExpression !== undefined) {
                 throw new PublicApiError("invalid_request", WEBHOOK_CRON_MESSAGE);
             }
 
-            const created = await ctx.runMutation(api.triggers.functions.createTrigger, withFilterValues(request));
+            const created = await ctx.runMutation(api.triggers.functions.createTrigger, withWorkflowTarget(withFilterValues(request)));
 
             return { data: { id: created.triggerId, ...(created.webhookSecret && { webhookSecret: created.webhookSecret }) }, status: 201 };
         },
@@ -1366,6 +1428,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                             startedAt: execution.startedAt,
                             status: execution.status,
                             threadId: execution.threadId,
+                            workflowRunId: execution.workflowExecutionId,
                         };
                     }),
                 },
@@ -1386,6 +1449,9 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         handler: async (input) => {
             const triggerId = idParameter(input, "triggerId");
             const request = input.body as z.infer<typeof zTriggerUpdateRequestSchema>;
+
+            assertMayStartWorkflow(input, request);
+
             const trigger = await findOwnTrigger(input.ctx, triggerId);
 
             if (trigger.type === "webhook" && request.cronExpression !== undefined) {
@@ -1393,7 +1459,8 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             }
 
             await input.ctx.runMutation(api.triggers.functions.updateTrigger, {
-                ...withFilterValues(request),
+                ...withWorkflowTarget(withFilterValues(request)),
+                ...(request.workflow === null && { workflow: null }),
                 // Checked inside the mutation, so a trigger enabled after the read above is still refused.
                 requireDisabled: true,
                 triggerId: triggerId as Id<"triggers">,
@@ -1423,6 +1490,141 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         scopes: [["triggers", "write"]],
         summary: "Delete a trigger",
         tag: "Triggers",
+    },
+    {
+        handler: async ({ ctx, query }) => {
+            return { data: await listOwnWorkflows(ctx, { cursor: decodeNativeCursor(query["cursor"]), limit: parseLimit(query["limit"]) }) };
+        },
+        method: "get",
+        operationId: "listWorkflows",
+        path: "/workflows",
+        query: zListQuerySchema,
+        response: zPage(zWorkflowSchema),
+        scopes: [["workflows", "read"]],
+        summary: "List workflows",
+        tag: "Workflows",
+    },
+    {
+        handler: async (input) => {
+            const { data } = await listOwnWorkflows(input.ctx, { projectId: idParameter(input, "workflowId") as Id<"projects"> });
+            const [workflow] = data;
+
+            if (!workflow) {
+                throw new PublicApiError("not_found", "Workflow not found.");
+            }
+
+            return { data: workflow };
+        },
+        method: "get",
+        operationId: "getWorkflow",
+        path: "/workflows/{workflowId}",
+        response: zWorkflowSchema,
+        scopes: [["workflows", "read"]],
+        summary: "Get a workflow, its inputs and its results",
+        tag: "Workflows",
+    },
+    {
+        body: zWorkflowRunRequestSchema,
+        description:
+            "Starts a run and answers at once; follow it with `GET /workflow-runs/{runId}`. At most 3 runs are open at a time: a further one is `pending` until one ends. A step that asks a question waits for the owner in the app.",
+        handler: async (input) => {
+            const { inputs } = input.body as z.infer<typeof zWorkflowRunRequestSchema>;
+            const { executionId } = await input.ctx.runAction(api.workflow.functions.startWorkflow, {
+                inputs: inputs as Record<string, never> | undefined,
+                origin: "api",
+                projectId: idParameter(input, "workflowId") as Id<"projects">,
+            });
+
+            return { data: { id: executionId }, status: 202 };
+        },
+        method: "post",
+        operationId: "runWorkflow",
+        path: "/workflows/{workflowId}/runs",
+        response: z.object({ id: z.string() }),
+        scopes: [["workflows", "write"]],
+        successStatus: 202,
+        summary: "Run a workflow",
+        tag: "Workflows",
+    },
+    {
+        description: "Newest first.",
+        handler: async (input) => {
+            const page = await input.ctx.runQuery(api.workflow.functions.listExecutions, {
+                paginationOpts: { cursor: decodeNativeCursor(input.query["cursor"]), numItems: parseLimit(input.query["limit"]) },
+                projectId: idParameter(input, "workflowId") as Id<"projects">,
+            });
+
+            return {
+                data: {
+                    data: (page.page as StoredWorkflowRun[]).map((run) => toPublicWorkflowRun(run)),
+                    nextCursor: encodeNativeCursor(page.continueCursor, page.isDone),
+                },
+            };
+        },
+        method: "get",
+        operationId: "listWorkflowRuns",
+        path: "/workflows/{workflowId}/runs",
+        query: zListQuerySchema,
+        response: zPage(zWorkflowRunSchema),
+        scopes: [["workflows", "read"]],
+        summary: "List a workflow's runs",
+        tag: "Workflows",
+    },
+    {
+        handler: async (input) => {
+            const executionId = idParameter(input, "runId") as Id<"workflowExecutions">;
+            const [run, steps] = await Promise.all([
+                input.ctx.runQuery(api.workflow.functions.getExecution, { executionId }),
+                input.ctx.runQuery(api.workflow.functions.listNodeExecutions, { executionId }),
+            ]);
+
+            if (!run) {
+                throw new PublicApiError("not_found", "Workflow run not found.");
+            }
+
+            return {
+                data: {
+                    ...toPublicWorkflowRun(run as StoredWorkflowRun),
+                    inputs: run.inputs ?? null,
+                    result: (run.result as Record<string, unknown> | undefined) ?? null,
+                    steps: steps.map((step) => {
+                        return {
+                            completedAt: step.completedAt ?? null,
+                            error: step.error ?? null,
+                            id: step.nodeId,
+                            startedAt: step.startedAt ?? null,
+                            status: step.status,
+                            type: step.nodeType,
+                        };
+                    }),
+                    waitingForAnswer: steps.some((step) => step.status === "waiting" && step.question !== undefined),
+                },
+            };
+        },
+        method: "get",
+        operationId: "getWorkflowRun",
+        path: "/workflow-runs/{runId}",
+        response: zWorkflowRunDetailSchema,
+        scopes: [["workflows", "read"]],
+        summary: "Get a workflow run, its steps and its result",
+        tag: "Workflows",
+    },
+    {
+        description: "Steps that already work finish and keep their results; nothing new starts. `cancelled` is false when the run had already ended.",
+        handler: async (input) => {
+            return {
+                data: await input.ctx.runMutation(api.workflow.functions.cancelExecution, {
+                    executionId: idParameter(input, "runId") as Id<"workflowExecutions">,
+                }),
+            };
+        },
+        method: "post",
+        operationId: "cancelWorkflowRun",
+        path: "/workflow-runs/{runId}/cancel",
+        response: z.object({ cancelled: z.boolean() }),
+        scopes: [["workflows", "write"]],
+        summary: "Stop a workflow run",
+        tag: "Workflows",
     },
 ];
 
