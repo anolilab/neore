@@ -26,6 +26,7 @@ use crate::actions::{
 };
 use crate::approval::{Answer, Prompt, PromptBody, Prompts, SandboxState};
 use crate::browser_call;
+use crate::computer_skills;
 use crate::envelope::{self, Domain, NonceSet, Signed};
 use crate::global_instructions;
 use crate::install::{Bundle, Root};
@@ -1020,13 +1021,11 @@ impl DeviceState {
         // A copy, so the lock is not held while an instruction-file plan touches the home folder: a hung mount there
         // would otherwise stall `replanned_since`, which takes this lock under `save_lock`, and every settings update.
         let mcp_tools = self.mcp_tools.lock().unwrap().clone();
-        // Only a click in a project's settings starts an instruction-file call, and the prompt says the agent did not ask: one
+        // Only a click in the app's settings starts an instruction-file or skill call, and the prompt says the agent did not ask: one
         // that names a chat is refused before it is shown. The backend never signs one (`createDeviceCall`).
-        let planned = if global_instructions::is_global_instructions_tool(&call.tool)
-            && call.thread_id.is_some()
-        {
+        let planned = if is_settings_tool(&call.tool) && call.thread_id.is_some() {
             Err(format!(
-                "{} is started only from a project's settings, never by a chat",
+                "{} is started only from the settings, never by a chat",
                 call.tool
             ))
         } else {
@@ -1597,7 +1596,13 @@ fn drop_rules_of_changed_servers(
 pub fn can_always_allow(tool: &str) -> bool {
     !matches!(tool, "shell_run" | "fs_write")
         && !tool.starts_with("browser_")
-        && !global_instructions::is_global_instructions_tool(tool)
+        && !is_settings_tool(tool)
+}
+
+/// The tools that read the person's own files outside every shared folder, for a click in the app's settings.
+fn is_settings_tool(tool: &str) -> bool {
+    global_instructions::is_global_instructions_tool(tool)
+        || computer_skills::is_computer_skills_tool(tool)
 }
 
 /// `(skip the prompt, offer "Always allow")` for one call. Only a read-only tool
@@ -1692,6 +1697,11 @@ fn plan(
             .map(Action::GlobalInstructions);
     }
 
+    if computer_skills::is_computer_skills_tool(tool) {
+        return computer_skills::plan(tool, input, actions::canonical_home(), &roots)
+            .map(Action::ComputerSkills);
+    }
+
     if let Some(planned) = plan_builtin(tool, input, &roots, shell) {
         return planned;
     }
@@ -1784,7 +1794,10 @@ fn run_action(
     decision: &'static str,
     (pairing, chat): (&Pairing, Option<&str>),
 ) -> Outcome {
-    if matches!(action, Action::GlobalInstructions(_)) {
+    if matches!(
+        action,
+        Action::ComputerSkills(_) | Action::GlobalInstructions(_)
+    ) {
         return read_outside_settings_lock(
             state,
             decision,
@@ -2596,6 +2609,28 @@ mod tests {
         assert!(plan(
             "instructions_read",
             &json!({ "files": ["/etc/passwd"] }),
+            &settings,
+            &HashMap::new()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn skill_reads_always_ask_and_need_no_shared_folder() {
+        let rules = vec!["skills_list".to_owned(), "skills_read".to_owned()];
+
+        assert_eq!(decide("skills_list", false, true, &rules), (false, false));
+        assert_eq!(decide("skills_read", false, true, &rules), (false, false));
+
+        let settings = Settings::default();
+
+        assert!(matches!(
+            plan("skills_list", &json!({}), &settings, &HashMap::new()),
+            Ok(Action::ComputerSkills(_))
+        ));
+        assert!(plan(
+            "skills_read",
+            &json!({ "skills": [{ "folder": "claude", "name": "../.." }] }),
             &settings,
             &HashMap::new()
         )
