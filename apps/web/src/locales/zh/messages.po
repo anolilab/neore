@@ -512,7 +512,9 @@ msgid "{0, plural, one {# thread} other {# threads}}, {1}"
 msgstr "{0, plural, other {# 个对话}}，{1}"
 
 #. placeholder {0}: stats.estimatedTokens
+#. placeholder {0}: step.usage.totalTokens
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "{0, plural, one {# token} other {# tokens}}"
 msgstr "{0, plural, other {# 个 token}}"
 
@@ -1575,6 +1577,10 @@ msgstr "{name} — AI 文本生成模型 | Neore"
 msgid "{name} — AI Video Generation Model | Neore"
 msgstr "{name} — AI 视频生成模型 | Neore"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{name} ({limit} at once)"
+msgstr "{name}（同时 {limit} 个）"
+
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{name} added to starred"
 msgstr "已将 {name} 加入星标"
@@ -1712,6 +1718,10 @@ msgstr "{overflowCount, plural, other {另外 # 位用户}}"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# 页}}"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{pool} (one at a time)"
+msgstr "{pool}（一次一个）"
 
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
@@ -3201,6 +3211,7 @@ msgstr "每月活动"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Add"
 msgstr "添加"
 
@@ -3242,6 +3253,10 @@ msgstr "添加模型..."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a note"
 msgstr "添加笔记"
+
+#: src/features/workflow/components/run/question-card.tsx
+msgid "Add a note (optional)"
+msgstr "添加备注（可选）"
 
 #: src/features/chat/thread/ask-user-questions.tsx
 msgid "Add a note (optional)…"
@@ -6035,6 +6050,10 @@ msgstr "返回设置分区"
 msgid "Back to the list"
 msgstr "返回列表"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Back to the workflow"
+msgstr "返回工作流"
+
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
 msgstr "返回工作流"
@@ -7146,6 +7165,7 @@ msgstr "加拿大"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 #: src/features/workflow/components/run-inputs-dialog.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "取消"
@@ -7192,8 +7212,8 @@ msgstr "取消克隆"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Cancelled"
 msgstr "已取消"
 
@@ -9111,8 +9131,8 @@ msgstr "已完成"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/goal-list.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Completed"
 msgstr "已完成"
 
@@ -10052,6 +10072,10 @@ msgstr "复制"
 msgid "Copy {0} to clipboard"
 msgstr "复制 {0} 到剪贴板"
 
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Copy {label}"
+msgstr "复制{label}"
+
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Copy as Markdown"
 msgstr "复制为 Markdown"
@@ -10436,6 +10460,10 @@ msgstr "无法确认你正在编辑的是此 {requestNoun} 的哪个版本。请
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "无法连接到服务器。"
+
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Could not copy"
+msgstr "无法复制"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
@@ -12154,11 +12182,12 @@ msgstr "删除“{pendingDeleteTitle}”？"
 
 #. placeholder {0}: bot.name
 #. placeholder {0}: model.name
-#. placeholder {0}: server.name
+#. placeholder {0}: pool.name
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/skills/components/skill-item.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Delete {0}"
 msgstr "删除 {0}"
 
@@ -13909,6 +13938,10 @@ msgstr "编辑 {0} 的 OAuth 客户端"
 msgid "Edit the reply..."
 msgstr "编辑回复..."
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Edit the result"
+msgstr "编辑结果"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Edit this {requestNoun}"
 msgstr "编辑此{requestNoun}"
@@ -15531,8 +15564,8 @@ msgstr "失败"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Failed"
 msgstr "失败"
 
@@ -18184,6 +18217,10 @@ msgstr "返回"
 msgid "Go on after a while or at a time"
 msgstr "在一段时间后或指定时间继续"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Go on from here in a new run"
+msgstr "从这里开始新的运行"
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -20220,6 +20257,7 @@ msgstr "输入 token"
 msgid "Input:"
 msgstr "输入："
 
+#: src/features/workflow/components/run/run-page.tsx
 #: src/features/workflow/types/index.ts
 msgid "Inputs"
 msgstr "输入"
@@ -20355,6 +20393,10 @@ msgstr "给 AI 的指令..."
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "指令不能超过 {INSTRUCTIONS_MAX} 个字符"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Instructions sent"
+msgstr "已发送的指令"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "integrations"
@@ -22303,6 +22345,7 @@ msgid "Loading roles…"
 msgstr "正在加载角色…"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Loading run…"
 msgstr "正在加载运行…"
 
@@ -22355,6 +22398,10 @@ msgstr "正在加载已关联的拉取请求…"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Loading the preview…"
 msgstr "正在加载预览…"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Loading the result…"
+msgstr "正在加载结果…"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
@@ -23023,6 +23070,10 @@ msgstr "管理参与者"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Manage Publication"
 msgstr "管理发布"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Manage shared limits…"
+msgstr "管理共享限制…"
 
 #: src/features/billing/components/personal-plan-card.tsx
 msgid "Manage subscription"
@@ -24745,6 +24796,10 @@ msgstr "名称不能超过 {SKILL_NAME_MAX} 个字符"
 msgid "Name must be at most 32 characters"
 msgstr "名称最多 32 个字符"
 
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Name of a new limit"
+msgstr "新限制的名称"
+
 #. placeholder {0}: tag.name
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
@@ -26365,6 +26420,7 @@ msgstr "无"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 #: src/features/chat/thread/ask-user-questions.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/workflow/components/nodes/pool-select.tsx
 msgid "None"
 msgstr "无"
 
@@ -27603,6 +27659,10 @@ msgstr "打开任务"
 msgid "Open terminal"
 msgstr "打开终端"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Open the agent's chat"
+msgstr "打开智能体的聊天"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
 msgstr "打开智能体的对话"
@@ -27687,6 +27747,10 @@ msgstr "请在桌面应用中打开此聊天"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "请单独打开此模型的聊天，以接管它的浏览器。"
+
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+msgid "Open this run"
+msgstr "打开此运行"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28948,8 +29012,8 @@ msgstr "画笔"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Pending"
 msgstr "待处理"
 
@@ -30642,6 +30706,8 @@ msgid "Query usage analytics and costs"
 msgstr "查询用量分析和成本"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/workflow/components/run/question-card.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/types/index.ts
 msgid "Question"
 msgstr "问题"
@@ -30682,7 +30748,7 @@ msgstr "排队消息——当前回复完成后发送"
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Queued"
 msgstr "排队中"
 
@@ -32470,6 +32536,7 @@ msgstr "换肤"
 
 #: src/features/evals/components/run-detail.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "结果"
@@ -32481,6 +32548,10 @@ msgstr "结果具有固定字段"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
 msgstr "结果未送达"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Result of the run"
+msgstr "运行结果"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Result per server"
@@ -33015,6 +33086,10 @@ msgstr "在每个用例上运行一个技能，或一个带系统提示词的模
 msgid "Run again"
 msgstr "再次运行"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Run again from here"
+msgstr "从这里重新运行"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Run as bot (optional)"
 msgstr "以机器人身份运行（可选）"
@@ -33052,6 +33127,10 @@ msgstr "运行历史"
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "Run it again"
 msgstr "再次运行"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Run not found"
+msgstr "未找到运行"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Run one in the cloud"
@@ -33104,8 +33183,8 @@ msgstr "运行你的工作流后，可在此查看执行历史。"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Running"
 msgstr "运行中"
 
@@ -34441,6 +34520,7 @@ msgstr "发送并打开下一个对话"
 
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Send answer"
 msgstr "发送回答"
 
@@ -34979,6 +35059,14 @@ msgstr "共享的对话"
 msgid "Shared folders and local servers…"
 msgstr "共享文件夹和本地服务器…"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Shared limit"
+msgstr "共享限制"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Shared limits"
+msgstr "共享限制"
+
 #: src/routes/(public)/p/$token.tsx
 msgid "Shared page"
 msgstr "共享的页面"
@@ -35110,6 +35198,7 @@ msgstr "聊天等待你的回复或批准时在应用内显示提醒。"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
+#: src/features/workflow/components/run/value-view.tsx
 msgid "Show all"
 msgstr "显示全部"
 
@@ -35784,7 +35873,7 @@ msgstr "跳过导览"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "已跳过"
 
@@ -36733,6 +36822,10 @@ msgstr "已开始新对话：所延续的对话已通过公开链接分享"
 msgid "started a new chat: the one it continues was moved, deleted or changed"
 msgstr "已开始新对话：所延续的对话已被移动、删除或更改"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Started from an earlier run"
+msgstr "从之前的运行开始"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Started here"
 msgstr "从此处开始"
@@ -36877,8 +36970,18 @@ msgstr "步骤"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Steps"
 msgstr "步数"
+
+#. placeholder {0}: pool.name
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps at once for {0}"
+msgstr "{0} 的并行步骤数"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps with the same limit take turns: only so many of them work at once, over all your runs."
+msgstr "具有相同限制的步骤会轮流运行：在你的所有运行中，同时只有这么多步骤工作。"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
@@ -36919,6 +37022,7 @@ msgstr "股票"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Stop"
 msgstr "停止"
 
@@ -37036,8 +37140,8 @@ msgstr "正在停止后台命令…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Stopping…"
 msgstr "正在停止…"
 
@@ -40279,6 +40383,10 @@ msgstr "无法加载规则文件。"
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "规则文件夹中还有 {0, plural, other {# 个}}文件未在此列表中显示。"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "The run could not be loaded"
+msgstr "无法加载此次运行"
+
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "The run fails when its result does not have these fields."
 msgstr "如果结果没有这些字段，运行将失败。"
@@ -41426,6 +41534,7 @@ msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "This is not valid JSON."
 msgstr "这不是有效的 JSON。"
 
@@ -41746,6 +41855,10 @@ msgstr "此审查过长，无法保留：最多包含 100 条评论和约 1 MB �
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "此运行已不可用。"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "This run starts when one of your open runs ends."
+msgstr "当你的某个进行中的运行结束后，此运行将开始。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -42933,6 +43046,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
 msgstr "重试"
 
@@ -44955,6 +45069,7 @@ msgstr "请等待回复完成后再重试。"
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Waiting"
 msgstr "等待中"
 
@@ -45853,6 +45968,10 @@ msgstr "工作流画布"
 msgid "Workflow not found"
 msgstr "未找到工作流"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Workflow run"
+msgstr "工作流运行"
+
 #: src/features/workflow/hooks/use-workflow.ts
 msgid "Workflow run failed"
 msgstr "工作流运行失败"
@@ -46523,6 +46642,7 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "你的账号及所有相关数据正在被删除，此操作无法取消。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
 msgstr "你的回答"
 
@@ -47076,6 +47196,10 @@ msgstr "你未保存的版本"
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "未发送的草稿已从此浏览器中清除。你的聊天安全保存在账户中。"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Your version of the result"
+msgstr "你的结果版本"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."

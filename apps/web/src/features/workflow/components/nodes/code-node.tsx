@@ -10,6 +10,7 @@ import type { CodeNodeData } from "../../types";
 import NODE_CONFIGS from "../../types";
 import CodemirrorCompact from "../codemirror-compact";
 import BaseNode from "./base-node";
+import PoolSelect from "./pool-select";
 import ResultTypeSection from "./result-type-section";
 
 const LANGUAGES = [
@@ -87,6 +88,12 @@ const CodeNodeComponent = (props: NodeProps<Node<CodeNodeData>>) => {
                         updateNode(id, { outputSchema });
                     }}
                     schema={data.outputSchema}
+                />
+                <PoolSelect
+                    onChange={(pool) => {
+                        updateNode(id, { pool });
+                    }}
+                    pool={data.pool}
                 />
             </div>
         </BaseNode>

@@ -512,7 +512,9 @@ msgid "{0, plural, one {# thread} other {# threads}}, {1}"
 msgstr "{0, plural, other {# 件のスレッド}}、{1}"
 
 #. placeholder {0}: stats.estimatedTokens
+#. placeholder {0}: step.usage.totalTokens
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "{0, plural, one {# token} other {# tokens}}"
 msgstr "{0, plural, other {# トークン}}"
 
@@ -1575,6 +1577,10 @@ msgstr "{name} — AI テキスト生成モデル | Neore"
 msgid "{name} — AI Video Generation Model | Neore"
 msgstr "{name} — AI 動画生成モデル | Neore"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{name} ({limit} at once)"
+msgstr "{name}（同時に {limit} 件）"
+
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 msgid "{name} added to starred"
 msgstr "{name} をスター付きに追加しました"
@@ -1712,6 +1718,10 @@ msgstr "{overflowCount, plural, other {ほか # 人のユーザー}}"
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{pages, plural, one {# page} other {# pages}}"
 msgstr "{pages, plural, other {# ページ}}"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "{pool} (one at a time)"
+msgstr "{pool}（1 件ずつ）"
 
 #: ../../packages/ui/src/components/calendar.tsx
 msgid "{prefixed}, selected"
@@ -3201,6 +3211,7 @@ msgstr "月別アクティビティ"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Add"
 msgstr "追加"
 
@@ -3242,6 +3253,10 @@ msgstr "モデルを追加..."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Add a note"
 msgstr "メモを追加"
+
+#: src/features/workflow/components/run/question-card.tsx
+msgid "Add a note (optional)"
+msgstr "メモを追加（任意）"
 
 #: src/features/chat/thread/ask-user-questions.tsx
 msgid "Add a note (optional)…"
@@ -6035,6 +6050,10 @@ msgstr "設定セクションに戻る"
 msgid "Back to the list"
 msgstr "一覧に戻る"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Back to the workflow"
+msgstr "ワークフローに戻る"
+
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
 msgstr "ワークフローに戻る"
@@ -7146,6 +7165,7 @@ msgstr "カナダ"
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 #: src/features/workflow/components/run-inputs-dialog.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/routes/auth/extension.tsx
 msgid "Cancel"
 msgstr "キャンセル"
@@ -7192,8 +7212,8 @@ msgstr "クローンをキャンセル"
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/evals/components/run-status.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Cancelled"
 msgstr "キャンセル済み"
 
@@ -9111,8 +9131,8 @@ msgstr "完了"
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/goal-form-dialog.tsx
 #: src/features/tasks/components/goal-list.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Completed"
 msgstr "完了"
 
@@ -10052,6 +10072,10 @@ msgstr "コピー"
 msgid "Copy {0} to clipboard"
 msgstr "{0} をクリップボードにコピー"
 
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Copy {label}"
+msgstr "{label}をコピー"
+
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Copy as Markdown"
 msgstr "Markdown としてコピー"
@@ -10436,6 +10460,10 @@ msgstr "この {requestNoun} のどのバージョンを編集しているか確
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "サーバーに接続できませんでした。"
+
+#: src/features/workflow/components/run/value-view.tsx
+msgid "Could not copy"
+msgstr "コピーできませんでした"
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Could not copy automatically. Copy the snapshot link below."
@@ -12154,11 +12182,12 @@ msgstr "「{pendingDeleteTitle}」を削除しますか？"
 
 #. placeholder {0}: bot.name
 #. placeholder {0}: model.name
-#. placeholder {0}: server.name
+#. placeholder {0}: pool.name
 #: src/features/local-models/components/ollama-model-manager.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/skills/components/skill-item.tsx
+#: src/features/workflow/components/shared-limits-dialog.tsx
 msgid "Delete {0}"
 msgstr "{0} を削除"
 
@@ -13909,6 +13938,10 @@ msgstr "{0} の OAuth クライアントを編集"
 msgid "Edit the reply..."
 msgstr "返信を編集..."
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Edit the result"
+msgstr "結果を編集"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Edit this {requestNoun}"
 msgstr "この{requestNoun}を編集"
@@ -15531,8 +15564,8 @@ msgstr "不合格"
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Failed"
 msgstr "失敗"
 
@@ -18184,6 +18217,10 @@ msgstr "戻る"
 msgid "Go on after a while or at a time"
 msgstr "一定時間後または指定日時に続行"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Go on from here in a new run"
+msgstr "ここから新しい実行で続ける"
+
 #: src/features/marketing/landing-chat/header-parts.tsx
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
@@ -20220,6 +20257,7 @@ msgstr "入力トークン"
 msgid "Input:"
 msgstr "入力:"
 
+#: src/features/workflow/components/run/run-page.tsx
 #: src/features/workflow/types/index.ts
 msgid "Inputs"
 msgstr "入力"
@@ -20355,6 +20393,10 @@ msgstr "AI への指示..."
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "指示は {INSTRUCTIONS_MAX} 文字以内で入力してください"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Instructions sent"
+msgstr "送信した指示"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "integrations"
@@ -22303,6 +22345,7 @@ msgid "Loading roles…"
 msgstr "ロールを読み込み中…"
 
 #: src/features/evals/components/run-detail.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Loading run…"
 msgstr "実行を読み込んでいます…"
 
@@ -22355,6 +22398,10 @@ msgstr "リンクされたプルリクエストを読み込み中…"
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Loading the preview…"
 msgstr "プレビューを読み込み中…"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Loading the result…"
+msgstr "結果を読み込んでいます…"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "Loading the sub-agent's requests…"
@@ -23023,6 +23070,10 @@ msgstr "参加者を管理"
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Manage Publication"
 msgstr "公開を管理"
+
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Manage shared limits…"
+msgstr "共有の上限を管理…"
 
 #: src/features/billing/components/personal-plan-card.tsx
 msgid "Manage subscription"
@@ -24745,6 +24796,10 @@ msgstr "名前は {SKILL_NAME_MAX} 文字以内で入力してください"
 msgid "Name must be at most 32 characters"
 msgstr "名前は 32 文字以内で入力してください"
 
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Name of a new limit"
+msgstr "新しい上限の名前"
+
 #. placeholder {0}: tag.name
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Name of tag {0}"
@@ -26365,6 +26420,7 @@ msgstr "なし"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 #: src/features/chat/thread/ask-user-questions.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/workflow/components/nodes/pool-select.tsx
 msgid "None"
 msgstr "なし"
 
@@ -27603,6 +27659,10 @@ msgstr "タスクを開く"
 msgid "Open terminal"
 msgstr "ターミナルを開く"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Open the agent's chat"
+msgstr "エージェントのチャットを開く"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
 msgstr "エージェントの会話を開く"
@@ -27687,6 +27747,10 @@ msgstr "このチャットをデスクトップアプリで開いてください
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "このモデルのブラウザーを操作するには、このモデルのチャットを単独で開いてください。"
+
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
+msgid "Open this run"
+msgstr "この実行を開く"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28948,8 +29012,8 @@ msgstr "ペン"
 
 #: src/features/develop/components/checks-tab.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Pending"
 msgstr "保留中"
 
@@ -30642,6 +30706,8 @@ msgid "Query usage analytics and costs"
 msgstr "使用状況の分析とコストを照会"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/workflow/components/run/question-card.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/types/index.ts
 msgid "Question"
 msgstr "質問"
@@ -30682,7 +30748,7 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Queued"
 msgstr "待機中"
 
@@ -32470,6 +32536,7 @@ msgstr "リスタイル"
 
 #: src/features/evals/components/run-detail.tsx
 #: src/features/workflow/components/nodes/output-node.tsx
+#: src/features/workflow/components/run/run-step.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Result"
 msgstr "結果"
@@ -32481,6 +32548,10 @@ msgstr "結果のフィールドを固定"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Result not delivered"
 msgstr "結果は配信されませんでした"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Result of the run"
+msgstr "実行の結果"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Result per server"
@@ -33015,6 +33086,10 @@ msgstr "各ケースに対して、スキル、またはシステムプロンプ
 msgid "Run again"
 msgstr "もう一度実行"
 
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Run again from here"
+msgstr "ここから再実行"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Run as bot (optional)"
 msgstr "ボットとして実行（任意）"
@@ -33052,6 +33127,10 @@ msgstr "実行履歴"
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "Run it again"
 msgstr "もう一度実行"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Run not found"
+msgstr "実行が見つかりません"
 
 #: src/features/marketing/coding-agents/coding-agents-page.tsx
 msgid "Run one in the cloud"
@@ -33104,8 +33183,8 @@ msgstr "ワークフローを実行すると、ここに実行履歴が表示さ
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-status.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Running"
 msgstr "実行中"
 
@@ -34441,6 +34520,7 @@ msgstr "送信して次のスレッドを開く"
 
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Send answer"
 msgstr "回答を送信"
 
@@ -34979,6 +35059,14 @@ msgstr "共有された会話"
 msgid "Shared folders and local servers…"
 msgstr "共有フォルダーとローカルサーバー…"
 
+#: src/features/workflow/components/nodes/pool-select.tsx
+msgid "Shared limit"
+msgstr "共有の上限"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Shared limits"
+msgstr "共有の上限"
+
 #: src/routes/(public)/p/$token.tsx
 msgid "Shared page"
 msgstr "共有されたページ"
@@ -35110,6 +35198,7 @@ msgstr "チャットがあなたの返答または承認を待っているとき
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
+#: src/features/workflow/components/run/value-view.tsx
 msgid "Show all"
 msgstr "すべて表示"
 
@@ -35784,7 +35873,7 @@ msgstr "ツアーをスキップ"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Skipped"
 msgstr "スキップ済み"
 
@@ -36733,6 +36822,10 @@ msgstr "新しいチャットを開始: 続行先のチャットは公開リン�
 msgid "started a new chat: the one it continues was moved, deleted or changed"
 msgstr "新しいチャットを開始: 続行先のチャットが移動、削除、または変更されました"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Started from an earlier run"
+msgstr "以前の実行から開始"
+
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Started here"
 msgstr "ここで開始"
@@ -36877,8 +36970,18 @@ msgstr "ステップ"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Steps"
 msgstr "ステップ数"
+
+#. placeholder {0}: pool.name
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps at once for {0}"
+msgstr "{0} の同時ステップ数"
+
+#: src/features/workflow/components/shared-limits-dialog.tsx
+msgid "Steps with the same limit take turns: only so many of them work at once, over all your runs."
+msgstr "同じ上限のステップは交代で動きます。すべての実行を通じて、同時に動くのはその数までです。"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
@@ -36919,6 +37022,7 @@ msgstr "株式"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Stop"
 msgstr "停止"
 
@@ -37036,8 +37140,8 @@ msgstr "バックグラウンドのコマンドを停止しています…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
-#: src/features/workflow/components/canvas/execution-history-panel.tsx
 #: src/features/workflow/components/canvas/workflow-controls.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Stopping…"
 msgstr "停止中…"
 
@@ -40279,6 +40383,10 @@ msgstr "ルールファイルを読み込めませんでした。"
 msgid "The rules folder holds {0, plural, one {# more file} other {# more files}} than this list shows."
 msgstr "ルールフォルダーには、この一覧に表示されているより{0, plural, other {# 個}}多くのファイルがあります。"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "The run could not be loaded"
+msgstr "実行を読み込めませんでした"
+
 #: src/features/workflow/components/nodes/output-node.tsx
 msgid "The run fails when its result does not have these fields."
 msgstr "結果にこれらのフィールドがない場合、実行は失敗します。"
@@ -41426,6 +41534,7 @@ msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
 
 #: src/features/workflow/components/nodes/schema-editor.tsx
+#: src/features/workflow/components/run/run-step.tsx
 msgid "This is not valid JSON."
 msgstr "有効な JSON ではありません。"
 
@@ -41746,6 +41855,10 @@ msgstr "このレビューは長すぎて保持できません。保持できる
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "この実行は利用できなくなりました。"
+
+#: src/features/workflow/components/run/run-page.tsx
+msgid "This run starts when one of your open runs ends."
+msgstr "進行中の実行のいずれかが終了すると、この実行が始まります。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -42933,6 +43046,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
+#: src/features/workflow/components/run/run-page.tsx
 msgid "Try again"
 msgstr "再試行"
 
@@ -44955,6 +45069,7 @@ msgstr "返信が終わるまで待ってから、もう一度お試しくださ
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
+#: src/features/workflow/utils/run-status.tsx
 msgid "Waiting"
 msgstr "保留中"
 
@@ -45853,6 +45968,10 @@ msgstr "ワークフローキャンバス"
 msgid "Workflow not found"
 msgstr "ワークフローが見つかりません"
 
+#: src/features/workflow/components/run/run-page.tsx
+msgid "Workflow run"
+msgstr "ワークフローの実行"
+
 #: src/features/workflow/hooks/use-workflow.ts
 msgid "Workflow run failed"
 msgstr "ワークフローの実行に失敗しました"
@@ -46523,6 +46642,7 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "アカウントと関連するすべてのデータを削除しています。この操作は取り消せません。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/workflow/components/run/question-card.tsx
 msgid "Your answer"
 msgstr "あなたの回答"
 
@@ -47076,6 +47196,10 @@ msgstr "未保存のバージョン"
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
 msgstr "未送信の下書きはこのブラウザから削除されました。チャットはアカウントに安全に保存されています。"
+
+#: src/features/workflow/components/run/run-step.tsx
+msgid "Your version of the result"
+msgstr "あなたが編集した結果"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."

@@ -48,6 +48,7 @@ export interface BaseNodeData {
     label: string;
     /** User-locked state – prevents edits when true */
     locked?: boolean;
+    pool?: string; // The shared limit the step takes turns under
 }
 
 // Text node - input or transform text

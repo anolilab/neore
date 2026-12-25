@@ -84,6 +84,7 @@ import { Route as chatWorkflowSharedTokenRouteImport } from './routes/(chat)/wor
 import { Route as ShortcutPagesInviteTokenRouteImport } from './routes/_shortcut/pages/invite.$token'
 import { Route as AuthAcceptInvitationInvitationIdIndexRouteImport } from './routes/auth/accept-invitation/$invitationId/index'
 import { Route as DashboardSettingsConnectorsCallbackRouteImport } from './routes/dashboard/settings/connectors/callback'
+import { Route as chatWorkflowWorkflowIdRunsRunIdRouteImport } from './routes/(chat)/workflow/$workflowId_.runs.$runId'
 
 const chatRouteRoute = chatRouteRouteImport.update({
   id: '/(chat)',
@@ -462,6 +463,12 @@ const DashboardSettingsConnectorsCallbackRoute =
     path: '/settings/connectors/callback',
     getParentRoute: () => DashboardRouteRoute,
   } as any)
+const chatWorkflowWorkflowIdRunsRunIdRoute =
+  chatWorkflowWorkflowIdRunsRunIdRouteImport.update({
+    id: '/$workflowId_/runs/$runId',
+    path: '/$workflowId/runs/$runId',
+    getParentRoute: () => chatWorkflowRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof publicIndexRoute
@@ -537,6 +544,7 @@ export interface FileRoutesByFullPath {
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId/': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/workflow/$workflowId/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof publicIndexRoute
@@ -606,6 +614,7 @@ export interface FileRoutesByTo {
   '/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/workflow/$workflowId/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -684,6 +693,7 @@ export interface FileRoutesById {
   '/_shortcut/pages/invite/$token': typeof ShortcutPagesInviteTokenRoute
   '/dashboard/settings/connectors/callback': typeof DashboardSettingsConnectorsCallbackRoute
   '/auth/accept-invitation/$invitationId/': typeof AuthAcceptInvitationInvitationIdIndexRoute
+  '/(chat)/workflow/$workflowId_/runs/$runId': typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -761,6 +771,7 @@ export interface FileRouteTypes {
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId/'
+    | '/workflow/$workflowId/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -830,6 +841,7 @@ export interface FileRouteTypes {
     | '/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId'
+    | '/workflow/$workflowId/runs/$runId'
   id:
     | '__root__'
     | '/(chat)'
@@ -907,6 +919,7 @@ export interface FileRouteTypes {
     | '/_shortcut/pages/invite/$token'
     | '/dashboard/settings/connectors/callback'
     | '/auth/accept-invitation/$invitationId/'
+    | '/(chat)/workflow/$workflowId_/runs/$runId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1468,6 +1481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsConnectorsCallbackRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/(chat)/workflow/$workflowId_/runs/$runId': {
+      id: '/(chat)/workflow/$workflowId_/runs/$runId'
+      path: '/$workflowId/runs/$runId'
+      fullPath: '/workflow/$workflowId/runs/$runId'
+      preLoaderRoute: typeof chatWorkflowWorkflowIdRunsRunIdRouteImport
+      parentRoute: typeof chatWorkflowRouteRoute
+    }
   }
 }
 
@@ -1476,6 +1496,7 @@ interface chatWorkflowRouteRouteChildren {
   chatWorkflowGalleryRoute: typeof chatWorkflowGalleryRoute
   chatWorkflowIndexRoute: typeof chatWorkflowIndexRoute
   chatWorkflowSharedTokenRoute: typeof chatWorkflowSharedTokenRoute
+  chatWorkflowWorkflowIdRunsRunIdRoute: typeof chatWorkflowWorkflowIdRunsRunIdRoute
 }
 
 const chatWorkflowRouteRouteChildren: chatWorkflowRouteRouteChildren = {
@@ -1483,6 +1504,7 @@ const chatWorkflowRouteRouteChildren: chatWorkflowRouteRouteChildren = {
   chatWorkflowGalleryRoute: chatWorkflowGalleryRoute,
   chatWorkflowIndexRoute: chatWorkflowIndexRoute,
   chatWorkflowSharedTokenRoute: chatWorkflowSharedTokenRoute,
+  chatWorkflowWorkflowIdRunsRunIdRoute: chatWorkflowWorkflowIdRunsRunIdRoute,
 }
 
 const chatWorkflowRouteRouteWithChildren =
