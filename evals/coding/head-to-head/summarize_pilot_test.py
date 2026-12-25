@@ -76,7 +76,35 @@ class PilotTables(unittest.TestCase):
 
         [row] = summarize.load_pilot(str(self.root), WINDOW)
 
-        self.assertEqual((row["folds"], row["drops"], row["over_window"]), (1, 1, 1))
+        self.assertEqual((row["folds"], row["drops"], row["compactions"], row["over_window"]), (1, 1, 1, 1))
+
+    def test_a_fold_is_a_smaller_drop_than_a_compaction_and_a_recall_call_is_counted(self):
+        task = "b-py-long"
+        tag = f"neore__neore-eval-{task}-Fo1"
+        lines = [request(tag, 600, 300), request(tag, 540, 20), request(tag, 700, 200)]
+        updates = [{"sessionUpdate": "tool_call", "kind": "read", "title": "recall T3"}, {"sessionUpdate": "tool_call", "kind": "read", "title": "read_file x"}]
+        write_invocation(self.root, "stage1", "neore-s3a", [record("neore-s3a", task, 1)], lines, {f"neore-s3a__{task}__1": updates})
+
+        [row] = summarize.load_pilot(str(self.root), WINDOW)
+
+        self.assertEqual((row["drops"], row["compactions"], row["recalls"]), (1, 0, 1))
+
+    def test_the_first_edit_is_found_in_a_shell_command_that_writes_a_file(self):
+        task = "b-py-long"
+        tag = f"claude__neore-eval-{task}-Ed1"
+        lines = [request(tag, 500, 400), request(tag, 700, 300), request(tag, 900, 300)]
+        updates = [
+            {"sessionUpdate": "usage_update"},
+            {"sessionUpdate": "tool_call", "kind": "execute", "rawInput": {"command": "cat > $TMPDIR/n.py <<'EOF'\nprint(1)\nEOF\npython3 $TMPDIR/n.py 2>&1"}},
+            {"sessionUpdate": "usage_update"},
+            {"sessionUpdate": "tool_call", "kind": "execute", "rawInput": {"command": "sed -i 's/a/b/' src/click/types.py"}},
+            {"sessionUpdate": "usage_update"},
+        ]
+        write_invocation(self.root, "stage1", "claude-code-closed-w200k", [record("claude-code-closed-w200k", task, 1)], lines, {f"claude-code-closed-w200k__{task}__1": updates})
+
+        [row] = summarize.load_pilot(str(self.root), WINDOW)
+
+        self.assertEqual(row["fresh_before_edit"], 700, "the scratch script and its run are no edit; the sed after the second request is")
 
     def test_an_untagged_log_is_cut_at_each_model_list_request(self):
         task = "c-go-01"

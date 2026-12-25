@@ -676,6 +676,7 @@ AGENT_MULTIPLIER = {"neore": 1.0, "claude": 1.9, "opencode": 1.2}
 NOTICE = re.compile(r"Folded \d+|compact(?:ed|ion)", re.IGNORECASE)
 EDIT_KINDS = {"edit", "delete", "move"}
 DROP = 0.7
+DROP_WINDOW = 0.05
 
 
 def agent_kind(agent):
@@ -707,14 +708,26 @@ def pilot_lines(folder, records):
     return out
 
 
+# A shell command that writes a file of the repository: an in-place sed, a Python write, a redirect or tee to somewhere other than the scratch folder, or a patch. The agents write most files this way.
+WRITES = re.compile(r"\bsed\s+-i|write_text\(|\bopen\([^)]*['\"][wa]|(?<![0-9&>])>>?\s*(?!&|\$TMPDIR|\$\{TMPDIR|/tmp|/dev/null)[^\s&]|\btee\b(?!\s+\$TMPDIR|\s+/tmp)|apply_patch|git\s+apply|\bpatch\b")
+
+
+def is_edit(update):
+    """Whether a tool call changes a file: an edit-like kind, or a shell command that writes one (approximate: the command's text is read, not run)."""
+    if update.get("kind") in EDIT_KINDS:
+        return True
+    command = (update.get("rawInput") or {}).get("command", "") if isinstance(update.get("rawInput"), dict) else ""
+    return isinstance(command, str) and WRITES.search(command) is not None
+
+
 def transcript_facts(folder, arm, record):
     """From a run's transcript: the number of model requests (`usage_update`s) before the first file edit or None when it never edited, and the notices of a fold or compaction the agent made
     (counted over its own messages, never over tool results, which quote files)."""
-    requests, before_edit, notices = 0, None, 0
+    requests, before_edit, notices, recalls = 0, None, 0, 0
     try:
         text = pathlib.Path(f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl").read_text()
     except OSError:
-        return None, 0, False
+        return None, 0, 0, False
     for entry in text.splitlines():
         try:
             update = json.loads(entry).get("params", {}).get("update", {})
@@ -723,12 +736,14 @@ def transcript_facts(folder, arm, record):
         kind = update.get("sessionUpdate")
         if kind == "usage_update":
             requests += 1
-        elif kind == "tool_call" and before_edit is None and update.get("kind") in EDIT_KINDS:
-            before_edit = requests
+        elif kind == "tool_call":
+            recalls += str(update.get("title", "")).startswith("recall ")
+            if before_edit is None and is_edit(update):
+                before_edit = requests
         elif kind in ("agent_message_chunk", "agent_thought_chunk"):
             body = (update.get("content") or {}).get("text", "") if isinstance(update.get("content"), dict) else ""
             notices += len(NOTICE.findall(body))
-    return before_edit, notices, True
+    return before_edit, notices, recalls, True
 
 
 def pilot_row(folder, agent, record, mine, window):
@@ -740,13 +755,17 @@ def pilot_row(folder, agent, record, mine, window):
     main = [x for x in answered if models and x["model"] == max(models, key=models.get)]
     side = [x.get("inputSide", x.get("in", 0) + x.get("cr", 0) + x.get("cw", 0)) for x in main]
     fresh = [x.get("in", 0) + x.get("cw", 0) for x in main]
-    before_edit, notices, has_transcript = transcript_facts(folder, record["arm"], record)
-    drops = sum(1 for earlier, later in zip(side, side[1:]) if later < DROP * earlier)
+    before_edit, notices, recalls, has_transcript = transcript_facts(folder, record["arm"], record)
+    # A fold replaces old tool results by short notes (a batch gives back at least 5 percent of the room, so of the window), a compaction replaces the oldest messages by a summary (a fall of
+    # 30 percent or more of the request before it): either shows as the input of a request being lower than the one before it by that much.
+    steps = list(zip(side, side[1:]))
+    drops = sum(1 for earlier, later in steps if earlier - later >= DROP_WINDOW * (window or 200_000))
+    compactions = sum(1 for earlier, later in steps if later < DROP * earlier)
     fresh_before_edit = sum(fresh) if before_edit is None else sum(fresh[:before_edit])
     return {
         "agent": agent, "task": record["taskId"], "track": record["taskId"][0], "run": record["run"], "success": bool(record["success"]), "cost": sum(price(x) for x in mine),
         "requests": len(answered), "peak": max(side, default=0), "fresh": sum(fresh), "fresh_before_edit": fresh_before_edit, "over_window": sum(1 for x in main if x.get("overWindow")),
-        "folds": notices, "drops": drops, "transcript": has_transcript, "timed_out": bool(record.get("timedOut")), "check_error": bool(record.get("checkError")),
+        "folds": notices, "drops": drops, "compactions": compactions, "recalls": recalls, "transcript": has_transcript, "timed_out": bool(record.get("timedOut")), "check_error": bool(record.get("checkError")),
         "no_cost": not any(price(x) > 0 for x in mine),
         "valid_for_compaction": None if record["taskId"][0] != "b" or not window else fresh_before_edit >= 0.6 * window and sum(fresh) >= 1.3 * window,
     }
@@ -813,8 +832,8 @@ def pilot(argv):
     if len(argv) > 1 and argv[1] != "-":
         json.dump(rows, open(argv[1], "w"), indent=1)
     print(f"pilot: {len(rows)} runs, window {window}\n")
-    print("| track | agent | runs | success | cost/run | requests | peak | folds | drops | over window | invalid for compaction |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| track | agent | runs | success | cost/run | requests | peak | fold notices | context drops | compactions | recalls | over window | invalid for compaction |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for track in sorted({r["track"] for r in rows}):
         for a in sorted({r["agent"] for r in rows}):
             mine = [r for r in rows if r["track"] == track and r["agent"] == a]
@@ -822,7 +841,14 @@ def pilot(argv):
                 continue
             invalid = sum(1 for r in mine if r["valid_for_compaction"] is False) if track == "b" else "-"
             print(f"| {track} | {a} | {len(mine)} | {sum(r['success'] for r in mine)}/{len(mine)} | ${mean([r['cost'] for r in mine]):.2f} | {mean([r['requests'] for r in mine]):.0f} | "
-                  f"{max(r['peak'] for r in mine)} | {sum(r['folds'] for r in mine)} | {sum(r['drops'] for r in mine)} | {sum(r['over_window'] for r in mine)} | {invalid} |")
+                  f"{max(r['peak'] for r in mine)} | {sum(r['folds'] for r in mine)} | {sum(r['drops'] for r in mine)} | {sum(r['compactions'] for r in mine)} | {sum(r['recalls'] for r in mine)} | {sum(r['over_window'] for r in mine)} | {invalid} |")
+    longs = [r for r in rows if r["track"] == "b"]
+    if longs:
+        print("\nTrack B, per run: what happened to the context (a context drop is a request whose input is 5 percent of the window or more below the one before: a fold or a compaction; a compaction is a fall of 30 percent or more)\n")
+        print("| agent | task | run | success | requests | peak | fold notices | context drops | compactions | recalls | fresh input | before first edit | valid |")
+        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for r in longs:
+            print(f"| {r['agent']} | {r['task']} | {r['run']} | {r['success']} | {r['requests']} | {r['peak']} | {r['folds']} | {r['drops']} | {r['compactions']} | {r['recalls']} | {r['fresh']} | {r['fresh_before_edit']} | {r['valid_for_compaction']} |")
     print("\n| gate | result | numbers |\n|---|---|---|")
     for name, passed, numbers in gates(rows):
         print(f"| {name} | {'not computed' if passed is None else 'pass' if passed else 'FAIL'} | {numbers} |")
