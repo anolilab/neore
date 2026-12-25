@@ -37,6 +37,7 @@ import { useEffect, useState } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -389,6 +390,7 @@ const DelegationApproval: FC<DelegationApprovalProps> = ({ approvalId, input, is
 
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
+    const { requestNoun, requestNouns } = useRequestWords();
     const { thread, threadId } = useChatThread();
     const { data: sessionData } = useAuthSession();
 
@@ -447,7 +449,9 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                 canAllowForAPeriod={false}
                 details={<StackMergeDetails stack={stackMerge} />}
                 heading={
-                    stackMerge.pullRequests.length === 1 ? t`Merge this pull request?` : t`Merge these ${String(stackMerge.pullRequests.length)} pull requests?`
+                    stackMerge.pullRequests.length === 1
+                        ? t`Merge this ${requestNoun}?`
+                        : t`Merge these ${String(stackMerge.pullRequests.length)} ${requestNouns}?`
                 }
                 input={part.input}
                 isOwner={isOwner}

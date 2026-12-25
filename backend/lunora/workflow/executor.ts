@@ -1,5 +1,3 @@
-import type { AgentConfig } from "@neore/ai/providers";
-
 /**
  * Workflow Executor
  *
@@ -20,6 +18,7 @@ import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
 import { throwPaused } from "../chat/lib/pause-scope";
+import { getAgents } from "../lib/load-agents";
 import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
@@ -53,16 +52,6 @@ import { MAX_LENGTH } from "../lib/validators";
 // ============================================================================
 // AI Node Executor
 // ============================================================================
-
-let _agentsPromise: Promise<Record<string, AgentConfig>> | undefined;
-
-const getAgents = (): Promise<Record<string, AgentConfig>> => {
-    if (!_agentsPromise) {
-        _agentsPromise = import("@neore/ai/providers").then(({ buildAgents }) => buildAgents());
-    }
-
-    return _agentsPromise;
-};
 
 /**
  * Whether `modelId` runs only behind the LLM gateway (Workers AI, on the gateway's `AI` binding). Such a model has

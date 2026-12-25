@@ -74,6 +74,8 @@ const vObservation = v.object({
     failingCheckNames: v.array(v.string()),
     headSha: v.string(),
     mergeable: v.union(v.literal("clean"), v.literal("conflicting"), v.literal("unknown")),
+    noteAt: v.optional(v.number()),
+    rebaseNeeded: v.optional(v.boolean()),
     reviews: v.array(v.object({ authorLogin: v.string(), id: v.string(), submittedAt: v.optional(v.number()) })),
     seenReviewBeyondRead: v.optional(v.union(v.literal("gone"), v.literal("present"), v.literal("unknown"))),
     seenReviewSubmittedAt: v.optional(v.number()),
@@ -85,7 +87,8 @@ const vObservation = v.object({
  * What the head's checks add up to for a watch, by the same rollup the status chip reads (`checks-logic.ts`): "failing" while a
  * required (or unknown) check failed, "pending" while one is running or a required check has not reported yet (or the host
  * holds more checks than were listed), "passing" only when every required check reported and passed. A check the rules do not
- * require never counts.
+ * require never counts, so a pass does not wait for one that still runs (a pipeline passes before one it started and does not wait
+ * for): only where no check counts at all must every one have finished.
  */
 export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled: boolean; status: PullRequestObservation["checks"] } => {
     const failing = summary.checks.filter((check) => NOT_PASSING.has(check.state) && check.required !== false);
@@ -102,7 +105,13 @@ export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled:
 
     const settled = rollup.state === "none" || rollup.state === "passing";
 
-    return { failing, settled: allFinished, status: settled && rollup.complete ? "passing" : "pending" };
+    const passing = settled && rollup.complete;
+
+    return {
+        failing,
+        settled: allFinished || (passing && summary.checks.some((check) => check.required !== false)),
+        status: passing ? "passing" : "pending",
+    };
 };
 
 const mergeableOf = (state: MergeState | undefined): PullRequestObservation["mergeable"] => {
@@ -267,6 +276,7 @@ export const readWatchForPoll = internalQuery
             v.null(),
             v.object({
                 baseReportedHead: v.optional(v.string()),
+                noteAt: v.optional(v.number()),
                 number: v.number(),
                 repository: v.string(),
                 reviewId: v.optional(v.string()),
@@ -291,6 +301,7 @@ export const readWatchForPoll = internalQuery
 
         return {
             baseReportedHead: link.watch.baseHeadSha,
+            noteAt: link.watch.noteAt,
             number: link.number,
             repository: link.repository,
             reviewId: link.watch.reviewId,
@@ -394,6 +405,8 @@ export const recordWatchObservation = internalMutation
 export interface WatchTarget {
     /** The head whose base move was already reported: its base tip is not read again. */
     baseReportedHead?: string;
+    /** When the newest comment the watch has seen was written or edited; absent before the first read of them. */
+    noteAt?: number;
     number: number;
     repository: string;
     reviewId?: string;
@@ -475,7 +488,7 @@ export const runWatchPoll = async (steps: WatchPollSteps): Promise<void> => {
 
 /** What `observeWatched` calls out to, so a test can count the calls. */
 export interface ObserveDependencies {
-    driver: Pick<HostDriver, "getBranchSha" | "getPullRequest" | "listChecks" | "listReviews" | "reviewSubmittedAt">;
+    driver: Pick<HostDriver, "getBranchSha" | "getPullRequest" | "listChecks" | "listReviews" | "newestNoteAt" | "reviewSubmittedAt">;
     login: (request: HostRequest) => Promise<string>;
 }
 
@@ -538,6 +551,24 @@ const readBaseKey = async (dependencies: ObserveDependencies, request: HostReque
     }
 };
 
+/** The newest comment by someone else since the one seen. A read the host refuses leaves it out, so the next poll asks again. */
+const readNoteAt = async (
+    dependencies: ObserveDependencies,
+    request: HostRequest,
+    ref: { number: number; repository: string },
+    since: number,
+): Promise<number | undefined> => {
+    try {
+        return (await dependencies.driver.newestNoteAt(request, ref, since)) ?? undefined;
+    } catch (error) {
+        if (!(error instanceof HostApiError) || error.status === 401) {
+            throw error;
+        }
+
+        return undefined;
+    }
+};
+
 /**
  * One watched pull request as the host says it now. The pull request is read first: one that is closed or merged ends the
  * watch, which needs nothing else, so the signed-in login (only needed to leave the watcher's own reviews out) is read only
@@ -549,6 +580,8 @@ export const observeWatched = async (
     dependencies: ObserveDependencies,
 ): Promise<{ loginFailure?: ReadFailure; observation: PullRequestObservation }> => {
     const ref = { number: target.number, repository: target.repository };
+    // Before the first request, so a comment written during this read is newer than a baseline taken from it.
+    const startedAt = Date.now();
     const detail = await dependencies.driver.getPullRequest(request, ref);
 
     if (detail.state !== "open") {
@@ -569,13 +602,14 @@ export const observeWatched = async (
     // With an empty login `decideWatch` counts every listed review as someone else's, so a review newer than the marker wakes the
     // watch and moves the marker, the watcher's own included: a spurious wake is accepted over a missed review. A 401 still goes
     // up, so the token is renewed once like any other read.
-    const [login, summary, reviews, baseKey] = await Promise.all([
+    const [login, summary, reviews, baseKey, noteAt] = await Promise.all([
         readLogin(dependencies, request),
         dependencies.driver.listChecks(request, ref, detail.headSha, CHECK_MAX_PAGES),
         // Every review, up to the driver's page bound: the host pages by creation, so a review submitted after the seen one can sit on
         // any page. With more pages than the bound the read keeps the newest pages and looks the seen review up directly (below).
         dependencies.driver.listReviews(request, ref, { readAll: true, ...(target.reviewId !== undefined && { seenId: target.reviewId }) }),
         target.baseReportedHead === detail.headSha ? undefined : readBaseKey(dependencies, request, target.repository, detail.baseBranch),
+        target.noteAt === undefined ? startedAt : readNoteAt(dependencies, request, ref, target.noteAt),
     ]);
     const watcherLogin = login.name;
     const { failing, settled, status } = checksOf(summary);
@@ -602,6 +636,8 @@ export const observeWatched = async (
             failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => check.name.slice(0, MAX_NAME_LENGTH)),
             headSha: detail.headSha,
             mergeable: mergeableOf(detail.mergeState),
+            ...(noteAt !== undefined && { noteAt }),
+            ...(detail.mergeState !== undefined && detail.mergeState !== "unknown" && { rebaseNeeded: detail.mergeState === "behind" }),
             reviews: kept.map((review) => {
                 // A review with no submission time (0) carries none: it is never taken for newer than the seen one.
                 return { authorLogin: review.authorLogin, id: review.id, ...(review.submittedAt > 0 && { submittedAt: review.submittedAt }) };

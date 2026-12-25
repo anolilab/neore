@@ -17,6 +17,7 @@ import { withoutFilters } from "../lib/issues-search";
 import { useDevelopHost } from "../lib/use-develop";
 import { issueRows, useIssueKeys } from "../lib/use-issue-keys";
 import { issueFailure, useIssueList, useIssueRepositories } from "../lib/use-issues";
+import { useRequestNoun } from "../lib/use-request-noun";
 import ConnectHostCard from "./connect-host-card";
 import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
@@ -108,6 +109,7 @@ const Issues = ({
         [assignee, author, labels, q, repository, state],
     );
     const issues = useIssueList(filter);
+    const requestNoun = useRequestNoun(host.requestNoun);
     const isOpen = repository !== undefined && number !== undefined;
 
     const close = useCallback(() => onSearchChange({ ...search, number: undefined }), [onSearchChange, search]);
@@ -195,7 +197,12 @@ const Issues = ({
                                         <ArrowLeft aria-hidden />
                                         {t`Back to the list`}
                                     </Button>
-                                    <IssueView address={{ number, repository }} hostLabel={host.label} key={`${repository}#${number}`} />
+                                    <IssueView
+                                        address={{ number, repository }}
+                                        hostLabel={host.label}
+                                        key={`${repository}#${number}`}
+                                        requestNoun={requestNoun}
+                                    />
                                 </section>
                             )}
                         </div>

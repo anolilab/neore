@@ -119,6 +119,7 @@ const renderPanel = () =>
                 baseBranch="two"
                 baseSha={sha("e")}
                 capabilities={capabilities}
+                headBranch="fix/thing"
                 headSha={head}
                 hostLabel="GitHub"
                 requestNoun="pull request"

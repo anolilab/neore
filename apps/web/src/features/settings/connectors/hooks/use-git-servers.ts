@@ -1,9 +1,10 @@
 import { api } from "@neore/backend/api";
-import type { Id } from "@neore/backend/dataModel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
+import { DEVELOP_QUERY_ROOT, useDevelopUser } from "@/features/develop/lib/use-develop";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
+
+import useRemoveHostConnection from "./use-remove-host-connection";
 
 export interface GitServerInput {
     address: string;
@@ -16,6 +17,7 @@ export const useGitServers = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
+    const { remove } = useRemoveHostConnection();
     const connectHost = useAction(api.source_control.host_connections.connectHost);
     const listOptions = crpc.source_control.host_connections.listHostConnections.queryOptions({});
     const refresh = async () =>
@@ -37,16 +39,10 @@ export const useGitServers = () => {
             },
         }),
         list: useQuery({ ...listOptions, enabled: userId !== undefined }),
-        remove: useMutation({
-            ...crpc.source_control.host_connections.removeHostConnection.mutationOptions(),
-            onSuccess: async () => {
-                // What Develop read with the token must not outlive it, on this page or in another tab.
-                endDevelopGrant(userId === undefined ? undefined : [userId]);
-                queryClient.removeQueries({ queryKey: userId === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, userId] });
-                await refresh();
-            },
-        }),
+        /** Rejects when the server could not be removed. */
+        remove: async (id: string): Promise<void> => {
+            await remove(id);
+            await refresh();
+        },
     };
 };
-
-export type GitServerId = Id<"sourceControlConnections">;

@@ -26,12 +26,14 @@ import fileOperationsTool from "./file-operations";
 import flightTrackerTool from "./flight-tracker";
 import githubSearchTool from "./github-search";
 import {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -128,12 +130,14 @@ export { default as movieTvSearchTool } from "./movie-tv-search";
 export { default as musicGenerationTool } from "./music-generation";
 export { default as peopleSearchTool } from "./people-search";
 export {
+    changeLabelsAndReviewersTool,
     editPullRequestTool,
     mergePullRequestTool,
     readFailingChecksTool,
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    resolveReviewThreadTool,
     unwatchPullRequestTool,
     watchPullRequestTool,
 } from "./pull-request";
@@ -198,7 +202,7 @@ export { default as youtubeSearchTool } from "./youtube-search";
  */
 export enum ToolName {
     AcademicSearch = "academicSearch",
-    // Proposing a reusable agent (a skill)
+    // Moving the person's own chats in their sidebar
     ArrangeChats = "arrangeChats",
 
     // Asking the user mid-run
@@ -207,6 +211,8 @@ export enum ToolName {
     Browser = "browser",
     // Design Tools
     CanvasAI = "canvasAI",
+    // Pull requests linked to the thread
+    ChangeLabelsAndReviewers = "changeLabelsAndReviewers",
     // Code Execution Tools
     CodeExecution = "codeExecution",
     CodeSearch = "codeSearch",
@@ -215,15 +221,16 @@ export enum ToolName {
     CoinDataByContract = "coinDataByContract",
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
+
+    // Proposing a reusable agent (a skill)
     CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
-
     // Document/Artifact Tools
     CreateDocument = "createDocument",
+
     // Presentation Tools
     CreatePresentation = "createPresentation",
-
     CurrencyConverter = "currencyConverter",
     DateTime = "dateTime",
     DeepfakeDetection = "deepfakeDetection",
@@ -233,7 +240,6 @@ export enum ToolName {
     DelegateToCodingAgent = "delegateToCodingAgent",
     // Sub-agent Delegation
     DelegateToSubAgent = "delegateToSubAgent",
-    // Pull requests linked to the thread
     EditPullRequest = "editPullRequest",
     FileOperations = "fileOperations",
     // Location Tools
@@ -289,6 +295,7 @@ export enum ToolName {
     RequestSecret = "requestSecret",
 
     RerunFailedChecks = "rerunFailedChecks",
+    ResolveReviewThread = "resolveReviewThread",
 
     // Content Tools
     Retrieve = "retrieve",
@@ -381,6 +388,7 @@ export const getAllTools = () => {
         [ToolName.AskUser]: askUserTool,
         [ToolName.Browser]: browserTool,
         [ToolName.CanvasAI]: canvasAITool,
+        [ToolName.ChangeLabelsAndReviewers]: changeLabelsAndReviewersTool,
         [ToolName.CodeExecution]: codeExecutionTool,
         [ToolName.CodeSearch]: codeSearchTool,
         [ToolName.CoinData]: coinDataTool,
@@ -425,6 +433,7 @@ export const getAllTools = () => {
         [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
         [ToolName.RequestSecret]: requestSecretTool,
         [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
+        [ToolName.ResolveReviewThread]: resolveReviewThreadTool,
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
         [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,

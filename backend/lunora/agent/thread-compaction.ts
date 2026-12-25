@@ -62,6 +62,7 @@ import {
 } from "./thread-summaries";
 import { quotableTypedText, renderTranscript, SUMMARY_MAX_PATH_ROWS, SUMMARY_READ_REACH_ROWS, SUMMARY_RECENT_ROWS } from "./thread-summary-logic";
 import { mergeTaint } from "../devices/lib/taint";
+import { summaryRowTaint } from "./thread-summary-taint";
 
 type Reader = Pick<QueryCtx, "db">;
 type Row = Doc<"messages">;
@@ -325,7 +326,7 @@ export const prepareThreadCompaction = internalMutation
                 // Whatever untrusted content the folded rows held, and the previous summary already carried.
                 taintedBy: mergeTaint(
                     foldedTaint(slice.slice(0, consumed).map((row) => row.message as { content?: unknown; role?: unknown })),
-                    base?.summary.taintedBy,
+                    base && (await summaryRowTaint(ctx, base.summary)),
                 ),
                 transcript: text,
                 userId: thread.userId,

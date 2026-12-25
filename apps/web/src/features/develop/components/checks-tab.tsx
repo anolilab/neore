@@ -14,6 +14,7 @@ import { useRef, useState } from "react";
 
 import { pullPage } from "../lib/deep-links";
 import { safeExternalUrl } from "../lib/format";
+import { useChecksSummary } from "../lib/use-checks-summary";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestChecks } from "../lib/use-develop";
 import { useChecksAndMergeActions } from "../lib/use-merge";
@@ -59,6 +60,7 @@ const ChecksPanel = ({
     const checks = usePullRequestChecks(address, headSha, true);
     const actions = useChecksAndMergeActions(address);
     const messages = useReviewMessages(hostLabel);
+    const summarize = useChecksSummary(capabilities);
     const [target, setTarget] = useState<Target | null>(null);
     const [feedback, setFeedback] = useState<{ kind: "error" | "success"; text: string } | null>(null);
 
@@ -90,35 +92,7 @@ const ChecksPanel = ({
         skipped: t`Skipped`,
         success: t`Passed`,
     };
-    // A check whose requirement could not be read counts as required, so the wording must not claim it is.
-    const unsure = list.some((check) => check.required === null);
-    const waiting = rollup.waiting.length > 0 ? t`Waiting for ${rollup.waiting.join(", ")}.` : "";
-    const withWaiting = (running: string) => [rollup.pending > 0 ? running : "", waiting].filter(Boolean).join(" ");
-    const plainSummaries = {
-        failing: plural(rollup.failing, { one: "# check is failing", other: "# checks are failing" }),
-        none: "",
-        passing: t`All checks passed.`,
-        pending: withWaiting(plural(rollup.pending, { one: "# check is still running", other: "# checks are still running" })),
-    };
-    const requiredSummaries = {
-        failing: plural(rollup.failing, { one: "# required check is failing", other: "# required checks are failing" }),
-        none: "",
-        passing: t`All required checks passed.`,
-        pending: withWaiting(plural(rollup.pending, { one: "# required check is still running", other: "# required checks are still running" })),
-    };
-    const unsureSummaries = {
-        failing: plural(rollup.failing, { one: "# required or unknown check is failing", other: "# required or unknown checks are failing" }),
-        none: "",
-        passing: t`All required or unknown checks passed.`,
-        pending: withWaiting(
-            plural(rollup.pending, { one: "# required or unknown check is still running", other: "# required or unknown checks are still running" }),
-        ),
-    };
-    let summaries = plainSummaries;
-
-    if (knowsRequired) {
-        summaries = unsure ? unsureSummaries : requiredSummaries;
-    }
+    const { optional, summary } = summarize(checks.data);
 
     const rerun = async () => {
         if (target === null) {
@@ -151,13 +125,8 @@ const ChecksPanel = ({
                     className={cn("border-border/50 border-b px-4 py-3 text-sm font-medium", rollup.state === "failing" && "text-destructive")}
                     role={rollup.state === "failing" ? "alert" : "status"}
                 >
-                    {rollup.state === "passing" && !rollup.complete ? t`No failures in the checks shown.` : summaries[rollup.state]}
-                    {knowsRequired && rollup.optionalFailing > 0 && (
-                        <span className="text-muted-foreground font-normal">
-                            {" "}
-                            {plural(rollup.optionalFailing, { one: "# optional check failed.", other: "# optional checks failed." })}
-                        </span>
-                    )}
+                    {summary}
+                    {optional !== "" && <span className="text-muted-foreground font-normal"> {optional}</span>}
                 </p>
                 <ul>
                     {list.map((check, index) => {

@@ -335,6 +335,25 @@ describe("the files", () => {
         expect(sent.filter((entry) => entry.path.includes("/blobs/"))).toHaveLength(2);
     });
 
+    it("names what a file holds by the host's own id, and a deleted one by what it held", async () => {
+        const { request, sent } = organization({
+            [DIFFS]: diffs([
+                change("edit", "/a.ts", {}, { objectId: "4".repeat(40) }),
+                change("delete", "/gone.ts", {}, { objectId: "", originalObjectId: "3".repeat(40) }),
+                change("edit", "/other.ts"),
+            ]),
+        });
+        const versions = await driver.readFileVersions?.(request, REF, { baseSha: BASE, headSha: HEAD }, ["a.ts", "gone.ts", "left.ts"]);
+
+        expect(versions).toEqual(
+            new Map([
+                ["a.ts", "4".repeat(40)],
+                ["gone.ts", `removed:${"3".repeat(40)}`],
+            ]),
+        );
+        expect(sent.map((entry) => entry.path)).toEqual([DIFFS]);
+    });
+
     it("shows an empty file that was added or removed as whole, not as one the host left out", async () => {
         const { request } = organization({
             [blob(NEW)]: text(""),
@@ -455,14 +474,8 @@ describe("branches", () => {
 });
 
 describe("what the host cannot do", () => {
-    it("is not offered, and asks the host nothing", async () => {
-        const { request, sent } = organization({});
-
-        expect(() => requireCapability(driver, "review.viewedMarks")).toThrow();
+    it("is not offered", () => {
         expect(() => requireCapability(driver, "merge.stack")).toThrow();
-        await expect(driver.setViewed(request, REF, "a.ts", true)).rejects.toMatchObject({ status: 422 });
-        await expect(driver.listViewed(request, REF, null)).resolves.toMatchObject({ items: [] });
-        expect(sent).toEqual([]);
     });
 
     it("keeps each organization to its own folder", () => {

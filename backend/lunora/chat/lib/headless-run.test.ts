@@ -144,6 +144,10 @@ vi.mock("./get-agent", () => {
     };
 });
 
+vi.mock("../../usage/run-analytics", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../../usage/run-analytics")>()), reportRunEnd: vi.fn() };
+});
+
 vi.mock("../goals/review", () => {
     return {
         reviewRound: vi.fn(async () => {
@@ -205,6 +209,7 @@ vi.mock("./agent-tools", async () => {
 
 const { runHeadlessAgent } = await import("./headless-run");
 const { buildRunStreamArgs } = await import("./agent-run");
+const { reportRunEnd } = await import("../../usage/run-analytics");
 
 const EMPTY_AFTER_STRIPPING = /empty after removing hidden characters/u;
 
@@ -284,6 +289,7 @@ describe("runHeadlessAgent personalization", () => {
         const ctx = fakeCtx() as unknown as MockRunContext & Parameters<typeof runHeadlessAgent>[0];
 
         await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             maxSteps: 3,
             memory: false,
             model: "test-model",
@@ -310,6 +316,7 @@ describe("runHeadlessAgent personalization", () => {
 
         await expect(
             runHeadlessAgent(ctx as never, {
+                feature: "sub_agent",
                 goal: { text: "Ship it" },
                 memory: false,
                 model: "test-model",
@@ -341,6 +348,7 @@ describe("runHeadlessAgent personalization", () => {
             const ctx = fakeCtx() as unknown as MockRunContext & Parameters<typeof runHeadlessAgent>[0];
 
             await runHeadlessAgent(ctx, {
+                feature: "sub_agent",
                 goal: { text: "Ship it" },
                 maxSteps: 3,
                 memory: false,
@@ -371,6 +379,7 @@ describe("runHeadlessAgent personalization", () => {
         const ctx = fakeCtx() as unknown as MockRunContext & Parameters<typeof runHeadlessAgent>[0];
 
         await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             maxSteps: 3,
             memory: false,
             model: "test-model",
@@ -396,6 +405,7 @@ describe("runHeadlessAgent personalization", () => {
         try {
             await expect(
                 runHeadlessAgent(ctx, {
+                    feature: "sub_agent",
                     maxSteps: 3,
                     memory: false,
                     model: "test-model",
@@ -423,6 +433,7 @@ describe("runHeadlessAgent personalization", () => {
         seen.unattended = ["mail: send_email"];
 
         const result = await runHeadlessAgent(fakeCtx(), {
+            feature: "task",
             memory: false,
             model: "test-model",
             onToolsUnavailable,
@@ -443,6 +454,7 @@ describe("runHeadlessAgent personalization", () => {
 
     it("keeps the owner's personalization out of a messenger reply", async () => {
         await runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             maxSteps: 3,
             memory: false,
             model: "test-model",
@@ -463,6 +475,7 @@ describe("runHeadlessAgent personalization", () => {
 
     it("gives a run the user reads their full personalization", async () => {
         await runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -483,6 +496,7 @@ describe("runHeadlessAgent personalization", () => {
 describe("runHeadlessAgent hidden characters", () => {
     const run = (prompt: string, system?: string) =>
         runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -514,6 +528,7 @@ describe("runHeadlessAgent hidden characters", () => {
 describe("runHeadlessAgent saved prompt", () => {
     const run = (options: { goal?: { text: string }; promptTyped?: true }) =>
         runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -562,6 +577,7 @@ describe("runHeadlessAgent project instructions", () => {
     const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
     const run = (tools: "headless" | "none", model = "test-model") =>
         runHeadlessAgent(fakeCtx(), {
+            feature: "task",
             memory: false,
             model,
             organizationId: null,
@@ -587,6 +603,7 @@ describe("runHeadlessAgent project instructions", () => {
     it("hands the tool assembly the task's project and chain, so its project's choice of servers narrows the run and its sub-agents", async () => {
         await runHeadlessAgent(fakeCtx(), {
             chainSource: "task:task-1",
+            feature: "task",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -658,6 +675,7 @@ describe("runHeadlessAgent backup model", () => {
 
     const run = async (ctx: unknown) =>
         await runHeadlessAgent(ctx as never, {
+            feature: "sub_agent",
             memory: false,
             model: PRIMARY,
             organizationId: null,
@@ -741,6 +759,7 @@ describe("runHeadlessAgent context sizing for a backup", () => {
         });
 
         await runHeadlessAgent(ctx as never, {
+            feature: "sub_agent",
             maxSteps: 5,
             memory: false,
             model: PRIMARY,
@@ -776,6 +795,7 @@ describe("runHeadlessAgent thread tags", () => {
 
     const run = async (ctx: unknown, extra: Partial<Parameters<typeof runHeadlessAgent>[1]> = {}) =>
         await runHeadlessAgent(ctx as never, {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -908,6 +928,7 @@ describe("runHeadlessAgent fresh context and reasoning effort", () => {
 
     const run = async (extra: Partial<Parameters<typeof runHeadlessAgent>[1]> = {}) =>
         await runHeadlessAgent(paidCtx() as never, {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -963,6 +984,7 @@ describe("runHeadlessAgent tool allowlist", () => {
 
     const run = async (extra: Partial<Parameters<typeof runHeadlessAgent>[1]>) =>
         await runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             maxSteps: 5,
             memory: false,
             model: "test-model",
@@ -1004,6 +1026,7 @@ describe("runHeadlessAgent tool allowlist", () => {
         await run({});
         await runHeadlessAgent(fakeCtx() as never, {
             botId: "bot-1",
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             modeThreadId: "lead-1",
@@ -1027,6 +1050,7 @@ describe("runHeadlessAgent tool allowlist", () => {
         seen.botMode = "supervised";
 
         await runHeadlessAgent(ctx as never, {
+            feature: "sub_agent",
             maxSteps: 5,
             memory: false,
             model: "test-model",
@@ -1052,6 +1076,7 @@ describe("runHeadlessAgent tool allowlist", () => {
         try {
             await runHeadlessAgent(ctx as never, {
                 botId: "bot-1",
+                feature: "sub_agent",
                 maxSteps: 5,
                 memory: false,
                 model: "test-model",
@@ -1082,6 +1107,7 @@ describe("runHeadlessAgent tool allowlist", () => {
 describe("runHeadlessAgent onGenerationStart", () => {
     const run = async (onGenerationStart: () => void) =>
         await runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             onGenerationStart,
@@ -1134,6 +1160,7 @@ describe("runHeadlessAgent onGenerationStart", () => {
 describe("runHeadlessAgent onModelRequest", () => {
     const run = async (onModelRequest: () => void) =>
         await runHeadlessAgent(fakeCtx(), {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             onModelRequest,
@@ -1194,6 +1221,7 @@ describe("runHeadlessAgent with a goal and memory", () => {
 
         const ctx = fakeCtx({ ...PREFS, memoryEnabled: true });
         const result = await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             goal: { text: "Ship it" },
             memory: true,
             model: "test-model",
@@ -1216,6 +1244,7 @@ describe("runHeadlessAgent with a goal and memory", () => {
         const ctx = fakeCtx({ ...PREFS, memoryEnabled: true });
 
         await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             memory: true,
             model: "test-model",
             organizationId: null,
@@ -1236,6 +1265,7 @@ describe("runHeadlessAgent with a goal and memory", () => {
         const ctx = fakeCtx({ ...PREFS, memoryEnabled: true });
 
         await runHeadlessAgent(ctx, {
+            feature: "task",
             learn: false,
             memory: true,
             model: "test-model",
@@ -1260,6 +1290,7 @@ describe("runHeadlessAgent with a goal and memory", () => {
         const ctx = fakeCtx({ ...PREFS, memoryEnabled: true });
 
         await runHeadlessAgent(ctx, {
+            feature: "sub_agent",
             memory: true,
             model: "test-model",
             organizationId: null,
@@ -1290,6 +1321,7 @@ describe("runHeadlessAgent memory in an organization", () => {
 
     const run = async (options: { organizationId: string | null; thread: { threadId: string } | { title: string } }) => {
         await runHeadlessAgent(fakeCtx({ ...PREFS, memoryEnabled: true }), {
+            feature: "sub_agent",
             memory: true,
             model: "test-model",
             origin: "lead",
@@ -1339,6 +1371,7 @@ describe("runHeadlessAgent failure on a thread it continues", () => {
 
         await expect(
             runHeadlessAgent(ctx as never, {
+                feature: "sub_agent",
                 goal: { text: "Ship it" },
                 memory: false,
                 model: "test-model",
@@ -1359,6 +1392,92 @@ const GOAL_REFUSED = /cannot have a goal/u;
 
 /** A headless run's own reply key (`ToolCtx.replyKey`). */
 const HEADLESS_REPLY_KEY = /^headless:/u;
+
+describe("what a headless run tells product analytics", () => {
+    const row = (id: string, tokens: number) => {
+        return { _id: id, message: { content: "ok", role: "assistant" }, usage: { totalTokens: tokens } };
+    };
+    const run = async (extra: Partial<Parameters<typeof runHeadlessAgent>[1]> = {}, ctx: unknown = fakeCtx()) =>
+        await runHeadlessAgent(ctx as never, {
+            feature: "task",
+            memory: false,
+            model: "test-model",
+            organizationId: null,
+            origin: "lead",
+            personalization: "none",
+            prompt: "Run the report",
+            thread: { threadId: "thread-1" },
+            tools: "none",
+            userId: "owner",
+            ...extra,
+        });
+    const reported = () => vi.mocked(reportRunEnd).mock.calls.map((call) => [call[2].feature, call[2].outcome, call[2].tokens]);
+
+    beforeEach(() => {
+        vi.mocked(reportRunEnd).mockClear();
+        seen.prompts = [];
+        seen.replies = [];
+        seen.result = {};
+    });
+
+    afterEach(() => {
+        seen.failAt = undefined;
+        seen.met = [];
+        seen.reviewFails = false;
+        seen.saved = [];
+    });
+
+    it("reports the run once under the name its caller gave it", async () => {
+        seen.saved = [[row("r1", 7)]];
+
+        await run();
+
+        expect(reported()).toEqual([["task", "completed", 7]]);
+    });
+
+    it("reports a goal's rounds as one run, with the tokens of them all", async () => {
+        seen.met = [false, true];
+        seen.saved = [[row("r1", 7)], [row("r2", 5)]];
+
+        await run({ goal: { text: "Ship it" } });
+
+        expect(reported()).toEqual([["task", "completed", 12]]);
+    });
+
+    it("reports a goal whose later round failed as one failed run", async () => {
+        seen.failAt = "round";
+        seen.met = [false];
+        seen.saved = [[row("r1", 7)]];
+
+        await expect(run({ goal: { text: "Ship it" } })).rejects.toThrow("model call failed");
+
+        expect(reported()).toEqual([["task", "failed", 7]]);
+    });
+
+    it("reports a goal its reviewer could not confirm as failed, and a run that was stopped as stopped", async () => {
+        seen.reviewFails = true;
+        await run({ goal: { text: "Ship it" } });
+        await run({ shouldStop: async () => true });
+
+        expect(reported().map(([, outcome]) => outcome)).toEqual(["failed", "stopped"]);
+    });
+
+    it("reports a run whose last write failed once, as failed", async () => {
+        const ctx = fakeCtx() as unknown as MockRunContext;
+
+        ctx.runMutation.mockImplementation((async (reference: string) => {
+            if (reference === "agent_threads:updateThread") {
+                throw new Error("write failed");
+            }
+
+            return null;
+        }) as never);
+
+        await expect(run({}, ctx)).rejects.toThrow("write failed");
+
+        expect(reported().map(([, outcome]) => outcome)).toEqual(["failed"]);
+    });
+});
 
 describe("runHeadlessAgent pauseForApproval", () => {
     beforeEach(() => {
@@ -1383,6 +1502,7 @@ describe("runHeadlessAgent pauseForApproval", () => {
 
     const run = async (ctx: unknown, extra: Partial<Parameters<typeof runHeadlessAgent>[1]> = {}) =>
         await runHeadlessAgent(ctx as never, {
+            feature: "sub_agent",
             memory: false,
             model: "test-model",
             organizationId: null,
@@ -1411,6 +1531,7 @@ describe("runHeadlessAgent pauseForApproval", () => {
 
     it("stops on an approval request: records the run's snapshot on its thread and answers paused, not with text", async () => {
         seen.saved = [approvalRequest];
+        vi.mocked(reportRunEnd).mockClear();
 
         const ctx = fakeCtx();
         const result = await run(ctx, { pauseForApproval: { subAgentRunId: RUN_ID } });
@@ -1428,10 +1549,13 @@ describe("runHeadlessAgent pauseForApproval", () => {
         expect(recorded).toMatchObject({ approvalIds: ["approval-1"], awaitingInput: "approval", threadId: "child-1", userId: "owner" });
         // The snapshot is the run as it was: the allowlisted tools, their permission keys (so "Always allow" can write
         // one), their fingerprints (so a tool changed meanwhile is refused), the servers, the final system prompt and the run.
+        // It has not ended, so product analytics hears of it from the continuation, under the same name.
+        expect(reportRunEnd).not.toHaveBeenCalled();
         expect(recorded!.config).toMatchObject({
             mcpServerNames: ["notes"],
             mcpToolFingerprints: { mcp_notes_search: "fp-search" },
             mcpToolOrigins: { mcp_notes_search: "origin-search" },
+            measured: { feature: "sub_agent", tokens: 0 },
             subAgentRunId: RUN_ID,
             toolNames: ["mcp_notes_search", "webSearch"],
             toolPermissionKeys: { mcp_notes_search: "mcp:notes:search", webSearch: "builtin:webSearch" },
@@ -1750,6 +1874,7 @@ describe("runHeadlessAgent pauseForApproval", () => {
 describe("runHeadlessAgent under an organization's model list", () => {
     const runIn = async (organizationId: string | null, model = "test-model") =>
         await runHeadlessAgent(fakeCtx() as never, {
+            feature: "sub_agent",
             memory: false,
             model,
             organizationId,

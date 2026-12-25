@@ -376,7 +376,7 @@ describe("useHostCommit", () => {
 
     it("tells why the pull request could not be opened, with the backend's words, or none when the call itself failed", async () => {
         backend.statuses = [DONE];
-        backend.openPullRequest = async () => await { error: "Connect GitHub in Settings to open the pull request. The branch is pushed." };
+        backend.openPullRequest = async () => await { error: "from the backend", host: "GitHub", problem: "not_connected" };
 
         const { result } = mount();
 
@@ -389,7 +389,8 @@ describe("useHostCommit", () => {
         });
         expect(result.current.pullRequest).toStrictEqual({
             kind: "error",
-            message: "Connect GitHub in Settings to open the pull request. The branch is pushed.",
+            message: "from the backend",
+            signIn: { host: "GitHub", problem: "not_connected" },
         });
 
         backend.openPullRequest = async () => {

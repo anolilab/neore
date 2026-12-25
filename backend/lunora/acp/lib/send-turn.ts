@@ -1,5 +1,6 @@
 import { LunoraError } from "lunorash/server";
 
+import { taintOfSession } from "./session-taint";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { setActiveLeafHandler } from "../../agent/branches";
@@ -55,7 +56,7 @@ export const queueHostTurn = async (
     const send = async (guidance: HostContextForTurn | undefined) => {
         // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
         // Guidance with an imported skill in it marks the call too, so the computer asks before every action.
-        const sessionTaint = mergeTaint(session.taintedBy, taintedBy, guidance?.tainted === true ? ["files"] : undefined);
+        const sessionTaint = mergeTaint(taintOfSession(session, handoff !== undefined), taintedBy, guidance?.tainted === true ? ["files"] : undefined);
         const result = await createAcpCall(
             ctx,
             {

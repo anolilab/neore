@@ -180,6 +180,7 @@ const runAgent = async (
     const { text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
         chainSource: chainSourceKey("task", round.taskId),
+        feature: "task",
         ...(claim.freshContext && "threadId" in thread && { freshContext: true }),
         memory: false,
         model,

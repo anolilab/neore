@@ -550,7 +550,7 @@ export const revokeThreadInvite = authMutation
 export const acceptThreadInvite = authMutation
     .use(rateLimit("sharing/update"))
     .input({
-        inviteToken: v.string().max(MAX_LENGTH.short),
+        inviteToken: v.sensitive(v.string().max(MAX_LENGTH.short)),
     })
     // `ownerId` is the shard the thread lives on — the client routes every call
     // about this thread there.

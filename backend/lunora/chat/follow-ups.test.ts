@@ -6,6 +6,7 @@ import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { containsSecret } from "../lib/secret-redaction";
 import schema from "../schema";
 import { createFollowUp, followUpOffered } from "./follow-ups";
@@ -70,6 +71,7 @@ const seedSummary = async (userId: string, threadId: string, taintedBy: string[]
             createdAt: 1,
             summary: "Earlier turns.",
             taintedBy,
+            taintVersion: TAINT_VERSION,
             threadId,
             userId,
         });

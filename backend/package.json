@@ -147,6 +147,7 @@
         "@lunora/workflow": "catalog:lunora",
         "@modelcontextprotocol/sdk": "catalog:mcp",
         "@neore/ai": "workspace:*",
+        "@neore/preview-wire": "workspace:*",
         "@neore/service-sdk": "workspace:*",
         "@toon-format/toon": "catalog:utils",
         "ai": "catalog:ai",

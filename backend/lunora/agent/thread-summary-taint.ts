@@ -13,7 +13,9 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { computeTaint, type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
+import { TAINT_VERSION } from "../devices/lib/taint-version";
 import { agentSwitchOf } from "./agent-switch-logic";
+import type { ByteMeter } from "./branch-rows";
 import { walkPath } from "./branch-rows";
 import { SUMMARIES_KEPT_PER_THREAD } from "./thread-summary-logic";
 
@@ -22,6 +24,68 @@ const summaryRowsOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">)
         .query("threadContextSummaries")
         .withIndex("by_threadId", (q) => q.eq("threadId", threadId))
         .take(SUMMARIES_KEPT_PER_THREAD + 2);
+
+const PATH_TAINT_PAGE = 100;
+
+/** What one call may read of message rows to tell their taint: 3,000, as far as a search for an earlier divider goes (`handoff-source.ts`), and a part of what one transaction may read. */
+interface TaintReads {
+    meter: ByteMeter;
+    rows: number;
+}
+
+const taintReads = (): TaintReads => {
+    return { meter: { limit: 4 * 1024 * 1024, used: 0 }, rows: 3000 };
+};
+
+/**
+ * A file attached to a row is untrusted whatever the row's own parts look like: a document's text reaches the model as
+ * text, and the file is named only by `fileIds`. Only the assistant's own rows (generated media) are left out.
+ */
+export const attachmentTaint = (rows: ReadonlyArray<Pick<Doc<"messages">, "fileIds" | "message">>): DeviceTaintSource[] =>
+    rows.some((row) => (row.fileIds?.length ?? 0) > 0 && (row.message as { role?: unknown } | undefined)?.role !== "assistant") ? ["files"] : [];
+
+/** What the rows of a path up to `leaf` hold. A path longer than `reads` allows counts as having read a page: the rows nobody looked at cannot be vouched for. */
+const pathRowsTaint = async (
+    ctx: Pick<QueryCtx, "db">,
+    threadId: Id<"threads">,
+    leaf: Doc<"messages">,
+    reads: TaintReads = taintReads(),
+): Promise<DeviceTaintSource[]> => {
+    const read: DeviceTaintSource[][] = [];
+    let cursor: Doc<"messages"> | null = leaf;
+
+    while (cursor && reads.rows > 0 && reads.meter.used < reads.meter.limit) {
+        const { next, rows } = await walkPath(ctx, threadId, cursor, { limit: Math.min(PATH_TAINT_PAGE, reads.rows), meter: reads.meter });
+
+        read.push(computeTaint(rows.map((row) => row.message as { content?: unknown; role?: unknown })), attachmentTaint(rows));
+        reads.rows -= rows.length;
+        cursor = next;
+    }
+
+    return mergeTaint(...read, cursor ? ["web"] : undefined);
+};
+
+/**
+ * The untrusted sources one summary was made from. A row with no usable record of them cannot be vouched for: it counts as having read a
+ * page, never as clean. Neither can a record of an earlier `TAINT_VERSION` that names no page: the rows it covers are looked at again.
+ */
+export const summaryRowTaint = async (
+    ctx: Pick<QueryCtx, "db">,
+    row: Doc<"threadContextSummaries">,
+    reads: TaintReads = taintReads(),
+): Promise<DeviceTaintSource[]> => {
+    if (!Array.isArray(row.taintedBy)) {
+        return ["web"];
+    }
+
+    if (row.taintVersion === TAINT_VERSION || row.taintedBy.includes("web")) {
+        return row.taintedBy;
+    }
+
+    const covered = await ctx.db.get("messages", row.coveredUpToMessageId);
+
+    return mergeTaint(row.taintedBy, covered === null ? ["web"] : await pathRowsTaint(ctx, row.threadId, covered, reads));
+};
 
 /** The summaries the model may be shown in this thread. */
 const shownSummariesOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">) => {
@@ -39,10 +103,16 @@ const shownSummariesOf = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads
 };
 
 export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<DeviceTaintSource[]> => {
-    const rows = await shownSummariesOf(ctx, threadId);
+    // One allowance for all of them, one after the other: this runs on every device call.
+    const reads = taintReads();
+    const found: DeviceTaintSource[][] = [];
+    const summaries = await shownSummariesOf(ctx, threadId);
 
-    // A row with no usable record of what it folded cannot be vouched for: it counts as having read a page, never as clean.
-    return mergeTaint(...rows.map((row) => (Array.isArray(row.taintedBy) ? row.taintedBy : (["web"] as DeviceTaintSource[]))));
+    for (const row of summaries) {
+        found.push(await summaryRowTaint(ctx, row, reads));
+    }
+
+    return mergeTaint(...found);
 };
 
 /**
@@ -77,35 +147,10 @@ export const threadHandoffTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id
     return part?.from.kind === "host" ? HOST_HANDOFF_TAINT : [];
 };
 
-/** Rows of a path read for its taint: 3,000, as far as a search for an earlier divider goes (`handoff-source.ts`). */
-const PATH_TAINT_ROWS = 3000;
-const PATH_TAINT_PAGE = 100;
-
-/**
- * A file attached to a row is untrusted whatever the row's own parts look like: a document's text reaches the model as
- * text, and the file is named only by `fileIds`. Only the assistant's own rows (generated media) are left out.
- */
-export const attachmentTaint = (rows: ReadonlyArray<Pick<Doc<"messages">, "fileIds" | "message">>): DeviceTaintSource[] =>
-    rows.some((row) => (row.fileIds?.length ?? 0) > 0 && (row.message as { role?: unknown } | undefined)?.role !== "assistant") ? ["files"] : [];
-
 /**
  * What an agent that takes over from a thread has read when it is handed that thread's turns: the tool results and
  * attachments on its active path up to `leaf` (the handoff keeps only the text, but that text was written from them),
- * the summaries that folded older rows, and a takeover the thread itself was. A path longer than the read counts as
- * having read a page: the rows nobody looked at cannot be vouched for.
+ * the summaries that folded older rows, and a takeover the thread itself was.
  */
-export const threadPathTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, leaf: Doc<"messages">): Promise<DeviceTaintSource[]> => {
-    const read: DeviceTaintSource[][] = [];
-    let cursor: Doc<"messages"> | null = leaf;
-    let rowsRead = 0;
-
-    while (cursor && rowsRead < PATH_TAINT_ROWS) {
-        const { next, rows } = await walkPath(ctx, threadId, cursor, { limit: PATH_TAINT_PAGE });
-
-        read.push(computeTaint(rows.map((row) => row.message as { content?: unknown; role?: unknown })), attachmentTaint(rows));
-        rowsRead += rows.length;
-        cursor = next;
-    }
-
-    return mergeTaint(...read, await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId), cursor ? ["web"] : undefined);
-};
+export const threadPathTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, leaf: Doc<"messages">): Promise<DeviceTaintSource[]> =>
+    mergeTaint(await pathRowsTaint(ctx, threadId, leaf), await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId));

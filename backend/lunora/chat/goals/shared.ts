@@ -3,6 +3,8 @@
  * import: the web app reads it through `@neore/backend/chat/goals`.
  */
 
+import { TAINT_VERSION } from "../../devices/lib/taint-version";
+
 /** Review rounds a goal gets when the user does not say. */
 export const GOAL_DEFAULT_ROUNDS = 5;
 /** The most review rounds a user may ask for. */
@@ -20,7 +22,7 @@ export const clampGoalEffort = (effort: number): number => (Number.isFinite(effo
 export const GOAL_CONTINUATION_AGENT = "neore:goal";
 
 const GOAL_REVIEW_TAG = "goal-review";
-const GOAL_REVIEW_NOTE = new RegExp(String.raw`<${GOAL_REVIEW_TAG}(?: taint="([a-z,]*)")?>\n([^\n]*)\n</${GOAL_REVIEW_TAG}>`, "gu");
+const GOAL_REVIEW_NOTE = new RegExp(String.raw`<${GOAL_REVIEW_TAG}(?: v="(\d+)")?(?: taint="([a-z,]*)")?>\n([^\n]*)\n</${GOAL_REVIEW_TAG}>`, "gu");
 
 /**
  * The reviewer's reason as the instruction row carries it: a JSON string inside a tag, so it reads as data. `<` is
@@ -31,7 +33,7 @@ export const formatGoalReviewNote = (reason: string, taintedBy: ReadonlyArray<st
     const json = JSON.stringify({ reason }).replaceAll("<", String.raw`\u003c`);
     const attributes = taintedBy.length > 0 ? ` taint="${taintedBy.join(",")}"` : "";
 
-    return `<${GOAL_REVIEW_TAG}${attributes}>\n${json}\n</${GOAL_REVIEW_TAG}>`;
+    return `<${GOAL_REVIEW_TAG} v="${String(TAINT_VERSION)}"${attributes}>\n${json}\n</${GOAL_REVIEW_TAG}>`;
 };
 
 /**
@@ -46,9 +48,13 @@ export const parseGoalReviewNote = (text: string): { reason: string; taintedBy: 
     }
 
     try {
-        const { reason } = JSON.parse(match[2]!) as { reason?: unknown };
+        const { reason } = JSON.parse(match[3]!) as { reason?: unknown };
+        const recorded = match[2] ? match[2].split(",") : [];
 
-        return typeof reason === "string" ? { reason, taintedBy: match[1] ? match[1].split(",") : [] } : null;
+        // Of an earlier version: whether the round read such a page is not known, so it counts as one that did.
+        return typeof reason === "string"
+            ? { reason, taintedBy: Number(match[1]) === TAINT_VERSION || recorded.includes("web") ? recorded : ["web", ...recorded] }
+            : null;
     } catch {
         return null;
     }

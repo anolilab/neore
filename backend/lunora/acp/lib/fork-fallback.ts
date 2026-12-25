@@ -1,4 +1,6 @@
 import type { Doc } from "../../_generated/dataModel";
+import type { SessionTaint } from "./session-taint";
+import { taintOfSession } from "./session-taint";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
 import { composeHandoff, composeTailHandoff, HandoffTooLargeError, jsonBytes } from "../../agent/handoff";
@@ -128,8 +130,8 @@ const writeForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, 
  * What a session that takes the fallback's handoff is warned about: what it carried, and the copied history's own taint
  * (`HOST_HANDOFF_TAINT`) when there is a handoff. A session that is opened for the fallback signs its start with this.
  */
-export const forkFallbackTaint = (session: Pick<Doc<"acpSessions">, "taintedBy">, plan: ForkFallbackPlan | null): Doc<"acpSessions">["taintedBy"] =>
-    plan === null ? session.taintedBy : mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT);
+export const forkFallbackTaint = (session: SessionTaint, plan: ForkFallbackPlan | null): Doc<"acpSessions">["taintedBy"] =>
+    plan === null ? taintOfSession(session) : mergeTaint(taintOfSession(session), HOST_HANDOFF_TAINT);
 
 /** Takes back the branch link made when a fork was queued: the chat is not a branch of a source whose conversation its agent does not hold. */
 export const dropBranchLinks = async (ctx: MutationCtx, threadId: Doc<"acpSessions">["threadId"]): Promise<void> => {

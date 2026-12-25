@@ -93,7 +93,7 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
  * own provider key on a long sandbox run and can push to their repository;
  * `delegateToSubAgent` and `messageWorker` start a background run charged to their task quota —
  * so the user sees the task before anything starts. `watchPullRequest` starts runs that wake the thread later, each one charged as a task
- * run (against `chat/dailyText` and `tasks/dailyRuns`), and `unwatchPullRequest` stops them (text from a pull request must not be able to silence the person's own watch). `replyToReviewComment`, `rerunFailedChecks` and `editPullRequest` act on a pull request
+ * run (against `chat/dailyText` and `tasks/dailyRuns`), and `unwatchPullRequest` stops them (text from a pull request must not be able to silence the person's own watch). `replyToReviewComment`, `rerunFailedChecks`, `resolveReviewThread`, `editPullRequest` and `changeLabelsAndReviewers` act on a pull request
  * as the user (`mergePullRequest` asks every time: it needs a person; so does `signInWithSavedLogin`, which types a saved
  * password for them). `arrangeChats` moves the person's own chats out of their list, so they see which first. Headless callers lose them
  * (`ask` degrades to `off`), which is intended — except a sub-agent's own
@@ -104,6 +104,7 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "arrangeChats",
     "askUser",
     "canvasAI",
+    "changeLabelsAndReviewers",
     "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
@@ -116,6 +117,7 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "replyToReviewComment",
     "requestSecret",
     "rerunFailedChecks",
+    "resolveReviewThread",
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
@@ -144,6 +146,8 @@ export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["dele
  * - delegateToSubAgent, messageWorker: start a run charged to the task quota, or send more work to a worker.
  * - replyToReviewComment: posts a comment on a pull request as the person.
  * - rerunFailedChecks: re-runs checks on a pull request with the person's own access.
+ * - resolveReviewThread: marks a thread on a pull request as settled as the person, which can be all a merge waited for.
+ * - changeLabelsAndReviewers: changes a pull request's labels and asks people for a review as the person.
  * - editPullRequest: rewrites a pull request's title or description as the person.
  * - mergePullRequest: merges a pull request as the person.
  * - signInWithSavedLogin: types a saved password for the person into a site.
@@ -156,6 +160,7 @@ export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["dele
 export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "arrangeChats",
     "canvasAI",
+    "changeLabelsAndReviewers",
     "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
@@ -167,6 +172,7 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "musicGeneration",
     "replyToReviewComment",
     "rerunFailedChecks",
+    "resolveReviewThread",
     "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",

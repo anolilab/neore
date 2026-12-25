@@ -29,11 +29,18 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
 - No per-test timeout and no `retry`. A flaky test is fixed, not retried or skipped without a written reason.
 - Web components: `*.render.test.tsx` with Testing Library; assert what the user sees and does (roles, names, keyboard),
   not implementation details.
+- Drive a component as a person does: `const user = userEvent.setup()`, then `user.click`, `user.type`, `user.keyboard`,
+  `user.tab`. It sends the pointer, focus and key events a browser sends and does nothing on a disabled element, so a broken
+  focus order or a covered button fails the test. `fireEvent` is only for what user-event cannot send: `scroll`, `load`,
+  drag and drop, single pointer moves, and `change` on a range or colour input. With fake timers, pass
+  `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`. A `scripts/repo-rules` check stops new uses; change old
+  ones when you edit the test.
 - Mobile: test the pure rules directly; inject a store or a platform module rather than mocking native modules
   globally.
 - CI splits every project's unit tests into three shards by recorded time (`scripts/vitest/time-sharding.ts`). A project
   with a `test:coverage` target spreads `timeSharding(import.meta.url)` into `test`, or every shard runs all its files.
-  `apps/cli` does not: it has no Vitest config to spread it into, and its tests run in about a second. Each test file must
+  `apps/cli` does not: it has no `test:coverage` target, and its tests run in about 15 seconds, most of them those that
+  run the program on a pseudo-terminal (`docs/agents/cli-terminal-ui.md`). Each test file must
   pass alone: a shard can hold any subset.
 - An e2e shard failing with "config.webServer was not able to start" after "JavaScript heap out of memory" is the
   backend's `lunora dev` startup (in-process codegen, ~4.0 GB live heap on 2026-11-21), not the PR's tests. The

@@ -1,9 +1,9 @@
 /**
  * The parsing and comparison behind the host binary's budgets (`scripts/host-budgets.mjs`, run by CI against a built
- * `neore-host`), on text and numbers made up here: nothing is spawned and no clock is read. The real numbers come from
+ * `neore-host`), on text and numbers made up here: no host is spawned and no clock is read. The real numbers come from
  * the CI jobs that build the binary.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -30,6 +30,7 @@ const NO_VMRSS = /VmRSS/u;
 const BAD_PS = /unexpected ps output/u;
 const BAD_WORKING_SET = /unexpected working-set output/u;
 const NOT_A_PID = /not a process id/u;
+const TIMED_OUT = /ETIMEDOUT/u;
 const NO_METHOD = /no way to read resident memory/u;
 
 const budgetsFile = (targets: unknown): string => JSON.stringify({ targets });
@@ -153,6 +154,23 @@ describe("resident memory parsing", () => {
     it("refuses a process id that is not a positive integer before anything runs", () => {
         for (const pid of [0, -4, 1.5, NaN]) {
             expect(() => residentBytes(pid, "win32")).toThrow(NOT_A_PID);
+        }
+    });
+
+    // A stand-in on PATH plays a PowerShell that never answers; Windows would find its own first.
+    it.skipIf(process.platform === "win32")("gives up on a PowerShell that never answers", () => {
+        const folder = mkdtempSync(path.join(tmpdir(), "host-budgets-"));
+        const program = path.join(folder, "powershell.exe");
+
+        writeFileSync(program, "#!/bin/sh\nexec sleep 60\n");
+        chmodSync(program, 0o755);
+        vi.stubEnv("PATH", `${folder}${path.delimiter}${process.env.PATH ?? ""}`);
+
+        try {
+            expect(() => residentBytes(1, "win32", 100)).toThrow(TIMED_OUT);
+        } finally {
+            vi.unstubAllEnvs();
+            rmSync(folder, { force: true, recursive: true });
         }
     });
 

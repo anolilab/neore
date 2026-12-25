@@ -6,14 +6,26 @@
  */
 import z from "zod/v4";
 
+import type { ListReviewsOptions } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
-import type { CursorPage, Discussion, PullRequestRef, PullRequestReview, ReviewThread, ThreadComment } from "../types";
+import { sendInParts } from "../labels-reviewers";
+import { discard } from "../response";
+import type {
+    CursorPage,
+    Discussion,
+    LabelsAndReviewers,
+    LabelsAndReviewersChange,
+    PullRequestRef,
+    PullRequestReview,
+    ReviewThread,
+    ThreadComment,
+} from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
-import type { AzureContext, Iteration, Me } from "./azure-context";
-import { identitySchema, inParallel, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
+import type { AzureContext, Iteration, Me, Pull } from "./azure-context";
+import { identitySchema, inParallel, isServiceAccount, loginOf, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { createSubmitCalls } from "./azure-submit";
-import { toMs } from "./shared";
+import { newestAfter, toMs, withCommits } from "./shared";
 
 export const MAX_REVIEWERS_PER_CALL = 20;
 
@@ -38,6 +50,7 @@ const commentSchema = z.object({
     content: z.string().nullish(),
     id: z.int().positive(),
     isDeleted: z.boolean().nullish(),
+    lastContentUpdatedDate: z.string().nullish(),
     publishedDate: z.string().nullish(),
 });
 
@@ -72,6 +85,21 @@ type Thread = z.infer<typeof threadSchema>;
 
 const memberSchema = z.object({ identity: identitySchema });
 
+const ATTACHMENT = /^\/([^/]+)\/_apis\/git\/repositories\/([^/]+)\/pullRequests\/(\d{1,10})\/attachments\/([^/]{1,400})$/iu;
+
+/** The project, repository, number and file name of an attachment's address; empty for any other. */
+const partsOfAttachment = (url: string, webRoot: string): string[] => {
+    const { origin, pathname } = new URL(url);
+    const page = `${origin}${pathname}`;
+
+    try {
+        return (ATTACHMENT.exec(page.startsWith(`${webRoot}/`) ? page.slice(webRoot.length) : "") ?? []).slice(1).map((part) => decodeURIComponent(part));
+    } catch {
+        // Not the encoding of any name.
+        return [];
+    }
+};
+
 const partsOf = (commentId: string): { comment: string; thread: string } => {
     const [, thread, comment] = COMMENT_ID.exec(commentId) ?? [];
 
@@ -89,6 +117,10 @@ const requireThread = (threadId: string): string => {
 
     return threadId;
 };
+
+/** The people and groups on a pull request, but for the ones who declined. */
+export const reviewersOf = (pull: Pull): string[] =>
+    (pull.reviewers ?? []).filter((reviewer) => reviewer.hasDeclined !== true).map((reviewer) => loginOf(reviewer));
 
 const pageOf = <T>(items: T[], after: string | null): CursorPage<T> => {
     const asked = Number(after ?? 0);
@@ -138,6 +170,7 @@ export const createReviewCalls = (context: AzureContext) => {
                     ...(sameId(comment.author?.id, me.id) && { canEdit: true }),
                     createdAt: toMs(comment.publishedDate),
                     id: `${String(thread.id)}:${String(comment.id)}`,
+                    ...(isServiceAccount(comment.author) && { isBot: true as const }),
                     url: `${pageUrl}?discussionId=${String(thread.id)}`,
                 },
             ];
@@ -191,10 +224,40 @@ export const createReviewCalls = (context: AzureContext) => {
 
             return comments.length === 0
                 ? []
-                : [{ canReply: true, canResolve: !isResolved, canUnresolve: isResolved, comments, id: String(thread.id), isResolved }];
+                : [
+                      {
+                          canReply: true,
+                          canResolve: !isResolved,
+                          canUnresolve: isResolved,
+                          comments,
+                          id: String(thread.id),
+                          // One without a status was posted by another program, as a remark.
+                          isResolvable: thread.status != null && thread.status !== "unknown",
+                          isResolved,
+                      },
+                  ];
         });
 
-        return pageOf(items, after);
+        const systemNotes = threads.flatMap((thread) => thread.comments ?? []).filter((comment) => comment.commentType === "system").length;
+
+        // All of them are read for every page: they are counted with the first.
+        return { ...pageOf(items, after), ...(after === null && { systemNotes }) };
+    };
+
+    /** Resolving a thread or voting changes no comment's content, so neither is taken for one. */
+    const newestNoteAt = async (request: HostRequest, ref: PullRequestRef, since: number): Promise<number | null> => {
+        const [me, threads] = await Promise.all([context.readMe(request), readThreads(request, ref)]);
+
+        return newestAfter(
+            since,
+            threads
+                .flatMap((thread) => thread.comments ?? [])
+                .flatMap((comment) =>
+                    comment.isDeleted === true || comment.commentType === "system" || sameId(comment.author?.id, me.id) || isServiceAccount(comment.author)
+                        ? []
+                        : [toMs(comment.lastContentUpdatedDate ?? comment.publishedDate)],
+                ),
+        );
     };
 
     /**
@@ -280,7 +343,75 @@ export const createReviewCalls = (context: AzureContext) => {
         return { complete, people };
     };
 
+    const requestReviewers = async (request: HostRequest, ref: PullRequestRef, logins: string[]): Promise<void> => {
+        const wanted = [...new Set(logins.map((login) => login.toLowerCase()))];
+
+        if (wanted.length === 0 || wanted.length > MAX_REVIEWERS_PER_CALL || wanted.some((login) => !isReviewerLogin(login))) {
+            throw new HostApiError("Not a list of account names", 422);
+        }
+
+        const pull = await context.readPull(request, ref);
+        const asked = new Set((pull.reviewers ?? []).map((reviewer) => loginOf(reviewer).toLowerCase()));
+        // Adding someone a second time could take their vote back.
+        const missing = wanted.filter((login) => !asked.has(login));
+
+        if (missing.length === 0) {
+            return;
+        }
+
+        const { complete, people } = await findPeople(request, pull.repository.project.id, missing);
+        const unknown = missing.filter((login) => !people.has(login));
+
+        if (unknown.length > 0) {
+            throw new HostApiError("Not a member of the project", 422, false, {
+                detail: complete
+                    ? `Nobody in a team of this project has the account name ${unknown.join(", ")}.`
+                    : `This project has more people than are looked through here, and ${unknown.join(", ")} was not among them. Add them on Azure DevOps.`,
+            });
+        }
+
+        const ids = [...people.values()];
+        const added = await context.write(request, `${context.pullPath(ref)}/reviewers`, z.object({ value: z.array(identitySchema) }), "review request", {
+            json: ids.map((id) => {
+                return { id };
+            }),
+            method: "POST",
+        });
+
+        if (ids.some((id) => added.value.every((reviewer) => !sameId(reviewer.id, id)))) {
+            throw unconfirmed("review request");
+        }
+    };
+
     return {
+        /** Azure DevOps takes one label and one person to remove in a call, so a change goes out as several. A label it does not know is made. */
+        changeLabelsAndReviewers: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            { addLabels, addReviewers, removeLabels, removeReviewers }: LabelsAndReviewersChange,
+        ): Promise<LabelsAndReviewers> => {
+            const path = context.pullPath(ref);
+            const { reviewers } = await context.readPull(request, ref);
+            const leaving = new Set(removeReviewers.map((login) => login.toLowerCase()));
+            const removed = (reviewers ?? []).filter((reviewer) => leaving.has(loginOf(reviewer).toLowerCase()));
+            const refusal = await sendInParts([
+                ...addLabels.map((name) => async () => {
+                    await discard(await context.ask(request, `${path}/labels`, { json: { name }, method: "POST" }));
+                }),
+                ...removeLabels.map((name) => async () => {
+                    await discard(await context.ask(request, `${path}/labels/${encodeURIComponent(name)}`, { method: "DELETE" }));
+                }),
+                ...(addReviewers.length > 0 ? [async () => await requestReviewers(request, ref, addReviewers)] : []),
+                ...removed.map(({ id }) => async () => {
+                    await discard(await context.ask(request, `${path}/reviewers/${encodeURIComponent(id)}`, { method: "DELETE" }));
+                }),
+            ]);
+            const after = await context.readPull(request, ref).catch(() => {
+                throw unconfirmed("change");
+            });
+
+            return { labels: (after.labels ?? []).map(({ name }) => name), reviewers: reviewersOf(after), ...(refusal !== undefined && { refusal }) };
+        },
         editComment: async (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }): Promise<void> => {
             const { comment, thread } = partsOf(commentId);
             const path = `${context.pullPath(ref)}/threads/${thread}/comments/${comment}`;
@@ -305,16 +436,54 @@ export const createReviewCalls = (context: AzureContext) => {
             }
         },
         listDiscussions,
-        listReviews: async (request: HostRequest, ref: PullRequestRef): Promise<{ items: PullRequestReview[]; total: number }> => {
+        listReviews: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            options?: ListReviewsOptions,
+        ): Promise<{ items: PullRequestReview[]; total: number }> => {
             const items = await readReviews(request, ref);
 
-            return { items, total: items.length };
+            // A vote outlives a push here unless a branch policy resets it, and it names no commit.
+            if (options?.commits !== true || items.every((review) => review.state !== "approved")) {
+                return { items, total: items.length };
+            }
+
+            const iterations = await context.readIterations(request, ref);
+            const pushes = iterations.flatMap(({ createdDate, sourceRefCommit }) =>
+                sourceRefCommit?.commitId && createdDate ? [{ at: toMs(createdDate), commitSha: sourceRefCommit.commitId }] : [],
+            );
+
+            return { items: withCommits(items, pushes), total: items.length };
         },
         listThreads,
+        newestNoteAt,
         postComment: async (request: HostRequest, ref: PullRequestRef, body: string): Promise<{ id: string }> => {
             const { commentId } = await createThread(request, ref, body);
 
             return { id: commentId };
+        },
+        /** An attachment is kept with the pull request, and its address names both. */
+        readUpload: async (
+            request: HostRequest,
+            ref: PullRequestRef,
+            { url }: { commentId: string | null; url: string },
+            options: { range?: string; timeoutMs: number },
+        ): Promise<Response> => {
+            const [project, repo, number, file] = partsOfAttachment(url, context.webRoot);
+            const { repository: stored } = await context.readPull(request, ref);
+            const isOneOf = (value: string | undefined, names: string[]): boolean =>
+                value !== undefined && names.some((name) => name.toLowerCase() === value.toLowerCase());
+
+            if (
+                file === undefined ||
+                number !== String(ref.number) ||
+                !isOneOf(project, [stored.project.id, stored.project.name]) ||
+                !isOneOf(repo, [stored.id, stored.name])
+            ) {
+                throw new HostApiError("Not an attachment of this pull request", 404);
+            }
+
+            return await context.ask(request, `${context.pullPath(ref)}/attachments/${encodeURIComponent(file)}`, options);
         },
         replyToThread: async (request: HostRequest, ref: PullRequestRef, commentId: string, body: string): Promise<{ id: string }> => {
             const { thread } = partsOf(commentId);
@@ -326,45 +495,7 @@ export const createReviewCalls = (context: AzureContext) => {
 
             return { id: `${thread}:${String(reply.id)}` };
         },
-        requestReviewers: async (request: HostRequest, ref: PullRequestRef, logins: string[]): Promise<void> => {
-            const wanted = [...new Set(logins.map((login) => login.toLowerCase()))];
-
-            if (wanted.length === 0 || wanted.length > MAX_REVIEWERS_PER_CALL || wanted.some((login) => !isReviewerLogin(login))) {
-                throw new HostApiError("Not a list of account names", 422);
-            }
-
-            const pull = await context.readPull(request, ref);
-            const asked = new Set((pull.reviewers ?? []).map((reviewer) => loginOf(reviewer).toLowerCase()));
-            // Adding someone a second time could take their vote back.
-            const missing = wanted.filter((login) => !asked.has(login));
-
-            if (missing.length === 0) {
-                return;
-            }
-
-            const { complete, people } = await findPeople(request, pull.repository.project.id, missing);
-            const unknown = missing.filter((login) => !people.has(login));
-
-            if (unknown.length > 0) {
-                throw new HostApiError("Not a member of the project", 422, false, {
-                    detail: complete
-                        ? `Nobody in a team of this project has the account name ${unknown.join(", ")}.`
-                        : `This project has more people than are looked through here, and ${unknown.join(", ")} was not among them. Add them on Azure DevOps.`,
-                });
-            }
-
-            const ids = [...people.values()];
-            const added = await context.write(request, `${context.pullPath(ref)}/reviewers`, z.object({ value: z.array(identitySchema) }), "review request", {
-                json: ids.map((id) => {
-                    return { id };
-                }),
-                method: "POST",
-            });
-
-            if (ids.some((id) => added.value.every((reviewer) => !sameId(reviewer.id, id)))) {
-                throw unconfirmed("review request");
-            }
-        },
+        requestReviewers,
         reviewSubmittedAt: async (request: HostRequest, ref: PullRequestRef, reviewId: string): Promise<number> => {
             const standing = await readReviews(request, ref);
             const review = standing.find((item) => item.id === reviewId);
