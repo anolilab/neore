@@ -5476,6 +5476,10 @@ export const schema = defineSchema({
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.
         pauseId: v.optional(v.string()),
+        // For an `askUser` question only: its first question, cut to 200 characters (`chat/lib/request-preview.ts`), for the sidebar
+        // row (`getWaitingDetails`). Never set for a tool approval, a secret card or a connector sign-in; absent when the text held a
+        // sensitive-term placeholder. Goes with the row.
+        preview: v.optional(v.string().max(200)),
         // When the one reminder push for this pending request went out (`lib/approval-reminder.ts`). Absent until it does.
         reminderSentAt: v.optional(v.number()),
         // The reply the request belongs to: `config.replyKey`, else the stream that answered it (`replyKeyOfStream` resolves the
