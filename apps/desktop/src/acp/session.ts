@@ -33,7 +33,7 @@ import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import { KnownCalls } from "./known-calls";
 import type { OwnTurnTimes } from "./own-turn";
-import { isAct, MAX_HELD_ACTS, OWN_TURN_TIMES } from "./own-turn";
+import { isAct, isChunk, MAX_HELD_ACTS, MAX_KEPT_OWN_TURNS, MAX_OWN_TURN_MS, OWN_TURN_TIMES, quietMs } from "./own-turn";
 import type { PermissionGate, PermissionOutcome } from "./permission";
 import { describePermission, offeredOptions, remoteOptions } from "./permission";
 import { planOf } from "./plan";
@@ -449,6 +449,15 @@ export class AgentSession {
 
     /** Whether the last thing the agent did in its own turn was to speak. */
     private spokeLast = false;
+
+    /** When the agent's own turn that runs began. */
+    private ownTurnAt = 0;
+
+    /** The turns the agent began itself since the last prompt. */
+    private ownTurnsInARow = 0;
+
+    /** The agent's own turn a prompt has just taken over: its calls still open go on in the prompt's turn. */
+    private takenOver: Turn | undefined;
 
     /** What the agent did while one turn was ending and the next had not begun: applied to the next one, or to a turn of its own. */
     private readonly heldActs: Record<string, unknown>[] = [];
@@ -896,6 +905,13 @@ export class AgentSession {
     public cancel(options: { keepQueue?: boolean } = {}): void {
         if (this.status !== "busy" || this.current === undefined) {
             this.dropQueue();
+
+            // Between two turns there is none to stop, but the agent is to rest all the same: what it did or asked meanwhile begins no turn.
+            if (this.status === "busy") {
+                this.quietUntil = Date.now() + this.cancelGraceMs;
+                this.resumeHeld();
+            }
+
             this.options.onChange();
 
             return;
@@ -949,7 +965,7 @@ export class AgentSession {
                 }
 
                 this.end("the agent did not stop after you cancelled, so it was ended");
-            }, this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS);
+            }, this.cancelGraceMs);
         }
 
         this.options.onChange();
@@ -1077,6 +1093,11 @@ export class AgentSession {
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
         };
+    }
+
+    /** How long a stopped agent has to come to rest. */
+    private get cancelGraceMs(): number {
+        return this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS;
     }
 
     /** Read through a method, because the status can change across an `await` where the compiler still takes it for what it was. */
@@ -1425,6 +1446,7 @@ export class AgentSession {
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
+        this.ownTurnsInARow = 0;
         this.begin(turn);
         this.observe((observer) => {
             if (handoff === undefined) {
@@ -1434,6 +1456,7 @@ export class AgentSession {
             }
         });
         onTurn?.(turn.id);
+        this.adoptOpenCalls(turn);
         this.resumeHeld();
         this.options.onChange();
         this.guidanceSent ||= context !== undefined;
@@ -1508,6 +1531,9 @@ export class AgentSession {
         const { link } = this.options;
 
         this.spokeLast = false;
+        this.ownTurnAt = Date.now();
+        this.ownTurnsInARow += 1;
+        this.forgetOldOwnTurns();
         this.begin(turn);
         this.observe((observer) => observer.ownTurnStarted?.(this.id, turn.id));
 
@@ -1518,7 +1544,6 @@ export class AgentSession {
 
         this.resumeHeld();
         this.options.onChange();
-        this.watchOwnTurn();
 
         return turn;
     }
@@ -1529,16 +1554,20 @@ export class AgentSession {
 
         clearTimeout(this.ownTurnTimer);
 
-        if (turn?.own !== true || this.cancelRequested || this.pendingPermissions.size > 0 || this.pendingQuestions.size > 0) {
+        if (turn?.own !== true || this.cancelRequested || this.isWaiting()) {
             return;
         }
 
-        const { afterText, afterWork, whileWorking } = this.options.ownTurnTimes ?? OWN_TURN_TIMES;
-        const quiet = this.spokeLast ? afterText : afterWork;
+        const now = { inARow: this.ownTurnsInARow, isWorking: this.worksOn(turn), spokeLast: this.spokeLast };
 
         this.ownTurnTimer = setTimeout(() => {
             this.finishOwnTurn(turn, false);
-        }, this.worksOn(turn) ? whileWorking : quiet);
+        }, quietMs(this.options.ownTurnTimes ?? OWN_TURN_TIMES, now));
+    }
+
+    /** Whether the person is being asked something. */
+    private isWaiting(): boolean {
+        return this.pendingPermissions.size > 0 || this.pendingQuestions.size > 0;
     }
 
     /** Whether a call of the turn, or a request of the agent (a command it waits for), is still open. */
@@ -1555,6 +1584,11 @@ export class AgentSession {
         }
 
         this.finishTurn(turn, failure === undefined ? "end_turn" : "failed", failure);
+
+        // Set last: the end above frees the session, which forgets a turn that no prompt came to take over.
+        if (turn.isHandedOver) {
+            this.takenOver = turn;
+        }
     }
 
     private async stopOwnTurn(turn: Turn): Promise<void> {
@@ -1577,6 +1611,37 @@ export class AgentSession {
 
         for (const update of acts) {
             this.applyUpdate(update);
+        }
+
+        // What was applied may have opened a call or ended with words, and that is what the quiet is counted by.
+        this.watchOwnTurn();
+    }
+
+    /** The calls still open in the turn a prompt took over are reported in the prompt's: the other one takes nothing more, and their results would be lost. */
+    private adoptOpenCalls(turn: Turn): void {
+        const from = this.takenOver;
+
+        this.takenOver = undefined;
+
+        if (from === undefined) {
+            return;
+        }
+
+        const open = from.tools.filter(({ status }) => status === "pending" || status === "in_progress");
+
+        for (const tool of open) {
+            from.tools.splice(from.tools.indexOf(tool), 1);
+            turn.tools.push(tool);
+            this.toolOwner.set(tool.id, turn);
+            this.observeTool(tool);
+        }
+    }
+
+    private forgetOldOwnTurns(): void {
+        const own = this.turns.filter((turn) => turn.own);
+
+        if (own.length >= MAX_KEPT_OWN_TURNS && own[0] !== undefined) {
+            this.turns.splice(this.turns.indexOf(own[0]), 1);
         }
     }
 
@@ -1897,7 +1962,7 @@ export class AgentSession {
         // Also covers a prompt that arrives after this one ended, when the queue was still empty (`send`).
         this.settleUntil = cancelled ? Date.now() + settleMs : 0;
         // A stopped agent gets the time a Stop allows it to come to rest; one that goes on after that is shown again.
-        this.quietUntil = reason === "cancelled" || this.cancelRequested ? Date.now() + (this.options.cancelGraceMs ?? DEFAULT_CANCEL_GRACE_MS) : this.settleUntil;
+        this.quietUntil = reason === "cancelled" || this.cancelRequested ? Date.now() + this.cancelGraceMs : this.settleUntil;
 
         const settled = cancelled && this.queue.length > 0 ? sleep(settleMs) : undefined;
 
@@ -1936,6 +2001,7 @@ export class AgentSession {
         this.status = "idle";
 
         if (next === undefined) {
+            this.takenOver = undefined;
             this.resumeHeld();
             this.options.onChange();
         } else {
@@ -1989,7 +2055,7 @@ export class AgentSession {
         this.stopping = this.stopProcess();
 
         // A turn the agent began itself has no answer to miss: one that was only waiting out the quiet is whole.
-        if (wasRunning?.own === true && !this.cancelRequested && !this.worksOn(wasRunning) && this.pendingPermissions.size === 0 && this.pendingQuestions.size === 0) {
+        if (wasRunning?.own === true && !this.cancelRequested && !this.worksOn(wasRunning) && !this.isWaiting()) {
             wasRunning.end("end_turn");
         }
 
@@ -2029,7 +2095,10 @@ export class AgentSession {
      */
     private forgetToolOutput(turn: Turn): void {
         for (const [toolId, owner] of this.toolOwner) {
-            if (owner !== turn) {
+            // One that a prompt took over keeps what its open calls printed: they go on in the prompt's turn.
+            const goesOn = turn.isHandedOver && turn.tools.some(({ id, status }) => id === toolId && (status === "pending" || status === "in_progress"));
+
+            if (owner !== turn || goesOn) {
                 continue;
             }
 
@@ -2482,7 +2551,14 @@ export class AgentSession {
 
     /** An act that comes while no turn runs begins one of the agent's own; one that comes while a turn is ending waits for what follows it. */
     private takeAct(update: Record<string, unknown>): "held" | "taken" {
-        if (this.current !== undefined || !isAct(update, this.calls.has(toolIdOf(update.toolCallId)))) {
+        const isNew = isAct(update, this.calls.has(toolIdOf(update.toolCallId)));
+
+        // One that never comes to rest goes on in another turn, before it is too long to keep or the backend ends it.
+        if (isNew && this.current?.own === true && !this.isWaiting() && (this.current.truncated || Date.now() - this.ownTurnAt >= MAX_OWN_TURN_MS)) {
+            this.finishOwnTurn(this.current, false);
+        }
+
+        if (this.current !== undefined || !(isNew || (this.heldActs.length > 0 && isChunk(update)))) {
             return "taken";
         }
 

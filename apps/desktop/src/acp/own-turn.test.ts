@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionObserver } from "./host-events";
-import { isAct } from "./own-turn";
+import { isAct, MAX_KEPT_OWN_TURNS, MAX_OWN_TURN_MS, quietMs } from "./own-turn";
 import type { PermissionGate, PermissionOutcome } from "./permission";
 import type { QuestionGate } from "./question";
 import { AgentSession } from "./session";
@@ -16,12 +16,21 @@ type SessionOptions = ConstructorParameters<typeof AgentSession>[0];
 /** A gate the test answers: each request waits, and a cancel of the session's requests ends them as the core does. */
 const heldGate = () => {
     const waiting: { answer: (outcome: PermissionOutcome) => void; requestId: string }[] = [];
+    const cancelled = { count: 0 };
     const gate: PermissionGate = {
         ask: async (request) =>
             await new Promise((resolve) => {
                 waiting.push({ answer: resolve, requestId: request.requestId ?? "" });
             }),
-        cancelRequest: () => true,
+        cancelRequest: (_sessionId, requestId) => {
+            const at = waiting.findIndex((request) => request.requestId === requestId);
+            const [request] = at === -1 ? [] : waiting.splice(at, 1);
+
+            request?.answer({ outcome: "cancelled" });
+            cancelled.count += request === undefined ? 0 : 1;
+
+            return request !== undefined;
+        },
         cancelSession: () => {
             const open = [...waiting];
 
@@ -33,7 +42,7 @@ const heldGate = () => {
         },
     };
 
-    return { gate, waiting };
+    return { cancelled, gate, waiting };
 };
 
 const tick = async (ms = 0): Promise<void> => {
@@ -46,7 +55,7 @@ const setup = async (options: Partial<SessionOptions> = {}) => {
     const say = (event: string) => {
         told.push(event);
     };
-    const { gate, waiting } = heldGate();
+    const { cancelled, gate, waiting } = heldGate();
     const observer: SessionObserver = {
         linkedServer: (_session, _turn, isWaiting) => say(`linked ${String(isWaiting)}`),
         ownTurnStarted: () => say("own turn"),
@@ -130,7 +139,7 @@ const setup = async (options: Partial<SessionOptions> = {}) => {
         told.length = 0;
     };
 
-    return { agent, answerOf, endPrompt, firstTurn, request, session, speak, told, update, waiting };
+    return { agent, answerOf, cancelled, endPrompt, firstTurn, request, session, speak, told, update, waiting };
 };
 
 const statusOf = (session: AgentSession) => session.snapshot().status;
@@ -156,6 +165,70 @@ describe("isAct", () => {
         expect(isAct({ sessionUpdate: "tool_call_update", toolCallId: "a" }, true)).toBe(false);
         expect(isAct({ entries: [], sessionUpdate: "plan" }, false)).toBe(false);
         expect(isAct({ sessionUpdate: "usage_update" }, false)).toBe(false);
+    });
+});
+
+describe("an agent that never comes to rest", () => {
+    it("ends a turn after a longer quiet once it has begun many in a row, but never sooner while it works", () => {
+        const at = (inARow: number, isWorking = false) => quietMs({ afterText: 1, afterWork: 2, whileWorking: 600_000 }, { inARow, isWorking, spokeLast: true });
+
+        expect(at(20)).toBe(1);
+        expect(at(21)).toBe(120_000);
+        expect(at(21, true)).toBe(600_000);
+    });
+
+    it("gathers what it says in fewer turns, and starts afresh after a prompt", async () => {
+        const { endPrompt, firstTurn, session, speak, told } = await setup();
+
+        await firstTurn();
+
+        for (let line = 0; line < 30; line += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one line after the other
+            await speak(`line ${String(line)}`);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await tick(TIMES.afterText);
+        }
+
+        expect(told.filter((event) => event === "own turn")).toHaveLength(21);
+        expect(session.snapshot().turns.at(-1)?.text).toContain("line 20line 21");
+
+        session.send("enough");
+        await tick();
+        await endPrompt();
+        await speak("one more");
+        await tick(TIMES.afterText);
+        expect(statusOf(session)).toBe("idle");
+    });
+
+    it("goes on in another turn after an hour, so the backend never ends one", async () => {
+        const { firstTurn, session, speak, told, update } = await setup({ ownTurnTimes: { ...TIMES, whileWorking: MAX_OWN_TURN_MS * 2 } });
+
+        await firstTurn();
+        await update({ sessionUpdate: "tool_call", status: "in_progress", title: "Watch", toolCallId: "t1" });
+        await tick(MAX_OWN_TURN_MS);
+        await speak("still watching");
+
+        expect(told.filter((event) => event === "own turn" || event.startsWith("end"))).toEqual(["own turn", "end end_turn", "own turn"]);
+        expect(session.snapshot().turns.at(-1)?.text).toBe("still watching");
+    });
+
+    it("keeps the last of its own turns and every turn of the person's", async () => {
+        const { firstTurn, session, speak } = await setup();
+
+        await firstTurn();
+
+        for (let line = 0; line < MAX_KEPT_OWN_TURNS + 5; line += 1) {
+            // eslint-disable-next-line no-await-in-loop -- one line after the other
+            await speak(`line ${String(line)}`);
+            // eslint-disable-next-line no-await-in-loop -- as above
+            await tick(120_000);
+        }
+
+        const { turns } = session.snapshot();
+
+        expect(turns).toHaveLength(MAX_KEPT_OWN_TURNS + 1);
+        expect(turns[0]?.user).toBe("go");
+        expect(turns[1]?.text).toBe("line 5");
     });
 });
 
@@ -304,6 +377,20 @@ describe("what the agent asks between two prompts", () => {
         expect(statusOf(session)).toBe("idle");
     });
 
+    it("reports a call that was still open in the turn of the prompt that comes meanwhile", async () => {
+        const { firstTurn, session, told, update } = await setup();
+
+        await firstTurn();
+        await update({ sessionUpdate: "tool_call", status: "in_progress", title: "Test", toolCallId: "t1" });
+        await update({ sessionUpdate: "tool_call", status: "completed", title: "Read", toolCallId: "t2" });
+        session.send("and the docs?");
+        await tick();
+        await update({ sessionUpdate: "tool_call_update", status: "completed", toolCallId: "t1" });
+
+        expect(told.slice(-3)).toEqual(["turn and the docs?", "tool t1 in_progress", "tool t1 completed"]);
+        expect(session.snapshot().turns.slice(1).map(({ tools }) => tools.map(({ id }) => id))).toEqual([["t2"], ["t1"]]);
+    });
+
     it("asks a form question the same way, and again in the turn of a prompt that comes meanwhile", async () => {
         const answers: ((outcome: { outcome: "cancelled" } | { answers: { fieldId: string; value: string }[]; outcome: "answered" }) => void)[] = [];
         const asked: string[] = [];
@@ -342,15 +429,19 @@ describe("what the agent asks between two prompts", () => {
     });
 
     it("is dropped when the agent withdraws it, and the turn then ends", async () => {
-        const { agent, firstTurn, request, session, waiting } = await setup();
+        const { agent, answerOf, cancelled, firstTurn, request, session, told, waiting } = await setup();
 
         await firstTurn();
         await request(9);
         agent.say({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId: 9 } });
-        waiting[0]?.answer({ outcome: "cancelled" });
-        await tick(TIMES.afterWork);
+        await tick();
 
+        expect(cancelled.count).toBe(1);
+        expect(waiting).toEqual([]);
+        expect(answerOf(9)).toEqual({ outcome: { outcome: "cancelled" } });
+        await tick(TIMES.afterWork);
         expect(statusOf(session)).toBe("idle");
+        expect(told).toEqual(["own turn", "asked", "resolved cancelled", "end end_turn"]);
     });
 });
 
@@ -445,6 +536,37 @@ describe("while one turn is ending and the next has not begun", () => {
 
         expect(told).toEqual(["end end_turn", "own turn", "text One more thing.", "asked"]);
         expect(waiting).toHaveLength(1);
+    });
+
+    it("keeps the pieces of a text in order, line breaks too, and counts the quiet by what was held", async () => {
+        const { endPrompt, release, session, speak, update } = await withHeldEnd();
+
+        await endPrompt();
+        await speak("Done.");
+        await speak("\n\n");
+        await speak("Next");
+        await update({ sessionUpdate: "tool_call", status: "in_progress", title: "Build", toolCallId: "t9" });
+        await release();
+
+        expect(session.snapshot().turns.at(-1)).toMatchObject({ own: true, text: "Done.\n\nNext" });
+        await tick(TIMES.whileWorking - 1);
+        expect(statusOf(session)).toBe("busy");
+        await tick(1);
+        expect(statusOf(session)).toBe("idle");
+    });
+
+    it("begins no turn from it after a Stop", async () => {
+        const { answerOf, endPrompt, release, request, session, speak, told } = await withHeldEnd();
+
+        await endPrompt();
+        await speak("One more thing.");
+        await request(9);
+        session.cancel();
+        await release();
+
+        expect(statusOf(session)).toBe("idle");
+        expect(told).not.toContain("own turn");
+        expect(answerOf(9)).toEqual({ outcome: { outcome: "cancelled" } });
     });
 
     it("hands it to the prompt that was waiting", async () => {

@@ -616,6 +616,7 @@ const applyTurnPost = async (
                 carriesHandoff,
                 hostState: "received",
                 impersonated: args.ownTurn && (await followsImpersonatedTurn(ctx, threadId)),
+                keepArchived: args.ownTurn,
                 messageId: openerId,
                 threadId,
                 turnId,

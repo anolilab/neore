@@ -99,6 +99,48 @@ const create = (agent: MemoryAgent, id: number, params: Record<string, unknown> 
     agent.say({ id, method: "terminal/create", params: { args: ["--watch", "it's"], command: "npm test", sessionId: "sess_1", ...params } });
 };
 
+describe("a command an agent wants to run between two prompts", () => {
+    it("is asked again in the turn of a prompt that comes meanwhile, and runs once it is allowed there", async () => {
+        const { host } = fakeHost();
+        const answers: (() => void)[] = [];
+        const cancels: (() => void)[] = [];
+        const gate: PermissionGate = {
+            ask: async () =>
+                await new Promise((resolve) => {
+                    answers.push(() => resolve({ optionId: "allow", outcome: "selected" }));
+                    cancels.push(() => resolve({ outcome: "cancelled" }));
+                }),
+            cancelRequest: () => false,
+            cancelSession: () => {
+                for (const cancel of cancels) {
+                    cancel();
+                }
+            },
+        };
+        const { agent, session } = await open({ gate, host });
+        const prompt = await busy(agent, session);
+
+        agent.say({ id: prompt.id, result: { stopReason: "end_turn" } });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+        create(agent, 20);
+        await expect.poll(() => answers.length).toBe(1);
+        expect(session.snapshot().turns.at(-1)).toMatchObject({ own: true });
+
+        session.send("and the docs?");
+        await expect.poll(() => answers.length).toBe(2);
+        expect(host.start).not.toHaveBeenCalled();
+        answers[1]?.();
+
+        await expect(answerTo(agent, 20)).resolves.toMatchObject({ result: { terminalId: expect.any(String) } });
+        expect(host.start).toHaveBeenCalledTimes(1);
+
+        // It belongs to the prompt's turn: a Stop of that turn ends it.
+        session.cancel();
+        expect(host.kill).toHaveBeenCalledTimes(1);
+        await session.close();
+    });
+});
+
 describe("a session's terminals", () => {
     it("are offered only by a session whose folder is on this computer", async () => {
         const local = await open({ gate: allow([]), host: fakeHost().host });

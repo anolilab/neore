@@ -2565,6 +2565,29 @@ describe("a turn the agent began itself", () => {
         await expect(streamField("t4", "hostImpersonated")).resolves.toBeUndefined();
     });
 
+    it("leaves an archived chat put away, and brings it back only for a request that waits", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+        const status = async () => await rowField(threadId, "status");
+
+        await turn(device, threadId, "t1", 0, [START(), FINISHED]);
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { status: "archived" }));
+        await own(device, threadId, "t2", [TEXT("The build is green.")]);
+        await expect(status()).resolves.toBe("archived");
+        await turn(device, threadId, "t2", 2, [FINISHED]);
+        await expect(status()).resolves.toBe("archived");
+        await expect(assistantRepliesOf(threadId)).resolves.toHaveLength(1);
+
+        await own(device, threadId, "t3", [ASKED]);
+
+        const stream = await streamFor("t3");
+
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(raiseHostPermissionAlert as never, { pauseSeq: 1, requestId: "r1", streamId: stream?._id } as never),
+        );
+        await expect(status()).resolves.toBe("running");
+    });
+
     it("leaves a pull request's guide to the turn that writes it", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);
