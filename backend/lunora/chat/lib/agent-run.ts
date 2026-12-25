@@ -54,6 +54,7 @@ import { injectsUntrustedContext } from "./low-risk-approval";
 import { TEAMMATE_STEERING } from "../../env";
 import { isRunReplaced } from "./run-epoch";
 import { type RunLatch, toolsUnderLatch } from "./run-latch";
+import { createLiveToolCalls } from "./live-tool-calls";
 import type { McpToolLabels } from "./mcp-tool-labels";
 import { labelMcpToolCalls } from "./mcp-tool-labels";
 import { closeMCPClients } from "./mcp-tools";
@@ -2460,7 +2461,10 @@ export const resumeApprovedRun = async (
         let piped: PipedStream;
 
         try {
-            piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, { steeredBefore: steering?.steeredBefore });
+            piped = await pipeToPersistentChunks(ctx, streamId, result.fullStream, {
+                liveCalls: createLiveToolCalls(toolProgressSink(ctx, streamId), { labels: toolResult.mcpLabels }),
+                steeredBefore: steering?.steeredBefore,
+            });
         } catch (error) {
             return await stoppedAt(error);
         }

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { patchThread } from "../agent/table-writes";
 import { getThread, updateThread } from "../agent/threads";
 import schema from "../schema";
-import { isSnoozeInRange, SNOOZE_MAX_MS } from "./lib/thread-state-logic";
+import { isSnoozeInRange, SNOOZE_MAX_MS, SNOOZE_NO_END } from "./lib/thread-state-logic";
 import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
 import { getEffectivePermissionMode, markThreadViewed, setThreadPermissionMode, snoozeThread, unsnoozeThread } from "./thread-state";
 import { threadModeForApp } from "./tool-permissions";
@@ -84,6 +84,7 @@ describe("snooze range", () => {
         expect(isSnoozeInRange(500, 1000)).toBe(false);
         expect(isSnoozeInRange(1001 + SNOOZE_MAX_MS, 1000)).toBe(false);
         expect(isSnoozeInRange(NaN, 1000)).toBe(false);
+        expect(isSnoozeInRange(Infinity, 1000)).toBe(false);
     });
 });
 
@@ -210,6 +211,19 @@ describe("snooze and unsnooze", () => {
         expect(row.updatedAt).toBe(111);
         // Removing it again is quiet.
         await as(OWNER).mutation(unsnoozeThread as never, { threadId } as never);
+    });
+
+    it("snoozes with no end, and wakes when the thread needs its owner", async () => {
+        await as(OWNER).mutation(snoozeThread as never, { threadId, until: SNOOZE_NO_END } as never);
+        expect(await read()).toMatchObject({ snoozedUntil: SNOOZE_NO_END });
+
+        await harness.run(async (context: any) => {
+            await patchThread(context.db, threadId as never, { awaitingInput: "question", updatedAt: 9 });
+        });
+
+        const row = await read();
+
+        expect(row.snoozedUntil).toBeUndefined();
     });
 
     it("rejects a past time or one beyond 366 days, and any non-owner", async () => {

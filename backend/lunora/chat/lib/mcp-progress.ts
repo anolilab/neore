@@ -9,6 +9,9 @@
  * lifecycle: a call that never reported progress writes nothing, and one that
  * did ends with a single `ended` marker so the row stops showing it.
  *
+ * A call the model is still writing, or that runs without reports of its own, travels the same way with a
+ * `phase` (`live-tool-calls.ts`). A server's own report wins over it.
+ *
  * Progress is best effort. A refused write (a stop, a lost stream) is swallowed:
  * it must never fail the tool.
  */
@@ -35,9 +38,13 @@ export const MAX_PROGRESS_MESSAGE_LENGTH = 200;
 /** The most of a server or tool name a progress chunk keeps (the column's cap). */
 const MAX_TOOL_LABEL_LENGTH = 500;
 
+/** Where a call without reports of its own is: its arguments are being written (`progress` is their length so far), or it runs. */
+export type ToolCallPhase = "running" | "writing";
+
 /** One progress report, as the chat shows it. `total` is absent for an indeterminate task. */
 export interface McpProgress {
     message?: string;
+    phase?: ToolCallPhase;
     progress: number;
     total?: number;
 }
@@ -47,6 +54,7 @@ export interface ToolProgressChunk {
     /** Set on the last write of a call: the row stops showing progress. */
     ended?: boolean;
     message?: string;
+    phase?: ToolCallPhase;
     progress?: number;
     serverName: string;
     toolCallId: string;
@@ -98,6 +106,23 @@ export const readProgressParams = (params: unknown): McpProgress | undefined => 
     };
 };
 
+/** A report as `persistentChunks` stores it: the phase in a column of its own. */
+export const storedToolProgress = ({
+    phase,
+    ...toolProgress
+}: ToolProgressChunk): { toolPhase?: ToolCallPhase; toolProgress: Omit<ToolProgressChunk, "phase"> } => {
+    return { ...(phase && { toolPhase: phase }), toolProgress };
+};
+
+/** The report of a stored row, or `undefined` for a row without one. */
+export const toolProgressOf = ({
+    toolPhase,
+    toolProgress,
+}: {
+    toolPhase?: ToolCallPhase | null;
+    toolProgress?: Omit<ToolProgressChunk, "phase"> | null;
+}): ToolProgressChunk | undefined => (toolProgress ? { ...toolProgress, ...(toolPhase && { phase: toolPhase }) } : undefined);
+
 /** A call's latest report, as the persisted body hands it to a viewer that lost the live stream. */
 export type OpenToolProgress = Omit<ToolProgressChunk, "ended" | "progress"> & { progress: number };
 
@@ -105,10 +130,12 @@ export type OpenToolProgress = Omit<ToolProgressChunk, "ended" | "progress"> & {
  * The latest report of every call that has not ended, in the order the calls first reported: all a viewer
  * needs to show what is running, however many reports were written. A chunk that is not progress is skipped.
  */
-export const openToolProgress = (chunks: Iterable<{ toolProgress?: ToolProgressChunk | null }>): OpenToolProgress[] => {
+export const openToolProgress = (chunks: Iterable<Parameters<typeof toolProgressOf>[0]>): OpenToolProgress[] => {
     const open = new Map<string, OpenToolProgress>();
 
-    for (const { toolProgress } of chunks) {
+    for (const chunk of chunks) {
+        const toolProgress = toolProgressOf(chunk);
+
         if (!toolProgress) {
             continue;
         }
@@ -118,7 +145,12 @@ export const openToolProgress = (chunks: Iterable<{ toolProgress?: ToolProgressC
         if (ended) {
             open.delete(report.toolCallId);
         } else if (progress !== undefined) {
-            open.set(report.toolCallId, { ...report, progress });
+            const current = open.get(report.toolCallId);
+
+            // A server's own report is not replaced by "it runs", which can be written a moment later.
+            if (!current || current.phase || !report.phase) {
+                open.set(report.toolCallId, { ...report, progress });
+            }
         }
     }
 
@@ -274,7 +306,14 @@ export const createToolProgressWriter = (write: (chunk: ToolProgressChunk) => Pr
         const throttle = createLatestThrottle(
             async (progress: McpProgress) => {
                 // A repeat tells the viewer nothing.
-                if (refused || (last && last.progress === progress.progress && last.total === progress.total && last.message === progress.message)) {
+                if (
+                    refused ||
+                    (last &&
+                        last.progress === progress.progress &&
+                        last.total === progress.total &&
+                        last.message === progress.message &&
+                        last.phase === progress.phase)
+                ) {
                     return;
                 }
 

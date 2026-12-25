@@ -5,28 +5,45 @@
 import type { Certificate, Input, WebContents, WebPreferences } from "electron";
 import { WebContentsView } from "electron";
 
-import { allowsFrameNavigation, allowsNavigation } from "./address.js";
+import { allowsFrameNavigation, allowsNavigation, isServicePort, parsePageUrl } from "./address.js";
 import type { GoAction } from "./channels.js";
+import type { DownloadIo } from "./downloads.js";
 import { PERSON_PROFILE } from "./profile.js";
-import { profileSession } from "./session.js";
+import type { OpenQuestion, SiteAnswer } from "./questions.js";
+import { pageText, Questions } from "./questions.js";
+import { profileSession, registerPage } from "./session.js";
+import type { MediaAccess } from "./site-access.js";
+import { siteAccess } from "./site-access.js";
 
 /** A load that another one replaced, or that a guard cancelled: the page that was there stays. */
 const ABORTED = -3;
 
+/** Stands for the main frame where frames are told apart by their id: no frame has this one. */
+const MAIN_FRAME = -1;
+
 export interface PageState {
+    /** What the person let this site use, until they take it back or quit. */
+    access: MediaAccess;
     canGoBack: boolean;
     canGoForward: boolean;
     /** Why the last load failed; absent while a page is shown. */
     error?: string;
+    /** Where a search in the page stands; absent without one. */
+    find?: { active: number; matches: number };
     loading: boolean;
+    /** Something the shell has to say about this page (a file was saved, the system blocks the camera). */
+    notice?: string;
+    /** What the page needs the person for. */
+    question?: OpenQuestion;
     title: string;
     url: string;
 }
 
-export type PageShortcut = "close-tab" | "focus-address" | "reload";
+export type PageShortcut = "close-tab" | "find" | "focus-address" | "reload";
 
 export interface PageEvents {
-    mayOpen: () => boolean;
+    /** Whether a page may open another one: as a tab of its own, or `"here"`, in its place (an agent works in one tab). */
+    mayOpen: () => boolean | "here";
     onChange: () => void;
     /** The page closed itself (`window.close`), or its contents are gone. */
     onClosed: () => void;
@@ -36,31 +53,53 @@ export interface PageEvents {
 }
 
 export interface PageView {
+    answer: (questionId: string, answer: SiteAnswer) => void;
     close: () => void;
     contents: WebContents;
     focus: () => void;
     go: (action: GoAction) => void;
     listen: (events: PageEvents) => void;
     load: (url: URL) => Promise<void>;
+
+    /**
+     * Ends the page's process and loads the page again: a camera it holds stops now, whatever the page or its server do. The first call
+     * makes ready for it and the function it answers does it, because tabs can share a process and all of them have to be ready.
+     */
+    restart: () => () => void;
+    /** Searches the page; an empty text ends the search. */
+    search: (text: string, forward: boolean) => void;
     state: () => PageState;
     view: WebContentsView;
 }
 
 const SILENT: PageEvents = { mayOpen: () => false, onChange: () => {}, onClosed: () => {}, onOpened: (page) => page.close(), onShortcut: () => {} };
 
-const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { l: "focus-address", r: "reload", w: "close-tab" };
+const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { f: "find", l: "focus-address", r: "reload", w: "close-tab" };
 
 /** Whether only the platform's command key (⌘, or Ctrl elsewhere) is held with a key. */
 export const isCommand = (input: Input): boolean => !input.alt && !input.shift && (process.platform === "darwin" ? input.meta : input.control);
 
-const watch = (contents: WebContents, profile: string, events: () => PageEvents): (() => PageState) => {
-    const error: { text?: string } = {};
+/** The parts of a page's state that are not in its contents. */
+interface Notes {
+    error?: string;
+    find?: PageState["find"];
+    notice?: string;
+}
+
+const originOf = (raw: string): string => URL.parse(raw)?.origin ?? "";
+
+const watch = (contents: WebContents, profile: string, events: () => PageEvents, questions: Questions): { notes: Notes; state: () => PageState } => {
+    const notes: Notes = {};
     const state = (): PageState => {
+        const question = questions.current();
+
         return {
+            access: siteAccess.mediaOf(profile, originOf(contents.getURL())),
             canGoBack: contents.navigationHistory.canGoBack(),
             canGoForward: contents.navigationHistory.canGoForward(),
-            ...(error.text !== undefined && { error: error.text }),
+            ...notes,
             loading: contents.isLoadingMainFrame(),
+            ...(question !== undefined && { question }),
             title: contents.getTitle(),
             // The page that is shown, never one still on its way: an address must not vouch for another page's content.
             url: contents.getURL(),
@@ -72,22 +111,37 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
         }
     };
     const mayEnterLocal = profile === PERSON_PROFILE;
+    /** A frame of an agent's page is read like the page: it shows no debugger or database either. */
+    const mayFrame = (page: string, raw: string): boolean => {
+        const url = URL.parse(raw);
+
+        return allowsFrameNavigation(page, raw) && (mayEnterLocal || url === null || !isServicePort(url));
+    };
 
     contents.on("will-navigate", (event) => {
         if (!allowsNavigation(contents.getURL(), event.url, mayEnterLocal)) {
             event.preventDefault();
         }
     });
+    /** The address each frame was last sent to: the one that answers with a redirect, which is not the page still on screen. */
+    const askedOf = new Map<number, string>();
+
     contents.on("will-redirect", (event) => {
         const page = contents.getURL();
-        const allowed = event.isMainFrame ? allowsNavigation(page, event.url, mayEnterLocal) : allowsFrameNavigation(page, event.url);
+        const frame = event.isMainFrame ? MAIN_FRAME : event.frame?.frameTreeNodeId;
+        const sender = (frame === undefined ? undefined : askedOf.get(frame)) ?? page;
+        const allowed = event.isMainFrame
+            ? allowsNavigation(sender, event.url, mayEnterLocal)
+            : mayFrame(page, event.url) && mayFrame(sender, event.url);
 
         if (!allowed) {
             event.preventDefault();
+        } else if (frame !== undefined) {
+            askedOf.set(frame, event.url);
         }
     });
     contents.on("will-frame-navigate", (event) => {
-        if (!event.isMainFrame && !allowsFrameNavigation(contents.getURL(), event.url)) {
+        if (!event.isMainFrame && !mayFrame(contents.getURL(), event.url)) {
             event.preventDefault();
         }
     });
@@ -100,8 +154,42 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
     contents.on("will-attach-webview", (event) => event.preventDefault());
     // A page's unload guard must not keep its tab, or the app, open.
     contents.on("will-prevent-unload", (event) => event.preventDefault());
+    contents.on("did-start-navigation", (details) => {
+        const frame = details.isMainFrame ? MAIN_FRAME : details.frame?.frameTreeNodeId;
+
+        if (frame !== undefined && !details.isSameDocument) {
+            askedOf.set(frame, details.url);
+        }
+
+        // Whatever the page before asked for, its answer is no longer for anyone.
+        if (!details.isMainFrame || details.isSameDocument) {
+            return;
+        }
+
+        delete notes.notice;
+        questions.withdraw();
+    });
+    contents.on("found-in-page", (_event, result) => {
+        notes.find = { active: result.activeMatchOrdinal, matches: result.matches };
+        changed();
+    });
     contents.on("did-navigate", () => {
-        error.text = undefined;
+        delete notes.error;
+        delete notes.find;
+        // What the page before asked after this one was on its way must not stand over it.
+        questions.withdraw();
+        // Only another page starts afresh: one that merely tried to go somewhere is still the one that was refused.
+        questions.reset();
+
+        const asked = askedOf.get(MAIN_FRAME);
+
+        // The frames of the page before are gone.
+        askedOf.clear();
+
+        if (asked !== undefined) {
+            askedOf.set(MAIN_FRAME, asked);
+        }
+
         changed();
     });
     contents.on("did-navigate-in-page", changed);
@@ -113,14 +201,17 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
             return;
         }
 
-        error.text = `The page could not be opened (${description === "" ? String(code) : description}).`;
+        notes.error = `The page could not be opened (${description === "" ? String(code) : description}).`;
         changed();
     });
     contents.on("render-process-gone", () => {
-        error.text = "The page stopped working. Reload it to try again.";
+        notes.error = "The page stopped working. Reload it to try again.";
         changed();
     });
-    contents.on("destroyed", () => events().onClosed());
+    contents.on("destroyed", () => {
+        questions.withdraw();
+        events().onClosed();
+    });
     contents.on("before-input-event", (event, input) => {
         const shortcut = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
 
@@ -131,32 +222,163 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
         }
     });
 
-    return state;
+    return { notes, state };
 };
 
-const pagePreferences = (profile: string): WebPreferences => {
+/** What Electron tells its own code about a dialog a page opened. Not in its types: the listener below replaces Electron's. */
+interface PageDialog {
+    dialogType: string;
+    frame: { origin: string };
+    messageText: string;
+}
+
+interface DialogEvents {
+    on: ((event: "-cancel-dialogs", listener: () => void) => void) &
+        ((event: "-run-dialog", listener: (dialog: PageDialog, answer: (isAccepted: boolean, text: string) => void) => void) => void);
+    removeAllListeners: (event: "-run-dialog") => void;
+}
+
+/**
+ * A page's own dialogs, asked by the panel with the site's name. Electron's listener would show a sheet of the main window, or refuse
+ * each one at once (`disableDialogs`, which stays as the answer should Electron ever stop using this event). The page waits meanwhile.
+ */
+const routeDialogs = (contents: WebContents, questions: Questions): void => {
+    const events = contents as unknown as DialogEvents;
+
+    events.removeAllListeners("-run-dialog");
+    events.on("-run-dialog", async ({ dialogType, frame, messageText }, answer) => {
+        const { allow } = await questions.ask({
+            kind: "dialog",
+            message: pageText(messageText),
+            site: frame.origin,
+            type: dialogType === "confirm" ? "confirm" : "alert",
+        });
+
+        answer(allow, "");
+    });
+    // The frame that opened it is gone.
+    events.on("-cancel-dialogs", () => questions.withdraw("dialog"));
+};
+
+/** A page behind a user name and password (HTTP authentication). Asked for the page itself and its own server, never for a picture from elsewhere. */
+const routeLogins = (contents: WebContents, profile: string, questions: Questions): void => {
+    /** The server a login not to be kept was given for: Chromium would go on using it until the app quits. */
+    const borrowed: { server?: string } = {};
+    const { session } = contents;
+    const giveBack = async (): Promise<void> => {
+        if (borrowed.server === undefined) {
+            return;
+        }
+
+        delete borrowed.server;
+
+        try {
+            await session.clearAuthCache();
+        } catch {
+            // It stays until the quit.
+        }
+    };
+
+    contents.on("login", async (event, details, auth, callback) => {
+        event.preventDefault();
+
+        const { firstAuthAttempt: isFirst, isMainFrame, url } = details as typeof details & { firstAuthAttempt?: boolean; isMainFrame?: boolean };
+        const server = auth.isProxy ? `${auth.host}:${String(auth.port)}` : originOf(url);
+
+        if (isMainFrame !== true && !auth.isProxy && server !== originOf(contents.getURL())) {
+            callback();
+
+            return;
+        }
+
+        const kept = siteAccess.login(profile, server, auth.realm);
+
+        if (kept !== undefined && isFirst !== false) {
+            callback(kept.username, kept.password);
+
+            return;
+        }
+
+        siteAccess.forgetLogin(profile, server, auth.realm);
+
+        const answer = await questions.ask({
+            encrypted: !auth.isProxy && server.startsWith("https:"),
+            kind: "login",
+            proxy: auth.isProxy,
+            realm: pageText(auth.realm).slice(0, 100),
+            retry: isFirst === false,
+            site: server,
+        });
+
+        if (!answer.allow) {
+            callback();
+
+            return;
+        }
+
+        const login = { password: answer.password ?? "", username: answer.username ?? "" };
+
+        // Before this one is given: clearing drops every login of the profile, this one included.
+        if (borrowed.server !== server) {
+            await giveBack();
+        }
+
+        if (auth.isProxy || answer.remember === true) {
+            // A proxy asks for every page: a login to it is good until the quit, which the question says.
+            siteAccess.keepLogin(profile, server, auth.realm, login);
+        } else {
+            borrowed.server = server;
+        }
+
+        const { password: secret, username: name } = login;
+
+        callback(name, secret);
+    });
+    contents.on("did-navigate", async (_event, url) => {
+        if (originOf(url) !== borrowed.server) {
+            await giveBack();
+        }
+    });
+    contents.once("destroyed", giveBack);
+};
+
+const pagePreferences = (profile: string, downloads: DownloadIo): WebPreferences => {
     return {
         allowRunningInsecureContent: false,
         contextIsolation: true,
-        // A shared worker's sockets pass the session's request hook unseen, and could read a server on this computer.
-        disableBlinkFeatures: "SharedWorker",
-        // The system draws a page's alert as a dialog of the main window with only the page's words in it: it would pass as ours.
+        // A shared worker's sockets pass the session's request hook unseen, and could read a server on this computer. The file pickers of a script
+        // would open a dialog of the system's for a whole folder, also after an agent's click.
+        disableBlinkFeatures: "SharedWorker,FileSystemAccessLocal",
+        // The system draws a page's alert as a dialog of the main window with only the page's words in it: it would pass as ours. See `routeDialogs`.
         disableDialogs: true,
+        // A page an agent opens must not take the keyboard from what the person is writing.
+        focusOnNavigation: profile === PERSON_PROFILE,
         nodeIntegration: false,
         nodeIntegrationInSubFrames: false,
         nodeIntegrationInWorker: false,
         sandbox: true,
-        session: profileSession(profile),
+        session: profileSession(profile, downloads),
         spellcheck: false,
         webSecurity: true,
         webviewTag: false,
     };
 };
 
-const wrap = (view: WebContentsView, profile: string): PageView => {
+const wrap = (view: WebContentsView, profile: string, downloads: DownloadIo): PageView => {
     const contents = view.webContents;
     let events: PageEvents = SILENT;
-    const state = watch(contents, profile, () => events);
+    const questions = new Questions(() => events.onChange());
+    const { notes, state } = watch(contents, profile, () => events, questions);
+
+    registerPage(contents, {
+        ask: async (question) => await questions.ask(question),
+        notify: (text) => {
+            notes.notice = text;
+            events.onChange();
+        },
+    });
+    routeLogins(contents, profile, questions);
+    routeDialogs(contents, questions);
 
     // WebRTC would otherwise tell a page this computer's local addresses. The session's request hook does not see its traffic.
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
@@ -164,7 +386,14 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
         // `about:blank` is how a page opens a window it then sends somewhere; that navigation is judged like any other.
         const allowed = url === "" || url === "about:blank" || allowsNavigation(contents.getURL(), url, profile === PERSON_PROFILE);
 
-        if (!allowed || !events.mayOpen()) {
+        const answer = allowed && events.mayOpen();
+
+        if (answer === "here" && parsePageUrl(url) !== undefined) {
+            // eslint-disable-next-line unicorn/prefer-await -- the handler has to answer now; `did-fail-load` says why a load failed
+            contents.loadURL(url).catch(() => {});
+        }
+
+        if (answer !== true) {
             return { action: "deny" };
         }
 
@@ -174,7 +403,7 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
             createWindow: (options) => {
                 // Electron hands the new page's contents over here; its types leave the field out.
                 const { webContents } = options as { webContents?: WebContents };
-                const child = wrap(new WebContentsView({ webContents, webPreferences: pagePreferences(profile) }), profile);
+                const child = wrap(new WebContentsView({ webContents, webPreferences: pagePreferences(profile, downloads) }), profile, downloads);
 
                 events.onOpened(child);
 
@@ -186,6 +415,7 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
     });
 
     return {
+        answer: (questionId, answer) => questions.answer(questionId, answer),
         close: () => {
             if (!contents.isDestroyed()) {
                 contents.close({ waitForBeforeUnload: false });
@@ -223,9 +453,39 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
                 // `did-fail-load` has said why; a load replaced by another one is no failure.
             }
         },
+        restart: () => {
+            if (contents.isCrashed()) {
+                return () => contents.reload();
+            }
+
+            // A reload before the end has been reported is lost.
+            contents.once("render-process-gone", () => {
+                setImmediate(() => {
+                    if (!contents.isDestroyed()) {
+                        contents.reload();
+                    }
+                });
+            });
+
+            return () => {
+                if (!contents.isCrashed()) {
+                    contents.forcefullyCrashRenderer();
+                }
+            };
+        },
+        search: (text, forward) => {
+            if (text === "") {
+                delete notes.find;
+                contents.stopFindInPage("keepSelection");
+                events.onChange();
+            } else {
+                contents.findInPage(text, { forward });
+            }
+        },
         state,
         view,
     };
 };
 
-export const openPage = (profile: string): PageView => wrap(new WebContentsView({ webPreferences: pagePreferences(profile) }), profile);
+export const openPage = (profile: string, downloads: DownloadIo): PageView =>
+    wrap(new WebContentsView({ webPreferences: pagePreferences(profile, downloads) }), profile, downloads);

@@ -988,6 +988,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} in {repo}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} ist auf {computerName} jetzt angemeldet. Deine nächste Nachricht startet ihn."
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} ist auf {computerName} abgemeldet."
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} ist auf {computerName} abgemeldet. Öffne Neore auf diesem Computer und melde dich unter „Geräte“ an."
 
@@ -2930,6 +2938,10 @@ msgstr "Ein zustandsloser Chat kann nicht mit deiner Organisation geteilt werden
 msgid "A stored setting could not be read, so nothing is deleted. Choose again to replace it."
 msgstr "Eine gespeicherte Einstellung konnte nicht gelesen werden, deshalb wird nichts gelöscht. Wähle erneut, um sie zu ersetzen."
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "Ein Sub-Agent, der auf einem anderen Modell laufen würde als die Antwort, die ihn startet, wartet auf deine Freigabe, auch wenn du den Assistenten Sub-Agents selbst starten lässt."
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "Ein Submodul"
@@ -4493,6 +4505,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "\"{tool}\" von {server} erlauben?"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "„{tool}“ auf {modelName} ausführen lassen?"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "\"{tool}\" erlauben?"
@@ -4864,6 +4880,10 @@ msgstr "Ein anderer Chat in diesem Ordner arbeitet. Versuche es erneut, wenn er 
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "Ein anderer Chat in diesem Ordner arbeitete."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "anderes Modell"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5610,6 +5630,14 @@ msgstr "Frag alle Modelle irgendwas..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "Frag irgendetwas, um einen neuen Chat zu starten…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "Vor Verwendung eines anderen Modells fragen"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "zuerst fragen"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10671,6 +10699,10 @@ msgstr "Der Chat-Anbieter konnte nicht erkannt werden. Stelle sicher, dass du ei
 msgid "Could not do this. Try again."
 msgstr "Das war nicht möglich. Versuche es erneut."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Could not end the snooze. Please try again."
+msgstr "Die Zurückstellung konnte nicht aufgehoben werden. Bitte versuche es erneut."
+
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "Could not export the workflow"
 msgstr "Der Workflow konnte nicht exportiert werden"
@@ -11044,6 +11076,10 @@ msgstr "Die Seite konnte nicht gespeichert werden"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "Die Rolle konnte nicht gespeichert werden"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "Die Einstellung konnte nicht gespeichert werden"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -26890,6 +26926,10 @@ msgstr "Nichts in {repo} entspricht diesen Filtern."
 msgid "Nothing in this collection could be snoozed."
 msgstr "In dieser Sammlung konnte nichts zurückgestellt werden."
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Nothing in this collection is snoozed."
+msgstr "In dieser Sammlung ist nichts zurückgestellt."
+
 #: src/features/local-models/lib/local-errors.ts
 msgid "Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1."
 msgstr "An dieser Adresse lauscht nichts. Starte Ollama oder den Server von LM Studio, prüfe den Port und stell sicher, dass die URL auf /v1 endet."
@@ -33410,6 +33450,10 @@ msgstr "Führe deinen Workflow aus, um hier den Ausführungsverlauf zu sehen."
 msgid "Running"
 msgstr "Läuft"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "{toolName} wird ausgeführt"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "Code wird ausgeführt..."
@@ -33424,6 +33468,10 @@ msgstr "{device}: läuft…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "Wird ausgeführt..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "Wird ausgeführt…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -36280,7 +36328,7 @@ msgid "Snooze"
 msgstr "Zurückstellen"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze 1 hour"
 msgstr "1 Stunde zurückstellen"
 
@@ -36292,6 +36340,10 @@ msgstr "Alle zurückstellen"
 msgid "Snooze chats until the limit resets"
 msgstr "Chats bis zum Zurücksetzen des Limits zurückstellen"
 
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snooze ended"
+msgstr "Zurückstellung aufgehoben"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snooze thread"
 msgstr "Thread zurückstellen"
@@ -36300,18 +36352,26 @@ msgstr "Thread zurückstellen"
 msgid "Snooze until"
 msgstr "Zurückstellen bis"
 
+#: src/features/chat/thread-list/snooze-menu-items.tsx
+msgid "Snooze until I wake it"
+msgstr "Zurückstellen, bis ich die Zurückstellung aufhebe"
+
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snooze until I wake them"
+msgstr "Alle zurückstellen, bis ich die Zurückstellung aufhebe"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until next week"
 msgstr "Bis nächste Woche zurückstellen"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until tomorrow 09:00"
 msgstr "Bis morgen 09:00 zurückstellen"
 
 #: src/features/chat/collections/collection-menu-items.tsx
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Snooze until…"
 msgstr "Zurückstellen bis…"
 
@@ -36325,6 +36385,15 @@ msgstr "Zurückgestellt"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Snoozed until {when}"
 msgstr "Zurückgestellt bis {when}"
+
+#: src/features/chat/thread-list/hooks/use-thread-state-actions.ts
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Snoozed until you wake it"
+msgstr "Zurückgestellt, bis du die Zurückstellung aufhebst"
+
+#: src/features/chat/collections/use-collection-actions.tsx
+msgid "Snoozed until you wake them"
+msgstr "Alle zurückgestellt, bis du die Zurückstellung aufhebst"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Social Announcement"
@@ -44015,9 +44084,13 @@ msgstr "Nicht gespeicherte Kommentare zu Dateien, für die diese Liste keinen Di
 msgid "Unsent draft"
 msgstr "Nicht gesendeter Entwurf"
 
-#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread-list/snooze-menu-items.tsx
 msgid "Unsnooze"
 msgstr "Zurückstellung aufheben"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Unsnooze all"
+msgstr "Alle Zurückstellungen aufheben"
 
 #: src/features/settings/components/privacy/chat-import/parsers/index.ts
 msgid "Unsupported file format. Please upload a .json, .jsonl or .zip file."
@@ -46517,6 +46590,10 @@ msgstr "Schreib los oder tippe „/“ für Befehle…"
 msgid "Writing"
 msgstr "Schreiben"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "Aufruf von {toolName} wird geschrieben"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "Code, Konfiguration oder Skripte schreiben oder ändern."
@@ -46524,6 +46601,14 @@ msgstr "Code, Konfiguration oder Skripte schreiben oder ändern."
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "Tests schreiben und prüfen, ob eine Änderung funktioniert."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "Aufruf wird geschrieben…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "Aufruf wird geschrieben… {written} Zeichen"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
