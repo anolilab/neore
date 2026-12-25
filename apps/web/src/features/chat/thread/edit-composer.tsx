@@ -5,7 +5,8 @@
  *
  * A user message is submitted via editMessage from context (a new reply is
  * generated). A reply's text is replaced in place by `agent_branches.editAssistantReply`,
- * with no model call. Receives the message as a prop to display original content during exit animation.
+ * with no model call. In a coding-agent chat a prompt is sent to the computer again in place of the earlier one, and a review sent
+ * from the diff opens as comments. Receives the message as a prop to display original content during exit animation.
  */
 
 import { useLingui } from "@lingui/react/macro";
@@ -17,11 +18,15 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
 import { motion } from "motion/react";
 import type { ChangeEvent, FC, KeyboardEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { useChatActions, useChatThread } from "@/features/chat/core/context/chat-context";
+import { useChatActions, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
+import { MAX_HOST_PROMPT_CHARS } from "@/features/chat/host/host-send";
+import { draftFromSent, parseDiffComments } from "@/features/chat/host/parse-diff-comments";
+import useHostEdit from "@/features/chat/host/use-host-edit";
 import type { UIMessage } from "@/lib/agent";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -32,15 +37,29 @@ interface EditComposerProps {
     message: UIMessage;
 }
 
-const EditComposer: FC<EditComposerProps> = ({ message }) => {
+const TextEditComposer: FC<EditComposerProps & { isHostPrompt: boolean }> = ({ isHostPrompt, message }) => {
     const { t } = useLingui();
     const { editMessage } = useChatActions();
     const { threadId } = useChatThread();
     const crpc = useCRPC();
-    const { isPending, mutateAsync: editReply } = useMutation(crpc.agent.branches.editAssistantReply.mutationOptions());
+    const sendFromHere = useHostEdit(message.id, threadId);
+    const { mutateAsync: editReply } = useMutation(crpc.agent.branches.editAssistantReply.mutationOptions());
 
     // Edit state from store
     const stopEditing = useChatUIStore((state) => state.stopEditing);
+
+    // The ref stops a second Enter pressed before the first one is rendered; each submit starts a paid reply.
+    const isSubmittingRef = useRef(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const isOpenRef = useRef(true);
+
+    useEffect(() => {
+        isOpenRef.current = true;
+
+        return () => {
+            isOpenRef.current = false;
+        };
+    }, []);
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -48,7 +67,7 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     const [editText, setEditText] = useState(message.text || "");
 
     // The cap is for what a person sends; an assistant reply is stored text, so a long one stays editable.
-    const isOverCap = message.role === "user" && editText.length > MAX_PROMPT_CHARS;
+    const isOverCap = message.role === "user" && editText.length > (isHostPrompt ? MAX_HOST_PROMPT_CHARS : MAX_PROMPT_CHARS);
     const lengthNoticeId = useId();
 
     // Focus textarea on mount and move cursor to end
@@ -74,29 +93,46 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
         textarea.style.height = `${textarea.scrollHeight}px`;
     }, [editText]);
 
-    const handleSubmit = async () => {
-        if (!editText.trim() || isPending || isOverCap) {
-            return;
+    /** Saves the text; `false` when it was not taken. */
+    const save = async (text: string): Promise<boolean> => {
+        if (isHostPrompt) {
+            // The toast says why the computer could not take it.
+            return await sendFromHere(text);
         }
 
         if (message.role !== "assistant") {
-            await editMessage(message.id, editText.trim());
-            stopEditing();
-
-            return;
+            return await editMessage(message.id, text);
         }
 
         if (!isValidThreadId(threadId)) {
+            return false;
+        }
+
+        // The reactive message list delivers the saved reply, so nothing to refresh here.
+        await editReply({ messageId: message.id, text, threadId: threadId as Id<"threads"> });
+
+        return true;
+    };
+
+    const handleSubmit = async () => {
+        if (!editText.trim() || isSubmittingRef.current || isOverCap) {
             return;
         }
 
+        isSubmittingRef.current = true;
+        setIsSubmitting(true);
+
         try {
-            // The reactive message list delivers the saved reply, so nothing to refresh here.
-            await editReply({ messageId: message.id, text: editText.trim(), threadId: threadId as Id<"threads"> });
-            stopEditing();
+            // A save that was not taken leaves the box open with its text, to be tried again. One closed meanwhile closes nothing: another
+            // message may be open for editing by then.
+            if ((await save(editText.trim())) && isOpenRef.current) {
+                stopEditing();
+            }
         } catch (error) {
-            // Stay open with the text kept, so the edit can be retried.
             showError(error as Error);
+        } finally {
+            isSubmittingRef.current = false;
+            setIsSubmitting(false);
         }
     };
 
@@ -105,6 +141,12 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     };
 
     const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+        // While an input method composes, Enter picks a word and Escape drops it. Safari ends the composition before the key, which it then marks 229.
+        // eslint-disable-next-line no-restricted-syntax, unicorn/prefer-keyboard-event-key -- keyCode is the only signal Safari gives for that key
+        if (e.nativeEvent.isComposing || e.keyCode === 229) {
+            return;
+        }
+
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             handleSubmit();
@@ -140,12 +182,14 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
                         <Separator className="h-6" orientation="vertical" />
                     </div>
                     <textarea
-                        aria-describedby={isOverCap ? lengthNoticeId : undefined}
+                        aria-describedby={isOverCap || isHostPrompt ? lengthNoticeId : undefined}
                         aria-invalid={isOverCap}
                         className="text-foreground focus-visible:ring-ring/50 ml-1 flex min-h-8 w-full resize-none bg-transparent py-2 outline-none focus-visible:ring-1"
                         onChange={handleTextChange}
                         onKeyDown={handleKeyDown}
                         placeholder={message.role === "assistant" ? t`Edit the reply...` : t`Edit your message...`}
+                        // What is typed after the submit would be lost when the box closes.
+                        readOnly={isSubmitting}
                         ref={textareaRef}
                         rows={1}
                         spellCheck
@@ -154,19 +198,77 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
                 </div>
             </div>
 
-            {message.role === "user" && <ComposerLengthNotice chars={editText.length} id={lengthNoticeId} />}
+            {message.role === "user" && !isHostPrompt && <ComposerLengthNotice chars={editText.length} id={lengthNoticeId} />}
+            {isHostPrompt && (
+                <p className="text-muted-foreground px-3 text-xs" id={lengthNoticeId} role={isOverCap ? "alert" : undefined}>
+                    {isOverCap
+                        ? t`That message is too long to send from here.`
+                        : t`The chat goes on from this message: what came after it leaves the chat. The agent still remembers it, and its files stay as they are.`}
+                </p>
+            )}
 
             <div className="m-1.5 flex items-center justify-end gap-2 self-end">
                 <Button onClick={handleCancel} size="sm" variant="ghost">
                     <XIcon className="mr-1 h-4 w-4" />
                     {t`Cancel`}
                 </Button>
-                <Button disabled={!editText.trim() || isPending || isOverCap} onClick={handleSubmit} size="sm" variant="default">
+                <Button disabled={!editText.trim() || isSubmitting || isOverCap} onClick={handleSubmit} size="sm" variant="default">
                     <CheckIcon className="mr-1 h-4 w-4" />
-                    {t`Save`}
+                    {isHostPrompt ? t`Send from here` : t`Save`}
                 </Button>
             </div>
         </motion.div>
+    );
+};
+
+/**
+ * A review sent from the diff goes back into the comment draft above the composer, with its lines marked in the diff again: a person
+ * changes a comment there, not in a wall of quoted patch. Nothing is shown in its place; the message stays until the draft is sent.
+ */
+const ReviewReopener: FC<{ message: UIMessage; review: NonNullable<ReturnType<typeof parseDiffComments>>; threadId: string }> = ({
+    message,
+    review,
+    threadId,
+}) => {
+    const { t } = useLingui();
+    const { messages } = useChatMessages();
+    const stopEditing = useChatUIStore((state) => state.stopEditing);
+
+    useEffect(() => {
+        const before = messages.slice(
+            0,
+            messages.findIndex((candidate) => candidate.id === message.id),
+        );
+        const replies = before.toReversed().flatMap(({ hostChanges, id }) => {
+            if (!hostChanges) {
+                return [];
+            }
+
+            const { files, patch } = hostChanges;
+
+            return [{ id, paths: files.map((file) => file.path), ...(typeof patch === "string" && { patch }) }];
+        });
+        const isOpened = useDiffCommentStore.getState().reopen(threadId, message.id, draftFromSent(review.comments, replies));
+
+        if (!isOpened) {
+            showError(t`There are too many drafted comments to open this review beside them. Send or discard those first.`);
+        }
+
+        stopEditing();
+    }, [message.id, messages, review, stopEditing, t, threadId]);
+
+    return null;
+};
+
+const EditComposer: FC<EditComposerProps> = ({ message }) => {
+    const { thread, threadId } = useChatThread();
+    const isHostPrompt = thread?.runner === "host" && message.role === "user";
+    const review = useMemo(() => (isHostPrompt ? parseDiffComments(message.text) : undefined), [isHostPrompt, message.text]);
+
+    return review && threadId ? (
+        <ReviewReopener message={message} review={review} threadId={threadId} />
+    ) : (
+        <TextEditComposer isHostPrompt={isHostPrompt} message={message} />
     );
 };
 

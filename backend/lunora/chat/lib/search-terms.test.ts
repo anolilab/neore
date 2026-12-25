@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTerms, documentTermsAt, hasCjkPair } from "./search-terms";
+import { documentTerms, documentTermsAt, hasCjkPair, matchesPhrases, phraseTermsOf } from "./search-terms";
 
 // Text whose terms depend on how it is normalised: case and accents, decomposed marks, final sigma, Cyrillic marks,
 // Chinese, Japanese and Korean pairs, Hangul jamo, emoji, invisible characters, an overlong word and other scripts.
@@ -41,5 +41,30 @@ describe("hasCjkPair", () => {
 
     it.each(["", "ab", "go", "日", "日 本", "a日b", "deploy", "。。", "「日", "〜〜"])("is false for %s", (text) => {
         expect(hasCjkPair(text)).toBe(false);
+    });
+});
+
+describe("quoted phrases", () => {
+    const matches = (text: string, query: string): boolean => matchesPhrases(text, phraseTermsOf(query));
+
+    it.each([
+        ["The Rollout, date: Friday", '"rollout date"'],
+        ["Le café crème est froid", "«cafe creme»"],
+        ["Der Starttermin steht fest", "„starttermin steht“"],
+        ["Deploy the rollout date", '"rollout da'],
+        ["東京都庁へ行く", '"都庁へ"'],
+        ["no quotes at all", "rollout date"],
+        ["an empty quote asks for nothing", '"" rollout'],
+    ])("%s holds %s", (text, query) => {
+        expect(matches(text, query)).toBe(true);
+    });
+
+    it.each([
+        ["the date of the rollout", '"rollout date"'],
+        ["rollout dates", '"rollout date"'],
+        ["the rollout and its date", '"rollout date"'],
+        ["go live on Friday", '"go live" "on Monday"'],
+    ])("%s does not hold %s", (text, query) => {
+        expect(matches(text, query)).toBe(false);
     });
 });

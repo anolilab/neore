@@ -83,6 +83,7 @@ export const useReviewActions = (address: PullRequestAddress) => {
     const setViewed = useAction(api.source_control.review_functions.setFileViewed);
     const submit = useAction(api.source_control.review_functions.submitReview);
     const refreshThreads = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "threads", address] });
+    const refreshDiscussions = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "discussions", address] });
     const refreshViewed = async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "viewed", address] });
 
     return {
@@ -90,15 +91,15 @@ export const useReviewActions = (address: PullRequestAddress) => {
             mutationFn: async (input: { body: string; commentId: string }) => await reply({ ...address, ...input }),
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
-                    await refreshThreads();
+                    await Promise.all([refreshThreads(), refreshDiscussions()]);
                 }
             },
         }),
         resolve: useMutation({
-            mutationFn: async (input: { resolved: boolean; threadId: string }) => await resolve(input),
+            mutationFn: async (input: { resolved: boolean; threadId: string }) => await resolve({ ...address, ...input }),
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
-                    await refreshThreads();
+                    await Promise.all([refreshThreads(), refreshDiscussions()]);
                 }
             },
         }),

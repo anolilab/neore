@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } f
 import { useAuth } from "@/auth/auth-state";
 import { CollectionHeader } from "@/chat/collections/collection-header";
 import { buildListItems, shownThreadIds } from "@/chat/collections/list-items";
+import { isCommandWaiting } from "@/chat/collections/status";
 import { fill } from "@/chat/collections/text";
 import type { CollectionChange } from "@/chat/collections/use-collection-controls";
 import { useCollectionControls } from "@/chat/collections/use-collection-controls";
@@ -92,6 +93,7 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                 updatedAt: thread.updatedAt ?? thread._creationTime,
                 ...thread.awaitingInput !== undefined && thread.awaitingInput !== null && { awaitingInput: thread.awaitingInput },
                 ...thread.collectionId !== undefined && thread.collectionId !== null && { collectionId: thread.collectionId },
+                ...thread.inputNeededUntil !== undefined && thread.inputNeededUntil !== null && { inputNeededUntil: thread.inputNeededUntil },
                 ...thread.lockedAt !== undefined && thread.lockedAt !== null && { isLocked: true as const },
                 ...thread.lastReplyAt !== undefined && thread.lastReplyAt !== null && { lastReplyAt: thread.lastReplyAt },
                 ...thread.lastViewedAt !== undefined && thread.lastViewedAt !== null && { lastViewedAt: thread.lastViewedAt },
@@ -645,6 +647,7 @@ const ThreadList = () => {
                     }}
                     title={thread.title}
                 >
+                    {isCommandWaiting(thread, readAt) ? <Text style={{ fontSize: 12, fontWeight: "600" }}>{controls.text.stateNeedsYou}</Text> : null}
                     {statusLine(thread, statuses.get(thread.id), isOffline, isLive)}
                     {isMember && isSnoozed
                         ? <Text style={{ fontSize: 12 }}>{fill(controls.text.snoozedUntil, { when: new Date(thread.snoozedUntil ?? 0).toLocaleString() })}</Text>

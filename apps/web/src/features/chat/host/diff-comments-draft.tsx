@@ -12,17 +12,18 @@ import { Button } from "@neore/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { SendIcon, XIcon } from "lucide-react";
 import type { FC } from "react";
+import { useEffect, useRef } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { DiffComment } from "./diff-comments";
 import { describeRange } from "./diff-comments";
-import { useDiffCommentStore } from "./diff-comments-store";
+import { useDiffCommentStore, useEditedReviewMessage } from "./diff-comments-store";
 import useSendDiffComments from "./use-send-diff-comments";
 
 const placeOf = (comment: DiffComment, removed: string): string => (comment.range ? `${comment.path}:${describeRange(comment.range, removed)}` : comment.path);
 
-const DiffCommentsDraft: FC<{ threadId: string }> = ({ threadId }) => {
+const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ takesFocus = false, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { comments, composed, send, sending } = useSendDiffComments(threadId);
@@ -32,15 +33,42 @@ const DiffCommentsDraft: FC<{ threadId: string }> = ({ threadId }) => {
     // As in the composer: a chat whose session ended before its agent opened still takes a message, which opens a new session.
     const ended = session?.status === "ended" && (session.canReopen ?? session.canResumeFork) !== true;
     const count = comments.length;
+    const edited = useEditedReviewMessage(threadId);
     const removed = t`removed`;
+    const section = useRef<HTMLElement>(null);
+
+    const isFocusDue = useDiffCommentStore((state) => takesFocus && state.focusDue[threadId] === true);
+
+    // Opened from a message further up: the person is taken to the comments they asked to change, once for each time they ask.
+    useEffect(() => {
+        if (isFocusDue) {
+            section.current?.focus();
+            useDiffCommentStore.getState().focused(threadId);
+        }
+    }, [isFocusDue, threadId]);
 
     return (
-        <section aria-label={t`Comments for the agent`} className={count === 0 ? "sr-only" : "bg-muted flex flex-col gap-2 rounded-lg border p-3 text-sm"}>
+        <section
+            aria-label={t`Comments for the agent`}
+            className={count === 0 ? "sr-only" : "bg-muted flex flex-col gap-2 rounded-lg border p-3 text-sm"}
+            ref={section}
+            tabIndex={-1}
+        >
             <p className={count === 0 ? undefined : "font-medium"} role="status">
                 {count > 0 && <Plural one="# comment ready to send to the agent" other="# comments ready to send to the agent" value={count} />}
             </p>
             {count > 0 && (
                 <>
+                    {edited !== undefined && (
+                        <div className="flex items-start justify-between gap-2 text-xs">
+                            <p className="text-muted-foreground">
+                                <Trans>These take the place of your earlier review: what came after it leaves the chat. The agent still remembers it.</Trans>
+                            </p>
+                            <Button onClick={() => useDiffCommentStore.getState().stopEditing(threadId)} size="sm" type="button" variant="ghost">
+                                <Trans>Send as a new message</Trans>
+                            </Button>
+                        </div>
+                    )}
                     <ul className="flex flex-col gap-1">
                         {comments.map((comment) => (
                             <li className="flex items-start justify-between gap-2" key={comment.id}>

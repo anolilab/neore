@@ -2427,6 +2427,45 @@ describe("deleting a host thread", () => {
         await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ status: "ended" });
     });
 
+    /** What the computer asks about an idle session, a while after the chat went to the trash. */
+    const isOver = async (device: Paired, threadId?: string) => {
+        if (threadId !== undefined) {
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deletedAt: Date.now() - 61_000 }));
+        }
+
+        return await ingest(device, { check: true, events: [] } as Body);
+    };
+
+    it("tells the computer to end an idle session's agent once an undo is no longer likely, and a restore then leaves the session ended", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await expect(isOver(device)).resolves.toMatchObject({ json: { ended: false }, status: 200 });
+
+        await softDelete(threadId);
+        // Just deleted: the agent stays for an undo.
+        await expect(isOver(device)).resolves.toMatchObject({ json: { ended: false }, status: 200 });
+        await expect(isOver(device, threadId)).resolves.toMatchObject({ json: { ended: true }, status: 200 });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(agentThreads.restoreThread, { threadId }));
+
+        await expect(as(ownerId).query(getHostSession as never, { threadId } as never)).resolves.toMatchObject({ status: "ended" });
+        // The answer may have been lost: the computer is told again.
+        await expect(isOver(device)).resolves.toMatchObject({ json: { ended: true }, status: 200 });
+    });
+
+    it("tells the computer that the agent of a chat deleted for good may end, and answers nothing about a session it never knew", async () => {
+        const device = await pair(ownerId);
+        const other = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await hardDelete(threadId);
+
+        await expect(isOver(device)).resolves.toMatchObject({ json: { ended: true }, status: 200 });
+        await expect(isOver(other)).resolves.toMatchObject({ status: 403 });
+        await expect(ingest(device, { check: true, events: [], sessionId: "never-opened" } as Body)).resolves.toMatchObject({ status: 403 });
+    });
+
     it("a hard delete removes the thread and leaves no live stream behind", async () => {
         const device = await pair(ownerId);
         const threadId = await openSession(device);

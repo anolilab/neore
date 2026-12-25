@@ -21,6 +21,7 @@ import type { FC, KeyboardEvent } from "react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
@@ -385,15 +386,20 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
+    // The account a queue is kept for once its tab closes.
+    const { data: sessionData } = useAuthSession();
+    const queueOwnerId = sessionData?.user?.id;
 
     useEffect(() => {
         if (!isAuthenticated) {
-            return;
+            return undefined;
         }
 
-        allowPromptQueueRestore();
+        allowPromptQueueRestore(queueOwnerId);
         usePromptQueueStore.getState().hydrate(threadId);
-    }, [isAuthenticated, threadId]);
+
+        return usePromptQueueStore.getState().takeOverClosedTabs(threadId);
+    }, [isAuthenticated, queueOwnerId, threadId]);
 
     // The queue's state machine (`host-queue.ts`). The ref is the truth, written synchronously on every event, so a decision
     // made between two renders (a lock granted, an answer arriving) reads the current phase; the state re-renders from it.
@@ -966,7 +972,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             ? []
             : [
                   ...matchingCommands(commands ?? [], slash.query),
-                  ...(ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
+                  ...(slash.trigger === "/" && ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
               ];
     // A session that has ended disables the input, so its menu must not stay open over a control nobody can use.
     const menuOpen = !blocked && focused && slash !== null && choices.length > 0;
@@ -1237,7 +1243,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </ul>
             )}
             <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            <DiffCommentsDraft threadId={threadId} />
+            <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />

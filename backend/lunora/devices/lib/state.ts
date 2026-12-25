@@ -5,11 +5,13 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import {
+    ACP_AUTH_TOOLS,
     ACP_CLAIM_WINDOW_MS,
     ACP_TOOLS,
     DEVICE_CLAIM_WINDOW_MS,
     DEVICE_ONLINE_WINDOW_MS,
     MIN_CHECKPOINT_PROTOCOL,
+    MIN_AUTH_PROTOCOL,
     MIN_COMMIT_PROTOCOL,
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
@@ -68,6 +70,10 @@ export const isCheckpointCapable = (device: DeviceKind): boolean =>
  */
 export const isMoveCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_MOVE_PROTOCOL;
+
+/** Whether the computer answers the sign-in calls: the desktop app itself, with a protocol that knows them. Unreported is NOT capable. */
+export const isAuthCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_AUTH_PROTOCOL;
 
 /** Why no files ticket is signed for a folder of this device: not the desktop app itself, a build without the ticket check, or the folder's switch off. */
 type FilesRefusal = "outdated" | "switched_off" | "unpaired";
@@ -183,6 +189,11 @@ const ACP_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_TOOLS);
 
 /** A coding-agent call (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`), not a device tool. */
 export const isAcpTool = (toolName: string): boolean => ACP_TOOL_NAMES.has(toolName);
+
+const ACP_AUTH_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_AUTH_TOOLS);
+
+/** A sign-in call another device sends (`devices/auth.ts`): no thread, and its answer is read by `lib/auth-end.ts`, never kept as output. */
+export const isAcpAuthTool = (toolName: string): boolean => ACP_AUTH_TOOL_NAMES.has(toolName);
 
 /**
  * Whether an open call uses the device's budget of chat actions. A coding-agent call has its own, and a stop of a

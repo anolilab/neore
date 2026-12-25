@@ -57,7 +57,13 @@ export const writeToHost = async <T extends object>(
             return { status: PROBLEM_STATUS[current.problem] };
         }
 
-        const request = createBoundRequester({ headers: driver.headers, origin: driver.apiOrigin, token: current.accessToken, via });
+        const request = createBoundRequester({
+            authorization: driver.authorization,
+            headers: driver.headers,
+            origin: driver.apiOrigin,
+            token: current.accessToken,
+            via,
+        });
 
         try {
             return { ...(await write(request)), status: "ok" };

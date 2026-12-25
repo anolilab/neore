@@ -1,6 +1,6 @@
 /**
  * The two lists of chats other people shared with the caller: those they were invited to (`threadAccess`) and those shared with the
- * organization they are working in (`threadShares`). Behind the web's "Mine / Shared" switch.
+ * organization they are working in (`threadShares`). Behind the web sidebar's Shared section.
  *
  * THE LISTS COME FROM THE ADMITTING TABLES; THE CARD ONLY DECORATES (`share-card.ts`). A chat is listed because the caller holds a live
  * grant, or because a current share row of their organization names it and the memberships agree; its title and activity time are then

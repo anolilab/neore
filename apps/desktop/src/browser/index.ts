@@ -205,6 +205,12 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             }
         };
 
+        // Here and not at the start of the app: while the panel is off, nothing of it exists.
+        secureControls();
+
+        const sweeper = setInterval(() => panel.sweep(), SWEEP_MS);
+
+        sweeper.unref();
         current = { panel: createPanelWindow(win, closeActiveTab), win };
         win.on("resize", refresh);
         // A new document starts with the window's full width again.
@@ -212,6 +218,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         win.on("closed", () => {
             const controls = current?.panel.controls.webContents;
 
+            clearInterval(sweeper);
             current = undefined;
             panel.closeAll();
 
@@ -286,12 +293,10 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         }
     });
 
-    secureControls();
-    setInterval(() => panel.sweep(), SWEEP_MS).unref();
-
     return {
         enabled: () => settings.get().enabled,
-        open: (url) => ready() && panel.newTab(url) !== undefined,
+        // An address the panel would refuse is the caller's to open elsewhere.
+        open: (url) => parsePageUrl(url.href) !== undefined && ready() && panel.newTab(url) !== undefined,
         setEnabled: (enabled) => {
             settings.update({ enabled });
 

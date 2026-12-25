@@ -81,6 +81,8 @@ const SYMBOLS_OF_SECRET = /(?:[^\s"'`,;()[\]{}\\][\s"'`,;()[\]{}\\]*){4}/u;
 const ESCAPE_SEQUENCE = /\\[nrt]/gu;
 /** What may stand right beside a decided text for it to be a value of its own. Not a `.` or a `!`: those can be more of a password. */
 const VALUE_EDGE = /^[\s"'`,;]?$/u;
+/** The same before one, where its label can stand too. */
+const VALUE_START = /^[\s"'`,;:=]?$/u;
 /** What is left beside a decided text when nothing of a secret is. */
 const ONLY_SEPARATORS = /^[\s"'`,;()[\]{}]*$/u;
 
@@ -208,8 +210,11 @@ const undecided = (text: string, piece: SecretSpan, decided: ReadonlyArray<Secre
     return left;
 };
 
-/** `text` with every copy of a value in `tokens` (long enough to be one) replaced, in one pass however many there are. */
-const withoutCopies = (text: string, tokens: ReadonlyMap<string, string>): string => {
+/**
+ * `text` with every copy of a value in `tokens` (long enough to be one) replaced, in one pass however many there are. A copy that is
+ * part of a text the person decided about (`hunter22` in a decided `hunter22XYZ`) stays: that text was to be left as it is.
+ */
+const withoutCopies = (text: string, tokens: ReadonlyMap<string, string>, settled: ReadonlyArray<string>): string => {
     const byStart = new Map<string, string[]>();
 
     for (const value of tokens.keys()) {
@@ -227,6 +232,18 @@ const withoutCopies = (text: string, tokens: ReadonlyMap<string, string>): strin
     }
 
     return besideTokens(text, (part) => {
+        const decided = occurrences(part, settled).filter((span) => VALUE_START.test(part[span.start - 1] ?? "") && VALUE_EDGE.test(part[span.end] ?? ""));
+        const starts = decided.toSorted((a, b) => a.start - b.start);
+        let seen = 0;
+        let decidedUntil = 0;
+        // Asked from left to right, so each span is looked at once: what counts is how far the ones begun by now reach.
+        const isDecided = (start: number, end: number): boolean => {
+            for (; seen < starts.length && (starts[seen]?.start ?? 0) <= start; seen += 1) {
+                decidedUntil = Math.max(decidedUntil, starts[seen]?.end ?? 0);
+            }
+
+            return decidedUntil >= end;
+        };
         let result = "";
         let at = 0;
         let index = 0;
@@ -235,7 +252,7 @@ const withoutCopies = (text: string, tokens: ReadonlyMap<string, string>): strin
             const from = index;
             // The longest first, so a value that begins another one does not cut it.
             const [value] = (byStart.get(part.slice(from, from + MIN_COPY_LENGTH)) ?? [])
-                .filter((candidate) => part.startsWith(candidate, from))
+                .filter((candidate) => part.startsWith(candidate, from) && !isDecided(from, from + candidate.length))
                 .toSorted((a, b) => b.length - a.length);
 
             if (value === undefined) {
@@ -318,7 +335,7 @@ export const holdSecrets = (text: string, { before = "", random, settled = [], t
         result = next + current.slice(at);
     }
 
-    result = withoutCopies(result, new Map(Array.from(idByValue, ([value, id]) => [value, secretToken(id)])));
+    result = withoutCopies(result, new Map(Array.from(idByValue, ([value, id]) => [value, secretToken(id)])), settled);
 
     const valueById = new Map([...idByValue].map(([value, id]) => [id, value]));
 

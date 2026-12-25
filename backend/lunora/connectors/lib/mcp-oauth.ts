@@ -692,6 +692,18 @@ export const refreshAccessToken = async (
 // Revocation (best-effort)
 // ---------------------------------------------------------------------------
 
+const hostOf = (url: string): string => {
+    try {
+        return new URL(url).hostname;
+    } catch {
+        return "";
+    }
+};
+
+/** Whether {@link revokeGrant} has an endpoint to ask at this provider: where it has none, a `false` from it is final. */
+export const canRevokeGrant = (client: { issuer: string; revocationEndpoint?: string }): boolean =>
+    client.revocationEndpoint !== undefined || ["github.com", "mcp.slack.com", "slack.com"].includes(hostOf(client.issuer));
+
 /**
  * Revoke a grant. RFC 7009 where the server advertises it; GitHub and Slack
  * advertise nothing and have their own endpoints. Never throws — disconnect and
@@ -714,13 +726,7 @@ export const revokeGrant = async (
         }
     };
 
-    const issuerHost = (() => {
-        try {
-            return new URL(options.issuer).hostname;
-        } catch {
-            return "";
-        }
-    })();
+    const issuerHost = hostOf(options.issuer);
 
     if (options.revocationEndpoint) {
         const params = new URLSearchParams({

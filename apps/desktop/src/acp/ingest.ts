@@ -53,6 +53,10 @@ const FORK_HOLD_TIMEOUT_MS = 5000;
 const MAX_TURN_TEXT_CHARS = 256_000;
 const REFUSED_STATUSES = new Set([400, 403, 413]);
 
+/** How often the backend is asked whether the chats of idle sessions are gone, and how long an answer may take: a start can wait on it. */
+export const SESSION_CHECK_MS = 60_000;
+const SESSION_CHECK_TIMEOUT_MS = 5000;
+
 /** How many times a start report (a worktree that could not be made, an agent that is signed out) is posted before it is given up on (the backend then ends the session without it). */
 const START_REPORT_ATTEMPTS = 3;
 
@@ -130,6 +134,8 @@ export interface PosterOptions {
     media?: Omit<MediaOptions, "deviceId" | "fetch" | "log" | "now">;
     now?: () => number;
     random?: () => number;
+    /** Ends the agent of a session whose chat is gone (`AcpManager.closeIdle`). Without it, nothing is asked. */
+    sessionOver?: (sessionId: string) => Promise<void>;
     /** `DeviceCore.signTurn`. */
     sign: (payload: string) => string;
     /** A file under the app's data folder, holding the turns that are running. */
@@ -197,6 +203,9 @@ export class HostPoster implements SessionObserver {
     private readonly pendingState = new Map<string, PendingState>();
 
     private stateTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** Runs from the first session on; with none idle it asks nothing ({@link checkSessions}). */
+    private checkTimer: ReturnType<typeof setInterval> | undefined;
 
     /** Sessions the desktop has ended: a report still waiting for a thread that will never come is dropped. */
     private readonly endedSessions = new Set<string>();
@@ -273,6 +282,44 @@ export class HostPoster implements SessionObserver {
             send: async (channel, firstSeq, events) => await this.sendTurn(channel, firstSeq, events),
             threadOf: (sessionId) => this.sessions.get(sessionId)?.threadId,
         };
+    }
+
+    /**
+     * Asks the backend about each session that is idle here whether its chat still needs it, and ends the agent of one whose chat was deleted or
+     * taken over elsewhere. An idle session posts nothing, so its agent would otherwise run on for as long as the app does. Only a clear yes ends
+     * one: no answer (offline, asleep, a backend that does not know the question) leaves it for the next time. Never throws.
+     */
+    public async checkSessions(): Promise<void> {
+        const { sessionOver } = this.options;
+        const deviceId = this.options.deviceId();
+
+        if (deviceId === undefined || sessionOver === undefined || this.stopped) {
+            return;
+        }
+
+        const idle = new Set<string>();
+
+        for (const [sessionId, link] of this.sessions) {
+            if (typeof link.threadId === "string" && !link.isClosed) {
+                idle.add(sessionId);
+            }
+        }
+
+        for (const channel of this.channels.values()) {
+            idle.delete(channel.sessionId);
+        }
+
+        await Promise.all(
+            Array.from(idle, async (sessionId) => {
+                try {
+                    if (await this.isOver(sessionId, deviceId)) {
+                        await sessionOver(sessionId);
+                    }
+                } catch (error) {
+                    this.options.log?.(`[acp-host] could not ask whether a session's chat is gone: ${(error as Error).name}`);
+                }
+            }),
+        );
     }
 
     // ─── From the sessions ──────────────────────────────────────────────────
@@ -370,6 +417,7 @@ export class HostPoster implements SessionObserver {
         });
 
         this.sessions.set(sessionId, link);
+        this.startChecking();
 
         if (this.pendingState.has(sessionId)) {
             this.scheduleState(STATE_DEBOUNCE_MS);
@@ -657,6 +705,8 @@ export class HostPoster implements SessionObserver {
 
     /** Stops every timer. Output not yet sent is lost, as the process is going away; the next start ends those turns as interrupted. */
     public stop(): void {
+        clearInterval(this.checkTimer);
+        this.checkTimer = undefined;
         clearTimeout(this.stateTimer);
         this.stateTimer = undefined;
         this.stopped = true;
@@ -961,6 +1011,33 @@ export class HostPoster implements SessionObserver {
         } else {
             this.pendingState.set(sessionId, { ...options, ...waiting });
         }
+    }
+
+    private startChecking(): void {
+        if (this.checkTimer !== undefined || this.stopped || this.options.sessionOver === undefined) {
+            return;
+        }
+
+        this.checkTimer = setInterval(async () => {
+            await this.checkSessions();
+        }, SESSION_CHECK_MS);
+        this.checkTimer.unref();
+    }
+
+    /** Its own request, as the fork-hold question's: a refusal here is no answer, and must not count towards the revoked-device streak. */
+    private async isOver(sessionId: string, deviceId: string): Promise<boolean> {
+        const payload = JSON.stringify({ check: true, deviceId, events: [], issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
+        const response = await postSigned(this.options, this.options.endpoint, payload, SESSION_CHECK_TIMEOUT_MS);
+
+        if (response.status !== 200) {
+            await response.body?.cancel();
+
+            return false;
+        }
+
+        const body: unknown = await response.json();
+
+        return isRecord(body) && body.ended === true;
     }
 
     private bindThread(sessionId: string, threadId: string): void {

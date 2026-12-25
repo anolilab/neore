@@ -460,6 +460,15 @@ Type `@` in the composer to search your files and your recent chats. Picking a c
 For a spoken back-and-forth, use hands-free voice mode — you talk and
 replies are read aloud. See [Voice](/docs/voice).
 
+### Queued Messages
+
+A message you send while a reply is running waits above the message box and goes out when the reply ends.
+
+- **They survive closing the tab.** Open the chat again in the same browser and they are back, paused: choose **Send next** when you are ready. If the chat is already open in another tab, they move there
+- Each tab sends only its own queue. A tab that comes back after another took its messages over leaves them there, so no message goes out twice
+- They are kept on this device for your account, for up to 30 days. They are removed when you sign out or lock the chat
+- A message that quotes lines of a file on your computer is not kept, and neither is an attachment that had not finished uploading
+
 ### Message Editing
 
 Edit your messages after sending:
@@ -471,11 +480,15 @@ Edit your messages after sending:
 
 You can also edit an AI reply: click the edit icon under it and change the text. The reply is updated in place. Tool calls, reasoning and images are kept, and no credits are used. The text is saved as one block, so any separate text paragraphs in the reply are merged into the last one.
 
+**In a chat with a coding agent** your message is sent to your computer again in place of the earlier one: the chat goes on from there, and what came after it leaves the chat. The agent still remembers those messages, and the files stay as they are; use **Restore files** to put them back. Click the edit icon on a review you sent from the diff to get its comments back above the message box, with their lines marked in the diff, so you can change, add or remove one and send the review again.
+
 ### Timestamps, Text Direction and Downloads
 
 - **Timestamps**: each message shows its date and time next to its actions when you hover or focus it. Turn this off with **Show Timestamps** in **Settings → Account**.
 - **Text direction**: every paragraph, heading, list and quote picks its direction from its own first letter, so a reply that mixes Hebrew or Arabic with English reads correctly. The composer does the same for what you type, as one direction for the whole message. Code blocks stay left to right.
 - **Download a message**: the arrow beside **Copy** has **Download as Markdown** next to **Copy as plain text**.
+- **Copy a chat link**: **Copy chat link** is in the options menu of a thread in the sidebar, the export button in the chat header and the command palette. It is the chat's own address: it opens for you and the people you shared the chat with, and gives nobody else access. To show a chat to anyone, use [Thread Sharing](#thread-sharing).
+- **Copy a chat as Markdown**: **Copy as Markdown** is in the same three places. A locked chat must be unlocked first.
 - **Download a chat**: the export button in the chat header offers Markdown, PDF, Word (`.docx`), plain text and JSON. The Word file holds the title, the date and each message with its sender in bold, and tool results as `Tool Output` entries; images are not included.
 
 ### Completion Sound
@@ -547,6 +560,7 @@ Use slash commands in the composer for quick actions:
 - `/model` - Switch AI model
 - `/prompt` - Insert a saved prompt
 - `/skill-name` - Invoke a custom skill (see [Skills](/docs/skills))
+- `$` - List your skills: type `$` at the start of the message, or `$` and the first letters anywhere (`$rev`). In a chat with a coding agent it lists the agent's own commands and skills
 
 **How to Use:**
 1. Type `/` in the composer
@@ -633,6 +647,10 @@ See [Prompts](/docs/prompts) for more information about variables.
 - Organize by topic or project
 - Multiple tags per thread
 
+**Collections:**
+- File chats in a collection of your own from the thread menu or the selection bar. It gets a section in the sidebar
+- Give it a color and an icon: **Name and icon** and **Color** in the collection's menu. **Tint the whole section** in the color menu shades the section and its chats
+
 **Pinning:**
 - Pin important threads to top
 - Quick access to frequently used threads
@@ -644,6 +662,12 @@ See [Prompts](/docs/prompts) for more information about variables.
 - Branch conversations
 - Create a branch from the thread menu or the command palette (`Ctrl+K`)
 
+**Snoozing:**
+- Snooze a thread to hide it from the active list for an hour, until tomorrow 09:00, until next week or until a time you pick
+- **Snooze until I wake it** has no end: the thread waits in the **Snoozed** section until you choose **Unsnooze**
+- A question, an approval or a failed run brings a snoozed thread back sooner
+- **Snooze all** on a collection does the same for every chat in it, and **Unsnooze all** brings them back
+
 **Stopping a reply from the list:**
 - A thread whose reply is still streaming shows a stop button in its row
 
@@ -651,6 +675,9 @@ See [Prompts](/docs/prompts) for more information about variables.
 - In selection mode, choose **Select by date** to select threads last active within a date range (or before a date, by leaving "From" empty)
 - Pinned threads are not picked by date; select them by hand
 - Deleting still goes through the usual confirmation
+
+**Where a chat opens:**
+- A chat opens at its end. Turn on **Open chats at the last message sent** in **Settings → App** to open it with the last message sent to the assistant at the top instead (in a shared chat, whoever sent it), so you read the reply from its start
 
 **Prompt outline:**
 - Long conversations (three or more prompts) show a rail beside the messages with one tick per prompt
@@ -694,6 +721,8 @@ Categories are assigned automatically and shown in the thread list for quick vis
 **Search:**
 - Search across all threads
 - Search within messages
+- Put words in double quotes to find them together and in that order: `"rollout date"` finds "the rollout date moved", not "the date of the rollout". This works in the sidebar, the command palette, the search of your sent prompts and when the assistant looks through your past chats
+- Chats your sub-agents ran in come after your own chats
 - Filter by tags
 - Focus the search box with `Ctrl+F` (Mac: `Cmd+F`), or open the command palette with `Ctrl+K` (Mac: `Cmd+K`)
 - Click the empty search box to run one of your last ten searches again. Use the arrow keys and `Enter` to pick one, `Delete` to remove one, or **Clear all**. They are kept on this device for your account and removed when you sign out or switch accounts
@@ -703,6 +732,7 @@ Categories are assigned automatically and shown in the thread list for quick vis
 - Filter by tags
 - Filter by date
 - Filter by status (active, archived)
+- Filter by where a chat runs: **Search filters → Runs on** lists the cloud and each computer you paired. A chat that moved to another computer is listed there
 
 ### Prompt Outline
 
@@ -888,6 +918,7 @@ appear in the **Canvas** — a side panel that opens next to the conversation.
 - Edit content directly in the panel
 - Download or share artifacts
 - Switch between edit and preview modes
+- A page the assistant builds to answer you, such as a chart or a set of options, takes the app's colors and follows your light or dark theme while it is open
 
 **How it works:**
 1. Ask the AI to create a document, spreadsheet, or code file

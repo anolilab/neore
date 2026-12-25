@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { composeDiffComments } from "@/features/chat/host/diff-comments";
+import { useDiffCommentStore } from "@/features/chat/host/diff-comments-store";
 
 import EditComposer from "./edit-composer";
 
@@ -16,13 +19,27 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
+const calls = vi.hoisted(() => {
+    return { editMessage: vi.fn(), editReply: vi.fn(), stopEditing: vi.fn() };
+});
+
+const harness = vi.hoisted(() => {
+    return { messages: [] as unknown[], sendHostMessage: vi.fn(), thread: undefined as { runner?: string } | undefined };
+});
+
+vi.mock("@/features/chat/host/host-send", () => {
+    return { MAX_HOST_PROMPT_CHARS: 30_000, sendHostMessage: harness.sendHostMessage };
+});
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatActions: () => {
-            return { editMessage: vi.fn() };
+            return { editMessage: calls.editMessage };
+        },
+        useChatMessages: () => {
+            return { messages: harness.messages };
         },
         useChatThread: () => {
-            return { threadId: "t1" };
+            return { thread: harness.thread, threadId: "t1" };
         },
     };
 });
@@ -30,7 +47,7 @@ vi.mock("@/features/chat/core/hooks/use-validated-thread", () => {
     return { isValidThreadId: () => true };
 });
 vi.mock("@/features/chat/core/stores/chat-ui-store", () => {
-    return { useChatUIStore: (select: (state: { stopEditing: () => void }) => unknown) => select({ stopEditing: () => {} }) };
+    return { useChatUIStore: (select: (state: { stopEditing: () => void }) => unknown) => select({ stopEditing: calls.stopEditing }) };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return {
@@ -52,7 +69,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 vi.mock("@tanstack/react-query", () => {
     return {
         useMutation: () => {
-            return { isPending: false, mutateAsync: vi.fn() };
+            return { isPending: false, mutateAsync: calls.editReply };
         },
     };
 });
@@ -90,5 +107,158 @@ describe("EditComposer length cap", () => {
 
         expect(screen.queryByRole("alert")).toBeNull();
         expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+});
+
+describe("EditComposer in a coding-agent chat", () => {
+    afterEach(() => {
+        harness.thread = undefined;
+        harness.messages = [];
+        harness.sendHostMessage.mockReset();
+        calls.stopEditing.mockReset();
+        useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} });
+    });
+
+    it("sends the changed prompt in place of the earlier one, and stays open when the computer cannot take it", async () => {
+        harness.thread = { runner: "host" };
+        harness.sendHostMessage.mockResolvedValueOnce({ error: "turn_running", ok: false }).mockResolvedValueOnce({ ok: true });
+        render(<EditComposer message={{ id: "m1", role: "user", text: "Fix the bug" } as never} />);
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Fix both bugs" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send from here" }));
+
+        await waitFor(() => expect(harness.sendHostMessage).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect((screen.getByRole("button", { name: "Send from here" }) as HTMLButtonElement).disabled).toBe(false));
+        expect(calls.stopEditing).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Send from here" }));
+
+        await waitFor(() => expect(calls.stopEditing).toHaveBeenCalledTimes(1));
+
+        const [first, second] = harness.sendHostMessage.mock.calls.map(([input]) => input as Record<string, unknown>);
+
+        expect(first).toMatchObject({ fromMessageId: "m1", text: "Fix both bugs", threadId: "t1" });
+        // The same words are the same message, so an answer that was lost is not sent twice.
+        expect(second?.["requestId"]).toBe(first?.["requestId"]);
+    });
+
+    it("opens a review sent from the diff as its comments again, on the reply they were made on", async () => {
+        const patch = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -1 +1 @@", "-const a = 1;", "+const a = 2;"].join("\n");
+        const comment = {
+            id: "c1",
+            messageId: "reply-1",
+            path: "src/a.ts",
+            range: { from: 1, hunk: "@@ -1 +1 @@", lineIds: ["x"], quoted: ["+const a = 2;"], side: "new" as const, to: 1 },
+            text: "Why two?",
+        };
+        const sent = composeDiffComments([comment]);
+        const review = { id: "m2", role: "user", text: sent.ok ? sent.text : "" };
+
+        harness.thread = { runner: "host" };
+        harness.messages = [{ hostChanges: { files: [{ added: 1, path: "src/a.ts", removed: 1 }], patch }, id: "reply-1", role: "assistant" }, review];
+        render(<EditComposer message={review as never} />);
+
+        await waitFor(() => expect(calls.stopEditing).toHaveBeenCalled());
+
+        const { drafts, editing } = useDiffCommentStore.getState();
+
+        expect(editing["t1"]?.messageId).toBe("m2");
+        expect(drafts["t1"]).toHaveLength(1);
+        expect(drafts["t1"]?.[0]).toMatchObject({
+            messageId: "reply-1",
+            path: "src/a.ts",
+            range: { from: 1, quoted: ["+const a = 2;"], to: 1 },
+            text: "Why two?",
+        });
+        expect(screen.queryByRole("textbox")).toBeNull();
+    });
+});
+
+describe("EditComposer submit", () => {
+    const openOn = (role: "assistant" | "user") => {
+        const view = render(<EditComposer message={{ id: "m1", parts: [], role, text: "before" } as never} />);
+        const field = screen.getByRole<HTMLTextAreaElement>("textbox");
+
+        fireEvent.change(field, { target: { value: "after" } });
+
+        return { field, view };
+    };
+    /** A save that is answered when the test says so. */
+    const heldSave = (save: typeof calls.editMessage) => {
+        const answer: { settle: (isTaken: boolean) => void } = { settle: () => {} };
+
+        save.mockImplementation(
+            async () =>
+                await new Promise<boolean>((resolve) => {
+                    answer.settle = resolve;
+                }),
+        );
+
+        return async (isTaken: boolean) => {
+            await act(async () => answer.settle(isTaken));
+        };
+    };
+
+    beforeEach(() => {
+        calls.editMessage.mockReset();
+        calls.editReply.mockReset();
+        calls.stopEditing.mockReset();
+    });
+
+    it("keeps the new text when the edit is not taken, and can send it again", async () => {
+        const settle = heldSave(calls.editMessage);
+        const { field } = openOn("user");
+
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(field.readOnly).toBe(true);
+        await settle(false);
+
+        expect(calls.stopEditing).not.toHaveBeenCalled();
+        expect(field.value).toBe("after");
+
+        fireEvent.keyDown(field, { key: "Enter" });
+        await settle(true);
+
+        expect(calls.editMessage).toHaveBeenCalledTimes(2);
+        expect(calls.stopEditing).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["user", "assistant"] as const)("saves once when Enter is pressed twice (%s)", async (role) => {
+        const save = role === "user" ? calls.editMessage : calls.editReply;
+        const settle = heldSave(save);
+        const { field } = openOn(role);
+
+        // One batch: the second press comes before the first is rendered.
+        act(() => {
+            field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+            field.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+        });
+        await settle(true);
+
+        expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["Enter", { isComposing: true }],
+        ["Escape", { isComposing: true }],
+        ["Escape", { keyCode: 229 }],
+    ])("leaves %s to an input method that is composing (%o)", (key, composing) => {
+        const { field } = openOn("user");
+
+        fireEvent.keyDown(field, { key, ...composing });
+
+        expect(calls.editMessage).not.toHaveBeenCalled();
+        expect(calls.stopEditing).not.toHaveBeenCalled();
+    });
+
+    it("closes nothing when it was closed while the save ran", async () => {
+        const settle = heldSave(calls.editMessage);
+        const { field, view } = openOn("user");
+
+        fireEvent.keyDown(field, { key: "Enter" });
+        view.unmount();
+        await settle(true);
+
+        expect(calls.stopEditing).not.toHaveBeenCalled();
     });
 });

@@ -117,11 +117,11 @@ class ResizeObserverStub {
     }
 }
 
-const renderMenu = (onOpenInSplitView?: () => void) =>
+const renderMenu = (onOpenInSplitView?: () => void, isLocked = false) =>
     render(
         <ThreadOptionsMenu
             isHostRun={false}
-            isLocked={false}
+            isLocked={isLocked}
             label="Quarterly plan"
             onOpenChange={() => {}}
             onOpenInSplitView={onOpenInSplitView}
@@ -165,6 +165,16 @@ describe("ThreadOptionsMenu", () => {
         fireEvent.click(screen.getByRole("menuitem", OPEN_IN_SPLIT_VIEW));
 
         expect(onOpenInSplitView).toHaveBeenCalledTimes(1);
+    });
+
+    it("copies the chat's own address, on a locked chat too", async () => {
+        const writeText = vi.fn(async () => {});
+
+        vi.stubGlobal("navigator", { clipboard: { writeText }, userAgent: "" });
+        renderMenu(undefined, true);
+        fireEvent.click(screen.getByRole("menuitem", { name: "Copy chat link" }));
+
+        await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${globalThis.location.origin}/chat/t1`));
     });
 
     describe("side chat", () => {
