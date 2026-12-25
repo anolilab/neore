@@ -6,6 +6,7 @@
     "scripts": {
         "android": "expo run:android",
         "build": "expo export --platform ios --platform android --output-dir dist",
+        "eas-build-post-install": "pnpm --filter @neore/ai run build && pnpm --filter @neore/backend run codegen",
         "ios": "expo run:ios",
         "lint:eslint": "eslint . --cache --cache-location .eslint.cache.json",
         "lint:types": "tsc --noEmit",

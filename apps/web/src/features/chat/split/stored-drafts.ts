@@ -6,6 +6,7 @@ import type { ComposerAddition, PendingAttachment } from "@/features/chat/core/s
 import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { fromStoredAttachment, toStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
 import type { StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
+import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 
 import type { ComposerDraft } from "./composer-drafts";
 import {
@@ -104,6 +105,7 @@ const isAttachment = (value: unknown): value is StoredAttachment =>
     value.fileId !== "" &&
     typeof value.name === "string" &&
     typeof value.size === "number" &&
+    (value.voiceNote === undefined || isVoiceNote(value.voiceNote)) &&
     ["document", "file", "image"].includes(value.kind as string);
 
 const DRAFT_KEY_PREFIX = "neore-draft:";

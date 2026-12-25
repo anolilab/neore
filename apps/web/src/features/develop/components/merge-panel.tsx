@@ -4,13 +4,13 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { MergeMethod, MergeState } from "@neore/backend/source-control/types";
+import { methodToUse } from "@neore/client-runtime";
 import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { methodToUse } from "../lib/merge";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";

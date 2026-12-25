@@ -78,6 +78,7 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { voiceNoteRefusal } from "@/features/chat/core/utils/voice-note";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -123,6 +124,7 @@ import { isEditable, TextAttachmentEditorDialog } from "./composer-text-attachme
 import { quoteRestoreDraft } from "./composer-tiptap/extensions/quote-chip";
 import useComposerAutocomplete from "./composer-tiptap/use-composer-autocomplete";
 import ConnectorSignInNotice from "./connector-sign-in-notice";
+import { canCaptureRealtime } from "./dictation/web-speech";
 import interruptAndSend from "./interrupt-and-send";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
@@ -137,6 +139,9 @@ import { secretChipsOf, useComposerSecretReview } from "./use-composer-secret-re
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
 import { usePasteGuard } from "./use-paste-guard";
 import { PromptHistorySource, usePromptHistory } from "./use-prompt-history";
+import type { NoteTarget } from "./voice-note/note-target-source";
+import NoteTargetSource, { UNKNOWN_NOTE_TARGET } from "./voice-note/note-target-source";
+import { useVoiceNoteRecording } from "./voice-note/use-voice-note-recording";
 
 // Context window limits (in characters, roughly 4 chars per token)
 const CONTEXT_WARNING_THRESHOLD = 100_000; // ~25k tokens - show warning
@@ -262,7 +267,7 @@ const AttachSecretDialog = lazy(async () => await import("./attach-secret-dialog
 const ReviewSecretsDialog = lazy(async () => await import("./review-secrets-dialog"));
 
 const noopSubscribe = () => () => {};
-const getServerScreenCaptureSupport = () => false;
+const getServerSupport = () => false;
 
 interface ComposerInputProps {
     autoFocus?: boolean;
@@ -302,6 +307,9 @@ export interface ComposerInputRef {
  * Attachment preview component - inner component with translations.
  */
 const ComposerImageDrawDialog = lazy(() => import("./composer-image-draw-dialog"));
+
+const VoiceNoteBar = lazy(() => import("./voice-note/voice-note-bar"));
+const VoiceNoteCard = lazy(() => import("./voice-note/voice-note-card"));
 
 const AttachmentPreviewInner: FC<{
     attachment: PendingAttachment;
@@ -552,14 +560,28 @@ AttachmentPreview.displayName = "AttachmentPreview";
  */
 const AttachmentItem = memo<{
     attachment: PendingAttachment;
+    noteTarget: NoteTarget;
     removeAttachment: (id: string) => void;
     retryAttachment: (attachment: PendingAttachment) => void;
     setEditingAttachmentId: (id: string) => void;
-}>(({ attachment, removeAttachment, retryAttachment, setEditingAttachmentId }) => {
+}>(({ attachment, noteTarget, removeAttachment, retryAttachment, setEditingAttachmentId }) => {
     const handleRemove = useCallback(() => removeAttachment(attachment.id), [removeAttachment, attachment.id]);
     const handleEdit = useCallback(() => setEditingAttachmentId(attachment.id), [setEditingAttachmentId, attachment.id]);
     const handleRetry = useCallback(() => retryAttachment(attachment), [retryAttachment, attachment]);
     const canEdit = attachment.restoredSize === undefined && (isEditable(attachment.file) || isAnnotatableImage(attachment.file));
+
+    if (attachment.voiceNote) {
+        return (
+            <Suspense fallback={null}>
+                <VoiceNoteCard
+                    attachment={{ ...attachment, voiceNote: attachment.voiceNote }}
+                    onRemove={handleRemove}
+                    onRetry={handleRetry}
+                    target={noteTarget}
+                />
+            </Suspense>
+        );
+    }
 
     return <AttachmentPreview attachment={attachment} onEdit={canEdit ? handleEdit : undefined} onRemove={handleRemove} onRetry={handleRetry} />;
 });
@@ -934,6 +956,9 @@ const ComposerInput = ({
 
     // Composer state from store
     const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+
+    const hasVoiceNote = attachments.some((attachment) => attachment.voiceNote !== undefined);
+    const [noteTarget, setNoteTarget] = useState(UNKNOWN_NOTE_TARGET);
 
     // `/fork`, from every way the draft is sent: the typed command and the menu's run this one. It forks or says why not and never sends
     // anything, so no path may queue it or hand it to the model. The command leaves the draft only when the fork is made, and only the
@@ -1887,6 +1912,21 @@ const ComposerInput = ({
                 return true;
             }
 
+            // A queued message can go to another model by the time it is sent, so its note may never count on being heard.
+            const noteReach = intent === "queue" && noteTarget.reach === "heard" ? "varies" : noteTarget.reach;
+            const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteReach);
+
+            if (noteRefusal !== undefined) {
+                showInfo(
+                    noteRefusal === "refused"
+                        ? t`A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note.`
+                        : t`The model may not hear this recording, and it has no transcript. Type what you said, then send.`,
+                    { id: "composer-voice-note" },
+                );
+
+                return true;
+            }
+
             const pendingAttachments = draftAttachments.filter((a) => a.status !== "complete");
 
             // Text being converted to a file leaves the draft once its upload succeeds, so the wait is for the file alone.
@@ -2141,6 +2181,7 @@ const ComposerInput = ({
             accountId,
             sendTarget,
             holdsSecretSend,
+            noteTarget,
             runForkCommand,
         ],
     );
@@ -2455,7 +2496,7 @@ const ComposerInput = ({
 
     // Screen capture: offered only where `getDisplayMedia` exists. The server
     // snapshot is `false`, so hydration matches and the item appears client-side.
-    const canCaptureScreen = useSyncExternalStore(noopSubscribe, isScreenCaptureSupported, getServerScreenCaptureSupport);
+    const canCaptureScreen = useSyncExternalStore(noopSubscribe, isScreenCaptureSupported, getServerSupport);
     const handleCaptureScreen = useCallback(() => {
         void captureScreenOrReport(t`Screen capture failed. Please try again.`).then(async (file) => {
             if (file) {
@@ -2517,7 +2558,11 @@ const ComposerInput = ({
             try {
                 const file = await loadRestoreFile(restoreFileRef, index);
 
-                updateAttachment(attachmentId, { file, name: file.name });
+                updateAttachment(attachmentId, {
+                    file,
+                    name: file.name,
+                    ...(restoreFileRef.voiceTranscript !== undefined && { voiceNote: { transcript: restoreFileRef.voiceTranscript } }),
+                });
 
                 const result = await attachmentAdapter.upload({
                     file,
@@ -2681,6 +2726,19 @@ const ComposerInput = ({
         [addAttachment, uploadGeneratedFile],
     );
 
+    const voiceNote = useVoiceNoteRecording({
+        onClosed: () => inputAreaRef.current?.focus(),
+        onRecorded: ({ file, isCut, text: transcript }) => {
+            const attachmentId = addAttachment(file);
+
+            updateAttachment(attachmentId, { voiceNote: { transcript, ...(isCut && { isCut }) } });
+            void uploadGeneratedFile(attachmentId, file, t`Could not upload the voice note`);
+        },
+    });
+    const canRecord = useSyncExternalStore(noopSubscribe, canCaptureRealtime, getServerSupport);
+    // An image or video request takes no recording (`NoteTargetSource`).
+    const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
+
     // Convert long text to attachment
     const handleConvertToAttachment = useCallback(async () => {
         if (!text.trim()) {
@@ -2837,6 +2895,7 @@ const ComposerInput = ({
                 {failureAnnouncement}
             </span>
             {isThreadComposer && <PromptHistorySource onEntries={promptHistory.setEntries} />}
+            {hasVoiceNote && <NoteTargetSource isFanOut={Boolean(onSubmitOverride)} onChange={setNoteTarget} />}
             {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
             {isThreadComposer && <TeammateSteerPanel />}
@@ -2902,6 +2961,7 @@ const ComposerInput = ({
                                             <AttachmentItem
                                                 attachment={attachment}
                                                 key={attachment.id}
+                                                noteTarget={noteTarget}
                                                 removeAttachment={removeAttachment}
                                                 retryAttachment={retryAttachment}
                                                 setEditingAttachmentId={setEditingAttachmentId}
@@ -2940,6 +3000,7 @@ const ComposerInput = ({
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}
                 onQueue={queueMessage}
+                onRecordVoiceNote={compact || !canRecord || !isTextMode || hasVoiceNote ? undefined : voiceNote.start}
                 onReviewSecrets={canAttachSecret ? openSecretReview : undefined}
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
@@ -2948,6 +3009,13 @@ const ComposerInput = ({
                 onSteer={canSteer ? handleSteer : undefined}
                 onSubmit={handleSubmit}
                 placeholder={placeholder ?? t`Type your message...`}
+                recordingBar={
+                    voiceNote.session ? (
+                        <Suspense fallback={null}>
+                            <VoiceNoteBar onCancel={voiceNote.close} onRetry={voiceNote.start} session={voiceNote.session} />
+                        </Suspense>
+                    ) : undefined
+                }
                 ref={inputAreaRef}
                 requestCompletion={compact ? undefined : requestCompletion}
                 secretNotice={

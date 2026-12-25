@@ -35,6 +35,7 @@ import type { ThreadPage } from "@/offline/thread-list";
 import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
 import { useHostStatuses } from "@/offline/use-host-statuses";
+import { pullRequestText } from "@/pull-requests/text";
 
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
@@ -600,6 +601,11 @@ const ThreadList = () => {
                     <Link asChild href="/skills">
                         <Pressable accessibilityRole="link" style={{ padding: 16 }}>
                             <Text style={{ fontWeight: "600" }}>Skills</Text>
+                        </Pressable>
+                    </Link>
+                    <Link asChild href="/pull-requests">
+                        <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                            <Text style={{ fontWeight: "600" }}>{pullRequestText().title}</Text>
                         </Pressable>
                     </Link>
                 </>

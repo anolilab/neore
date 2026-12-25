@@ -121,9 +121,11 @@ describe("a draft of a policy", () => {
             throw new Error(loaded.error);
         }
 
-        expect(isDraftDirty(loaded.policy, policyToDraft(loaded.policy))).toBe(false);
+        const draft = policyToDraft(loaded.policy);
+
+        expect(isDraftDirty(loaded.policy, draft)).toBe(false);
         expect(policyRestrictsNothing(loaded.policy)).toBe(true);
-        expect(policyDocument(draftToPolicy(loaded.policy, policyToDraft(loaded.policy)))).toBe('{"schemaVersion":1}');
+        expect(policyDocument(draftToPolicy(loaded.policy, draft))).toBe('{"schemaVersion":1}');
     });
 
     it("builds a document the server's parser accepts", () => {
