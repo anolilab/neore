@@ -27,26 +27,45 @@ Code: `apps/desktop/src/simulator/`. The rules are in its `AGENTS.md`; this is t
 ## As an attacker
 
 - **An app on the screen** names its buttons. The name is in quotes, with invisible and direction-changing characters shown as what they are, and
-  it is compared before the tap. It cannot be compared for the second tap, whose screen does not exist yet, so the words say that. A text of megabytes made
-  the first parser slow (two regular expressions with quadratic time); the tree is now split once and has a cap.
+  what is at every tap is compared before the first step, whatever that step is: an agent that put a key press in front would otherwise switch the
+  comparison off. What a later tap finds after the steps before it cannot be known, so the words say what is there now and that it may be another by then. A text of megabytes made
+  the first parser slow (two regular expressions with quadratic time); the tree is now split once and has a cap. Past the cap nothing is named, because the tree lists what lies on top last. The kind of a thing is a
+  word of our own list: on iOS an app chooses it, and it stands outside the quotes.
 - **An agent with a shared folder** could put its own `adb` in an SDK there, which Neore would start outside the sandbox: a tool in, or reached through, a
   shared folder is not used. It could change the build after the question, swap it for a link, or swap a folder on the way: the files are listed with device,
   inode, size and both times when the person is asked, opened without following links, compared through the open handle before and after the copy, and
   only the copy is installed. The time of the last change of a file's record cannot be set back by the agent. Links in a build are refused.
 - **An agent's text**: `'; reboot; $(id)` is typed, not run. `%s` is a space to `input text`, so a `%s` of the text's own is parted.
+- **Another emulator on the same port.** An emulator's id is its port, and copying a build takes long enough for one to end and another to start. The kernel makes a new
+  `boot_id` at each start; it is in the plan, and a command for the device's shell first compares it, in the same line, so nothing can come between.
+  `adb install` is a command of `adb`, so it is asked right before: what is left is the moment between the two calls. A simulator's id is its own for good, so
+  there the plan alone holds the time of its start.
+- **The `adb` server.** Any use of `adb` starts a server on port 5037 of this computer that outlives it. Every program here can reach it, an agent's command with the network on too, and through
+  it a phone that is plugged in and allowed debugging, past every question. A server of our own on a private socket was considered: two servers take phones from
+  each other. So the one that Neore started is stopped when Neore quits, one that was there before is left alone, and the switch says that it runs. If Neore crashes, it stays, and the
+  next run takes it for somebody else's.
 - **A phone that calls itself `emulator-5554`** has another kernel.
 - **A picture that claims to be 100,000 by 100,000** is judged by its header. The one decoder in the main process is Chromium's, for pictures for an agent; the
   live view decodes in the sandboxed page.
+- **What is replaced.** A build replaces an installed app with the same id, with that app's data in reach. The question names the id, read by `aapt2` or `plutil` after the files were listed, and
+  says so. A build of the wrong kind is refused before anybody is asked.
 - **iOS apps run on the Mac.** The simulator shuts an app in no more than any program of the person's. An agent that may write a folder and install from it can
   run native code with the person's rights once they agree, so both questions say that in plain words.
 - **What is typed** goes to AXe over its standard input. `adb` has no such way: the text is in its arguments, where other programs of the same person can read
   it for a moment.
 - **The tools' own words** may hold paths and names. They reach neither the agent, the window nor a log.
 
+## Rollout
+
+The backend goes first. One from before `kind: "simulator"` refuses a computer's whole tool list over it, and the computer then has no tools in any chat. So the
+desktop leaves these tools out until the page, which comes with the backend, names the kind (`NEWER_TOOL_KINDS` in `apps/web/src/lib/native/device-bridge.ts`; the core's
+`manifest_taken_by`). The next new kind goes the same way.
+
 ## Checked
 
 - `e2e/simulator.spec.ts`, a real Electron with programs of the test's own as the SDK: start, live picture, tap, type, stop, no phone shown; no picture while
-  the window is hidden; an agent's look, tap, changed button, install from the copy, and the person taking over; no bridge on the site.
+  the window is hidden; an agent's look, tap, changed button, install from the copy, another emulator on the port, and the person taking over with no agent at work; an emulator that takes
+  its time to start; the `adb` server gone after the quit; no bridge on the site.
 - On a real Mac: the Xcode that is not ready (above), `simctl list -j`, and the syntax of `simctl io`, `boot`, `shutdown`, `install` and `launch` from its own help.
 - **Not yet with a real device**: that Mac had no simulator runtime and no Android SDK. Before a release, by hand: with a throwaway simulator and an
-  emulator, start, watch, tap, type (`it's 5% off`), swipe, press Home, install and launch a build, turn the device, stop; the iOS part with and without AXe.
+  emulator, start, watch, tap, type (`it's 5% off`), swipe, press Home, install and launch a build, turn the device, stop, restart it between the question and the answer, quit and see that port 5037 is closed; the iOS part with and without AXe.
