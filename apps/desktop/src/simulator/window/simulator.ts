@@ -32,6 +32,8 @@ const canvas = $<HTMLCanvasElement>("screen");
 const context = canvas.getContext("2d");
 const state: {
     busy: boolean;
+    /** What was chosen, by its name: an emulator has another id while it runs. */
+    chosen?: Pick<Device, "kind" | "name">;
     down?: { at: Place; time: number };
     isSending: boolean;
     selected?: string;
@@ -62,15 +64,23 @@ const setHidden = (id: string, isHidden: boolean): void => {
     $(id).hidden = isHidden;
 };
 
+const describeWork = (isHeld: boolean, worker: string | undefined): string => {
+    if (isHeld) {
+        return "You have control. Agents cannot use this device.";
+    }
+
+    return worker === undefined ? "Agents may use this device, each time after asking you." : `${worker} is working here.`;
+};
+
 const render = (): void => {
-    const { devices = [], held = [], notes = [], work = [] } = state.view ?? {};
+    const { agents = false, devices = [], held = [], notes = [], work = [] } = state.view ?? {};
     const device = selected();
     const isRunning = device?.state === "running";
     const { activeElement } = document;
     const focused = activeElement instanceof HTMLElement ? activeElement.dataset["device"] : undefined;
 
     $("devices").replaceChildren(
-        ...devices.map(({ id, name, os, state: now }) => {
+        ...devices.map(({ id, kind, name, os, state: now }) => {
             const item = document.createElement("li");
             const button = document.createElement("button");
             const about = document.createElement("small");
@@ -85,6 +95,7 @@ const render = (): void => {
                 // What was typed is for the device it was typed at.
                 flush();
                 state.selected = id;
+                state.chosen = { kind, name };
                 say("");
                 render();
             });
@@ -119,8 +130,8 @@ const render = (): void => {
     const worker = work.find((entry) => entry.device === device?.id)?.agent;
     const isHeld = device !== undefined && held.includes(device.id);
 
-    setHidden("work", !isHeld && worker === undefined);
-    $("work-text").textContent = isHeld ? "You have control. Agents cannot use this device." : `${worker ?? ""} is working here.`;
+    setHidden("work", !isHeld && (!isRunning || (worker === undefined && !agents)));
+    $("work-text").textContent = describeWork(isHeld, worker);
     $("hold").textContent = isHeld ? "Let agents use it again" : "Take control";
 
     canvas.setAttribute("aria-label", device === undefined ? "" : `Screen of ${device.name}`);
@@ -147,8 +158,15 @@ const refresh = async (): Promise<void> => {
         return;
     }
 
-    // What was chosen stays; at first, what an agent works on, else what runs.
-    state.selected ??= state.view.select ?? state.view.devices.find((device) => device.state === "running")?.id;
+    const { devices, select } = state.view;
+
+    // What was chosen stays, under the id it has now; at first, what an agent works on, else what runs.
+    if (state.selected !== undefined && selected() === undefined) {
+        state.selected = devices.find(({ kind, name }) => kind === state.chosen?.kind && name === state.chosen.name)?.id ?? state.selected;
+    }
+
+    state.selected ??= select ?? devices.find((device) => device.state === "running")?.id;
+    state.chosen = selected() ?? state.chosen;
     render();
 };
 
@@ -345,13 +363,7 @@ $("power").addEventListener("click", async () => {
     render();
     await attempt(async () => {
         await (device.state === "stopped" ? neoreSimulator.start(device.id) : neoreSimulator.stop(device.id));
-
-        const before = device;
-
         await refresh();
-
-        // An emulator has another id while it runs: its name says which it is.
-        state.selected = state.view?.devices.find(({ id, kind, name }) => id === before.id || (kind === before.kind && name === before.name))?.id ?? before.id;
     });
     state.busy = false;
     render();

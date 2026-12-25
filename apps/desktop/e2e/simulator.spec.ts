@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,10 +60,16 @@ const ADB = String.raw`#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 printf '%s\n' "$*" >> log
 case "$*" in
-    "devices -l") echo "List of devices attached"; echo "R5CT900ABCD device usb:1 model:Phone"; [ -f on ] && echo "emulator-5554 device product:sdk" ;;
-    *getprop*) printf '1\n1\n16\n1\n' ;;
-    *"emu avd name") printf 'Test_Phone\r\nOK\r\n' ;;
-    *"emu kill") rm -f on ;;
+    "devices -l")
+        echo "List of devices attached"; echo "R5CT900ABCD device usb:1 model:Phone"
+        if [ -f on ]; then echo "emulator-5554 device product:sdk"; elif [ -f booting ]; then echo "emulator-5554 offline"; fi ;;
+    *getprop*) printf '1\n1\n16\n1\n'; cat boot ;;
+    # A command for the device runs only on the start it names.
+    *boot_id*) case "$*" in *"= $(cat boot) ]"*) ;; *) exit 97 ;; esac ;;
+esac
+case "$*" in
+    *"emu avd name") if [ -f on ]; then printf 'Test_Phone\r\nOK\r\n'; else exit 1; fi ;;
+    *"emu kill") rm -f on booting ;;
     *screencap*) if [ -f tapped ]; then cat green.png; else cat red.png; fi ;;
     *uiautomator*) if [ -f tapped ]; then cat after.xml; else cat before.xml; fi ;;
     *"input tap"*) touch tapped ;;
@@ -74,8 +81,9 @@ const EMULATOR = String.raw`#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 printf '%s\n' "$*" >> log
 if [ "$1" = "-list-avds" ]; then echo Test_Phone; exit 0; fi
-touch ../platform-tools/on
-exec sleep 20
+sleep 1; touch ../platform-tools/booting
+sleep 5; touch ../platform-tools/on
+exec sleep 30
 `;
 
 const TAPPED = /input tap 5[34]\d (?:59|60)\d/u;
@@ -110,21 +118,35 @@ test.afterAll(() => {
     site.close();
 });
 
+const launch = async (): Promise<ElectronApplication> => {
+    const started = await electron.launch({
+        args: [".", `--user-data-dir=${userData}`],
+        cwd: appDirectory,
+        env: { ...process.env, ANDROID_HOME: sdk } as Record<string, string>,
+    });
+
+    await expect.poll(() => started.windows().some((page) => page.url().startsWith(SITE)), { timeout: 30_000 }).toBe(true);
+
+    return started;
+};
+
 test.beforeEach(async () => {
     const made = mkdtempSync(path.join(tmpdir(), "neore-e2e-sdk-"));
 
     sdk = realpathSync(made);
     userData = mkdtempSync(path.join(tmpdir(), "neore-e2e-simulator-"));
+    // The switch of the device window, as the core keeps it.
+    writeFileSync(path.join(userData, "device.json"), JSON.stringify({ simulatorTools: true }));
     mkdirSync(path.join(sdk, "platform-tools"));
     mkdirSync(path.join(sdk, "emulator"));
     place("platform-tools/adb", ADB);
     place("emulator/emulator", EMULATOR);
+    place("platform-tools/boot", "0f5f2ad1-3c1b-4a52-9c0e-1f2e3d4c5b6a\n");
     place("platform-tools/red.png", screenOf(255, 0, 0));
     place("platform-tools/green.png", screenOf(0, 255, 0));
     place("platform-tools/before.xml", tree("Buy"));
     place("platform-tools/after.xml", tree("Pay now"));
-    app = await electron.launch({ args: [".", `--user-data-dir=${userData}`], cwd: appDirectory, env: { ...process.env, ANDROID_HOME: sdk } as Record<string, string> });
-    await expect.poll(() => app.windows().some((page) => page.url().startsWith(SITE)), { timeout: 30_000 }).toBe(true);
+    app = await launch();
 });
 test.afterEach(async () => {
     await app.close();
@@ -181,7 +203,17 @@ test("the person starts an emulator, sees it live, taps, types and stops it, and
 
     await page.getByRole("button", { name: "Test_Phone" }).click();
     await page.getByRole("button", { exact: true, name: "Start" }).click();
-    await expect(page.getByRole("button", { name: "Test_Phone" })).toContainText("Android 16, running", { timeout: 15_000 });
+
+    // While it starts there is one line for it, and nothing to start it twice with.
+    await expect(page.getByRole("button", { name: "Test_Phone" })).toContainText("starting");
+    await expect(page.getByRole("button", { exact: true, name: "Start" })).toHaveCount(0);
+    await expect(page.locator("#power")).toBeDisabled();
+    await expect.poll(adbLog).toContain("-s emulator-5554 emu avd name");
+    await expect(page.locator("#devices li").filter({ hasText: "emulator-5554" })).toHaveCount(0);
+
+    // It is there under another id: the person sees its screen without choosing it again.
+    await expect(page.getByRole("button", { name: "Test_Phone" })).toContainText("Android 16, running", { timeout: 25_000 });
+    expect(readFileSync(path.join(sdk, "emulator/log"), "utf8").split("-avd Test_Phone")).toHaveLength(2);
     await expect.poll(() => colour(page)).toEqual([255, 0, 0]);
 
     const screen = page.getByRole("application", { name: "Screen of Test_Phone" });
@@ -194,7 +226,7 @@ test("the person starts an emulator, sees it live, taps, types and stops it, and
     await page.keyboard.press("Enter");
     await expect.poll(adbLog).toContain("input keyevent 66");
     expect(adbLog()).toMatch(TAPPED);
-    expect(adbLog()).toContain(String.raw`shell input text 'it'\''s%s5%%soff;%sreboot'`);
+    expect(adbLog()).toContain(String.raw`|| exit 97; input text 'it'\''s%s5%%soff;%sreboot'`);
 
     await page.getByRole("button", { exact: true, name: "Stop" }).click();
     await expect(page.getByRole("button", { name: "Test_Phone" })).toContainText("off", { timeout: 15_000 });
@@ -251,7 +283,7 @@ test("an agent looks, taps what was approved, installs a copy, and stops while t
     const tapped = await call("simulator_act", { device, steps: [{ do: "tap", x: 225, y: 500 }] });
 
     expect(tapped.detail).toContain("Tap 50% from the left and 50% from the top, on the button “Buy”");
-    expect(adbLog()).toContain("shell input tap 540 1200");
+    expect(adbLog()).toContain("|| exit 97; input tap 540 1200");
 
     // The button has become another one between the question and the answer.
     const described = await ask({ input: { device, steps: [{ do: "tap", x: 225, y: 500 }] }, phase: "describe", tool: "simulator_act" });
@@ -272,9 +304,18 @@ test("an agent looks, taps what was approved, installs a copy, and stops while t
     expect(adbLog()).toContain(path.join(userData, "simulator-builds"));
     expect(adbLog()).not.toContain(`install -r ${apk}`);
 
+    // Another emulator on the port gets nothing of what was agreed for this one.
+    const early = await ask({ input: { device, steps: [{ do: "key", key: "home" }] }, phase: "describe", tool: "simulator_act" });
+
+    place("platform-tools/boot", "ffffffff-3c1b-4a52-9c0e-1f2e3d4c5b6a\n");
+    await expect(ask({ phase: "run", token: early.ok?.token })).resolves.toHaveProperty("error", expect.stringContaining("Another device has taken the place"));
+    expect(adbLog()).not.toContain("input keyevent 3");
+
     const page = windowPage() as Page;
 
-    await page.evaluate(() => (globalThis as unknown as { neoreSimulator: { hold: (id: string, isHeld: boolean) => Promise<void> } }).neoreSimulator.hold("emulator-5554", true));
+    // No agent is at work now: the person can take it all the same.
+    await expect(page.getByText("Agents may use this device, each time after asking you.")).toBeVisible();
+    await page.getByRole("button", { name: "Take control" }).click();
     await expect(page.getByText("You have control.")).toBeVisible();
     await expect(call("simulator_look", { device })).rejects.toThrow("taken control");
     await page.getByRole("button", { name: "Let agents use it again" }).click();
@@ -285,6 +326,37 @@ test("an agent looks, taps what was approved, installs a copy, and stops while t
             return ok !== undefined;
         })
         .toBe(true);
+});
+
+test("the switch being off, there is nothing to take control of", async () => {
+    await app.close();
+    writeFileSync(path.join(userData, "device.json"), "{}");
+    app = await launch();
+    place("platform-tools/on", "");
+
+    const page = await open();
+
+    await expect.poll(() => colour(page)).toEqual([255, 0, 0]);
+    await expect(page.getByRole("button", { name: "Take control" })).toBeHidden();
+});
+
+test("the adb server that Neore started ends with Neore", async () => {
+    const isTaken = await new Promise<boolean>((resolve) => {
+        const socket = connect({ host: "127.0.0.1", port: 5037 });
+
+        socket.once("connect", () => {
+            socket.destroy();
+            resolve(true);
+        });
+        socket.once("error", () => resolve(false));
+    });
+
+    await call("simulator_list", {});
+    expect(adbLog()).not.toContain("kill-server");
+    await app.close();
+    // A server of somebody else's on this computer has to stay.
+    expect(adbLog().includes("kill-server")).toBe(!isTaken);
+    app = await launch();
 });
 
 test("the site has no way to the simulators, and the window's page loads nothing from the net", async () => {
