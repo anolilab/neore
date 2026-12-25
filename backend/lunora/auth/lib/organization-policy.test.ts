@@ -172,7 +172,7 @@ describe("parseOrganizationPolicy", () => {
 
         it("accepts the same key in two different objects", () => {
             const result = parse(
-                '{"schemaVersion":1,"settings":{"memoryEnabled":{"locked":true,"value":true},"dailyBriefEnabled":{"locked":false,"value":false}}}',
+                '{"schemaVersion":1,"settings":{"memoryEnabled":{"locked":true,"value":true},"threadSummariesEnabled":{"locked":false,"value":false}}}',
             );
 
             expect(result.ok).toBe(true);
@@ -343,6 +343,55 @@ describe("permissionCapOf", () => {
     it("caps a policy that can no longer be read at ask, never auto", () => {
         expect(permissionCapOf(readPolicyState("{ not json"))).toBe("ask");
         expect(permissionCapOf(readPolicyState(document({ permissionCap: "superuser" })))).toBe("ask");
+    });
+});
+
+describe("the retired dailyBriefEnabled setting", () => {
+    const stored = {
+        models: { allowed: ["model-a"] },
+        permissionCap: "ask",
+        schemaVersion: 1,
+        settings: { dailyBriefEnabled: { locked: true, value: true }, memoryEnabled: { locked: true, value: false } },
+    };
+
+    it("is no longer a managed setting", () => {
+        expect(Object.keys(MANAGED_SETTINGS)).not.toContain("dailyBriefEnabled");
+    });
+
+    it("is accepted on read, ignored, and every other restriction is kept", () => {
+        expect(parse(stored)).toEqual({
+            ignoredSettings: ["dailyBriefEnabled"],
+            ok: true,
+            policy: {
+                models: { allowed: ["model-a"] },
+                permissionCap: "ask",
+                schemaVersion: 1,
+                settings: { memoryEnabled: { locked: true, value: false } },
+            },
+        });
+    });
+
+    it("is dropped from the text a save stores", () => {
+        const saved = parseOrganizationPolicyForSave(JSON.stringify(stored));
+
+        if (!saved.ok) {
+            throw new Error(saved.error);
+        }
+
+        expect(saved.ignoredSettings).toEqual(["dailyBriefEnabled"]);
+        expect(serializeOrganizationPolicy(saved.policy)).not.toContain("dailyBriefEnabled");
+    });
+
+    it("does not make the document unreadable whatever shape the entry has", () => {
+        for (const entry of ["off", null, 3, { locked: "yes" }, { extra: 1, locked: true, value: true }]) {
+            expect(parse({ ...stored, settings: { dailyBriefEnabled: entry } })).toMatchObject({ ignoredSettings: ["dailyBriefEnabled"], ok: true });
+        }
+    });
+
+    it("still rejects an unknown key beside it", () => {
+        expect(rejected({ ...stored, settings: { dailyBriefEnabled: { locked: true, value: true }, typoEnabled: { locked: true, value: true } } })).toContain(
+            "not a managed setting",
+        );
     });
 });
 

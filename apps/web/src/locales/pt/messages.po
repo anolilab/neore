@@ -2807,7 +2807,6 @@ msgstr "Um servidor ou app que você adicionar depois fica de fora até você ma
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "Um chat compartilhado ou temporário não pode iniciar um chat lateral."
 
-#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Um breve resumo toda manhã do que terminou, do que está em execução e do que precisa de você. Conta para o seu uso diário."
@@ -11618,7 +11617,6 @@ msgstr "Tcheco (República Tcheca)"
 msgid "Czech Republic"
 msgstr "República Tcheca"
 
-#: src/features/auth/components/organization/organization-policy-card.tsx
 #: src/features/home/components/daily-brief-offer.tsx
 #: src/features/notifications/components/notification-settings.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
@@ -46606,10 +46604,6 @@ msgstr "Sua organização não permite isso."
 #: src/features/chat/move/move-copy.ts
 msgid "Your organization does not allow this chat to move."
 msgstr "Sua organização não permite mover este chat."
-
-#: src/features/home/components/daily-brief-offer.tsx
-msgid "Your organization manages the Daily Brief."
-msgstr "Sua organização gerencia o Daily Brief."
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."

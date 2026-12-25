@@ -42,10 +42,44 @@ describe("lockedKeysInPatch", () => {
     it("names every locked key in a mixed patch, sorted, and nothing else", () => {
         const state = stateOf({
             schemaVersion: 1,
-            settings: { dailyBriefEnabled: { locked: true, value: true }, memoryEnabled: { locked: true, value: false } },
+            settings: { autoApproveLowRisk: { locked: true, value: true }, memoryEnabled: { locked: true, value: false } },
         });
 
-        expect(lockedKeysInPatch({ dailyBriefEnabled: false, memoryEnabled: true, timezone: "UTC" }, state)).toEqual(["dailyBriefEnabled", "memoryEnabled"]);
+        expect(lockedKeysInPatch({ autoApproveLowRisk: false, memoryEnabled: true, timezone: "UTC" }, state)).toEqual(["autoApproveLowRisk", "memoryEnabled"]);
+    });
+
+    describe("a stored document that still carries the retired dailyBriefEnabled", () => {
+        const stored = JSON.stringify({
+            maxThreadMode: "supervised",
+            models: { allowed: ["gpt-5"] },
+            schemaVersion: 1,
+            settings: { dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } },
+        });
+
+        it("stays readable and keeps every other restriction", () => {
+            const state = readPolicyState(stored);
+
+            expect(state).toEqual({
+                kind: "policy",
+                policy: {
+                    maxThreadMode: "supervised",
+                    models: { allowed: ["gpt-5"] },
+                    schemaVersion: 1,
+                    settings: { memoryEnabled: { locked: true, value: false } },
+                },
+            });
+        });
+
+        it("no longer locks the person's own brief choice, and still locks memory", () => {
+            const state = readPolicyState(stored);
+
+            expect(lockedKeysInPatch({ dailyBriefEnabled: true }, state)).toEqual([]);
+            expect(lockedKeysInPatch({ dailyBriefEnabled: true, memoryEnabled: true }, state)).toEqual(["memoryEnabled"]);
+        });
+
+        it("does not refuse the brief choice when the document is unreadable for some other reason", () => {
+            expect(lockedKeysInPatch({ dailyBriefEnabled: true }, unreadable)).toEqual([]);
+        });
     });
 
     it("fails closed on a policy that cannot be read, for managed keys only", () => {
@@ -61,8 +95,8 @@ describe("effectiveSetting", () => {
     });
 
     it("reads the user's own value for a key the policy leaves free", () => {
-        expect(effectiveSetting("dailyBriefEnabled", true, lockedMemoryOff)).toBe(true);
-        expect(effectiveSetting("dailyBriefEnabled", undefined, lockedMemoryOff)).toBeUndefined();
+        expect(effectiveSetting("autoApproveLowRisk", true, lockedMemoryOff)).toBe(true);
+        expect(effectiveSetting("autoApproveLowRisk", undefined, lockedMemoryOff)).toBeUndefined();
         expect(effectiveSetting("memoryEnabled", true, NO_POLICY)).toBe(true);
     });
 
