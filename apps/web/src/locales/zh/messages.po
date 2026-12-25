@@ -990,6 +990,14 @@ msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
 
 #: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed in on {computerName}. Your next message starts it."
+msgstr "{agentName} 已在 {computerName} 上登录。你的下一条消息会启动它。"
+
+#: src/features/chat/host/host-composer.tsx
+msgid "{agentName} is signed out on {computerName}."
+msgstr "{agentName} 在 {computerName} 上已退出登录。"
+
+#: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
 
@@ -2916,6 +2924,10 @@ msgstr "软件团队"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "如果子智能体要使用的模型与启动它的回复不同，它会等待你的批准，即使你允许助手自行启动子智能体也是如此。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "子模块"
@@ -4481,6 +4493,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "允许来自 {server} 的“{tool}”吗？"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "允许“{tool}”在 {modelName} 上运行吗？"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "允许“{tool}”吗？"
@@ -4848,6 +4864,10 @@ msgstr "此文件夹中的另一个聊天正在工作。请在其完成后重试
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "此文件夹中的另一个聊天正在工作。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "其他模型"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5576,6 +5596,14 @@ msgstr "向所有模型提问任何问题..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "输入任何问题来开始新对话…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "使用其他模型前先询问"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "先询问"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10997,6 +11025,10 @@ msgstr "无法保存页面"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "无法保存角色"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "无法保存设置"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."
@@ -33324,6 +33356,10 @@ msgstr "运行你的工作流后，可在此查看执行历史。"
 msgid "Running"
 msgstr "运行中"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running {toolName}"
+msgstr "正在运行 {toolName}"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Running code..."
 msgstr "正在运行代码..."
@@ -33338,6 +33374,10 @@ msgstr "正在 {device} 上运行…"
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Running..."
 msgstr "正在运行..."
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Running…"
+msgstr "正在运行…"
 
 #. placeholder {0}: String(runs.length)
 #: src/features/evals/components/dataset-panel.tsx
@@ -46471,6 +46511,10 @@ msgstr "开始写作，或输入“/”调用命令…"
 msgid "Writing"
 msgstr "写作"
 
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing a call to {toolName}"
+msgstr "正在编写对 {toolName} 的调用"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing or changing code, configuration or scripts."
 msgstr "编写或修改代码、配置或脚本。"
@@ -46478,6 +46522,14 @@ msgstr "编写或修改代码、配置或脚本。"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Writing tests and checking that a change works."
 msgstr "编写测试并检查更改是否有效。"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call…"
+msgstr "正在编写调用…"
+
+#: src/features/chat/thread/tool-progress-rows.tsx
+msgid "Writing the call… {written} characters"
+msgstr "正在编写调用… {written} 个字符"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Writing the guide…"
