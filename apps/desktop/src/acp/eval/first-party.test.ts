@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
+import { ARM_NAMES, armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import { agentPath } from "./env";
@@ -675,6 +675,14 @@ describe("an arm is declared once, off by default, and carried to the agent as t
         expect(describeArm("s4a")).toContain("judged on the s4a tasks against a bar of 10%");
         expect(tasksOfSet(tasks, ARMS.s4a.set).length).toBeGreaterThanOrEqual(4);
         expect(tasksOfSet(tasks, "s4a").every((entry) => entry.id.startsWith("s4a-"))).toBe(true);
+    });
+
+    it("names the arms the agent's own parser names: the list in the device core's tests is the same", () => {
+        const file = fileURLToPath(new URL("../../../../../packages/device-core/tests/common/arms.json", import.meta.url));
+        const shared = JSON.parse(readFileSync(file, "utf8")) as string[];
+
+        expect([...ARM_NAMES]).toEqual(shared);
+        expect(Object.keys(ARMS)).toEqual(shared);
     });
 
     it("reads a list of arms strictly", () => {
