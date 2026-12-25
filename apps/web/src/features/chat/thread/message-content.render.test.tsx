@@ -5,12 +5,14 @@
 
 import MessageContentUI from "@neore/chat-ui/chat/message-content";
 import type { ChatMessage } from "@neore/chat-ui/types";
+import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toUIMessages } from "@/lib/agent";
 
 import { buildHostReply } from "../../../../../../backend/lunora/acp/lib/reply";
+import { voiceTranscriptPart } from "../../../../../../backend/lunora/chat/lib/voice-note";
 
 // Unit tests do not compile the Lingui macros; chat-ui's rows call `useLingui`.
 vi.mock("@lingui/react/macro", () => {
@@ -64,6 +66,36 @@ describe("message content text parts", () => {
 
         expect(marked).toHaveLength(1);
         expect(marked[0]?.textContent).toContain("the answer");
+    });
+});
+
+describe("a voice note in the thread", () => {
+    it("shows what was said as a transcript after the recording, literally, from the row the server stores", () => {
+        const [note] = toUIMessages([
+            {
+                _creationTime: 1,
+                _id: "m-note",
+                message: {
+                    content: [
+                        voiceTranscriptPart("Move the **review**"),
+                        { data: "https://files.test/n", filename: "note.bin", mediaType: "audio/x-none", type: "file" },
+                    ],
+                    role: "user",
+                },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                threadId: "t",
+                tool: false,
+            },
+        ] as unknown as Parameters<typeof toUIMessages>[0]);
+        const { container } = render(<MessageContentUI message={note as unknown as ChatMessage} />);
+
+        expect(screen.getByText("Transcript")).toBeTruthy();
+        expect(screen.getByText("Move the **review**")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the assertion is about the order
+        expect(container.querySelector(".message-content")?.lastElementChild?.tagName).toBe("DETAILS");
+        expect(getTypedUserText(note as never)).toBe("");
     });
 });
 
