@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { isChildRunThread } from "@neore/backend/chat/typed-chat-kind";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -278,6 +279,7 @@ const useThreadGroups = (
                 branchType: "branch",
                 category: thread.category,
                 collectionId: thread.collectionId,
+                ...(isChildRunThread(thread) && { isChildRun: true }),
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
@@ -430,6 +432,11 @@ const useThreadGroups = (
                 }
 
                 return isLinkedHit(a) ? -1 : 1;
+            }
+
+            // The person's own chats before the ones their sub-agents ran in, as the search gave them.
+            if (a.isChildRun !== b.isChildRun) {
+                return a.isChildRun ? 1 : -1;
             }
 
             // Message search relevance (only for message search)

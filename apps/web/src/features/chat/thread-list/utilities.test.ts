@@ -91,6 +91,10 @@ describe(buildMatchSnippet, () => {
         expect(buildMatchSnippet(text, "NEEDLE", 4)).toBe("…a a needle b b…");
     });
 
+    it("centres on a quoted phrase, not on its quotation marks", () => {
+        expect(buildMatchSnippet(`${"a ".repeat(50)}go live${" b".repeat(50)}`, 'launch "go live"', 4)).toBe("…a a go live b b…");
+    });
+
     it("keeps short text whole and collapses whitespace", () => {
         expect(buildMatchSnippet("find\n  the needle", "needle")).toBe("find the needle");
     });

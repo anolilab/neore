@@ -8,10 +8,7 @@ import { threadSharedWithOthers } from "../../agent/live-grant";
 import { isDeviceEligibleThread } from "../../devices/internal";
 import { isThreadLocked } from "../../lib/thread-lock";
 import type { WithheldReason } from "./person-tools";
-import { isTypedChatKind } from "./typed-chat-kind";
-
-/** Chats a sub-agent or a worker runs in (`sub-agents/`): what they post goes to the chat that started them, not here. */
-export const CHILD_RUN_TAGS: ReadonlySet<string> = new Set(["sub-agent", "worker"]);
+import { isChildRunThread, isTypedChatKind } from "./typed-chat-kind";
 
 /**
  * Why past chats may not be searched for an answer in `thread`, or `undefined` when they may: the chat is not the caller's
@@ -29,7 +26,7 @@ export const pastChatsRefusal = async (
         return "not_private";
     }
 
-    return (thread.tags ?? []).some((tag) => CHILD_RUN_TAGS.has(tag)) ? "background_run" : undefined;
+    return isChildRunThread(thread) ? "background_run" : undefined;
 };
 
 /**
