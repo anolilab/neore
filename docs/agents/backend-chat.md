@@ -189,6 +189,18 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   only that prompt's reply.
   The card sends the server address it showed (`expectedUrl`); the answer is refused if the saved server's URL differs.
 
+- **Sent secrets** — why a file and not an argument: a value in the tool call is in the model's context, in the saved message, in
+  every export and snapshot of the chat, and in the provider's logs before the tool even runs. A file is written by the command
+  that makes the secret, so the model never reads it. What it does not protect from: the agent can still print the file, and the
+  description tells it not to; the sandbox itself, which belongs to the person; and a label or note that holds the value, which the
+  action refuses and reports as exposed. The output folder is refused, since its files become chat attachments. The value is
+  read back through an ACTION. Not a query, which would push and cache it, and not a mutation: the runtime writes a client
+  mutation's result as JSON to `__idempotency.result_json` on the shard, for a resent call, for a day or longer, and `v.sensitive`
+  does not change that. The trigger is the mutation id in the request, which the client sends with mutations only. The card calls the action directly, so no client cache holds the answer either; it keeps the value in
+  component state, hides it after a minute or when the page is hidden, and shows more than one plain line before it copies it. The switch is an environment
+  variable (`AGENT_SENDS_SECRETS`, a repository variable in the deploy workflow) and not a PostHog flag, because the tool set is
+  built on every run and must not wait for an answer from outside. An agent on a paired computer has no such tool: its files are
+  already on the person's own machine.
 ## Media Stop and refunds
 
 The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.

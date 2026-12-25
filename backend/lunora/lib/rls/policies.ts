@@ -239,6 +239,7 @@ const OWNER_TABLES = [
     "runWebhooks",
     "sandboxSessions",
     "savedSiteLogins",
+    "sentSecrets",
     "session",
     "skillInvocations",
     "sourceControlConnections",

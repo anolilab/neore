@@ -31,6 +31,7 @@ export const FIRST_PAINT_TOOL_NAMES: ReadonlySet<string> = new Set([
     "nearbyPlacesSearch",
     "renderUI",
     "requestSecret",
+    "sendSecret",
     "shellExecution",
     "stockChart",
     "updateDocument",

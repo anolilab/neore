@@ -4007,6 +4007,28 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_origin", ["userId", "origin"]),
 
+    /**
+     * A secret the agent handed to the person with `sendSecret`, read out of a sandbox file. `encryptedValue` is ciphertext
+     * (`lib/encryption.ts`, `sent-secrets`) and leaves the row when the person deletes it; the housekeeping sweep deletes the row
+     * once `expiresAt` has passed. The chat holds the row's id and the label only (`chat/sent-secrets.ts`).
+     */
+    sentSecrets: defineTable({
+        createdAt: v.number(),
+        encryptedValue: v.optional(v.string()),
+        expiresAt: v.number(),
+        label: v.string(),
+        note: v.optional(v.string()),
+        /** When the person first read it. */
+        revealedAt: v.optional(v.number()),
+        threadId: v.string(),
+        toolCallId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_threadId", ["threadId"])
+        .index("by_userId_threadId_toolCallId", ["userId", "threadId", "toolCallId"]),
+
     session: defineTable({
         activeOrganizationId: v.optional(v.string()),
         activeTeamId: v.optional(v.string()),
