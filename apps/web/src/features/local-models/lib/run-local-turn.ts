@@ -56,6 +56,8 @@ export interface SaveLocalTurnInput {
 }
 
 export interface RunLocalTurnOptions {
+    /** Text attached to the prompt (a document's, a page's): the model reads it before the prompt, and it is not saved from here. */
+    attachedText?: string;
     baseUrl: string;
     /** The words saved as a failed reply's error when the server gave no detail, and for a reply guard stop. Defaults to the kind. */
     describeError?: (info: LocalErrorInfo) => string;
@@ -196,10 +198,11 @@ const inlineHistoryImages = async (
 
 /** The messages of the request: the history, then the prompt with its images read in. */
 const buildRequestMessages = async (
-    { encodeImage = imageToDataUrl, history, images = [], prompt, systemPrompt }: RunLocalTurnOptions,
+    { attachedText = "", encodeImage = imageToDataUrl, history, images = [], prompt: typed, systemPrompt }: RunLocalTurnOptions,
     facts: LocalModelFacts,
     signal: AbortSignal,
 ): Promise<LocalChatMessage[]> => {
+    const prompt = attachedText === "" ? typed : `${attachedText}\n\n${typed}`;
     // Earlier images only go to a model known to read them: a server that says nothing may refuse the whole request for one.
     const earlier = await inlineHistoryImages(buildLocalHistory(history, systemPrompt, { withImages: facts.vision === true }), encodeImage, signal);
 

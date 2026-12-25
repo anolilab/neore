@@ -42,7 +42,7 @@ describe("route head()", () => {
         const title = meta.find((tag) => tag?.title !== undefined)?.title;
         const description = meta.find((tag) => tag?.name === "description")?.content;
 
-        expect(title).toBe("Tutorials — Lerne Neore Chat kennen | Neore | Neore Chat");
+        expect(title).toBe("Tutorials — Lerne Neore Chat kennen | Neore Chat");
         expect(description?.startsWith("Lerne")).toBe(true);
     });
 });

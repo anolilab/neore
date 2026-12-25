@@ -1,6 +1,6 @@
 import { isRateLimitedError } from "@lunora/client";
 import { ASK_USER_ANSWER_MAX } from "@neore/backend/ask-user-limits";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
@@ -144,6 +144,8 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
     const [typed, setTyped] = useState("");
     const [drafts, setDrafts] = useState<QuestionDraft[]>([]);
     const [pending, setPending] = useState(false);
+    // Set at the press itself: `pending` is state, so two presses in one frame would both read it unset and send twice.
+    const isSending = useRef(false);
     const [done, setDone] = useState<Done | undefined>(undefined);
     const [error, setError] = useState<string | undefined>(undefined);
     const heading = fill(shape.kind === "several" ? text.headingMany : text.headingOne, { name: request.skillSlug ? `/${request.skillSlug}` : text.subAgent });
@@ -161,10 +163,11 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
         const fields = answerFieldsOf(reply);
 
         // Read at the press: a keyboard's return key bypasses a disabled button.
-        if (fields === undefined || pending || !canWrite) {
+        if (pending || !canWrite || fields === undefined || isSending.current) {
             return;
         }
 
+        isSending.current = true;
         setPending(true);
         setError(undefined);
 
@@ -186,7 +189,10 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
                     },
                 );
             },
-            () => setPending(false),
+            () => {
+                isSending.current = false;
+                setPending(false);
+            },
         );
     };
 
