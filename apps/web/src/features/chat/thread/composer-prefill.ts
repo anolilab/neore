@@ -19,23 +19,32 @@ import type { ThreadLoad } from "@/features/chat/core/context/thread-load";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
 
+interface Prefill {
+    /** Names the prompt: the composer then shows it as a chip with this name instead of the prompt's text. */
+    label?: string;
+    text: string;
+}
+
 interface PrefillState {
     /** Thread ids with a composer that takes prompts mounted; a control that fills one shows only for these. */
     composers: ReadonlySet<string>;
     /** Prompts not yet taken, per thread, oldest first. */
-    pending: Readonly<Record<string, ReadonlyArray<string>>>;
+    pending: Readonly<Record<string, ReadonlyArray<Prefill>>>;
 }
 
 const usePrefillStore = create<PrefillState>()(() => {
     return { composers: new Set<string>(), pending: {} };
 });
 
-export const prefillComposer = (threadId: string, text: string): void => {
+/** With `label`, the composer shows the prompt as a chip of that name, and sends its text in the chip's place. */
+export const prefillComposer = (threadId: string, text: string, label?: string): void => {
     usePrefillStore.setState((state) => {
         const queued = state.pending[threadId] ?? [];
 
         // A second click before the composer took the first adds nothing new.
-        return queued.includes(text) ? state : { pending: { ...state.pending, [threadId]: [...queued, text] } };
+        return queued.some((prefill) => prefill.text === text)
+            ? state
+            : { pending: { ...state.pending, [threadId]: [...queued, { ...(label !== undefined && { label }), text }] } };
     });
 };
 
@@ -52,7 +61,7 @@ export const useComposerTakesPrefill = (threadId: string | undefined): boolean =
     usePrefillStore((state: PrefillState) => threadId !== undefined && state.composers.has(threadId));
 
 /** Removes and returns every prompt waiting for `threadId`. */
-const takeFor = (threadId: string): ReadonlyArray<string> => {
+const takeFor = (threadId: string): ReadonlyArray<Prefill> => {
     const waiting = usePrefillStore.getState().pending[threadId];
 
     if (waiting === undefined) {
@@ -85,7 +94,11 @@ const setComposer = (threadId: string, mounted: boolean): void => {
  * `awaitStoredDraft` (the shared composer, whose draft comes back from storage), it takes them only once that draft is,
  * and after the draft a prefilled message's send brings back. Any composer holds them while a send of its thread is starting.
  */
-export const useComposerPrefill = (threadId: string | undefined, onPrefill: (text: string) => void, { awaitStoredDraft = false } = {}): void => {
+export const useComposerPrefill = (
+    threadId: string | undefined,
+    onPrefill: (text: string, label?: string) => void,
+    { awaitStoredDraft = false } = {},
+): void => {
     const handle = useEffectEvent(onPrefill);
 
     useEffect(() => {
@@ -111,8 +124,8 @@ export const useComposerPrefill = (threadId: string | undefined, onPrefill: (tex
                 return;
             }
 
-            for (const text of takeFor(threadId)) {
-                handle(text);
+            for (const { label, text } of takeFor(threadId)) {
+                handle(text, ...(label === undefined ? [] : [label]));
             }
         };
 

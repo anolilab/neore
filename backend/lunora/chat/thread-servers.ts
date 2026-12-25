@@ -12,7 +12,7 @@ import { setThreadOffServers } from "../agent/table-writes";
 import { requireOwnedThreadIgnoringLock } from "../agent/thread-read-access";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { readRunLeadThread } from "../projects/run-project";
+import { readRunOffEntries } from "./lib/run-off-entries";
 import { MAX_THREAD_OFF_NAME, MAX_THREAD_OFF_SERVERS, THREAD_OFF_FULL, threadOffEntry } from "./lib/thread-server-off";
 
 /**
@@ -69,10 +69,4 @@ export const setThreadServerOff = authMutation
 export const getRunOffServers = internalQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.array(v.string()))
-    .query(async ({ args: { threadId }, ctx }) => {
-        const lead = await readRunLeadThread(ctx, threadId);
-        const ownId = ctx.db.normalizeId("threads", threadId);
-        const own = ownId !== null && ownId !== lead._id ? await ctx.db.get("threads", ownId) : null;
-
-        return [...new Set([...(lead.disabledConnectors ?? []), ...(own?.disabledConnectors ?? [])])];
-    });
+    .query(async ({ args: { threadId }, ctx }) => await readRunOffEntries(ctx, threadId));

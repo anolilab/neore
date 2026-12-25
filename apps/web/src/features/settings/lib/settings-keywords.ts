@@ -31,6 +31,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
             label: msg`Accept the suggested next prompt with Tab`,
             section: msg`Behavior`,
         },
+        { keywords: [msg`scroll`, msg`position`, msg`bottom`], label: msg`Open chats at the last message sent`, section: msg`Behavior` },
         {
             keywords: [msg`image`, msg`photo`, msg`compress`, msg`shrink`, msg`upload`],
             label: msg`Resize attached images`,

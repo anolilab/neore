@@ -311,6 +311,14 @@ export const setThreadOffServers = async (db: Database, thread: Doc<"threads">, 
 };
 
 /**
+ * Sets whether a merged pull request may archive this chat, and who decided (`source-control/merge-keep.ts`), or removes the mark.
+ * Leaves `updatedAt` alone, as a pin does: it is a setting, not activity. The caller has checked the thread is its owner's.
+ */
+export const setThreadKeepAfterMerge = async (db: Database, thread: Doc<"threads">, mark: Doc<"threads">["keepAfterMerge"]): Promise<void> => {
+    await patchRow(db, "threads", thread, { keepAfterMerge: mark });
+};
+
+/**
  * A message row written straight to the table, NOT through `addMessagesHandler`
  * (no branch parent, no leaf advance, no embedding) — what messenger and the
  * chat import have always done. Prefer `addMessagesHandler` for anything new.

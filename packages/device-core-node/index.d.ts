@@ -78,6 +78,10 @@ export declare class DeviceCore {
   hostTerminal(deviceId: string): Promise<string>
   /** The same arguments for a new shell on a connection that is still up. Never connects; rejects when it is not. */
   hostTerminalAttach(deviceId: string): Promise<string>
+  /** Makes a port the server serves to itself reachable from this computer alone; resolves the port here. */
+  hostForward(deviceId: string, port: number): Promise<number>
+  /** Ends every forward to a server. */
+  hostForwardClose(deviceId: string): Promise<undefined>
   /**
    * Installs the pinned `neore-host` on a paired server and removes its other versions; refused while a session
    * is open to it. Resolves `{ alreadyCurrent, version }` (JSON).

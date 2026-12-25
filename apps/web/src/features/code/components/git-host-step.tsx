@@ -1,9 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
+import { hostsOf } from "@neore/backend/source-control/develop-hosts";
 import { Button, buttonVariants } from "@neore/ui/components/button";
 import type { FC } from "react";
 
 import SettingsLink from "@/components/settings/settings-link";
-import { hostsOf } from "@/features/develop/lib/hosts";
 import { useDevelopHost } from "@/features/develop/lib/use-develop";
 import { useRequestWords } from "@/features/develop/lib/use-request-noun";
 import SetupStepRow, { SETUP_TAP_TARGET } from "@/features/onboarding/components/setup-step-row";

@@ -130,6 +130,51 @@ fn a_pipe_a_socket_and_a_folder_are_refused_without_hanging() {
 }
 
 #[test]
+fn a_copy_holds_every_byte_past_the_views_cut_and_of_a_binary_file() {
+    let (_dir, root, _) = scratch("whole");
+    let long = vec![b'x'; TEXT_CAP as usize + 10];
+
+    fs::write(root.join("long.txt"), &long).unwrap();
+    fs::write(root.join("app.bin"), b"\0\x01\x02").unwrap();
+
+    assert!(read(&root, "long.txt").truncated);
+
+    let whole = read_whole(&root, "long.txt");
+
+    assert_eq!(whole.kind, ViewKind::Whole);
+    assert_eq!(whole.bytes, long);
+    assert_eq!(whole.size, long.len() as u64);
+    assert_eq!(read_whole(&root, "app.bin").bytes, b"\0\x01\x02");
+}
+
+#[test]
+fn a_copy_is_judged_as_a_read_is() {
+    let (_dir, root, outside) = scratch("whole-refused");
+
+    fs::write(root.join(".env"), "TOKEN=1\n").unwrap();
+    symlink(outside.join("key.txt"), root.join("out-file")).unwrap();
+    fs::hard_link(outside.join("key.txt"), root.join("looks-fine.txt")).unwrap();
+
+    // Sparse: the size is what counts, and nothing that large is written.
+    fs::File::create(root.join("huge.iso"))
+        .unwrap()
+        .set_len(SAVE_CAP + 1)
+        .unwrap();
+
+    for (path, reason) in [
+        ("../outside/key.txt", Reason::Path),
+        (".env", Reason::Secret),
+        ("out-file", Reason::Unreadable),
+        ("looks-fine.txt", Reason::HardLinked),
+        ("missing", Reason::NotFound),
+        ("src", Reason::Unreadable),
+        ("huge.iso", Reason::TooLarge),
+    ] {
+        refused(&read_whole(&root, path), reason);
+    }
+}
+
+#[test]
 fn text_is_cut_at_one_mib_and_says_so() {
     let (_dir, root, _) = scratch("big");
 

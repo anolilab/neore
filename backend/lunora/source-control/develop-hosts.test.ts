@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { DevelopHost } from "./hosts";
-import { hostFor, hostNameOf, hostsOf } from "./hosts";
+import type { DevelopHost } from "./develop-hosts";
+import { hostFor, developHostName, hostsOf } from "./develop-hosts";
 
-const host = (address: string | null, connected = true, label = "Host"): DevelopHost => {
-    return { address, connected, host: { capabilities: { groups: {} }, label, limits: { commits: 1, files: 1, reviewers: 1 }, requestNoun: "pull request" } };
+const host = (address: string | null, connected = true, label = "Host"): DevelopHost<{ label: string }> => {
+    return { address, connected, host: { label } };
 };
 
 const CONNECTOR = host(null);
@@ -42,7 +42,7 @@ describe("the host a page is about", () => {
     });
 
     it("names a server with its address, since two can run the same thing", () => {
-        expect(hostNameOf(host("git.example.com", true, "Forge"))).toBe("Forge · git.example.com");
-        expect(hostNameOf(host(null, true, "Hub"))).toBe("Hub");
+        expect(developHostName(host("git.example.com", true, "Forge"))).toBe("Forge · git.example.com");
+        expect(developHostName(host(null, true, "Hub"))).toBe("Hub");
     });
 });
