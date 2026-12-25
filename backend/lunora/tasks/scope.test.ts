@@ -120,6 +120,19 @@ describe("what a run reads", () => {
         await expect(read(getTaskRunLimits, taskId, "user-b")).rejects.toThrow("could not be read");
     });
 
+    it("never has a tool that runs commands while the task checks first, whatever the task allows", async () => {
+        const taskId = await save({
+            cronExpression: "0 9 * * *",
+            precheck: { sources: [{ kind: "page", url: "https://example.com" }] },
+            scope: { tools: ["shellExecution"] },
+        });
+
+        expect(await read(getTaskRunLimits, taskId)).toStrictEqual({
+            tools: ["shellExecution"],
+            withheld: ["shellExecution", "fileOperations", "codeExecution", "delegateToCodingAgent"],
+        });
+    });
+
     it("tells an empty list, which leaves nothing, from no list", async () => {
         const none = await save({ scope: { files: NO_FILES, tools: [] } });
         const free = await save({});

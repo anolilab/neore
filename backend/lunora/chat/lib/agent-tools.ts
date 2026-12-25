@@ -341,8 +341,8 @@ const readBotToolSelection = async (
 const CHAT_MARK_TOOLS: ReadonlySet<string> = new Set([ToolName.KeepChatAfterMerge, ToolName.LinkIssue]);
 
 /**
- * The tools the task whose run this is allows (`tasks/scope.ts`), as a selection; `null` when it names none or the run is no task's. Fails
- * closed like the bot's.
+ * The tools the task whose run this is allows, and those it never gets (`tasks/scope.ts`), as a selection; `null` when it names none or the
+ * run is no task's. Fails closed like the bot's.
  */
 const readTaskToolSelection = async (ctx: ActionCtx, chainSource: string | undefined, userId: string): Promise<BotToolSelection | null> => {
     const taskId = taskIdOfChainSource(chainSource);
@@ -352,9 +352,9 @@ const readTaskToolSelection = async (ctx: ActionCtx, chainSource: string | undef
     }
 
     try {
-        const { tools } = await ctx.runQuery(internal.tasks.scope.getTaskRunLimits, { taskId, userId });
+        const { tools, withheld } = await ctx.runQuery(internal.tasks.scope.getTaskRunLimits, { taskId, userId });
 
-        return tools ? { allow: tools, exclude: [] } : null;
+        return tools || withheld ? { ...(tools && { allow: tools }), exclude: withheld ?? [] } : null;
     } catch (error: unknown) {
         toolsLogger.warn("[TOOLS] Task tool limits unavailable, offering no tools:", error, { taskId, userId });
 

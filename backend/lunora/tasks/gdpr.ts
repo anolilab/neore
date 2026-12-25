@@ -10,6 +10,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
@@ -32,6 +33,21 @@ const SUGGESTIONS_PAGE_MAX_QUERIES = 100;
 /** The most a stored suggestion page can be: the target plus one more query page ({@link TASK_SUGGESTIONS_EXPORT_PAGE} rows of 20,000 characters, in the worst JSON escaping), with room. */
 const SUGGESTIONS_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 
+/**
+ * A task as the export carries it. What it checks first is the owner's own setting and stays; what the checks left behind is bookkeeping,
+ * and `precheckGiven` can quote a chat the owner may no longer have access to.
+ */
+const withoutCheckState = ({
+    activeCycle: _cycle,
+    checksFirst: _marker,
+    precheckGiven: _given,
+    precheckLook: _look,
+    precheckSeen: _seen,
+    precheckState: _state,
+    precheckUnreadable: _unreadable,
+    ...task
+}: Doc<"tasks">) => task;
+
 export const collectTasksForExport = internalQuery
     .input({ userId: v.string() })
     .output(
@@ -53,7 +69,8 @@ export const collectTasksForExport = internalQuery
         ]);
 
         const withRuns = await Promise.all(
-            tasks.map(async ({ activeCycle: _cycle, ...task }) => {
+            tasks.map(async (row) => {
+                const task = withoutCheckState(row);
                 const runs = await ctx.db
                     .query("taskRuns")
                     .withIndex("by_task_and_startedAt", (q) => q.eq("taskId", task._id))

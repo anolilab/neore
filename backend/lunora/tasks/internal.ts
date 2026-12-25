@@ -32,6 +32,7 @@ import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
 import { zoneAfterSlot } from "../lib/schedule-zone";
+import { threadSharedWithOthers } from "../agent/live-grant";
 import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -41,6 +42,7 @@ import { canReadSkill } from "../skills/access";
 import { MAX_LENGTH } from "../lib/validators";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
+import { committedCheck, isLookUnderWay, queueTaskLook, RELEASED_CHECK, skipPatch } from "./check-state";
 import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
 import {
@@ -65,7 +67,7 @@ import {
     STUCK_RETRY_MS,
     stuckNoticeDue,
 } from "./logic";
-import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
+import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskGivenPart, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
 import { readProjectRuleFiles } from "../projects/rule-file-rows";
@@ -378,6 +380,7 @@ const summarise = (answer: string | undefined): string | undefined => {
  */
 const failedTaskPatch = (lastError: string, now: number) => {
     return {
+        ...RELEASED_CHECK,
         activeCycle: undefined,
         lastError,
         resultSummary: undefined,
@@ -409,6 +412,8 @@ const vClaim = v.union(
         continueThreadId: v.optional(v.string()),
         /** No earlier turns sent to the model. */
         freshContext: v.optional(v.boolean()),
+        /** What the check of this work's slot saw ("check first", `tasks/precheck.ts`); every round of it is told. */
+        given: v.optional(v.object({ parts: v.array(vTaskGivenPart), unreadable: v.boolean() })),
         goal: v.optional(v.object({ description: v.optional(v.string()), successCriteria: v.optional(v.string()), title: v.string() })),
         instructions: v.string(),
         /** The kept thread was only briefly out of reach (locked, busy): the task keeps it for its next run. */
@@ -474,7 +479,7 @@ export const claimRound = internalMutation
         }
 
         if (await isAccountDeletionUnderway(ctx, task.userId)) {
-            await patchById(ctx.db, "tasks", task._id, { activeCycle: undefined, status: "todo", updatedAt: ctx.now });
+            await patchById(ctx.db, "tasks", task._id, { ...RELEASED_CHECK, activeCycle: undefined, status: "todo", updatedAt: ctx.now });
 
             return null;
         }
@@ -584,6 +589,7 @@ export const claimRound = internalMutation
             ...(destination.threadId && { continueThreadId: destination.threadId }),
             ...(destination.divider && { contextDivider: true }),
             ...(destination.freshContext && { freshContext: true }),
+            ...(task.precheckGiven && { given: { parts: task.precheckGiven.parts, unreadable: task.precheckGiven.unreadable } }),
             // A passing fallback this round, or a repair round continuing its cycle's fallback thread (not the task's
             // kept one): either way the task keeps its thread when the round completes.
             ...((isPassingFallback(destination.fallback) || (destination.threadId !== undefined && destination.threadId !== task.lastRunThreadId)) && {
@@ -635,13 +641,17 @@ export const resolveRunPlace = async (ctx: QueryCtx, task: Doc<"tasks">, round: 
     const liveReply = lastThread
         ? await ctx.db.persistentStreams.findFirst({ where: { status: { in: ["pending", "streaming"] }, threadId: lastThread._id as string } })
         : null;
+    // A run that quotes a watched chat's reply keeps it to its owner: a kept thread other people can open counts as shared, as a public one does.
+    const quotesChat = task.precheckGiven?.parts.some((part) => part.threadId !== undefined) === true;
+    const isShared =
+        lastThread?.isPublic === true || (quotesChat && lastThread !== null && (await threadSharedWithOthers(ctx, lastThread, task.userId, ctx.now)));
     const destination = pickRunThread({
         destination: task.runDestination,
         lastRunThreadId: keptThreadId,
         projectId: project?._id,
         recurring: task.recurring,
         round,
-        thread: lastThread && { ...lastThread, busy: liveReply !== null },
+        thread: lastThread && { ...lastThread, busy: liveReply !== null, isPublic: isShared },
         userId: task.userId,
     });
     // A project the owner can no longer file into is the first reason: the thread in it is then unusable too.
@@ -971,6 +981,7 @@ export const completeRound = internalMutation
         const done = { ...task, status: "done" as const };
 
         await patchById(ctx.db, "tasks", task._id, {
+            ...committedCheck(task, now),
             activeCycle: undefined,
             lastError: undefined,
             lastRunThreadId,
@@ -1152,16 +1163,13 @@ export const checkDueTasks = internalMutation
             // The skip a slot this sweep cannot run leaves on the task: the latest real slot, or nothing when the
             // schedule had no real slot to skip. Bounded work, so a skipped task never holds up the rest of the batch.
             const { cronExpression, nextRunAt: dueSlot } = dueTask;
-            const skipRecord = (reason: TaskSkipReason) => {
-                const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone);
-
-                return withoutUndefined(at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason });
-            };
+            const slotAt = () => latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt, dueTask.timezone);
+            const skipRecord = (reason: TaskSkipReason) => skipPatch(slotAt(), reason);
             // A slot that falls in a pause is recorded like any other skip and never run later.
             const skipped = paused ? "paused" : recurrenceSkipReason(task.status);
 
             if (skipped) {
-                await ctx.db.patch("tasks", task._id, { ...advance, ...skipRecord(skipped) });
+                await patchById(ctx.db, "tasks", task._id, { ...advance, ...skipRecord(skipped) });
 
                 continue;
             }
@@ -1177,6 +1185,18 @@ export const checkDueTasks = internalMutation
 
             statusById.set(task._id as string, task.status);
 
+            // A task that checks first looks at its sources before it starts, in a job of its own (`tasks/precheck.ts`): nothing is queued,
+            // charged or notified for a slot with nothing new. One that waits for its dependencies has no slot to look for.
+            if (task.precheck && initialRunStatus(task.dependsOn, statusById) === "queued") {
+                if (isLookUnderWay(task, now)) {
+                    await patchById(ctx.db, "tasks", task._id, skipRecord("still_running"));
+                } else {
+                    await queueTaskLook(ctx, task, slotAt());
+                }
+
+                continue;
+            }
+
             const landed = await startTask(ctx, task, "schedule", statusById, now);
 
             if (landed) {
@@ -1184,10 +1204,8 @@ export const checkDueTasks = internalMutation
             }
 
             // Its dependencies are not done: this slot does not run now, so it is recorded like any other skip.
-            const blockedSkip = landed === "blocked" ? skipRecord("blocked") : {};
-
-            if ("lastSkippedAt" in blockedSkip) {
-                await ctx.db.patch("tasks", task._id, blockedSkip);
+            if (landed === "blocked") {
+                await patchById(ctx.db, "tasks", task._id, skipRecord("blocked"));
             }
         }
 

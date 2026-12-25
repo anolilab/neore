@@ -76,6 +76,7 @@ neore skills ls
 neore skills run summarize "https://example.com/post"
 neore tasks create --title "Weekly digest" --instructions "…" --cron "0 8 * * 1" --timezone Europe/Berlin   # UTC without --timezone; "follow" uses your own zone
 neore tasks create --title "News for me" --instructions "…" --cron "0 8 * * 1" --tools webSearch   # --tools, --files, --collections, --rule-files and --skills limit its runs
+neore tasks create --title "Price watch" --instructions "…" --cron "0 8 * * *" --check-pages https://example.com/pricing   # looks first, runs only when the page changed
 neore tasks run <task-id> && neore tasks status <task-id>
 neore workflows run <workflow-id> topic="spring tides" --wait   # prints the result; exit 0 when it completed
 neore kb upload ./handbook.pdf

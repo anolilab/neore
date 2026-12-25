@@ -80,7 +80,7 @@ the files from the root down to their working directory, so **read the file for 
 | Utility models, claim-once and crypto, storage access                               | `backend/lunora/lib/AGENTS.md`                          |
 | Edge streaming, rate-limit pause, approvals, low-risk check, side questions, secrets | `backend/lunora/chat/AGENTS.md`                         |
 | Branches, agent switch, idle-thread summaries                                       | `backend/lunora/agent/AGENTS.md`                        |
-| Tasks: rounds, the recurrence sweep, skipped slots, where a run goes               | `backend/lunora/tasks/AGENTS.md`                        |
+| Tasks: rounds, the recurrence sweep, skipped slots, check first, where a run goes               | `backend/lunora/tasks/AGENTS.md`                        |
 | Project team notes: shared notes and decisions, levels per member, their erasure   | `backend/lunora/project-notes/AGENTS.md`                |
 | Workflows: the durable engine, step kinds, limits, typed inputs and results       | `backend/lunora/workflow/AGENTS.md`                     |
 | Host-run threads, coding agents on a paired computer                                | `backend/lunora/acp/AGENTS.md`                          |

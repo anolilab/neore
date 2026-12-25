@@ -213,7 +213,7 @@ const OPEN_TASK_STATUSES = ["queued", "running", "needs_review", "blocked", "fai
 
 /**
  * The chats a task or a trigger of the person goes back to: a recurring task's last chat, the chat of a task that is not finished, and
- * a chat a trigger watches or checks first. `undefined` when a list was cut short.
+ * a chat a trigger watches, or a trigger or a recurring task checks first. `undefined` when a list was cut short.
  */
 export const readAutomationThreadIds = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Set<string> | undefined> => {
     const [recurring, triggers, ...open] = await Promise.all([
@@ -244,8 +244,13 @@ export const readAutomationThreadIds = async (ctx: Pick<QueryCtx, "db">, userId:
         if (trigger.eventSource?.kind === "thread") {
             ids.add(trigger.eventSource.threadId);
         }
+    }
 
-        const sources = trigger.precheck?.sources ?? [];
+    // Only a recurring task checks first.
+    const checking = [...triggers, ...recurring];
+
+    for (const { precheck } of checking) {
+        const sources = precheck?.sources ?? [];
 
         for (const source of sources) {
             if (source.kind === "thread") {
