@@ -253,6 +253,51 @@ fn the_newest_of_several_saves_stays() {
     }
 }
 
+/// A second write that judged the old text too, and comes in while the first one puts a save back.
+#[test]
+fn two_writes_at_once_do_not_lose_a_save() {
+    let (dir, roots) = setup("two-writes");
+    let read = expectation(&roots, &roots[0].join("a.txt"));
+    let (go, ready) = std::sync::mpsc::channel::<()>();
+    let (judged, has_judged) = std::sync::mpsc::channel::<()>();
+    let (other_roots, other_read) = (roots.clone(), read.clone());
+    let other = std::thread::spawn(move || {
+        with_saves(
+            move |turn| {
+                if turn == 0 {
+                    judged.send(()).unwrap();
+                    ready.recv().unwrap();
+                } else {
+                    // Its text stays under the name while the first one looks again.
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                }
+            },
+            || over(&other_roots, "the other's", &other_read).unwrap_err(),
+        )
+    });
+
+    has_judged.recv().unwrap();
+
+    let folder = roots[0].clone();
+    let error = with_saves(
+        move |turn| {
+            if turn == 0 {
+                save_by_rename(&folder, "saved by the person");
+            } else if turn == 1 {
+                go.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        },
+        || over(&roots, "new", &read),
+    )
+    .unwrap_err();
+
+    assert!(is_changed(&error), "{error}");
+    assert!(is_changed(&other.join().unwrap()));
+    assert_eq!(text_of(&dir), "saved by the person");
+    assert_eq!(names(&dir), ["a.txt"]);
+}
+
 #[test]
 fn a_save_that_cannot_go_back_is_named_and_not_removed() {
     let (dir, roots) = setup("not-back");
@@ -388,6 +433,20 @@ mod unix {
         assert_eq!(fs::read_to_string(&theirs).unwrap(), "theirs");
         assert_eq!(fs::read_link(dir.join("a.txt")).unwrap(), theirs);
         assert_eq!(names(&dir), ["a.txt"]);
+    }
+
+    /// `flock` is per open file, so a lock of this process stands in for another's.
+    #[test]
+    fn a_write_waits_for_another_process_that_writes_in_the_folder() {
+        let (dir, roots) = setup("folder-lock");
+        let held = swap::lock_folder(&roots, &roots[0].join("a.txt")).unwrap();
+        let writer = std::thread::spawn(move || over(&roots, "new", &Expected::Any));
+
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(text_of(&dir), "the old text");
+        drop(held);
+        writer.join().unwrap().unwrap();
+        assert_eq!(text_of(&dir), "new");
     }
 
     #[test]

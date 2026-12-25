@@ -119,6 +119,34 @@ pub(super) fn is_changed(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Changed>())
 }
 
+/// Whether [`is_changed`] and a save could not go back: the name may hold the new text then.
+pub(super) fn is_kept(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<Changed>())
+        .is_some_and(|changed| changed.kept.is_some())
+}
+
+/// One write at a time from the first exchange to the last look. Two that ran at once would each take the other's text for someone's
+/// save, and what they put back in turn could be the older one.
+struct Alone {
+    _process: std::sync::MutexGuard<'static, ()>,
+    /// The same between processes: Neore's own agent and a server's host are processes of their own.
+    _folder: Option<File>,
+}
+
+fn alone(roots: &[PathBuf], path: &Path) -> Alone {
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    Alone {
+        // It guards no value, so a panic that held it left nothing half done in it.
+        _process: WRITING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        _folder: swap::lock_folder(roots, path),
+    }
+}
+
 /// What is at `path` now, for a later write to be held to.
 pub fn expectation(roots: &[PathBuf], path: &Path) -> Expected {
     match confined::open_file(roots, path, Open::Read) {
@@ -209,6 +237,7 @@ pub(super) fn replace(
         return Ok(());
     }
 
+    let _alone = alone(roots, path);
     // Opened and judged again: staging took a while, and the name may be another file's by now.
     let mut target =
         confined::open_file(roots, path, Open::Change).map_err(|error| match error.kind() {

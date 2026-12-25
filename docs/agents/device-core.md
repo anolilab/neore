@@ -374,14 +374,19 @@ planning a patch (up to 50 files) runs on the thread that serves the protocol, s
 
 **Replacing a file** (`fs/replace.rs`, `replace/unix.rs`, `replace/windows.rs`; used by `fs_write`, `write_file`, `edit_file` and
 `apply_patch`). The new text goes to `.neore-write-…` beside the file, private until it has the old file's owner, mode, access list
-and extended attributes, no more and no less (a folder can hand new files an access list that lets others in); then it is flushed
+and extended attributes, no more and no less (a folder can hand new files an access list that lets others in; on macOS and Windows an account on that list could open the still empty file before it is taken off); then it is flushed
 and the two change names in one step (`RENAME_SWAP` on macOS, `RENAME_EXCHANGE` on Linux, `ReplaceFileW` with a backup name on
 Windows). What came out is looked at only then: a file that is not the one that was judged is someone's save and goes back, as
 often as saves come in (`settle`), and the write is refused (`fs::CHANGED`). One that cannot go back stays beside the file and the
 refusal names it. A Linux file system without the exchange (and ExFAT on macOS) gets a last look and a plain rename, which leaves a
 moment between the two.
 
-A process killed in the middle can leave a `.neore-write-…` file, never a cut original. Nothing sweeps those: between the exchange
+Writes through here take turns from the exchange to the last look (a lock in the process, and on Unix `flock` on the folder for
+Neore's own agent and `neore-host`, which are processes of their own): two at once would take each other's text for a save. On
+Windows two processes that write the same file in the same moment are not kept apart.
+
+A process killed in the middle can leave a `.neore-write-…` file, never a cut original, and a macOS folder whose access list
+denies `delete_child` keeps an empty one after every write. Nothing sweeps those: between the exchange
 and the look, that file may be the only copy of what the person just saved.
 
 Written in place instead, over the old text and cut last: a file with another hard link, one that may not be renamed (a closed

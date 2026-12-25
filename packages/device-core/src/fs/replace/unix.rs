@@ -8,10 +8,11 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use super::super::confined::{open_dir, openat};
 use super::{
-    before_exchange, changed, flush, injected_exchange_error, put, settle, staged_name,
+    alone, before_exchange, changed, flush, injected_exchange_error, put, settle, staged_name,
     Fingerprint, Look, Names,
 };
 
@@ -226,6 +227,8 @@ pub(super) fn swap(
 
     before_exchange(0);
 
+    let _alone = alone(roots, path);
+
     match pair.exchange() {
         Ok(()) => settle(&pair, judged, ours).map(|()| true),
         // A file system that cannot do that: looked at once more, then renamed over, with the short moment that leaves.
@@ -260,6 +263,38 @@ pub(super) fn swap(
             }
         }
     }
+}
+
+/// How long a write waits for another process that writes in the same folder, before it goes on without the lock.
+const FOLDER_PATIENCE: Duration = Duration::from_secs(2);
+
+/// The folder of `path`, locked against the other processes that write through here; freed when it is dropped. `None` where the
+/// folder cannot be read or locked: the write then goes on, since a lock is no reason to refuse it.
+pub(super) fn lock_folder(roots: &[PathBuf], path: &Path) -> Option<File> {
+    let dir = open_dir(roots, path.parent()?, false).ok()?;
+    // Opened again: a handle that may only be passed through cannot be locked.
+    let folder = File::from(
+        openat(
+            dir.as_raw_fd(),
+            OsStr::new("."),
+            libc::O_RDONLY | libc::O_DIRECTORY,
+        )
+        .ok()?,
+    );
+    let deadline = Instant::now() + FOLDER_PATIENCE;
+
+    // SAFETY: a plain syscall on an open descriptor.
+    while unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if io::Error::last_os_error().kind() != io::ErrorKind::WouldBlock
+            || Instant::now() > deadline
+        {
+            return None;
+        }
+
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    Some(folder)
 }
 
 fn c_name(name: &[u8]) -> io::Result<CString> {

@@ -33,6 +33,8 @@ pub struct Change {
 #[derive(Debug)]
 enum Failure {
     Changed(String),
+    /// Changed, and what was saved could not go back under the file's name.
+    Kept(String),
     NameTaken,
     Other(String),
 }
@@ -41,7 +43,7 @@ impl Failure {
     fn text(&self) -> String {
         match self {
             Failure::NameTaken => "the name was taken since the check".to_owned(),
-            Failure::Changed(text) | Failure::Other(text) => text.clone(),
+            Failure::Changed(text) | Failure::Kept(text) | Failure::Other(text) => text.clone(),
         }
     }
 }
@@ -109,6 +111,7 @@ fn write_one(roots: &[PathBuf], change: &Change, rules: &WriteRules) -> Result<(
 
     written.map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists => Failure::NameTaken,
+        _ if replace::is_kept(&error) => Failure::Kept(error.to_string()),
         _ if replace::is_changed(&error) => Failure::Changed(error.to_string()),
         _ => Failure::Other(error.to_string()),
     })
@@ -158,8 +161,8 @@ fn undo(roots: &[PathBuf], done: &[Change], rules: &WriteRules, failure: &Failur
         }
     };
 
-    // What is there after the first two is someone else's: a name that was taken, or a file that changed.
-    if matches!(failure, Failure::Other(_)) {
+    // What is there otherwise is someone else's: a name that was taken, or a file that changed.
+    if matches!(failure, Failure::Kept(_) | Failure::Other(_)) {
         let as_before = match &failed.before {
             Some(before) => holds(roots, failed, before),
             None => replace::expectation(roots, &failed.path) == Expected::Missing,

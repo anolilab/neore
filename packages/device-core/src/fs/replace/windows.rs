@@ -22,8 +22,8 @@ use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, ReplaceFileW, MOVEFIL
 use super::super::confined::{self, final_path, is_placeholder};
 use super::super::Open;
 use super::{
-    before_exchange, changed, flush, injected_exchange_error, is_changed, kept_in, put, settle,
-    staged_name, Fingerprint, Look, Names,
+    alone, before_exchange, changed, flush, injected_exchange_error, is_changed, kept_in, put,
+    settle, staged_name, Fingerprint, Look, Names,
 };
 
 /// Nothing: a file here is told by its text (and, past what is read of it, its size and time).
@@ -80,7 +80,11 @@ impl Names for Pair<'_> {
                 unsafe { MoveFileExW(backup.as_ptr(), real.as_ptr(), MOVEFILE_WRITE_THROUGH) };
 
             if moved == 0 {
-                return Err(kept_in(name_of(&out)));
+                return Err(kept_in(format!(
+                    "{} or {}",
+                    name_of(&out),
+                    self.staged_name()
+                )));
             }
         }
 
@@ -113,7 +117,7 @@ fn name_of(path: &Path) -> String {
 /// it has to be written in place.
 pub(super) fn swap(
     roots: &[PathBuf],
-    _path: &Path,
+    path: &Path,
     target: File,
     content: &[u8],
     judged: Look,
@@ -163,6 +167,8 @@ pub(super) fn swap(
     drop(target);
     before_exchange(0);
 
+    let _alone = alone(roots, path);
+
     let ours = Look {
         identity: (),
         text: Some(Fingerprint::of(content)),
@@ -183,6 +189,11 @@ pub(super) fn swap(
             }
         }
     }
+}
+
+/// Folders have no lock here: only the writes of one process wait for each other.
+pub(super) fn lock_folder(_roots: &[PathBuf], _path: &Path) -> Option<File> {
+    None
 }
 
 fn wide(path: &Path) -> Vec<u16> {
