@@ -27,6 +27,27 @@ const optionsOf = (value: unknown): Option[] =>
           )
         : [];
 
+/** The answers a client can give to a request, in the agent's own option ids. */
+export interface Verdict {
+    /** Missing when the agent offers no way to allow the call once. */
+    allow?: unknown;
+    cancelled: unknown;
+    /** Its reject-once option or, when it offers none, a cancel. */
+    decline: unknown;
+}
+
+export const verdictsOf = (params: Record<string, unknown>): Verdict => {
+    const offered = optionsOf(params["options"]);
+    const allow = offered.find((option) => option.kind === "allow_once");
+    const reject = offered.find((option) => option.kind === "reject_once");
+    const cancelled = { outcome: { outcome: "cancelled" } };
+    const selected = (option: Option): unknown => {
+        return { outcome: { optionId: option.optionId, outcome: "selected" } };
+    };
+
+    return { ...(allow && { allow: selected(allow) }), cancelled, decline: reject ? selected(reject) : cancelled };
+};
+
 export interface Question {
     /** A terminal where a person can see the question and answer it. */
     canAsk: boolean;
@@ -43,13 +64,9 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 export const decide = async (params: Record<string, unknown>, question: Question): Promise<unknown> => {
     const { canAsk, onInterrupted, readLine, sessionId, signal, transcript } = question;
-    const offered = optionsOf(params["options"]);
-    const allow = offered.find((option) => option.kind === "allow_once");
-    const reject = offered.find((option) => option.kind === "reject_once");
+    const { allow, decline: denied } = verdictsOf(params);
     const call = isRecord(params["toolCall"]) ? params["toolCall"] : {};
     const title = text(call["title"]);
-    const input = JSON.stringify(call["rawInput"] ?? null, null, 2);
-    const denied = { outcome: reject ? { optionId: reject.optionId, outcome: "selected" } : { outcome: "cancelled" } };
 
     if (!allow || !canAsk || params["sessionId"] !== sessionId) {
         transcript.note(`denied: ${transcript.inline(title)}${canAsk ? "" : " (no terminal to ask on)"}`);
@@ -57,6 +74,7 @@ export const decide = async (params: Record<string, unknown>, question: Question
         return denied;
     }
 
+    const input = JSON.stringify(call["rawInput"] ?? null, null, 2);
     const length = title.length + input.length;
 
     if (length > MAX_SHOWN_CHARS) {
@@ -83,5 +101,5 @@ export const decide = async (params: Record<string, unknown>, question: Question
         return denied;
     }
 
-    return CONFIRM_ANSWERS.has(answer.trim().toLowerCase()) ? { outcome: { optionId: allow.optionId, outcome: "selected" } } : denied;
+    return CONFIRM_ANSWERS.has(answer.trim().toLowerCase()) ? allow : denied;
 };

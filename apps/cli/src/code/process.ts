@@ -5,6 +5,8 @@
 import { spawn } from "node:child_process";
 import { posix, win32 } from "node:path";
 
+import type { Terminal } from "./tui/terminal";
+
 export interface AgentExit {
     code: number | null;
     /** The process could not be started (`ENOENT`, `EACCES`). */
@@ -44,6 +46,8 @@ export interface CodeHost {
     startAgent: StartAgent;
     /** Aborts when whatever reads this program's standard output has gone away (`... | head -1`). */
     stdoutClosed: AbortSignal;
+    /** The terminal for the full-screen UI, when standard input and output are one. Without it there is only the line client. */
+    terminal?: Terminal;
 }
 
 export const agentBinaryName = (platform: NodeJS.Platform): string => (platform === "win32" ? "neore-host.exe" : "neore-host");
@@ -76,7 +80,7 @@ export const findOnPath = (name: string, env: NodeJS.ProcessEnv, platform: NodeJ
  */
 const SECRET_NAME = /_(?:key|token|secret|password)$/iu;
 
-const isSecretName = (name: string): boolean => SECRET_NAME.test(name);
+export const isSecretName = (name: string): boolean => SECRET_NAME.test(name);
 
 /**
  * The environment the agent is started with: the person's own, without any key. This keeps keys out of the agent's own
