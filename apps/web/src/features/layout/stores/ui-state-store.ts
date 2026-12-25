@@ -97,7 +97,7 @@ export type UserPreferences = {
     /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
     resizeOffUsers?: Record<string, true>;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
-    /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is "Mine". */
+    /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is their own list. */
     sharedViewUsers?: Record<string, true>;
     showTimestamps: boolean;
     soundEffects: boolean;

@@ -65,6 +65,7 @@ import {
     withoutUnsentRows,
 } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
+import { useMarkViewed } from "@/chat/use-mark-viewed";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { useStopReply } from "@/chat/use-stop-reply";
 import { loadConfig } from "@/lib/config";
@@ -676,7 +677,11 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(message);
         }
     };
-    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: status === "signed-in" && hasToken ? threadId : undefined });
+    const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
+    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
+
+    // Seen on screen with the app in front: the chat's unread reply is marked read, as on the web.
+    useMarkViewed({ getClient, isAppActive, isFocused, isReplying: stopping.isRunning, isSending: sending, threadId: readableThreadId });
 
     // A coding agent's form questions, while its turn is live. The phone has no unlock flow, so a locked chat answers none.
     const answerControl = useWriteControl("approve");

@@ -11,6 +11,7 @@
 import { MAX_SEARCH_TERMS, searchTerms } from "lunorash/server";
 
 import { searchTokensOf } from "../../lib/search-tokens";
+import { phrasesOf } from "./search-phrases";
 
 const MAX_TERM_LENGTH = 256;
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -157,4 +158,34 @@ export const matchesQueryTerms = (text: string, query: ReadonlyArray<string>): b
     const last = query.length - 1;
 
     return query.every((term, index) => terms.some((candidate) => (index === last ? candidate.startsWith(term) : candidate === term)));
+};
+
+/** The query's quoted phrases as the index reads their words. Read once per search, then matched against many texts. */
+export const phraseTermsOf = (query: string): { isOpen: boolean; terms: string[] }[] =>
+    phrasesOf(query).flatMap(({ isOpen, text }) => {
+        const terms = documentTerms(text);
+
+        return terms.length > 0 ? [{ isOpen, terms }] : [];
+    });
+
+/**
+ * Whether `text` holds every quoted phrase: its words one after another, whole, in order. Case, accents and the punctuation
+ * between words do not count, as they do not in the index. The last word of a quote still open may be the start of a longer one.
+ */
+export const matchesPhrases = (text: string | undefined, phrases: ReturnType<typeof phraseTermsOf>): boolean => {
+    if (phrases.length === 0) {
+        return true;
+    }
+
+    const words = documentTerms(text ?? "");
+
+    return phrases.every(({ isOpen, terms }) =>
+        words.some((_, start) =>
+            terms.every((term, offset) => {
+                const word = words[start + offset];
+
+                return word === term || (isOpen && offset === terms.length - 1 && word?.startsWith(term) === true);
+            }),
+        ),
+    );
 };

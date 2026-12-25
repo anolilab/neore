@@ -18,6 +18,15 @@ const drag = vi.hoisted(() => {
     return { onDragEnd: undefined as undefined | ((event: { active: { id: string }; over: { id: string } | null }) => void) };
 });
 
+// Whose queue it is: signed in as one account throughout.
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "user-1" } } };
+        },
+    };
+});
+
 vi.mock("@dnd-kit/core", async (importOriginal) => {
     const original = await importOriginal<typeof import("@dnd-kit/core")>();
 

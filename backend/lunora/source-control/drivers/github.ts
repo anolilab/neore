@@ -48,13 +48,14 @@ import type {
     ReviewSubmission,
     ReviewThread,
     SubmittedReview,
-    ThreadComment,
     ViewedFile,
     ViewedState,
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
+import { COMMENT_FIELDS, commentsOf, editComment, listDiscussions, postComment } from "./github-comments";
 import { githubIssueReader } from "./github-issues";
+import { approveRun, listRunsAwaitingApproval } from "./github-runs";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
 import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 
@@ -84,6 +85,7 @@ const NATIVE = { degradation: "none", supported: true } as const;
 export const GITHUB_CAPABILITIES: HostCapabilityReport = {
     groups: {
         checks: {
+            approveRuns: NATIVE,
             // Rulesets are readable by anyone; legacy branch protection only with admin rights, else every failing check counts.
             requiredState: {
                 degradation: "divergent",
@@ -109,6 +111,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
         pullRequest: {
             checks: NATIVE,
             commits: NATIVE,
+            conversation: NATIVE,
             create: NATIVE,
             description: NATIVE,
             diff: NATIVE,
@@ -119,6 +122,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
         },
         review: {
             batchedSubmit: NATIVE,
+            editComments: NATIVE,
             lineComments: NATIVE,
             // The review call takes no reply, so a reply is posted the moment it is sent, not with the review.
             replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
@@ -147,6 +151,8 @@ const repoPath = (ref: PullRequestRef): string => {
 };
 
 const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) ? url : null);
+
+const pullRequestUrl = ({ number, repository }: PullRequestRef): string => `${GITHUB_WEB_ORIGIN}/${repository}/pull/${String(number)}`;
 
 const pageQuery = (page: number, maxPage: number): { page: number; per_page: number } => {
     return { page: clampPage(page, maxPage), per_page: GITHUB_PAGE_SIZE };
@@ -368,7 +374,7 @@ const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promis
         state: pullState(pull),
         title: pull.title,
         updatedAt: toMs(pull.updated_at),
-        url: webUrl(pull.html_url) ?? `${GITHUB_WEB_ORIGIN}/${ref.repository}/pull/${ref.number}`,
+        url: webUrl(pull.html_url) ?? pullRequestUrl(ref),
         // A timestamp GitHub sent that does not parse is no merge time at all, never the epoch.
         ...(pull.merged_at && Number.isFinite(Date.parse(pull.merged_at)) && { mergedAt: toMs(pull.merged_at) }),
     };
@@ -462,7 +468,6 @@ const THREAD_PAGE_SIZE = 50;
 const THREAD_COMMENTS = 30;
 const MAX_THREAD_COMMENT_PAGES = 4;
 const COMMENT_PAGE_SIZE = 100;
-const COMMENT_MAX_CHARS = 20_000;
 const COMMENT_ID = /^\d{1,20}$/u;
 const NODE_ID = /^[\w=-]{1,200}$/u;
 
@@ -500,7 +505,7 @@ const THREADS_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $a
         pageInfo { endCursor hasNextPage }
         nodes {
           id isResolved isOutdated path line startLine diffSide viewerCanResolve viewerCanUnresolve
-          comments(first: ${THREAD_COMMENTS}) { totalCount pageInfo { endCursor hasNextPage } nodes { fullDatabaseId url author { login } body createdAt } }
+          comments(first: ${THREAD_COMMENTS}) { totalCount pageInfo { endCursor hasNextPage } nodes { ${COMMENT_FIELDS} } }
         }
       }
     }
@@ -511,7 +516,7 @@ const THREADS_QUERY = `query ($owner: String!, $name: String!, $number: Int!, $a
 const COMMENTS_QUERY = `query ($id: ID!, $after: String) {
   node(id: $id) {
     ... on PullRequestReviewThread {
-      comments(first: ${COMMENT_PAGE_SIZE}, after: $after) { pageInfo { endCursor hasNextPage } nodes { fullDatabaseId url author { login } body createdAt } }
+      comments(first: ${COMMENT_PAGE_SIZE}, after: $after) { pageInfo { endCursor hasNextPage } nodes { ${COMMENT_FIELDS} } }
     }
   }
 }`;
@@ -519,14 +524,6 @@ const COMMENTS_QUERY = `query ($id: ID!, $after: String) {
 const commentsSchema = z.object({ nodes: z.array(z.unknown()), pageInfo: pageInfoSchema.optional(), totalCount: z.number().optional() });
 
 const commentsDataSchema = z.object({ node: z.object({ comments: commentsSchema }).nullable() });
-
-const threadCommentSchema = z.object({
-    author: z.object({ login: z.string() }).nullable(),
-    body: z.string(),
-    createdAt: z.string(),
-    fullDatabaseId: z.union([z.string(), z.number()]),
-    url: z.string().nullable().optional(),
-});
 
 const threadSchema = z.object({
     comments: commentsSchema,
@@ -550,25 +547,6 @@ const threadsDataSchema = z.object({
         })
         .nullable(),
 });
-
-const commentsOf = (nodes: unknown[]): ThreadComment[] =>
-    nodes.flatMap((node) => {
-        const comment = threadCommentSchema.safeParse(node);
-        const id = comment.success ? String(comment.data.fullDatabaseId) : "";
-        const url = comment.success ? webUrl(comment.data.url) : null;
-
-        return comment.success && COMMENT_ID.test(id)
-            ? [
-                  {
-                      authorLogin: comment.data.author?.login ?? "ghost",
-                      body: comment.data.body.slice(0, COMMENT_MAX_CHARS),
-                      createdAt: toMs(comment.data.createdAt),
-                      id,
-                      ...(url !== null && { url }),
-                  },
-              ]
-            : [];
-    });
 
 /** A thread's comments past the first page, a page at a time up to {@link MAX_THREAD_COMMENT_PAGES}; a longer thread ends there. */
 /** The thread's comments past the first page, up to the page bound, and whether they were read to the end. */
@@ -885,7 +863,7 @@ const UNRESOLVE_MUTATION = `mutation ($threadId: ID!) { unresolveReviewThread(in
 
 const resolvedSchema = z.object({ thread: z.object({ isResolved: z.boolean() }) });
 
-const setThreadResolved = async (request: HostRequest, threadId: string, resolved: boolean): Promise<void> => {
+const setThreadResolved = async (request: HostRequest, _ref: PullRequestRef, threadId: string, resolved: boolean): Promise<void> => {
     if (!NODE_ID.test(threadId)) {
         throw new HostApiError("Not a thread id", 404);
     }
@@ -1892,8 +1870,10 @@ const revertPullRequest = async (request: HostRequest, ref: PullRequestRef, reve
 
 export const githubDriver: HostDriver = {
     apiOrigin: GITHUB_API_ORIGIN,
+    approveRun: async (request, ref, runId) => await approveRun(request, repoPath(ref), runId),
     compareWithBase,
     createPullRequest,
+    editComment,
     editPullRequest,
     findOpenPullRequest,
     getBranchSha,
@@ -1905,15 +1885,19 @@ export const githubDriver: HostDriver = {
     kind: "github",
     listChecks,
     listCommits,
+    listDiscussions,
     listFiles,
     listInbox,
     listReviews,
+    listRunsAwaitingApproval: async (request, ref, headSha) => await listRunsAwaitingApproval(request, repoPath(ref), headSha),
     listThreads,
     listViewed,
     mergePullRequest,
     mergeStack: async (request, ref, merge, beforeWrite) => await mergeStack(request, repoPath(ref), ref.number, merge, beforeWrite),
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
+    postComment,
+    pullRequestUrl,
     readBackgroundMerge: async (request, ref, id) => await readBackgroundMerge(request, repoPath(ref), ref.number, id),
     readCheckLog,
     readComparison,

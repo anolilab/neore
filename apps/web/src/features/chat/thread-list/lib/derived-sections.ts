@@ -1,6 +1,6 @@
 import type { BranchNode } from "../types";
 import { lastActivityAt } from "./elapsed";
-import { isSnoozed } from "./thread-state-rules";
+import { hasUnseenReply, isSnoozed } from "./thread-state-rules";
 
 export interface DerivedSections {
     /** Threads waiting for an approval or an answer, most recent activity first. */
@@ -9,11 +9,29 @@ export interface DerivedSections {
     rest: BranchNode[];
     /** Threads still snoozed, waking soonest first. */
     snoozed: BranchNode[];
+    /** Finished threads whose reply the owner has not opened yet, most recent activity first. */
+    toReview: BranchNode[];
     /** Threads with a run in flight, most recent activity first. */
     working: BranchNode[];
 }
 
-type Candidate = Pick<BranchNode, "awaitingInput" | "isPinned" | "snoozedUntil" | "status">;
+type Candidate = Pick<BranchNode, "awaitingInput" | "isPinned" | "lastReplyAt" | "lastViewedAt" | "snoozedUntil" | "status" | "threadId">;
+
+/** What decides To review besides the thread itself. */
+export interface ReviewContext {
+    /** When the open chat's reply came, if that reply was unread as the chat was opened: the chat keeps its place until the person leaves it. */
+    heldReplyAt?: number;
+    /** The chat open now. A reply that arrives while it is open is read as it arrives, so it never asks for a review. */
+    openThreadId?: string;
+    /** Replies older than this stay in their date section with their unread dot, so an old backlog never fills the top of the list. */
+    since: number;
+}
+
+/** A finished chat with a recent reply its owner has not opened. */
+export const isToReview = (thread: Candidate, { heldReplyAt, openThreadId, since }: ReviewContext): boolean =>
+    thread.lastReplyAt !== undefined &&
+    thread.lastReplyAt >= since &&
+    (thread.threadId === openThreadId ? thread.lastReplyAt === heldReplyAt : hasUnseenReply(thread));
 
 type IdleCandidate = Pick<BranchNode, "awaitingInput" | "lastReplyAt" | "lastUserMessageAt" | "scheduled" | "snoozedUntil" | "status">;
 
@@ -37,9 +55,10 @@ export const isIdleThread = (thread: IdleCandidate, now: number): boolean =>
 
 /**
  * Which derived section a thread belongs to, if any. A snooze beats everything (it is the owner's explicit
- * choice), then a pin keeps the thread where it is, then waiting for the owner beats running.
+ * choice), then a pin keeps the thread where it is, then a run in flight, then waiting for the
+ * owner, then an unread reply.
  */
-const sectionOf = (thread: Candidate, now: number): "needsYou" | "rest" | "snoozed" | "working" => {
+const sectionOf = (thread: Candidate, now: number, review: ReviewContext): keyof DerivedSections => {
     if (isSnoozed(thread.snoozedUntil, now)) {
         return "snoozed";
     }
@@ -53,7 +72,11 @@ const sectionOf = (thread: Candidate, now: number): "needsYou" | "rest" | "snooz
         return "working";
     }
 
-    return thread.awaitingInput === undefined ? "rest" : "needsYou";
+    if (thread.awaitingInput !== undefined) {
+        return "needsYou";
+    }
+
+    return isToReview(thread, review) ? "toReview" : "rest";
 };
 
 export type ThreadState = "idle" | "needsYou" | "other" | "snoozed" | "working";
@@ -84,16 +107,17 @@ export const threadStateOf = (thread: IdleCandidate, now: number): ThreadState =
 };
 
 /** Splits root threads into the derived sections shown above and below the ordinary groups. Archived threads must be filtered out first. */
-export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now: number): DerivedSections => {
-    const sections: DerivedSections = { needsYou: [], rest: [], snoozed: [], working: [] };
+export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now: number, review: ReviewContext): DerivedSections => {
+    const sections: DerivedSections = { needsYou: [], rest: [], snoozed: [], toReview: [], working: [] };
 
     for (const thread of threads) {
-        sections[sectionOf(thread, now)].push(thread);
+        sections[sectionOf(thread, now, review)].push(thread);
     }
 
     const byActivity = (a: BranchNode, b: BranchNode) => lastActivityAt(b) - lastActivityAt(a);
 
     sections.needsYou.sort(byActivity);
+    sections.toReview.sort(byActivity);
     sections.working.sort(byActivity);
     sections.snoozed.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
 

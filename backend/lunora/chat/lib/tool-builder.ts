@@ -10,6 +10,8 @@ import { INSTRUCTION_READ_TOOL } from "../../projects/rule-files";
 import { instructionReadTool } from "../tools/instruction-read";
 import { procedureReadTool } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { READ_DOCUMENT_TOOL } from "../../lib/extracted-text";
+import { readDocumentTool } from "../tools/read-document";
 import {
     academicSearchTool,
     askUserTool,
@@ -68,6 +70,7 @@ import {
     searchPastChatsTool,
     setMcpServerSecretTool,
     signInWithSavedLoginTool,
+    sendSecretTool,
     shellExecutionTool,
     spotifySearchTool,
     stockChartTool,
@@ -88,6 +91,7 @@ import {
     xSearchTool,
     youtubeSearchTool,
 } from "../tools";
+import { isToolReleased } from "../tools/tool-env-requirements";
 
 /**
  * Search mode types - determines which tools are active
@@ -149,6 +153,8 @@ const KNOWLEDGE_TOOLS = [ToolName.KnowledgeSearch];
 
 // Sandbox tools (shell + file ops) for agentic modes
 export const SANDBOX_TOOLS = [ToolName.ShellExecution, ToolName.FileOperations];
+// Handing the person a secret made there: beside the sandbox in a chat only, never in a run nobody is at (`person-tools.ts`)
+const SECRET_FILE_TOOLS = [ToolName.SendSecret];
 // Delegation to an external coding agent (Claude Code / Codex); asks before every run by default
 const CODING_AGENT_TOOLS = [ToolName.DelegateToCodingAgent];
 // Asking the user mid-run: every mode, since any conversation can hit an ambiguity, and asking for a
@@ -189,6 +195,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ToolName.SignInWithSavedLogin,
         ToolName.DateTime,
         ...SANDBOX_TOOLS,
+        ...SECRET_FILE_TOOLS,
         ...CODING_AGENT_TOOLS,
         ...SUB_AGENT_TOOLS,
         ...DOCUMENT_TOOLS,
@@ -201,6 +208,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ToolName.CodeExecution,
         ToolName.DateTime,
         ...SANDBOX_TOOLS,
+        ...SECRET_FILE_TOOLS,
         ...CODING_AGENT_TOOLS,
         ...SUB_AGENT_TOOLS,
         ...DOCUMENT_TOOLS,
@@ -243,6 +251,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ToolName.Browser,
         ToolName.SignInWithSavedLogin,
         ...SANDBOX_TOOLS,
+        ...SECRET_FILE_TOOLS,
         ...SUB_AGENT_TOOLS,
         ...DOCUMENT_TOOLS,
         ...MEMORY_TOOLS,
@@ -255,6 +264,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ToolName.ListLanguages,
         ToolName.CodeExecution,
         ...SANDBOX_TOOLS,
+        ...SECRET_FILE_TOOLS,
         ...DOCUMENT_TOOLS,
         ...MEMORY_TOOLS,
         ...INTERACTION_TOOLS,
@@ -447,8 +457,9 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
     [ToolName.SearchMemory]: searchMemoryTool,
     [ToolName.SearchPastChats]: searchPastChatsTool,
-    [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
     // Sandbox Tools
+    [ToolName.SendSecret]: sendSecretTool,
+    [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
     [ToolName.ShellExecution]: shellExecutionTool,
     [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
 
@@ -503,6 +514,10 @@ export const builtInToolNamed = (name: string): Tool | undefined => {
         return procedureReadTool({} as never, { listed: [], scopes: [], threadId: "", userId: "" }) as Tool;
     }
 
+    if (name === READ_DOCUMENT_TOOL) {
+        return readDocumentTool({} as never, { threadId: "", userId: "" }) as Tool;
+    }
+
     return Object.hasOwn(ALL_TOOLS, name) ? (ALL_TOOLS[name as ToolName] as Tool) : undefined;
 };
 
@@ -550,7 +565,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.UnwatchPullRequest,
     ],
     research: [ToolName.DeepResearch],
-    sandbox: [ToolName.ShellExecution, ToolName.FileOperations],
+    sandbox: [ToolName.ShellExecution, ToolName.FileOperations, ToolName.SendSecret],
     search: [
         ToolName.WebSearch,
         ToolName.ImageSearch,
@@ -896,7 +911,7 @@ export const listBuiltInTools = (): { available: boolean; category: string; name
 
     for (const [category, names] of Object.entries(TOOLS_BY_CATEGORY)) {
         for (const name of names as ReadonlyArray<ToolName>) {
-            if (seen.has(name)) {
+            if (seen.has(name) || !isToolReleased(name)) {
                 continue;
             }
 
@@ -906,7 +921,7 @@ export const listBuiltInTools = (): { available: boolean; category: string; name
     }
 
     for (const name of Object.keys(ALL_TOOLS) as ToolName[]) {
-        if (!seen.has(name)) {
+        if (!seen.has(name) && isToolReleased(name)) {
             result.push({ available: isToolAvailable(name), category: "other", name });
         }
     }

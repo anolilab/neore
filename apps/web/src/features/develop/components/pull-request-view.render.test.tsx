@@ -68,6 +68,10 @@ vi.mock("./checks-tab", () => {
     return { default: () => null };
 });
 
+vi.mock("./conversation", () => {
+    return { default: () => null };
+});
+
 vi.mock("./commits-tab", () => {
     return { default: () => null };
 });

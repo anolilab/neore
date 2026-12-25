@@ -61,7 +61,7 @@ import PromptHistoryKeys from "./extensions/prompt-history-keys";
 import PromptSearchKey from "./extensions/prompt-search-key";
 import PullRequestChip from "./extensions/pull-request-chip";
 import QuoteChip, { refreshQuoteChipLabels } from "./extensions/quote-chip";
-import SecretChip from "./extensions/secret-chip";
+import SecretChip, { refreshSecretChipLabels } from "./extensions/secret-chip";
 import type { SlashCommandMatch } from "./extensions/slash-command";
 import SlashCommand from "./extensions/slash-command";
 import SubmitOnEnter from "./extensions/submit-on-enter";
@@ -630,13 +630,16 @@ const ComposerTiptapEditor = ({
         }
     }, [isVimEnabled, editor]);
 
-    // A locale switch changes the labels of the quote chips already drawn; the editor itself is not recreated for it. The
+    // A locale switch changes the labels of the quote and secret chips already drawn; the editor itself is not recreated for it. The
     // switch re-renders the composer, so the chips are repainted after each render. That is one small query, and a repaint
     // only writes a label that changed.
     useEffect(() => {
-        if (editor && !editor.isDestroyed) {
-            refreshQuoteChipLabels(editor.view.dom);
+        if (!editor || editor.isDestroyed) {
+            return;
         }
+
+        refreshQuoteChipLabels(editor.view.dom);
+        refreshSecretChipLabels(editor.view.dom);
     });
 
     // Update banned word decorations when matches change
@@ -660,6 +663,29 @@ const ComposerTiptapEditor = ({
             }
 
             editor.chain().focus().deleteRange({ from, to }).insertContent(replacement).run();
+        },
+        [editor],
+    );
+
+    const handlePrepend = useCallback(
+        (text: string) => {
+            if (!editor) {
+                return;
+            }
+
+            let start: number | undefined;
+
+            // A quote chip can stand first: the text goes to the start of the first line that takes any.
+            editor.state.doc.forEach((node, offset) => {
+                if (start === undefined && node.isTextblock) {
+                    start = offset + 1;
+                }
+            });
+            editor
+                .chain()
+                .focus()
+                .insertContentAt(start ?? 1, text, { updateSelection: false })
+                .run();
         },
         [editor],
     );
@@ -1034,6 +1060,7 @@ const ComposerTiptapEditor = ({
                 onDismiss={handleDismissSlash}
                 onFork={onFork}
                 onOpenChange={setSlashOpen}
+                onPrepend={handlePrepend}
                 onReplace={handleReplace}
                 readDraft={readDraft}
                 sendAndNextOffered={onSendAndNext !== undefined}

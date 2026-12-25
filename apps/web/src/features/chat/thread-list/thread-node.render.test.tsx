@@ -940,6 +940,19 @@ describe("ThreadNode", () => {
         expect(region.textContent).toBe("Waiting for your answer");
     });
 
+    it("prints what a waiting chat wants under its title, once for a screen reader, and nothing on a chat that does not wait", () => {
+        const { rerender } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "approval" }} />);
+        const [announced, printed] = screen.getAllByText("Waiting for your approval");
+
+        expect(announced?.getAttribute("role")).toBe("status");
+        expect(printed?.getAttribute("aria-hidden")).toBe("true");
+
+        // A run in flight shows as running, whatever it asked before.
+        rerender(<ThreadNode {...baseProps} node={{ ...baseProps.node, awaitingInput: "approval", status: "running" }} />);
+
+        expect(screen.queryByText("Waiting for your approval")).toBeNull();
+    });
+
     /* eslint-disable testing-library/no-node-access -- where a control sits relative to the hover-only strip, and its classes, are what these assert */
     it("shows the options menu outside the hover-only action strip on a touch screen, and keeps the strip itself hidden", () => {
         render(<ThreadNode {...baseProps} />);
