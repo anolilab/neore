@@ -66,9 +66,7 @@ export const clearSent = (draft: DraftStore, sent: string): void => {
     const current = draft.get();
     const rest = current.startsWith(sent) ? current.slice(sent.length).trimStart() : "";
 
-    // Emptied first, which ends the mark of the text that was sent.
-    draft.set("");
-    draft.set(rest);
+    draft.restart(rest);
 };
 
 /** The message box's control while its files upload: off, so nobody types into a message that is on its way. */
