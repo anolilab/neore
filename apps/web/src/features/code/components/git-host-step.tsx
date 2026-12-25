@@ -3,6 +3,7 @@ import { Button, buttonVariants } from "@neore/ui/components/button";
 import type { FC } from "react";
 
 import SettingsLink from "@/components/settings/settings-link";
+import { hostsOf } from "@/features/develop/lib/hosts";
 import { useDevelopHost } from "@/features/develop/lib/use-develop";
 import SetupStepRow, { SETUP_TAP_TARGET } from "@/features/onboarding/components/setup-step-row";
 
@@ -18,7 +19,7 @@ const GitHostStep: FC<{ withAction?: boolean }> = ({ withAction = true }) => {
     const failed = host.isError;
     // A retry keeps `isError` until it answers: the row says it is checking again, and says so if it fails once more.
     const retrying = failed && host.isFetching;
-    const connected = !failed && host.data?.connected === true;
+    const connected = !failed && host.data !== undefined && hostsOf(host.data).some((candidate) => candidate.connected);
     let statusLabel = t`To do`;
 
     if (retrying) {

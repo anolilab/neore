@@ -15,13 +15,17 @@
   completed by `finishCodingAgentRound`. **A PR is never pushed from the
   agent's sandbox** — the agent ran untrusted code there — it is rebuilt from
   the stored diff in a fresh sandbox, by a detached script polled the same way
-  (`startPullRequest` → `pollPullRequest` → GitHub API). Claude runs with `--bare`: without it,
+  (`startPullRequest` → `pollPullRequest` → the host's API). Claude runs with `--bare`: without it,
   `-p` executes the repo's `.claude/settings.json` hooks and `.mcp.json`
   servers. CLI flags are cited in `buildAgentCommand`; re-check them when
   bumping `npmVersion`. E2B itself is unit-tested against a fake only.
   **Provider terms**: a run uses the person's own API key only, never a subscription token (Anthropic bars routing
   requests through plan credentials; Google bars pooling). The CLI is installed unmodified at the pinned version.
   Hosting Claude Code needs Anthropic's Commercial Terms accepted by the operator.
+- **The repository's host** (`repo-host.ts`) — `openRepo` gives a run its driver and a `GitRemote`: the address and
+  the owner's own credential, or the address alone. How git signs in there is the driver's `git` member, never a check on the
+  host here. The credential is scoped to the server and its folder (`http.<webOrigin>/.extraheader`), so the clone address
+  comes from the driver too: git compares the path as written. A connected server gets no redirect followed with it.
 - **Fix setup** (`setup-fix.ts`) — a poll that sees `setup-failed:<step>` stores
   the step and the capped end of the redacted log (`setupFailure`), read from
   the sandbox's own log (`readSetupLogTail`), not the poll's chunk. A timeout

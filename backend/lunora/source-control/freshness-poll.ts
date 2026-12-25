@@ -98,7 +98,7 @@ export const pollWatchedRepo = internalAction
             await runRepoPoll(
                 {
                     fetch: async (target) => {
-                        const { driver, readToken } = await openHost(ctx, target.userId);
+                        const { driver, readToken } = await openHost(ctx, target.userId, target.repository);
 
                         return await hostPoll(driver, await readToken())(target);
                     },

@@ -28,6 +28,7 @@ import {
     isRepoRow,
     MAX_PROJECT_REPOSITORIES,
     normalizeBranch,
+    listedUrlsOf,
     normalizeRepoUrl,
     ProjectRepoError,
     withDefault,
@@ -927,22 +928,22 @@ const REPO_LOOKUP_LIMIT = MAX_PROJECT_REPOSITORIES;
 const MEMBERSHIP_PAGES = 10;
 
 /**
- * Those of `within` that are the caller's OWN projects listing `repo` (any form `normalizeRepoUrl` takes), oldest first;
- * none for a URL it refuses. Only ids: the caller decides each project with `writableProject`. What a start made outside a
+ * Those of `within` that are the caller's OWN projects listing the repository `cloneUrl` names, oldest first; none for a URL
+ * `normalizeRepoUrl` refuses. Only ids: the caller decides each project with `writableProject`. What a start made outside a
  * project, such as a pull-request guide, files its thread under on a computer limited to some projects
  * (`source-control/guide-host.ts`). Reading only the computer's projects keeps a matching one from being crowded out by
- * the person's other projects listing the same URL; a project lists a URL once, so `within` bounds the rows.
+ * the person's other projects listing the same URL; a project lists each form of a URL once, so `within` bounds the rows.
  */
 export const ownProjectIdsListingRepo = async (
     context: QueryCtx,
     userId: string,
-    repo: string,
+    cloneUrl: string,
     within: ReadonlyArray<Id<"projects">>,
 ): Promise<Id<"projects">[]> => {
-    let url: string;
+    let urls: string[];
 
     try {
-        url = normalizeRepoUrl(repo);
+        urls = listedUrlsOf(cloneUrl);
     } catch {
         return [];
     }
@@ -952,8 +953,8 @@ export const ownProjectIdsListingRepo = async (
             storedPage(
                 await context.db.projectRepositories.findMany({
                     consistency: "primary",
-                    limit: batch.length,
-                    where: { projectId: { in: batch }, url, userId },
+                    limit: batch.length * urls.length,
+                    where: { projectId: { in: batch }, url: { in: urls }, userId },
                 }),
             ).page.filter((row) => isRepoRow(row)),
         ),
@@ -962,7 +963,8 @@ export const ownProjectIdsListingRepo = async (
     return pages
         .flat()
         .toSorted((a, b) => a._creationTime - b._creationTime)
-        .map((row) => row.projectId);
+        .map((row) => row.projectId)
+        .filter((id, index, ids) => ids.indexOf(id) === index);
 };
 
 /**

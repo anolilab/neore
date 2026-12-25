@@ -7,7 +7,17 @@ import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as DevelopRoute } from "@/routes/_shortcut/develop/index";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import type { DevelopReviewOptions } from "@/storybook/fixtures/develop-review";
-import { CHECKS_EMPTY, COMMITS, developReviewFixtures, DRAFT, GUIDE, HEAD_SHA, MERGE_BLOCKED, MERGE_STACKED } from "@/storybook/fixtures/develop-review";
+import {
+    CHECKS_EMPTY,
+    COMMITS,
+    developReviewFixtures,
+    DRAFT,
+    GUIDE,
+    HEAD_SHA,
+    MERGE_BLOCKED,
+    MERGE_STACKED,
+    SEVERAL_HOSTS,
+} from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -70,6 +80,23 @@ const showTabs = async (canvas: Canvas) => {
 };
 
 const FILE_ROW = { name: /src\/lib\/thread-titles\.ts/ } as const;
+
+/** Two hosts connected: the page says which one its lists are of, and lets the person change it. */
+export const SeveralHosts: Story = {
+    args: { levels: LEVELS, url: "/develop?host=git.example.com" },
+    parameters: { msw: { handlers: handlers({}, lunora(api.source_control.functions.getDevelopHost, SEVERAL_HOSTS as never)) } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("combobox", { name: "Git host" }, PAGE_WAIT)).toHaveTextContent("git.example.com");
+    },
+};
+
+/** A link to a repository on a server the account has not connected. */
+export const UnknownServer: Story = {
+    args: { levels: LEVELS, url: "/develop?repository=git.example.org%2Facme%2Fstorefront&number=482" },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("git.example.org is not connected", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
 
 export const FilesList: Story = {
     args: { levels: LEVELS, url: at("files") },

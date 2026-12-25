@@ -6,12 +6,10 @@
  * header. Every byte leaving the sandbox (log, summary, diff, error) passes
  * through {@link redactSecrets} before it is written anywhere.
  *
- * Two layers: the exact secrets this run was given (and their derived forms,
- * such as git's Basic credential), and well-known token shapes as a backstop
+ * Two layers: the exact secrets this run was given (git's Basic credential is one
+ * of them), and well-known token shapes as a backstop
  * for keys we did not hand in ourselves.
  */
-import { githubBasicCredential } from "./commands";
-
 export const REDACTED = "[REDACTED]";
 
 /** Shorter values are not treated as secrets: redacting them would mangle ordinary text. */
@@ -22,6 +20,9 @@ const TOKEN_PATTERNS: ReadonlyArray<RegExp> = [
     /sk-[\w-]{20,}/gu,
     /gh[pousr]_[A-Za-z0-9]{20,}/gu,
     /github_pat_\w{20,}/gu,
+    /glpat-[\w.-]{20,}/gu,
+    // An Azure DevOps token is 84 characters with this mark near its end.
+    /[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}/gu,
     /(authorization:\s*(?:basic|bearer)\s+)[\w+/=.-]{8,}/giu,
 ];
 
@@ -35,7 +36,6 @@ export const expandSecrets = (secrets: ReadonlyArray<string | undefined>): strin
         }
 
         forms.add(secret);
-        forms.add(githubBasicCredential(secret));
         forms.add(encodeURIComponent(secret));
     }
 
