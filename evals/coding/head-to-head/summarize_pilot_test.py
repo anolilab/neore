@@ -6,8 +6,12 @@
 import importlib.util
 import json
 import pathlib
+import sys
 import tempfile
 import unittest
+
+# Loading summarize.py must leave no compiled file in the repository.
+sys.dont_write_bytecode = True
 
 HERE = pathlib.Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("summarize", HERE / "summarize.py")
@@ -95,6 +99,9 @@ class PilotTables(unittest.TestCase):
 
         self.assertIsNone(found["G1 validity"][0])
         self.assertFalse(found["G2 headroom"][0], "the best agent won both tasks: above 85 percent")
+        self.assertIn("of 2 runs", found["G2 headroom"][1])
+        self.assertIn("a sample this small is weak", found["G2 headroom"][1])
+        self.assertIn("one run is 17 percent", found["G6 infrastructure"][1])
         self.assertTrue(found["G3 spread"][0])
         self.assertFalse(found["G4 long session"][0], "no run of track B")
         self.assertTrue(found["G5 cost"][0])

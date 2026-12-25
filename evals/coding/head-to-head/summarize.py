@@ -772,7 +772,10 @@ def gates(rows):
     success = {a: mean([float(r["success"]) for r in ac if r["agent"] == a]) for a in agents if any(r["agent"] == a for r in ac)}
     if success:
         best, worst = max(success.values()), min(success.values())
-        out.append(("G2 headroom", best <= 0.85 and worst >= 0.15, f"best {best:.0%}, worst {worst:.0%} on A and C ({', '.join(f'{a} {v:.0%}' for a, v in success.items())})"))
+        counts = {a: sum(1 for r in ac if r["agent"] == a) for a in success}
+        thin = " ; a sample this small is weak: one run moves a rate by " + f"{100 / max(min(counts.values()), 1):.0f}" + " points" if min(counts.values()) < 5 else ""
+        out.append(("G2 headroom", best <= 0.85 and worst >= 0.15,
+                    f"best {best:.0%}, worst {worst:.0%} on A and C ({', '.join(f'{a} {v:.0%} of {counts[a]} runs' for a, v in success.items())}){thin}"))
     else:
         out.append(("G2 headroom", False, "no run of track A or C"))
     outcomes = defaultdict(set)
@@ -798,7 +801,8 @@ def gates(rows):
                 ratios.append(f"{track}/{a} ${mean(mine):.2f} vs ${estimate:.2f}")
     out.append(("G5 cost", worst_ratio <= 1.5, f"worst measured/estimate {worst_ratio:.2f} ({'; '.join(ratios)})"))
     bad = [r for r in rows if r["timed_out"] or r["check_error"] or r["no_cost"]]
-    out.append(("G6 infrastructure", bool(rows) and len(bad) <= 0.05 * len(rows), f"{len(bad)} of {len(rows)} runs timed out, had a check error or no cost"))
+    out.append(("G6 infrastructure", bool(rows) and len(bad) <= 0.05 * len(rows),
+                f"{len(bad)} of {len(rows)} runs timed out, had a check error or no cost ({len(rows)} runs: one run is {100 / max(len(rows), 1):.0f} percent; the bound is 5 percent)"))
     return out
 
 
